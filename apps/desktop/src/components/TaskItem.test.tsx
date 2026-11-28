@@ -2191,7 +2191,7 @@ describe('TaskItem', () => {
         );
         const root = container.querySelector('[data-task-id="1"]');
         expect(root).toBeTruthy();
-        expect(root?.className).toContain('focus-within:ring-2');
+        expect(root?.className).toContain('has-[:focus-visible]:ring-2');
         expect(root?.className).toContain('focus-within:bg-primary/5');
     });
 
