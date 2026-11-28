@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDateFormatter, safeParseDate, type DateFormattingConfig } from './date';
-import { formatTaskScheduleDisplay } from './task-schedule-display';
+import { formatTaskRelativeDate, formatTaskScheduleDisplay } from './task-schedule-display';
 
 const originalTimezone = process.env.TZ;
 const dateFormatting: DateFormattingConfig = { language: 'en', dateFormat: 'ymd', timeFormat: '24h', calendarSystem: 'gregorian' };
@@ -77,5 +77,36 @@ describe('Focus schedule date presentation', () => {
         expect(display(dateOnly(1), { now })?.label).toBe('Tomorrow');
         expect(display(dateOnly(6), { now })?.label).not.toBe(dateOnly(6));
         expect(display(dateOnly(7), { now })?.label).toBe(dateOnly(7));
+    });
+});
+
+describe('relative task dates', () => {
+    const now = new Date(2026, 10, 10, 12);
+    const rel = (value: string, language = 'en', kind: 'start' | 'due' | 'timestamp' = 'due') =>
+        formatTaskRelativeDate({ value, kind, now, dateFormatting: { ...dateFormatting, language } });
+
+    it.each([
+        ['2026-11-10', 'Today'], ['2026-11-11', 'Tomorrow'], ['2026-11-09', 'Yesterday'],
+        ['2026-11-13', 'In 3 days'], ['2026-11-07', '3 days ago'],
+        ['2026-11-17', 'In 1 week'], ['2026-11-20', 'In 1 week'], ['2026-11-21', 'In 2 weeks'],
+        ['2026-10-20', '3 weeks ago'], ['2027-01-10', 'In 2 months'], ['2025-11-01', '1 year ago'],
+    ])('rounds %s to "%s" and keeps the exact date', (value, label) => {
+        expect(rel(value)).toEqual({ label, exactLabel: value });
+    });
+
+    it('speaks the app language', () => {
+        expect(rel('2026-11-13', 'fr')?.label).toBe('Dans 3 jours');
+        expect(rel('2026-10-20', 'fr')?.label).toBe('Il y a 3 semaines');
+        expect(rel('2026-11-11', 'de')?.label).toBe('Morgen');
+    });
+
+    it('keeps the clock only when it still matters', () => {
+        expect(rel('2026-11-11T14:30:00', 'en', 'start')?.label).toBe('Tomorrow · 14:30');
+        expect(rel('2026-11-20T14:30:00', 'en', 'start')?.label).toBe('In 1 week');
+        expect(rel('2026-11-09T08:00:00', 'en', 'timestamp')).toMatchObject({ label: 'yesterday' });
+    });
+
+    it('omits unparseable values', () => {
+        expect(rel('nope')).toBeNull();
     });
 });

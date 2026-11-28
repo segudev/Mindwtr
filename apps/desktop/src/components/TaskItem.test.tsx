@@ -106,7 +106,7 @@ describe('TaskItem', () => {
             const start = view.getByLabelText(`Start Date: ${safeFormatDate(task.startTime, 'Pp')}`);
             const due = view.getByLabelText(`Due Date: ${safeFormatDate(task.dueDate, 'Pp')}`);
             expect(start).toHaveTextContent('Today · 09:15');
-            expect(due).toHaveTextContent('Thursday · 14:30');
+            expect(due).toHaveTextContent('In 2 days');
             expect(start).toHaveAttribute('title', start.getAttribute('aria-label'));
             expect(due).toHaveAttribute('title', due.getAttribute('aria-label'));
             expect(start.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
@@ -115,8 +115,7 @@ describe('TaskItem', () => {
             expect(view.getByText('Today · 09:15')).toBeInTheDocument();
             expect(view.getByLabelText(`Start Date: ${safeFormatDate(task.startTime, 'Pp')}`)).toHaveAttribute('title', `Start Date: ${safeFormatDate(task.startTime, 'Pp')}`);
             view.rerender(<LanguageProvider><TaskItem task={task} /></LanguageProvider>);
-            expect(view.queryByText('Today · 09:15')).not.toBeInTheDocument();
-            expect(view.getByText(safeFormatDate(task.dueDate, 'Pp'))).toBeInTheDocument();
+            expect(view.getByText('In 2 days').closest('[title]')).toHaveAttribute('title', `Due Date: ${safeFormatDate(task.dueDate, 'Pp')}`);
         } finally {
             view.unmount();
             configureDateFormatting(formatting);
@@ -140,8 +139,7 @@ describe('TaskItem', () => {
             expect(view.getByText('Today')).toBeInTheDocument();
             hidden.mockReturnValue(false);
             act(() => { document.dispatchEvent(new Event('visibilitychange')); });
-            expect(view.queryByText('Today')).not.toBeInTheDocument();
-            expect(view.getByText(safeFormatDate(task.startTime, 'P'))).toBeInTheDocument();
+            expect(view.getByText('Yesterday').closest('[title]')).toHaveAttribute('title', `Start Date: ${safeFormatDate(task.startTime, 'P')}`);
         } finally {
             view.unmount();
             hidden.mockRestore();
@@ -1536,13 +1534,13 @@ describe('TaskItem', () => {
             id: 'task-with-due-date',
             dueDate: '2026-03-20',
         };
-        const { getByText } = render(
+        const { getByTitle } = render(
             <LanguageProvider>
                 <TaskItem task={taskWithDueDate} compactMetaEnabled />
             </LanguageProvider>
         );
         try {
-            expect(getByText(safeFormatDate('2026-03-20', 'P'))).toBeInTheDocument();
+            expect(getByTitle(`Due Date: ${safeFormatDate('2026-03-20', 'P')}`)).toBeInTheDocument();
         } finally {
             configureDateFormatting(formatting);
         }
@@ -1561,13 +1559,13 @@ describe('TaskItem', () => {
             id: 'task-with-system-due-date',
             dueDate: '2026-11-23',
         };
-        const { getByText } = render(
+        const { getByTitle } = render(
             <LanguageProvider>
                 <TaskItem task={taskWithDueDate} compactMetaEnabled />
             </LanguageProvider>
         );
         try {
-            expect(getByText('23-11-2026')).toBeInTheDocument();
+            expect(getByTitle('Due Date: 23-11-2026')).toBeInTheDocument();
         } finally {
             configureDateFormatting(formatting);
         }
