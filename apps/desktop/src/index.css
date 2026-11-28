@@ -769,11 +769,13 @@
     background-color: hsl(var(--primary-foreground));
   }
 
+  /* Metadata reads as quiet inline text (icon + label) instead of filled chips,
+     so a task row is led by its title. Only priority keeps a soft tint. */
   .metadata-badge {
-    @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium tracking-wide;
+    @apply inline-flex items-center gap-1 rounded-md py-0.5 text-[11px] font-normal;
     max-width: 100%;
     min-width: 0;
-    background-color: hsl(var(--muted));
+    background-color: transparent;
     color: hsl(var(--muted-foreground));
   }
 
@@ -799,64 +801,40 @@
   }
 
   .metadata-badge--interactive .metadata-badge {
-    @apply transition-opacity hover:opacity-80;
+    @apply transition-colors;
   }
 
-  .metadata-badge--project {
-    background-color: hsl(var(--badge-project-bg));
-    color: hsl(var(--badge-project-fg));
+  .metadata-badge--interactive:hover .metadata-badge {
+    color: hsl(var(--foreground));
   }
 
-  .metadata-badge--context {
-    background-color: hsl(var(--badge-context-bg));
-    color: hsl(var(--badge-context-fg));
-  }
-
-  .metadata-badge--tag {
-    background-color: hsl(var(--badge-tag-bg));
-    color: hsl(var(--badge-tag-fg));
+  .metadata-badge--interactive:hover .metadata-badge__label {
+    @apply underline underline-offset-2;
   }
 
   .metadata-badge--priority {
+    @apply px-1.5 font-medium;
     background-color: hsl(var(--badge-priority-bg));
     color: hsl(var(--badge-priority-fg));
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .metadata-badge--estimate {
-    background-color: hsl(var(--badge-estimate-bg));
-    color: hsl(var(--badge-estimate-fg));
-  }
-
-  .metadata-badge--age {
-    background-color: hsl(var(--badge-age-bg));
-    color: hsl(var(--badge-age-fg));
-  }
-
-  .metadata-badge--info {
-    background-color: hsl(var(--badge-info-bg));
-    color: hsl(var(--badge-info-fg));
   }
 
   .metadata-badge--age-fresh {
-    background-color: hsl(var(--success) / 0.05);
     color: hsl(var(--success));
   }
 
   .metadata-badge--age-aging {
-    background-color: hsl(var(--warning) / 0.05);
     color: hsl(var(--warning));
   }
 
-  .metadata-badge--age-stale {
-    background-color: hsl(var(--destructive) / 0.08);
+  .metadata-badge--age-stale,
+  .metadata-badge--age-very-stale {
     color: hsl(var(--destructive));
   }
 
-  .metadata-badge--age-very-stale {
-    background-color: hsl(var(--destructive) / 0.08);
-    color: hsl(var(--destructive));
+  /* The status pill stays quiet text until the row is hovered or focused. */
+  .group:not(:hover):not(:focus-within) .task-item-display__status > button {
+    background-color: transparent;
+    color: hsl(var(--muted-foreground));
   }
 
   .project-workspace [data-project-task-toolbar] { box-shadow: none; }

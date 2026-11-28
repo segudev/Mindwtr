@@ -835,7 +835,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                     >
                         <div
                             className={cn(
-                                "task-item-display__title font-semibold whitespace-normal break-words text-foreground group-hover/content:text-primary transition-colors",
+                                "task-item-display__title font-medium whitespace-normal break-words text-foreground transition-colors",
                                 dense ? "text-sm" : "text-base",
                                 taskIsCompleted && "line-through text-muted-foreground",
                                 actionsOverlay && "pr-28",
@@ -881,7 +881,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                         </div>
                     )}
                     {(showCompactMeta || isReference) && !isViewOpen && hasCollapsedMetadata && renderMetadataRow(cn(
-                        "gap-2 text-muted-foreground",
+                        "gap-x-3 gap-y-1 text-muted-foreground",
                         dense ? "mt-0.5" : "mt-1",
                         (overlayDragHandle || overlayQuickDone) && "pl-12"
                     ))}
@@ -1065,7 +1065,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                     onClick={(e) => e.stopPropagation()}
                 >
                     {showActionTags && (
-                        <div className="flex items-center gap-1 max-w-[240px] overflow-hidden">
+                        <div className="flex items-center gap-2 max-w-[240px] overflow-hidden">
                             {task.tags.slice(0, 2).map((tag) => (
                                 <MetadataBadge
                                     key={tag}
@@ -1195,6 +1195,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                             {!isReference && showStatusSelect && (
                                 <ToolbarSelect
                                     pill
+                                    className="task-item-display__status"
                                     value={task.status}
                                     label={t('task.aria.status')}
                                     onChange={(status) => {

@@ -27,20 +27,9 @@ type ContrastViolation = {
 
 const KNOWN_CONTRAST_VIOLATIONS = new Set<string>([
 
-    'light | color-contrast | #228145 on #e0ede5',
-    'material3-light | color-contrast | #228145 on #e0ede5',
-    'nord | color-contrast | #77c591 on #3f4f55',
-    'nord | color-contrast | #77c591 on #43545b',
-    'sepia | color-contrast | #3e743e on #dbdbc2',
-    'sepia | color-contrast | #3e743e on #dee0c9',
-    'sepia | color-contrast | #3e743e on #e0e1cc',
-    'sepia | color-contrast | #855e33 on #efe2c7',
     'sepia | color-contrast | #886134 on #e9dec8',
-    'catppuccin-macchiato | color-contrast | #a5adcb on #494d64',
     'dracula | color-contrast | #bd93f9 on #3b3c4f',
 
-    'light | color-contrast | #9d6607 on #f1f5f9',
-    'material3-light | color-contrast | #9d6607 on #f1f5f9',
 
     'light | color-contrast | #0b64f4 on #e7f0fe',
     'material3-light | color-contrast | #0b64f4 on #e7f0fe',
