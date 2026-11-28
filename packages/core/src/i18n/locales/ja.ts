@@ -290,6 +290,7 @@ export const jaOverrides: Record<string, string> = {
         'nav.sectionLists': 'リスト',
         'nav.sectionOrganize': '整理',
         'nav.sectionArchive': 'アーカイブ',
+        'nav.pinnedProjects': 'ピン留め',
 
 
         'accessibility.skipToContent': 'コンテンツへスキップ',
@@ -1083,6 +1084,11 @@ export const jaOverrides: Record<string, string> = {
         'projects.emptyTag': '空のタグ',
         'projects.deferredSection': 'いつか・たぶん／連絡待ち',
         'projects.duplicate': '複製',
+        'projects.pinToSidebar': 'サイドバーにピン留め',
+        'projects.unpinFromSidebar': 'サイドバーのピン留めを解除',
+        'projects.iconAndColor': 'アイコンと色…',
+        'projects.iconPickerTitle': 'プロジェクトのアイコン',
+        'projects.icon': 'アイコン',
         "projects.convertToSection": "セクションに変換…",
         "projects.convertDestination": "目的地プロジェクト",
         "projects.convertNamedSection": "新しいセクション: {{name}}",

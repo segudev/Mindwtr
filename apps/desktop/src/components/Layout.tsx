@@ -35,6 +35,7 @@ import { ToastHost } from './ToastHost';
 import { areaFilterSelectionToFilters, isTaskVisibleInInbox, resolveAreaFilterSelection, type AreaFilterSelection } from '@mindwtr/core';
 import { SyncService } from '../lib/sync-service';
 import { SidebarAreaFilter } from './ui/SidebarAreaFilter';
+import { SidebarPinnedProjects } from './SidebarPinnedProjects';
 import { SidebarWorkspaceSwitcher } from './workspaces/SidebarWorkspaceSwitcher';
 import { getCalendarTaskDragTaskId, hasCalendarTaskDragData } from '../lib/calendar-task-drag';
 import { stageCalendarDropLanding } from '../lib/calendar-view-params';
@@ -953,6 +954,14 @@ export function Layout({
                                     );
                                 })}
                                 </div>
+                                {section.key === navSections[0]?.key && (
+                                    <SidebarPinnedProjects
+                                        t={t}
+                                        collapsed={isCollapsed}
+                                        isProjectsViewActive={currentView === 'projects'}
+                                        onOpenProjects={() => onViewChange('projects')}
+                                    />
+                                )}
                             </div>
                             );
                         })}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { AlertTriangle, ChevronDown, ChevronRight, ChevronsLeft, Folder, Plus } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, ChevronsLeft, Copy, Palette, Pin, PinOff, Plus } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { isImeComposing } from '../../../lib/ime';
 import { FocusStarIcon } from '../../FocusStarIcon';
@@ -8,6 +8,8 @@ import { SortableProjectRow } from './SortableRows';
 import { LIST_END_GAP } from '../list/list-toolbar';
 import { einkSafeColor, useTaskStore, isFocusedProjectMissingNextAction, tFallback, type Area, type Project, type ProjectTaskSummary } from '@mindwtr/core';
 import { ProjectAreaDropZone } from './project-area-dnd';
+import { ProjectIcon, useProjectAppearance } from './project-icons';
+import { ProjectIconPickerDialog } from './ProjectIconPickerDialog';
 import {
     isProjectAreaCollapsed,
     type ProjectAreaSection,
@@ -161,6 +163,10 @@ export function ProjectsSidebar({
     const theme = useTaskStore((state) => state.settings.theme);
     const focusedCount = focusedProjectCount;
     const [contextMenu, setContextMenu] = useState<{ projectId: string; x: number; y: number } | null>(null);
+    const [iconPickerProjectId, setIconPickerProjectId] = useState<string | null>(null);
+    const { projectIcons, isProjectPinned, toggleProjectPin } = useProjectAppearance();
+    const allProjects = useTaskStore((state) => state.projects);
+    const iconPickerProject = iconPickerProjectId ? allProjects.find((project) => project.id === iconPickerProjectId) : undefined;
     const contextMenuRef = useRef<HTMLDivElement | null>(null);
     const contextMenuReturnFocusRef = useRef<HTMLElement | null>(null);
     const createProjectInputRef = useRef<HTMLInputElement | null>(null);
@@ -426,12 +432,17 @@ export function ProjectsSidebar({
             event.preventDefault();
             closeContextMenu();
         };
-        window.addEventListener('mousedown', handlePointer);
-        window.addEventListener('scroll', handlePointer, true);
-        window.addEventListener('resize', handlePointer);
-        window.addEventListener('contextmenu', handlePointer);
+        // React 19 flushes this effect while the opening `contextmenu` event is
+        // still bubbling, so a listener added now would close the menu at once.
+        const listenTimer = window.setTimeout(() => {
+            window.addEventListener('mousedown', handlePointer);
+            window.addEventListener('scroll', handlePointer, true);
+            window.addEventListener('resize', handlePointer);
+            window.addEventListener('contextmenu', handlePointer);
+        }, 0);
         window.addEventListener('keydown', handleKey);
         return () => {
+            window.clearTimeout(listenTimer);
             window.removeEventListener('mousedown', handlePointer);
             window.removeEventListener('scroll', handlePointer, true);
             window.removeEventListener('resize', handlePointer);
@@ -704,9 +715,10 @@ export function ProjectsSidebar({
                                                         >
                                                     <div className="flex items-center gap-2 px-2 py-2">
                                                                 <div data-project-leading-icon className="relative flex h-8 w-8 flex-none items-center justify-center">
-                                                                    <Folder
+                                                                    <ProjectIcon
+                                                                        name={projectIcons[project.id]}
                                                                         className="h-4 w-4 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0"
-                                                                        style={{ color: einkSafeColor(getProjectColor(project), theme) }}
+                                                                        color={einkSafeColor(getProjectColor(project), theme)}
                                                                     />
                                                                     <span className="absolute inset-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                                                                         {handle}
@@ -831,9 +843,10 @@ export function ProjectsSidebar({
                                                                     >
                                                                         <div className="flex items-center gap-2 px-2 py-2">
                                                                             <div data-project-leading-icon className="relative flex h-8 w-8 flex-none items-center justify-center">
-                                                                                <Folder
+                                                                                <ProjectIcon
+                                                                                    name={projectIcons[project.id]}
                                                                                     className="h-4 w-4 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0"
-                                                                                    style={{ color: einkSafeColor(getProjectColor(project), theme) }}
+                                                                                    color={einkSafeColor(getProjectColor(project), theme)}
                                                                                 />
                                                                                 <span className="absolute inset-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                                                                                     {handle}
@@ -933,9 +946,10 @@ export function ProjectsSidebar({
                                                                         >
                                                                             <div className="flex items-center gap-2 px-2 py-2">
                                                                                 <div data-project-leading-icon className="relative flex h-8 w-8 flex-none items-center justify-center">
-                                                                                    <Folder
+                                                                                    <ProjectIcon
+                                                                                        name={projectIcons[project.id]}
                                                                                         className="h-4 w-4 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0"
-                                                                                        style={{ color: einkSafeColor(getProjectColor(project), theme) }}
+                                                                                        color={einkSafeColor(getProjectColor(project), theme)}
                                                                                     />
                                                                                     <span className="absolute inset-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                                                                                         {handle}
@@ -999,15 +1013,52 @@ export function ProjectsSidebar({
                     <button
                         type="button"
                         role="menuitem"
-                        className="w-full text-left px-3 py-2 rounded hover:bg-muted transition-colors focus:outline-none focus:bg-muted focus-visible:ring-2 focus-visible:ring-primary/40"
+                        className="w-full flex items-center gap-2 text-left px-3 py-2 rounded hover:bg-muted transition-colors focus:outline-none focus:bg-muted focus-visible:ring-2 focus-visible:ring-primary/40"
                         onClick={() => {
                             onDuplicateProject(contextMenu.projectId);
                             closeContextMenu();
                         }}
                     >
+                        <Copy className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
                         {t('projects.duplicate')}
                     </button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className="w-full flex items-center gap-2 text-left px-3 py-2 rounded hover:bg-muted transition-colors focus:outline-none focus:bg-muted focus-visible:ring-2 focus-visible:ring-primary/40"
+                        onClick={() => {
+                            void toggleProjectPin(contextMenu.projectId);
+                            closeContextMenu();
+                        }}
+                    >
+                        {isProjectPinned(contextMenu.projectId)
+                            ? <PinOff className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                            : <Pin className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />}
+                        {isProjectPinned(contextMenu.projectId)
+                            ? tFallback(t, 'projects.unpinFromSidebar', 'Unpin from sidebar')
+                            : tFallback(t, 'projects.pinToSidebar', 'Pin to sidebar')}
+                    </button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className="w-full flex items-center gap-2 text-left px-3 py-2 rounded hover:bg-muted transition-colors focus:outline-none focus:bg-muted focus-visible:ring-2 focus-visible:ring-primary/40"
+                        onClick={() => {
+                            setIconPickerProjectId(contextMenu.projectId);
+                            closeContextMenu();
+                        }}
+                    >
+                        <Palette className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                        {tFallback(t, 'projects.iconAndColor', 'Icon and color…')}
+                    </button>
                 </div>
+            )}
+            {iconPickerProject && (
+                <ProjectIconPickerDialog
+                    project={iconPickerProject}
+                    areaById={areaById}
+                    t={t}
+                    onClose={() => setIconPickerProjectId(null)}
+                />
             )}
         </div>
     );

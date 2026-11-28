@@ -453,6 +453,10 @@ export interface AppearanceSettings {
     showFutureStarts?: boolean;
     unassignedAreaColor?: string;
     mobileQuickAccessView?: MobileQuickAccessView;
+    /** Projects pinned to the desktop sidebar, in display order. */
+    pinnedProjectIds?: string[];
+    /** Custom project icons: project id -> Lucide icon name (kebab-case). */
+    projectIcons?: Record<string, string>;
 }
 
 export interface CalendarSettings {
