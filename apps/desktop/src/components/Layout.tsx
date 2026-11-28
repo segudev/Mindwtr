@@ -757,7 +757,7 @@ export function Layout({
             {             }
             {!isFocusMode && (
                 <aside className={cn(
-                    "border-r border-border bg-card flex flex-col",
+                    "border-r border-border/70 bg-muted/40 flex flex-col",
                     isCollapsed ? "w-16 shrink-0 p-2" : "w-64 shrink-0 px-3 pt-5 pb-3"
                 )}>
                 <div className={cn(
@@ -791,13 +791,13 @@ export function Layout({
                 <button
                     onClick={triggerSearch}
                     className={cn(
-                        "w-full flex items-center gap-2.5 px-2.5 py-2 mb-4 rounded-md border border-border/70 bg-background/60 text-[13px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary/40",
+                        "w-full flex items-center gap-2.5 px-2.5 py-2 mb-4 rounded-lg border border-border/60 bg-background text-[13px] font-medium text-foreground shadow-sm transition-colors hover:border-border focus-visible:ring-2 focus-visible:ring-primary/40",
                         isCollapsed && "justify-center px-2"
                     )}
                     title={`${searchTitleLabel} (${searchShortcutHint})`}
                     aria-label={searchTitleLabel}
                 >
-                    <Search className="w-3.5 h-3.5 text-primary" />
+                    <Search className="w-3.5 h-3.5 text-muted-foreground" />
                     {!isCollapsed && (
                         <>
                             <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
@@ -852,12 +852,12 @@ export function Layout({
                         </div>
                     )}
 
-                    <nav className="space-y-3.5 pb-2" data-sidebar-nav>
+                    <nav className="space-y-4 pb-2" data-sidebar-nav>
                         {navSections.map((section) => {
                             const isSectionCollapsed = !isCollapsed && !section.hideHeader && collapsedSections.has(section.key) && dragOpenedSectionKey !== section.key;
                             const sectionId = `sidebar-section-${section.key}`;
                             return (
-                            <div key={section.key} className="space-y-1" data-sidebar-section>
+                            <div key={section.key} className="space-y-0.5" data-sidebar-section>
                                 {!isCollapsed && !section.hideHeader && (
                                     <button
                                         type="button"
@@ -871,7 +871,7 @@ export function Layout({
                                         aria-expanded={!isSectionCollapsed}
                                         aria-controls={sectionId}
                                         data-sidebar-section-toggle
-                                        className="group w-full flex h-7 items-center gap-1 rounded-md px-2.5 text-sm font-semibold text-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 cursor-pointer"
+                                        className="group w-full flex h-7 items-center gap-1 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 cursor-pointer"
                                     >
                                         <ChevronDown
                                             className={cn(
@@ -885,30 +885,19 @@ export function Layout({
                                 <div
                                     id={sectionId}
                                     hidden={isSectionCollapsed}
-                                    className={cn("space-y-1", isSectionCollapsed && "hidden")}
+                                    className={cn("space-y-0.5", isSectionCollapsed && "hidden")}
                                 >
                                 {section.items.map((item) => {
                                     const itemLabel = item.labelKey ? tFallback(t, item.labelKey, item.fallbackLabel ?? item.id) : (item.fallbackLabel ?? item.id);
                                     const isActiveItem = currentView === item.id || item.activeIds?.includes(currentView) === true;
                                     const isDropTarget = item.id === 'calendar' || NAV_DROP_STATUSES[item.id] !== undefined;
                                     const tone = item.tone ?? 'normal';
-                                    const inactiveItemClass = tone === 'primary'
-                                        ? 'text-foreground hover:bg-accent/80 hover:text-foreground'
-                                        : tone === 'recessed'
-                                            ? 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-                                            : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground';
-                                    const inactiveIconClass = tone === 'primary'
-                                        ? 'text-primary/80'
-                                        : tone === 'recessed'
-                                            ? 'text-muted-foreground/80'
-                                            : 'text-muted-foreground';
-                                    const itemWeightClass = isActiveItem
-                                        ? 'font-medium'
-                                        : tone === 'primary'
-                                            ? 'font-semibold'
-                                            : tone === 'recessed'
-                                                ? 'font-normal'
-                                                : 'font-medium';
+                                    // Quiet rows: muted text and icons, the active row lifts as a raised surface.
+                                    const inactiveItemClass = tone === 'recessed'
+                                        ? 'text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground'
+                                        : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground';
+                                    const inactiveIconClass = 'text-muted-foreground';
+                                    const itemWeightClass = tone === 'recessed' && !isActiveItem ? 'font-normal' : 'font-medium';
                                     return (
                                     <button
                                         key={item.id}
@@ -923,8 +912,8 @@ export function Layout({
                                         className={cn(
                                             "w-full flex items-center rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset",
                                             itemWeightClass,
-                                            isActiveItem ? "bg-primary/5 text-primary" : inactiveItemClass,
-                                            isCollapsed ? "h-10 justify-center px-2" : "h-9 justify-between px-2.5",
+                                            isActiveItem ? "bg-background text-foreground shadow-sm ring-1 ring-border/60" : inactiveItemClass,
+                                            isCollapsed ? "h-10 justify-center px-2" : "h-8 justify-between px-2.5",
 
 
                                             isDropTarget && taskDragActive && "outline-dashed outline-2 -outline-offset-2 outline-primary/50 bg-primary/10 text-primary",
@@ -934,15 +923,15 @@ export function Layout({
                                         title={itemLabel}
                                     >
                                         <div className={cn("flex min-w-0 items-center gap-2.5", isCollapsed && "gap-0")}>
-                                            <item.icon className={cn("w-4 h-4 shrink-0", isActiveItem ? "text-primary" : inactiveIconClass)} />
+                                            <item.icon className={cn("w-4 h-4 shrink-0", isActiveItem ? "text-primary" : inactiveIconClass)} strokeWidth={isActiveItem ? 2.25 : 1.75} />
                                             {!isCollapsed && <span className="truncate">{itemLabel}</span>}
                                         </div>
                                         {!isCollapsed && item.count !== undefined && item.count > 0 && (
                                             <span className={cn(
-                                                "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
+                                                "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums",
                                                 isActiveItem
-                                                    ? "bg-primary text-primary-foreground"
-                                                    : "bg-muted text-muted-foreground"
+                                                    ? "text-foreground"
+                                                    : "text-muted-foreground"
                                             )}>
                                                 {item.count}
                                             </span>
