@@ -186,7 +186,7 @@ describe('Layout content width', () => {
         expect(container.querySelector('[data-view-sidebar-slot]')).toBeNull();
         expect(queryByRole('separator')).not.toBeInTheDocument();
         expect(container.querySelector('aside')).toHaveClass('w-64', 'shrink-0');
-        expect(container.querySelectorAll('[data-sidebar-section-toggle]')).toHaveLength(4);
+        expect(container.querySelectorAll('[data-sidebar-section-toggle]')).toHaveLength(2);
         expect(getByRole('button', { name: 'More' })).toBeInTheDocument();
         expect(getByRole('button', { name: 'Add Task (Inbox)' })).toBeInTheDocument();
     });

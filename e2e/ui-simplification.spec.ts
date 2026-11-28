@@ -216,7 +216,7 @@ test('sidebar group titles match their navigation items in size', async ({ page 
     await expect(inbox).toBeVisible();
     const itemSize = await inbox.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
     const titles = page.locator('[data-sidebar-section-toggle] span');
-    await expect(titles).toHaveCount(4);
+    await expect(titles).toHaveCount(2);
     for (const title of await titles.all()) {
         expect(await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBe(itemSize);
     }

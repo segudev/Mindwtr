@@ -64,6 +64,8 @@ type NavItem = {
 type NavSection = {
     key: string;
     label: string;
+    /** Always-expanded group rendered without a title row. */
+    hideHeader?: boolean;
     items: NavItem[];
 };
 
@@ -80,7 +82,7 @@ const NAV_DROP_STATUSES: Record<string, TaskStatus> = {
     history: 'done',
 };
 const SECTION_COLLAPSE_STORAGE_KEY = 'mindwtr:sidebar:collapsedSections';
-const DEFAULT_COLLAPSED_SECTION_KEYS = ['secondary'];
+const DEFAULT_COLLAPSED_SECTION_KEYS = ['lists', 'secondary'];
 
 function createDefaultCollapsedSections(): Set<string> {
     return new Set(DEFAULT_COLLAPSED_SECTION_KEYS);
@@ -334,28 +336,25 @@ export function Layout({
 
     const navSections = useMemo<NavSection[]>(() => ([
         {
-            key: 'focus',
+            // Everyday views stay visible without a group title.
+            key: 'essentials',
             label: tFallback(t, 'nav.sectionFocus', 'Focus'),
+            hideHeader: true,
             items: [
                 { id: 'agenda', labelKey: 'nav.agenda', icon: Target, tone: 'primary' },
                 { id: 'inbox', labelKey: 'nav.inbox', icon: TASK_STATUS_ICONS.inbox, count: inboxCount, tone: 'primary' },
+                { id: 'projects', labelKey: 'nav.projects', icon: Folder, tone: 'primary' },
+                { id: 'calendar', labelKey: 'nav.calendar', icon: Calendar, tone: 'primary' },
+                { id: 'review', labelKey: 'nav.review', icon: CheckCircle2, tone: 'primary' },
             ],
         },
         {
             key: 'lists',
             label: tFallback(t, 'nav.sectionLists', 'Lists'),
             items: [
-                { id: 'projects', labelKey: 'nav.projects', icon: Folder, tone: 'primary' },
                 { id: 'someday', labelKey: 'nav.someday', icon: TASK_STATUS_ICONS.someday },
                 { id: 'waiting', labelKey: 'nav.waiting', icon: TASK_STATUS_ICONS.waiting },
-            ],
-        },
-        {
-            key: 'organize',
-            label: tFallback(t, 'nav.sectionOrganize', 'Organize'),
-            items: [
-                { id: 'calendar', labelKey: 'nav.calendar', icon: Calendar },
-                { id: 'review', labelKey: 'nav.review', icon: CheckCircle2 },
+                { id: 'reference', labelKey: 'nav.reference', icon: TASK_STATUS_ICONS.reference },
                 { id: 'contexts', labelKey: 'nav.contexts', icon: Tag },
             ],
         },
@@ -363,13 +362,12 @@ export function Layout({
             key: 'secondary',
             label: tFallback(t, 'common.more', 'More'),
             items: [
-                { id: 'reference', labelKey: 'nav.reference', icon: TASK_STATUS_ICONS.reference },
-                ...(isObsidianEnabled
-                    ? [{ id: 'obsidian', labelKey: 'nav.obsidian', fallbackLabel: 'Obsidian', icon: BookOpen }]
-                    : []),
                 { id: 'board', labelKey: 'nav.board', icon: Kanban },
                 ...(isTimelineEnabled
                     ? [{ id: 'timeline', labelKey: 'nav.timeline', fallbackLabel: 'Timeline', icon: GanttChartSquare }]
+                    : []),
+                ...(isObsidianEnabled
+                    ? [{ id: 'obsidian', labelKey: 'nav.obsidian', fallbackLabel: 'Obsidian', icon: BookOpen }]
                     : []),
                 {
                     id: 'history',
@@ -856,11 +854,11 @@ export function Layout({
 
                     <nav className="space-y-3.5 pb-2" data-sidebar-nav>
                         {navSections.map((section) => {
-                            const isSectionCollapsed = !isCollapsed && collapsedSections.has(section.key) && dragOpenedSectionKey !== section.key;
+                            const isSectionCollapsed = !isCollapsed && !section.hideHeader && collapsedSections.has(section.key) && dragOpenedSectionKey !== section.key;
                             const sectionId = `sidebar-section-${section.key}`;
                             return (
                             <div key={section.key} className="space-y-1" data-sidebar-section>
-                                {!isCollapsed && (
+                                {!isCollapsed && !section.hideHeader && (
                                     <button
                                         type="button"
                                         onClick={() => toggleSection(section.key)}
