@@ -349,19 +349,14 @@ export function Layout({
             ],
         },
         {
+            // Where tasks get sorted: deferred lists, reference, contexts and alternate views.
             key: 'lists',
-            label: tFallback(t, 'nav.sectionLists', 'Lists'),
+            label: tFallback(t, 'nav.sectionOrganize', 'Organize'),
             items: [
                 { id: 'someday', labelKey: 'nav.someday', icon: TASK_STATUS_ICONS.someday },
                 { id: 'waiting', labelKey: 'nav.waiting', icon: TASK_STATUS_ICONS.waiting },
                 { id: 'reference', labelKey: 'nav.reference', icon: TASK_STATUS_ICONS.reference },
                 { id: 'contexts', labelKey: 'nav.contexts', icon: Tag },
-            ],
-        },
-        {
-            key: 'secondary',
-            label: tFallback(t, 'common.more', 'More'),
-            items: [
                 { id: 'board', labelKey: 'nav.board', icon: Kanban },
                 ...(isTimelineEnabled
                     ? [{ id: 'timeline', labelKey: 'nav.timeline', fallbackLabel: 'Timeline', icon: GanttChartSquare }]
@@ -369,6 +364,12 @@ export function Layout({
                 ...(isObsidianEnabled
                     ? [{ id: 'obsidian', labelKey: 'nav.obsidian', fallbackLabel: 'Obsidian', icon: BookOpen }]
                     : []),
+            ],
+        },
+        {
+            key: 'secondary',
+            label: tFallback(t, 'nav.sectionArchive', 'Archive'),
+            items: [
                 {
                     id: 'history',
                     labelKey: 'nav.history',

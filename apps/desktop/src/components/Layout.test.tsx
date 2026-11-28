@@ -116,7 +116,7 @@ describe('Layout shared view actions', () => {
     it('uses More for secondary navigation without the obsolete CSV action', () => {
         renderLayout('next');
 
-        expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-expanded', 'false');
         expect(screen.queryByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument();
     });
 });
@@ -187,7 +187,7 @@ describe('Layout content width', () => {
         expect(queryByRole('separator')).not.toBeInTheDocument();
         expect(container.querySelector('aside')).toHaveClass('w-64', 'shrink-0');
         expect(container.querySelectorAll('[data-sidebar-section-toggle]')).toHaveLength(2);
-        expect(getByRole('button', { name: 'More' })).toBeInTheDocument();
+        expect(getByRole('button', { name: 'Archive' })).toBeInTheDocument();
         expect(getByRole('button', { name: 'Add Task (Inbox)' })).toBeInTheDocument();
     });
 
@@ -258,9 +258,9 @@ describe('Layout secondary history navigation', () => {
     it('collapses secondary navigation by default on a fresh sidebar', () => {
         const { container, getByRole } = renderLayout();
 
-        expect(getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+        expect(getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-expanded', 'false');
         expect(container.querySelector('#sidebar-section-secondary')).toHaveClass('hidden');
-        fireEvent.click(getByRole('button', { name: 'More' }));
+        fireEvent.click(getByRole('button', { name: 'Archive' }));
         expect(getByRole('button', { name: 'History' })).toBeInTheDocument();
     });
 
@@ -268,7 +268,7 @@ describe('Layout secondary history navigation', () => {
         const { container, getByRole } = renderLayout('trash');
 
         await waitFor(() => {
-            expect(getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'true');
+            expect(getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-expanded', 'true');
             expect(container.querySelector('#sidebar-section-secondary')).not.toHaveClass('hidden');
         });
         expect(getByRole('button', { name: 'Trash' })).toHaveAttribute('aria-current', 'page');
@@ -279,13 +279,13 @@ describe('Layout secondary history navigation', () => {
 
         const { container, getByRole } = renderLayout();
 
-        expect(getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+        expect(getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-expanded', 'false');
         expect(container.querySelector('#sidebar-section-secondary')).toHaveClass('hidden');
     });
 
     it('uses the full More header row as the expansion target', () => {
         const { container, getByRole } = renderLayout();
-        const archiveHeader = getByRole('button', { name: 'More' });
+        const archiveHeader = getByRole('button', { name: 'Archive' });
 
         expect(archiveHeader).toHaveAttribute('aria-controls', 'sidebar-section-secondary');
         fireEvent.click(archiveHeader);
@@ -336,7 +336,7 @@ describe('Layout Obsidian nav visibility', () => {
         const { getByRole, queryByRole } = renderLayout();
 
         expect(queryByRole('button', { name: 'Obsidian' })).not.toBeInTheDocument();
-        fireEvent.click(getByRole('button', { name: 'More' }));
+        fireEvent.click(getByRole('button', { name: 'Organize' }));
         expect(getByRole('button', { name: 'Obsidian' })).toBeInTheDocument();
     });
 });

@@ -251,7 +251,7 @@ export const frOverrides: Record<string, string> = {
         'nav.sectionFocus': 'Priorités du jour',
         'nav.sectionLists': 'Listes',
         'nav.sectionOrganize': 'Organiser',
-        'nav.sectionArchive': 'Archiver',
+        'nav.sectionArchive': 'Archives',
 
 
         'quickAdd.help': 'L’ajout rapide prend en charge /start:<when>, /due:<when>, /review:<when>, /remind-due:1d, /remind-start:30m, /estimate:45m, /note:<text>, /link:<url>, /energy:<level>, /priority:<level>, /next, /* focus, /area:<name> ou !Area, @context, #tag, +Project, %Person (ou %"Full Name").',
