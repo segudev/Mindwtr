@@ -39,6 +39,8 @@ const baseArea: Area = {
     updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
+const byExactDate = (label: string) => (title: string) => title.endsWith(`: ${label}`);
+
 describe('TaskItemDisplay', () => {
     beforeEach(() => {
         act(() => {
@@ -98,9 +100,9 @@ describe('TaskItemDisplay', () => {
         const view = render(clockRow({ ...baseTask, status: 'next', recurrence, dueDate }));
         try {
             const label = safeFormatDate(dueDate, 'Pp');
-            expect(view.getByText(label).closest('.metadata-badge')).toHaveClass('text-warning');
+            expect(view.getByTitle(byExactDate(label)).closest('.metadata-badge')).toHaveClass('text-warning');
             act(() => { vi.advanceTimersByTime(30_001); });
-            expect(view.getByText(label).closest('.metadata-badge')).toHaveClass('text-destructive');
+            expect(view.getByTitle(byExactDate(label)).closest('.metadata-badge')).toHaveClass('text-destructive');
         } finally {
             view.unmount();
             configureDateFormatting(formatting);
@@ -117,9 +119,9 @@ describe('TaskItemDisplay', () => {
         try {
             const label = safeFormatDate(dueDate, 'Pp');
             act(() => { hidden = true; document.dispatchEvent(new Event('visibilitychange')); vi.advanceTimersByTime(20_000); });
-            expect(view.getByText(label).closest('.metadata-badge')).toHaveClass('text-warning');
+            expect(view.getByTitle(byExactDate(label)).closest('.metadata-badge')).toHaveClass('text-warning');
             act(() => { hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
-            expect(view.getByText(label).closest('.metadata-badge')).toHaveClass('text-destructive');
+            expect(view.getByTitle(byExactDate(label)).closest('.metadata-badge')).toHaveClass('text-destructive');
         } finally {
             view.unmount();
             hiddenSpy.mockRestore();
@@ -134,12 +136,12 @@ describe('TaskItemDisplay', () => {
         const reference = render(clockRow({ ...baseTask, status: 'reference', dueDate: '2026-10-08' }));
         try {
             act(() => { vi.advanceTimersByTime(30_001); });
-            expect(dateOnly.getByText(safeFormatDate('2026-10-09', 'P')).closest('.metadata-badge')).toHaveClass('text-warning');
+            expect(dateOnly.getByTitle(byExactDate(safeFormatDate('2026-10-09', 'P'))).closest('.metadata-badge')).toHaveClass('text-warning');
             expect(done.container.querySelector('.text-destructive')).toBeNull();
             expect(reference.container.querySelector('.text-destructive')).toBeNull();
             vi.setSystemTime(new Date(2026, 9, 10, 0, 0, 0, 1));
             act(() => { document.dispatchEvent(new Event('visibilitychange')); });
-            expect(dateOnly.getByText(safeFormatDate('2026-10-09', 'P')).closest('.metadata-badge')).toHaveClass('text-destructive');
+            expect(dateOnly.getByTitle(byExactDate(safeFormatDate('2026-10-09', 'P'))).closest('.metadata-badge')).toHaveClass('text-destructive');
         } finally {
             dateOnly.unmount();
             done.unmount();
@@ -952,7 +954,7 @@ describe('TaskItemDisplay', () => {
             </LanguageProvider>
         );
 
-        expect(getByText(`Completed: ${completionLabel}`)).toBeInTheDocument();
+        expect(getByText(/^Completed: \S/).closest('[title]')).toHaveAttribute('title', `Completed: ${completionLabel}`);
     });
 
     it('shows the start chip in the compact-details-off fallback row for a timed start, not a date-only start', () => {
@@ -994,13 +996,13 @@ describe('TaskItemDisplay', () => {
         );
 
         const timed = renderTask(timedStartTask);
-        expect(timed.getByText(startLabel)).toBeInTheDocument();
+        expect(timed.getByTitle(byExactDate(startLabel))).toBeInTheDocument();
         timed.unmount();
 
         const dateOnlyStartTask: Task = { ...timedStartTask, id: 'task-2', startTime: '2026-05-12' };
         expect(hasTimeComponent(dateOnlyStartTask.startTime)).toBe(false);
         const dateOnly = renderTask(dateOnlyStartTask);
-        expect(dateOnly.queryByText(safeFormatDate(dateOnlyStartTask.startTime, 'P'))).not.toBeInTheDocument();
+        expect(dateOnly.queryByTitle(byExactDate(safeFormatDate(dateOnlyStartTask.startTime, 'P')))).not.toBeInTheDocument();
     });
 
     it('marks a task with a description when details are hidden (#1287)', () => {
@@ -1856,7 +1858,7 @@ describe('TaskItemDisplay', () => {
 
     it('labels a cancelled archive row without completion styling or time editing', () => {
         const cancelledAt = '2026-01-02T10:00:00.000Z';
-        const { container, getByText, queryByLabelText } = render(
+        const { container, getByTitle, queryByLabelText } = render(
             <LanguageProvider>
                 <TaskItemDisplay
                     task={{ ...baseTask, status: 'archived', cancelledAt }}
@@ -1885,7 +1887,7 @@ describe('TaskItemDisplay', () => {
             </LanguageProvider>
         );
 
-        expect(getByText(`Cancelled: ${safeFormatDate(cancelledAt, 'Pp', cancelledAt)}`)).toBeInTheDocument();
+        expect(getByTitle(`Cancelled: ${safeFormatDate(cancelledAt, 'Pp', cancelledAt)}`)).toHaveTextContent(/^Cancelled: /);
         expect(queryByLabelText('Edit completion time')).not.toBeInTheDocument();
         expect(container.querySelector('.task-item-display__title')).not.toHaveClass('line-through');
     });
@@ -1936,7 +1938,7 @@ describe('TaskItemDisplay', () => {
 
     it('paints a due date red only once it has passed (#640)', () => {
         const dueColorFor = (dueDate: string) => {
-            const { getByText, unmount } = render(
+            const { getByTitle, unmount } = render(
                 <LanguageProvider>
                     <TaskItemDisplay
                         task={{ ...baseTask, status: 'next', dueDate }}
@@ -1965,7 +1967,7 @@ describe('TaskItemDisplay', () => {
             );
             const label = safeFormatDate(dueDate, hasTimeComponent(dueDate) ? 'Pp' : 'P');
 
-            const className = getByText(label).closest('.metadata-badge')?.className ?? '';
+            const className = getByTitle(byExactDate(label)).closest('.metadata-badge')?.className ?? '';
             unmount();
             return className;
         };

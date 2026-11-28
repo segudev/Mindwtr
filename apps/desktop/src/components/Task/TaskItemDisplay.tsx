@@ -1,6 +1,6 @@
 import { AlertTriangle, AlignLeft, Folder, Calendar as CalendarIcon, Tag, Trash2, ArrowRight, Repeat, Check, Circle, CheckCircle2, Clock, Timer, Link2, ListChecks, Paperclip, RotateCcw, Copy, MapPin, History, Hourglass, Play, Zap, MoreHorizontal, XCircle } from 'lucide-react';
 import type { Area, Attachment, Project, RangeSelectionOptions, Section, Task, TaskStatus, RecurrenceRule, RecurrenceStrategy, Language } from '@mindwtr/core';
-import { einkSafeColor, DEFAULT_AREA_COLOR, getTaskPriorityColors, formatRecurrenceLabel, formatTimeEstimateLabel, formatTimeSpentLabel, getChecklistProgress, getContextColor, getInlineMarkdownPreview, getRecurringTaskPreviewDate, getTaskAgeLabel, getTaskDateCoherenceIssues, getTaskStaleness, getTaskUrgency, hasTimeComponent, formatTaskScheduleDisplay, getDateFormattingConfig, isTaskActionable, isTaskCancelled, isTaskCompleted, isTaskFinished, safeFormatDate, resolveTaskTextDirection, tFallback } from '@mindwtr/core';
+import { einkSafeColor, DEFAULT_AREA_COLOR, getTaskPriorityColors, formatRecurrenceLabel, formatTimeEstimateLabel, formatTimeSpentLabel, getChecklistProgress, getContextColor, getInlineMarkdownPreview, getRecurringTaskPreviewDate, getTaskAgeLabel, getTaskDateCoherenceIssues, getTaskStaleness, getTaskUrgency, hasTimeComponent, formatTaskRelativeDate, getDateFormattingConfig, isTaskActionable, isTaskCancelled, isTaskCompleted, isTaskFinished, safeFormatDate, resolveTaskTextDirection, tFallback } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
 import { STATUS_PILL_CLASSES } from '../../lib/status-colors';
@@ -138,13 +138,11 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
     theme,
     t,
 }: TaskItemDisplayProps) {
-    useTaskDisplayClock(isTaskActionable(task) && Boolean(task.dueDate || showTaskAge || (relativeScheduleDates && task.startTime)));
-    const scheduleFormatting = getDateFormattingConfig();
+    useTaskDisplayClock(Boolean(task.dueDate || task.startTime || task.completedAt || task.cancelledAt || (isTaskActionable(task) && showTaskAge)));
+    const scheduleFormatting = { ...getDateFormattingConfig(), language };
     const now = new Date();
-    const startDisplay = relativeScheduleDates ? formatTaskScheduleDisplay({ value: task.startTime, kind: 'start', relative: true,
-        now, dateFormatting: scheduleFormatting, t }) : null;
-    const dueDisplay = relativeScheduleDates ? formatTaskScheduleDisplay({ value: task.dueDate, kind: 'due', relative: true,
-        now, dateFormatting: scheduleFormatting, t }) : null;
+    const startDisplay = formatTaskRelativeDate({ value: task.startTime, kind: 'start', now, dateFormatting: scheduleFormatting });
+    const dueDisplay = formatTaskRelativeDate({ value: task.dueDate, kind: 'due', now, dateFormatting: scheduleFormatting });
     const exactStart = startDisplay ? `${tFallback(t, 'taskEdit.startDateLabel', 'Start')}: ${startDisplay.exactLabel}` : undefined;
     const exactDue = dueDisplay ? `${tFallback(t, 'taskEdit.dueDateLabel', 'Due')}: ${dueDisplay.exactLabel}` : undefined;
     const {
@@ -209,9 +207,9 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
         : taskIsCompleted
             ? task.completedAt || task.updatedAt
             : undefined;
-    const completionLabel = completionTimestamp
-        ? safeFormatDate(completionTimestamp, 'Pp', completionTimestamp)
-        : '';
+    const completionDisplay = formatTaskRelativeDate({ value: completionTimestamp, kind: 'timestamp', now, dateFormatting: scheduleFormatting });
+    const completionLabel = completionDisplay?.label
+        ?? (completionTimestamp ? safeFormatDate(completionTimestamp, 'Pp', completionTimestamp) : '');
     const dateIssueLabel = getTaskDateCoherenceIssues(task).some((issue) => issue.code === 'start_after_due')
         ? tFallback(t, 'task.dateIssue.startAfterDue', 'Starts after due date')
         : '';
@@ -456,13 +454,17 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
         : t('waiting.moveToNext');
     const renderCompletionMetadataBadge = () => {
         if (!completionLabel) return null;
+        const completionPrefix = taskIsCancelled
+            ? tFallback(t, 'task.cancelled', 'Cancelled')
+            : tFallback(t, 'list.done', 'Completed');
+        const exactCompletion = completionDisplay ? `${completionPrefix}: ${completionDisplay.exactLabel}` : undefined;
         const badge = (
             <MetadataBadge
                 variant="info"
                 icon={taskIsCancelled ? XCircle : Check}
-                label={`${taskIsCancelled
-                    ? tFallback(t, 'task.cancelled', 'Cancelled')
-                    : tFallback(t, 'list.done', 'Completed')}: ${completionLabel}`}
+                label={`${completionPrefix}: ${completionLabel}`}
+                ariaLabel={exactCompletion}
+                title={exactCompletion}
             />
         );
 

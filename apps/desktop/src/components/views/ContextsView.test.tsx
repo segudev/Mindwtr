@@ -562,12 +562,12 @@ describe('ContextsView', () => {
         const formattedDueDate = safeFormatDate(dueDate, 'P');
 
         expect(view.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
-        expect(view.queryByText(formattedDueDate)).not.toBeInTheDocument();
+        expect(view.queryByTitle((title) => title.endsWith(`: ${formattedDueDate}`))).not.toBeInTheDocument();
 
         fireEvent.click(view.getByRole('button', { name: 'Show details' }));
 
         expect(view.getByRole('button', { name: 'Hide details' })).toBeInTheDocument();
-        expect(view.getByText(formattedDueDate)).toBeInTheDocument();
+        expect(view.getByTitle((title) => title.endsWith(`: ${formattedDueDate}`))).toBeInTheDocument();
         expect(useUiStore.getState().listOptions.showDetails).toBe(true);
     });
 

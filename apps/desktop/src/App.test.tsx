@@ -235,9 +235,9 @@ describe('App', () => {
         }));
 
         try {
-            const { getByText } = renderWithProviders(<App />);
+            const { getByTitle } = renderWithProviders(<App />);
             await waitFor(() => {
-                expect(getByText('23-11-2027')).toBeInTheDocument();
+                expect(getByTitle(/: 23-11-2027$/)).toBeInTheDocument();
             });
 
             act(() => {
@@ -247,7 +247,7 @@ describe('App', () => {
                 }));
             });
             await waitFor(() => {
-                expect(getByText('11/23/2027')).toBeInTheDocument();
+                expect(getByTitle(/: 11\/23\/2027$/)).toBeInTheDocument();
             });
 
             act(() => {
@@ -257,7 +257,7 @@ describe('App', () => {
                 }));
             });
             await waitFor(() => {
-                expect(getByText('23-11-2027')).toBeInTheDocument();
+                expect(getByTitle(/: 23-11-2027$/)).toBeInTheDocument();
             });
         } finally {
             invokeSpy.mockResolvedValueOnce(null);
