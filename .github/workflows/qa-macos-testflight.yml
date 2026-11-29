@@ -1,32 +1,5 @@
 name: QA macOS TestFlight
 
-# Builds a Mac App Store-signed QA copy of the desktop app under YOUR OWN
-# Apple team and bundle id, then uploads it to TestFlight so it can be
-# installed from the TestFlight app on macOS (internal testers, no review).
-#
-# The upstream App Store workflow (release-macos-appstore.yml) is tied to the
-# upstream team and bundle id, so this workflow rewrites the identifier,
-# entitlements and product name at build time instead of touching the
-# committed config.
-#
-# Required repository secrets (Settings > Secrets and variables > Actions > Secrets):
-#   APPLE_TEAM_ID              10-character Apple Developer team id
-#   MAS_CERTIFICATE            base64 of the "Apple Distribution" certificate exported as .p12
-#   MAS_CERTIFICATE_PWD        password of that .p12 (may be empty)
-#   MAS_INSTALLER_CERTIFICATE  base64 of the "Mac Installer Distribution" certificate as .p12
-#   MAS_INSTALLER_CERT_PWD     password of that .p12 (may be empty)
-#   MAS_PROVISIONING_PROFILE   base64 of the "Mac App Store Connect" provisioning profile for QA_BUNDLE_ID
-#   IOS_ASC_KEY_ID             App Store Connect API key id
-#   IOS_ASC_ISSUER_ID          App Store Connect API issuer id
-#   IOS_ASC_PRIVATE_KEY        content of the AuthKey_XXXX.p8 file
-#
-# Required repository variable (Settings > Secrets and variables > Actions > Variables):
-#   QA_BUNDLE_ID               bundle id registered in your Apple account, e.g. com.example.mindwtr.qa
-# Optional repository variable:
-#   QA_ICLOUD_CONTAINER        iCloud container (e.g. iCloud.com.example.mindwtr.qa) to keep iCloud sync.
-#                              When unset, iCloud/CloudKit and push entitlements are removed and
-#                              iCloud sync must not be chosen in the QA build.
-
 on:
   workflow_dispatch:
     inputs:
@@ -84,7 +57,7 @@ jobs:
           fi
           for key in "${required[@]}"; do
             if [ -z "${!key:-}" ]; then
-              echo "::error::Missing $key (see the header of .github/workflows/qa-macos-testflight.yml)"
+              echo "::error::Missing $key: add it under Settings > Secrets and variables > Actions (QA_BUNDLE_ID is a variable, the rest are secrets)"
               missing=1
             fi
           done
@@ -192,7 +165,6 @@ jobs:
           for (const w of main.app?.windows ?? []) {
             if (w.title === 'Mindwtr') w.title = process.env.QA_PRODUCT_NAME;
           }
-          // The App Store build owns its Info.plist; drop the generic one.
           const mainMac = ((main.bundle ??= {}).macOS ??= {});
           mainMac.infoPlist = './Info.plist';
           if (mainMac.files) delete mainMac.files['Info.plist'];
@@ -219,7 +191,7 @@ jobs:
           ent = plistlib.loads(path.read_bytes())
           ent["com.apple.application-identifier"] = f"{team}.{bundle}"
           ent["com.apple.developer.team-identifier"] = team
-          ent.pop("com.apple.security.application-groups", None)  # no widget in QA builds
+          ent.pop("com.apple.security.application-groups", None)
           if container:
               ent["com.apple.developer.icloud-container-identifiers"] = [container]
           else:
