@@ -1,0 +1,293 @@
+name: QA macOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build (defaults to the branch the workflow runs from)
+        required: false
+        type: string
+      upload:
+        description: Upload the package to TestFlight (off = build and keep the .pkg as a run artifact only)
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+concurrency:
+  group: qa-macos-testflight-${{ inputs.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  qa-testflight:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      QA_BUNDLE_ID: ${{ vars.QA_BUNDLE_ID }}
+      QA_ICLOUD_CONTAINER: ${{ vars.QA_ICLOUD_CONTAINER }}
+      QA_PRODUCT_NAME: Mindwtr QA
+      VITE_FEEDBACK_ENDPOINT_URL: ${{ vars.VITE_FEEDBACK_ENDPOINT_URL || 'https://feedback.mindwtr.app' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Validate QA configuration
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MAS_CERTIFICATE: ${{ secrets.MAS_CERTIFICATE }}
+          MAS_INSTALLER_CERTIFICATE: ${{ secrets.MAS_INSTALLER_CERTIFICATE }}
+          MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
+          IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
+          IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
+          IOS_ASC_PRIVATE_KEY: ${{ secrets.IOS_ASC_PRIVATE_KEY }}
+          UPLOAD: ${{ inputs.upload && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          missing=0
+          required=(QA_BUNDLE_ID APPLE_TEAM_ID MAS_CERTIFICATE MAS_INSTALLER_CERTIFICATE MAS_PROVISIONING_PROFILE)
+          if [ "$UPLOAD" = "true" ]; then
+            required+=(IOS_ASC_KEY_ID IOS_ASC_ISSUER_ID IOS_ASC_PRIVATE_KEY)
+          fi
+          for key in "${required[@]}"; do
+            if [ -z "${!key:-}" ]; then
+              echo "::error::Missing $key: add it under Settings > Secrets and variables > Actions (QA_BUNDLE_ID is a variable, the rest are secrets)"
+              missing=1
+            fi
+          done
+          if [ "${QA_BUNDLE_ID:-}" = "tech.dongdongbh.mindwtr" ]; then
+            echo "::error::QA_BUNDLE_ID must be a bundle id registered in your own Apple account, not the upstream one."
+            missing=1
+          fi
+          [ "$missing" -eq 0 ]
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@631a55b12751854ce901bb631d5902ceb48146f7
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Install Intel Rust target
+        run: rustup target add x86_64-apple-darwin
+
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: qa-testflight
+
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: ".bun-version"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Import signing certificates
+        env:
+          MAS_CERTIFICATE: ${{ secrets.MAS_CERTIFICATE }}
+          MAS_CERTIFICATE_PWD: ${{ secrets.MAS_CERTIFICATE_PWD }}
+          MAS_INSTALLER_CERTIFICATE: ${{ secrets.MAS_INSTALLER_CERTIFICATE }}
+          MAS_INSTALLER_CERT_PWD: ${{ secrets.MAS_INSTALLER_CERT_PWD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/mindwtr-qa.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          echo "KEYCHAIN_PASSWORD=$KEYCHAIN_PASSWORD" >> "$GITHUB_ENV"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "$HOME/Library/Keychains/login.keychain-db" "/Library/Keychains/System.keychain"
+          security default-keychain -s "$KEYCHAIN_PATH"
+
+          decode() { printf '%s' "$1" | tr -d '\r\n ' | base64 --decode > "$2"; }
+          decode "$MAS_CERTIFICATE" "$RUNNER_TEMP/qa-app.p12"
+          decode "$MAS_INSTALLER_CERTIFICATE" "$RUNNER_TEMP/qa-installer.p12"
+
+          security import "$RUNNER_TEMP/qa-app.p12" -k "$KEYCHAIN_PATH" -P "${MAS_CERTIFICATE_PWD:-}" -A -T /usr/bin/codesign -T /usr/bin/security
+          security import "$RUNNER_TEMP/qa-installer.p12" -k "$KEYCHAIN_PATH" -P "${MAS_INSTALLER_CERT_PWD:-}" -A -T /usr/bin/productbuild -T /usr/bin/pkgbuild -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign:,productbuild:,pkgbuild: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+          rm -f "$RUNNER_TEMP/qa-app.p12" "$RUNNER_TEMP/qa-installer.p12"
+
+          IDENTITIES="$(security find-identity -v -p basic "$KEYCHAIN_PATH")"
+          APP_IDENTITY="$(sed -n 's/.*"\(Apple Distribution:.*\)".*/\1/p; s/.*"\(3rd Party Mac Developer Application:.*\)".*/\1/p' <<< "$IDENTITIES" | head -n 1)"
+          INSTALLER_IDENTITY="$(sed -n 's/.*"\(3rd Party Mac Developer Installer:.*\)".*/\1/p; s/.*"\(Mac Installer Distribution:.*\)".*/\1/p' <<< "$IDENTITIES" | head -n 1)"
+          if [ -z "$APP_IDENTITY" ] || [ -z "$INSTALLER_IDENTITY" ]; then
+            echo "$IDENTITIES"
+            echo "::error::Expected an 'Apple Distribution' and a 'Mac Installer Distribution' identity in the imported certificates."
+            exit 1
+          fi
+          echo "APP_IDENTITY=$APP_IDENTITY" >> "$GITHUB_ENV"
+          echo "INSTALLER_IDENTITY=$INSTALLER_IDENTITY" >> "$GITHUB_ENV"
+          echo "Using app identity: $APP_IDENTITY"
+          echo "Using installer identity: $INSTALLER_IDENTITY"
+
+      - name: Install provisioning profile
+        env:
+          MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
+        run: |
+          set -euo pipefail
+          PROFILE_PATH="apps/desktop/src-tauri/embedded.provisionprofile"
+          printf '%s' "$MAS_PROVISIONING_PROFILE" | tr -d '\r\n ' | base64 --decode > "$PROFILE_PATH"
+          echo "Provisioning profile application identifier:"
+          security cms -D -i "$PROFILE_PATH" | grep -A1 '<key>com.apple.application-identifier</key>' | tail -n 1 || true
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/mindwtr-qa.provisionprofile"
+
+      - name: Rewrite app identity for the QA build
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require('fs');
+          const base = 'apps/desktop/src-tauri';
+          const read = (f) => JSON.parse(fs.readFileSync(`${base}/${f}`, 'utf8'));
+          const write = (f, v) => fs.writeFileSync(`${base}/${f}`, JSON.stringify(v, null, 2) + '\n');
+
+          const main = read('tauri.conf.json');
+          main.identifier = process.env.QA_BUNDLE_ID;
+          main.productName = process.env.QA_PRODUCT_NAME;
+          for (const w of main.app?.windows ?? []) {
+            if (w.title === 'Mindwtr') w.title = process.env.QA_PRODUCT_NAME;
+          }
+          const mainMac = ((main.bundle ??= {}).macOS ??= {});
+          mainMac.infoPlist = './Info.plist';
+          if (mainMac.files) delete mainMac.files['Info.plist'];
+          write('tauri.conf.json', main);
+
+          const mas = read('tauri.appstore.conf.json');
+          const mac = ((mas.bundle ??= {}).macOS ??= {});
+          mac.signingIdentity = process.env.APP_IDENTITY;
+          mac.bundleVersion = String(process.env.BUILD_NUMBER);
+          mac.infoPlist = './Info.appstore.plist';
+          write('tauri.appstore.conf.json', mas);
+          console.log(`QA identity: ${main.identifier} "${main.productName}" build ${mac.bundleVersion}`);
+          NODE
+
+          python3 - <<'PY'
+          import os, plistlib
+          from pathlib import Path
+
+          team = os.environ["APPLE_TEAM_ID"].strip()
+          bundle = os.environ["QA_BUNDLE_ID"].strip()
+          container = os.environ.get("QA_ICLOUD_CONTAINER", "").strip()
+
+          path = Path("apps/desktop/src-tauri/Entitlements.mas.plist")
+          ent = plistlib.loads(path.read_bytes())
+          ent["com.apple.application-identifier"] = f"{team}.{bundle}"
+          ent["com.apple.developer.team-identifier"] = team
+          ent.pop("com.apple.security.application-groups", None)
+          if container:
+              ent["com.apple.developer.icloud-container-identifiers"] = [container]
+          else:
+              for key in (
+                  "com.apple.developer.icloud-services",
+                  "com.apple.developer.icloud-container-identifiers",
+                  "com.apple.developer.icloud-container-environment",
+                  "com.apple.developer.aps-environment",
+              ):
+                  ent.pop(key, None)
+          path.write_bytes(plistlib.dumps(ent))
+          print(plistlib.dumps(ent).decode())
+
+          if container:
+              bridge = Path("apps/desktop/src-tauri/src/macos_cloudkit_bridge.m")
+              src = bridge.read_text()
+              bridge.write_text(src.replace('@"iCloud.tech.dongdongbh.mindwtr"', f'@"{container}"'))
+          PY
+
+      - name: Build signed app bundle
+        timeout-minutes: 50
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ env.APP_IDENTITY }}
+          VITE_ANALYTICS_RELEASE_VERSION: qa-${{ github.run_number }}
+          WHISPER_DONT_GENERATE_BINDINGS: "1"
+        run: |
+          set -euo pipefail
+          if [ -d apps/desktop/src-tauri/target ]; then
+            find apps/desktop/src-tauri/target -type d -path '*/build/whisper-rs-sys-*' -prune -exec rm -rf {} +
+          fi
+          cd apps/desktop
+          bunx @tauri-apps/cli@2.11.3 build \
+            --target universal-apple-darwin \
+            --bundles app \
+            --config src-tauri/tauri.appstore.conf.json
+
+      - name: Build signed installer package
+        run: |
+          set -euo pipefail
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          APP_PATH="$(find apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::Built .app bundle not found"
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -d --entitlements :- "$APP_PATH" || true
+          python3 scripts/ci/validate-macos-private-apis.py "$APP_PATH"
+
+          PKG_PATH="$RUNNER_TEMP/Mindwtr-QA-${{ github.run_number }}.pkg"
+          xcrun productbuild \
+            --keychain "$KEYCHAIN_PATH" \
+            --component "$APP_PATH" /Applications \
+            --sign "$INSTALLER_IDENTITY" \
+            "$PKG_PATH"
+          echo "PKG_PATH=$PKG_PATH" >> "$GITHUB_ENV"
+          ls -la "$PKG_PATH"
+
+      - name: Keep the package as a run artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: mindwtr-qa-macos-pkg
+          path: ${{ env.PKG_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload to TestFlight
+        if: ${{ inputs.upload }}
+        timeout-minutes: 30
+        env:
+          IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
+          IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
+          IOS_ASC_PRIVATE_KEY: ${{ secrets.IOS_ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          KEY_ID="$(printf '%s' "$IOS_ASC_KEY_ID" | tr -d '\r\n\t ')"
+          ISSUER_ID="$(printf '%s' "$IOS_ASC_ISSUER_ID" | tr -d '\r\n\t ')"
+          mkdir -p "$HOME/private_keys"
+          bash scripts/ci/write-asc-private-key.sh "$IOS_ASC_PRIVATE_KEY" "$HOME/private_keys/AuthKey_${KEY_ID}.p8"
+          xcrun altool --upload-app \
+            --type macos \
+            --file "$PKG_PATH" \
+            --apiKey "$KEY_ID" \
+            --apiIssuer "$ISSUER_ID" \
+            --show-progress
+          rm -f "$HOME/private_keys/AuthKey_${KEY_ID}.p8"
+          {
+            echo "### TestFlight upload done"
+            echo ""
+            echo "Build **${{ github.run_number }}** of \`${QA_BUNDLE_ID}\` was sent to App Store Connect."
+            echo "Apple processes it in roughly 5 to 30 minutes; it then appears in the TestFlight app on your Mac"
+            echo "for internal testers (App Store Connect > your app > TestFlight > Internal Testing)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ]; then security delete-keychain "$KEYCHAIN_PATH" || true; fi
+          rm -f apps/desktop/src-tauri/embedded.provisionprofile
