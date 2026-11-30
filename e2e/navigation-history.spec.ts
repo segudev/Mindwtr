@@ -10,6 +10,7 @@ test('mouse Back and Forward stay inside Mindwtr and restore the selected contex
     });
     await page.setViewportSize({ width: 1500, height: 900 });
     await page.goto('/?view=inbox');
+    await page.getByRole('button', { name: 'Organize', exact: true }).click();
     await page.locator('[data-sidebar-item][data-view="contexts"]').click();
     const phone = page.locator('[data-context-navigation-root]').getByRole('button', { name: '@phone (1)' });
     await phone.click();

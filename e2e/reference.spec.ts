@@ -131,7 +131,7 @@ test('converting an action to Reference keeps an editable checklist and restores
         description: 'Keep these original notes.', checklist: expectedChecklist,
     });
 
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('button', { name: 'Organize', exact: true }).click();
     await page.locator('[data-sidebar-item][data-view="reference"]').click();
     await page.reload();
     const reference = row(page, 'normal-action');
@@ -166,7 +166,7 @@ test('converting an action to Reference keeps an editable checklist and restores
         checklist: [retainedChecklist[0], { ...retainedChecklist[1], title: 'Filed garden notes' }],
     });
     await page.goto('/?view=next');
-    await row(page, 'normal-action').getByText('Ordinary action', { exact: true }).click();
+    await row(page, 'normal-action').getByRole('button', { name: 'Toggle task details: Ordinary action' }).press('Enter');
     await expect(row(page, 'normal-action').getByRole('button', { name: retainedChecklist[0].title, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(row(page, 'normal-action').getByRole('button', { name: 'Filed garden notes', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
