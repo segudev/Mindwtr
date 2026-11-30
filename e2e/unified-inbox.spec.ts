@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { dismissOnboarding, seedAppData } from './seed';
+import { captureToInbox } from './inbox-capture';
 
 for (const filter of [
     { name: 'Work selected', areaIds: ['work'], excludedAreaIds: [] },
@@ -26,7 +27,7 @@ for (const filter of [
         for (const id of ['unassigned', 'work-capture', 'personal-capture', 'project-capture']) {
             await expect(page.locator(`[data-task-id="${id}"]`)).toBeVisible();
         }
-        await expect(page.locator('[data-main-content]').getByText('All areas', { exact: true })).toBeVisible();
+        await expect(page.locator('[data-main-content]').getByRole('radio', { name: 'All', exact: true })).toHaveAttribute('aria-checked', 'true');
         await expect(page.locator('[data-sidebar-item][data-view="inbox"]')).toContainText('4');
         await page.screenshot({ path: testInfo.outputPath('unified-inbox.png') });
         await page.getByRole('button', { name: 'Process Inbox (4)', exact: true }).click();
@@ -70,9 +71,7 @@ for (const defaultAreaMode of ['none', 'active']) {
         });
         await page.goto('/?view=inbox');
         await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
-        const input = page.getByRole('combobox', { name: 'Add Task', exact: true });
-        await input.fill('Fresh captured thought');
-        await input.press('Enter');
+        await captureToInbox(page, 'Fresh captured thought');
         await expect(page.locator('[data-task-id]', { hasText: 'Fresh captured thought' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Process Inbox (1)', exact: true })).toBeVisible();
         await expect.poll(async () => page.evaluate(() => {

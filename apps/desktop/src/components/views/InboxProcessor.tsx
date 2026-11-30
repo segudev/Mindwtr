@@ -1,4 +1,5 @@
-import { Play } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Brain, Play } from 'lucide-react';
 import type { AppData, Area, Project, StoreActionResult, Task } from '@mindwtr/core';
 
 import {
@@ -25,6 +26,7 @@ type InboxProcessorProps = {
     isProcessing: boolean;
     setIsProcessing: (value: boolean) => void;
     onOpenMindSweep?: () => void;
+    headerActionsContainer?: HTMLElement | null;
 };
 
 export function InboxProcessor({
@@ -43,6 +45,7 @@ export function InboxProcessor({
     isProcessing,
     setIsProcessing,
     onOpenMindSweep,
+    headerActionsContainer,
 }: InboxProcessorProps) {
     const {
         inboxCount,
@@ -68,15 +71,48 @@ export function InboxProcessor({
 
     if (!isInbox) return null;
 
-    return (
+    const handleStart = () => {
+        dismissDesktopOnboardingHint('inbox-project');
+        startProcessing();
+    };
+    const headerActions = headerActionsContainer && !isProcessing ? createPortal(
         <>
             {showStartButton && (
+                <button
+                    type="button"
+                    data-inbox-process-button
+                    onClick={handleStart}
+                    aria-label={`${t('process.btn')} (${inboxCount})`}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-full bg-primary/10 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.97]"
+                >
+                    <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                    {t('process.btn')}
+                    <span className="tabular-nums opacity-70">{inboxCount}</span>
+                </button>
+            )}
+            {onOpenMindSweep && (
+                <button
+                    type="button"
+                    data-inbox-mind-sweep-button
+                    onClick={onOpenMindSweep}
+                    title={t('mindSweep.launchButton')}
+                    aria-label={t('mindSweep.launchButton')}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.97]"
+                >
+                    <Brain className="h-4 w-4" aria-hidden="true" />
+                </button>
+            )}
+        </>,
+        headerActionsContainer,
+    ) : null;
+
+    return (
+        <>
+            {headerActions}
+            {showStartButton && headerActionsContainer === undefined && (
                 <div className="flex flex-wrap items-stretch gap-2">
                     <button
-                        onClick={() => {
-                            dismissDesktopOnboardingHint('inbox-project');
-                            startProcessing();
-                        }}
+                        onClick={handleStart}
                         className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap bg-primary px-4 py-3 font-medium text-primary-foreground transition-colors hover:bg-primary/90 rounded-lg"
                     >
                         <Play className="w-4 h-4" />

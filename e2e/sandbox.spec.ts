@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { dismissOnboarding, seedAppData } from './seed';
+import { captureToInbox } from './inbox-capture';
 
 const switchWorkspace = async (page: Page, click: () => Promise<void>) => {
 
@@ -54,9 +55,7 @@ test('sandbox editing, reset and exit preserve the personal workspace', async ({
     expect(await personalEntities(page)).toEqual(before);
 
     const addedTitle = 'Only in this sandbox 1196';
-    const input = page.getByRole('combobox', { name: 'Add Task', exact: true });
-    await input.fill(addedTitle);
-    await input.press('Enter');
+    await captureToInbox(page, addedTitle);
     await expect(page.locator('[data-task-id]', { hasText: addedTitle })).toBeVisible();
     expect(await personalEntities(page)).toEqual(before);
     await page.screenshot({ path: testInfo.outputPath('sandbox-desktop.png'), fullPage: true });

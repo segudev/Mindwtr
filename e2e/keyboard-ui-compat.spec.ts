@@ -85,9 +85,6 @@ for (const keys of keyboardStyles) {
         await expect(page.locator('[data-sidebar-item][data-view="inbox"]')).toHaveAttribute('aria-current', 'page');
 
 
-        const inboxAddInput = main.getByRole('combobox', { name: 'Add Task', exact: true });
-        await expect(inboxAddInput).toBeVisible();
-
         await main.focus();
         await page.keyboard.press(keys.search);
         const searchDialog = page.getByRole('dialog');
@@ -97,8 +94,11 @@ for (const keys of keyboardStyles) {
         await expect(main).toBeFocused();
 
         await page.keyboard.press('a');
-        await expect(inboxAddInput).toBeFocused();
-        await expect(page.getByRole('dialog', { name: 'Add Task', exact: true })).toHaveCount(0);
+        const quickAdd = page.getByRole('dialog');
+        await expect(quickAdd.getByPlaceholder('Add Task', { exact: true })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(quickAdd).toHaveCount(0);
+        await main.focus();
 
         const contexts = page.locator('[data-sidebar-item][data-view="contexts"]');
         const more = page.getByRole('button', { name: 'More', exact: true });

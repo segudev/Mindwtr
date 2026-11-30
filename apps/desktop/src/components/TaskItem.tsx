@@ -1659,6 +1659,7 @@ export const TaskItem = memo(function TaskItem({
         window.addEventListener('mindwtr:cancel-task-edit', handleGlobalCancel);
         return () => window.removeEventListener('mindwtr:cancel-task-edit', handleGlobalCancel);
     }, [handleEditorCancel, isEditing, task.id]);
+    const titleTokenOptions = useMemo(() => [...allContexts, ...tagOptions], [allContexts, tagOptions]);
     const renderEditor = () => (
         <TaskItemEditor
             isModalEditor={isModalEditor}
@@ -1686,7 +1687,7 @@ export const TaskItem = memo(function TaskItem({
             sectionOpenDefaults={sectionOpenDefaults}
             renderField={renderField}
             language={language}
-            inputContexts={allContexts}
+            inputContexts={titleTokenOptions}
             inputPeople={assignedToOptions}
             onAcceptTitleSuggestion={handleTitleSuggestionAccept}
             isDoneActionActive={draft.status === 'done'}
@@ -1737,6 +1738,12 @@ export const TaskItem = memo(function TaskItem({
             onToggleDone={canCompleteFromEditor ? handleEditorMarkDone : undefined}
             onClose={handleEditorCancel}
             onOpenFullEditor={() => setFullEditorRequested(true)}
+            projects={projects}
+            areas={areas}
+            tokenOptions={titleTokenOptions}
+            people={assignedToOptions}
+            onCreateProject={handleCreateProject}
+            onAcceptTitleSuggestion={handleTitleSuggestionAccept}
         />
     );
 

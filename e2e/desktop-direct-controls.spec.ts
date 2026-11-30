@@ -27,7 +27,7 @@ for (const theme of ['dark', 'light']) {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto('/?view=agenda');
         await page.locator('#main-content').waitFor({ state: 'visible', timeout: 15_000 });
-        for (const route of ['agenda', 'inbox', 'next', 'someday', 'waiting', 'done', 'archived', 'reference', 'contexts', 'review']) {
+        for (const route of ['agenda', 'next', 'someday', 'waiting', 'done', 'archived', 'reference', 'contexts', 'review']) {
             await page.setViewportSize({ width: 1440, height: 900 });
             if (route !== 'agenda') await navigateWithinApp(page, route);
             const sort = page.getByRole('combobox', { name: 'Sort', exact: true });

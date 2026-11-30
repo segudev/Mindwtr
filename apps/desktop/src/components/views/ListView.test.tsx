@@ -130,7 +130,7 @@ describe('ListView', () => {
     });
 
     const inbox = renderListView('inbox', 'Inbox');
-    expect(inbox.getByText('All areas')).toBeInTheDocument();
+    expect(inbox.getByRole('radio', { name: 'All' })).toHaveAttribute('aria-checked', 'true');
     expect(inbox.getByText('Work inbox')).toBeInTheDocument();
     expect(inbox.getByText('Personal inbox')).toBeInTheDocument();
     expect(inbox.getByText('Inherited inbox')).toBeInTheDocument();
@@ -298,54 +298,6 @@ describe('ListView', () => {
     expect(view.queryByRole('textbox', { name: 'Search...' })).not.toBeInTheDocument();
   });
 
-  it('uses a compact one-line quick-add hint in the inbox list footer', () => {
-    const { getByRole, getByText, queryByPlaceholderText, queryByText } = renderListView('inbox', 'Inbox');
-
-    expect(queryByPlaceholderText(/Add Task/i)).toBeInTheDocument();
-    expect(getByText('Try: Call mom /due:tomorrow 5pm @phone #family')).toBeInTheDocument();
-    expect(getByRole('button', { name: 'Quick Add syntax help' })).toHaveAttribute(
-      'title',
-      expect.stringContaining('/start:<when>')
-    );
-    expect(queryByText(/Quick add supports/)).not.toBeInTheDocument();
-  });
-
-  it('trades the syntax hint for a live read-out of what the draft parses to', () => {
-    const { getByPlaceholderText, getByTestId, queryByText } = renderListView('inbox', 'Inbox');
-
-    act(() => {
-      fireEvent.change(getByPlaceholderText(/Add Task/i), {
-        target: { value: 'call mom @phone #family' },
-      });
-    });
-
-    const preview = getByTestId('quick-add-preview');
-    expect(preview).toHaveTextContent('@phone');
-    expect(preview).toHaveTextContent('#family');
-    expect(queryByText('Try: Call mom /due:tomorrow 5pm @phone #family')).not.toBeInTheDocument();
-  });
-
-  it('finds an archived bare context in Inbox Quick Add while blank choices stay visible-only', () => {
-    useTaskStore.setState({
-      _allTasks: [
-        makeTask('active', { status: 'inbox', contexts: ['@active-only'] }),
-        makeTask('archived', { status: 'archived', contexts: ['Seasonal Planning'] }),
-        makeTask('deleted', { status: 'next', contexts: ['@deleted-only'], deletedAt: now }),
-      ],
-      lastDataChangeAt: 1,
-    });
-    const view = renderListView('inbox', 'Inbox');
-    const input = view.getByPlaceholderText(/Add Task/i);
-    fireEvent.change(input, { target: { value: '@' } });
-    expect(view.queryByRole('option', { name: '@Seasonal Planning' })).not.toBeInTheDocument();
-    fireEvent.change(input, { target: { value: '@Seas' } });
-    expect(view.getByRole('option', { name: '@Seasonal Planning' })).toBeInTheDocument();
-    fireEvent.change(input, { target: { value: 'Plan @Seasonal Planning' } });
-    expect(view.getByTestId('quick-add-preview')).toHaveTextContent('@Seasonal Planning');
-    fireEvent.change(input, { target: { value: '@dele' } });
-    expect(view.queryByRole('option', { name: '@deleted-only' })).not.toBeInTheDocument();
-  });
-
   it('keeps Mind Sweep open when the first capture populates an empty inbox', async () => {
     const addTask = vi.fn(async (title: string, initialProps?: Partial<Task>) => {
       const task = makeTask('captured', {
@@ -361,8 +313,8 @@ describe('ListView', () => {
     });
     useTaskStore.setState({ addTask, tasks: [], _allTasks: [] });
 
-    const { getByRole } = renderListView('inbox', 'Inbox');
-    fireEvent.click(getByRole('button', { name: /mind sweep/i }));
+    const { getAllByRole, getByRole } = renderListView('inbox', 'Inbox');
+    fireEvent.click(getAllByRole('button', { name: /mind sweep/i })[0]);
 
     const introDialog = getByRole('dialog');
     fireEvent.click(within(introDialog).getByRole('button', { name: /start/i }));
@@ -1149,7 +1101,7 @@ describe('ListView', () => {
     expect(getAllByText('Dual-tag reference')).toHaveLength(2);
   });
 
-  it('groups inbox tasks by each tag when tag grouping is selected', () => {
+  it('keeps Inbox ungrouped even when a grouping was stored', () => {
     useTaskStore.setState({
       _allTasks: [
         makeTask('1', { title: 'Dual-tag inbox', status: 'inbox', tags: ['#alpha', '#beta'] }),
@@ -1165,13 +1117,11 @@ describe('ListView', () => {
       },
     }));
 
-    const { getAllByText, getByRole, queryByText } = renderListView('inbox', 'Inbox');
+    const { getAllByText, queryByRole, queryByText } = renderListView('inbox', 'Inbox');
 
-    expect(getByRole('combobox', { name: 'Group' })).toHaveTextContent('Tags');
-    expect(queryByText('#alpha')).toBeInTheDocument();
-    expect(queryByText('#beta')).toBeInTheDocument();
-    expect(queryByText('No tags')).toBeInTheDocument();
-    expect(getAllByText('Dual-tag inbox')).toHaveLength(2);
+    expect(queryByRole('combobox', { name: 'Group' })).not.toBeInTheDocument();
+    expect(queryByText('No tags')).not.toBeInTheDocument();
+    expect(getAllByText('Dual-tag inbox')).toHaveLength(1);
   });
 
   it('keeps each list grouping to its own view (#1063)', () => {
@@ -1180,13 +1130,13 @@ describe('ListView', () => {
       lastDataChangeAt: 1,
     });
 
-    const inbox = renderListView('inbox', 'Inbox');
-    selectToolbarOption('Group', 'Context', inbox);
+    const waiting = renderListView('waiting', 'Waiting');
+    selectToolbarOption('Group', 'Context', waiting);
 
-    expect(useUiStore.getState().listOptions.inboxGroupBy).toBe('context');
+    expect(useUiStore.getState().listOptions.waitingGroupBy).toBe('context');
     expect(useUiStore.getState().listOptions.nextGroupBy).toBe('none');
     expect(useUiStore.getState().listOptions.focusGroupBy).toBe('none');
-    inbox.unmount();
+    waiting.unmount();
 
     const next = renderListView('next', 'Next');
     expect(next.getByRole('combobox', { name: 'Group' })).toHaveTextContent('No grouping');
@@ -1634,113 +1584,6 @@ describe('ListView', () => {
     expect(scrollIntoViewMock).not.toHaveBeenCalled();
   });
 
-  it('flashes and scrolls a freshly inline-added row into view (#916)', async () => {
-    const scrollIntoViewMock = vi.fn();
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      configurable: true,
-      value: scrollIntoViewMock,
-    });
-
-    const addTask = vi.fn(async (title: string, props?: Partial<Task>) => {
-      const task = makeTask('created', { title, status: props?.status ?? 'inbox' });
-      useTaskStore.setState((state) => ({
-        _allTasks: [...state._allTasks, task],
-        lastDataChangeAt: (state.lastDataChangeAt ?? 0) + 1,
-      }));
-      return { success: true, id: 'created' };
-    });
-    useTaskStore.setState({ addTask, settings: { quickAddAutoClean: true } });
-
-    const { container, getByRole, queryByText } = renderListView('inbox', 'Inbox');
-    const input = getByRole('combobox', { name: 'Add Task' });
-    await act(async () => {
-      fireEvent.change(input, { target: { value: 'Buried inbox task' } });
-    });
-    const form = container.querySelector('form');
-    await act(async () => {
-      fireEvent.submit(form!);
-    });
-
-    await waitFor(() => {
-      expect(queryByText('Buried inbox task')).toBeInTheDocument();
-    });
-    expect(useTaskStore.getState().highlightTaskId).toBe('created');
-    await waitFor(() => {
-      expect(scrollIntoViewMock).toHaveBeenCalled();
-    });
-  });
-
-  it('does not scroll when the freshly inline-added task is filtered out of the view (#916)', async () => {
-    const scrollIntoViewMock = vi.fn();
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      configurable: true,
-      value: scrollIntoViewMock,
-    });
-
-    const addTask = vi.fn(async (title: string, props?: Partial<Task>) => {
-      const task = makeTask('created', { title, status: props?.status ?? 'inbox' });
-      useTaskStore.setState((state) => ({
-        _allTasks: [...state._allTasks, task],
-        lastDataChangeAt: (state.lastDataChangeAt ?? 0) + 1,
-      }));
-      return { success: true, id: 'created' };
-    });
-    useTaskStore.setState({
-      addTask,
-      settings: { quickAddAutoClean: true },
-      _allTasks: [makeTask('existing', { title: 'Filtered visible task', status: 'inbox', contexts: ['@work'] })],
-      lastDataChangeAt: 1,
-    });
-
-
-    act(() => {
-      useUiStore.getState().setListFilters({ criteria: { contexts: ['@work'] } });
-    });
-
-    const { container, getByRole, queryByText } = renderListView('inbox', 'Inbox');
-    await waitFor(() => {
-      expect(queryByText('Filtered visible task')).toBeInTheDocument();
-    });
-
-    scrollIntoViewMock.mockClear();
-
-    const input = getByRole('combobox', { name: 'Add Task' });
-    await act(async () => {
-      fireEvent.change(input, { target: { value: 'Task without the filtered context' } });
-    });
-    const form = container.querySelector('form');
-    await act(async () => {
-      fireEvent.submit(form!);
-    });
-
-    await waitFor(() => {
-      expect(useTaskStore.getState().highlightTaskId).toBe('created');
-    });
-    expect(queryByText('Task without the filtered context')).not.toBeInTheDocument();
-    expect(scrollIntoViewMock).not.toHaveBeenCalled();
-  });
-
-  it('keeps the typed in-list capture text when the write is rejected', async () => {
-    const addTask = vi.fn(async () => ({ success: false, error: 'Archived project' }));
-    const showToast = vi.fn();
-    useTaskStore.setState({ addTask });
-    useUiStore.setState({ showToast });
-
-    const { container, getByRole } = renderListView('inbox', 'Inbox');
-    const input = getByRole('combobox', { name: 'Add Task' }) as HTMLInputElement;
-    await act(async () => {
-      fireEvent.change(input, { target: { value: 'Rejected capture' } });
-    });
-    const form = container.querySelector('form');
-    await act(async () => {
-      fireEvent.submit(form!);
-    });
-
-    expect(addTask).toHaveBeenCalledTimes(1);
-    expect(input.value).toBe('Rejected capture');
-    expect(showToast).toHaveBeenCalledWith('Failed to add task', 'error');
-  });
-
   it('shows an error toast when loading archived tasks fails', () => {
     const showToast = vi.fn();
 
@@ -1777,91 +1620,6 @@ describe('ListView', () => {
 
     expect(reportErrorMock).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
-  });
-
-  it('uses the current area filter in the inline inbox composer when default area mode is active', async () => {
-    const addTask = vi.fn().mockResolvedValue({ success: true });
-    const areas = [
-      {
-        id: 'area-home',
-        name: 'Home',
-        color: '#10b981',
-        order: 0,
-        createdAt: '2026-07-01T00:00:00.000Z',
-        updatedAt: '2026-07-01T00:00:00.000Z',
-      },
-      {
-        id: 'area-work',
-        name: 'Work',
-        color: '#3b82f6',
-        order: 1,
-        createdAt: '2026-07-01T00:00:00.000Z',
-        updatedAt: '2026-07-01T00:00:00.000Z',
-      },
-    ];
-
-    useTaskStore.setState({
-      addTask,
-      areas,
-      _allAreas: areas,
-      settings: {
-        quickAddAutoClean: true,
-        filters: { areaId: 'area-work' },
-        gtd: { defaultAreaMode: 'active', defaultAreaId: 'area-home' },
-      },
-    });
-
-    const { container, getByRole } = renderListView('inbox', 'Inbox');
-    const input = getByRole('combobox', { name: 'Add Task' });
-
-    await act(async () => {
-      fireEvent.change(input, { target: { value: 'Area filtered task' } });
-    });
-
-    const form = container.querySelector('form');
-    expect(form).not.toBeNull();
-    await act(async () => {
-      fireEvent.submit(form!);
-    });
-
-    expect(addTask).toHaveBeenCalledWith('Area filtered task', expect.objectContaining({
-      areaId: 'area-work',
-      status: 'inbox',
-    }));
-  });
-
-  it('applies trailing date NLP in the desktop inline inbox quick add', async () => {
-    const addTask = vi.fn().mockResolvedValue({ success: true });
-    const now = new Date('2026-04-16T10:00:00Z');
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(now);
-
-      useTaskStore.setState({
-        addTask,
-        settings: { quickAddAutoClean: true },
-      });
-
-      const { container, getByRole } = renderListView('inbox', 'Inbox');
-
-      const input = getByRole('combobox', { name: 'Add Task' });
-      await act(async () => {
-        fireEvent.change(input, { target: { value: 'Tax deadline — April 15' } });
-      });
-
-      const form = container.querySelector('form');
-      expect(form).not.toBeNull();
-      await act(async () => {
-        fireEvent.submit(form!);
-      });
-
-      expect(addTask).toHaveBeenCalledWith('Tax deadline', expect.objectContaining({
-        dueDate: '2027-04-15',
-        status: 'inbox',
-      }));
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('does not show the focus star in desktop inline quick add', () => {
