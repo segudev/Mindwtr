@@ -188,7 +188,8 @@ describe('Layout content width', () => {
         expect(container.querySelector('aside')).toHaveClass('w-[232px]', 'shrink-0');
         expect(container.querySelectorAll('[data-sidebar-section-toggle]')).toHaveLength(1);
         expect(getByRole('button', { name: 'Organize' })).toBeInTheDocument();
-        expect(getByRole('button', { name: 'Add Task (Inbox)' })).toBeInTheDocument();
+        expect(queryByRole('button', { name: 'Add Task (Inbox)' })).not.toBeInTheDocument();
+        expect(queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     });
 
     it('sizes rendered content independently from the requested sidebar view', () => {
@@ -296,22 +297,11 @@ describe('Layout Things-style sidebar groups', () => {
 });
 
 describe('Layout Obsidian nav visibility', () => {
-    it('opens global inbox capture from the visible Add Task button', () => {
-        const quickAddListener = vi.fn();
-        window.addEventListener('mindwtr:quick-add', quickAddListener);
-        const { getByRole } = renderLayout();
-        const addTaskButton = getByRole('button', { name: 'Add Task (Inbox)' });
-
-        expect(addTaskButton).toHaveAttribute('title', 'Add Task (Inbox)');
-
-        fireEvent.click(addTaskButton);
-
-        expect(quickAddListener).toHaveBeenCalledTimes(1);
-        expect(quickAddListener.mock.calls[0][0]).toMatchObject({
-            detail: { initialProps: { status: 'inbox' } },
-        });
-
-        window.removeEventListener('mindwtr:quick-add', quickAddListener);
+    it('keeps Inbox first, set apart from the Focus group', () => {
+        const { container } = renderLayout();
+        const sections = container.querySelectorAll('[data-sidebar-nav] > [data-sidebar-section]');
+        expect(sections[0]).toHaveTextContent('Inbox');
+        expect(container.querySelector('[data-sidebar-nav]')?.className).toContain('first-child]:mb-6');
     });
 
     it('hides Obsidian when the integration is disabled', () => {

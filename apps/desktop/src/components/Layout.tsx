@@ -18,7 +18,6 @@ import {
     Trash2,
     BookOpen,
     AlertTriangle,
-    Plus,
     RefreshCw,
     type LucideIcon,
 } from 'lucide-react';
@@ -154,9 +153,6 @@ export function Layout({
     const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
     const [cleartextSyncWarning, setCleartextSyncWarning] = useState<{ destination: string; message: string } | null>(null);
     const dismissedCleartextDestinations = useRef(new Set<string>());
-    const searchShortcutHint = useMemo(() => (
-        typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘K' : 'Ctrl+K'
-    ), []);
     const lastSyncAt = settings?.lastSyncAt;
     const lastSyncStatus = settings?.lastSyncStatus;
     const persistedLastSyncError = settings?.lastSyncError?.trim();
@@ -552,20 +548,6 @@ export function Layout({
             .catch((error) => reportError('Failed to change task status', error));
     }, [clearCalendarDragNavTimeout, currentView, onViewChange, t]);
 
-    const triggerSearch = () => {
-        window.dispatchEvent(new CustomEvent('mindwtr:open-search'));
-    };
-
-    const triggerInboxCapture = () => {
-        window.dispatchEvent(new CustomEvent('mindwtr:quick-add', {
-            detail: { initialProps: { status: 'inbox' } },
-        }));
-    };
-    const addTaskLabel = tFallback(t, 'nav.addTask', 'Add Task');
-    const inboxLabel = tFallback(t, 'nav.inbox', 'Inbox');
-    const inboxCaptureLabel = `${addTaskLabel} (${inboxLabel})`;
-    const searchTitleLabel = tFallback(t, 'search.title', 'Search');
-
     const savedSearches = settings?.savedSearches || [];
 
     const toggleSidebar = () => {
@@ -776,26 +758,6 @@ export function Layout({
                 )}>
                     <h1 className="sr-only">{t('app.name')}</h1>
                     <div className={cn("ml-auto flex items-center gap-0.5", isCollapsed && "ml-0 flex-col")}>
-                        {!isCollapsed && (
-                            <>
-                                <button
-                                    onClick={triggerSearch}
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                                    title={`${searchTitleLabel} (${searchShortcutHint})`}
-                                    aria-label={searchTitleLabel}
-                                >
-                                    <Search className="w-4 h-4" />
-                                </button>
-                                <button
-                                    onClick={triggerInboxCapture}
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                                    title={inboxCaptureLabel}
-                                    aria-label={inboxCaptureLabel}
-                                >
-                                    <Plus className="w-4 h-4" />
-                                </button>
-                            </>
-                        )}
                         <button
                             onClick={toggleSidebar}
                             className={cn(
@@ -810,56 +772,8 @@ export function Layout({
                     </div>
                 </div>
 
-                {isCollapsed && (
-                    <>
-                        <button
-                            onClick={triggerSearch}
-                            className="w-full flex h-10 items-center justify-center rounded-md mb-1 text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
-                            title={`${searchTitleLabel} (${searchShortcutHint})`}
-                            aria-label={searchTitleLabel}
-                        >
-                            <Search className="w-4 h-4" />
-                        </button>
-                        <button
-                            onClick={triggerInboxCapture}
-                            className="w-full flex h-10 items-center justify-center rounded-md mb-4 text-primary transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary/40"
-                            title={inboxCaptureLabel}
-                            aria-label={inboxCaptureLabel}
-                        >
-                            <Plus className="w-4 h-4" />
-                        </button>
-                    </>
-                )}
-
                 <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-                    {savedSearches.length > 0 && (
-                        <div className={cn("mb-2 space-y-1", isCollapsed && "mb-2")}>
-                            {!isCollapsed && (
-                                <div className="px-2 text-sm font-semibold text-foreground">
-                                    {t('search.savedSearches')}
-                                </div>
-                            )}
-                            {savedSearches.map((search) => (
-                                <button
-                                    key={search.id}
-                                    onClick={() => onViewChange(`savedSearch:${search.id}`)}
-                                    className={cn(
-                                        "w-full flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset",
-                                        currentView === `savedSearch:${search.id}`
-                                            ? "bg-primary/5 text-primary"
-                                            : "hover:bg-accent text-muted-foreground",
-                                        isCollapsed && "justify-center px-2"
-                                    )}
-                                    title={search.name}
-                                >
-                                    <Search className="w-4 h-4" />
-                                    {!isCollapsed && <span className="truncate">{search.name}</span>}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-
-                    <nav className="space-y-3.5 pb-2" data-sidebar-nav>
+                    <nav className="space-y-3.5 pb-2 [&>[data-sidebar-section]:first-child]:mb-6" data-sidebar-nav>
                         {navSections.map((section) => {
                             const isSectionCollapsed = !isCollapsed && !section.hideHeader && collapsedSections.has(section.key) && dragOpenedSectionKey !== section.key;
                             const sectionId = `sidebar-section-${section.key}`;
@@ -961,6 +875,33 @@ export function Layout({
                             );
                         })}
                     </nav>
+                    {savedSearches.length > 0 && (
+                        <div className={cn("mt-3.5 space-y-1")}>
+                            {!isCollapsed && (
+                                <div className="px-2 text-sm font-semibold text-foreground">
+                                    {t('search.savedSearches')}
+                                </div>
+                            )}
+                            {savedSearches.map((search) => (
+                                <button
+                                    key={search.id}
+                                    onClick={() => onViewChange(`savedSearch:${search.id}`)}
+                                    className={cn(
+                                        "w-full flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset",
+                                        currentView === `savedSearch:${search.id}`
+                                            ? "bg-primary/5 text-primary"
+                                            : "hover:bg-accent text-muted-foreground",
+                                        isCollapsed && "justify-center px-2"
+                                    )}
+                                    title={search.name}
+                                >
+                                    <Search className="w-4 h-4" />
+                                    {!isCollapsed && <span className="truncate">{search.name}</span>}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                 </div>
 
                 <div className="mt-auto border-t border-border/60 px-2 py-1.5" data-sidebar-footer>

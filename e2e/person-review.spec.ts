@@ -35,7 +35,8 @@ test('Manage People opens a combined, deduplicated person review', async ({ page
     await expect(search.getByText('Unrelated action', { exact: true })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('combined-person-review.png') });
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(search).toBeHidden();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('mindwtr:open-search')));
     await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Search', exact: true })).toHaveValue('');
 
     const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem('mindwtr-data')!).tasks);
