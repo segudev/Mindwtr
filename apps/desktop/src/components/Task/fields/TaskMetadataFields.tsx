@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
     AtSign,
@@ -172,7 +173,7 @@ function SuggestionList({
     return (
         <div
             role="listbox"
-            className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-lg"
+            className="desktop-choice-menu absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-lg"
         >
             {suggestions.map((suggestion, index) => (
                 <button
@@ -562,7 +563,7 @@ function AutocompleteTextField({
                 {optionCount > 0 && (
                     <div
                         role="listbox"
-                        className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-lg"
+                        className="desktop-choice-menu absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-lg"
                     >
                         {suggestions.map((suggestion, index) => (
                             <button
@@ -803,7 +804,7 @@ export function TimeEstimateField({
     return (
         <div className="flex flex-col gap-1 w-full">
             <TaskEditorFieldLabel icon={Hourglass}>{t('taskEdit.timeEstimateLabel')}</TaskEditorFieldLabel>
-            <select
+            <Select
                 value={selectValue}
                 aria-label={t('task.aria.timeEstimate')}
                 onChange={(event) => {
@@ -823,7 +824,7 @@ export function TimeEstimateField({
                     <option key={estimate} value={estimate}>{formatTimeEstimateLabel(estimate, { t })}</option>
                 ))}
                 <option value={customTimeEstimateOptionValue}>{t('recurrence.custom')}</option>
-            </select>
+            </Select>
             {isCustom && (
                 <input
                     type="text"

@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useEffect, useState } from 'react';
 import { getDocsGuideUrl, safeFormatDate } from '@mindwtr/core';
 import { useDocumentationLanguage } from '../../../contexts/language-context';
@@ -269,7 +270,7 @@ export function SettingsObsidianSection({
                         </SettingRow>
 
                         <SettingField settingsKey="obsidianNewTaskFormat" title={t.obsidianNewTaskFormat}>
-                            <select
+                            <Select
                                 value={obsidianNewTaskFormat}
                                 onChange={(event) => onObsidianNewTaskFormatChange(event.target.value as 'auto' | 'inline' | 'tasknotes')}
                                 className="bg-muted p-2 rounded text-sm border border-border focus:outline-none focus:ring-2 focus:ring-primary"
@@ -277,7 +278,7 @@ export function SettingsObsidianSection({
                                 <option value="auto">{t.obsidianNewTaskFormatAuto}</option>
                                 <option value="inline">{t.obsidianNewTaskFormatInline}</option>
                                 <option value="tasknotes">{t.obsidianNewTaskFormatTaskNotes}</option>
-                            </select>
+                            </Select>
                             <p className="text-xs text-muted-foreground">{t.obsidianNewTaskFormatHint}</p>
                         </SettingField>
                     </div>

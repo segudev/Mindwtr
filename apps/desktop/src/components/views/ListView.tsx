@@ -1,3 +1,4 @@
+import { Select } from '../ui/Select';
 import { memo, useState, useMemo, useDeferredValue, useEffect, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -1297,7 +1298,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
                             <span className="text-xs font-medium text-muted-foreground">{t('process.delegateWhoLabel')}</span>
                             <div className="relative max-w-full">
-                                <select
+                                <Select
                                     aria-label={t('process.delegateWhoLabel')}
                                     value={selectedWaitingPerson}
                                     onChange={(event) => setSelectedWaitingPerson(event.target.value)}
@@ -1309,7 +1310,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                                             {person}
                                         </option>
                                     ))}
-                                </select>
+                                </Select>
                                 <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                             </div>
                             {selectedWaitingPerson && (

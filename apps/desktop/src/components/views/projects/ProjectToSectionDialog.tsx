@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { getProjectAccentColor } from '@mindwtr/core';
 import { useId, useMemo, useState } from 'react';
 import {
@@ -75,11 +76,11 @@ export function ProjectToSectionDialog({ source, projects, onCancel, onSuccess, 
             {!prepared ? <>
                 <label className="block text-sm font-medium">
                     {tFallback(t, 'projects.convertDestination', 'Destination project')}
-                    <select value={destinationId} onChange={(event) => { setDestinationId(event.target.value); setError(null); }} disabled={busy} className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2">
+                    <Select value={destinationId} onChange={(event) => { setDestinationId(event.target.value); setError(null); }} disabled={busy} className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2">
                         <option value="">{tFallback(t, 'projects.convertChooseDestination', 'Choose a project')}</option>
                         {destinations.map((project) =>
                             <option key={project.id} value={project.id}>{project.title}</option>)}
-                    </select>
+                    </Select>
                 </label>
                 <label className="block text-sm font-medium">
                     {tFallback(t, 'projects.convertSectionName', 'Section name')}

@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronsLeft, Copy, Palette, Pin, PinOff, Plus } from 'lucide-react';
@@ -542,7 +543,7 @@ export function ProjectsSidebar({
                     {t('projects.tagFilter')}
                 </label>
                 <div className="relative min-w-0 flex-1" data-project-tag-filter-shell>
-                    <select
+                    <Select
                         id="projects-tag-filter"
                         aria-label={t('projects.tagFilter')}
                         value={selectedTag}
@@ -561,7 +562,7 @@ export function ProjectsSidebar({
                         {tagOptions.hasNoTags && (
                             <option value={noTagsId}>{t('projects.noTags')}</option>
                         )}
-                    </select>
+                    </Select>
                     <ChevronDown
                         className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
                         aria-hidden="true"
@@ -611,7 +612,7 @@ export function ProjectsSidebar({
                         </button>
                     </div>
                     {areaOptions.length > 0 && (
-                        <select
+                        <Select
                             aria-label={t('projects.areaLabel')}
                             value={newProjectAreaId}
                             onChange={(e) => onChangeNewProjectAreaId(e.target.value)}
@@ -624,7 +625,7 @@ export function ProjectsSidebar({
                                     {area.name}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     )}
                     <div className="flex justify-end">
                         <button

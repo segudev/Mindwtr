@@ -1124,3 +1124,90 @@ button.bg-primary:not(:disabled) {
     opacity: 0;
   }
 }
+
+select.desktop-select,
+button.desktop-select-trigger {
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+
+button.desktop-select-trigger[data-select-active="true"] {
+  border-color: hsl(var(--primary));
+}
+
+select.desktop-select {
+  appearance: none;
+  padding-inline-end: 1.9rem;
+  background-image:
+    linear-gradient(45deg, transparent 44%, hsl(var(--muted-foreground)) 46% 62%, transparent 64%),
+    linear-gradient(135deg, transparent 44%, hsl(var(--muted-foreground)) 46% 62%, transparent 64%);
+  background-position: right 14px center, right 10px center;
+  background-size: 4px 8px;
+  background-repeat: no-repeat;
+}
+
+select.desktop-select:dir(rtl) {
+  background-position: left 10px center, left 14px center;
+}
+
+:is(select.desktop-select, button.desktop-select-trigger):not(:disabled) {
+  cursor: pointer;
+}
+
+:is(select.desktop-select, button.desktop-select-trigger):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+:is(.desktop-select-menu, .desktop-choice-menu, [data-selector-dropdown="true"]):has([role="option"]) {
+  padding: 4px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 9px;
+  background-color: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+  box-shadow: 0 16px 34px -12px rgb(0 0 0 / 30%), 0 3px 8px -4px rgb(0 0 0 / 15%);
+}
+
+.desktop-select-menu {
+  font-size: 0.875rem;
+}
+
+:is(.desktop-select-menu, .desktop-choice-menu, [data-selector-dropdown="true"]) [role="option"] {
+  min-block-size: 28px;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+
+.desktop-select-option {
+  overflow-wrap: anywhere;
+}
+
+:is(.desktop-select-menu, .desktop-choice-menu, [data-selector-dropdown="true"]) [role="option"]:not([aria-disabled="true"]):is(:hover, :focus-visible, [aria-selected="true"]:not([data-active]), [data-active="true"]) {
+  background-color: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.desktop-select-option[aria-disabled="true"],
+.desktop-select-group {
+  color: hsl(var(--muted-foreground));
+}
+
+.desktop-select-group {
+  padding: 4px 8px 2px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+@media (forced-colors: active) {
+  select.desktop-select {
+    appearance: auto;
+    background-image: none;
+  }
+
+  :is(.desktop-select-menu, .desktop-choice-menu, [data-selector-dropdown="true"]) [role="option"]:not([aria-disabled="true"]):is(:hover, :focus-visible, [aria-selected="true"]:not([data-active]), [data-active="true"]) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}

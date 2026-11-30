@@ -1,3 +1,4 @@
+import { Select } from './ui/Select';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { ArrowRight, CheckCircle, ClipboardList, Trash2, User, X } from 'lucide-react';
 import { INCUBATE_ICON as IncubateIcon, START_LATER_ICON as StartLaterIcon, TASK_STATUS_ICONS } from '../lib/task-status-icons';
@@ -888,7 +889,7 @@ export function InboxProcessingQuickPanel({
                                 {showEnergyLevelField ? (
                                     <div className="space-y-2">
                                         <label className="text-[11px] text-muted-foreground font-medium">{t('taskEdit.energyLevel')}</label>
-                                        <select
+                                        <Select
                                             aria-label={t('taskEdit.energyLevel')}
                                             value={selectedEnergyLevel ?? ''}
                                             onChange={(event) => setSelectedEnergyLevel((event.target.value || undefined) as Task['energyLevel'])}
@@ -900,13 +901,13 @@ export function InboxProcessingQuickPanel({
                                                     {t(`energyLevel.${energyLevel}`)}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </Select>
                                     </div>
                                 ) : null}
                                 {showTimeEstimateField ? (
                                     <div className="space-y-2">
                                         <label className="text-[11px] text-muted-foreground font-medium">{t('taskEdit.timeEstimateLabel')}</label>
-                                        <select
+                                        <Select
                                             aria-label={t('taskEdit.timeEstimateLabel')}
                                             value={selectedTimeEstimate ?? ''}
                                             onChange={(event) => setSelectedTimeEstimate((event.target.value || undefined) as TimeEstimate | undefined)}
@@ -918,7 +919,7 @@ export function InboxProcessingQuickPanel({
                                                     {formatTimeEstimateLabel(estimate, { t })}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </Select>
                                     </div>
                                 ) : null}
                                 {showAssignedToField ? (

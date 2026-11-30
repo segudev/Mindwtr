@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useState } from 'react';
 import {
     APP_LOCK_RELOCK_DELAY_OPTIONS,
@@ -72,7 +73,7 @@ export function AppLockSettingsSection({ t, availability }: AppLockSettingsSecti
                 </SettingRow>
                 {enabled && (
                     <SettingRow padded settingsKey={null} title={t.desktopAppLockRelock}>
-                        <select
+                        <Select
                             aria-label={t.desktopAppLockRelock}
                             value={relockDelayMinutes}
                             onChange={(event) => {
@@ -84,7 +85,7 @@ export function AppLockSettingsSection({ t, availability }: AppLockSettingsSecti
                             {APP_LOCK_RELOCK_DELAY_OPTIONS.map((minutes) => (
                                 <option key={minutes} value={minutes}>{delayLabels[minutes]}</option>
                             ))}
-                        </select>
+                        </Select>
                     </SettingRow>
                 )}
                 {message && <div role="status" className="px-4 pb-3 text-xs text-destructive">{message}</div>}

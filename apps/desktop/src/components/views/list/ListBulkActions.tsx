@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { ClipboardCheck, Download } from 'lucide-react';
 import { tFallback, type Area, type Project, type TaskEnergyLevel, type TaskMoveDestination, type TaskStatus } from '@mindwtr/core';
 import { DestinationSelector } from '../../ui/DestinationSelector';
@@ -78,7 +79,7 @@ export function ListBulkActions({
                     {tFallback(t, 'bulk.organize', 'Bulk organize')}
                 </button>
             )}
-            <select
+            <Select
                 defaultValue=""
                 onChange={(event) => {
                     const value = event.currentTarget.value as TaskStatus | '';
@@ -95,7 +96,7 @@ export function ListBulkActions({
                         {t(`status.${status}`)}
                     </option>
                 ))}
-            </select>
+            </Select>
             {onMoveToSomedaySection && (
                 <button
                     type="button"
@@ -124,7 +125,7 @@ export function ListBulkActions({
                 />
             )}
             {onAssignEnergyLevel && (
-                <select
+                <Select
                     defaultValue=""
                     onChange={(event) => {
                         const value = event.currentTarget.value as TaskEnergyLevel | '';
@@ -141,7 +142,7 @@ export function ListBulkActions({
                             {t(`energyLevel.${energyLevel}`)}
                         </option>
                     ))}
-                </select>
+                </Select>
             )}
             <button
                 onClick={onAddTag}

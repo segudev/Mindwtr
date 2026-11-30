@@ -1,3 +1,4 @@
+import { Select } from '../ui/Select';
 import { getClipboardImageFiles, getImageExtension, isEmptyPasteEvent, readAsyncClipboardImageFiles } from '../../lib/clipboard-images';
 import { Calendar, CalendarClock, CalendarDays, Navigation, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
@@ -942,7 +943,7 @@ export function TaskItemFieldRenderer({
                         {reminders.startAdvance && (
                             <label className="mt-2 block text-xs text-muted-foreground">
                                 <span>{reminders.startAdvance.label}</span>
-                                <select
+                                <Select
                                     aria-label={reminders.startAdvance.label}
                                     disabled={!reminders.startAdvance.enabled}
                                     value={draft.startReminderLeadMinutes ?? 0}
@@ -950,7 +951,7 @@ export function TaskItemFieldRenderer({
                                     className="mt-1 w-full rounded border border-border bg-background px-2 py-1 text-sm text-foreground disabled:opacity-50"
                                 >
                                     {reminders.startAdvance.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                                </select>
+                                </Select>
                                 {reminders.startAdvance.hint && <span className="mt-1 block leading-snug">{reminders.startAdvance.hint}</span>}
                             </label>
                         )}
@@ -985,7 +986,7 @@ export function TaskItemFieldRenderer({
                                             className="h-8 w-16 rounded-md border border-border bg-background px-2 text-sm text-foreground"
                                             aria-label={t('taskEdit.relativeStartAmount')}
                                         />
-                                        <select
+                                        <Select
                                             value={relativeUnitForDueDate}
                                             onChange={(event) => applyRelativeStartOffset(relativeAmount, event.target.value as NonNullable<Task['relativeStartOffset']>['unit'])}
                                             className="h-8 rounded-md border border-border bg-background px-2 text-sm text-foreground"
@@ -994,7 +995,7 @@ export function TaskItemFieldRenderer({
                                             {relativeUnitOptions.map((option) => (
                                                 <option key={option.value} value={option.value}>{option.label}</option>
                                             ))}
-                                        </select>
+                                        </Select>
                                     </>
                                 )}
                             </div>
@@ -1081,7 +1082,7 @@ export function TaskItemFieldRenderer({
                                         <>
                                             <label className="block rounded border border-border/70 bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground">
                                                 <span className="block font-medium text-foreground">{reminders.policyLabel}</span>
-                                                <select
+                                                <Select
                                                     aria-label={reminders.policyLabel}
                                                     value={draft.reminderPolicy}
                                                     onChange={(event) => setField('reminderPolicy', event.target.value as TaskDraft['reminderPolicy'])}
@@ -1090,13 +1091,13 @@ export function TaskItemFieldRenderer({
                                                     {reminders.policyOptions.map((option) => (
                                                         <option key={option.value} value={option.value}>{option.label}</option>
                                                     ))}
-                                                </select>
+                                                </Select>
                                                 <span className="mt-1 block leading-snug">{reminders.hint}</span>
                                                 {reminders.disabledHint && <span className="mt-1 block leading-snug">{reminders.disabledHint}</span>}
                                             </label>
                                             {reminders.showDueAdvance && <label className="block text-xs text-muted-foreground">
                                                 <span>{reminders.advanceLabel}</span>
-                                                <select
+                                                <Select
                                                     aria-label={reminders.advanceLabel}
                                                     disabled={!reminders.showAdvance}
                                                     value={draft.dueReminderLeadMinutes ?? 0}
@@ -1104,7 +1105,7 @@ export function TaskItemFieldRenderer({
                                                     className="mt-1 w-full rounded border border-border bg-background px-2 py-1 text-sm text-foreground disabled:opacity-50"
                                                 >
                                                     {reminders.advanceOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                                                </select>
+                                                </Select>
                                                 {reminders.advanceHint && <span className="mt-1 block leading-snug">{reminders.advanceHint}</span>}
                                             </label>}
                                             {showRepeat && (

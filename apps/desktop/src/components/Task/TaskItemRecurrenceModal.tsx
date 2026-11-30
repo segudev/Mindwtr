@@ -1,3 +1,4 @@
+import { Select } from '../ui/Select';
 import { useId } from 'react';
 import { translateWithFallback, type RecurrenceWeekday } from '@mindwtr/core';
 
@@ -142,7 +143,7 @@ export function TaskItemRecurrenceModal({
                     {customMode === 'nth' && (
                         <div className="flex flex-wrap gap-2 items-center">
                             <label htmlFor={ordinalSelectId} className="sr-only">{ordinalSelectLabel}</label>
-                            <select
+                            <Select
                                 id={ordinalSelectId}
                                 value={customOrdinal}
                                 onChange={(event) => onOrdinalChange(event.target.value as '1' | '2' | '3' | '4' | '-1')}
@@ -153,9 +154,9 @@ export function TaskItemRecurrenceModal({
                                 <option value="3">{t('recurrence.ordinal.third')}</option>
                                 <option value="4">{t('recurrence.ordinal.fourth')}</option>
                                 <option value="-1">{t('recurrence.ordinal.last')}</option>
-                            </select>
+                            </Select>
                             <label htmlFor={weekdaySelectId} className="sr-only">{weekdaySelectLabel}</label>
-                            <select
+                            <Select
                                 id={weekdaySelectId}
                                 value={customWeekday}
                                 onChange={(event) => onWeekdayChange(event.target.value as RecurrenceWeekday | 'WEEKDAY')}
@@ -167,7 +168,7 @@ export function TaskItemRecurrenceModal({
                                     </option>
                                 ))}
                                 <option value="WEEKDAY">{t('recurrence.weekdayMonFri')}</option>
-                            </select>
+                            </Select>
                         </div>
                     )}
                     {customMode === 'date' && (

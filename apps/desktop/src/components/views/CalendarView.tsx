@@ -1,3 +1,4 @@
+import { Select } from '../ui/Select';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { isSameDay, isToday } from 'date-fns';
 import { CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Minus, Plus, Search } from 'lucide-react';
@@ -409,7 +410,7 @@ export function CalendarView() {
                                     <div className="grid grid-cols-2 gap-2">
                                         <label className="space-y-1 text-xs font-medium text-muted-foreground">
                                             {resolveText('calendar.month', 'Month')}
-                                            <select
+                                            <Select
                                                 className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                                                 value={getCalendarMonthIndex(currentMonth, calendarSystem)}
                                                 onChange={(event) => handleMonthChange(Number(event.target.value))}
@@ -418,11 +419,11 @@ export function CalendarView() {
                                                 {monthNames.map((label, index) => (
                                                     <option key={label} value={index}>{label}</option>
                                                 ))}
-                                            </select>
+                                            </Select>
                                         </label>
                                         <label className="space-y-1 text-xs font-medium text-muted-foreground">
                                             {resolveText('calendar.year', 'Year')}
-                                            <select
+                                            <Select
                                                 className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                                                 value={currentYear}
                                                 onChange={(event) => handleYearChange(Number(event.target.value))}
@@ -431,7 +432,7 @@ export function CalendarView() {
                                                 {yearOptions.map((year) => (
                                                     <option key={year} value={year}>{year}</option>
                                                 ))}
-                                            </select>
+                                            </Select>
                                         </label>
                                     </div>
                                 </div>

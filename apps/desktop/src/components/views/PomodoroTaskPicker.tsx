@@ -132,7 +132,7 @@ export function PomodoroTaskPicker({
                     <div
                         ref={dropdownRef}
                         style={fixedDropdownStyle}
-                        className="z-[70] rounded-md border border-border bg-popover text-popover-foreground shadow-lg p-1 text-sm"
+                        className="desktop-choice-menu z-[70] rounded-md border border-border bg-popover text-popover-foreground shadow-lg p-1 text-sm"
                         onKeyDown={handleDropdownKeyDown}
                     >
                         <input

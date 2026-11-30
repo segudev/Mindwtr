@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { type ComponentType, useEffect, useState, useMemo, useId } from 'react';
 import { Search } from 'lucide-react';
 
@@ -90,7 +91,7 @@ export function SettingsSidebar({
                 <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
                 <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
             </div>
-            <select
+            <Select
                 value={activeId}
                 onChange={(event) => { onSelect(event.target.value); setSearch(''); }}
                 aria-label={title}
@@ -99,7 +100,7 @@ export function SettingsSidebar({
                 {items.map((item) => (
                     <option key={item.id} value={item.id}>{item.label}</option>
                 ))}
-            </select>
+            </Select>
             <div className="relative">
                 <Search aria-hidden="true" className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
                 <input

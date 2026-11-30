@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useState } from 'react';
 import { ChevronDown, Repeat } from 'lucide-react';
 import {
@@ -109,7 +110,7 @@ export function RecurrenceField({
             )}
             {showEditor && (<>
             <div className="relative w-full">
-            <select
+            <Select
                 value={editRecurrence}
                 aria-label={t('task.aria.recurrence')}
                 onChange={(e) => {
@@ -164,7 +165,7 @@ export function RecurrenceField({
                 <option value="weekly">{t('recurrence.weekly')}</option>
                 <option value="monthly">{t('recurrence.monthly')}</option>
                 <option value="yearly">{t('recurrence.yearly')}</option>
-            </select>
+            </Select>
             <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             </div>
             {editRecurrence === 'daily' && (
@@ -251,7 +252,7 @@ export function RecurrenceField({
                 <div className="flex items-center gap-2 pt-1 flex-wrap">
                     <span className="text-[10px] text-muted-foreground">{t('recurrence.endsLabel')}</span>
                     <div className="relative">
-                    <select
+                    <Select
                         aria-label={t('recurrence.endsLabel')}
                         value={recurrenceEndMode}
                         onChange={(event) => {
@@ -280,7 +281,7 @@ export function RecurrenceField({
                         <option value="never">{t('recurrence.endsNever')}</option>
                         <option value="until">{t('recurrence.endsOnDate')}</option>
                         <option value="count">{t('recurrence.endsAfterCount')}</option>
-                    </select>
+                    </Select>
                     <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                     </div>
                     {recurrenceEndMode === 'until' && (

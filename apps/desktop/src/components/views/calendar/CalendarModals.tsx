@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useCallback, type KeyboardEvent } from 'react';
 import { format } from 'date-fns';
 import { Check, Search, X } from 'lucide-react';
@@ -313,7 +314,7 @@ export function CalendarTaskComposerModal({ controller }: CalendarTaskComposerMo
                         </label>
                         <label className="space-y-1 text-xs font-semibold uppercase tracking-normal text-muted-foreground">
                             {resolveText('calendar.duration', 'Duration')}
-                            <select
+                            <Select
                                 value={taskComposer.durationMinutes}
                                 onChange={(event) => updateTaskComposerDuration(Number(event.target.value))}
                                 className="h-10 w-full rounded-md border border-border bg-background px-2 text-sm font-normal text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -323,7 +324,7 @@ export function CalendarTaskComposerModal({ controller }: CalendarTaskComposerMo
                                         {formatCalendarDurationLabel(option.minutes)}
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         </label>
                     </div>
 

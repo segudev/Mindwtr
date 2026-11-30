@@ -1,3 +1,4 @@
+import { Select } from './ui/Select';
 import { useState, useEffect, useId, useMemo, useRef, useCallback } from 'react';
 import { Search, FileText, CheckCircle, Save, SlidersHorizontal, X } from 'lucide-react';
 import { shallow,
@@ -655,7 +656,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div className="space-y-2">
                             <div className="text-[11px] uppercase tracking-wide text-muted-foreground/80">{filterPresentation.sections.area}</div>
-                            <select
+                            <Select
                                 aria-label={tFallback(t, 'taskEdit.areaLabel', 'Area')}
                                 value={selectedArea}
                                 onChange={(event) => setSelectedArea(event.target.value)}
@@ -666,11 +667,11 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
                                 {areas.map((area) => (
                                     <option key={area.id} value={area.id}>{area.name}</option>
                                 ))}
-                            </select>
+                            </Select>
                         </div>
                         <div className="space-y-2">
                             <div className="text-[11px] uppercase tracking-wide text-muted-foreground/80">{filterPresentation.sections.due}</div>
-                            <select
+                            <Select
                                 aria-label={filterPresentation.sections.due}
                                 value={duePreset}
                                 onChange={(event) => setDuePreset(event.target.value as DuePreset)}
@@ -679,7 +680,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
                                 {(Object.keys(filterPresentation.due) as DuePreset[]).map((value) => (
                                     <option key={value} value={value}>{filterPresentation.due[value]}</option>
                                 ))}
-                            </select>
+                            </Select>
                         </div>
                     </div>
                     <div className="space-y-2">

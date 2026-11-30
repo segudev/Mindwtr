@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import type { AppData } from '@mindwtr/core';
 
 import { reportError } from '../../../lib/report-error';
@@ -102,7 +103,7 @@ export function SettingsNotificationsPage({
             </SettingRow>
 
             <SettingRow settingsKey="taskReminderDefault" title={t.taskReminderDefault} description={t.taskReminderDefaultDesc}>
-                <select
+                <Select
                     aria-label={t.taskReminderDefault}
                     value={taskReminderDefault}
                     onChange={(event) => handleUpdate({ taskReminderDefault: event.target.value as 'send' | 'skip' })}
@@ -110,7 +111,7 @@ export function SettingsNotificationsPage({
                 >
                     <option value="send">{t.taskReminderDefaultSend}</option>
                     <option value="skip">{t.taskReminderDefaultSkip}</option>
-                </select>
+                </Select>
             </SettingRow>
 
             <SettingRow
@@ -198,7 +199,7 @@ export function SettingsNotificationsPage({
                 </SettingRow>
 
                 <SettingRow settingsKey="weeklyReviewDay" title={t.weeklyReviewDay}>
-                    <select
+                    <Select
                         aria-label={t.weeklyReviewDay}
                         value={weeklyReviewDay}
                         disabled={!weeklyReviewEnabled}
@@ -210,7 +211,7 @@ export function SettingsNotificationsPage({
                                 {option.label}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </SettingRow>
 
                 <SettingRow settingsKey="weeklyReviewTime" title={t.weeklyReviewTime}>

@@ -711,7 +711,7 @@ export function TaskInput({
                     id={listboxId}
                     role="listbox"
                     data-task-input-suggestions
-                    className="absolute left-0 z-30 mt-1.5 w-72 max-h-64 overflow-y-auto rounded-xl border border-border/70 bg-popover p-1 text-sm text-popover-foreground shadow-[0_10px_32px_-8px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.08)] dark:border-white/10"
+                    className="desktop-choice-menu absolute left-0 z-30 mt-1.5 w-72 max-h-64 overflow-y-auto rounded-xl border border-border/70 bg-popover p-1 text-sm text-popover-foreground shadow-[0_10px_32px_-8px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.08)] dark:border-white/10"
                 >
                     {options.map((option, index) => {
                         const Icon = option.kind === 'create' ? Sparkles : OPTION_ICONS[option.kind];
