@@ -12,10 +12,6 @@ import { cn } from '../../../lib/utils';
 
 export const DEFAULT_PROJECT_ICON = 'folder';
 
-/**
- * Curated Lucide icons for projects, grouped loosely by GTD life areas
- * (work, home, health, money, learning, leisure). Order is the picker order.
- */
 export const PROJECT_ICON_OPTIONS: ReadonlyArray<{ name: string; icon: LucideIcon }> = [
     { name: 'folder', icon: Folder },
     { name: 'briefcase', icon: Briefcase },
@@ -93,7 +89,6 @@ export function projectIconLabel(name: string): string {
         .join(' ');
 }
 
-/** A project's icon, tinted with its color (custom color, else its Area's). */
 export function ProjectIcon({
     name,
     color,
@@ -117,11 +112,6 @@ export function ProjectIcon({
 const EMPTY_PINS: string[] = [];
 const EMPTY_ICONS: Record<string, string> = {};
 
-/**
- * Pins and icons are display preferences, so they live in `settings.appearance`
- * (synced with the other appearance settings when that sync group is on) rather
- * than on the Project record shared with the mobile apps.
- */
 export function useProjectAppearance() {
     const appearance = useTaskStore((state) => state.settings.appearance);
     const updateSettings = useTaskStore((state) => state.updateSettings);

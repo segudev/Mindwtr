@@ -61,7 +61,6 @@ type NavItem = {
     count?: number;
     tone?: 'primary' | 'normal' | 'recessed';
     activeIds?: string[];
-    /** Things-style colored glyph, kept in every state. */
     iconClassName?: string;
     iconFilled?: boolean;
 };
@@ -69,7 +68,6 @@ type NavItem = {
 type NavSection = {
     key: string;
     label: string;
-    /** Always-expanded group rendered without a title row. */
     hideHeader?: boolean;
     items: NavItem[];
 };
@@ -341,7 +339,6 @@ export function Layout({
 
     const navSections = useMemo<NavSection[]>(() => ([
         {
-            // Things-style groups: each one is separated by space only, no title row.
             key: 'capture',
             label: tFallback(t, 'nav.inbox', 'Inbox'),
             hideHeader: true,
@@ -362,7 +359,6 @@ export function Layout({
             ],
         },
         {
-            // Less frequent tools stay folded under one group.
             key: 'lists',
             label: tFallback(t, 'nav.sectionOrganize', 'Organize'),
             items: [
@@ -903,7 +899,6 @@ export function Layout({
                                     const isActiveItem = currentView === item.id || item.activeIds?.includes(currentView) === true;
                                     const isDropTarget = item.id === 'calendar' || NAV_DROP_STATUSES[item.id] !== undefined;
                                     const tone = item.tone ?? 'normal';
-                                    // Things-style rows: everyday views read at full strength, folded tools stay muted.
                                     const inactiveItemClass = tone === 'primary'
                                         ? 'text-foreground hover:bg-foreground/[0.05]'
                                         : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground';

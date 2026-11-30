@@ -6,7 +6,6 @@ import 'vitest-axe/extend-expect';
 import { setTaskCompletionLingerMs } from '../lib/task-completion-linger';
 expect.extend(matchers);
 
-// Completed rows normally linger before leaving the list; tests commit them on the next tick.
 setTaskCompletionLingerMs(0);
 
 afterEach(() => {

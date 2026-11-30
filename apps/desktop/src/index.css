@@ -848,8 +848,6 @@
     background-color: hsl(var(--primary-foreground));
   }
 
-  /* Metadata reads as quiet inline text (icon + label) instead of filled chips,
-     so a task row is led by its title. Only priority keeps a soft tint. */
   .metadata-badge {
     @apply inline-flex items-center gap-1 rounded-md py-0.5 text-[11px] font-normal;
     max-width: 100%;
@@ -910,7 +908,6 @@
     color: hsl(var(--destructive));
   }
 
-  /* The status pill stays quiet text until the row is hovered or focused. */
   .group:not(:hover):not(:focus-within) .task-item-display__status > button {
     background-color: transparent;
     color: hsl(var(--muted-foreground));
@@ -1073,13 +1070,10 @@ h1, h2, h3 {
     background-color: hsl(var(--primary) / 0.2);
 }
 
-/* Filled primary buttons get a 1px top highlight and a tinted drop, like a lit surface. */
 button.bg-primary:not(:disabled) {
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px hsl(var(--primary) / 0.24);
 }
 
-/* Default light theme: the sidebar sits one step below the canvas and the current row
-   is a flat grey pill, as in Things. Named themes keep their own surfaces. */
 :root:not(.dark):not([class*='theme-']) aside:has([data-sidebar-nav]) {
     background-color: hsl(240 5% 97%);
 }

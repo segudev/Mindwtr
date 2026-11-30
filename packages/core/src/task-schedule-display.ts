@@ -46,12 +46,6 @@ function getRelativeFormatter(locale: string, numeric: 'auto' | 'always'): Intl.
     return relativeFormatters.get(key) ?? null;
 }
 
-/**
- * Calendar-day distance as calm, rounded words: "today", "tomorrow", "in 3 days",
- * "2 weeks ago", "in 3 months", "1 year ago". Days are exact up to a week, then the
- * distance is rounded to weeks, months and years. Returns null when the runtime has
- * no Intl.RelativeTimeFormat so callers can fall back to the exact date.
- */
 export function formatRelativeDayDistance(date: Date, now: Date, language?: string | null): string | null {
     const days = differenceInCalendarDays(date, now);
     if (!Number.isFinite(days)) return null;
@@ -66,11 +60,6 @@ export function formatRelativeDayDistance(date: Date, now: Date, language?: stri
     return exact.format(sign * Math.max(1, Math.round(abs / 365.25)), 'year');
 }
 
-/**
- * Relative label for a task date on the desktop task row, with the exact date kept for
- * hover and assistive tech. A clock time is only kept when it is still meaningful (within
- * a day either side), so "tomorrow · 14:30" but "in 3 weeks".
- */
 export function formatTaskRelativeDate(input: {
     value: string | undefined;
     kind: 'start' | 'due' | 'timestamp';
@@ -86,8 +75,6 @@ export function formatTaskRelativeDate(input: {
     const relative = formatRelativeDayDistance(date, input.now, input.dateFormatting.language);
     if (!relative) return { label: exactLabel, exactLabel };
     const days = Math.abs(differenceInCalendarDays(date, input.now));
-    // Standalone start/due chips read as a sentence start ("Tomorrow"); a timestamp follows a
-    // prefix ("Completed: yesterday") so it stays lowercase.
     const word = input.kind === 'timestamp' ? relative : relative.charAt(0).toLocaleUpperCase(locale) + relative.slice(1);
     const label = timed && input.kind !== 'timestamp' && days <= 1 ? `${word} · ${formatDate(date, 'p')}` : word;
     return { label, exactLabel };

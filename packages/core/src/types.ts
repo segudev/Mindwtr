@@ -76,7 +76,6 @@ export type TaskEditorFieldId =
     | 'checklist';
 
 export type TaskEditorSectionId = 'basic' | 'scheduling' | 'organization' | 'details';
-/** 'card' opens the task in place as a Things-style card; it is the default when unset. */
 export type TaskEditorPresentation = 'inline' | 'modal' | 'card';
 
 export type InboxProcessingMode = 'guided' | 'quick';
@@ -454,9 +453,7 @@ export interface AppearanceSettings {
     showFutureStarts?: boolean;
     unassignedAreaColor?: string;
     mobileQuickAccessView?: MobileQuickAccessView;
-    /** Projects pinned to the desktop sidebar, in display order. */
     pinnedProjectIds?: string[];
-    /** Custom project icons: project id -> Lucide icon name (kebab-case). */
     projectIcons?: Record<string, string>;
 }
 

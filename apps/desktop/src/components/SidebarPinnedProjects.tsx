@@ -4,10 +4,6 @@ import { cn } from '../lib/utils';
 import { useUiStore } from '../store/ui-store';
 import { ProjectIcon, useProjectAppearance } from './views/projects/project-icons';
 
-/**
- * Projects the person pinned (from the project list's context menu), shown
- * under the first sidebar group. Renders nothing until a project is pinned.
- */
 export function SidebarPinnedProjects({
     t,
     collapsed,

@@ -432,8 +432,6 @@ export function ProjectsSidebar({
             event.preventDefault();
             closeContextMenu();
         };
-        // React 19 flushes this effect while the opening `contextmenu` event is
-        // still bubbling, so a listener added now would close the menu at once.
         const listenTimer = window.setTimeout(() => {
             window.addEventListener('mousedown', handlePointer);
             window.addEventListener('scroll', handlePointer, true);

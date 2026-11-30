@@ -115,7 +115,6 @@ export const seedAppData = async (page: Page, data: SeedData): Promise<void> => 
             updatedAt: SEED_TIMESTAMP,
         })),
         people: [],
-        // Specs written for the classic in-row editor keep it unless they opt into the card.
         settings: withClassicTaskEditor(data.settings ?? {}),
     });
 
