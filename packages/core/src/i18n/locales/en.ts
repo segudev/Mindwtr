@@ -2923,6 +2923,8 @@ export const en: Record<string, string> = {
         'settings.localApiPortInvalid': 'Enter a port between 1024 and 65535.',
         'settings.taskEditorPresentation': 'Editor opening',
         'settings.taskEditorPresentationDesc': 'Choose how task editing opens when you use the desktop editor.',
+        'settings.taskEditorPresentationCard': 'Card',
+        'settings.taskEditorPresentationCardDesc': 'Expand the task in the list for quick edits.',
         'settings.taskEditorPresentationInline': 'In-row',
         'settings.taskEditorPresentationInlineDesc': 'Replace the task row with the editor in the current list.',
         'settings.taskEditorPresentationModal': 'Pop-up',

@@ -2847,6 +2847,8 @@ export const huOverrides: Record<string, string> = {
     'settings.localApiPortInvalid': 'Adjon meg egy portot 1024 és 65535 között.',
     'settings.taskEditorPresentation': 'Szerkesztő megnyitása',
     'settings.taskEditorPresentationDesc': 'Válassza ki, hogyan nyíljon meg a feladatszerkesztés az asztali szerkesztő használatakor.',
+    'settings.taskEditorPresentationCard': 'Kártya',
+    'settings.taskEditorPresentationCardDesc': 'Kibontja a feladatot a listában a gyors szerkesztéshez.',
     'settings.taskEditorPresentationInline': 'Soron belül',
     'settings.taskEditorPresentationInlineDesc': 'A feladat sorát a szerkesztő váltja fel az aktuális listában.',
     'settings.taskEditorPresentationModal': 'Felugró ablak',

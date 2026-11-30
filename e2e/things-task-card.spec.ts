@@ -81,6 +81,24 @@ test('the When and Deadline popovers set dates from a mini calendar', async ({ p
     expect((await readTask(page, 'card-b')).startTime).toBeTruthy();
 });
 
+test('the date picker includes the last Sunday on each page', async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2026, 10, 30, 12));
+    await page.getByText('Acheter du pain', { exact: true }).dblclick();
+    const card = page.locator('[data-task-things-card]');
+    await card.locator('[data-task-card-add="dueDate"]').click();
+
+    const deadline = page.locator('[data-things-date-popover="deadline"]');
+    const dates = deadline.locator('[data-things-date]');
+    await expect(dates.last()).toHaveAttribute('data-things-date', '2026-12-27');
+    await deadline.getByRole('button', { name: 'Next month' }).click();
+    await expect(dates.first()).toHaveAttribute('data-things-date', '2026-12-28');
+    await deadline.getByRole('button', { name: 'Previous month' }).click();
+    await dates.last().click();
+    await page.keyboard.press('Escape');
+
+    await expect.poll(async () => (await readTask(page, 'card-b'))?.dueDate?.slice(0, 10)).toBe('2026-12-27');
+});
+
 test('a task row shows its deadline as a flag and a relative distance', async ({ page }) => {
     const deadline = page.locator('[data-task-id="card-c"] [data-task-row-deadline]');
     await expect(deadline).toBeVisible();

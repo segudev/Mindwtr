@@ -2920,6 +2920,8 @@ export const jaOverrides: Record<string, string> = {
         'settings.localApiPortInvalid': '1024〜65535 の範囲でポート番号を入力してください。',
         'settings.taskEditorPresentation': 'エディタの開き方',
         'settings.taskEditorPresentationDesc': 'デスクトップ版でタスクを編集するとき、エディタをどう開くかを選びます。',
+        'settings.taskEditorPresentationCard': 'カード',
+        'settings.taskEditorPresentationCardDesc': '一覧でタスクを展開してすばやく編集します。',
         'settings.taskEditorPresentationInline': '行内で編集',
         'settings.taskEditorPresentationInlineDesc': '現在のリストでタスクの行をエディタに置き換えます。',
         'settings.taskEditorPresentationModal': 'ポップアップ',

@@ -2851,6 +2851,8 @@ export const zhHans: Record<string, string> = {
         'settings.localApiPortInvalid': '请输入 1024 到 65535 之间的端口。',
         'settings.taskEditorPresentation': '编辑器打开方式',
         'settings.taskEditorPresentationDesc': '选择在桌面端编辑任务时的打开方式。',
+        'settings.taskEditorPresentationCard': '卡片',
+        'settings.taskEditorPresentationCardDesc': '在列表中展开任务以快速编辑。',
         'settings.taskEditorPresentationInline': '行内',
         'settings.taskEditorPresentationInlineDesc': '在当前列表中用编辑器替换任务所在行。',
         'settings.taskEditorPresentationModal': '弹窗',

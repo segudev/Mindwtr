@@ -2883,6 +2883,8 @@ export const svOverrides: Record<string, string> = {
         'settings.localApiPortInvalid': 'Ange en port mellan 1024 och 65535.',
         'settings.taskEditorPresentation': 'Öppning av redigeraren',
         'settings.taskEditorPresentationDesc': 'Välj hur uppgiftsredigeringen öppnas när du använder skrivbordets redigerare.',
+        'settings.taskEditorPresentationCard': 'Kort',
+        'settings.taskEditorPresentationCardDesc': 'Fäll ut uppgiften i listan för att snabbt redigera den.',
         'settings.taskEditorPresentationInline': 'I raden',
         'settings.taskEditorPresentationInlineDesc': 'Ersätt uppgiftens rad med redigeraren i den aktuella listan.',
         'settings.taskEditorPresentationModal': 'Popup',

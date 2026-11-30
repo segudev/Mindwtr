@@ -100,20 +100,18 @@ for (const keys of keyboardStyles) {
         await expect(quickAdd).toHaveCount(0);
         await main.focus();
 
-        const contexts = page.locator('[data-sidebar-item][data-view="contexts"]');
-        const more = page.getByRole('button', { name: 'More', exact: true });
-        await expect(more).toHaveAttribute('aria-expanded', 'false');
-        await contexts.focus();
+        const waiting = page.locator('[data-sidebar-item][data-view="waiting"]');
+        const organize = page.getByRole('button', { name: 'Organize', exact: true });
+        await expect(organize).toHaveAttribute('aria-expanded', 'false');
+        await waiting.focus();
         await page.keyboard.press(keys.next);
-        await expect(more).toBeFocused();
+        await expect(organize).toBeFocused();
+        await organize.press('Enter');
+        await expect(organize).toHaveAttribute('aria-expanded', 'true');
         await page.keyboard.press(keys.next);
-        await expect(more).toBeFocused();
-        await more.press('Enter');
-        await expect(more).toHaveAttribute('aria-expanded', 'true');
-        await page.keyboard.press(keys.next);
-        await expect(page.locator('[data-sidebar-item][data-view="reference"]')).toBeFocused();
+        await expect(page.locator('[data-sidebar-item][data-view="review"]')).toBeFocused();
         await page.keyboard.press(keys.previous);
-        await expect(more).toBeFocused();
+        await expect(organize).toBeFocused();
 
         await page.goto('/?view=projects');
         const alpha = page.locator('[data-project-navigation-item][data-project-id="alpha"]');

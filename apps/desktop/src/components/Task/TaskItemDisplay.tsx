@@ -313,7 +313,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
             return;
         }
 
-        if (event.detail === 0) {
+        if (event.detail === 0 || (isReference && event.detail === 1)) {
             onToggleView();
             return;
         }

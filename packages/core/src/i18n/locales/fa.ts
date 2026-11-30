@@ -2889,6 +2889,8 @@ export const faOverrides: Record<string, string> = {
         'settings.localApiPortInvalid': 'یک درگاه بین ۱۰۲۴ و ۶۵۵۳۵ وارد کنید.',
         'settings.taskEditorPresentation': 'باز شدن ویرایشگر',
         'settings.taskEditorPresentationDesc': 'انتخاب کنید هنگام استفاده از ویرایشگر دسکتاپ، ویرایش کار چگونه باز شود.',
+        'settings.taskEditorPresentationCard': 'کارت',
+        'settings.taskEditorPresentationCardDesc': 'برای ویرایش سریع، کار را در فهرست باز می‌کند.',
         'settings.taskEditorPresentationInline': 'درون ردیف',
         'settings.taskEditorPresentationInlineDesc': 'ردیف کار را در فهرست فعلی با ویرایشگر جایگزین کن.',
         'settings.taskEditorPresentationModal': 'پنجره بازشو',

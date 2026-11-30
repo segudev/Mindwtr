@@ -1541,6 +1541,8 @@ export const frOverrides: Record<string, string> = {
         'settings.pomodoroLinkTaskDesc': 'Afficher le sélecteur de tâche minutée et l’action de tâche terminée dans le Focus.',
         'settings.resetToDefault': 'Réinitialiser aux valeurs par défaut',
         'settings.taskEditorLayout': 'Disposition de l’éditeur de tâches',
+        'settings.taskEditorPresentationCard': 'Carte',
+        'settings.taskEditorPresentationCardDesc': 'Déplie la tâche dans la liste pour la modifier rapidement.',
         'settings.taskEditorLayoutDesc': 'Choisissez les champs qui apparaissent lors de la modification d’une tâche.',
         'settings.taskEditorLayoutHint': 'Appuyez pour basculer un champ. Faites glisser la poignée pour réorganiser. Les champs masqués s’affichent sous « Plus ».',
         'settings.taskEditorDefaultOpen': 'Ouvrir les sections par défaut',
