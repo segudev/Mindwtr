@@ -525,6 +525,11 @@ export function configureDateFormatting(params: DateFormattingConfig = {}): void
 }
 
 
+export function getLocaleTagForLanguage(language?: string | null): string {
+    return LOCALE_TAG_BY_LANGUAGE[normalizeLanguage(language)] ?? 'en-US';
+}
+
+
 export function getDateFormattingConfig(): Readonly<DateFormattingConfig> {
     return activeConfig;
 }

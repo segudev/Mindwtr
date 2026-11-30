@@ -1,3 +1,4 @@
+import { setTaskCompletionLingerMs } from '../lib/task-completion-linger';
 import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import * as core from '@mindwtr/core';
@@ -39,6 +40,10 @@ const setCompletionDateTime = (dialog: HTMLElement, localIso: string) => {
     fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: time } });
 };
 
+const waitForCompletionLinger = (ms = 0) => act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+});
+
 describe('TaskItem', () => {
     afterEach(() => vi.restoreAllMocks());
     beforeEach(() => {
@@ -65,7 +70,7 @@ describe('TaskItem', () => {
         useTaskStore.setState({ _allTasks: [first, second], updateTask });
         function VisibleTasks() {
             const tasks = useTaskStore((state) => state._allTasks);
-            return <>{tasks.filter((task) => !task.startTime).map((task) => <TaskItem key={task.id} task={task} enableDoubleClickEdit />)}</>;
+            return <>{tasks.filter((task) => !task.startTime).map((task) => <TaskItem editorPresentation="inline" key={task.id} task={task} enableDoubleClickEdit />)}</>;
         }
         const view = render(<LanguageProvider><VisibleTasks /></LanguageProvider>);
         fireEvent.doubleClick(view.getByText(first.title));
@@ -89,7 +94,7 @@ describe('TaskItem', () => {
     it('renders task title', () => {
         const { getByText } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
         expect(getByText('Test Task')).toBeInTheDocument();
@@ -101,22 +106,21 @@ describe('TaskItem', () => {
         const formatting = core.getDateFormattingConfig();
         configureDateFormatting({ language: 'en', dateFormat: 'ymd', timeFormat: '24h' });
         const task: Task = { ...mockTask, status: 'next', startTime: '2026-11-10T09:15', dueDate: '2026-11-12T14:30' };
-        const view = render(<LanguageProvider><TaskItem task={task} relativeScheduleDates /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={task} relativeScheduleDates /></LanguageProvider>);
         try {
             const start = view.getByLabelText(`Start Date: ${safeFormatDate(task.startTime, 'Pp')}`);
             const due = view.getByLabelText(`Due Date: ${safeFormatDate(task.dueDate, 'Pp')}`);
             expect(start).toHaveTextContent('Today · 09:15');
-            expect(due).toHaveTextContent('Thursday · 14:30');
+            expect(due).toHaveTextContent('In 2 days');
             expect(start).toHaveAttribute('title', start.getAttribute('aria-label'));
             expect(due).toHaveAttribute('title', due.getAttribute('aria-label'));
             expect(start.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
             expect(due.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-            view.rerender(<LanguageProvider><TaskItem task={task} relativeScheduleDates compactMetaEnabled={false} /></LanguageProvider>);
+            view.rerender(<LanguageProvider><TaskItem editorPresentation="inline" task={task} relativeScheduleDates compactMetaEnabled={false} /></LanguageProvider>);
             expect(view.getByText('Today · 09:15')).toBeInTheDocument();
             expect(view.getByLabelText(`Start Date: ${safeFormatDate(task.startTime, 'Pp')}`)).toHaveAttribute('title', `Start Date: ${safeFormatDate(task.startTime, 'Pp')}`);
-            view.rerender(<LanguageProvider><TaskItem task={task} /></LanguageProvider>);
-            expect(view.queryByText('Today · 09:15')).not.toBeInTheDocument();
-            expect(view.getByText(safeFormatDate(task.dueDate, 'Pp'))).toBeInTheDocument();
+            view.rerender(<LanguageProvider><TaskItem editorPresentation="inline" task={task} /></LanguageProvider>);
+            expect(view.getByText('In 2 days').closest('[title]')).toHaveAttribute('title', `Due Date: ${safeFormatDate(task.dueDate, 'Pp')}`);
         } finally {
             view.unmount();
             configureDateFormatting(formatting);
@@ -129,7 +133,7 @@ describe('TaskItem', () => {
         vi.setSystemTime(new Date(2026, 10, 10, 23, 59, 30));
         const task: Task = { ...mockTask, status: 'next', startTime: '2026-11-11' };
         const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-        const view = render(<LanguageProvider><TaskItem task={task} relativeScheduleDates /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={task} relativeScheduleDates /></LanguageProvider>);
         try {
             expect(view.getByText('Tomorrow')).toBeInTheDocument();
             act(() => { vi.advanceTimersByTime(30_001); });
@@ -140,8 +144,7 @@ describe('TaskItem', () => {
             expect(view.getByText('Today')).toBeInTheDocument();
             hidden.mockReturnValue(false);
             act(() => { document.dispatchEvent(new Event('visibilitychange')); });
-            expect(view.queryByText('Today')).not.toBeInTheDocument();
-            expect(view.getByText(safeFormatDate(task.startTime, 'P'))).toBeInTheDocument();
+            expect(view.getByText('Yesterday').closest('[title]')).toHaveAttribute('title', `Start Date: ${safeFormatDate(task.startTime, 'P')}`);
         } finally {
             view.unmount();
             hidden.mockRestore();
@@ -155,7 +158,7 @@ describe('TaskItem', () => {
         const onSelect = vi.fn();
         const onToggleSelect = vi.fn();
         const { getByRole } = render(<LanguageProvider>
-            <TaskItem task={mockTask} onSelect={onSelect} onToggleSelect={onToggleSelect} />
+            <TaskItem editorPresentation="inline" task={mockTask} onSelect={onSelect} onToggleSelect={onToggleSelect} />
         </LanguageProvider>);
         const copy = getByRole('button', { name: 'Copy Mindwtr link' });
         await user.click(copy);
@@ -214,7 +217,7 @@ describe('TaskItem', () => {
 
         const { getAllByRole, getAllByText } = render(
             <LanguageProvider>
-                <TaskItem task={task} />
+                <TaskItem editorPresentation="inline" task={task} />
             </LanguageProvider>
         );
 
@@ -230,7 +233,7 @@ describe('TaskItem', () => {
         };
         const { findByRole, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={taskWithDescription} />
+                <TaskItem editorPresentation="inline" task={taskWithDescription} />
             </LanguageProvider>
         );
 
@@ -244,24 +247,23 @@ describe('TaskItem', () => {
     });
 
     it('stops being a calendar drag source while details are expanded so text stays selectable', async () => {
-        const user = userEvent.setup();
         const taskWithDescription: Task = {
             ...mockTask,
             description: 'Copy me',
         };
         const { container, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={taskWithDescription} />
+                <TaskItem editorPresentation="inline" task={taskWithDescription} />
             </LanguageProvider>
         );
 
         const root = container.querySelector('[data-task-id="1"]') as HTMLElement;
         expect(root.getAttribute('draggable')).toBe('true');
 
-        await user.click(getByRole('button', { name: /toggle task details/i }));
+        fireEvent.click(getByRole('button', { name: /toggle task details/i }), { detail: 0 });
         await waitFor(() => expect(root.getAttribute('draggable')).toBe('false'));
 
-        await user.click(getByRole('button', { name: /toggle task details/i }));
+        fireEvent.click(getByRole('button', { name: /toggle task details/i }), { detail: 0 });
         await waitFor(() => expect(root.getAttribute('draggable')).toBe('true'));
     });
 
@@ -280,7 +282,7 @@ describe('TaskItem', () => {
 
         const { queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
 
@@ -290,7 +292,7 @@ describe('TaskItem', () => {
     it('enters edit mode when Edit is clicked', () => {
         const { getAllByRole, getByDisplayValue } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
         const editButtons = getAllByRole('button', { name: /edit/i });
@@ -318,7 +320,7 @@ describe('TaskItem', () => {
         });
         const view = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -341,7 +343,7 @@ describe('TaskItem', () => {
         const convert = vi.fn(async (_command: unknown) => ({ success: true, id: 'project' }));
         act(() => useTaskStore.setState({ _allTasks: [task], _allProjects: [], _allAreas: [], _allSections: [],
             promoteTaskToProject: promote, convertChecklistToProject: convert }));
-        const view = render(<LanguageProvider><TaskItem task={task} /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={task} /></LanguageProvider>);
         fireEvent.click(view.getAllByRole('button', { name: /edit/i })[0]);
         fireEvent.click(view.getByRole('button', { name: /create project from task/i }));
         const dialog = view.getByRole('dialog', { name: /create project from task/i });
@@ -372,7 +374,7 @@ describe('TaskItem', () => {
         });
         const view = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -392,7 +394,7 @@ describe('TaskItem', () => {
             tasks: [referenceTask], _allTasks: [referenceTask],
             _tasksById: new Map([[referenceTask.id, referenceTask]]),
         }));
-        const view = render(<LanguageProvider><TaskItem task={referenceTask} /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={referenceTask} /></LanguageProvider>);
         fireEvent.click(view.getAllByRole('button', { name: /edit/i })[0]);
         expect(view.queryByRole('button', { name: /add to.*focus/i })).toBeNull();
         fireEvent.click(view.getByRole('button', { name: 'Details' }));
@@ -431,7 +433,7 @@ describe('TaskItem', () => {
         });
         const view = render(
             <LanguageProvider>
-                <TaskItem task={referenceTask} />
+                <TaskItem editorPresentation="inline" task={referenceTask} />
             </LanguageProvider>
         );
 
@@ -522,7 +524,7 @@ describe('TaskItem', () => {
         });
         const { getAllByRole, queryByRole, findByRole } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
         await act(async () => {
@@ -553,7 +555,7 @@ describe('TaskItem', () => {
         };
         const { getAllByRole, getByDisplayValue, queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={nextTask} />
+                <TaskItem editorPresentation="inline" task={nextTask} />
             </LanguageProvider>
         );
         await act(async () => {
@@ -589,7 +591,7 @@ describe('TaskItem', () => {
         });
         const { getAllByRole, getByDisplayValue } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -634,7 +636,7 @@ describe('TaskItem', () => {
         });
         const { getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -690,7 +692,7 @@ describe('TaskItem', () => {
         });
         const { getAllByRole, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -736,7 +738,7 @@ describe('TaskItem', () => {
         });
         const { getAllByRole, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -785,7 +787,7 @@ describe('TaskItem', () => {
         });
         const { getAllByRole, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -837,7 +839,7 @@ describe('TaskItem', () => {
         });
         const { getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={doneTask} />
+                <TaskItem editorPresentation="inline" task={doneTask} />
             </LanguageProvider>
         );
 
@@ -872,7 +874,7 @@ describe('TaskItem', () => {
         });
         const { getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={doneTask} readOnly />
+                <TaskItem editorPresentation="inline" task={doneTask} readOnly />
             </LanguageProvider>
         );
 
@@ -916,7 +918,7 @@ describe('TaskItem', () => {
         });
         const { getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -979,7 +981,7 @@ describe('TaskItem', () => {
 
         const { findByRole, getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -1046,7 +1048,7 @@ describe('TaskItem', () => {
 
         const { findByRole, getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -1103,7 +1105,7 @@ describe('TaskItem', () => {
 
         const { findByRole, getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -1150,7 +1152,7 @@ describe('TaskItem', () => {
                 settings: { features: { timeEstimates: enabled } },
             });
         });
-        const view = render(<LanguageProvider><TaskItem task={editableTask} /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={editableTask} /></LanguageProvider>);
         fireEvent.click(view.getAllByRole('button', { name: /edit/i })[0]);
         const titleInput = view.getByDisplayValue('Email');
         if (!(titleInput instanceof HTMLInputElement)) throw new Error('Expected title input');
@@ -1196,7 +1198,7 @@ describe('TaskItem', () => {
         act(() => {
             useTaskStore.setState({ tasks: [editableTask], _allTasks: [editableTask], _tasksById: new Map([[editableTask.id, editableTask]]) });
         });
-        const view = render(<LanguageProvider><TaskItem task={editableTask} /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={editableTask} /></LanguageProvider>);
         fireEvent.click(view.getAllByRole('button', { name: /edit/i })[0]);
         const titleInput = view.getByDisplayValue('Email');
         if (!(titleInput instanceof HTMLInputElement)) throw new Error('Expected title input');
@@ -1241,7 +1243,7 @@ describe('TaskItem', () => {
 
         const { findByRole, getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -1298,7 +1300,7 @@ describe('TaskItem', () => {
 
         const { findByRole, getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -1362,7 +1364,7 @@ describe('TaskItem', () => {
 
         const { findByRole, getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -1431,7 +1433,7 @@ describe('TaskItem', () => {
 
         const { getAllByRole, getByDisplayValue, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={editableTask} />
+                <TaskItem editorPresentation="inline" task={editableTask} />
             </LanguageProvider>
         );
 
@@ -1459,7 +1461,7 @@ describe('TaskItem', () => {
     it('enters edit mode when task title is double-clicked', () => {
         const { getByRole, getByDisplayValue } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
         fireEvent.doubleClick(getByRole('button', { name: /toggle task details/i }));
@@ -1469,7 +1471,7 @@ describe('TaskItem', () => {
     it('does not edit when double-clicking a nested row action', () => {
         const { getByRole, queryByDisplayValue } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} enableDoubleClickEdit />
+                <TaskItem editorPresentation="inline" task={mockTask} enableDoubleClickEdit />
             </LanguageProvider>
         );
         fireEvent.doubleClick(getByRole('button', { name: /more options/i }));
@@ -1481,8 +1483,8 @@ describe('TaskItem', () => {
         const { getAllByRole, getAllByDisplayValue } = render(
             <LanguageProvider>
                 <div>
-                    <TaskItem task={multiTagTask} />
-                    <TaskItem task={multiTagTask} />
+                    <TaskItem editorPresentation="inline" task={multiTagTask} />
+                    <TaskItem editorPresentation="inline" task={multiTagTask} />
                 </div>
             </LanguageProvider>
         );
@@ -1505,7 +1507,7 @@ describe('TaskItem', () => {
     it('does not render checkbox when not in selection mode', () => {
         const { queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
         expect(queryByRole('checkbox')).toBeNull();
@@ -1515,7 +1517,7 @@ describe('TaskItem', () => {
         const onToggleSelect = vi.fn();
         const { getByRole } = render(
             <LanguageProvider>
-                <TaskItem
+                <TaskItem editorPresentation="inline"
                     task={mockTask}
                     selectionMode
                     isMultiSelected={false}
@@ -1536,13 +1538,13 @@ describe('TaskItem', () => {
             id: 'task-with-due-date',
             dueDate: '2026-03-20',
         };
-        const { getByText } = render(
+        const { getByTitle } = render(
             <LanguageProvider>
-                <TaskItem task={taskWithDueDate} compactMetaEnabled />
+                <TaskItem editorPresentation="inline" task={taskWithDueDate} compactMetaEnabled />
             </LanguageProvider>
         );
         try {
-            expect(getByText(safeFormatDate('2026-03-20', 'P'))).toBeInTheDocument();
+            expect(getByTitle(`Due Date: ${safeFormatDate('2026-03-20', 'P')}`)).toBeInTheDocument();
         } finally {
             configureDateFormatting(formatting);
         }
@@ -1561,13 +1563,13 @@ describe('TaskItem', () => {
             id: 'task-with-system-due-date',
             dueDate: '2026-11-23',
         };
-        const { getByText } = render(
+        const { getByTitle } = render(
             <LanguageProvider>
-                <TaskItem task={taskWithDueDate} compactMetaEnabled />
+                <TaskItem editorPresentation="inline" task={taskWithDueDate} compactMetaEnabled />
             </LanguageProvider>
         );
         try {
-            expect(getByText('23-11-2026')).toBeInTheDocument();
+            expect(getByTitle('Due Date: 23-11-2026')).toBeInTheDocument();
         } finally {
             configureDateFormatting(formatting);
         }
@@ -1580,7 +1582,7 @@ describe('TaskItem', () => {
         };
         const { container, getByRole, getByText, queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={menuTask} />
+                <TaskItem editorPresentation="inline" task={menuTask} />
             </LanguageProvider>
         );
 
@@ -1615,7 +1617,7 @@ describe('TaskItem', () => {
         };
         const { getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={menuTask} />
+                <TaskItem editorPresentation="inline" task={menuTask} />
             </LanguageProvider>
         );
 
@@ -1640,7 +1642,7 @@ describe('TaskItem', () => {
         });
         const { findByRole, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={menuTask} />
+                <TaskItem editorPresentation="inline" task={menuTask} />
             </LanguageProvider>
         );
 
@@ -1679,7 +1681,7 @@ describe('TaskItem', () => {
         try {
             const { getByRole } = render(
                 <LanguageProvider>
-                    <TaskItem task={doneTask} />
+                    <TaskItem editorPresentation="inline" task={doneTask} />
                 </LanguageProvider>
             );
 
@@ -1722,7 +1724,7 @@ describe('TaskItem', () => {
 
             const { container } = render(
                 <LanguageProvider>
-                    <TaskItem task={task} />
+                    <TaskItem editorPresentation="inline" task={task} />
                 </LanguageProvider>
             );
             return container.textContent ?? '';
@@ -1751,7 +1753,7 @@ describe('TaskItem', () => {
 
         const { container, findByRole, queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={doneTask} />
+                <TaskItem editorPresentation="inline" task={doneTask} />
             </LanguageProvider>
         );
 
@@ -1786,7 +1788,7 @@ describe('TaskItem', () => {
 
         const { container, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={nextTask} />
+                <TaskItem editorPresentation="inline" task={nextTask} />
             </LanguageProvider>
         );
 
@@ -1819,7 +1821,7 @@ describe('TaskItem', () => {
 
         const { container, queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={referenceTask} />
+                <TaskItem editorPresentation="inline" task={referenceTask} />
             </LanguageProvider>
         );
         fireEvent.contextMenu(container.querySelector('[data-task-id="reference-menu-task"]')!);
@@ -1845,7 +1847,7 @@ describe('TaskItem', () => {
 
         const { container, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={nextTask} />
+                <TaskItem editorPresentation="inline" task={nextTask} />
             </LanguageProvider>
         );
 
@@ -1879,7 +1881,7 @@ describe('TaskItem', () => {
 
         const { container } = render(
             <LanguageProvider>
-                <TaskItem task={nextTask} />
+                <TaskItem editorPresentation="inline" task={nextTask} />
             </LanguageProvider>
         );
 
@@ -1895,7 +1897,7 @@ describe('TaskItem', () => {
     it('starts inline title rename through the selected-row shortcut action', () => {
         const { container, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
 
@@ -1923,7 +1925,7 @@ describe('TaskItem', () => {
 
         const { container, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={inboxTask} />
+                <TaskItem editorPresentation="inline" task={inboxTask} />
             </LanguageProvider>
         );
 
@@ -1957,7 +1959,7 @@ describe('TaskItem', () => {
 
         const { container, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={reviewDueTask} />
+                <TaskItem editorPresentation="inline" task={reviewDueTask} />
             </LanguageProvider>
         );
 
@@ -1990,7 +1992,7 @@ describe('TaskItem', () => {
 
         const { container, getByLabelText, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={quickDueTask} />
+                <TaskItem editorPresentation="inline" task={quickDueTask} />
             </LanguageProvider>
         );
 
@@ -2025,7 +2027,7 @@ describe('TaskItem', () => {
 
         const { container, getByLabelText, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={quickReviewTask} />
+                <TaskItem editorPresentation="inline" task={quickReviewTask} />
             </LanguageProvider>
         );
 
@@ -2070,7 +2072,7 @@ describe('TaskItem', () => {
 
         const { container, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={quickAreaTask} />
+                <TaskItem editorPresentation="inline" task={quickAreaTask} />
             </LanguageProvider>
         );
 
@@ -2106,7 +2108,7 @@ describe('TaskItem', () => {
 
         const { container, getByLabelText, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={quickContextTask} />
+                <TaskItem editorPresentation="inline" task={quickContextTask} />
             </LanguageProvider>
         );
 
@@ -2153,7 +2155,7 @@ describe('TaskItem', () => {
 
         const { container, findByRole, getByLabelText, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={quickContextTask} />
+                <TaskItem editorPresentation="inline" task={quickContextTask} />
             </LanguageProvider>
         );
 
@@ -2175,7 +2177,7 @@ describe('TaskItem', () => {
     it('applies inset ring style when selected to avoid clipped borders', () => {
         const { container } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} isSelected />
+                <TaskItem editorPresentation="inline" task={mockTask} isSelected />
             </LanguageProvider>
         );
         const root = container.querySelector('[data-task-id="1"]');
@@ -2186,19 +2188,19 @@ describe('TaskItem', () => {
     it('shows the selected row treatment while keyboard focus is inside the task card', () => {
         const { container } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
         const root = container.querySelector('[data-task-id="1"]');
         expect(root).toBeTruthy();
-        expect(root?.className).toContain('focus-within:ring-2');
+        expect(root?.className).toContain('has-[:focus-visible]:ring-2');
         expect(root?.className).toContain('focus-within:bg-primary/5');
     });
 
     it('includes archived in the task status selector', () => {
         const { getByLabelText, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
         fireEvent.click(getByLabelText(/task status/i));
@@ -2223,7 +2225,7 @@ describe('TaskItem', () => {
 
         const { getByLabelText, getByPlaceholderText, getByRole, getByText } = render(
             <LanguageProvider>
-                <TaskItem task={nextTask} />
+                <TaskItem editorPresentation="inline" task={nextTask} />
             </LanguageProvider>
         );
 
@@ -2277,7 +2279,7 @@ describe('TaskItem', () => {
 
         const view = render(
             <LanguageProvider>
-                <TaskItem task={guardedTask} project={activeProject} />
+                <TaskItem editorPresentation="inline" task={guardedTask} project={activeProject} />
             </LanguageProvider>
         );
         fireEvent.click(view.getByLabelText(/task status/i));
@@ -2296,7 +2298,7 @@ describe('TaskItem', () => {
         });
         view.rerender(
             <LanguageProvider>
-                <TaskItem task={guardedTask} project={archivedProject} interactionDisabled />
+                <TaskItem editorPresentation="inline" task={guardedTask} project={archivedProject} interactionDisabled />
             </LanguageProvider>
         );
         fireEvent.click(staleSave);
@@ -2344,7 +2346,7 @@ describe('TaskItem', () => {
 
         const view = render(
             <LanguageProvider>
-                <TaskItem task={guardedTask} project={activeProject} />
+                <TaskItem editorPresentation="inline" task={guardedTask} project={activeProject} />
             </LanguageProvider>
         );
         fireEvent.click(view.getByLabelText(/task status/i));
@@ -2364,7 +2366,7 @@ describe('TaskItem', () => {
         });
         view.rerender(
             <LanguageProvider>
-                <TaskItem task={guardedTask} project={archivedProject} interactionDisabled />
+                <TaskItem editorPresentation="inline" task={guardedTask} project={archivedProject} interactionDisabled />
             </LanguageProvider>
         );
         await act(async () => {
@@ -2405,7 +2407,7 @@ describe('TaskItem', () => {
         });
         const view = render(
             <LanguageProvider>
-                <TaskItem task={guardedTask} project={activeProject} />
+                <TaskItem editorPresentation="inline" task={guardedTask} project={activeProject} />
             </LanguageProvider>
         );
         fireEvent.contextMenu(view.getAllByRole('button', { name: 'Mark Done' })[0]);
@@ -2424,7 +2426,7 @@ describe('TaskItem', () => {
         });
         view.rerender(
             <LanguageProvider>
-                <TaskItem task={guardedTask} project={archivedProject} interactionDisabled />
+                <TaskItem editorPresentation="inline" task={guardedTask} project={archivedProject} interactionDisabled />
             </LanguageProvider>
         );
         fireEvent.click(staleSave);
@@ -2470,11 +2472,13 @@ describe('TaskItem', () => {
 
         const { getByPlaceholderText, getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={projectTask} />
+                <TaskItem editorPresentation="inline" task={projectTask} />
             </LanguageProvider>
         );
 
         fireEvent.click(getByRole('button', { name: 'Mark Done' }));
+
+        await waitForCompletionLinger();
 
         await waitFor(() => {
             expect(getByRole('dialog', { name: /what's the next action/i })).toBeInTheDocument();
@@ -2550,10 +2554,11 @@ describe('TaskItem', () => {
 
         const view = render(
             <LanguageProvider>
-                <TaskItem task={projectTask} project={project} />
+                <TaskItem editorPresentation="inline" task={projectTask} project={project} />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
+        await waitForCompletionLinger();
         await waitFor(() => {
             expect(view.getByRole('dialog', { name: /what's the next action/i })).toBeInTheDocument();
         });
@@ -2625,10 +2630,11 @@ describe('TaskItem', () => {
 
         const view = render(
             <LanguageProvider>
-                <TaskItem task={projectTask} project={project} />
+                <TaskItem editorPresentation="inline" task={projectTask} project={project} />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
+        await waitForCompletionLinger();
         await waitFor(() => {
             expect(view.getByRole('dialog', { name: /what's the next action/i })).toBeInTheDocument();
         });
@@ -2680,10 +2686,11 @@ describe('TaskItem', () => {
 
         const view = render(
             <LanguageProvider>
-                <TaskItem task={projectTask} project={project} />
+                <TaskItem editorPresentation="inline" task={projectTask} project={project} />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
+        await waitForCompletionLinger();
         await waitFor(() => {
             expect(view.getByRole('dialog', { name: /what's the next action/i })).toBeInTheDocument();
         });
@@ -2741,10 +2748,11 @@ describe('TaskItem', () => {
 
         const view = render(
             <LanguageProvider>
-                <TaskItem task={projectTask} project={project} />
+                <TaskItem editorPresentation="inline" task={projectTask} project={project} />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
+        await waitForCompletionLinger();
         await waitFor(() => {
             expect(view.getByRole('dialog', { name: /what's the next action/i })).toBeInTheDocument();
         });
@@ -2811,10 +2819,11 @@ describe('TaskItem', () => {
 
         const view = render(
             <LanguageProvider>
-                <TaskItem task={projectTask} project={activeProject} />
+                <TaskItem editorPresentation="inline" task={projectTask} project={activeProject} />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
+        await waitForCompletionLinger();
         await waitFor(() => {
             expect(view.getByRole('dialog', { name: /what's the next action/i })).toBeInTheDocument();
         });
@@ -2882,11 +2891,13 @@ describe('TaskItem', () => {
 
         const { getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={projectTask} />
+                <TaskItem editorPresentation="inline" task={projectTask} />
             </LanguageProvider>
         );
 
         fireEvent.click(getByRole('button', { name: 'Mark Done' }));
+
+        await waitForCompletionLinger();
 
         await waitFor(() => {
             expect(getByRole('button', { name: /draft follow-up/i })).toBeInTheDocument();
@@ -2922,7 +2933,7 @@ describe('TaskItem', () => {
 
         const { getByRole } = render(
             <LanguageProvider>
-                <TaskItem task={somedayTask} />
+                <TaskItem editorPresentation="inline" task={somedayTask} />
             </LanguageProvider>
         );
 
@@ -2951,7 +2962,7 @@ describe('TaskItem', () => {
     it('does not show today focus toggle unless a view provides it', () => {
         const { queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={mockTask} />
+                <TaskItem editorPresentation="inline" task={mockTask} />
             </LanguageProvider>
         );
         expect(queryByRole('button', { name: /add.*focus/i })).not.toBeInTheDocument();
@@ -2960,7 +2971,7 @@ describe('TaskItem', () => {
     it('keeps focus toggle visible when a view requests always-visible mode', () => {
         const { getByRole } = render(
             <LanguageProvider>
-                <TaskItem
+                <TaskItem editorPresentation="inline"
                     task={mockTask}
                     focusToggle={{
                         isFocused: false,
@@ -2983,7 +2994,7 @@ describe('TaskItem', () => {
         try {
             const { getByRole } = render(
                 <LanguageProvider>
-                    <TaskItem
+                    <TaskItem editorPresentation="inline"
                         task={mockTask}
                         focusToggle={{
                             isFocused: false,
@@ -3010,7 +3021,7 @@ describe('TaskItem', () => {
         };
         const { queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={doneTask} />
+                <TaskItem editorPresentation="inline" task={doneTask} />
             </LanguageProvider>
         );
         expect(queryByRole('button', { name: /focus/i })).toBeNull();
@@ -3024,7 +3035,7 @@ describe('TaskItem', () => {
         };
         const firstRender = render(
             <LanguageProvider>
-                <TaskItem task={checklistTask} />
+                <TaskItem editorPresentation="inline" task={checklistTask} />
             </LanguageProvider>
         );
 
@@ -3039,7 +3050,7 @@ describe('TaskItem', () => {
         };
         const secondRender = render(
             <LanguageProvider>
-                <TaskItem task={updatedTask} />
+                <TaskItem editorPresentation="inline" task={updatedTask} />
             </LanguageProvider>
         );
 
@@ -3054,7 +3065,7 @@ describe('TaskItem', () => {
             checklist: [{ id: 'c1', title: 'One', isCompleted: false }],
         };
         act(() => useTaskStore.setState({ _allTasks: [task], tasks: [task] }));
-        const view = render(<LanguageProvider><TaskItem task={task} /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={task} /></LanguageProvider>);
         fireEvent.click(view.getByRole('button', { name: /toggle task details/i }));
 
         const finish = holdSyncSave(() => useTaskStore.setState({ _allTasks: [{
@@ -3077,7 +3088,7 @@ describe('TaskItem', () => {
             checklist: [{ id: 'c1', title: 'One', isCompleted: false }],
         };
         act(() => useTaskStore.setState({ _allTasks: [task], tasks: [task] }));
-        const view = render(<LanguageProvider><TaskItem task={task} /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={task} /></LanguageProvider>);
         fireEvent.click(view.getByRole('button', { name: /toggle task details/i }));
 
         const finish = holdSyncSave(() => useTaskStore.setState({ _allTasks: [{
@@ -3099,7 +3110,7 @@ describe('TaskItem', () => {
             checklist: [{ id: 'c1', title: 'Alien', isCompleted: true }, { id: 'c2', title: 'Brazil', isCompleted: false }],
         };
         act(() => useTaskStore.setState({ _allTasks: [task], tasks: [task] }));
-        const view = render(<LanguageProvider><TaskItem task={task} /></LanguageProvider>);
+        const view = render(<LanguageProvider><TaskItem editorPresentation="inline" task={task} /></LanguageProvider>);
         fireEvent.click(view.getByRole('button', { name: /toggle task details/i }));
         fireEvent.click(view.getByRole('button', { name: 'Brazil' }));
 
@@ -3152,7 +3163,7 @@ describe('TaskItem', () => {
         render(
             <LanguageProvider>
                 <Profiler id="task-item" onRender={() => commits.push(1)}>
-                    <TaskItem task={task} />
+                    <TaskItem editorPresentation="inline" task={task} />
                 </Profiler>
             </LanguageProvider>
         );
@@ -3207,7 +3218,7 @@ describe('TaskItem', () => {
         render(
             <LanguageProvider>
                 <Profiler id="task-item" onRender={() => commits.push(1)}>
-                    <TaskItem task={task} />
+                    <TaskItem editorPresentation="inline" task={task} />
                 </Profiler>
             </LanguageProvider>
         );
@@ -3227,4 +3238,91 @@ describe('TaskItem', () => {
 
         expect(commits.length).toBeGreaterThan(1);
     });
+
+    describe('Things-style row', () => {
+        beforeEach(() => setTaskCompletionLingerMs(300));
+        afterEach(() => setTaskCompletionLingerMs(0));
+        const seedTask = (task: Task, overrides: Record<string, unknown> = {}) => {
+            act(() => {
+                useTaskStore.setState((state) => ({
+                    ...state,
+                    tasks: [task],
+                    _allTasks: [task],
+                    _tasksById: new Map([[task.id, task]]),
+                    ...overrides,
+                }));
+            });
+        };
+
+        it('keeps a completed row visible with a checked box before it leaves the list', async () => {
+            const task: Task = { ...mockTask, id: 'linger-task', status: 'next' };
+            const moveTask = vi.fn(async () => ({ success: true as const }));
+            seedTask(task, { moveTask });
+            const view = render(<LanguageProvider><TaskItem task={task} /></LanguageProvider>);
+
+            const checkbox = view.getByRole('button', { name: 'Mark Done' });
+            fireEvent.click(checkbox);
+
+            expect(checkbox).toHaveAttribute('aria-pressed', 'true');
+            expect(view.container.querySelector('[data-things-checkbox="checked"]')).toBeTruthy();
+            expect(moveTask).not.toHaveBeenCalled();
+            await waitForCompletionLinger(600);
+            await waitFor(() => expect(moveTask).toHaveBeenCalledWith(task.id, 'done'));
+        });
+
+        it('cancels a pending completion when the box is clicked again', async () => {
+            const task: Task = { ...mockTask, id: 'undo-linger-task', status: 'next' };
+            const moveTask = vi.fn(async () => ({ success: true as const }));
+            seedTask(task, { moveTask });
+            const view = render(<LanguageProvider><TaskItem task={task} /></LanguageProvider>);
+
+            const checkbox = view.getByRole('button', { name: 'Mark Done' });
+            fireEvent.click(checkbox);
+            fireEvent.click(checkbox);
+
+            expect(checkbox).toHaveAttribute('aria-pressed', 'false');
+            await waitForCompletionLinger(600);
+            expect(moveTask).not.toHaveBeenCalled();
+        });
+
+        it('opens the task in place as a card with title and notes, and saves on Escape', async () => {
+            const task: Task = { ...mockTask, id: 'card-task', status: 'next', description: '' };
+            const updateTask = vi.fn(async () => ({ success: true as const }));
+            seedTask(task, { updateTask });
+            const view = render(<LanguageProvider><TaskItem task={task} enableDoubleClickEdit /></LanguageProvider>);
+
+            fireEvent.doubleClick(view.getByText('Test Task'));
+
+            const title = await view.findByDisplayValue('Test Task');
+            expect(view.container.querySelector('[data-task-things-card]')).toBeTruthy();
+            expect(view.queryByRole('dialog')).toBeNull();
+            expect(view.container.querySelector('[data-task-card-add="tags"]')).toBeTruthy();
+            expect(view.container.querySelector('[data-task-card-add="dueDate"]')).toBeTruthy();
+
+            fireEvent.change(title, { target: { value: 'Renamed in place' } });
+            const notes = view.container.querySelector('[data-task-card-notes]') as HTMLTextAreaElement;
+            fireEvent.change(notes, { target: { value: 'Some notes' } });
+            fireEvent.keyDown(notes, { key: 'Escape' });
+
+            await waitFor(() => expect(updateTask).toHaveBeenCalledWith(task.id, expect.objectContaining({
+                title: 'Renamed in place',
+                description: 'Some notes',
+            })));
+            await waitFor(() => expect(view.container.querySelector('[data-task-things-card]')).toBeNull());
+        });
+
+        it('reveals a field when its icon is clicked in the card footer', async () => {
+            const task: Task = { ...mockTask, id: 'card-field-task', status: 'next', tags: [] };
+            seedTask(task);
+            const view = render(<LanguageProvider><TaskItem task={task} enableDoubleClickEdit /></LanguageProvider>);
+
+            fireEvent.doubleClick(view.getByText('Test Task'));
+            await view.findByDisplayValue('Test Task');
+            fireEvent.click(view.container.querySelector('[data-task-card-add="tags"]') as HTMLElement);
+
+            expect(view.container.querySelector('[data-task-card-field="tags"]')).toBeTruthy();
+            expect(view.container.querySelector('[data-task-card-add="tags"]')).toBeNull();
+        });
+    });
+
 });

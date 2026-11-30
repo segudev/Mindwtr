@@ -562,12 +562,16 @@ describe('ContextsView', () => {
         const formattedDueDate = safeFormatDate(dueDate, 'P');
 
         expect(view.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
-        expect(view.queryByText(formattedDueDate)).not.toBeInTheDocument();
+        const compactDueMeta = () => view
+            .queryAllByTitle((title) => title.endsWith(`: ${formattedDueDate}`))
+            .filter((element) => !element.hasAttribute('data-task-row-deadline'));
+        expect(compactDueMeta()).toHaveLength(0);
+        expect(view.container.querySelector('[data-task-row-deadline]')).toBeInTheDocument();
 
         fireEvent.click(view.getByRole('button', { name: 'Show details' }));
 
         expect(view.getByRole('button', { name: 'Hide details' })).toBeInTheDocument();
-        expect(view.getByText(formattedDueDate)).toBeInTheDocument();
+        expect(compactDueMeta().length).toBeGreaterThan(0);
         expect(useUiStore.getState().listOptions.showDetails).toBe(true);
     });
 

@@ -25,6 +25,7 @@ const seedReviewFixture = async (page: Page) => {
 };
 
 const openDailyReview = async (page: Page): Promise<Locator> => {
+    await page.getByRole('complementary').getByRole('button', { name: 'Organize', exact: true }).click();
     const reviewNav = page.getByRole('complementary').getByRole('button', { name: 'Review', exact: true });
     await expect(reviewNav).toBeVisible();
     await reviewNav.click();

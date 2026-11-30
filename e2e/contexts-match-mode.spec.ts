@@ -23,6 +23,7 @@ test('Contexts combines tokens with All/Any and keeps the compact selector usabl
         localStorage.setItem(key, JSON.stringify(data));
     });
     await page.goto('/');
+    await page.getByRole('button', { name: 'Organize', exact: true }).click();
     await page.locator('[data-sidebar-item][data-view="contexts"]').click();
 
 
@@ -61,6 +62,7 @@ test('Contexts applies a bulk estimate only to selected tasks in the No estimate
         settings: { language: 'en', features: { timeEstimates: true } },
     });
     await page.goto('/');
+    await page.getByRole('button', { name: 'Organize', exact: true }).click();
     await page.locator('[data-sidebar-item][data-view="contexts"]').click();
     await page.getByRole('button', { name: '@work (4)', exact: true }).click();
 

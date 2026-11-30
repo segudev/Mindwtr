@@ -291,6 +291,7 @@ export const daOverrides: Record<string, string> = {
     'nav.sectionLists': 'Lister',
     'nav.sectionOrganize': 'Organiser',
     'nav.sectionArchive': 'Arkiv',
+    'nav.pinnedProjects': 'Fastgjorte',
     'accessibility.skipToContent': 'Gå til indhold',
     'accessibility.mainContent': 'Hovedindhold',
     'quickAdd.help':
@@ -1065,6 +1066,11 @@ export const daOverrides: Record<string, string> = {
     'projects.emptyTag': 'Tomt tag',
     'projects.deferredSection': 'Engang / Venter på',
     'projects.duplicate': 'Duplikat',
+    'projects.pinToSidebar': 'Fastgør i sidepanelet',
+    'projects.unpinFromSidebar': 'Frigør fra sidepanelet',
+    'projects.iconAndColor': 'Ikon og farve…',
+    'projects.iconPickerTitle': 'Projektikon',
+    'projects.icon': 'Ikon',
     "projects.convertToSection": "Konverter til sektion...",
     "projects.convertDestination": "Destinationsprojekt",
     "projects.convertNamedSection": "Nyt afsnit: {{name}}",
@@ -3087,6 +3093,8 @@ export const daOverrides: Record<string, string> = {
     'settings.taskEditorPresentation': 'Redaktør åbning',
     'settings.taskEditorPresentationDesc':
         'Vælg, hvordan opgaveredigering skal åbnes, når du bruger skrivebordseditoren.',
+    'settings.taskEditorPresentationCard': 'Kort',
+    'settings.taskEditorPresentationCardDesc': 'Fold opgaven ud på listen for at redigere den hurtigt.',
     'settings.taskEditorPresentationInline': 'I rækken',
     'settings.taskEditorPresentationInlineDesc': 'Erstat opgavens række med editoren i den aktuelle liste.',
     'settings.taskEditorPresentationModal': 'Pop op-vindue',

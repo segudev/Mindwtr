@@ -94,6 +94,7 @@ describe('App deferred navigation layout', () => {
         expect(content()).toHaveClass('max-w-screen-2xl');
         expect(content()).not.toHaveClass('max-w-none');
 
+        fireEvent.click(getByRole('button', { name: 'Organize' }));
         const reviewButton = getByRole('button', { name: 'Review' });
         fireEvent.click(reviewButton);
 

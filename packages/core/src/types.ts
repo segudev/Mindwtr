@@ -76,7 +76,7 @@ export type TaskEditorFieldId =
     | 'checklist';
 
 export type TaskEditorSectionId = 'basic' | 'scheduling' | 'organization' | 'details';
-export type TaskEditorPresentation = 'inline' | 'modal';
+export type TaskEditorPresentation = 'inline' | 'modal' | 'card';
 
 export type InboxProcessingMode = 'guided' | 'quick';
 
@@ -453,6 +453,8 @@ export interface AppearanceSettings {
     showFutureStarts?: boolean;
     unassignedAreaColor?: string;
     mobileQuickAccessView?: MobileQuickAccessView;
+    pinnedProjectIds?: string[];
+    projectIcons?: Record<string, string>;
 }
 
 export interface CalendarSettings {

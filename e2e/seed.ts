@@ -73,6 +73,13 @@ export const seedTheme = async (page: Page, theme: string): Promise<void> => {
 };
 
 
+const withClassicTaskEditor = (settings: Record<string, unknown>): Record<string, unknown> => {
+    const gtd = (settings.gtd ?? {}) as Record<string, unknown>;
+    const taskEditor = (gtd.taskEditor ?? {}) as Record<string, unknown>;
+    if (taskEditor.presentation) return settings;
+    return { ...settings, gtd: { ...gtd, taskEditor: { ...taskEditor, presentation: 'inline' } } };
+};
+
 export const seedAppData = async (page: Page, data: SeedData): Promise<void> => {
     const payload = JSON.stringify({
         tasks: (data.tasks ?? []).map((task, index) => ({
@@ -108,7 +115,7 @@ export const seedAppData = async (page: Page, data: SeedData): Promise<void> => 
             updatedAt: SEED_TIMESTAMP,
         })),
         people: [],
-        settings: data.settings ?? {},
+        settings: withClassicTaskEditor(data.settings ?? {}),
     });
 
 

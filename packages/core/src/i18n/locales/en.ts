@@ -286,6 +286,7 @@ export const en: Record<string, string> = {
         'nav.sectionLists': 'Lists',
         'nav.sectionOrganize': 'Organize',
         'nav.sectionArchive': 'Archive',
+        'nav.pinnedProjects': 'Pinned',
 
 
         'accessibility.skipToContent': 'Skip to content',
@@ -1081,6 +1082,11 @@ export const en: Record<string, string> = {
         'projects.emptyTag': 'Empty tag',
         'projects.deferredSection': 'Someday / Waiting',
         'projects.duplicate': 'Duplicate',
+        'projects.pinToSidebar': 'Pin to sidebar',
+        'projects.unpinFromSidebar': 'Unpin from sidebar',
+        'projects.iconAndColor': 'Icon and color…',
+        'projects.iconPickerTitle': 'Project icon',
+        'projects.icon': 'Icon',
         'projects.convertToSection': 'Convert to section…',
         'projects.convertDestination': 'Destination project',
         'projects.convertNamedSection': 'New section: {{name}}',
@@ -2917,6 +2923,8 @@ export const en: Record<string, string> = {
         'settings.localApiPortInvalid': 'Enter a port between 1024 and 65535.',
         'settings.taskEditorPresentation': 'Editor opening',
         'settings.taskEditorPresentationDesc': 'Choose how task editing opens when you use the desktop editor.',
+        'settings.taskEditorPresentationCard': 'Card',
+        'settings.taskEditorPresentationCardDesc': 'Expand the task in the list for quick edits.',
         'settings.taskEditorPresentationInline': 'In-row',
         'settings.taskEditorPresentationInlineDesc': 'Replace the task row with the editor in the current list.',
         'settings.taskEditorPresentationModal': 'Pop-up',

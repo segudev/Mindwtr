@@ -108,7 +108,7 @@ describe('task attachments survive completion (#836)', () => {
         seed(task);
         const { getAllByRole, getByRole, getByDisplayValue, container } = render(
             <LanguageProvider>
-                <TaskItem task={task} />
+                <TaskItem editorPresentation="inline" task={task} />
             </LanguageProvider>
         );
 
@@ -182,7 +182,7 @@ describe('task attachments survive completion (#836)', () => {
         act(() => useTaskStore.setState({ updateTask }));
         const view = render(
             <LanguageProvider>
-                <TaskItem task={task} />
+                <TaskItem editorPresentation="inline" task={task} />
             </LanguageProvider>
         );
 

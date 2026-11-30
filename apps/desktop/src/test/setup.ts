@@ -3,7 +3,10 @@ import '@testing-library/jest-dom';
 import { cleanup } from '@testing-library/react';
 import * as matchers from 'vitest-axe/matchers';
 import 'vitest-axe/extend-expect';
+import { setTaskCompletionLingerMs } from '../lib/task-completion-linger';
 expect.extend(matchers);
+
+setTaskCompletionLingerMs(0);
 
 afterEach(() => {
     cleanup();

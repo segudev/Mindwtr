@@ -141,7 +141,7 @@ describe('App', () => {
         await waitFor(() => {
             expect(getByRole('heading', { name: 'Focus' })).toBeInTheDocument();
             expect(window.location.search).toBe('?view=agenda');
-            expect(container.querySelector('[data-sidebar-item][data-view="agenda"]')).toHaveClass('bg-primary/5');
+            expect(container.querySelector('[data-sidebar-item][data-view="agenda"]')).toHaveAttribute('aria-current', 'page');
             expect(getByRole('main')).not.toHaveClass('max-w-screen-2xl');
         });
     });
@@ -235,9 +235,9 @@ describe('App', () => {
         }));
 
         try {
-            const { getByText } = renderWithProviders(<App />);
+            const { getByTitle } = renderWithProviders(<App />);
             await waitFor(() => {
-                expect(getByText('23-11-2027')).toBeInTheDocument();
+                expect(getByTitle(/: 23-11-2027$/)).toBeInTheDocument();
             });
 
             act(() => {
@@ -247,7 +247,7 @@ describe('App', () => {
                 }));
             });
             await waitFor(() => {
-                expect(getByText('11/23/2027')).toBeInTheDocument();
+                expect(getByTitle(/: 11\/23\/2027$/)).toBeInTheDocument();
             });
 
             act(() => {
@@ -257,7 +257,7 @@ describe('App', () => {
                 }));
             });
             await waitFor(() => {
-                expect(getByText('23-11-2027')).toBeInTheDocument();
+                expect(getByTitle(/: 23-11-2027$/)).toBeInTheDocument();
             });
         } finally {
             invokeSpy.mockResolvedValueOnce(null);

@@ -64,14 +64,14 @@ describe('ArchiveView', () => {
     it('shows the archived task completion date and time', () => {
         const completionLabel = safeFormatDate(archivedTask.completedAt, 'Pp');
 
-        const { getByText } = render(
+        const { getByText, getByTitle } = render(
             <LanguageProvider>
                 <ArchiveView />
             </LanguageProvider>
         );
 
         expect(getByText('Archived task')).toBeInTheDocument();
-        expect(getByText(`Completed: ${completionLabel}`)).toBeInTheDocument();
+        expect(getByTitle(`Completed: ${completionLabel}`)).toHaveTextContent(/^Completed: /);
     });
 
     it('labels the active search chip with Search instead of the input placeholder', () => {
@@ -99,7 +99,7 @@ describe('ArchiveView', () => {
             </LanguageProvider>
         );
 
-        expect(screen.getByText(`Cancelled: ${safeFormatDate(cancelledAt, 'Pp')}`)).toBeInTheDocument();
+        expect(screen.getByTitle(`Cancelled: ${safeFormatDate(cancelledAt, 'Pp')}`)).toHaveTextContent(/^Cancelled: /);
         expect(screen.queryByText(/^Completed:/)).not.toBeInTheDocument();
         expect(container.querySelector('.task-item-display__title')).not.toHaveClass('line-through');
     });

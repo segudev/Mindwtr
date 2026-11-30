@@ -1,6 +1,6 @@
-import { AlertTriangle, AlignLeft, Folder, Calendar as CalendarIcon, Tag, Trash2, ArrowRight, Repeat, Check, Circle, CheckCircle2, Clock, Timer, Link2, ListChecks, Paperclip, RotateCcw, Copy, MapPin, History, Hourglass, Play, Zap, MoreHorizontal, XCircle } from 'lucide-react';
+import { AlertTriangle, AlignLeft, Folder, Calendar as CalendarIcon, Tag, Trash2, ArrowRight, Repeat, Check, Clock, Timer, Link2, ListChecks, Paperclip, RotateCcw, Copy, MapPin, History, Hourglass, Play, Zap, MoreHorizontal, XCircle, Flag } from 'lucide-react';
 import type { Area, Attachment, Project, RangeSelectionOptions, Section, Task, TaskStatus, RecurrenceRule, RecurrenceStrategy, Language } from '@mindwtr/core';
-import { einkSafeColor, DEFAULT_AREA_COLOR, getTaskPriorityColors, formatRecurrenceLabel, formatTimeEstimateLabel, formatTimeSpentLabel, getChecklistProgress, getContextColor, getInlineMarkdownPreview, getRecurringTaskPreviewDate, getTaskAgeLabel, getTaskDateCoherenceIssues, getTaskStaleness, getTaskUrgency, hasTimeComponent, formatTaskScheduleDisplay, getDateFormattingConfig, isTaskActionable, isTaskCancelled, isTaskCompleted, isTaskFinished, safeFormatDate, resolveTaskTextDirection, tFallback } from '@mindwtr/core';
+import { einkSafeColor, DEFAULT_AREA_COLOR, getTaskPriorityColors, formatRecurrenceLabel, formatTimeEstimateLabel, formatTimeSpentLabel, getChecklistProgress, getContextColor, getInlineMarkdownPreview, getRecurringTaskPreviewDate, getTaskAgeLabel, getTaskDateCoherenceIssues, getTaskStaleness, getTaskUrgency, hasTimeComponent, formatTaskRelativeDate, getDateFormattingConfig, isTaskActionable, isTaskCancelled, isTaskCompleted, isTaskFinished, safeFormatDate, resolveTaskTextDirection, tFallback } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
 import { STATUS_PILL_CLASSES } from '../../lib/status-colors';
@@ -18,6 +18,7 @@ import { FocusStarIcon } from '../FocusStarIcon';
 import { ToolbarSelect } from '../views/list/ToolbarSelect';
 import { useTaskDisplayClock } from '../../hooks/useTaskDisplayClock';
 import { copyTaskReference } from '../../lib/task-clipboard';
+import { ThingsCheckbox } from './ThingsCheckbox';
 
 interface TaskItemDisplayActions {
     onToggleSelect?: (options?: RangeSelectionOptions) => void;
@@ -58,6 +59,7 @@ interface TaskItemDisplayProps {
     selectionMode: boolean;
     isViewOpen: boolean;
     quickActionsOpen?: boolean;
+    completionPending?: boolean;
     actions: TaskItemDisplayActions;
     visibleAttachments: Attachment[];
     recurrenceRule: RecurrenceRule | '';
@@ -136,15 +138,14 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
     projectDeadlineLabel,
     renameRequestToken = 0,
     theme,
+    completionPending = false,
     t,
 }: TaskItemDisplayProps) {
-    useTaskDisplayClock(isTaskActionable(task) && Boolean(task.dueDate || showTaskAge || (relativeScheduleDates && task.startTime)));
-    const scheduleFormatting = getDateFormattingConfig();
+    useTaskDisplayClock(Boolean(task.dueDate || task.startTime || task.completedAt || task.cancelledAt || (isTaskActionable(task) && showTaskAge)));
+    const scheduleFormatting = { ...getDateFormattingConfig(), language };
     const now = new Date();
-    const startDisplay = relativeScheduleDates ? formatTaskScheduleDisplay({ value: task.startTime, kind: 'start', relative: true,
-        now, dateFormatting: scheduleFormatting, t }) : null;
-    const dueDisplay = relativeScheduleDates ? formatTaskScheduleDisplay({ value: task.dueDate, kind: 'due', relative: true,
-        now, dateFormatting: scheduleFormatting, t }) : null;
+    const startDisplay = formatTaskRelativeDate({ value: task.startTime, kind: 'start', now, dateFormatting: scheduleFormatting });
+    const dueDisplay = formatTaskRelativeDate({ value: task.dueDate, kind: 'due', now, dateFormatting: scheduleFormatting });
     const exactStart = startDisplay ? `${tFallback(t, 'taskEdit.startDateLabel', 'Start')}: ${startDisplay.exactLabel}` : undefined;
     const exactDue = dueDisplay ? `${tFallback(t, 'taskEdit.dueDateLabel', 'Due')}: ${dueDisplay.exactLabel}` : undefined;
     const {
@@ -209,9 +210,9 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
         : taskIsCompleted
             ? task.completedAt || task.updatedAt
             : undefined;
-    const completionLabel = completionTimestamp
-        ? safeFormatDate(completionTimestamp, 'Pp', completionTimestamp)
-        : '';
+    const completionDisplay = formatTaskRelativeDate({ value: completionTimestamp, kind: 'timestamp', now, dateFormatting: scheduleFormatting });
+    const completionLabel = completionDisplay?.label
+        ?? (completionTimestamp ? safeFormatDate(completionTimestamp, 'Pp', completionTimestamp) : '');
     const dateIssueLabel = getTaskDateCoherenceIssues(task).some((issue) => issue.code === 'start_after_due')
         ? tFallback(t, 'task.dateIssue.startAfterDue', 'Starts after due date')
         : '';
@@ -312,7 +313,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
             return;
         }
 
-        if (event.detail === 0) {
+        if (event.detail === 0 || (isReference && event.detail === 1)) {
             onToggleView();
             return;
         }
@@ -323,10 +324,6 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
             return;
         }
         clearClickTimer();
-        clickTimerRef.current = window.setTimeout(() => {
-            onToggleView();
-            clickTimerRef.current = null;
-        }, 180);
     };
     const handleTitleDoubleClick = (event: MouseEvent<HTMLButtonElement>) => {
         if (selectionMode || readOnly || (onToggleSelect && !event.altKey
@@ -456,13 +453,17 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
         : t('waiting.moveToNext');
     const renderCompletionMetadataBadge = () => {
         if (!completionLabel) return null;
+        const completionPrefix = taskIsCancelled
+            ? tFallback(t, 'task.cancelled', 'Cancelled')
+            : tFallback(t, 'list.done', 'Completed');
+        const exactCompletion = completionDisplay ? `${completionPrefix}: ${completionDisplay.exactLabel}` : undefined;
         const badge = (
             <MetadataBadge
                 variant="info"
                 icon={taskIsCancelled ? XCircle : Check}
-                label={`${taskIsCancelled
-                    ? tFallback(t, 'task.cancelled', 'Cancelled')
-                    : tFallback(t, 'list.done', 'Completed')}: ${completionLabel}`}
+                label={`${completionPrefix}: ${completionLabel}`}
+                ariaLabel={exactCompletion}
+                title={exactCompletion}
             />
         );
 
@@ -676,6 +677,8 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
     const overlayQuickDone = actionsOverlay && (showQuickDoneButton || showCompletedIndicator);
     const inlineLeftControls = !actionsOverlay && (showQuickDoneButton || showCompletedIndicator || dragHandle);
     const showActionTags = !isReference && !actionsOverlay && !isViewOpen && task.tags.length > 0;
+    const showRowDeadline = !isReference && !showCompactMeta && !isViewOpen && !taskIsCompleted && Boolean(task.dueDate);
+    const rowDeadlinePressing = getTaskUrgency(task) === 'overdue' || getTaskUrgency(task) === 'urgent';
 
 
     const quickActionIsPromote = task.status === 'someday';
@@ -702,14 +705,15 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
             className={cn(
                 quickActionIsPromote
                     ? "text-info hover:text-info/80 p-1 rounded hover:bg-info/20"
-                    : "text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted/50 focus:outline-none focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40",
+                    : "flex h-6 w-6 items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
             )}
+            aria-pressed={quickActionIsPromote ? undefined : completionPending}
         >
-            {quickActionIsPromote ? <ArrowRight className="w-4 h-4" /> : <Circle className="w-5 h-5" strokeWidth={1.5} />}
+            {quickActionIsPromote ? <ArrowRight className="w-4 h-4" /> : <ThingsCheckbox checked={completionPending} />}
         </button>
     );
     const completionControl = showCompletedIndicator
-        ? <span className="p-0.5 text-success" role="img" aria-label={t('status.done')}><CheckCircle2 className="w-5 h-5" /></span>
+        ? <span className="flex h-6 w-6 items-center justify-center" role="img" aria-label={t('status.done')}><ThingsCheckbox checked /></span>
         : quickDoneButton;
 
     return (
@@ -748,7 +752,8 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                 {inlineLeftControls && (
                     <div
                         className={cn(
-                            "flex items-center gap-1 mt-1 shrink-0",
+                            "flex items-center gap-1 shrink-0",
+                            dense ? "mt-1" : "mt-1.5",
                             actionsOverlay && dragHandle && "-ml-2"
                         )}
                     >
@@ -835,9 +840,10 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                     >
                         <div
                             className={cn(
-                                "task-item-display__title font-semibold whitespace-normal break-words text-foreground group-hover/content:text-primary transition-colors",
+                                "task-item-display__title font-normal whitespace-normal break-words text-foreground transition-colors duration-200",
                                 dense ? "text-sm" : "text-base",
-                                taskIsCompleted && "line-through text-muted-foreground",
+                                taskIsCompleted && "text-muted-foreground",
+                                completionPending && "text-muted-foreground",
                                 actionsOverlay && "pr-28",
                                 (overlayDragHandle || overlayQuickDone) && "pl-12"
                             )}
@@ -881,7 +887,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                         </div>
                     )}
                     {(showCompactMeta || isReference) && !isViewOpen && hasCollapsedMetadata && renderMetadataRow(cn(
-                        "gap-2 text-muted-foreground",
+                        "gap-x-3 gap-y-1 text-muted-foreground",
                         dense ? "mt-0.5" : "mt-1",
                         (overlayDragHandle || overlayQuickDone) && "pl-12"
                     ))}
@@ -1065,7 +1071,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                     onClick={(e) => e.stopPropagation()}
                 >
                     {showActionTags && (
-                        <div className="flex items-center gap-1 max-w-[240px] overflow-hidden">
+                        <div className="flex items-center gap-2 max-w-[240px] overflow-hidden">
                             {task.tags.slice(0, 2).map((tag) => (
                                 <MetadataBadge
                                     key={tag}
@@ -1195,6 +1201,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                             {!isReference && showStatusSelect && (
                                 <ToolbarSelect
                                     pill
+                                    className="task-item-display__status opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100"
                                     value={task.status}
                                     label={t('task.aria.status')}
                                     onChange={(status) => {
@@ -1209,6 +1216,21 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                 />
                             )}
                         </>
+                    )}
+                    {showRowDeadline && dueDisplay && (
+                        <span
+                            data-task-row-deadline
+                            title={exactDue}
+                            aria-label={exactDue}
+                            className={cn(
+                                "inline-flex items-center gap-1 whitespace-nowrap text-[13px] tabular-nums",
+                                dense ? "translate-y-[5px]" : "translate-y-[7px]",
+                                rowDeadlinePressing ? "text-destructive" : "text-muted-foreground"
+                            )}
+                        >
+                            <Flag aria-hidden="true" className={cn("h-3.5 w-3.5", rowDeadlinePressing && "fill-current")} strokeWidth={1.75} />
+                            {dueDisplay.label.toLocaleLowerCase(language)}
+                        </span>
                     )}
                 </div>
             )}

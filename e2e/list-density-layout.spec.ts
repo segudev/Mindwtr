@@ -35,7 +35,7 @@ for (const locale of [
 
 
         await expect.poll(async () => Math.round((await page.getByRole('complementary').boundingBox())?.width ?? 0))
-            .toBe(width < 1024 ? 64 : 256);
+            .toBe(width < 1024 ? 64 : 232);
         const boxes = () => header.locator('button').evaluateAll((buttons) => buttons.map((button) => {
             const { x, y, width, height } = button.getBoundingClientRect();
             return { x, y, width, height };
@@ -44,7 +44,7 @@ for (const locale of [
         for (const density of ['compact', 'condensed', 'comfortable'] as const) {
             await setDensity(density);
             await expect.poll(async () => Math.round((await page.getByRole('complementary').boundingBox())?.width ?? 0))
-                .toBe(width < 1024 ? 64 : 256);
+                .toBe(width < 1024 ? 64 : 232);
             expect(await boxes(), `toolbar geometry at ${width}px in ${density}`).toEqual(before);
         }
         await page.reload();
@@ -53,7 +53,7 @@ for (const locale of [
             JSON.parse(localStorage.getItem('mindwtr-data') ?? '{}').settings?.appearance?.density
         ))).toBe('comfortable');
         await expect.poll(async () => Math.round((await page.getByRole('complementary').boundingBox())?.width ?? 0))
-            .toBe(width < 1024 ? 64 : 256);
+            .toBe(width < 1024 ? 64 : 232);
         expect(await boxes(), `toolbar geometry after reload at ${width}px`).toEqual(before);
         const bounds = await header.boundingBox();
         expect(bounds).not.toBeNull();

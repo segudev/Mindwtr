@@ -170,6 +170,8 @@ export const SETTINGS_LABEL_KEYS = [
     'taskEditorLayoutHint',
     'taskEditorPresentation',
     'taskEditorPresentationDesc',
+    'taskEditorPresentationCard',
+    'taskEditorPresentationCardDesc',
     'taskEditorPresentationInline',
     'taskEditorPresentationInlineDesc',
     'taskEditorPresentationModal',

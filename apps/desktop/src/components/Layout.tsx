@@ -1,23 +1,23 @@
 import { isSidebarViewHidden } from '../lib/sidebar-views';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
-    Calendar,
     GanttChartSquare,
     Kanban,
     Tag,
     CheckCircle2,
     ChevronDown,
-    Folder,
     Settings,
-    Target,
     Search,
+    Star,
+    Layers,
+    Archive as ArchiveBoxIcon,
+    BookCheck,
+    CalendarDays,
     ChevronsLeft,
     ChevronsRight,
     Trash2,
-    History as HistoryIcon,
     BookOpen,
     AlertTriangle,
-    Plus,
     RefreshCw,
     type LucideIcon,
 } from 'lucide-react';
@@ -35,6 +35,7 @@ import { ToastHost } from './ToastHost';
 import { areaFilterSelectionToFilters, isTaskVisibleInInbox, resolveAreaFilterSelection, type AreaFilterSelection } from '@mindwtr/core';
 import { SyncService } from '../lib/sync-service';
 import { SidebarAreaFilter } from './ui/SidebarAreaFilter';
+import { SidebarPinnedProjects } from './SidebarPinnedProjects';
 import { SidebarWorkspaceSwitcher } from './workspaces/SidebarWorkspaceSwitcher';
 import { getCalendarTaskDragTaskId, hasCalendarTaskDragData } from '../lib/calendar-task-drag';
 import { stageCalendarDropLanding } from '../lib/calendar-view-params';
@@ -59,11 +60,14 @@ type NavItem = {
     count?: number;
     tone?: 'primary' | 'normal' | 'recessed';
     activeIds?: string[];
+    iconClassName?: string;
+    iconFilled?: boolean;
 };
 
 type NavSection = {
     key: string;
     label: string;
+    hideHeader?: boolean;
     items: NavItem[];
 };
 
@@ -80,7 +84,7 @@ const NAV_DROP_STATUSES: Record<string, TaskStatus> = {
     history: 'done',
 };
 const SECTION_COLLAPSE_STORAGE_KEY = 'mindwtr:sidebar:collapsedSections';
-const DEFAULT_COLLAPSED_SECTION_KEYS = ['secondary'];
+const DEFAULT_COLLAPSED_SECTION_KEYS = ['lists', 'secondary'];
 
 function createDefaultCollapsedSections(): Set<string> {
     return new Set(DEFAULT_COLLAPSED_SECTION_KEYS);
@@ -149,9 +153,6 @@ export function Layout({
     const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
     const [cleartextSyncWarning, setCleartextSyncWarning] = useState<{ destination: string; message: string } | null>(null);
     const dismissedCleartextDestinations = useRef(new Set<string>());
-    const searchShortcutHint = useMemo(() => (
-        typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘K' : 'Ctrl+K'
-    ), []);
     const lastSyncAt = settings?.lastSyncAt;
     const lastSyncStatus = settings?.lastSyncStatus;
     const persistedLastSyncError = settings?.lastSyncError?.trim();
@@ -334,52 +335,56 @@ export function Layout({
 
     const navSections = useMemo<NavSection[]>(() => ([
         {
-            key: 'focus',
-            label: tFallback(t, 'nav.sectionFocus', 'Focus'),
+            key: 'capture',
+            label: tFallback(t, 'nav.inbox', 'Inbox'),
+            hideHeader: true,
             items: [
-                { id: 'agenda', labelKey: 'nav.agenda', icon: Target, tone: 'primary' },
-                { id: 'inbox', labelKey: 'nav.inbox', icon: TASK_STATUS_ICONS.inbox, count: inboxCount, tone: 'primary' },
+                { id: 'inbox', labelKey: 'nav.inbox', icon: TASK_STATUS_ICONS.inbox, count: inboxCount, tone: 'primary', iconClassName: 'text-[#1b8cf5]' },
+            ],
+        },
+        {
+            key: 'essentials',
+            label: tFallback(t, 'nav.sectionFocus', 'Focus'),
+            hideHeader: true,
+            items: [
+                { id: 'agenda', labelKey: 'nav.agenda', icon: Star, tone: 'primary', iconClassName: 'text-[#f5c518]', iconFilled: true },
+                { id: 'calendar', labelKey: 'nav.calendar', icon: CalendarDays, tone: 'primary', iconClassName: 'text-[#e8384f]' },
+                { id: 'projects', labelKey: 'nav.projects', icon: Layers, tone: 'primary', iconClassName: 'text-[#3aa59a]' },
+                { id: 'someday', labelKey: 'nav.someday', icon: ArchiveBoxIcon, tone: 'primary', iconClassName: 'text-[#c8a96a]' },
+                { id: 'waiting', labelKey: 'nav.waiting', icon: TASK_STATUS_ICONS.waiting, tone: 'primary', iconClassName: 'text-[#9b7ede]' },
             ],
         },
         {
             key: 'lists',
-            label: tFallback(t, 'nav.sectionLists', 'Lists'),
-            items: [
-                { id: 'projects', labelKey: 'nav.projects', icon: Folder, tone: 'primary' },
-                { id: 'someday', labelKey: 'nav.someday', icon: TASK_STATUS_ICONS.someday },
-                { id: 'waiting', labelKey: 'nav.waiting', icon: TASK_STATUS_ICONS.waiting },
-            ],
-        },
-        {
-            key: 'organize',
             label: tFallback(t, 'nav.sectionOrganize', 'Organize'),
             items: [
-                { id: 'calendar', labelKey: 'nav.calendar', icon: Calendar },
                 { id: 'review', labelKey: 'nav.review', icon: CheckCircle2 },
-                { id: 'contexts', labelKey: 'nav.contexts', icon: Tag },
-            ],
-        },
-        {
-            key: 'secondary',
-            label: tFallback(t, 'common.more', 'More'),
-            items: [
                 { id: 'reference', labelKey: 'nav.reference', icon: TASK_STATUS_ICONS.reference },
-                ...(isObsidianEnabled
-                    ? [{ id: 'obsidian', labelKey: 'nav.obsidian', fallbackLabel: 'Obsidian', icon: BookOpen }]
-                    : []),
+                { id: 'contexts', labelKey: 'nav.contexts', icon: Tag },
                 { id: 'board', labelKey: 'nav.board', icon: Kanban },
                 ...(isTimelineEnabled
                     ? [{ id: 'timeline', labelKey: 'nav.timeline', fallbackLabel: 'Timeline', icon: GanttChartSquare }]
                     : []),
+                ...(isObsidianEnabled
+                    ? [{ id: 'obsidian', labelKey: 'nav.obsidian', fallbackLabel: 'Obsidian', icon: BookOpen }]
+                    : []),
+            ],
+        },
+        {
+            key: 'secondary',
+            label: tFallback(t, 'nav.sectionArchive', 'Archive'),
+            hideHeader: true,
+            items: [
                 {
                     id: 'history',
                     labelKey: 'nav.history',
                     fallbackLabel: 'History',
-                    icon: HistoryIcon,
-                    tone: 'recessed',
+                    icon: BookCheck,
+                    tone: 'primary',
                     activeIds: ['done', 'archived'],
+                    iconClassName: 'text-[#3fae5a]',
                 },
-                { id: 'trash', labelKey: 'nav.trash', icon: Trash2, tone: 'recessed' },
+                { id: 'trash', labelKey: 'nav.trash', icon: Trash2, tone: 'primary', iconClassName: 'text-[#9aa0a6]' },
             ],
         },
     ] satisfies NavSection[])
@@ -542,21 +547,6 @@ export function Layout({
             })
             .catch((error) => reportError('Failed to change task status', error));
     }, [clearCalendarDragNavTimeout, currentView, onViewChange, t]);
-
-    const triggerSearch = () => {
-        window.dispatchEvent(new CustomEvent('mindwtr:open-search'));
-    };
-
-    const triggerInboxCapture = () => {
-        window.dispatchEvent(new CustomEvent('mindwtr:quick-add', {
-            detail: { initialProps: { status: 'inbox' } },
-        }));
-    };
-    const addTaskLabel = tFallback(t, 'nav.addTask', 'Add Task');
-    const inboxLabel = tFallback(t, 'nav.inbox', 'Inbox');
-    const inboxCaptureLabel = `${addTaskLabel} (${inboxLabel})`;
-    const searchTitleLabel = tFallback(t, 'search.title', 'Search');
-    const searchScopeLabel = tFallback(t, 'search.scopeHint', 'Tasks, projects, people');
 
     const savedSearches = settings?.savedSearches || [];
 
@@ -759,22 +749,15 @@ export function Layout({
             {             }
             {!isFocusMode && (
                 <aside className={cn(
-                    "border-r border-border bg-card flex flex-col",
-                    isCollapsed ? "w-16 shrink-0 p-2" : "w-64 shrink-0 px-3 pt-5 pb-3"
+                    "border-r border-border/70 bg-muted/40 flex flex-col",
+                    isCollapsed ? "w-16 shrink-0 p-2" : "w-[232px] shrink-0 px-2.5 pt-4 pb-2"
                 )}>
                 <div className={cn(
-                    "flex items-center gap-2 px-1.5 mb-6",
+                    "flex items-center gap-2 px-1 mb-4",
                     isCollapsed && "flex-col justify-center"
                 )}>
-                    {!isCollapsed && (
-                        <img
-                            src="/logo.png"
-                            alt="Mindwtr"
-                            className="w-7 h-7 rounded-md"
-                        />
-                    )}
-                    {!isCollapsed && <h1 className="text-base font-semibold tracking-tight">{t('app.name')}</h1>}
-                    <div className={cn("ml-auto flex items-center gap-1", isCollapsed && "ml-0 flex-col")}>
+                    <h1 className="sr-only">{t('app.name')}</h1>
+                    <div className={cn("ml-auto flex items-center gap-0.5", isCollapsed && "ml-0 flex-col")}>
                         <button
                             onClick={toggleSidebar}
                             className={cn(
@@ -789,46 +772,111 @@ export function Layout({
                     </div>
                 </div>
 
-                {                   }
-                <button
-                    onClick={triggerSearch}
-                    className={cn(
-                        "w-full flex items-center gap-2.5 px-2.5 py-2 mb-4 rounded-md border border-border/70 bg-background/60 text-[13px] font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-primary/40",
-                        isCollapsed && "justify-center px-2"
-                    )}
-                    title={`${searchTitleLabel} (${searchShortcutHint})`}
-                    aria-label={searchTitleLabel}
-                >
-                    <Search className="w-3.5 h-3.5 text-primary" />
-                    {!isCollapsed && (
-                        <>
-                            <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
-                                <span>{searchTitleLabel}</span>
-                                <span className="truncate text-[11px] font-normal text-muted-foreground">{searchScopeLabel}</span>
-                            </span>
-                            <span className="rounded border border-border/70 bg-muted/35 px-1.5 py-0.5 text-[10px] text-muted-foreground">{searchShortcutHint}</span>
-                        </>
-                    )}
-                </button>
-
-                <button
-                    onClick={triggerInboxCapture}
-                    className={cn(
-                        "w-full flex h-9 items-center gap-2.5 px-2.5 mb-6 rounded-md border border-primary/40 bg-primary/5 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary/40",
-                        isCollapsed && "h-10 justify-center px-2"
-                    )}
-                    title={inboxCaptureLabel}
-                    aria-label={inboxCaptureLabel}
-                >
-                    <Plus className="w-4 h-4" />
-                    {!isCollapsed && (
-                        <span className="flex-1 text-left">{addTaskLabel}</span>
-                    )}
-                </button>
-
                 <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+                    <nav className="space-y-3.5 pb-2 [&>[data-sidebar-section]:first-child]:mb-6" data-sidebar-nav>
+                        {navSections.map((section) => {
+                            const isSectionCollapsed = !isCollapsed && !section.hideHeader && collapsedSections.has(section.key) && dragOpenedSectionKey !== section.key;
+                            const sectionId = `sidebar-section-${section.key}`;
+                            return (
+                            <div key={section.key} className="space-y-0.5" data-sidebar-section>
+                                {!isCollapsed && !section.hideHeader && (
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleSection(section.key)}
+                                        onDragEnter={(event) => {
+                                            if (!hasCalendarTaskDragData(event.dataTransfer)) return;
+                                            if (section.items.some((item) => item.id === 'calendar' || NAV_DROP_STATUSES[item.id] !== undefined)) {
+                                                setDragOpenedSectionKey(section.key);
+                                            }
+                                        }}
+                                        aria-expanded={!isSectionCollapsed}
+                                        aria-controls={sectionId}
+                                        data-sidebar-section-toggle
+                                        className="group w-full flex h-7 items-center gap-1 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 cursor-pointer"
+                                    >
+                                        <ChevronDown
+                                            className={cn(
+                                                "w-3 h-3 transition-transform duration-150 opacity-70",
+                                                isSectionCollapsed && "-rotate-90"
+                                            )}
+                                        />
+                                        <span>{section.label}</span>
+                                    </button>
+                                )}
+                                <div
+                                    id={sectionId}
+                                    hidden={isSectionCollapsed}
+                                    className={cn("space-y-0.5", isSectionCollapsed && "hidden")}
+                                >
+                                {section.items.map((item) => {
+                                    const itemLabel = item.labelKey ? tFallback(t, item.labelKey, item.fallbackLabel ?? item.id) : (item.fallbackLabel ?? item.id);
+                                    const isActiveItem = currentView === item.id || item.activeIds?.includes(currentView) === true;
+                                    const isDropTarget = item.id === 'calendar' || NAV_DROP_STATUSES[item.id] !== undefined;
+                                    const tone = item.tone ?? 'normal';
+                                    const inactiveItemClass = tone === 'primary'
+                                        ? 'text-foreground hover:bg-foreground/[0.05]'
+                                        : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground';
+                                    const iconClass = item.iconClassName ?? 'text-muted-foreground';
+                                    const itemWeightClass = 'font-medium';
+                                    return (
+                                    <button
+                                        key={item.id}
+                                        onClick={() => onViewChange(item.id)}
+                                        onDragEnter={isDropTarget ? (event) => handleNavDragEnter(event, item.id) : undefined}
+                                        onDragOver={isDropTarget ? handleNavDragOver : undefined}
+                                        onDragLeave={isDropTarget ? handleNavDragLeave : undefined}
+                                        onDrop={isDropTarget ? (event) => handleNavDrop(event, item.id) : undefined}
+                                        data-sidebar-item
+                                        data-view={item.id}
+                                        data-active-views={item.activeIds?.join(' ')}
+                                        className={cn(
+                                            "w-full flex items-center rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset",
+                                            itemWeightClass,
+                                            isActiveItem ? "bg-foreground/[0.08] text-foreground dark:bg-foreground/[0.1]" : inactiveItemClass,
+                                            isCollapsed ? "h-10 justify-center px-2" : "h-7 justify-between px-2",
+
+
+                                            isDropTarget && taskDragActive && "outline-dashed outline-2 -outline-offset-2 outline-primary/50 bg-primary/10 text-primary",
+                                            isDropTarget && dragOverNavId === item.id && "outline outline-2 -outline-offset-2 outline-primary bg-primary/25 text-primary"
+                                        )}
+                                        aria-current={isActiveItem ? 'page' : undefined}
+                                        title={itemLabel}
+                                    >
+                                        <div className={cn("flex min-w-0 items-center gap-2.5", isCollapsed && "gap-0")}>
+                                            <item.icon
+                                                className={cn("w-4 h-4 shrink-0", iconClass, item.iconFilled && "fill-current")}
+                                                strokeWidth={item.iconClassName ? 2 : 1.75}
+                                            />
+                                            {!isCollapsed && <span className="truncate">{itemLabel}</span>}
+                                        </div>
+                                        {!isCollapsed && item.count !== undefined && item.count > 0 && (
+                                            <span className={cn(
+                                                "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums",
+                                                isActiveItem
+                                                    ? "text-foreground"
+                                                    : "text-muted-foreground"
+                                            )}>
+                                                {item.count}
+                                            </span>
+                                        )}
+                                    </button>
+                                    );
+                                })}
+                                </div>
+                                {section.key === navSections[navSections.length - 1]?.key && (
+                                    <SidebarPinnedProjects
+                                        t={t}
+                                        collapsed={isCollapsed}
+                                        isProjectsViewActive={currentView === 'projects'}
+                                        onOpenProjects={() => onViewChange('projects')}
+                                    />
+                                )}
+                            </div>
+                            );
+                        })}
+                    </nav>
                     {savedSearches.length > 0 && (
-                        <div className={cn("mb-2 space-y-1", isCollapsed && "mb-2")}>
+                        <div className={cn("mt-3.5 space-y-1")}>
                             {!isCollapsed && (
                                 <div className="px-2 text-sm font-semibold text-foreground">
                                     {t('search.savedSearches')}
@@ -854,109 +902,6 @@ export function Layout({
                         </div>
                     )}
 
-                    <nav className="space-y-3.5 pb-2" data-sidebar-nav>
-                        {navSections.map((section) => {
-                            const isSectionCollapsed = !isCollapsed && collapsedSections.has(section.key) && dragOpenedSectionKey !== section.key;
-                            const sectionId = `sidebar-section-${section.key}`;
-                            return (
-                            <div key={section.key} className="space-y-1" data-sidebar-section>
-                                {!isCollapsed && (
-                                    <button
-                                        type="button"
-                                        onClick={() => toggleSection(section.key)}
-                                        onDragEnter={(event) => {
-                                            if (!hasCalendarTaskDragData(event.dataTransfer)) return;
-                                            if (section.items.some((item) => item.id === 'calendar' || NAV_DROP_STATUSES[item.id] !== undefined)) {
-                                                setDragOpenedSectionKey(section.key);
-                                            }
-                                        }}
-                                        aria-expanded={!isSectionCollapsed}
-                                        aria-controls={sectionId}
-                                        data-sidebar-section-toggle
-                                        className="group w-full flex h-7 items-center gap-1 rounded-md px-2.5 text-sm font-semibold text-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 cursor-pointer"
-                                    >
-                                        <ChevronDown
-                                            className={cn(
-                                                "w-3 h-3 transition-transform duration-150 opacity-70",
-                                                isSectionCollapsed && "-rotate-90"
-                                            )}
-                                        />
-                                        <span>{section.label}</span>
-                                    </button>
-                                )}
-                                <div
-                                    id={sectionId}
-                                    hidden={isSectionCollapsed}
-                                    className={cn("space-y-1", isSectionCollapsed && "hidden")}
-                                >
-                                {section.items.map((item) => {
-                                    const itemLabel = item.labelKey ? tFallback(t, item.labelKey, item.fallbackLabel ?? item.id) : (item.fallbackLabel ?? item.id);
-                                    const isActiveItem = currentView === item.id || item.activeIds?.includes(currentView) === true;
-                                    const isDropTarget = item.id === 'calendar' || NAV_DROP_STATUSES[item.id] !== undefined;
-                                    const tone = item.tone ?? 'normal';
-                                    const inactiveItemClass = tone === 'primary'
-                                        ? 'text-foreground hover:bg-accent/80 hover:text-foreground'
-                                        : tone === 'recessed'
-                                            ? 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-                                            : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground';
-                                    const inactiveIconClass = tone === 'primary'
-                                        ? 'text-primary/80'
-                                        : tone === 'recessed'
-                                            ? 'text-muted-foreground/80'
-                                            : 'text-muted-foreground';
-                                    const itemWeightClass = isActiveItem
-                                        ? 'font-medium'
-                                        : tone === 'primary'
-                                            ? 'font-semibold'
-                                            : tone === 'recessed'
-                                                ? 'font-normal'
-                                                : 'font-medium';
-                                    return (
-                                    <button
-                                        key={item.id}
-                                        onClick={() => onViewChange(item.id)}
-                                        onDragEnter={isDropTarget ? (event) => handleNavDragEnter(event, item.id) : undefined}
-                                        onDragOver={isDropTarget ? handleNavDragOver : undefined}
-                                        onDragLeave={isDropTarget ? handleNavDragLeave : undefined}
-                                        onDrop={isDropTarget ? (event) => handleNavDrop(event, item.id) : undefined}
-                                        data-sidebar-item
-                                        data-view={item.id}
-                                        data-active-views={item.activeIds?.join(' ')}
-                                        className={cn(
-                                            "w-full flex items-center rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset",
-                                            itemWeightClass,
-                                            isActiveItem ? "bg-primary/5 text-primary" : inactiveItemClass,
-                                            isCollapsed ? "h-10 justify-center px-2" : "h-9 justify-between px-2.5",
-
-
-                                            isDropTarget && taskDragActive && "outline-dashed outline-2 -outline-offset-2 outline-primary/50 bg-primary/10 text-primary",
-                                            isDropTarget && dragOverNavId === item.id && "outline outline-2 -outline-offset-2 outline-primary bg-primary/25 text-primary"
-                                        )}
-                                        aria-current={isActiveItem ? 'page' : undefined}
-                                        title={itemLabel}
-                                    >
-                                        <div className={cn("flex min-w-0 items-center gap-2.5", isCollapsed && "gap-0")}>
-                                            <item.icon className={cn("w-4 h-4 shrink-0", isActiveItem ? "text-primary" : inactiveIconClass)} />
-                                            {!isCollapsed && <span className="truncate">{itemLabel}</span>}
-                                        </div>
-                                        {!isCollapsed && item.count !== undefined && item.count > 0 && (
-                                            <span className={cn(
-                                                "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
-                                                isActiveItem
-                                                    ? "bg-primary text-primary-foreground"
-                                                    : "bg-muted text-muted-foreground"
-                                            )}>
-                                                {item.count}
-                                            </span>
-                                        )}
-                                    </button>
-                                    );
-                                })}
-                                </div>
-                            </div>
-                            );
-                        })}
-                    </nav>
                 </div>
 
                 <div className="mt-auto border-t border-border/60 px-2 py-1.5" data-sidebar-footer>
