@@ -86,6 +86,8 @@ type Labels = {
     taskEditorLayoutHint: string;
     taskEditorPresentation: string;
     taskEditorPresentationDesc: string;
+    taskEditorPresentationCard: string;
+    taskEditorPresentationCardDesc: string;
     taskEditorPresentationInline: string;
     taskEditorPresentationInlineDesc: string;
     taskEditorPresentationModal: string;
@@ -958,8 +960,13 @@ export function SettingsGtdPage({
                         description={t.taskEditorPresentationDesc}
                         className="rounded-md border border-border bg-muted/20 p-3 gap-3"
                     >
-                        <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid gap-2 sm:grid-cols-3">
                             {([
+                                {
+                                    value: 'card',
+                                    label: t.taskEditorPresentationCard,
+                                    description: t.taskEditorPresentationCardDesc,
+                                },
                                 {
                                     value: 'inline',
                                     label: t.taskEditorPresentationInline,
@@ -986,10 +993,7 @@ export function SettingsGtdPage({
                                         )}
                                     >
                                         <div className="text-sm font-medium">{option.label}</div>
-                                        <div className={cn(
-                                            'mt-1 text-xs',
-                                            selected ? 'text-primary/80' : 'text-muted-foreground'
-                                        )}>
+                                        <div className="mt-1 text-xs text-muted-foreground">
                                             {option.description}
                                         </div>
                                     </button>

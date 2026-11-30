@@ -2845,6 +2845,8 @@ export const esOverrides: Record<string, string> = {
 'settings.localApiPortInvalid': "Introduce un puerto entre 1024 y 65535.",
 'settings.taskEditorPresentation': "Apertura del editor",
 'settings.taskEditorPresentationDesc': "Elige cómo se abre la edición de tareas cuando usas el editor de escritorio.",
+'settings.taskEditorPresentationCard': 'Tarjeta',
+'settings.taskEditorPresentationCardDesc': 'Expande la tarea en la lista para editarla rápidamente.',
 'settings.taskEditorPresentationInline': "En la fila",
 'settings.taskEditorPresentationInlineDesc': "Sustituye la fila de la tarea por el editor en la lista actual.",
 'settings.taskEditorPresentationModal': "Ventana emergente",

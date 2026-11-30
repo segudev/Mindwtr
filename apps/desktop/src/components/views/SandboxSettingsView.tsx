@@ -97,7 +97,7 @@ export function SandboxSettingsView() {
                             <select
                                 aria-label={t('settings.taskEditorPresentation')}
                                 className={selectClassName}
-                                value={settings.gtd?.taskEditor?.presentation === 'modal' ? 'modal' : 'inline'}
+                                value={settings.gtd?.taskEditor?.presentation ?? 'card'}
                                 onChange={(event) => {
                                     const presentation = event.target.value as TaskEditorPresentation;
                                     void save((latest) => ({
@@ -108,6 +108,7 @@ export function SandboxSettingsView() {
                                     }), 'editor-opening');
                                 }}
                             >
+                                <option value="card">{t('settings.taskEditorPresentationCard')}</option>
                                 <option value="inline">{t('settings.taskEditorPresentationInline')}</option>
                                 <option value="modal">{t('settings.taskEditorPresentationModal')}</option>
                             </select>

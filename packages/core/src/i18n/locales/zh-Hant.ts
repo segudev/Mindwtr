@@ -2851,6 +2851,8 @@ export const zhHant: Record<string, string> = {
         'settings.localApiPortInvalid': '請輸入 1024 到 65535 之間的連接埠。',
         'settings.taskEditorPresentation': '編輯器打開方式',
         'settings.taskEditorPresentationDesc': '選擇在桌面端編輯任務時的打開方式。',
+        'settings.taskEditorPresentationCard': '卡片',
+        'settings.taskEditorPresentationCardDesc': '在清單中展開任務以快速編輯。',
         'settings.taskEditorPresentationInline': '行內',
         'settings.taskEditorPresentationInlineDesc': '在目前清單中以編輯器取代任務所在列。',
         'settings.taskEditorPresentationModal': '彈窗',

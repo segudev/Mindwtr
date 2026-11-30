@@ -76,7 +76,7 @@ describe('SettingsGtdPage', () => {
         });
     });
 
-    it('saves the task editor presentation setting', async () => {
+    it.each([['Pop-up', 'modal'], ['Card', 'card']])('saves %s as the task editor presentation', async (label, presentation) => {
         const updateSettings = vi.fn().mockResolvedValue(undefined);
         const showSaved = vi.fn();
 
@@ -94,13 +94,13 @@ describe('SettingsGtdPage', () => {
 
         expect(queryByText('Temporary onboarding test')).not.toBeInTheDocument();
         fireEvent.click(getByRole('button', { name: /task editor layout/i }));
-        fireEvent.click(getByRole('button', { name: /pop-up/i }));
+        fireEvent.click(getByRole('button', { name: new RegExp(`^${label} `) }));
 
         await waitFor(() => {
             expect(updateSettings).toHaveBeenCalledWith({
                 gtd: {
                     taskEditor: {
-                        presentation: 'modal',
+                        presentation,
                     },
                 },
             });

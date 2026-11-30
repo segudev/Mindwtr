@@ -3093,6 +3093,8 @@ export const daOverrides: Record<string, string> = {
     'settings.taskEditorPresentation': 'Redaktør åbning',
     'settings.taskEditorPresentationDesc':
         'Vælg, hvordan opgaveredigering skal åbnes, når du bruger skrivebordseditoren.',
+    'settings.taskEditorPresentationCard': 'Kort',
+    'settings.taskEditorPresentationCardDesc': 'Fold opgaven ud på listen for at redigere den hurtigt.',
     'settings.taskEditorPresentationInline': 'I rækken',
     'settings.taskEditorPresentationInlineDesc': 'Erstat opgavens række med editoren i den aktuelle liste.',
     'settings.taskEditorPresentationModal': 'Pop op-vindue',

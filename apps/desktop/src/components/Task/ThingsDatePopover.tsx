@@ -133,44 +133,37 @@ export function ThingsDatePopover({
                 </button>
             )}
             <div className="px-1 pb-1 pt-1.5">
-                {page > 0 && (
-                <div className="mb-1 flex h-5 items-center justify-between px-0.5 text-[11px] font-semibold text-white/55">
+                <div className="mb-1 flex h-5 items-center justify-between gap-2 px-0.5 text-[11px] font-semibold text-white/70">
                     <span className="capitalize">{rangeLabel}</span>
-                    {(
+                    <div className="flex gap-1">
                         <button
                             type="button"
                             aria-label={tFallback(t, 'calendar.prevMonth', 'Previous')}
-                            onClick={() => setPage((current) => Math.max(0, current - 1))}
-                            className="rounded p-0.5 text-white/70 hover:bg-white/10 hover:text-white"
+                            onClick={() => setPage((current) => current - 1)}
+                            disabled={page === 0}
+                            className="rounded p-0.5 hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
                         >
                             <ChevronLeft className="h-3.5 w-3.5" />
                         </button>
-                    )}
+                        <button
+                            type="button"
+                            aria-label={tFallback(t, 'calendar.nextMonth', 'Next')}
+                            onClick={() => setPage((current) => current + 1)}
+                            className="rounded p-0.5 hover:bg-white/10 hover:text-white"
+                        >
+                            <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
                 </div>
-                )}
                 <div className="grid grid-cols-7 gap-y-0.5 text-center">
                     {weekdayLabels.map((label) => (
                         <span key={label} className="pb-1 text-[11px] font-semibold text-white/55">{label}</span>
                     ))}
-                    {days.map((date, index) => {
+                    {days.map((date) => {
                         const key = toDateKey(date);
                         const isPast = date < today;
                         const isToday = key === todayKey;
                         const isSelected = key === selectedKey;
-                        const isLastCell = index === days.length - 1;
-                        if (isLastCell) {
-                            return (
-                                <button
-                                    key="next"
-                                    type="button"
-                                    aria-label={tFallback(t, 'calendar.nextMonth', 'Next')}
-                                    onClick={() => setPage((current) => current + 1)}
-                                    className="mx-auto flex h-8 w-8 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white"
-                                >
-                                    <ChevronRight className="h-4 w-4" />
-                                </button>
-                            );
-                        }
                         if (isPast) return <span key={key} aria-hidden="true" className="h-8" />;
                         const showMonth = date.getDate() === 1;
                         return (

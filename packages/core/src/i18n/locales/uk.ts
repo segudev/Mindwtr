@@ -2848,6 +2848,8 @@ export const ukOverrides: Record<string, string> = {
     "settings.localApiPortInvalid": "Введіть порт між 1024 і 65535.",
     "settings.taskEditorPresentation": "Відкриття редактора",
     "settings.taskEditorPresentationDesc": "Виберіть, як відкривається редагування завдань під час використання редактора робочого столу.",
+    'settings.taskEditorPresentationCard': 'Картка',
+    'settings.taskEditorPresentationCardDesc': 'Розгортає завдання у списку для швидкого редагування.',
     "settings.taskEditorPresentationInline": "У рядку",
     "settings.taskEditorPresentationInlineDesc": "Замінити рядок завдання редактором у поточному списку.",
     "settings.taskEditorPresentationModal": "Спливаюче вікно",
