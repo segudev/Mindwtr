@@ -294,7 +294,6 @@ export function GroupedTaskList({
                                     : flatRowClassName)}
                             >
                                 {renderTask(task, row?.group)}
-                                {!row && <div className="mx-3 mt-1 h-px bg-border/30" />}
                             </div>
                         </div>
                     );
@@ -319,7 +318,7 @@ export function GroupedTaskList({
     }
 
     return (
-        <div className="divide-y divide-border/30">
+        <div>
             {tasks.map((task) => renderTask(task))}
         </div>
     );

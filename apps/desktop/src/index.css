@@ -752,6 +752,69 @@
 }
 
 @layer components {
+  .things-checkbox {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    border-radius: 4px;
+    border: 1.5px solid hsl(var(--muted-foreground) / 0.45);
+    background-color: hsl(var(--background));
+    transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out;
+  }
+  button:hover > .things-checkbox:not(.things-checkbox--checked) {
+    border-color: hsl(var(--muted-foreground) / 0.75);
+  }
+  button:active > .things-checkbox {
+    transform: scale(0.9);
+  }
+  .things-checkbox--checked {
+    border-color: hsl(var(--primary));
+    background-color: hsl(var(--primary));
+  }
+  .things-checkbox__mark {
+    width: 11px;
+    height: 11px;
+    stroke: hsl(var(--primary-foreground));
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 12;
+    stroke-dashoffset: 12;
+    transition: stroke-dashoffset 200ms ease-out 60ms;
+  }
+  .things-checkbox--checked .things-checkbox__mark {
+    stroke-dashoffset: 0;
+  }
+
+  .things-task-card {
+    animation: things-card-open 240ms cubic-bezier(0.2, 0.9, 0.3, 1.05);
+    transform-origin: top center;
+  }
+  .things-task-card__reveal {
+    display: grid;
+    grid-template-rows: 1fr;
+    animation: things-card-reveal 240ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .things-task-card__reveal--opening > * {
+    overflow: hidden;
+  }
+  .things-task-row-exit {
+    transition: height 200ms ease-in, opacity 180ms ease-in, padding 200ms ease-in, margin 200ms ease-in;
+    overflow: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .things-task-card,
+    .things-task-card__reveal {
+      animation: none;
+    }
+    .things-checkbox__mark {
+      transition: none;
+    }
+  }
 
 
   [data-settings-highlight] {
@@ -1016,14 +1079,13 @@ button.bg-primary:not(:disabled) {
 }
 
 /* Default light theme: the sidebar sits one step below the canvas and the current row
-   is raised as a white pill. Named themes keep their own surfaces. */
+   is a flat grey pill, as in Things. Named themes keep their own surfaces. */
 :root:not(.dark):not([class*='theme-']) aside:has([data-sidebar-nav]) {
     background-color: hsl(240 5% 97%);
 }
 
 :root:not(.dark):not([class*='theme-']) [data-sidebar-item][aria-current='page'] {
-    background-color: hsl(var(--card));
-    box-shadow: var(--shadow-sm), 0 0 0 1px hsl(var(--border));
+    background-color: hsl(240 5% 90%);
 }
 
 
@@ -1052,4 +1114,19 @@ button.bg-primary:not(:disabled) {
     html[data-app-locked] body > :not([data-app-lock-screen]) {
         display: none !important;
     }
+}
+
+@keyframes things-card-open {
+  from {
+    transform: scale(0.985);
+    box-shadow: 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+
+@keyframes things-card-reveal {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
 }

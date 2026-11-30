@@ -210,9 +210,10 @@ export function SettingsGtdPage({
     const { order: taskEditorOrder, hidden: hiddenSet } = resolveTaskEditorLayout(safeSettings);
     const taskEditorSections = getTaskEditorSectionAssignments(safeSettings.gtd?.taskEditor);
     const taskEditorSectionOpen = getTaskEditorSectionOpenDefaults(safeSettings.gtd?.taskEditor);
-    const taskEditorPresentation: TaskEditorPresentation = safeSettings.gtd?.taskEditor?.presentation === 'modal'
-        ? 'modal'
-        : 'inline';
+    const storedTaskEditorPresentation = safeSettings.gtd?.taskEditor?.presentation;
+    const taskEditorPresentation: TaskEditorPresentation = storedTaskEditorPresentation === 'modal' || storedTaskEditorPresentation === 'inline'
+        ? storedTaskEditorPresentation
+        : 'card';
     const defaultCaptureMethod = safeSettings.gtd?.defaultCaptureMethod ?? 'text';
     const defaultAreaMode = getDefaultTaskAreaMode(safeSettings);
     const sortedAreas = [...areas]

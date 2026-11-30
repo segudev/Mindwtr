@@ -42,6 +42,8 @@ import { useLanguage } from '../contexts/language-context';
 import { TaskItemEditor } from './Task/TaskItemEditor';
 import { TaskItemDisplay } from './Task/TaskItemDisplay';
 import { TaskItemEditorSurface } from './Task/TaskItemEditorSurface';
+import { TaskThingsCard } from './Task/TaskThingsCard';
+import { getTaskCompletionLingerMs, getTaskRowExitMs } from '../lib/task-completion-linger';
 import { TaskItemFieldRenderer } from './Task/TaskItemFieldRenderer';
 import { registerTaskEditExitRequest, releaseTaskEditSession, runAfterTaskEditExit, tryClaimTaskEditSession } from './Task/task-edit-session';
 import { TaskAttachmentOverlays } from './Task/TaskAttachmentOverlays';
@@ -158,6 +160,11 @@ export const TaskItem = memo(function TaskItem({
     const [quickActionMenu, setQuickActionMenu] = useState<{ x: number; y: number } | null>(null);
     const [renameRequestToken, setRenameRequestToken] = useState(0);
     const taskRootRef = useRef<HTMLDivElement | null>(null);
+    const [fullEditorRequested, setFullEditorRequested] = useState(false);
+    const [completionPending, setCompletionPending] = useState(false);
+    const completionTimersRef = useRef<number[]>([]);
+    const completionCommitRef = useRef<(() => void) | null>(null);
+    const saveAndExitEditorRef = useRef<(() => Promise<void>) | null>(null);
     const quickActionReturnFocusRef = useRef<HTMLElement | null>(null);
     const modalEditorRef = useRef<HTMLDivElement | null>(null);
     const lastFocusedBeforeModalRef = useRef<HTMLElement | null>(null);
@@ -817,6 +824,7 @@ export const TaskItem = memo(function TaskItem({
     const handleDiscardChanges = useCallback(() => {
         resetEditState();
         setIsEditing(false);
+        setFullEditorRequested(false);
         if (editingTaskId === task.id) {
             setEditingTaskId(null);
         }
@@ -1389,8 +1397,20 @@ export const TaskItem = memo(function TaskItem({
         recordExitDecision(outcome);
         action?.();
     }, [handleDiscardChanges, recordExitDecision]);
+    const taskEditorPresentationSetting = settings?.gtd?.taskEditor?.presentation;
+    const resolvedEditorPresentation: TaskEditorPresentation = editorPresentation
+        ?? (taskEditorPresentationSetting === 'modal' || taskEditorPresentationSetting === 'inline'
+            ? taskEditorPresentationSetting
+            : 'card');
+    const isCardEditor = resolvedEditorPresentation === 'card' && !fullEditorRequested;
+    const isModalEditor = resolvedEditorPresentation === 'modal' || fullEditorRequested;
     const requestEditorExit = useCallback((action: () => void) => {
         if (pendingExitActionRef.current) return;
+        if (isCardEditor && hasPendingEdits() && saveAndExitEditorRef.current) {
+            pendingExitActionRef.current = action;
+            void saveAndExitEditorRef.current();
+            return;
+        }
         if (!hasPendingEdits()) {
             releaseExitRequestRef.current?.();
             handleDiscardChanges();
@@ -1399,7 +1419,7 @@ export const TaskItem = memo(function TaskItem({
         }
         pendingExitActionRef.current = action;
         setShowExitConfirm(true);
-    }, [handleDiscardChanges, hasPendingEdits]);
+    }, [handleDiscardChanges, hasPendingEdits, isCardEditor]);
     useEffect(() => {
         if (!isEditing) return;
         const release = registerTaskEditExitRequest(requestEditorExit);
@@ -1423,10 +1443,7 @@ export const TaskItem = memo(function TaskItem({
             setIsSavingExit(false);
         }
     }, [finishEditorExit, handleSubmit, isSavingExit, showToast, t]);
-    const taskEditorPresentationSetting = settings?.gtd?.taskEditor?.presentation;
-    const resolvedEditorPresentation: TaskEditorPresentation = editorPresentation
-        ?? (taskEditorPresentationSetting === 'modal' ? 'modal' : 'inline');
-    const isModalEditor = resolvedEditorPresentation === 'modal';
+    saveAndExitEditorRef.current = saveAndExitEditor;
     useEffect(() => {
         if (!(isEditing && isModalEditor)) {
             if (lastFocusedBeforeModalRef.current) {
@@ -1451,7 +1468,17 @@ export const TaskItem = memo(function TaskItem({
         }, 0);
         return () => clearTimeout(timer);
     }, [isEditing, isModalEditor]);
-    const handleEditorCancel = useCallback(() => requestEditorExit(() => {}), [requestEditorExit]);
+    const handleEditorCancel = useCallback(() => {
+        if (isCardEditor) {
+            if (hasPendingEdits()) {
+                void saveAndExitEditor();
+            } else {
+                handleDiscardChanges();
+            }
+            return;
+        }
+        requestEditorExit(() => {});
+    }, [handleDiscardChanges, hasPendingEdits, isCardEditor, requestEditorExit, saveAndExitEditor]);
 
 
     useEffect(() => {
@@ -1463,12 +1490,15 @@ export const TaskItem = memo(function TaskItem({
 
 
             if (target instanceof Element && target.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return;
-            if (hasPendingEdits()) return;
+            if (hasPendingEdits()) {
+                if (isCardEditor) void saveAndExitEditor();
+                return;
+            }
             handleDiscardChanges();
         };
         document.addEventListener('pointerdown', handlePointerDown, true);
         return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-    }, [handleDiscardChanges, hasPendingEdits, isEditing, isModalEditor]);
+    }, [handleDiscardChanges, hasPendingEdits, isCardEditor, isEditing, isModalEditor, saveAndExitEditor]);
     const handleOpenQuickActionMenu = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         if (selectionMode || isEditing) return;
         event.preventDefault();
@@ -1695,6 +1725,87 @@ export const TaskItem = memo(function TaskItem({
         />
     );
 
+    const renderCard = () => (
+        <TaskThingsCard
+            t={t}
+            draft={draft}
+            setField={setField}
+            hasChecklist={Boolean(task.checklist?.length)}
+            renderField={renderField}
+            isCompleted={draft.status === 'done'}
+            onToggleDone={canCompleteFromEditor ? handleEditorMarkDone : undefined}
+            onClose={handleEditorCancel}
+            onOpenFullEditor={() => setFullEditorRequested(true)}
+        />
+    );
+
+    const clearCompletionTimers = useCallback(() => {
+        completionTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+        completionTimersRef.current = [];
+    }, []);
+    const resetCompletionStyles = useCallback(() => {
+        const root = taskRootRef.current;
+        if (!root) return;
+        root.classList.remove('things-task-row-exit');
+        root.style.removeProperty('height');
+        root.style.removeProperty('opacity');
+        root.style.removeProperty('padding-top');
+        root.style.removeProperty('padding-bottom');
+        root.style.removeProperty('margin-top');
+        root.style.removeProperty('margin-bottom');
+    }, []);
+    const cancelPendingCompletion = useCallback(() => {
+        clearCompletionTimers();
+        completionCommitRef.current = null;
+        resetCompletionStyles();
+        setCompletionPending(false);
+    }, [clearCompletionTimers, resetCompletionStyles]);
+    const handleRowStatusChange = useCallback((nextStatus: TaskStatus) => {
+        if (completionCommitRef.current) {
+            cancelPendingCompletion();
+            if (nextStatus === 'done') return;
+        }
+        if (nextStatus !== 'done' || task.status === 'done') {
+            handleStatusChange(nextStatus);
+            return;
+        }
+        const reduceMotion = typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const commit = () => {
+            clearCompletionTimers();
+            completionCommitRef.current = null;
+            handleStatusChange('done');
+            window.requestAnimationFrame(() => {
+                resetCompletionStyles();
+                setCompletionPending(false);
+            });
+        };
+        completionCommitRef.current = commit;
+        setCompletionPending(true);
+        const collapse = () => {
+            const root = taskRootRef.current;
+            if (!root || reduceMotion || getTaskRowExitMs() === 0) {
+                commit();
+                return;
+            }
+            root.style.height = `${root.getBoundingClientRect().height}px`;
+            void root.offsetHeight;
+            root.classList.add('things-task-row-exit');
+            root.style.height = '0px';
+            root.style.opacity = '0';
+            root.style.paddingTop = '0px';
+            root.style.paddingBottom = '0px';
+            root.style.marginTop = '0px';
+            root.style.marginBottom = '0px';
+            completionTimersRef.current.push(window.setTimeout(commit, getTaskRowExitMs()));
+        };
+        completionTimersRef.current.push(window.setTimeout(collapse, getTaskCompletionLingerMs()));
+    }, [cancelPendingCompletion, clearCompletionTimers, handleStatusChange, resetCompletionStyles, task.status]);
+    useEffect(() => () => {
+        const commit = completionCommitRef.current;
+        if (commit) commit();
+    }, []);
+
     const selectAriaLabel = tFallback(t, 'task.select', 'Select task');
     const displayActions = useMemo(() => ({
         onToggleSelect,
@@ -1705,7 +1816,7 @@ export const TaskItem = memo(function TaskItem({
         },
         onDelete: handleDeleteTask,
         onDuplicate: handleDuplicateTask,
-        onStatusChange: handleStatusChange,
+        onStatusChange: handleRowStatusChange,
         onRequestBackdatedComplete: requestBackdatedComplete,
         onEditCompletedAt: requestEditCompletedAt,
         onOpenQuickActions: handleOpenQuickActionButton,
@@ -1722,7 +1833,7 @@ export const TaskItem = memo(function TaskItem({
         handleOpenContextToken,
         handleOpenProject,
         handleOpenQuickActionButton,
-        handleStatusChange,
+        handleRowStatusChange,
         handleToggleChecklistItem,
         onToggleSelect,
         openAttachment,
@@ -1775,12 +1886,18 @@ export const TaskItem = memo(function TaskItem({
                     startEditing();
                 }}
                 onContextMenu={interactionDisabled ? undefined : handleOpenQuickActionMenu}
+                data-task-card-open={isEditing && isCardEditor ? 'true' : undefined}
                 className={cn(
-                    "group rounded-lg hover:bg-muted/50 dark:hover:bg-muted/20 transition-colors animate-in fade-in slide-in-from-bottom-2",
-                    isCondensed ? "px-2.5 py-1.5" : isCompact ? "p-2.5" : "px-3 py-3",
-                    "focus-within:bg-primary/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-primary/40",
+                    "group rounded-lg transition-[background-color,margin] duration-200 ease-out animate-in fade-in slide-in-from-bottom-2",
+                    isEditing && isCardEditor
+                        ? "-mx-1.5 my-3 p-0"
+                        : cn(
+                            "hover:bg-muted/40 dark:hover:bg-muted/20",
+                            isCondensed ? "px-2.5 py-1" : isCompact ? "px-2.5 py-1.5" : "px-3 py-1.5",
+                            "focus-within:bg-primary/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-primary/40",
+                        ),
                     canCalendarDrag && "cursor-grab active:cursor-grabbing",
-                    isSelected && "ring-1 ring-inset ring-primary/30 bg-primary/[0.06] dark:bg-primary/10",
+                    isSelected && !(isEditing && isCardEditor) && "bg-primary/[0.09] hover:bg-primary/[0.11] dark:bg-primary/15 dark:hover:bg-primary/20",
                     isHighlighted && "ring-2 ring-inset ring-primary/70 bg-primary/5",
 
 
@@ -1820,6 +1937,7 @@ export const TaskItem = memo(function TaskItem({
                                 selectionMode={selectionMode && !interactionDisabled}
                                 isViewOpen={isTaskExpanded}
                                 quickActionsOpen={Boolean(quickActionMenu)}
+                                completionPending={completionPending}
                                 actions={displayActions}
                                 visibleAttachments={visibleAttachments}
                                 recurrenceRule={recurrenceRule}
@@ -1848,7 +1966,7 @@ export const TaskItem = memo(function TaskItem({
                                 t={t}
                             />
                         )}
-                        renderEditor={renderEditor}
+                        renderEditor={isCardEditor ? renderCard : renderEditor}
                     />
                 </div>
             </div>

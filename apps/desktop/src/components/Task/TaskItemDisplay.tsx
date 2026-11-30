@@ -1,4 +1,4 @@
-import { AlertTriangle, AlignLeft, Folder, Calendar as CalendarIcon, Tag, Trash2, ArrowRight, Repeat, Check, Circle, CheckCircle2, Clock, Timer, Link2, ListChecks, Paperclip, RotateCcw, Copy, MapPin, History, Hourglass, Play, Zap, MoreHorizontal, XCircle } from 'lucide-react';
+import { AlertTriangle, AlignLeft, Folder, Calendar as CalendarIcon, Tag, Trash2, ArrowRight, Repeat, Check, Clock, Timer, Link2, ListChecks, Paperclip, RotateCcw, Copy, MapPin, History, Hourglass, Play, Zap, MoreHorizontal, XCircle } from 'lucide-react';
 import type { Area, Attachment, Project, RangeSelectionOptions, Section, Task, TaskStatus, RecurrenceRule, RecurrenceStrategy, Language } from '@mindwtr/core';
 import { einkSafeColor, DEFAULT_AREA_COLOR, getTaskPriorityColors, formatRecurrenceLabel, formatTimeEstimateLabel, formatTimeSpentLabel, getChecklistProgress, getContextColor, getInlineMarkdownPreview, getRecurringTaskPreviewDate, getTaskAgeLabel, getTaskDateCoherenceIssues, getTaskStaleness, getTaskUrgency, hasTimeComponent, formatTaskRelativeDate, getDateFormattingConfig, isTaskActionable, isTaskCancelled, isTaskCompleted, isTaskFinished, safeFormatDate, resolveTaskTextDirection, tFallback } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
@@ -18,6 +18,7 @@ import { FocusStarIcon } from '../FocusStarIcon';
 import { ToolbarSelect } from '../views/list/ToolbarSelect';
 import { useTaskDisplayClock } from '../../hooks/useTaskDisplayClock';
 import { copyTaskReference } from '../../lib/task-clipboard';
+import { ThingsCheckbox } from './ThingsCheckbox';
 
 interface TaskItemDisplayActions {
     onToggleSelect?: (options?: RangeSelectionOptions) => void;
@@ -58,6 +59,7 @@ interface TaskItemDisplayProps {
     selectionMode: boolean;
     isViewOpen: boolean;
     quickActionsOpen?: boolean;
+    completionPending?: boolean;
     actions: TaskItemDisplayActions;
     visibleAttachments: Attachment[];
     recurrenceRule: RecurrenceRule | '';
@@ -136,6 +138,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
     projectDeadlineLabel,
     renameRequestToken = 0,
     theme,
+    completionPending = false,
     t,
 }: TaskItemDisplayProps) {
     useTaskDisplayClock(Boolean(task.dueDate || task.startTime || task.completedAt || task.cancelledAt || (isTaskActionable(task) && showTaskAge)));
@@ -321,10 +324,6 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
             return;
         }
         clearClickTimer();
-        clickTimerRef.current = window.setTimeout(() => {
-            onToggleView();
-            clickTimerRef.current = null;
-        }, 180);
     };
     const handleTitleDoubleClick = (event: MouseEvent<HTMLButtonElement>) => {
         if (selectionMode || readOnly || (onToggleSelect && !event.altKey
@@ -704,14 +703,15 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
             className={cn(
                 quickActionIsPromote
                     ? "text-info hover:text-info/80 p-1 rounded hover:bg-info/20"
-                    : "text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted/50 focus:outline-none focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40",
+                    : "flex h-6 w-6 items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
             )}
+            aria-pressed={quickActionIsPromote ? undefined : completionPending}
         >
-            {quickActionIsPromote ? <ArrowRight className="w-4 h-4" /> : <Circle className="w-5 h-5" strokeWidth={1.5} />}
+            {quickActionIsPromote ? <ArrowRight className="w-4 h-4" /> : <ThingsCheckbox checked={completionPending} />}
         </button>
     );
     const completionControl = showCompletedIndicator
-        ? <span className="p-0.5 text-success" role="img" aria-label={t('status.done')}><CheckCircle2 className="w-5 h-5" /></span>
+        ? <span className="flex h-6 w-6 items-center justify-center" role="img" aria-label={t('status.done')}><ThingsCheckbox checked /></span>
         : quickDoneButton;
 
     return (
@@ -750,7 +750,8 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                 {inlineLeftControls && (
                     <div
                         className={cn(
-                            "flex items-center gap-1 mt-1 shrink-0",
+                            "flex items-center gap-1 shrink-0",
+                            dense ? "mt-1" : "mt-1.5",
                             actionsOverlay && dragHandle && "-ml-2"
                         )}
                     >
@@ -837,9 +838,10 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                     >
                         <div
                             className={cn(
-                                "task-item-display__title font-medium whitespace-normal break-words text-foreground transition-colors",
+                                "task-item-display__title font-normal whitespace-normal break-words text-foreground transition-colors duration-200",
                                 dense ? "text-sm" : "text-base",
-                                taskIsCompleted && "line-through text-muted-foreground",
+                                taskIsCompleted && "text-muted-foreground",
+                                completionPending && "text-muted-foreground",
                                 actionsOverlay && "pr-28",
                                 (overlayDragHandle || overlayQuickDone) && "pl-12"
                             )}
@@ -1197,7 +1199,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                             {!isReference && showStatusSelect && (
                                 <ToolbarSelect
                                     pill
-                                    className="task-item-display__status"
+                                    className="task-item-display__status opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100"
                                     value={task.status}
                                     label={t('task.aria.status')}
                                     onChange={(status) => {

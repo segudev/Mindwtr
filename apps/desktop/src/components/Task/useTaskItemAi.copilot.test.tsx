@@ -533,7 +533,7 @@ describe('TaskItem copilot wiring', () => {
     it('makes no background copilot call for a mounted row that is not being edited', async () => {
         render(
             <LanguageProvider>
-                <TaskItem task={rowTask} />
+                <TaskItem editorPresentation="inline" task={rowTask} />
             </LanguageProvider>
         );
 
@@ -550,7 +550,7 @@ describe('TaskItem copilot wiring', () => {
 
         render(
             <LanguageProvider>
-                <TaskItem task={rowTask} />
+                <TaskItem editorPresentation="inline" task={rowTask} />
             </LanguageProvider>
         );
 
@@ -569,7 +569,7 @@ describe('TaskItem copilot wiring', () => {
         predictMetadata.mockResolvedValue({ areaId: healthArea.id });
         const { getByRole, queryByRole } = render(
             <LanguageProvider>
-                <TaskItem task={rowTask} />
+                <TaskItem editorPresentation="inline" task={rowTask} />
             </LanguageProvider>
         );
 

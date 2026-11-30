@@ -113,10 +113,10 @@ const resetStores = () => {
 };
 
 describe('Layout shared view actions', () => {
-    it('uses More for secondary navigation without the obsolete CSV action', () => {
+    it('folds rarely used tools without the obsolete CSV action', () => {
         renderLayout('next');
 
-        expect(screen.getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.getByRole('button', { name: 'Organize' })).toHaveAttribute('aria-expanded', 'false');
         expect(screen.queryByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument();
     });
 });
@@ -185,9 +185,9 @@ describe('Layout content width', () => {
         const { container, getByRole, queryByRole } = renderLayout(view);
         expect(container.querySelector('[data-view-sidebar-slot]')).toBeNull();
         expect(queryByRole('separator')).not.toBeInTheDocument();
-        expect(container.querySelector('aside')).toHaveClass('w-64', 'shrink-0');
-        expect(container.querySelectorAll('[data-sidebar-section-toggle]')).toHaveLength(2);
-        expect(getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+        expect(container.querySelector('aside')).toHaveClass('w-[232px]', 'shrink-0');
+        expect(container.querySelectorAll('[data-sidebar-section-toggle]')).toHaveLength(1);
+        expect(getByRole('button', { name: 'Organize' })).toBeInTheDocument();
         expect(getByRole('button', { name: 'Add Task (Inbox)' })).toBeInTheDocument();
     });
 
@@ -254,44 +254,44 @@ describe('Layout content width', () => {
     });
 });
 
-describe('Layout secondary history navigation', () => {
-    it('collapses secondary navigation by default on a fresh sidebar', () => {
-        const { container, getByRole } = renderLayout();
+describe('Layout Things-style sidebar groups', () => {
+    it('shows History and Trash without a group title', () => {
+        const { container, getByRole, queryByRole } = renderLayout();
 
-        expect(getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-expanded', 'false');
-        expect(container.querySelector('#sidebar-section-secondary')).toHaveClass('hidden');
-        fireEvent.click(getByRole('button', { name: 'Archive' }));
+        expect(queryByRole('button', { name: 'Archive' })).toBeNull();
+        expect(container.querySelector('#sidebar-section-secondary')).not.toHaveClass('hidden');
         expect(getByRole('button', { name: 'History' })).toBeInTheDocument();
+        expect(getByRole('button', { name: 'Trash' })).toBeInTheDocument();
     });
 
-    it('expands secondary navigation when the active view lives there', async () => {
-        const { container, getByRole } = renderLayout('trash');
+    it('keeps everyday views visible and folds Organize by default', () => {
+        const { container, getByRole } = renderLayout();
+
+        expect(getByRole('button', { name: 'Organize' })).toHaveAttribute('aria-expanded', 'false');
+        expect(container.querySelector('#sidebar-section-lists')).toHaveClass('hidden');
+        for (const view of ['inbox', 'agenda', 'calendar', 'projects', 'someday', 'waiting']) {
+            expect(container.querySelector(`#sidebar-section-essentials [data-view="${view}"], #sidebar-section-capture [data-view="${view}"]`)).toBeTruthy();
+        }
+    });
+
+    it('expands Organize when the active view lives there', async () => {
+        const { container, getByRole } = renderLayout('reference');
 
         await waitFor(() => {
-            expect(getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-expanded', 'true');
-            expect(container.querySelector('#sidebar-section-secondary')).not.toHaveClass('hidden');
+            expect(getByRole('button', { name: 'Organize' })).toHaveAttribute('aria-expanded', 'true');
+            expect(container.querySelector('#sidebar-section-lists')).not.toHaveClass('hidden');
         });
-        expect(getByRole('button', { name: 'Trash' })).toHaveAttribute('aria-current', 'page');
     });
 
-    it('respects a stored collapsed archive preference', () => {
-        window.localStorage.setItem('mindwtr:sidebar:collapsedSections', JSON.stringify(['archive']));
-
+    it('uses the full Organize header row as the expansion target', () => {
         const { container, getByRole } = renderLayout();
+        const header = getByRole('button', { name: 'Organize' });
 
-        expect(getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-expanded', 'false');
-        expect(container.querySelector('#sidebar-section-secondary')).toHaveClass('hidden');
-    });
+        expect(header).toHaveAttribute('aria-controls', 'sidebar-section-lists');
+        fireEvent.click(header);
 
-    it('uses the full More header row as the expansion target', () => {
-        const { container, getByRole } = renderLayout();
-        const archiveHeader = getByRole('button', { name: 'Archive' });
-
-        expect(archiveHeader).toHaveAttribute('aria-controls', 'sidebar-section-secondary');
-        fireEvent.click(archiveHeader);
-
-        expect(archiveHeader).toHaveAttribute('aria-expanded', 'true');
-        expect(container.querySelector('#sidebar-section-secondary')).not.toHaveClass('hidden');
+        expect(header).toHaveAttribute('aria-expanded', 'true');
+        expect(container.querySelector('#sidebar-section-lists')).not.toHaveClass('hidden');
     });
 });
 
@@ -303,8 +303,6 @@ describe('Layout Obsidian nav visibility', () => {
         const addTaskButton = getByRole('button', { name: 'Add Task (Inbox)' });
 
         expect(addTaskButton).toHaveAttribute('title', 'Add Task (Inbox)');
-        expect(addTaskButton).toHaveClass('bg-primary/5');
-        expect(addTaskButton).toHaveClass('text-primary');
 
         fireEvent.click(addTaskButton);
 
@@ -1275,7 +1273,7 @@ describe('Layout sync security warning', () => {
 
     it('opens a folded group while a task is dragged over its header', () => {
         const { container } = renderLayout();
-        const panel = container.querySelector('#sidebar-section-secondary')!;
+        const panel = container.querySelector('#sidebar-section-lists')!;
         const toggle = panel.previousElementSibling as HTMLElement;
         expect(panel).toHaveAttribute('hidden');
 

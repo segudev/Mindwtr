@@ -76,7 +76,8 @@ export type TaskEditorFieldId =
     | 'checklist';
 
 export type TaskEditorSectionId = 'basic' | 'scheduling' | 'organization' | 'details';
-export type TaskEditorPresentation = 'inline' | 'modal';
+/** 'card' opens the task in place as a Things-style card; it is the default when unset. */
+export type TaskEditorPresentation = 'inline' | 'modal' | 'card';
 
 export type InboxProcessingMode = 'guided' | 'quick';
 
