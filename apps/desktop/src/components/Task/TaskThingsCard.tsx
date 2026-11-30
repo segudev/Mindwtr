@@ -1,18 +1,34 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { CalendarDays, Flag, ListChecks, Maximize2, Tag } from 'lucide-react';
-import { tFallback, type TaskDraft, type TaskDraftSetter, type TaskEditorFieldId } from '@mindwtr/core';
+import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Star, Tag, X } from 'lucide-react';
+import {
+    formatTaskRelativeDate,
+    getDateFormattingConfig,
+    getLocaleTagForLanguage,
+    safeParseDate,
+    tFallback,
+    type TaskDraft,
+    type TaskDraftSetter,
+    type TaskEditorFieldId,
+    type TaskStatus,
+} from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
 import { ThingsCheckbox } from './ThingsCheckbox';
+import { ThingsDatePopover, toDateKey, type ThingsDatePopoverMode } from './ThingsDatePopover';
 
-type CardFieldId = Extract<TaskEditorFieldId, 'startTime' | 'tags' | 'checklist' | 'dueDate'>;
+type CardFieldId = Extract<TaskEditorFieldId, 'tags' | 'checklist'>;
 
 const CARD_FIELDS: Array<{ id: CardFieldId; icon: typeof Tag; labelKey: string; fallback: string }> = [
-    { id: 'startTime', icon: CalendarDays, labelKey: 'taskEdit.startDateLabel', fallback: 'When' },
     { id: 'tags', icon: Tag, labelKey: 'taskEdit.tagsLabel', fallback: 'Tags' },
     { id: 'checklist', icon: ListChecks, labelKey: 'taskEdit.checklist', fallback: 'Checklist' },
-    { id: 'dueDate', icon: Flag, labelKey: 'taskEdit.dueDateLabel', fallback: 'Deadline' },
 ];
+
+const FOOTER_ICON_CLASS = 'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
+
+function withDate(previous: string, dateKey: string): string {
+    const timePart = previous.length > 10 ? previous.slice(10) : '';
+    return `${dateKey}${timePart}`;
+}
 
 type TaskThingsCardProps = {
     t: (key: string) => string;
@@ -21,6 +37,7 @@ type TaskThingsCardProps = {
     hasChecklist: boolean;
     renderField: (fieldId: TaskEditorFieldId) => ReactNode;
     isCompleted: boolean;
+    language: string;
     onToggleDone?: () => void;
     onClose: () => void;
     onOpenFullEditor: () => void;
@@ -39,19 +56,22 @@ export function TaskThingsCard({
     hasChecklist,
     renderField,
     isCompleted,
+    language,
     onToggleDone,
     onClose,
     onOpenFullEditor,
 }: TaskThingsCardProps) {
+    const whenButtonRef = useRef<HTMLButtonElement | null>(null);
+    const deadlineButtonRef = useRef<HTMLButtonElement | null>(null);
+    const [datePopover, setDatePopover] = useState<ThingsDatePopoverMode | null>(null);
+    const initialStatusRef = useRef<TaskStatus>(draft.status);
     const titleRef = useRef<HTMLInputElement | null>(null);
     const notesRef = useRef<HTMLTextAreaElement | null>(null);
     const [opening, setOpening] = useState(true);
     const [openedFields, setOpenedFields] = useState<Set<CardFieldId>>(() => {
         const initial = new Set<CardFieldId>();
-        if (draft.startTime) initial.add('startTime');
         if (draft.tags.trim()) initial.add('tags');
         if (hasChecklist) initial.add('checklist');
-        if (draft.dueDate) initial.add('dueDate');
         return initial;
     });
 
@@ -113,6 +133,52 @@ export function TaskThingsCard({
         }
     };
 
+    const locale = getLocaleTagForLanguage(language);
+    const todayKey = toDateKey(new Date());
+    const formatShortDate = (value: string) => {
+        const date = safeParseDate(value.slice(0, 10));
+        return date ? new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date) : value;
+    };
+    const isSomeday = draft.status === 'someday';
+    const whenLabel = isSomeday
+        ? tFallback(t, 'status.someday', 'Someday')
+        : draft.startTime
+            ? (draft.startTime.slice(0, 10) === todayKey ? tFallback(t, 'quickDate.today', 'Today') : formatShortDate(draft.startTime))
+            : null;
+    const dueRelative = draft.dueDate
+        ? formatTaskRelativeDate({ value: draft.dueDate, kind: 'due', now: new Date(), dateFormatting: { ...getDateFormattingConfig(), language } })
+        : null;
+    const dueIsPressing = Boolean(draft.dueDate) && draft.dueDate.slice(0, 10) <= todayKey;
+    const restoreStatusFromSomeday = () => {
+        if (draft.status !== 'someday') return;
+        setField('status', initialStatusRef.current === 'someday' ? 'next' : initialStatusRef.current);
+    };
+    const selectWhen = (dateKey: string) => {
+        restoreStatusFromSomeday();
+        setField('startTime', withDate(draft.startTime, dateKey));
+        setDatePopover(null);
+    };
+    const clearWhen = () => {
+        restoreStatusFromSomeday();
+        setField('startTime', '');
+        setDatePopover(null);
+    };
+    const selectSomeday = () => {
+        setField('startTime', '');
+        setField('status', 'someday');
+        setDatePopover(null);
+    };
+    const selectDeadline = (dateKey: string) => {
+        setField('dueDate', withDate(draft.dueDate, dateKey));
+        setDatePopover(null);
+    };
+    const clearDeadline = () => {
+        setField('dueDate', '');
+        setDatePopover(null);
+    };
+    const whenTitle = tFallback(t, 'taskEdit.startDateLabel', 'When');
+    const deadlineTitle = tFallback(t, 'taskEdit.dueDateLabel', 'Deadline');
+
     const visibleFields = CARD_FIELDS.filter((field) => openedFields.has(field.id));
     const hiddenFields = CARD_FIELDS.filter((field) => !openedFields.has(field.id));
     const notesLabel = tFallback(t, 'taskEdit.descriptionPlaceholder', 'Notes');
@@ -163,6 +229,33 @@ export function TaskThingsCard({
                         placeholder={notesLabel}
                         className="mt-1 block min-h-[3.25rem] w-full resize-none overflow-hidden bg-transparent pl-8 text-sm leading-6 text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                     />
+                    {draft.dueDate && (
+                        <div data-task-card-deadline className="group/deadline mt-1 flex items-center gap-2 pl-8 text-sm">
+                            <button
+                                ref={deadlineButtonRef}
+                                type="button"
+                                onClick={() => setDatePopover('deadline')}
+                                className="flex items-center gap-2 rounded-md py-0.5 text-foreground hover:text-foreground/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                            >
+                                <Flag className={cn('h-4 w-4', dueIsPressing ? 'fill-destructive text-destructive' : 'fill-foreground text-foreground')} strokeWidth={1.6} />
+                                <span className="font-medium">{deadlineTitle} : {formatShortDate(draft.dueDate)}</span>
+                                {dueRelative && (
+                                    <span className={cn('font-normal', dueIsPressing ? 'text-destructive' : 'text-muted-foreground')}>
+                                        {dueRelative.label.toLocaleLowerCase(locale)}
+                                    </span>
+                                )}
+                            </button>
+                            <button
+                                type="button"
+                                data-task-card-clear-deadline
+                                onClick={clearDeadline}
+                                aria-label={tFallback(t, 'quickDate.noDate', 'No date')}
+                                className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus:opacity-100 group-hover/deadline:opacity-100"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    )}
                     {visibleFields.length > 0 && (
                         <div className="mt-2 flex flex-col gap-3 pl-8 pr-1">
                             {visibleFields.map((field) => (
@@ -173,6 +266,44 @@ export function TaskThingsCard({
                         </div>
                     )}
                     <div className="mt-2 flex items-center justify-end gap-0.5">
+                        {whenLabel ? (
+                            <span data-task-card-when className="group/when mr-auto inline-flex items-center rounded-md bg-muted/70 text-[13px] text-foreground">
+                                <button
+                                    ref={whenButtonRef}
+                                    type="button"
+                                    onClick={() => setDatePopover('when')}
+                                    className="flex items-center gap-1.5 rounded-md py-1 pl-2 pr-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                                >
+                                    {isSomeday
+                                        ? <Archive className="h-3.5 w-3.5 text-[#c8a96a]" />
+                                        : draft.startTime.slice(0, 10) === todayKey
+                                            ? <Star className="h-3.5 w-3.5 fill-[#f5c518] text-[#f5c518]" />
+                                            : <CalendarDays className="h-3.5 w-3.5 text-[#e8384f]" />}
+                                    {whenLabel}
+                                </button>
+                                <button
+                                    type="button"
+                                    data-task-card-clear-when
+                                    onClick={clearWhen}
+                                    aria-label={tFallback(t, 'quickDate.noDate', 'No date')}
+                                    className="mr-1 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus:opacity-100 group-hover/when:opacity-100"
+                                >
+                                    <X className="h-3 w-3" />
+                                </button>
+                            </span>
+                        ) : (
+                            <button
+                                ref={whenButtonRef}
+                                type="button"
+                                data-task-card-add="startTime"
+                                onClick={() => setDatePopover('when')}
+                                title={whenTitle}
+                                aria-label={whenTitle}
+                                className={FOOTER_ICON_CLASS}
+                            >
+                                <CalendarDays className="h-[17px] w-[17px]" strokeWidth={1.6} />
+                            </button>
+                        )}
                         {hiddenFields.map(({ id, icon: Icon, labelKey, fallback }) => {
                             const label = tFallback(t, labelKey, fallback);
                             return (
@@ -183,12 +314,25 @@ export function TaskThingsCard({
                                     onClick={() => openField(id)}
                                     title={label}
                                     aria-label={label}
-                                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                                    className={FOOTER_ICON_CLASS}
                                 >
                                     <Icon className="h-[17px] w-[17px]" strokeWidth={1.6} />
                                 </button>
                             );
                         })}
+                        {!draft.dueDate && (
+                            <button
+                                ref={deadlineButtonRef}
+                                type="button"
+                                data-task-card-add="dueDate"
+                                onClick={() => setDatePopover('deadline')}
+                                title={deadlineTitle}
+                                aria-label={deadlineTitle}
+                                className={FOOTER_ICON_CLASS}
+                            >
+                                <Flag className="h-[17px] w-[17px]" strokeWidth={1.6} />
+                            </button>
+                        )}
                         <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
                         <button
                             type="button"
@@ -196,13 +340,38 @@ export function TaskThingsCard({
                             onClick={onOpenFullEditor}
                             title={tFallback(t, 'taskEdit.moreOptions', 'More options')}
                             aria-label={tFallback(t, 'taskEdit.moreOptions', 'More options')}
-                            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                            className={FOOTER_ICON_CLASS}
                         >
                             <Maximize2 className="h-[15px] w-[15px]" strokeWidth={1.6} />
                         </button>
                     </div>
                 </div>
             </div>
+            {datePopover === 'when' && (
+                <ThingsDatePopover
+                    mode="when"
+                    anchorRef={whenButtonRef}
+                    value={isSomeday ? '' : draft.startTime}
+                    language={language}
+                    t={t}
+                    onSelectDate={selectWhen}
+                    onSomeday={selectSomeday}
+                    onClear={clearWhen}
+                    onClose={() => setDatePopover(null)}
+                />
+            )}
+            {datePopover === 'deadline' && (
+                <ThingsDatePopover
+                    mode="deadline"
+                    anchorRef={deadlineButtonRef}
+                    value={draft.dueDate}
+                    language={language}
+                    t={t}
+                    onSelectDate={selectDeadline}
+                    onClear={clearDeadline}
+                    onClose={() => setDatePopover(null)}
+                />
+            )}
         </div>
     );
 }

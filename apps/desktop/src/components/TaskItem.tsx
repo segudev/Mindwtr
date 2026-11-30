@@ -1733,6 +1733,7 @@ export const TaskItem = memo(function TaskItem({
             hasChecklist={Boolean(task.checklist?.length)}
             renderField={renderField}
             isCompleted={draft.status === 'done'}
+            language={language}
             onToggleDone={canCompleteFromEditor ? handleEditorMarkDone : undefined}
             onClose={handleEditorCancel}
             onOpenFullEditor={() => setFullEditorRequested(true)}

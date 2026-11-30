@@ -1,4 +1,4 @@
-import { AlertTriangle, AlignLeft, Folder, Calendar as CalendarIcon, Tag, Trash2, ArrowRight, Repeat, Check, Clock, Timer, Link2, ListChecks, Paperclip, RotateCcw, Copy, MapPin, History, Hourglass, Play, Zap, MoreHorizontal, XCircle } from 'lucide-react';
+import { AlertTriangle, AlignLeft, Folder, Calendar as CalendarIcon, Tag, Trash2, ArrowRight, Repeat, Check, Clock, Timer, Link2, ListChecks, Paperclip, RotateCcw, Copy, MapPin, History, Hourglass, Play, Zap, MoreHorizontal, XCircle, Flag } from 'lucide-react';
 import type { Area, Attachment, Project, RangeSelectionOptions, Section, Task, TaskStatus, RecurrenceRule, RecurrenceStrategy, Language } from '@mindwtr/core';
 import { einkSafeColor, DEFAULT_AREA_COLOR, getTaskPriorityColors, formatRecurrenceLabel, formatTimeEstimateLabel, formatTimeSpentLabel, getChecklistProgress, getContextColor, getInlineMarkdownPreview, getRecurringTaskPreviewDate, getTaskAgeLabel, getTaskDateCoherenceIssues, getTaskStaleness, getTaskUrgency, hasTimeComponent, formatTaskRelativeDate, getDateFormattingConfig, isTaskActionable, isTaskCancelled, isTaskCompleted, isTaskFinished, safeFormatDate, resolveTaskTextDirection, tFallback } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
@@ -677,6 +677,8 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
     const overlayQuickDone = actionsOverlay && (showQuickDoneButton || showCompletedIndicator);
     const inlineLeftControls = !actionsOverlay && (showQuickDoneButton || showCompletedIndicator || dragHandle);
     const showActionTags = !isReference && !actionsOverlay && !isViewOpen && task.tags.length > 0;
+    const showRowDeadline = !isReference && !showCompactMeta && !isViewOpen && !taskIsCompleted && Boolean(task.dueDate);
+    const rowDeadlinePressing = getTaskUrgency(task) === 'overdue' || getTaskUrgency(task) === 'urgent';
 
 
     const quickActionIsPromote = task.status === 'someday';
@@ -1214,6 +1216,21 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                 />
                             )}
                         </>
+                    )}
+                    {showRowDeadline && dueDisplay && (
+                        <span
+                            data-task-row-deadline
+                            title={exactDue}
+                            aria-label={exactDue}
+                            className={cn(
+                                "inline-flex items-center gap-1 whitespace-nowrap text-[13px] tabular-nums",
+                                dense ? "translate-y-[5px]" : "translate-y-[7px]",
+                                rowDeadlinePressing ? "text-destructive" : "text-muted-foreground"
+                            )}
+                        >
+                            <Flag aria-hidden="true" className={cn("h-3.5 w-3.5", rowDeadlinePressing && "fill-current")} strokeWidth={1.75} />
+                            {dueDisplay.label.toLocaleLowerCase(language)}
+                        </span>
                     )}
                 </div>
             )}

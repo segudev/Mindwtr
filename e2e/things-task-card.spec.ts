@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dismissOnboarding, seedAppData } from './seed';
+import { dismissOnboarding, localDateKey, seedAppData } from './seed';
 
 const readTask = (page: import('@playwright/test').Page, id: string) => page.evaluate((taskId) => {
     const data = JSON.parse(localStorage.getItem('mindwtr-data') ?? '{}');
@@ -12,6 +12,7 @@ test.beforeEach(async ({ page }) => {
         tasks: [
             { id: 'card-a', title: 'Appeler le plombier', status: 'inbox' },
             { id: 'card-b', title: 'Acheter du pain', status: 'inbox' },
+            { id: 'card-c', title: 'Préparer la réunion', status: 'inbox', dueDate: localDateKey(3) },
         ],
         settings: { gtd: { taskEditor: { presentation: 'card' } } },
     });
@@ -54,4 +55,35 @@ test('a completed task lingers with a checked box, then leaves the list', async 
     await expect(row).toBeVisible();
     await expect(row).toHaveCount(0, { timeout: 4000 });
     await expect.poll(async () => (await readTask(page, 'card-a'))?.status).toBe('done');
+});
+
+test('the When and Deadline popovers set dates from a mini calendar', async ({ page }) => {
+    await page.getByText('Acheter du pain', { exact: true }).dblclick();
+    const card = page.locator('[data-task-things-card]');
+
+    await card.locator('[data-task-card-add="startTime"]').click();
+    const when = page.locator('[data-things-date-popover="when"]');
+    await expect(when).toBeVisible();
+    await when.locator('[data-things-date-today]').click();
+    await expect(when).toHaveCount(0);
+    await expect(card.locator('[data-task-card-when]')).toBeVisible();
+
+    await card.locator('[data-task-card-add="dueDate"]').click();
+    const deadline = page.locator('[data-things-date-popover="deadline"]');
+    const target = deadline.locator('[data-things-date]').nth(5);
+    const dateKey = await target.getAttribute('data-things-date');
+    await target.click();
+    await expect(card.locator('[data-task-card-deadline]')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect.poll(async () => (await readTask(page, 'card-b'))?.dueDate?.slice(0, 10)).toBe(dateKey);
+    expect((await readTask(page, 'card-b')).startTime).toBeTruthy();
+});
+
+test('a task row shows its deadline as a flag and a relative distance', async ({ page }) => {
+    const deadline = page.locator('[data-task-id="card-c"] [data-task-row-deadline]');
+    await expect(deadline).toBeVisible();
+    await expect(deadline).toHaveText(/3/);
+    await expect(page.locator('[data-task-id="card-a"] [data-task-row-deadline]')).toHaveCount(0);
 });
