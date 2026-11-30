@@ -1,3 +1,4 @@
+import { Select } from '../ui/Select';
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, type DragEvent, type KeyboardEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -760,7 +761,7 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
                             </div>
                             <div hidden={!isCompactLayout} className={cn("order-3 w-full", !isCompactLayout && "hidden")}>
                                 <label htmlFor="contexts-token-select" className="sr-only">{allTokensLabel}</label>
-                                <select
+                                <Select
                                     id="contexts-token-select"
                                     value={noContextSelected
                                         ? NO_CONTEXT_TOKEN
@@ -785,7 +786,7 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
                                     <optgroup label={tagsLabel}>
                                         {allTagTokens.map((token) => <option key={token} value={token}>{token}</option>)}
                                     </optgroup>
-                                </select>
+                                </Select>
                                 {selectedContexts.length > 0 && !noContextSelected && (
                                     <div className="mt-2 flex flex-wrap gap-2" aria-label={allTokensLabel}>
                                         {selectedContexts.map((token) => (

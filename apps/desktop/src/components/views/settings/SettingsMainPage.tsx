@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import type { Language } from '../../../contexts/language-context';
 import {
     type GlobalQuickAddShortcutSetting,
@@ -263,7 +264,7 @@ export function SettingsMainPage({
                     title={t.appearance}
                     description={`${t.system} / ${t.system} (${t.light} / OLED ${t.dark}) / ${t.light} / ${t.dark} / ${t.eink} / ${t.nord} / ${t.catppuccinMacchiato} / ${t.dracula} / ${t.gruvboxLight} / ${t.gruvboxDark} / ${t.sepia} / ${t.oled}`}
                 >
-                    <select
+                    <Select
                         aria-label={t.appearance}
                         value={themeMode}
                         onChange={(e) => onThemeChange(e.target.value as ThemeMode)}
@@ -281,10 +282,10 @@ export function SettingsMainPage({
                         <option value="gruvbox-dark">{t.gruvboxDark}</option>
                         <option value="sepia">{t.sepia}</option>
                         <option value="oled">{t.oled}</option>
-                    </select>
+                    </Select>
                 </SettingRow>
                 <SettingRow padded settingsKey="density" title={t.density} description={t.densityDesc}>
-                    <select
+                    <Select
                         aria-label={t.density}
                         value={densityMode}
                         onChange={(e) => onDensityChange(e.target.value as DensityMode)}
@@ -293,10 +294,10 @@ export function SettingsMainPage({
                         <option value="comfortable">{t.densityComfortable}</option>
                         <option value="compact">{t.densityCompact}</option>
                         <option value="condensed">{t.densityCondensed}</option>
-                    </select>
+                    </Select>
                 </SettingRow>
                 <SettingRow padded settingsKey="textSize" title={t.textSize} description={t.textSizeDesc}>
-                    <select
+                    <Select
                         aria-label={t.textSize}
                         value={textSizeMode}
                         onChange={(e) => onTextSizeChange(e.target.value as TextSizeMode)}
@@ -306,7 +307,7 @@ export function SettingsMainPage({
                         <option value="default">{t.textSizeDefault}</option>
                         <option value="large">{t.textSizeLarge}</option>
                         <option value="extra-large">{t.textSizeExtraLarge}</option>
-                    </select>
+                    </Select>
                 </SettingRow>
                 <SettingRow padded settingsKey="fontFamily" title={t.fontFamily} description={t.fontFamilyDesc}>
                     <FontFamilyControl t={t} value={fontFamily} onChange={onFontFamilyChange} />
@@ -372,7 +373,7 @@ export function SettingsMainPage({
                     title={t.language}
                     description={languageLabel(language)}
                 >
-                    <select
+                    <Select
                         aria-label={t.language}
                         value={language}
                         onChange={(e) => onLanguageChange(e.target.value as Language)}
@@ -383,7 +384,7 @@ export function SettingsMainPage({
                                 {languageLabel(lang.id)}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </SettingRow>
             </SettingsCard>
             <SettingsDisclosureCard
@@ -399,7 +400,7 @@ export function SettingsMainPage({
                     title={t.weekStart}
                     description={weekStartDescription}
                 >
-                    <select
+                    <Select
                         aria-label={t.weekStart}
                         value={weekStart}
                         onChange={(e) => onWeekStartChange(e.target.value as WeekStart)}
@@ -412,7 +413,7 @@ export function SettingsMainPage({
                         <option value="sunday">{t.weekStartSunday}</option>
                         <option value="monday">{t.weekStartMonday}</option>
                         <option value="saturday">{t.weekStartSaturday}</option>
-                    </select>
+                    </Select>
                 </SettingRow>
                 <SettingRow padded
                     settingsKey="dateFormat"
@@ -427,7 +428,7 @@ export function SettingsMainPage({
                                 : t.dateFormatSystem
                     }
                 >
-                    <select
+                    <Select
                         aria-label={t.dateFormat}
                         value={dateFormat}
                         onChange={(e) => onDateFormatChange(e.target.value as DateFormatSetting)}
@@ -440,7 +441,7 @@ export function SettingsMainPage({
                         <option value="dmy">{t.dateFormatDmy}</option>
                         <option value="mdy">{t.dateFormatMdy}</option>
                         <option value="ymd">{t.dateFormatYmd}</option>
-                    </select>
+                    </Select>
                 </SettingRow>
                 {showCalendarSystem && (
                     <SettingRow padded
@@ -452,7 +453,7 @@ export function SettingsMainPage({
                                 : t.calendarSystemGregorian
                         }
                     >
-                        <select
+                        <Select
                             aria-label={t.calendarSystem}
                             value={calendarSystem}
                             onChange={(e) => onCalendarSystemChange(e.target.value as CalendarSystemSetting)}
@@ -460,7 +461,7 @@ export function SettingsMainPage({
                         >
                             <option value="gregorian">{t.calendarSystemGregorian}</option>
                             <option value="jalali">{t.calendarSystemJalali}</option>
-                        </select>
+                        </Select>
                     </SettingRow>
                 )}
                 <SettingRow padded
@@ -474,7 +475,7 @@ export function SettingsMainPage({
                                 : t.timeFormatSystem
                     }
                 >
-                    <select
+                    <Select
                         aria-label={t.timeFormat}
                         value={timeFormat}
                         onChange={(e) => onTimeFormatChange(e.target.value as TimeFormatSetting)}
@@ -483,7 +484,7 @@ export function SettingsMainPage({
                         <option value="system">{t.timeFormatSystem}</option>
                         <option value="12h">{t.timeFormat12h}</option>
                         <option value="24h">{t.timeFormat24h}</option>
-                    </select>
+                    </Select>
                 </SettingRow>
             </SettingsDisclosureCard>
 
@@ -495,7 +496,7 @@ export function SettingsMainPage({
                     title={t.globalQuickAddShortcut}
                     description={isFlatpak ? t.globalQuickAddFlatpakDesc : t.globalQuickAddShortcutDesc}
                 >
-                    <select
+                    <Select
                         aria-label={t.globalQuickAddShortcut}
                         disabled={isFlatpak}
                         value={quickAddShortcutValue}
@@ -507,7 +508,7 @@ export function SettingsMainPage({
                                 {option.label}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </SettingRow>
                 {isFlatpak && (
                     <div className="px-4 py-3">

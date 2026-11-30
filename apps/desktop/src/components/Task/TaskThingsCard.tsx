@@ -9,8 +9,12 @@ import {
     type TaskDraft,
     type TaskDraftSetter,
     type TaskEditorFieldId,
+    type Area,
+    type Project,
     type TaskStatus,
 } from '@mindwtr/core';
+import { TaskInput, type TaskInputAcceptedSuggestion } from './TaskInput';
+import { applyTitleSuggestionToDraft } from './task-title-suggestion';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
 import { ThingsCheckbox } from './ThingsCheckbox';
@@ -41,6 +45,12 @@ type TaskThingsCardProps = {
     onToggleDone?: () => void;
     onClose: () => void;
     onOpenFullEditor: () => void;
+    projects: Project[];
+    areas: Area[];
+    tokenOptions: readonly string[];
+    people: readonly string[];
+    onCreateProject: (title: string) => Promise<string | null>;
+    onAcceptTitleSuggestion?: (suggestion: TaskInputAcceptedSuggestion) => boolean | Promise<boolean>;
 };
 
 function resizeToContent(element: HTMLTextAreaElement | null) {
@@ -60,6 +70,12 @@ export function TaskThingsCard({
     onToggleDone,
     onClose,
     onOpenFullEditor,
+    projects,
+    areas,
+    tokenOptions,
+    people,
+    onCreateProject,
+    onAcceptTitleSuggestion,
 }: TaskThingsCardProps) {
     const whenButtonRef = useRef<HTMLButtonElement | null>(null);
     const deadlineButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -86,6 +102,22 @@ export function TaskThingsCard({
     useLayoutEffect(() => {
         resizeToContent(notesRef.current);
     }, [draft.description]);
+
+    const hasTags = Boolean(draft.tags.trim());
+    useEffect(() => {
+        if (!hasTags) return;
+        setOpenedFields((current) => {
+            if (current.has('tags')) return current;
+            const next = new Set(current);
+            next.add('tags');
+            return next;
+        });
+    }, [hasTags]);
+
+    const handleTitleSuggestion = async (suggestion: TaskInputAcceptedSuggestion) => {
+        if (await onAcceptTitleSuggestion?.(suggestion)) return true;
+        return applyTitleSuggestionToDraft(suggestion, draft, setField, areas);
+    };
 
     const openField = (fieldId: CardFieldId) => {
         setOpenedFields((current) => {
@@ -201,16 +233,22 @@ export function TaskThingsCard({
                 >
                     <ThingsCheckbox checked={isCompleted} />
                 </button>
-                <input
-                    ref={titleRef}
-                    type="text"
-                    data-task-card-title
+                <TaskInput
+                    inputRef={titleRef}
+                    dataAttributes={{ 'data-task-card-title': true }}
                     value={draft.title}
-                    onChange={(event) => setField('title', event.target.value)}
+                    onChange={(value) => setField('title', value)}
                     onKeyDown={handleTitleKeyDown}
-                    aria-label={tFallback(t, 'taskEdit.titleLabel', 'Title')}
+                    projects={projects}
+                    areas={areas}
+                    contexts={tokenOptions}
+                    people={people}
+                    onCreateProject={onCreateProject}
+                    onAcceptSuggestion={handleTitleSuggestion}
+                    ariaLabel={tFallback(t, 'taskEdit.titleLabel', 'Title')}
                     placeholder={tFallback(t, 'taskEdit.titleLabel', 'Title')}
-                    className="min-w-0 flex-1 bg-transparent py-0.5 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
+                    containerClassName="min-w-0 flex-1"
+                    className="w-full bg-transparent py-0.5 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                 />
             </div>
             <div

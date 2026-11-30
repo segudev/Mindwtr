@@ -3,10 +3,8 @@ import { ContextualHelp } from '../ContextualHelp';
 import { ArrowRight, Check, FolderPlus, HelpCircle, Layers, MapPin, Rows3, Trash2 } from 'lucide-react';
 import {
     buildTaskMovePatch,
-    formatTaskTokenInput,
     resolveAutoTextDirection,
     setTaskViewSectionId,
-    splitTaskTokenInput,
     tFallback,
     type Area,
     type Project,
@@ -22,6 +20,7 @@ import { DestinationSelector } from '../ui/DestinationSelector';
 import { SectionSelector } from '../ui/SectionSelector';
 import { SomedaySectionSelector } from '../ui/SomedaySectionSelector';
 import { TaskInput, type TaskInputAcceptedSuggestion } from './TaskInput';
+import { applyTitleSuggestionToDraft } from './task-title-suggestion';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
 import {
@@ -89,22 +88,6 @@ interface TaskItemEditorProps {
     onFilesDropped?: (files: File[]) => void;
 }
 
-function appendCommaToken(value: string, token: string): string {
-    const normalizedToken = token.trim();
-    if (!normalizedToken) return value;
-    const tokens = splitTaskTokenInput(value);
-    if (tokens.some((item) => item.toLowerCase() === normalizedToken.toLowerCase())) {
-        return formatTaskTokenInput(tokens);
-    }
-    return formatTaskTokenInput([...tokens, normalizedToken]);
-}
-
-function ensureTokenPrefix(value: string, prefix: '@' | '#'): string {
-    const trimmed = value.trim();
-    if (!trimmed) return trimmed;
-    return trimmed.startsWith(prefix) ? trimmed : `${prefix}${trimmed.replace(/^[@#]+/, '')}`;
-}
-
 export function TaskItemEditor({
     t,
     draft,
@@ -150,8 +133,6 @@ export function TaskItemEditor({
 
     const {
         title: editTitle,
-        contexts: editContexts,
-        tags: editTags,
         projectId: editProjectId,
         sectionId: editSectionId,
         viewSectionIds: editViewSectionIds,
@@ -159,8 +140,6 @@ export function TaskItemEditor({
         status: editStatus,
     } = draft;
     const setEditTitle = (value: string) => setField('title', value);
-    const setEditContexts = (value: string) => setField('contexts', value);
-    const setEditTags = (value: string) => setField('tags', value);
     const setEditProjectId = (value: string) => setField('projectId', value);
     const setEditSectionId = (value: string) => setField('sectionId', value);
     const setEditAreaId = (value: string) => setField('areaId', value);
@@ -239,43 +218,7 @@ export function TaskItemEditor({
         if (await onAcceptTitleSuggestion?.(suggestion)) {
             return true;
         }
-        if (suggestion.kind === 'context') {
-            setEditContexts(appendCommaToken(editContexts, ensureTokenPrefix(suggestion.value, '@')));
-            return true;
-        }
-        if (suggestion.kind === 'tag') {
-            setEditTags(appendCommaToken(editTags, ensureTokenPrefix(suggestion.value, '#')));
-            return true;
-        }
-        if (suggestion.kind === 'project') {
-            setEditProjectId(suggestion.projectId);
-            setEditSectionId('');
-            setEditAreaId('');
-            return true;
-        }
-        if (suggestion.kind === 'createProject') {
-            if (!suggestion.projectId) return false;
-            setEditProjectId(suggestion.projectId);
-            setEditSectionId('');
-            setEditAreaId('');
-            return true;
-        }
-        if (suggestion.kind === 'area') {
-            setEditAreaId(suggestion.areaId);
-            setEditProjectId('');
-            setEditSectionId('');
-            return true;
-        }
-        if (suggestion.kind === 'command' && suggestion.command === 'area') {
-            const name = suggestion.value.trim().toLowerCase();
-            const matched = name ? areas.find((area) => area.name.toLowerCase() === name) : undefined;
-            if (!matched) return false;
-            setEditAreaId(matched.id);
-            setEditProjectId('');
-            setEditSectionId('');
-            return true;
-        }
-        return false;
+        return applyTitleSuggestionToDraft(suggestion, draft, setField, areas);
     };
 
     const detailsSection = detailsFields.length > 0 && (

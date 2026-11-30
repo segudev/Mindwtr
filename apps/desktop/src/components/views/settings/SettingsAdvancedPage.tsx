@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { SettingsLabels } from './labels';
@@ -86,7 +87,7 @@ export function SettingsAdvancedPage({
             >
                 <SettingRow padded settingsKey="keybindings" title={t.keybindings} description={t.keybindingsDesc}>
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                        <select
+                        <Select
                             aria-label={t.keybindings}
                             value={keybindingStyle}
                             onChange={(event) => onKeybindingStyleChange(event.target.value as 'vim' | 'emacs' | 'standard')}
@@ -95,7 +96,7 @@ export function SettingsAdvancedPage({
                             <option value="standard">{t.keybindingStandard}</option>
                             <option value="vim">{t.keybindingVim}</option>
                             <option value="emacs">{t.keybindingEmacs}</option>
-                        </select>
+                        </Select>
                         <button
                             type="button"
                             onClick={onOpenHelp}
@@ -116,7 +117,7 @@ export function SettingsAdvancedPage({
                 )}
                 {showCloseBehavior && (
                     <SettingRow padded settingsKey="closeBehavior" title={t.closeBehavior} description={t.closeBehaviorDesc}>
-                        <select
+                        <Select
                             aria-label={t.closeBehavior}
                             value={closeBehavior}
                             onChange={(event) => onCloseBehaviorChange?.(event.target.value as 'ask' | 'tray' | 'quit')}
@@ -125,7 +126,7 @@ export function SettingsAdvancedPage({
                             <option value="ask">{t.closeBehaviorAsk}</option>
                             <option value="tray">{t.closeBehaviorTray}</option>
                             <option value="quit">{t.closeBehaviorQuit}</option>
-                        </select>
+                        </Select>
                     </SettingRow>
                 )}
                 {showTrayToggle && (

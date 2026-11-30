@@ -1,3 +1,4 @@
+import { Select } from './Select';
 import { useRef, useState } from 'react';
 import { sortViewSectionDefinitions, tFallback, type ViewSectionDefinition } from '@mindwtr/core';
 
@@ -36,7 +37,7 @@ export function SomedaySectionSelector({
 
     return (
         <>
-            <select
+            <Select
                 id={id}
                 disabled={disabled}
                 aria-label={tFallback(t, 'viewSections.somedaySection', 'Someday section')}
@@ -58,7 +59,7 @@ export function SomedaySectionSelector({
                 <option value={NEW_SOMEDAY_SECTION_VALUE}>
                     + {tFallback(t, 'viewSections.add', 'New section…')}
                 </option>
-            </select>
+            </Select>
             {createOpen && <PromptModal
                 isOpen={createOpen}
                 title={tFallback(t, 'viewSections.add', 'New section…')}

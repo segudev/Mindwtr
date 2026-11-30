@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckSquare, Filter, List, MoreHorizontal, Plus, SlidersHorizontal } from 'lucide-react';
 import { tFallback, type TaskSortBy } from '@mindwtr/core';
 import { FOCUS_AXES, type TaskListGroupBy } from './next-grouping';
@@ -33,6 +33,12 @@ type ListHeaderProps = {
     showListDetails: boolean;
     onToggleDetails: () => void;
     onNewSomedaySection?: () => void;
+    showSelectionToggle?: boolean;
+    showTaskCount?: boolean;
+    titleAccessory?: ReactNode;
+    sortControl?: ReactNode;
+    belowTitle?: ReactNode;
+    inlineActions?: boolean;
     t: (key: string) => string;
 };
 
@@ -63,6 +69,12 @@ export function ListHeader({
     showListDetails,
     onToggleDetails,
     onNewSomedaySection,
+    showSelectionToggle = true,
+    showTaskCount = true,
+    titleAccessory,
+    sortControl,
+    belowTitle,
+    inlineActions = false,
     t,
 }: ListHeaderProps) {
     const [overflowOpen, setOverflowOpen] = useState(false);
@@ -92,34 +104,39 @@ export function ListHeader({
     }, [overflowOpen]);
 
     return (
-        <header className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-            {
-
-
-                                                                    }
-            <div className="space-y-1">
-                <h2 className="break-words text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                    {title}
-                    {showNextCount && (
-                        <span className="ml-2 align-baseline text-base font-medium text-muted-foreground sm:text-lg">
-                            ({nextCount})
-                        </span>
-                    )}
-                </h2>
-                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
-                    <span>{taskCount} {t('common.tasks')}</span>
-                    {scopeLabel && (
-                        <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium">
-                            {scopeLabel}
-                        </span>
-                    )}
-                    {hasFilters && (
-                        <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary sm:max-w-[420px]">
-                            <SlidersHorizontal className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{filterSummaryLabel}{filterSummarySuffix}</span>
-                        </span>
-                    )}
+        <header className={inlineActions
+            ? 'flex flex-row flex-wrap items-end justify-between gap-3'
+            : 'flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between'}
+        >
+            <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h2 className="break-words text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                        {title}
+                        {showNextCount && (
+                            <span className="ml-2 align-baseline text-base font-medium text-muted-foreground sm:text-lg">
+                                ({nextCount})
+                            </span>
+                        )}
+                    </h2>
+                    {titleAccessory}
                 </div>
+                {(showTaskCount || scopeLabel || hasFilters) && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+                        {showTaskCount && <span>{taskCount} {t('common.tasks')}</span>}
+                        {scopeLabel && (
+                            <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium">
+                                {scopeLabel}
+                            </span>
+                        )}
+                        {hasFilters && (
+                            <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary sm:max-w-[420px]">
+                                <SlidersHorizontal className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{filterSummaryLabel}{filterSummarySuffix}</span>
+                            </span>
+                        )}
+                    </div>
+                )}
+                {belowTitle}
             </div>
 
             <ViewHeaderActions>
@@ -135,15 +152,17 @@ export function ListHeader({
                             {t('filters.label')}
                         </ToolbarButton>
                     )}
-                    <ToolbarButton
-                        active={selectionMode}
-                        onClick={onToggleSelection}
-                        aria-pressed={selectionMode}
-                        icon={<CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />}
-                    >
-                        {selectionMode ? t('bulk.exitSelect') : t('bulk.select')}
-                    </ToolbarButton>
-                    <ViewControls
+                    {(showSelectionToggle || selectionMode) && (
+                        <ToolbarButton
+                            active={selectionMode}
+                            onClick={onToggleSelection}
+                            aria-pressed={selectionMode}
+                            icon={<CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />}
+                        >
+                            {selectionMode ? t('bulk.exitSelect') : t('bulk.select')}
+                        </ToolbarButton>
+                    )}
+                    {sortControl ?? <ViewControls
                         sortBy={sortBy}
                         defaultSortBy={defaultSortBy}
                         sortByOptions={sortByOptions}
@@ -153,7 +172,7 @@ export function ListHeader({
                         groupByOptions={showGroupBy && onChangeGroupBy ? groupByOptions : undefined}
                         onChangeGroupBy={onChangeGroupBy}
                         t={t}
-                    />
+                    />}
                     {showDetailsToggle && (
                         <ToolbarButton
                             active={showListDetails}

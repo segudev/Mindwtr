@@ -151,7 +151,7 @@ export function SectionSelector({
                     }
                 }}
                 aria-label={ariaLabel}
-                className={cn('w-full flex items-center justify-between text-xs bg-muted/50 border border-border rounded px-2 py-1 text-foreground', controlClassName)}
+                className={cn('desktop-select-trigger w-full flex items-center justify-between text-xs bg-muted/50 border border-border rounded px-2 py-1 text-foreground', controlClassName)}
                 aria-haspopup="listbox"
                 aria-expanded={open}
             >
@@ -161,6 +161,7 @@ export function SectionSelector({
             {open && (
                 <div
                     ref={dropdownRef}
+                    data-selector-dropdown="true"
                     className={cn('absolute z-20 w-full rounded-md border border-border bg-popover shadow-lg p-1 text-xs', dropdownClassName)}
                     onKeyDown={handleDropdownKeyDown}
                 >

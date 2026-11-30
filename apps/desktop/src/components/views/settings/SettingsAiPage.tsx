@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import type { AIProviderId, AIReasoningEffort, AiSettings } from '@mindwtr/core';
 import {
     AI_REQUEST_TIMEOUT_OPTIONS,
@@ -327,7 +328,7 @@ export function SettingsAiPage({
 
                         <div className="border-t border-border p-4 space-y-3">
                             <SettingRow settingsKey="aiProvider" title={t.aiProvider}>
-                                <select
+                                <Select
                                     aria-label={t.aiProvider}
                                     value={aiProvider}
                                     onChange={(e) => onProviderChange(e.target.value as AIProviderId)}
@@ -336,7 +337,7 @@ export function SettingsAiPage({
                                     <option value="openai">{t.aiProviderOpenAI}</option>
                                     <option value="gemini">{t.aiProviderGemini}</option>
                                     <option value="anthropic">{t.aiProviderAnthropic}</option>
-                                </select>
+                                </Select>
                             </SettingRow>
 
                             <SettingRow settingsKey="aiModel" title={t.aiModel}>
@@ -375,7 +376,7 @@ export function SettingsAiPage({
 
                             {aiProvider === 'openai' && (
                                 <SettingRow settingsKey="aiReasoning" title={t.aiReasoning} description={t.aiReasoningHint}>
-                                    <select
+                                    <Select
                                         aria-label={t.aiReasoning}
                                         value={aiReasoningEffort}
                                         onChange={(e) => onUpdateAISettings({ reasoningEffort: e.target.value as AIReasoningEffort })}
@@ -384,7 +385,7 @@ export function SettingsAiPage({
                                         <option value="low">{t.aiEffortLow}</option>
                                         <option value="medium">{t.aiEffortMedium}</option>
                                         <option value="high">{t.aiEffortHigh}</option>
-                                    </select>
+                                    </Select>
                                 </SettingRow>
                             )}
 
@@ -467,7 +468,7 @@ export function SettingsAiPage({
                                     </SettingRow>
                                     {anthropicThinkingEnabled && (
                                         <SettingRow settingsKey="aiThinkingBudget" title={t.aiThinkingBudget} description={t.aiThinkingHint}>
-                                            <select
+                                            <Select
                                                 value={String(aiThinkingBudget)}
                                                 onChange={(e) => onUpdateAISettings({ thinkingBudget: Number(e.target.value) })}
                                                 className="text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-1 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -477,7 +478,7 @@ export function SettingsAiPage({
                                                         {option.label}
                                                     </option>
                                                 ))}
-                                            </select>
+                                            </Select>
                                         </SettingRow>
                                     )}
                                 </div>
@@ -491,7 +492,7 @@ export function SettingsAiPage({
                                     title={t.aiThinkingBudget}
                                     description={t.aiThinkingHint}
                                 >
-                                    <select
+                                    <Select
                                         aria-label={t.aiThinkingBudget}
                                         value={String(aiThinkingBudget)}
                                         onChange={(e) => onUpdateAISettings({ thinkingBudget: Number(e.target.value) })}
@@ -501,7 +502,7 @@ export function SettingsAiPage({
                                         <option value="128">{t.aiThinkingLow}</option>
                                         <option value="256">{t.aiThinkingMedium}</option>
                                         <option value="512">{t.aiThinkingHigh}</option>
-                                    </select>
+                                    </Select>
                                 </SettingRow>
                             )}
                         </div>
@@ -545,7 +546,7 @@ export function SettingsAiPage({
                                         title={t.aiRequestTimeout}
                                         description={t.aiRequestTimeoutDesc}
                                     >
-                                        <select
+                                        <Select
                                             aria-label={t.aiRequestTimeout}
                                             value={String(aiRequestTimeoutSeconds)}
                                             onChange={(event) => onUpdateAISettings({
@@ -558,7 +559,7 @@ export function SettingsAiPage({
                                                     {t.aiRequestTimeoutSeconds.replace('{{seconds}}', String(seconds))}
                                                 </option>
                                             ))}
-                                        </select>
+                                        </Select>
                                     </SettingRow>
                                 </div>
                             )}
@@ -591,7 +592,7 @@ export function SettingsAiPage({
                 {speechOpen && (
                     <div className="border-t border-border p-4 space-y-3">
                         <SettingRow settingsKey="speechProvider" title={t.speechProvider}>
-                            <select
+                            <Select
                                 value={speechProvider}
                                 onChange={(e) => onSpeechProviderChange(e.target.value as SpeechProvider)}
                                 className="text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-1 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -600,7 +601,7 @@ export function SettingsAiPage({
                                 <option value="gemini">{t.aiProviderGemini}</option>
                                 <option value="whisper">{t.speechProviderOffline}</option>
                                 <option value="parakeet">{t.speechProviderParakeet}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
 
                         <SettingRow settingsKey="speechModel" title={t.speechModel}>
@@ -621,7 +622,7 @@ export function SettingsAiPage({
                                     </datalist>
                                 </>
                             ) : (
-                                <select
+                                <Select
                                     value={speechModel}
                                     onChange={(e) => onUpdateSpeechSettings({ model: e.target.value })}
                                     className="text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-1 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -631,7 +632,7 @@ export function SettingsAiPage({
                                             {option}
                                         </option>
                                     ))}
-                                </select>
+                                </Select>
                             )}
                         </SettingRow>
 
@@ -783,18 +784,18 @@ export function SettingsAiPage({
                         </SettingRow>
 
                         <SettingRow settingsKey="speechMode" title={t.speechMode} description={t.speechModeHint}>
-                            <select
+                            <Select
                                 value={speechMode}
                                 onChange={(e) => onUpdateSpeechSettings({ mode: e.target.value as 'smart_parse' | 'transcribe_only' })}
                                 className="text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-1 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary/40"
                             >
                                 <option value="smart_parse">{t.speechModeSmart}</option>
                                 <option value="transcribe_only">{t.speechModeTranscript}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
 
                         <SettingRow settingsKey="speechFieldStrategy" title={t.speechFieldStrategy} description={t.speechFieldStrategyHint}>
-                            <select
+                            <Select
                                 value={speechFieldStrategy}
                                 onChange={(e) =>
                                     onUpdateSpeechSettings({
@@ -806,7 +807,7 @@ export function SettingsAiPage({
                                 <option value="smart">{t.speechFieldSmart}</option>
                                 <option value="title_only">{t.speechFieldTitle}</option>
                                 <option value="description_only">{t.speechFieldDescription}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
                     </div>
                 )}

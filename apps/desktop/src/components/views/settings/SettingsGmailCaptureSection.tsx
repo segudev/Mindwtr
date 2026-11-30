@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useEffect, useRef, useState } from 'react';
 import { safeFormatDate } from '@mindwtr/core';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -147,7 +148,7 @@ export function SettingsGmailCaptureSection({ isTauri, showSaved }: Props) {
                                     <p className="text-sm break-all"><span className="text-muted-foreground">{t('settings.gmailCaptureAccount')}: </span>{config.account}</p>
                                     <label data-settings-key="gmailCaptureLabel" className="block space-y-1">
                                         <span className="text-sm font-medium">{t('settings.gmailCaptureLabel')}</span>
-                                        <select
+                                        <Select
                                             value={labelId}
                                             onChange={(event) => setLabelId(event.target.value)}
                                             disabled={busy}
@@ -155,7 +156,7 @@ export function SettingsGmailCaptureSection({ isTauri, showSaved }: Props) {
                                         >
                                             <option value="">{t('settings.gmailCaptureChooseLabel')}</option>
                                             {labels.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}
-                                        </select>
+                                        </Select>
                                     </label>
                                     <p className="text-xs text-muted-foreground">{t('settings.gmailCaptureLabelHint')}</p>
                                     <p className="text-xs text-muted-foreground">{t(config.enabled ? 'settings.gmailCaptureActive' : 'settings.gmailCapturePaused')}</p>

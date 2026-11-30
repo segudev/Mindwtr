@@ -1,3 +1,4 @@
+import { Select } from './ui/Select';
 import { memo, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, CheckCircle, ChevronLeft, ClipboardList, Loader2, Sparkles, Trash2, User, X } from 'lucide-react';
 import { INCUBATE_ICON as IncubateIcon, START_LATER_ICON as StartLaterIcon, TASK_STATUS_ICONS } from '../lib/task-status-icons';
@@ -1102,7 +1103,7 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                                     <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">
                                         {t('taskEdit.energyLevel')}
                                     </div>
-                                    <select
+                                    <Select
                                         aria-label={t('taskEdit.energyLevel')}
                                         value={selectedEnergyLevel ?? ''}
                                         onChange={(event) => setSelectedEnergyLevel((event.target.value || undefined) as Task['energyLevel'])}
@@ -1114,7 +1115,7 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                                                 {t(`energyLevel.${energyLevel}`)}
                                             </option>
                                         ))}
-                                    </select>
+                                    </Select>
                                 </div>
                             )}
                             {showTimeEstimateField && (
@@ -1122,7 +1123,7 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                                     <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">
                                         {t('taskEdit.timeEstimateLabel')}
                                     </div>
-                                    <select
+                                    <Select
                                         aria-label={t('taskEdit.timeEstimateLabel')}
                                         value={selectedTimeEstimate ?? ''}
                                         onChange={(event) => setSelectedTimeEstimate((event.target.value || undefined) as TimeEstimate | undefined)}
@@ -1134,7 +1135,7 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                                                 {formatTimeEstimateLabel(estimate, { t })}
                                             </option>
                                         ))}
-                                    </select>
+                                    </Select>
                                 </div>
                             )}
                             {showAssignedToField && (

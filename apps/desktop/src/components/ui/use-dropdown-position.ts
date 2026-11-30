@@ -2,6 +2,7 @@ import { RefObject, useLayoutEffect, useState, type CSSProperties } from 'react'
 
 type UseDropdownPositionOptions = {
     open: boolean;
+    minWidth?: number;
     containerRef: RefObject<HTMLElement | null>;
     dropdownRef: RefObject<HTMLElement | null>;
 };
@@ -16,7 +17,7 @@ const MIN_DROPDOWN_WIDTH_PX = 240;
 const DROPDOWN_CHROME_PX = 84;
 const MIN_DROPDOWN_SPACE = MIN_LIST_HEIGHT + DROPDOWN_CHROME_PX;
 
-export function useDropdownPosition({ open, containerRef, dropdownRef }: UseDropdownPositionOptions) {
+export function useDropdownPosition({ open, containerRef, dropdownRef, minWidth = MIN_DROPDOWN_WIDTH_PX }: UseDropdownPositionOptions) {
     const [openUpward, setOpenUpward] = useState(false);
     const [listMaxHeight, setListMaxHeight] = useState(192);
     const [fixedDropdownStyle, setFixedDropdownStyle] = useState<CSSProperties>({
@@ -36,7 +37,7 @@ export function useDropdownPosition({ open, containerRef, dropdownRef }: UseDrop
 
             const triggerRect = trigger.getBoundingClientRect();
             const dropdownWidth = Math.min(
-                Math.max(triggerRect.width, MIN_DROPDOWN_WIDTH_PX),
+                Math.max(triggerRect.width, minWidth),
                 window.innerWidth - VIEWPORT_MARGIN_PX * 2,
             );
             const maxLeft = Math.max(VIEWPORT_MARGIN_PX, window.innerWidth - dropdownWidth - VIEWPORT_MARGIN_PX);
@@ -67,7 +68,7 @@ export function useDropdownPosition({ open, containerRef, dropdownRef }: UseDrop
             window.removeEventListener('resize', updatePosition);
             window.removeEventListener('scroll', updatePosition, true);
         };
-    }, [open, containerRef, dropdownRef]);
+    }, [open, containerRef, dropdownRef, minWidth]);
 
     return {
         dropdownClassName: openUpward ? 'bottom-full mb-1' : 'top-full mt-1',

@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { normalizeProjectRepeatAfterCount, normalizeProjectRepeatAfterUnit, PROJECT_REPEAT_UNITS, safeFormatDate, safeParseDate, type Project, type ProjectFlowMode, type ProjectRepeatUnit, type StoreActionResult } from '@mindwtr/core';
 import { joinDateTime, splitDateTime } from '@mindwtr/core/date-draft';
 import { Calendar, CalendarClock, CalendarRange, FolderOpenDot, ListOrdered, Plus, Repeat, Settings2, Signal, Tags } from 'lucide-react';
@@ -171,7 +172,7 @@ export function ProjectDetailsFields({
                         <Signal className="h-3.5 w-3.5" />
                         {t('projects.statusLabel')}
                     </label>
-                    <select
+                    <Select
                         value={status}
                         onChange={(e) => onChangeStatus(e.target.value as Project['status'])}
                         className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-60"
@@ -180,7 +181,7 @@ export function ProjectDetailsFields({
                         <option value="active">{t('status.active')}</option>
                         <option value="waiting">{t('status.waiting')}</option>
                         <option value="someday">{t('status.someday')}</option>
-                    </select>
+                    </Select>
                 </div>
 
                 <div className="min-w-0 space-y-1">
@@ -188,7 +189,7 @@ export function ProjectDetailsFields({
                         <ListOrdered className="h-3.5 w-3.5" />
                         {resolvedSequenceModeLabel}
                     </label>
-                    <select
+                    <Select
                         value={flowMode}
                         onChange={(e) => onFlowModeChange(e.target.value as ProjectFlowMode)}
                         aria-label={resolvedSequenceModeLabel}
@@ -202,7 +203,7 @@ export function ProjectDetailsFields({
                         <option value="parallel">{t('projects.parallel')}</option>
                         <option value="sequential">{t('projects.sequential')}</option>
                         <option value="perSection">{resolveText('projects.perSection', 'Per section')}</option>
-                    </select>
+                    </Select>
                 </div>
 
                 {flowMode === 'sequential' && (
@@ -211,7 +212,7 @@ export function ProjectDetailsFields({
                             <ListOrdered className="h-3.5 w-3.5" />
                             {resolveText('projects.sequentialScope', 'Sequential Scope')}
                         </label>
-                        <select
+                        <Select
                             value={resolvedSequentialScope}
                             onChange={(e) => onSequentialScopeChange(e.target.value as Project['sequentialScope'])}
                             className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
@@ -222,7 +223,7 @@ export function ProjectDetailsFields({
                             <option value="section">
                                 {resolveText('projects.sequentialWithinSections', 'Within sections')}
                             </option>
-                        </select>
+                        </Select>
                     </div>
                 )}
 
@@ -232,7 +233,7 @@ export function ProjectDetailsFields({
                         {t('projects.areaLabel')}
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
-                        <select
+                        <Select
                             key={`${project.id}-area`}
                             value={selectedAreaId}
                             onChange={(e) => onAreaChange(e.target.value)}
@@ -244,7 +245,7 @@ export function ProjectDetailsFields({
                                     {area.name}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                         <button
                             type="button"
                             onClick={onNewArea}
@@ -360,7 +361,7 @@ export function ProjectDetailsFields({
                                 }
                             }}
                         />
-                        <select
+                        <Select
                             data-testid="project-repeat-after-unit"
                             aria-label={t('recurrence.repeatEvery')}
                             className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-sm text-foreground"
@@ -374,7 +375,7 @@ export function ProjectDetailsFields({
                             }}
                         >
                             {PROJECT_REPEAT_UNITS.map((unit) => <option key={unit} value={unit}>{t(`recurrence.${unit}Unit`)}</option>)}
-                        </select>
+                        </Select>
                     </div>
                     {!readOnly && repeatDirty && (
                         <button

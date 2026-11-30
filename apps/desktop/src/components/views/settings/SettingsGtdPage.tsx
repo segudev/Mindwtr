@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import type { AppSettings, Area, DefaultProjectFlowMode, FeatureSettings, GtdSettings, TaskEditorFieldId, TaskEditorPresentation, TaskEditorSectionId } from '@mindwtr/core';
 import {
     updateSettingsFromLatest,
@@ -522,7 +523,7 @@ export function SettingsGtdPage({
             ) : null}
             <div className="bg-card border border-border rounded-lg divide-y divide-border">
                 <SettingRow padded settingsKey="autoArchive" title={t.autoArchive} description={t.autoArchiveDesc}>
-                    <select
+                    <Select
                         aria-label={t.autoArchive}
                         value={autoArchiveDays}
                         onChange={(e) => {
@@ -536,7 +537,7 @@ export function SettingsGtdPage({
                                 {formatArchiveLabel(days)}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </SettingRow>
                 <SettingRow padded settingsKey="defaultScheduleTime" title={t.defaultScheduleTime} description={t.defaultScheduleTimeDesc}>
                     <input
@@ -766,7 +767,7 @@ export function SettingsGtdPage({
                     </div>
                 </div>
                 <SettingRow padded settingsKey="defaultArea" title={t.defaultArea} description={t.defaultAreaDesc}>
-                    <select
+                    <Select
                         value={defaultAreaSelectValue}
                         aria-label={t.defaultArea}
                         onChange={(event) => {
@@ -786,7 +787,7 @@ export function SettingsGtdPage({
                         {sortedAreas.map((area) => (
                             <option key={area.id} value={area.id}>{area.name}</option>
                         ))}
-                    </select>
+                    </Select>
                 </SettingRow>
                 {defaultCaptureMethod === 'audio' && speechEnabled ? (
                     <SettingRow padded settingsKey="captureSaveAudio" title={t.captureSaveAudio} description={t.captureSaveAudioDesc}>
@@ -1079,7 +1080,7 @@ export function SettingsGtdPage({
                                             {isSectionable && (
                                                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                                                     <span>{t.taskEditorSection}</span>
-                                                    <select
+                                                    <Select
                                                         value={taskEditorSections[fieldId]}
                                                         onChange={(event) => updateFieldSection(fieldId, event.target.value as TaskEditorSectionId)}
                                                         className="text-xs bg-muted/50 text-foreground border border-border rounded px-2 py-1 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -1089,7 +1090,7 @@ export function SettingsGtdPage({
                                                                 {taskEditorSectionLabel(sectionId)}
                                                             </option>
                                                         ))}
-                                                    </select>
+                                                    </Select>
                                                 </label>
                                             )}
                                             <div className="flex items-center gap-1">

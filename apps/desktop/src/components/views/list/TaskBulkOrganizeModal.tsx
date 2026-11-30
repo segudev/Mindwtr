@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ClipboardCheck, X } from 'lucide-react';
 import {
@@ -357,7 +358,7 @@ export function TaskBulkOrganizeModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                     <label className="space-y-1 text-xs font-medium text-muted-foreground">
                         <span>{tFallback(t, 'bulk.organizeStatus', 'Status')}</span>
-                        <select
+                        <Select
                             value={status}
                             onChange={(event) => {
                                 const value = event.currentTarget.value;
@@ -372,7 +373,7 @@ export function TaskBulkOrganizeModal({
                                     {tFallback(t, `status.${option}`, option)}
                                 </option>
                             ))}
-                        </select>
+                        </Select>
                     </label>
 
                     <div className="space-y-1 text-xs font-medium text-muted-foreground">
@@ -421,7 +422,7 @@ export function TaskBulkOrganizeModal({
                     {sectionScope && sectionScope.sections.length > 0 && (
                         <label className="space-y-1 text-xs font-medium text-muted-foreground">
                             <span>{tFallback(t, 'taskEdit.sectionLabel', 'Project section')}</span>
-                            <select
+                            <Select
                                 value={sectionChoice}
                                 onChange={(event) => setSectionChoice(event.currentTarget.value)}
                                 disabled={!canChooseSection}
@@ -434,14 +435,14 @@ export function TaskBulkOrganizeModal({
                                         {section.title}
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         </label>
                     )}
 
                     {priority && (
                         <label className="space-y-1 text-xs font-medium text-muted-foreground">
                             <span>{priority.label}</span>
-                            <select
+                            <Select
                                 value={priority.selected}
                                 disabled={isBusy}
                                 onChange={(event) => {
@@ -451,7 +452,7 @@ export function TaskBulkOrganizeModal({
                                 className="h-9 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                             >
                                 {priority.options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                            </select>
+                            </Select>
                         </label>
                     )}
                     <div className="space-y-2">
@@ -552,14 +553,14 @@ export function TaskBulkOrganizeModal({
                     <div className="grid gap-3 sm:grid-cols-2">
                         <label className="space-y-1 text-xs font-medium text-muted-foreground">
                             <span>{estimate.label}</span>
-                            <select
+                            <Select
                                 value={estimate.selected}
                                 disabled={isBusy}
                                 onChange={(event) => { setEstimateChoice(event.currentTarget.value); setShowValidation(false); }}
                                 className={`${bulkDateInputClassName} w-full`}
                             >
                                 {estimate.options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                            </select>
+                            </Select>
                         </label>
                         {estimate.custom && (
                             <label className="space-y-1 text-xs font-medium text-muted-foreground">

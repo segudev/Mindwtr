@@ -1,3 +1,4 @@
+import { Select } from '../ui/Select';
 import { FlaskConical, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -94,7 +95,7 @@ export function SandboxSettingsView() {
                     <SettingsSectionHeader>{t('settings.taskEditorLayout')}</SettingsSectionHeader>
                     <SettingsCard>
                         <SettingRow padded settingsKey={null} title={t('settings.taskEditorPresentation')} description={t('settings.taskEditorPresentationDesc')} className="flex-wrap">
-                            <select
+                            <Select
                                 aria-label={t('settings.taskEditorPresentation')}
                                 className={selectClassName}
                                 value={settings.gtd?.taskEditor?.presentation ?? 'card'}
@@ -111,7 +112,7 @@ export function SandboxSettingsView() {
                                 <option value="card">{t('settings.taskEditorPresentationCard')}</option>
                                 <option value="inline">{t('settings.taskEditorPresentationInline')}</option>
                                 <option value="modal">{t('settings.taskEditorPresentationModal')}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
                     </SettingsCard>
                 </section>
@@ -119,7 +120,7 @@ export function SandboxSettingsView() {
                     <SettingsSectionHeader>{t('settings.appearance')}</SettingsSectionHeader>
                     <SettingsCard>
                         <SettingRow padded settingsKey={null} title={t('settings.density')} description={t('settings.densityDesc')} className="flex-wrap">
-                            <select
+                            <Select
                                 aria-label={t('settings.density')}
                                 className={selectClassName}
                                 value={settings.appearance?.density ?? 'comfortable'}
@@ -128,10 +129,10 @@ export function SandboxSettingsView() {
                                 <option value="comfortable">{t('settings.densityComfortable')}</option>
                                 <option value="compact">{t('settings.densityCompact')}</option>
                                 <option value="condensed">{t('settings.densityCondensed')}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
                         <SettingRow padded settingsKey={null} title={t('settings.textSize')} description={t('settings.textSizeDesc')} className="flex-wrap">
-                            <select
+                            <Select
                                 aria-label={t('settings.textSize')}
                                 className={selectClassName}
                                 value={settings.appearance?.textSize ?? 'default'}
@@ -141,7 +142,7 @@ export function SandboxSettingsView() {
                                 <option value="default">{t('settings.textSizeDefault')}</option>
                                 <option value="large">{t('settings.textSizeLarge')}</option>
                                 <option value="extra-large">{t('settings.textSizeExtraLarge')}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
                         <SettingRow padded settingsKey={null} title={t('settings.showTaskAge')} description={t('settings.showTaskAgeDesc')}>
                             <Switch
@@ -156,7 +157,7 @@ export function SandboxSettingsView() {
                     <SettingsSectionHeader>{t('settings.regionalFormats')}</SettingsSectionHeader>
                     <SettingsCard>
                         <SettingRow padded settingsKey={null} title={t('settings.weekStart')} className="flex-wrap">
-                            <select
+                            <Select
                                 aria-label={t('settings.weekStart')}
                                 className={selectClassName}
                                 value={normalizeWeekStartPreference(settings.weekStart)}
@@ -166,10 +167,10 @@ export function SandboxSettingsView() {
                                 <option value="monday">{t('settings.weekStartMonday')}</option>
                                 <option value="sunday">{t('settings.weekStartSunday')}</option>
                                 <option value="saturday">{t('settings.weekStartSaturday')}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
                         <SettingRow padded settingsKey={null} title={t('settings.dateFormat')} className="flex-wrap">
-                            <select
+                            <Select
                                 aria-label={t('settings.dateFormat')}
                                 className={selectClassName}
                                 value={normalizeDateFormatSetting(settings.dateFormat)}
@@ -179,10 +180,10 @@ export function SandboxSettingsView() {
                                 <option value="dmy">{t('settings.dateFormatDmy')}</option>
                                 <option value="mdy">{t('settings.dateFormatMdy')}</option>
                                 <option value="ymd">{t('settings.dateFormatYmd')}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
                         <SettingRow padded settingsKey={null} title={t('settings.timeFormat')} className="flex-wrap">
-                            <select
+                            <Select
                                 aria-label={t('settings.timeFormat')}
                                 className={selectClassName}
                                 value={normalizeTimeFormatSetting(settings.timeFormat)}
@@ -191,7 +192,7 @@ export function SandboxSettingsView() {
                                 <option value="system">{t('settings.timeFormatSystem')}</option>
                                 <option value="12h">{t('settings.timeFormat12h')}</option>
                                 <option value="24h">{t('settings.timeFormat24h')}</option>
-                            </select>
+                            </Select>
                         </SettingRow>
                     </SettingsCard>
                 </section>

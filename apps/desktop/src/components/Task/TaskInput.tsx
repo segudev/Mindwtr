@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEventHandler, KeyboardEventHandler, RefObject } from 'react';
-import { captureAutocompleteTrigger, getTaskContextMatches, resolveFeatureFlags, useTaskStore, type Area, type Project, type TaskPriority } from '@mindwtr/core';
+import { captureAutocompleteTrigger, resolveFeatureFlags, useTaskStore, type Area, type Project, type TaskPriority } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
 import {
@@ -9,7 +9,14 @@ import {
     normalizeAutocompleteTokens,
 } from './token-autocomplete';
 import { PriorityFlag } from './PriorityFlag';
-import { Sparkles } from 'lucide-react';
+import { AtSign, Folder, Hash, Layers, Sparkles, User, Zap, type LucideIcon } from 'lucide-react';
+import {
+    buildRecencyRank,
+    compareByRecency,
+    getRecentProjectOrder,
+    getRecentTokenOrder,
+    recordAutocompleteUse,
+} from './autocomplete-recents';
 
 type TriggerType = 'project' | 'context' | 'tag' | 'area' | 'person' | 'command';
 type SlashCommand =
@@ -48,6 +55,15 @@ type Option =
     | { kind: 'person'; label: string; value: string }
     | { kind: 'command'; label: string; value: string; command: SlashCommand; requiresArgument: boolean; priority?: TaskPriority };
 
+
+const OPTION_ICONS: Record<Exclude<Option['kind'], 'create'>, LucideIcon> = {
+    project: Folder,
+    context: AtSign,
+    tag: Hash,
+    area: Layers,
+    person: User,
+    command: Zap,
+};
 
 let caretMeasureContext: CanvasRenderingContext2D | null | undefined;
 
@@ -104,6 +120,7 @@ interface TaskInputProps {
     onPaste?: ClipboardEventHandler<HTMLInputElement>;
     dir?: 'ltr' | 'rtl';
     ariaLabel?: string;
+    dataAttributes?: Record<`data-${string}`, string | boolean>;
 }
 
 const SLASH_COMMANDS: Array<{
@@ -289,6 +306,7 @@ export function TaskInput({
     onPaste,
     dir,
     ariaLabel,
+    dataAttributes,
 }: TaskInputProps) {
     const localRef = useRef<HTMLInputElement>(null);
     const mergedRef = inputRef ?? localRef;
@@ -306,18 +324,29 @@ export function TaskInput({
     useEffect(() => () => window.clearTimeout(blurCloseTimerRef.current), []);
     const prioritiesEnabled = useTaskStore((state) => resolveFeatureFlags(state.settings).priorities);
     const timeEstimatesEnabled = useTaskStore((state) => resolveFeatureFlags(state.settings).timeEstimates);
+    const storeTasks = useTaskStore((state) => state.tasks);
 
     const options = useMemo<Option[]>(() => {
         if (!trigger) return [];
         const query = trigger.query.trim().toLowerCase();
         if (trigger.type === 'command') {
-            return getSlashCommandOptions(trigger.query, prioritiesEnabled, timeEstimatesEnabled);
+            const commandRank = buildRecencyRank('command');
+            return getSlashCommandOptions(trigger.query, prioritiesEnabled, timeEstimatesEnabled)
+                .map((option, index) => ({ option, index }))
+                .sort((a, b) => {
+                    const left = a.option.kind === 'command' ? commandRank(a.option.command) : Number.POSITIVE_INFINITY;
+                    const right = b.option.kind === 'command' ? commandRank(b.option.command) : Number.POSITIVE_INFINITY;
+                    return left === right ? a.index - b.index : left < right ? -1 : 1;
+                })
+                .map(({ option }) => option);
         }
         if (trigger.type === 'project') {
             const activeProjects = projects.filter((project) => project.status !== 'archived');
+            const projectRank = buildRecencyRank('project', getRecentProjectOrder(storeTasks, activeProjects));
             const matches = activeProjects
                 .filter((project) => matchesAutocompleteQuery(project.title, query))
-                .sort((a, b) => compareAutocompleteLabels(a.title, b.title, query));
+                .sort((a, b) => compareByRecency(a.title, b.title, projectRank(a.id), projectRank(b.id), query)
+                    || compareAutocompleteLabels(a.title, b.title, query));
             const hasExact = query.length > 0 && activeProjects.some((project) => project.title.toLowerCase() === query);
             const result: Option[] = matches.map((project) => ({
                 kind: 'project' as const,
@@ -335,9 +364,11 @@ export function TaskInput({
             return result;
         }
         if (trigger.type === 'area') {
+            const areaRank = buildRecencyRank('area');
             const matches = areas
                 .filter((area) => matchesAutocompleteQuery(area.name, query))
-                .sort((a, b) => compareAutocompleteLabels(a.name, b.name, query));
+                .sort((a, b) => compareByRecency(a.name, b.name, areaRank(a.id), areaRank(b.id), query)
+                    || compareAutocompleteLabels(a.name, b.name, query));
             return matches.map((area) => ({
                 kind: 'area' as const,
                 label: area.name,
@@ -346,34 +377,32 @@ export function TaskInput({
             }));
         }
         if (trigger.type === 'person') {
+            const personRank = buildRecencyRank('person');
             const matches = people
                 .filter((name) => matchesAutocompleteQuery(name, query))
-                .sort((a, b) => compareAutocompleteLabels(a, b, query));
+                .sort((a, b) => compareByRecency(a, b, personRank(a), personRank(b), query)
+                    || compareAutocompleteLabels(a, b, query));
             return matches.map((name) => ({
                 kind: 'person' as const,
                 label: name,
                 value: name,
             }));
         }
-        const expectedPrefix = trigger.type === 'tag' ? '#' : '@';
-        if (trigger.type === 'context' && query) {
-            const normalized = normalizeAutocompleteTokens([...contexts, ...(contextHistory ?? [])], '@');
-            return getTaskContextMatches(normalized, query, 8).map((token) => ({
-                kind: 'context' as const,
-                label: token,
-                value: token,
-            }));
-        }
-        const normalizedTokens = normalizeAutocompleteTokens(contexts, expectedPrefix);
+        const tokenKind = trigger.type === 'tag' ? 'tag' : 'context';
+        const expectedPrefix = tokenKind === 'tag' ? '#' : '@';
+        const tokenRank = buildRecencyRank(tokenKind, getRecentTokenOrder(storeTasks, tokenKind));
+        const candidates = tokenKind === 'context' && query ? [...contexts, ...(contextHistory ?? [])] : contexts;
+        const normalizedTokens = normalizeAutocompleteTokens(candidates, expectedPrefix);
         const matches = normalizedTokens
             .filter((token) => matchesAutocompleteQuery(token.slice(1), query))
-            .sort((a, b) => compareAutocompleteLabels(a.slice(1), b.slice(1), query));
+            .sort((a, b) => compareByRecency(a.slice(1), b.slice(1), tokenRank(a), tokenRank(b), query)
+                || compareAutocompleteLabels(a.slice(1), b.slice(1), query));
         return matches.map((token) => ({
-            kind: (trigger.type === 'tag' ? 'tag' : 'context') as 'tag' | 'context',
+            kind: tokenKind,
             label: token,
             value: token,
         }));
-    }, [trigger, projects, contexts, contextHistory, areas, people, prioritiesEnabled, timeEstimatesEnabled]);
+    }, [trigger, projects, contexts, contextHistory, areas, people, prioritiesEnabled, timeEstimatesEnabled, storeTasks]);
 
     const closeTrigger = () => {
         setTrigger(null);
@@ -490,6 +519,9 @@ export function TaskInput({
         const activeTrigger = active.trigger;
         const expectedTriggerType = option.kind === 'create' ? 'project' : option.kind;
         if (activeTrigger.type !== expectedTriggerType) return;
+        if (option.kind === 'command') recordAutocompleteUse('command', option.command);
+        else if (option.kind === 'project' || option.kind === 'area') recordAutocompleteUse(option.kind, option.id);
+        else if (option.kind !== 'create') recordAutocompleteUse(option.kind, option.value);
 
         let tokenValue = option.value;
         let createdProjectId: string | null = null;
@@ -629,6 +661,7 @@ export function TaskInput({
     return (
         <div className={cn('relative', containerClassName)}>
             <input
+                {...dataAttributes}
                 id={id}
                 ref={mergedRef}
                 value={value}
@@ -677,30 +710,50 @@ export function TaskInput({
                 <div
                     id={listboxId}
                     role="listbox"
-                    className="absolute z-20 mt-2 w-64 max-h-60 overflow-y-auto rounded-md border border-border bg-popover shadow-lg p-1 text-xs"
+                    data-task-input-suggestions
+                    className="desktop-choice-menu absolute left-0 z-30 mt-1.5 w-72 max-h-64 overflow-y-auto rounded-xl border border-border/70 bg-popover p-1 text-sm text-popover-foreground shadow-[0_10px_32px_-8px_rgb(0_0_0/0.22),0_1px_3px_rgb(0_0_0/0.08)] dark:border-white/10"
                 >
-                    {options.map((option, index) => (
-                        <button
-                            id={`${listboxId}-option-${index}`}
-                            key={`${option.kind}-${option.value}-${index}`}
-                            type="button"
-                            role="option"
-                            tabIndex={-1}
-                            aria-selected={index === selectedIndex}
-                            onClick={() => void applyOption(option)}
-                            className={cn(
-                                'w-full text-left px-2 py-1 rounded',
-                                index === selectedIndex
-                                    ? 'bg-accent text-accent-foreground'
-                                    : 'hover:bg-muted/50'
-                            )}
-                        >
-                            {option.kind === 'create' ? <span className="inline-flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />{option.label}</span>
-                                : option.kind === 'command' && option.priority
-                                    ? <span className="inline-flex items-center gap-1.5"><PriorityFlag priority={option.priority} />{option.label}</span>
-                                    : option.label}
-                        </button>
-                    ))}
+                    {options.map((option, index) => {
+                        const Icon = option.kind === 'create' ? Sparkles : OPTION_ICONS[option.kind];
+                        const selected = index === selectedIndex;
+                        const commandHint = option.kind === 'command' && option.requiresArgument && !option.value
+                            ? option.label.slice(option.label.indexOf(':') + 1)
+                            : '';
+                        const text = option.kind === 'command'
+                            ? (commandHint ? option.label.slice(0, option.label.indexOf(':') + 1) : option.label)
+                            : option.kind === 'context' || option.kind === 'tag'
+                                ? option.label.slice(1)
+                                : option.label;
+                        const tokenMarker = option.kind === 'context' || option.kind === 'tag' ? option.label.charAt(0) : '';
+                        return (
+                            <button
+                                id={`${listboxId}-option-${index}`}
+                                key={`${option.kind}-${option.value}-${index}`}
+                                type="button"
+                                role="option"
+                                tabIndex={-1}
+                                aria-selected={selected}
+                                aria-label={option.label}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onMouseEnter={() => setSelectedIndex(index)}
+                                onClick={() => void applyOption(option)}
+                                className={cn(
+                                    'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors',
+                                    selected ? 'bg-primary text-primary-foreground' : 'text-foreground',
+                                )}
+                            >
+                                {tokenMarker
+                                    ? <span className={cn('w-3.5 shrink-0 text-center font-medium', selected ? 'opacity-90' : 'text-muted-foreground')}>{tokenMarker}</span>
+                                    : option.kind === 'command' && option.priority
+                                    ? <PriorityFlag priority={option.priority} />
+                                    : <Icon className={cn('h-3.5 w-3.5 shrink-0', selected ? 'opacity-90' : 'text-muted-foreground')} aria-hidden="true" />}
+                                <span className="min-w-0 flex-1 truncate">{text}</span>
+                                {commandHint && (
+                                    <span className={cn('shrink-0 text-xs', selected ? 'opacity-80' : 'text-muted-foreground')}>{commandHint}</span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
             )}
         </div>

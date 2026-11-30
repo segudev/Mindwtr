@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Bug, Lightbulb, MessageSquare, Send, X } from 'lucide-react';
 
@@ -288,7 +289,7 @@ export function SettingsFeedbackModal({
                             <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                 {t.feedbackWhere}
                             </span>
-                            <select
+                            <Select
                                 value={bugLocation}
                                 onChange={(event) => {
                                     setBugLocation(event.target.value as FeedbackLocation | '');
@@ -303,7 +304,7 @@ export function SettingsFeedbackModal({
                                         {locationLabels[location]}
                                     </option>
                                 ))}
-                            </select>
+                            </Select>
                         </label>
                     )}
 

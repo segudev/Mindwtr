@@ -1,18 +1,14 @@
-import React, { memo, useState, useMemo, useDeferredValue, useEffect, useRef, useCallback } from 'react';
+import { Select } from '../ui/Select';
+import { memo, useState, useMemo, useDeferredValue, useEffect, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Check, ChevronDown, ChevronRight, HelpCircle, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { buildProjectOrderMap,
     buildProjectViewSectionUpdate,
-    buildQuickAddParseOptions,
-    buildQuickAddPreviewEntries,
     compareTasksByProjectThenOrder,
     createReferenceSearchPredicate,
     createTaskFilterPredicate,
-    DEFAULT_AREA_COLOR,
-    executeCaptureTransaction,
     formatTimeEstimateFilterLabel,
     getListSearchChipLabel,
-    getQuickAddProjectInitialProps,
     getTaskMetadataFilterVisibility,
     getWaitingPerson,
     groupProjectsByViewSection,
@@ -20,14 +16,7 @@ import { buildProjectOrderMap,
     isTaskInActiveProject,
     isTaskSequenceBlocked,
     isReferenceInVisibleProject,
-    parseQuickAdd,
-    getDefaultTaskAreaMode,
-    getPersonOptionNames,
-    getRetainedTaskContexts,
-    getSavedTaxonomyTokens,
     getUsedTaskTokens,
-    resolveDefaultNewTaskAreaId,
-    formatQuickAddHelp,
     resolveFeatureFlags,
     resolveTaskGroupByForFeatures,
     runStoreCommand,
@@ -50,12 +39,12 @@ import type { TaskSortBy } from '@mindwtr/core';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { ListEmptyState } from './list/ListEmptyState';
 import { ListHeader } from './list/ListHeader';
+import { AREA_PILL_ALL, AreaFilterPills } from './list/AreaFilterPills';
+import { InboxSortToggle, toInboxSortValue } from './list/InboxSortToggle';
 import { BulkSelectionToolbar } from './list/BulkSelectionToolbar';
 import { ListBulkActions } from './list/ListBulkActions';
 import { ListFiltersPanel } from './list/ListFiltersPanel';
 import type { DesktopActiveFilterChip } from './list/FilterDisclosure';
-import { ListQuickAdd } from './list/ListQuickAdd';
-import { QuickAddPreview } from '../QuickAddPreview';
 import { PromptModal } from '../PromptModal';
 import { SomedaySectionMoveDialog } from './list/SomedaySectionMoveDialog';
 import { DeferredProjectRow } from './list/DeferredProjectRow';
@@ -64,9 +53,7 @@ import { InboxProcessor } from './InboxProcessor';
 import { MindSweepModal, MindSweepTrigger } from '../MindSweepModal';
 import { TaskBulkOrganizeModal } from './list/TaskBulkOrganizeModal';
 import { useLanguage } from '../../contexts/language-context';
-import { enrichDesktopCapturedLinkTitle, getLinkTitleCapture } from '../../lib/link-title';
 import { useKeybindings } from '../../contexts/keybinding-context';
-import { useListCopilot } from './list/useListCopilot';
 import { useUiStore } from '../../store/ui-store';
 import { usePerformanceMonitor } from '../../hooks/usePerformanceMonitor';
 import { checkBudget } from '../../config/performanceBudgets';
@@ -83,7 +70,7 @@ import {
     undoSomedaySectionMove,
     type SomedaySectionMove,
 } from '../../lib/someday-section-move';
-import { AREA_FILTER_ALL, AREA_FILTER_NONE, areaFilterSelectionToValue, isTaskVisibleInArea, isTaskVisibleInInbox, taskMatchesAreaFilterSelection } from '@mindwtr/core';
+import { isTaskVisibleInArea, isTaskVisibleInInbox, taskMatchesAreaFilterSelection } from '@mindwtr/core';
 import { useAreaVisibility } from '../../hooks/useVisibleTaskContext';
 import { sortDoneTasksForListView } from './list/done-sort';
 import { DONE_TASK_LIST_SORT_OPTIONS, LIST_END_GAP, VIEW_FILTER_INPUT } from './list/list-toolbar';
@@ -116,7 +103,6 @@ import {
     LIST_VIRTUAL_OVERSCAN_ROWS,
     LIST_VIRTUAL_ROW_ESTIMATE,
 } from './list/virtual-list';
-import { QuickAddSyntaxHint } from '../ui/QuickAddSyntaxHint';
 import { useFutureStartRevealTick, useLocalDayKey } from '../../hooks/useLocalDayKey';
 import { resolveDoneTaskSortBy, resolveNonDoneTaskSortBy } from '@mindwtr/core';
 import { InboxSessionContext } from '../../contexts/inbox-session-context';
@@ -175,19 +161,16 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
         tasks,
         projects,
         areas,
-        people,
         lastDataChangeAt,
         highlightTaskId,
     } = useTaskStore((state) => ({
         tasks: state.tasks,
         projects: state.projects,
         areas: state.areas,
-        people: state.people,
         lastDataChangeAt: state.lastDataChangeAt,
         highlightTaskId: state.highlightTaskId,
     }), shallow);
     const settings = useTaskStore((state) => state.settings);
-    const retainedQuickAddTasks = useTaskStore((state) => statusFilter === 'inbox' ? state._allTasks : null);
     const {
         updateSettings,
         addTask,
@@ -217,7 +200,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
         getDerivedState: state.getDerivedState,
         setHighlightTask: state.setHighlightTask,
     }), shallow);
-    const { t, language } = useLanguage();
+    const { t } = useLanguage();
     const { registerTaskListScope } = useKeybindings();
     const globalSortBy = (settings?.taskSortBy ?? 'default') as TaskSortBy;
     const density = settings?.appearance?.density ?? 'comfortable';
@@ -226,9 +209,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
 
 
     const { areaById, resolvedAreaFilter } = useAreaVisibility();
-    const [newTaskTitle, setNewTaskTitle] = useState('');
     const [collapsedProjectLists, setCollapsedProjectLists] = useState<Partial<Record<TaskStatus, boolean>>>({});
-    const [quickAddSyntaxOpen, setQuickAddSyntaxOpen] = useState(false);
     const [mindSweepOpen, setMindSweepOpen] = useState(false);
     const [somedayMoveTargetIds, setSomedayMoveTargetIds] = useState<string[] | null>(null);
     const [somedayMoveProjectId, setSomedayMoveProjectId] = useState<string | null>(null);
@@ -267,13 +248,26 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
     const setListOptions = useUiStore((state) => state.setListOptions);
     const sortBy: TaskSortBy = statusFilter === 'done'
         ? resolveDoneTaskSortBy(globalSortBy, doneSortBy, settings)
-        : resolveNonDoneTaskSortBy(globalSortBy, settings);
+        : statusFilter === 'inbox'
+            ? toInboxSortValue(globalSortBy, resolveFeatureFlags(settings).priorities)
+            : resolveNonDoneTaskSortBy(globalSortBy, settings);
     const collapseAllTaskDetails = useUiStore((state) => state.collapseAllTaskDetails);
     const setProjectView = useUiStore((state) => state.setProjectView);
     const [baseTasks, setBaseTasks] = useState<Task[]>(() => (statusFilter === 'archived' ? [] : tasks));
     const queryCacheRef = useRef<Map<string, Task[]>>(new Map());
     const [selectedWaitingPerson, setSelectedWaitingPerson] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
+    const [inboxAreaId, setInboxAreaId] = useState(AREA_PILL_ALL);
+    const [inboxHeaderActions, setInboxHeaderActions] = useState<HTMLSpanElement | null>(null);
+    const inboxAreas = useMemo(
+        () => statusFilter === 'inbox'
+            ? areas.filter((area) => !area.deletedAt).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+            : [],
+        [areas, statusFilter],
+    );
+    useEffect(() => {
+        if (inboxAreaId && !inboxAreas.some((area) => area.id === inboxAreaId)) setInboxAreaId(AREA_PILL_ALL);
+    }, [inboxAreaId, inboxAreas]);
     const [includeArchivedReferenceProjects, setIncludeArchivedReferenceProjects] = useState(false);
     const addInputRef = useRef<HTMLInputElement>(null);
     const listScrollRef = useRef<HTMLDivElement>(null);
@@ -317,12 +311,14 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
             } else if (!allowDeferredProjectTasks && !isTaskInActiveProject(task, projectMap)) return false;
             if (statusFilter === 'inbox') {
                 if (!isTaskVisibleInInbox(task, { projectById: projectMap })) return false;
+                if (inboxAreaId && !taskMatchesAreaFilterSelection(task, { included: [inboxAreaId], excluded: [] }, projectMap, areaById)) return false;
             } else if (!taskMatchesAreaFilterSelection(task, resolvedAreaFilter, projectMap, areaById)) return false;
             return true;
         });
     }, [
         areaById,
         baseTasks,
+        inboxAreaId,
         includeArchivedReferenceProjects,
         isReferenceView,
         projectMap,
@@ -361,14 +357,6 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
         showPriorityFilters,
         showTimeEstimateFilters,
     ]);
-    const defaultAreaMode = getDefaultTaskAreaMode(settings);
-    const activeAreaFilterValue = areaFilterSelectionToValue(resolvedAreaFilter);
-    const activeNewTaskAreaId = activeAreaFilterValue !== AREA_FILTER_ALL && activeAreaFilterValue !== AREA_FILTER_NONE
-        ? activeAreaFilterValue
-        : undefined;
-    const defaultNewTaskAreaId = defaultAreaMode === 'active'
-        ? activeNewTaskAreaId
-        : resolveDefaultNewTaskAreaId(settings, areas);
 
     useEffect(() => {
         if (!perf.enabled) return;
@@ -380,14 +368,6 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
 
     const [isProcessing, setIsProcessing] = useState(false);
     const [bulkOrganizeOpen, setBulkOrganizeOpen] = useState(false);
-    const allTokens = useMemo(() => {
-        const offered = isReferenceView
-            ? listFilterableTasks.flatMap((task) => task.tags)
-            : [...allContexts, ...allTags];
-
-
-        return Array.from(new Set([...offered, ...selectedTokens, ...excludedTokens])).sort();
-    }, [allContexts, allTags, excludedTokens, isReferenceView, listFilterableTasks, selectedTokens]);
     const filterTokens = useMemo(() => Array.from(new Set([
         ...getUsedTaskTokens(listFilterableTasks, (task) => isReferenceView
             ? task.tags
@@ -395,34 +375,6 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
         ...selectedTokens,
         ...excludedTokens,
     ])).sort(), [excludedTokens, isReferenceView, listFilterableTasks, selectedTokens]);
-    const personOptionNames = useMemo(
-        () => getPersonOptionNames(people, tasks),
-        [people, tasks],
-    );
-    const quickAddContextHistory = useMemo(
-        () => retainedQuickAddTasks ? Array.from(new Set([...getRetainedTaskContexts(retainedQuickAddTasks), ...getSavedTaxonomyTokens(settings, 'context')])) : [],
-        [retainedQuickAddTasks, settings],
-    );
-    const quickAddParseOptions = useMemo(
-        () => buildQuickAddParseOptions(settings, { tasks, _allTasks: retainedQuickAddTasks ?? undefined, people }),
-        [people, retainedQuickAddTasks, tasks, settings],
-    );
-
-    const {
-        aiEnabled,
-        copilotContext,
-        copilotTags,
-        pendingCopilotParts,
-        applyCopilotPart,
-        applyCopilotSuggestion,
-        resetCopilot,
-    } = useListCopilot({
-        language,
-        settings,
-        newTaskTitle,
-        allContexts,
-        allTags,
-    });
 
     const projectOrderMap = useMemo(() => buildProjectOrderMap(projects), [projects]);
 
@@ -546,6 +498,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
         areaById,
         selectedWaitingPerson,
         includeArchivedReferenceProjects,
+        inboxAreaId,
     }), [
         baseTasks,
         statusFilter,
@@ -560,6 +513,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
         areaById,
         selectedWaitingPerson,
         includeArchivedReferenceProjects,
+        inboxAreaId,
     ]);
     const deferredFilterInputs = useDeferredValue(filterInputs);
     const nextVisibilityEnabled = statusFilter === 'next';
@@ -594,6 +548,12 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                 } else if (!allowDeferredProjectTasks && !isTaskInActiveProject(t, deferredFilterInputs.projectMap)) return false;
                 if (deferredFilterInputs.statusFilter === 'inbox') {
                     if (!isTaskVisibleInInbox(t, { projectById: deferredFilterInputs.projectMap })) return false;
+                    if (deferredFilterInputs.inboxAreaId && !taskMatchesAreaFilterSelection(
+                        t,
+                        { included: [deferredFilterInputs.inboxAreaId], excluded: [] },
+                        deferredFilterInputs.projectMap,
+                        deferredFilterInputs.areaById,
+                    )) return false;
                 } else if (!taskMatchesAreaFilterSelection(
                     t,
                     deferredFilterInputs.resolvedAreaFilter,
@@ -649,7 +609,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
         : 'none';
     const activeReferenceGroupBy: ReferenceGroupBy = statusFilter === 'reference' ? (referenceGroupBy ?? 'area') : 'none';
     const activeDoneGroupBy: DoneGroupBy = statusFilter === 'done' ? (doneGroupBy ?? 'none') : 'none';
-    const activeGroupBy: TaskListGroupBy = resolveTaskGroupByForFeatures(
+    const activeGroupBy: TaskListGroupBy = statusFilter === 'inbox' ? 'none' : resolveTaskGroupByForFeatures(
         statusFilter === 'reference'
             ? activeReferenceGroupBy
             : statusFilter === 'done'
@@ -1006,83 +966,12 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
         t,
     ]);
 
-    const handleAddTask = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!newTaskTitle.trim()) return;
-        try {
-            const parsed = parseQuickAdd(
-                newTaskTitle,
-                projects,
-                new Date(),
-                areas,
-                quickAddParseOptions,
-            );
-
-
-            const transaction = await executeCaptureTransaction(
-                {
-                    parsed,
-                    rawInput: newTaskTitle,
-                    projects,
-
-                    initialProps: statusFilter === 'all' ? undefined : { status: statusFilter },
-                    selectedAreaId: defaultNewTaskAreaId,
-                },
-                { addProject, addTask },
-                {
-                    transformProps: (props) => {
-                        if (copilotContext) {
-                            const existing = props.contexts ?? [];
-                            props.contexts = Array.from(new Set([...existing, copilotContext]));
-                        }
-                        if (copilotTags.length) {
-                            const existingTags = props.tags ?? [];
-                            props.tags = Array.from(new Set([...existingTags, ...copilotTags]));
-                        }
-                        return props;
-                    },
-                },
-            );
-            if (!transaction.success) {
-
-
-                if (transaction.reason === 'invalid-date-command') {
-                    showToast(`${t('quickAdd.invalidDateCommand')}: ${transaction.invalidDateCommands.join(', ')}`, 'error');
-                } else if (transaction.reason !== 'empty-title') {
-                    showToast(tFallback(t, 'task.addFailed', 'Failed to add task'), 'error');
-                }
-                return;
-            }
-            setNewTaskTitle('');
-            resetCopilot();
-
-
-            if (transaction.createdTaskId) {
-                setHighlightTask(transaction.createdTaskId);
-                const linkCapture = getLinkTitleCapture(transaction.createdTaskId, newTaskTitle);
-                if (linkCapture) enrichDesktopCapturedLinkTitle(linkCapture);
-            }
-        } catch (error) {
-            reportError('Failed to add task from quick add', error);
-            showToast(tFallback(t, 'task.addFailed', 'Failed to add task'), 'error');
-        }
-    };
-
-
     const showFilters = ['next', 'all', 'done', 'waiting', 'someday', 'inbox', 'reference'].includes(statusFilter);
     const isInbox = statusFilter === 'inbox';
     const isNextView = statusFilter === 'next';
     const isWaitingView = statusFilter === 'waiting';
-    const showQuickAdd = isInbox;
 
 
-    const quickAddPreviewEntries = useMemo(() => {
-        if (!showQuickAdd || !newTaskTitle.trim()) return [];
-        return buildQuickAddPreviewEntries(
-            parseQuickAdd(newTaskTitle, projects, new Date(), areas, quickAddParseOptions),
-            { t, projects, areas, rawInput: newTaskTitle },
-        );
-    }, [areas, newTaskTitle, projects, quickAddParseOptions, showQuickAdd, t]);
     const priorityOptions = PRIORITY_FILTER_OPTIONS;
     const timeEstimateOptions = TIME_ESTIMATE_FILTER_OPTIONS;
     const formatEstimate = (value: TimeEstimateFilterValue) => formatTimeEstimateFilterLabel(value, { t });
@@ -1239,7 +1128,28 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                         showNextCount={isNextView}
                         nextCount={nextCount}
                         taskCount={filteredTasks.length}
-                        scopeLabel={isInbox ? t('projects.allAreas') : undefined}
+                        showTaskCount={!isInbox}
+                        titleAccessory={isInbox ? (
+                            <span ref={setInboxHeaderActions} data-inbox-header-actions className="flex items-center gap-1" />
+                        ) : undefined}
+                        belowTitle={isInbox && !isProcessing ? (
+                            <AreaFilterPills
+                                areas={inboxAreas}
+                                value={inboxAreaId}
+                                onChange={setInboxAreaId}
+                                allLabel={t('common.all')}
+                                ariaLabel={tFallback(t, 'taskEdit.areaLabel', 'Area')}
+                            />
+                        ) : undefined}
+                        sortControl={isInbox ? (
+                            <InboxSortToggle
+                                value={sortBy}
+                                onChange={(value) => { void updateSettings({ taskSortBy: value }); }}
+                                t={t}
+                            />
+                        ) : undefined}
+                        showSelectionToggle={!isInbox}
+                        inlineActions={isInbox}
                         hasFilters={hasFilters}
                         filterSummaryLabel={filterSummaryLabel}
                         filterSummarySuffix={filterSummarySuffix}
@@ -1252,7 +1162,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                             }
                             void updateSettings({ taskSortBy: value });
                         }}
-                        showGroupBy
+                        showGroupBy={!isInbox}
                         groupBy={activeGroupBy}
                         defaultGroupBy={defaultGroupBy}
                         groupByOptions={groupByOptions}
@@ -1273,7 +1183,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                         onToggleFilters={() => setFiltersOpen(!filtersOpen)}
                         selectionMode={selectionMode}
                         onToggleSelection={toggleSelectionMode}
-                        showDetailsToggle={!isReferenceView}
+                        showDetailsToggle={!isReferenceView && !isInbox}
                         showListDetails={showListDetails}
                         onToggleDetails={handleToggleDetails}
                         onNewSomedaySection={statusFilter === 'someday' ? () => {
@@ -1369,6 +1279,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                         isProcessing={isProcessing}
                         setIsProcessing={setIsProcessing}
                         onOpenMindSweep={openMindSweep}
+                        headerActionsContainer={inboxHeaderActions}
                     />
 
                     {!isProcessing && (
@@ -1387,7 +1298,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
                             <span className="text-xs font-medium text-muted-foreground">{t('process.delegateWhoLabel')}</span>
                             <div className="relative max-w-full">
-                                <select
+                                <Select
                                     aria-label={t('process.delegateWhoLabel')}
                                     value={selectedWaitingPerson}
                                     onChange={(event) => setSelectedWaitingPerson(event.target.value)}
@@ -1399,7 +1310,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                                             {person}
                                         </option>
                                     ))}
-                                </select>
+                                </Select>
                                 <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                             </div>
                             {selectedWaitingPerson && (
@@ -1455,95 +1366,6 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                         />
                     )}
 
-                    {showQuickAdd && (
-                        <>
-                            <ListQuickAdd
-                                value={newTaskTitle}
-                                inputRef={addInputRef}
-                                projects={projects}
-                                areas={areas}
-                                contexts={allTokens}
-                                contextHistory={quickAddContextHistory}
-                                people={personOptionNames}
-                                t={t}
-                                dense={densityMode !== 'comfortable'}
-                                onCreateProject={async (title) => {
-                                    const created = await addProject(
-                                        title,
-                                        DEFAULT_AREA_COLOR,
-                                        getQuickAddProjectInitialProps({}, defaultNewTaskAreaId),
-                                    );
-                                    return created?.id ?? null;
-                                }}
-                                onChange={setNewTaskTitle}
-                                onSubmit={handleAddTask}
-                                onOpenAudio={() => openQuickAdd(statusFilter, 'audio')}
-                                onResetCopilot={resetCopilot}
-                            />
-                            {aiEnabled && pendingCopilotParts.length > 0 && (
-                                <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded border border-border bg-muted/30 px-2 py-1 text-xs text-muted-foreground">
-                                    <span className="inline-flex items-center gap-1"><Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />{t('copilot.suggested')}</span>
-                                    {pendingCopilotParts.map((part) => (
-                                        <button
-                                            key={`${part.kind}:${part.value}`}
-                                            type="button"
-                                            onClick={() => applyCopilotPart(part)}
-                                            className="rounded bg-muted/50 px-1.5 py-0.5 text-foreground transition-colors hover:bg-muted"
-                                        >
-                                            {part.value}
-                                        </button>
-                                    ))}
-                                    {pendingCopilotParts.length > 1 && (
-                                        <button
-                                            type="button"
-                                            onClick={applyCopilotSuggestion}
-                                            className="rounded px-1.5 py-0.5 text-primary transition-colors hover:bg-primary/10"
-                                        >
-                                            {t('copilot.applyAll')}
-                                        </button>
-                                    )}
-                                    <span className="text-muted-foreground/70">{t('copilot.applyHint')}</span>
-                                </div>
-                            )}
-                            {aiEnabled && (copilotContext || copilotTags.length > 0) && (
-                                <div className="mt-2 rounded border border-border bg-muted/30 px-2 py-1 text-xs text-muted-foreground">
-                                    <Check className="mr-1 inline h-3 w-3 align-[-0.125em]" aria-hidden="true" />{t('copilot.applied')}{' '}
-                                    {copilotContext ? `${copilotContext} ` : ''}
-                                    {copilotTags.length ? copilotTags.join(' ') : ''}
-                                </div>
-                            )}
-                            {!isProcessing && (
-                                <div className="mt-1 space-y-1 text-xs text-muted-foreground">
-                                    <div className="flex min-w-0 items-center gap-1.5">
-                                        {
-
-                                                                                      }
-                                        <QuickAddPreview entries={quickAddPreviewEntries} className="min-w-0" />
-                                        {quickAddPreviewEntries.length === 0 ? (
-                                            <span className="min-w-0 truncate">
-                                                {t('quickAdd.inlineHint')}
-                                            </span>
-                                        ) : null}
-                                        <button
-                                            type="button"
-                                            onClick={() => setQuickAddSyntaxOpen((open) => !open)}
-                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-                                            aria-label={t('quickAdd.syntaxHelp')}
-                                            aria-expanded={quickAddSyntaxOpen}
-                                            title={formatQuickAddHelp(t('quickAdd.help'), { priorities: prioritiesEnabled, timeEstimates: timeEstimatesEnabled })}
-                                        >
-                                            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                                        </button>
-                                    </div>
-                                    {quickAddSyntaxOpen && (
-                                        <p className="rounded border border-border bg-muted/30 px-2 py-1 leading-relaxed text-muted-foreground">
-                                            <QuickAddSyntaxHint text={t('quickAdd.help')} />
-                                        </p>
-                                    )}
-                                </div>
-                            )}
-                        </>
-                    )}
                 </div>
             <div
                 ref={listScrollRef}

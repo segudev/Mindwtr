@@ -286,7 +286,7 @@ export function ProjectSelector({
                 aria-label={ariaLabel}
                 disabled={disabled}
                 className={cn(
-                    'w-full flex items-center justify-between text-xs bg-muted/50 border border-border rounded px-2 py-1 text-foreground',
+                    'desktop-select-trigger w-full flex items-center justify-between text-xs bg-muted/50 border border-border rounded px-2 py-1 text-foreground',
                     'disabled:cursor-not-allowed disabled:opacity-50',
                     controlClassName,
                 )}

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { dismissOnboarding, seedAppData } from './seed';
+import { captureToInbox } from './inbox-capture';
 
 const PROJECT_TITLE = 'Kitchen Renovation';
 const TASK_TITLE = 'E2E Clarify Task';
@@ -10,11 +11,9 @@ test('quick processing keeps each new title visible after fresh captures', async
     await seedAppData(page, { tasks: [], settings: { language: 'en' } });
     await page.goto('/?view=inbox');
 
-    const capture = page.getByPlaceholder(/Add Task.*Call mom/);
+    await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
     for (let index = 1; index <= 5; index += 1) {
-        await capture.fill(`Capture ${index}`);
-        await capture.press('Enter');
-        await expect(capture).toHaveValue('');
+        await captureToInbox(page, `Capture ${index}`);
     }
     await page.getByRole('button', { name: 'Process Inbox (5)' }).click();
     await page.getByRole('button', { name: 'Quick', exact: true }).click();
@@ -49,9 +48,7 @@ test('clarifies an inbox capture into a project next action', async ({ page }) =
     await inboxNav.click();
     await expect(inboxNav).toHaveAttribute('aria-current', 'page');
 
-    const quickAddInput = page.getByPlaceholder(/add task/i);
-    await quickAddInput.fill(TASK_TITLE);
-    await quickAddInput.press('Enter');
+    await captureToInbox(page, TASK_TITLE);
     await expect(page.locator('[data-task-id]', { hasText: TASK_TITLE })).toBeVisible();
 
     await page.getByRole('button', { name: 'Process Inbox (1)' }).click();

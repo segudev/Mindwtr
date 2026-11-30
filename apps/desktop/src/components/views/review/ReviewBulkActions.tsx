@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { ClipboardCheck, Download } from 'lucide-react';
 import { tFallback, type TaskStatus } from '@mindwtr/core';
 
@@ -48,7 +49,7 @@ export function ReviewBulkActions({
                     <label htmlFor="review-bulk-move" className="text-xs text-muted-foreground">
                         {t('bulk.moveTo')}
                     </label>
-                    <select
+                    <Select
                         id="review-bulk-move"
                         value={moveToStatus}
                         onChange={async (e) => {
@@ -66,7 +67,7 @@ export function ReviewBulkActions({
                                 {t(`status.${status}`)}
                             </option>
                         ))}
-                    </select>
+                    </Select>
                 </div>
             </div>
             <div className="flex items-center gap-2">

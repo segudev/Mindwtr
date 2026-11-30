@@ -1,3 +1,4 @@
+import { Select } from '../../ui/Select';
 import { useState } from 'react';
 import type { SystemCalendarPermissionStatus, SystemCalendarPushTarget } from '../../../lib/system-calendar';
 import {
@@ -161,7 +162,7 @@ export function SettingsCalendarPage({
                         <div className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
                             <label data-settings-key="calendarPushTarget" className="space-y-1">
                                 <span className="text-sm font-medium">{t.calendarPushTarget}</span>
-                                <select
+                                <Select
                                     value={calendarPushTargetCalendarId ?? ''}
                                     onChange={(event) => onCalendarPushTargetChange(event.target.value || null)}
                                     disabled={calendarPushLoading}
@@ -173,7 +174,7 @@ export function SettingsCalendarPage({
                                             {target.sourceName ? `${target.name} (${target.sourceName})` : target.name}
                                         </option>
                                     ))}
-                                </select>
+                                </Select>
                                 <span className="block text-xs text-muted-foreground">{t.calendarPushTargetHint}</span>
                             </label>
                             <button

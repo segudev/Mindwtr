@@ -49,7 +49,7 @@ test('task titles copy from the menu and selection without replacing editor text
     await page.keyboard.press('Control+c');
     await expect.poll(clipboard).toBe(visibleTitles.map((title) => title.trim()).join('\n'));
 
-    const input = page.locator('[data-main-content]').getByRole('combobox', { name: 'Add Task', exact: true });
+    const input = page.getByRole('textbox', { name: 'Search...', exact: true });
     await input.fill('Ordinary editor text');
     await input.press('Control+a');
     await input.press('Control+c');
