@@ -189,7 +189,11 @@ pub(crate) use sync::expand_tauri_fs_scope;
 #[cfg(target_os = "macos")]
 use sync::resolve_sync_path_bookmark;
 
-const APP_NAME: &str = "mindwtr";
+const APP_NAME: &str = if cfg!(feature = "qa-profile") {
+    "mindwtr-qa"
+} else {
+    "mindwtr"
+};
 const CONFIG_FILE_NAME: &str = "config.toml";
 const SECRETS_FILE_NAME: &str = "secrets.toml";
 const SYNC_BACKEND_STATE_FILE_NAME: &str = "sync-backend-state.json";
@@ -1846,6 +1850,14 @@ pub fn run() {
                 let mut main_window_builder =
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &main_window_config)?
                         .enable_clipboard_access();
+                #[cfg(all(target_os = "macos", feature = "qa-profile"))]
+                {
+                    main_window_builder = main_window_builder
+                        .title_bar_style(tauri::TitleBarStyle::Overlay)
+                        .hidden_title(true)
+                        .traffic_light_position(tauri::LogicalPosition::new(12.0, 17.0))
+                        .initialization_script("window.__MINDWTR_QA_DESKTOP__ = true;");
+                }
                 if let Some(webview_dir) = crate::storage::portable_webview_data_dir() {
                     let _ = std::fs::create_dir_all(&webview_dir);
                     main_window_builder = main_window_builder.data_directory(webview_dir);

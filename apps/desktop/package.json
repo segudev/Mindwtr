@@ -17,7 +17,7 @@
   "scripts": {
     "dev": "bunx tauri dev",
     "dev:vite": "vite",
-    "build": "bunx tauri build",
+    "build": "bun build-desktop.mjs",
     "build:vite": "tsc && vite build",
     "lint": "../../node_modules/.bin/eslint . --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",

@@ -771,6 +771,10 @@ pub(crate) fn create_quick_add_window(app: &tauri::AppHandle) -> Result<(), Stri
         tauri::WebviewUrl::App(QUICK_ADD_WINDOW_URL.into()),
     );
 
+    #[cfg(all(target_os = "macos", feature = "qa-profile"))]
+    {
+        builder = builder.initialization_script("window.__MINDWTR_QA_DESKTOP__ = true;");
+    }
     if let Some(webview_dir) = crate::storage::portable_webview_data_dir() {
         let _ = std::fs::create_dir_all(&webview_dir);
         builder = builder.data_directory(webview_dir);

@@ -97,11 +97,15 @@ bun desktop:dev
 ## Building
 
 ```bash
-# Build for distribution
-bun run build
-
-# Output in src-tauri/target/release/
+# From the monorepo root
+bun run desktop:build
 ```
+
+On macOS, this creates the ad-hoc signed `Mindwtr QA.app` in
+`apps/desktop/src-tauri/target/release/bundle/macos/`. It uses the separate
+`~/Library/Application Support/mindwtr-qa/` profile for data and sync settings
+and skips the production widget's shared container. On other platforms,
+build output is under `apps/desktop/src-tauri/target/release/`.
 
 Windows release builds also publish `mindwtr_<version>_windows_x64_portable.zip`.
 Extract it to a writable folder and keep `portable.txt` next to `mindwtr.exe`.

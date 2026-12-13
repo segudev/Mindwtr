@@ -39,6 +39,9 @@ extern "C" fn handle_macos_widget_capture_request() {
 }
 
 pub(crate) fn install_macos_widget_capture_listener(app: &tauri::AppHandle) {
+    if cfg!(feature = "qa-profile") {
+        return;
+    }
     #[cfg(target_os = "macos")]
     {
         if MACOS_WIDGET_CAPTURE_APP_HANDLE.get().is_some() {
@@ -85,6 +88,9 @@ fn macos_widget_container_dir() -> Option<PathBuf> {
 
 #[tauri::command(async)]
 pub(crate) fn write_macos_widget_payload(payload_json: String) -> Result<(), String> {
+    if cfg!(feature = "qa-profile") {
+        return Ok(());
+    }
     #[cfg(target_os = "macos")]
     {
         let Some(dir) = macos_widget_container_dir() else {
