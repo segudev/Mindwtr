@@ -2,16 +2,21 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type { Project, Task } from '@mindwtr/core';
-import { AppState } from 'react-native';
+import type { Area, Project, Task } from '@mindwtr/core';
+import { AppState, Platform } from 'react-native';
 
 const taskStore = vi.hoisted(() => ({
   settings: { gtd: { defaultCaptureMethod: 'text' } },
   tasks: [{ id: 'inbox-task', status: 'inbox' }] as Task[],
   projects: [] as Project[],
+  areas: [] as Area[],
+  updateSettings: vi.fn(),
 }));
 
 vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  ScrollView: 'ScrollView',
+  Text: 'Text',
   AppState: { currentState: 'active', addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
   StyleSheet: {
     create: (styles: Record<string, unknown>) => styles,
@@ -31,6 +36,8 @@ vi.mock('lucide-react-native', () => ({
 }));
 
 vi.mock('@mindwtr/core', async (importOriginal) => ({
+  getInboxQuickControls: (await importOriginal<typeof import('@mindwtr/core')>()).getInboxQuickControls,
+  resolveNonDoneTaskSortBy: (await importOriginal<typeof import('@mindwtr/core')>()).resolveNonDoneTaskSortBy,
   buildInboxScreenModel: (await importOriginal<typeof import('@mindwtr/core')>()).buildInboxScreenModel,
   selectProcessInboxQueue: (await importOriginal<typeof import('@mindwtr/core')>()).selectProcessInboxQueue,
   useTaskStore: (selector: (state: typeof taskStore) => unknown) => selector(taskStore),
@@ -124,6 +131,28 @@ const flattenStyle = (style: unknown): Record<string, number> => (
 const inset = (style: Record<string, number>, edge: 'Top' | 'Bottom') => (
   style[`padding${edge}`] ?? style.paddingVertical ?? style.padding ?? 0
 );
+
+it('selects an Android Inbox area locally and resets it through the empty-state action', () => {
+  const platform = Platform.OS;
+  try {
+    Platform.OS = 'android';
+    taskStore.areas = [{ id: 'home', name: 'Home', order: 0 }] as Area[];
+    let tree!: ReturnType<typeof create>;
+    act(() => { tree = create(<InboxScreen />); });
+    const list = () => tree.root.findByType('TaskList' as never);
+    expect(list().props.inboxAreaId).toBe('');
+    const home = tree.root.findByProps({ accessibilityLabel: 'Home', accessibilityRole: 'radio' });
+    act(() => home.props.onPress());
+    expect(list().props.inboxAreaId).toBe('home');
+    expect(taskStore.updateSettings).not.toHaveBeenCalled();
+    act(() => list().props.onEmptyAction());
+    expect(list().props.inboxAreaId).toBe('');
+    act(() => tree.unmount());
+  } finally {
+    Platform.OS = platform;
+    taskStore.areas = [];
+  }
+});
 
 describe('InboxScreen spacing', () => {
   it('keeps a compact 12dp gap before All areas and separate task-list spacing after it', () => {

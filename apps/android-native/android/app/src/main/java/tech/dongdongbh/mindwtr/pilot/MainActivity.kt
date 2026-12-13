@@ -367,7 +367,7 @@ private fun TopBar(model: InboxViewModel, title: String) {
     val c = LocalTheme.current.colors
     Box(Modifier.fillMaxWidth().height(64.dp).background(c.cardBg).hairline(c.border, top = false)
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.Center) {
-        Text(title, style = rnText(17, 700), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        if (model.screen != Screen.Inbox) Text(title, style = rnText(17, 700), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 72.dp).semantics { heading() })
         AreaTrigger(model, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
         val label = t("search.title")

@@ -718,7 +718,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun completeAction(id: String, taskRevision: String) = FailedAction("complete", id, patch = mapOf("taskRevision" to taskRevision))
 
 
-    fun complete(id: String, taskRevision: String, askNext: Boolean = false) {
+    fun complete(id: String, taskRevision: String, askNext: Boolean = false, inboxFeedback: Boolean = false) {
         val action = completeAction(id, taskRevision)
         perform(action) { runtime ->
             val reply = runtime.completeTask(id, taskRevision)
@@ -726,7 +726,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             val toast = reply.optJSONObject("toast")
             val undo = reply.optJSONObject("undo")
             if (toast != null && undo != null) {
-                ui { showToast(null, toast.getString("message"), "info", toast.getString("undoLabel"), 5200) { undoCompletion(undo.put("id", id)) } }
+                ui { showToast(null, (if (inboxFeedback) "✓ " else "") + toast.getString("message"), "info", toast.getString("undoLabel"), 5200) { undoCompletion(undo.put("id", id)) } }
                 if (askNext) askNextAction(runtime, id)
             }
         }

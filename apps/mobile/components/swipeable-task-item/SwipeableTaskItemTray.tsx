@@ -1,5 +1,5 @@
 import React from 'react';
-import { View } from 'react-native';
+import { Animated } from 'react-native';
 import { ArrowRight, CalendarDays, Circle, FolderOpen, RotateCcw, Star, Trash2, type LucideIcon } from 'lucide-react-native';
 import { formatI18nTemplate, tFallback, type TaskRowSwipeAction, type TaskRowSwipeActionId } from '@mindwtr/core';
 import { useEinkSafeColor } from '../../hooks/use-eink-safe-color';
@@ -38,6 +38,7 @@ type Props = {
     actions: TaskRowSwipeAction[];
     side: 'left' | 'right';
 
+    progress?: Animated.AnimatedInterpolation<number>;
     showLabels: boolean;
     statusColors: StatusPalette;
     t: (key: string) => string;
@@ -47,10 +48,10 @@ type Props = {
 };
 
 
-export function SwipeableTaskItemTray({ actions, side, showLabels, statusColors, t, onAction, onLongPressDone }: Props) {
+export function SwipeableTaskItemTray({ actions, side, progress, showLabels, statusColors, t, onAction, onLongPressDone }: Props) {
     const einkSafe = useEinkSafeColor();
     return (
-        <View style={side === 'left' ? styles.swipeTrayLeft : styles.swipeTrayRight}>
+        <Animated.View style={[side === 'left' ? styles.swipeTrayLeft : styles.swipeTrayRight, progress && { opacity: progress }]}>
             {actions.map((action) => {
                 const Icon = ICONS[action.id];
                 const onLongPress = action.id === 'done' ? onLongPressDone : undefined;
@@ -82,6 +83,6 @@ export function SwipeableTaskItemTray({ actions, side, showLabels, statusColors,
                     </AppPressable>
                 );
             })}
-        </View>
+        </Animated.View>
     );
 }

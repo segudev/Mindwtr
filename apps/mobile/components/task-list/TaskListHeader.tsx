@@ -32,6 +32,7 @@ type TaskListHeaderProps = {
   count: number;
 
   directControls?: boolean;
+  leadingAccessory?: React.ReactNode;
   headerAccessory?: React.ReactNode;
   filterActiveCount: number;
   groupByLabel?: string;
@@ -55,6 +56,7 @@ export function TaskListHeader({
   activeFilterChips,
   count,
   directControls = false,
+  leadingAccessory,
   headerAccessory,
   filterActiveCount,
   groupByLabel,
@@ -199,6 +201,7 @@ export function TaskListHeader({
       ) : directControlGroup || overflowControl || activeFilterControl || headerAccessory ? (
         <View style={styles.headerAccessoryRow}>
           <View style={styles.headerAccessoryLeft}>
+            {leadingAccessory}
             {directControlGroup}
             {activeFilterControl}
           </View>

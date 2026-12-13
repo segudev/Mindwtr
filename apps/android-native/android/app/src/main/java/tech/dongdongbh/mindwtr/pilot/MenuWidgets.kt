@@ -559,8 +559,9 @@ private fun OverflowFor(model: InboxViewModel, view: JSONObject, open: JSONObjec
         }
         else -> {
 
-            val sortMenu = view.getJSONObject("sort")
-            val groupMenu = view.getJSONObject("group")
+            val controls = view.optJSONObject("toolbar") ?: view
+            val sortMenu = controls.getJSONObject("sort")
+            val groupMenu = controls.getJSONObject("group")
             val filters = view.getJSONObject("filters")
             OverflowSheet(model, t("taskEdit.moreOptions"), listOf(
                 OverflowAction(t("filters.label"), Lucide.SlidersHorizontal, selected = filters.getBoolean("hasActive") || view.optBoolean("includeArchivedProjects")) { openDialog("filters") },

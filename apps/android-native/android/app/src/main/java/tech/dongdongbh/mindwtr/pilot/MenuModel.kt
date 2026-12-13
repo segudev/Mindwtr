@@ -499,7 +499,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             }.put("collapsedGroupIds", GroupCollapse.all(prefs, "reference", 200))
             "done" -> ListViewState.read(prefs, DONE_VIEW_KEY).into(kept(listOf("filters"))).put("collapsedGroupIds", GroupCollapse.all(prefs, "done", 200))
 
-            "inbox" -> kept(listOf("groupBy", "filters")).put("collapsedGroupIds", GroupCollapse.axis(prefs, "inbox", own.optString("groupBy", "none"), 200))
+            "inbox" -> kept(listOf("groupBy", "filters", "inboxAreaId")).put("collapsedGroupIds", GroupCollapse.axis(prefs, "inbox", own.optString("groupBy", "none"), 200))
 
 
             "archive" -> ListViewState.read(prefs, ARCHIVED_VIEW_KEY).into(kept(listOf("segment", "filters")))
@@ -856,6 +856,13 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         reload()
     }
 
+
+    fun selectInboxArea(id: String) {
+        if (list != "inbox" || !idle) return
+        endBulk("inbox")
+        editOwn("inbox") { if (id.isEmpty()) remove("inboxAreaId") else put("inboxAreaId", id) }
+        reload(fresh = true)
+    }
 
     fun sort(value: String) {
         when (val list = list ?: return) {

@@ -62,6 +62,7 @@ const translate = vi.hoisted(() => {
     'common.cancel': 'Cancel',
     'common.delete': 'Delete',
     'common.done': 'Done',
+    'review.markDone': 'Mark Done',
     'common.edit': 'Edit',
     'common.notice': 'Notice',
     'common.skip': 'Skip',
@@ -3275,6 +3276,18 @@ it('can keep the focus star without adding a redundant focus outline', () => {
         await Promise.resolve();
       });
       expect(updateTask).toHaveBeenCalledWith('task-1', { dueDate: undefined });
+    });
+
+    it('keeps an Inbox checkbox usable after a failed save and ignores a duplicate press', async () => {
+      const onStatusChange = vi.fn().mockResolvedValueOnce({ success: false, error: 'Save failed' }).mockResolvedValue({ success: true });
+      const tree = renderRow({}, { inboxRow: true, onStatusChange });
+      const press = () => button(tree, 'Mark Done, Call the bank').props.onPress({ stopPropagation: vi.fn() });
+      await renderer.act(async () => { press(); press(); });
+      expect(onStatusChange).toHaveBeenCalledTimes(1);
+      expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ tone: 'error', message: 'Save failed' }));
+      await renderer.act(async () => { press(); });
+      expect(onStatusChange).toHaveBeenCalledTimes(2);
+      expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/^✓ /), actionLabel: 'Undo' }));
     });
 
     it('runs no tray action in selection mode', () => {

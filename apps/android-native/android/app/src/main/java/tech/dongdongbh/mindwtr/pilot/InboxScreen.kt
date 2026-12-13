@@ -3,6 +3,13 @@ package tech.dongdongbh.mindwtr.pilot
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +41,6 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -53,7 +59,6 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
 
     BackHandler(enabled = model.failedAction == null && (dialog != null || page?.bulk != null)) { if (dialog != null) backInDialog() else endBulk("inbox") }
     val shown = page
-    val c = LocalTheme.current.colors
     Column(modifier) {
         BulkBar(model)
 
@@ -62,18 +67,6 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                 val view = shown?.view ?: return@LazyColumn
                 item(key = "toolbar") { InboxToolbar(model, view) }
                 item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
-                item(key = "header") {
-
-                    Column(Modifier.padding(top = 6.dp)) {
-                        Box(Modifier.padding(horizontal = 16.dp)) {
-                            view.optJSONObject("process")?.let { ProcessButton(model, it) }
-                                ?: view.getJSONObject("mindSweep").let { sweep ->
-                                    ActionButton(Lucide.Brain, sweep.getString("label"), idle, sweep.getString("accessibilityLabel")) { openMindSweep() }
-                                }
-                        }
-                        Text(view.getString("scopeLabel"), style = rnText(13, 600), color = c.secondaryText, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
-                    }
-                }
                 if (shown.items.isEmpty()) item(key = "empty") {
                     val empty = view.getJSONObject("empty")
                     Box(Modifier.padding(horizontal = 12.dp)) {
@@ -81,7 +74,8 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                         EmptyState(empty.getString("message"), empty.getString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
                             val action = empty.getJSONObject("action")
 
-                            action.optJSONObject("filterEdit")?.let(::filterEdit)
+                            if (action.has("inboxAreaId")) selectInboxArea("")
+                            else action.optJSONObject("filterEdit")?.let(::filterEdit)
                                 ?: model.openCapture(if (action.optJSONObject("capture")?.optBoolean("autoRecord") == true) AutoRecord.ON else AutoRecord.OFF)
                         }
                     }
@@ -92,7 +86,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                         if (row == null) GroupHeading(model, item.json)
                         else {
                             val readOnly = item.json.getJSONObject("row").optBoolean("readOnly")
-                            TaskRowItem(model, row, status = RowStatus.Icon, completable = !readOnly, actions = bulkRow(row, readOnly))
+                            TaskRowItem(model, row, inboxRow = true, status = RowStatus.Icon, completable = !readOnly, actions = bulkRow(row, readOnly))
                         }
                     }
                 }
@@ -103,23 +97,56 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InboxToolbar(model: InboxViewModel, view: JSONObject) = with(model.menu) {
-    val toolbar = view.getJSONObject("toolbar")
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            DirectControl(Lucide.ArrowUpDown, toolbar.getJSONObject("sort").getString("accessibilityLabel"), null, null, idle) { openDialog("sort") }
-            DirectControl(Lucide.Folder, toolbar.getJSONObject("group").getString("accessibilityLabel"), null, null, idle) { openDialog("group") }
-            val filters = toolbar.getJSONObject("filters")
-            DirectControl(Lucide.SlidersHorizontal, filters.getString("accessibilityLabel"), filters.getBoolean("selected"), filters.menuText("countLabel"), idle) {
-                openDialog("filters")
+    val c = LocalTheme.current.colors
+    val choices = view.getJSONObject("quickControls")
+    val areas = choices.menuObjects("areas")
+    val selectedArea = page?.params?.optString("inboxAreaId").orEmpty()
+    LaunchedEffect(selectedArea, areas.map { it.getString("id") }, idle) {
+        if (idle && selectedArea.isNotEmpty() && areas.none { it.getString("id") == selectedArea }) selectInboxArea("")
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(view.getString("title"), style = rnText(28, 700), color = c.text, modifier = Modifier.semantics { heading() })
+            view.optJSONObject("process")?.let { process ->
+                val scope = if (selectedArea.isEmpty()) "" else " · " + view.getString("scopeLabel")
+                Text(process.getString("label") + scope, style = rnText(14, 600), color = c.tint,
+                    modifier = Modifier.clip(CircleShape).background(c.filterBg)
+                        .clickable(enabled = idle, role = Role.Button) { model.openProcessing() }
+                        .semantics { contentDescription = process.getString("accessibilityLabel") + scope }.padding(horizontal = 12.dp, vertical = 12.dp))
+            }
+            DirectControl(Lucide.Brain, view.getJSONObject("mindSweep").getString("accessibilityLabel"), null, null, idle) { openMindSweep() }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            for (area in areas) {
+                val id = area.getString("id")
+                InboxChoice(area.getString("label"), id == selectedArea, idle) { selectInboxArea(id) }
             }
         }
-        view.getJSONObject("mindSweep").takeIf { it.getString("placement") == "accessory" }?.let { MindSweepPill(it, idle) { openMindSweep() } }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                for (option in choices.menuObjects("sorts")) {
+                    val value = option.getString("value")
+                    InboxChoice(option.getString("label"), value == view.getString("sortBy"), idle) { sort(value) }
+                }
+            }
+            OverflowTrigger(plain = true, enabled = idle) { openDialog("overflow") }
+        }
     }
 }
 
+@Composable
+private fun InboxChoice(label: String, on: Boolean, enabled: Boolean, choose: () -> Unit) {
+    val c = LocalTheme.current.colors
+    Box(Modifier.heightIn(min = 44.dp).selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = choose),
+        contentAlignment = Alignment.Center) {
+        Text(label, style = rnText(14, 600), color = if (on) c.tint else c.secondaryText,
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(if (on) Modifier.background(c.filterBg) else Modifier)
+                .padding(horizontal = 10.dp, vertical = 5.dp))
+    }
+}
 
 @Composable
 internal fun DirectControl(icon: ImageVector, label: String, selected: Boolean?, count: String?, enabled: Boolean, action: () -> Unit) {
@@ -138,43 +165,5 @@ internal fun DirectControl(icon: ImageVector, label: String, selected: Boolean?,
             Icon(icon, null, tint = if (on) c.tint else c.secondaryText, modifier = Modifier.size(16.dp))
             count?.let { Text(it, style = rnText(13, 700), color = c.tint) }
         }
-    }
-}
-
-
-@Composable
-private fun MindSweepPill(mindSweep: JSONObject, enabled: Boolean, action: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val label = mindSweep.getString("accessibilityLabel")
-    Row(Modifier.fade(if (enabled) 1f else 0.45f).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(c.filterBg).rnBorder(1.dp, c.border, RoundedCornerShape(18.dp))
-        .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { action(); true } else disabled() }
-        .clickable(enabled = enabled, onClick = action).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(Lucide.Brain, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
-        Text(mindSweep.getString("label"), style = rnText(14, 600), color = c.secondaryText, maxLines = 2)
-    }
-}
-
-
-@Composable
-private fun ProcessButton(model: InboxViewModel, process: JSONObject) = with(model) {
-    ActionButton(Lucide.ListChecks, process.getString("label"), writable && !busy && failedAction == null, process.getString("accessibilityLabel")) { openProcessing() }
-}
-
-
-@Composable
-private fun ActionButton(icon: ImageVector, label: String, enabled: Boolean, description: String = label, dimmed: Boolean = false, action: () -> Unit) {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    val shape = RoundedCornerShape(12.dp)
-    val material = theme.isMaterial
-    Row(Modifier.fade(if (dimmed) 0.45f else 1f).padding(bottom = 12.dp).fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(if (material) theme.filledBg else theme.processWash)
-        .then(if (material) Modifier else Modifier.rnBorder(1.dp, c.tint, shape))
-        .clearAndSetSemantics { contentDescription = description; role = Role.Button; if (enabled) onClick { action(); true } else disabled() }
-        .clickable(enabled = enabled, onClick = action).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = if (material) theme.filledText else c.tint, modifier = Modifier.size(18.dp))
-        Text(label, style = rnText(15, 600), color = if (material) theme.filledText else c.text, textAlign = TextAlign.Center,
-            maxLines = 2, modifier = Modifier.padding(start = 8.dp))
     }
 }

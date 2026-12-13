@@ -113,7 +113,7 @@ private val MENU_STATUSES = listOf("inbox", "next", "waiting", "someday", "done"
 fun TaskRowItem(
     model: InboxViewModel, task: TaskRow, status: RowStatus = RowStatus.Hidden, star: RowStar = RowStar.Hidden,
     completable: Boolean = true, note: String? = null, available: Boolean = false, focusHighlight: Boolean = false,
-    starBlocked: String? = null, details: Boolean = false, actions: RowActions? = null,
+    starBlocked: String? = null, details: Boolean = false, actions: RowActions? = null, inboxRow: Boolean = false,
 ) = with(model) {
     val theme = LocalTheme.current
     val c = theme.colors
@@ -150,7 +150,7 @@ fun TaskRowItem(
     val onTap = { if (selecting) actions?.select?.invoke() else openEditor(task.id) }
     val longPress = actions?.longPress ?: actions?.select
     val currentLongPress by rememberUpdatedState(longPress)
-    val shape = RoundedCornerShape(theme.rowRadius)
+    val shape = RoundedCornerShape(if (inboxRow) 0.dp else theme.rowRadius)
     val strip = theme.priority(meta.priority)
     val showStar = star != RowStar.Hidden && meta.canFocus
     val showStatus = status != RowStatus.Hidden && meta.statusControl != null
@@ -158,25 +158,35 @@ fun TaskRowItem(
 
     val highlighted = (focusHighlight && showStar && task.isFocusedToday || listed == null && isHighlighted(task.id)) && !selecting
     val picked = selecting && actions?.selected == true
-    Box(Modifier.padding(bottom = 6.dp)) {
+    Box(Modifier.padding(bottom = if (inboxRow) 0.dp else 6.dp)) {
         SwipeTray(tray, enabled = trayActions.isNotEmpty(), shape = shape, isEnabled = trayEnabled, run = runTray, onLongDone = onLongDone) {
             Row(
-                Modifier.fillMaxWidth().clip(shape).background(c.bg).background(if (available && !selecting) theme.availableBg else c.taskItemBg)
-                    .rnBorder(if (highlighted || selecting) 2.dp else 1.dp,
-                        if (highlighted || picked) c.tint else if (available && !selecting) theme.availableBorder else c.border, shape)
+                Modifier.fillMaxWidth().clip(shape).background(c.bg).background(if (available && !selecting) theme.availableBg else if (inboxRow && picked) c.filterBg else if (inboxRow) c.bg else c.taskItemBg)
+                    .then(if (inboxRow && !highlighted && !selecting) Modifier else Modifier.rnBorder(if (highlighted || selecting) 2.dp else 1.dp,
+                        if (highlighted || picked) c.tint else if (available && !selecting) theme.availableBorder else c.border, shape))
 
                     .pointerInput(canEdit, selecting, longPress != null) {
                         detectTapGestures(onLongPress = longPress?.let { { _: Offset -> if (canEdit) currentLongPress?.invoke() } }) { if (canEdit) onTap() }
                     }
                     .drawBehind {
 
+                        if (inboxRow) drawLine(c.border, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
                         if (strip != null) drawRoundRect(strip, Offset(6.dp.toPx(), 8.dp.toPx()),
                             Size(3.dp.toPx(), size.height - 16.dp.toPx()), CornerRadius(2.dp.toPx()))
                     }
-                    .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = if (showStatus || showStar) 4.dp else 16.dp),
+                    .padding(start = if (inboxRow) 4.dp else 16.dp, top = if (inboxRow) 5.dp else 10.dp, bottom = if (inboxRow) 5.dp else 10.dp, end = if (showStatus || showStar) 4.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
 
+                if (inboxRow && completable && !selecting) {
+                    val label = t("review.markDone") + ", " + task.title
+                    Box(Modifier.size(48.dp)
+                        .clickable(enabled = canComplete, role = Role.Checkbox) { complete(task.id, task.taskRevision, askNext = true, inboxFeedback = true) }
+                        .semantics { contentDescription = label; toggleableState = ToggleableState.Off },
+                        contentAlignment = Alignment.Center) {
+                        Icon(Lucide.Square, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
+                    }
+                }
                 if (selecting) Box(Modifier.padding(end = 12.dp).size(22.dp).clip(CircleShape).rnBorder(1.5.dp, c.tint, CircleShape)
                     .background(if (picked) c.tint else c.taskItemBg), contentAlignment = Alignment.Center) {
                     if (picked) Icon(Lucide.CheckBold, null, tint = theme.onAction, modifier = Modifier.size(12.dp))
@@ -184,7 +194,7 @@ fun TaskRowItem(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
 
-                        Text(task.title, style = rnText(15, 500, 20).copy(textDirection = if (meta.rtl) TextDirection.Rtl else TextDirection.Ltr),
+                        Text(task.title, style = rnText(if (inboxRow) 16 else 15, if (inboxRow) 600 else 500, 20).copy(textDirection = if (meta.rtl) TextDirection.Rtl else TextDirection.Ltr),
                             color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             textAlign = if (meta.rtl) TextAlign.Right else TextAlign.Left,
                             modifier = Modifier.weight(1f).testTag("task-row")

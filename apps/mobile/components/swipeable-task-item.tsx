@@ -25,7 +25,7 @@ import {
 import type { Area, Project, ProjectSequenceTaskCue, Section, Task, TaskMoveDestination, TaskRowSwipeAction, TaskStatus } from '@mindwtr/core';
 import { useLanguage } from '../contexts/language-context';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, useWindowDimensions } from 'react-native';
+import { type Animated, Platform, useWindowDimensions } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { ThemeColors } from '../hooks/use-theme-colors';
 import { useStatusColors } from '../hooks/use-status-colors';
@@ -82,6 +82,7 @@ export interface SwipeableTaskItemProps {
     showFocusHighlight?: boolean;
     hideStatusBadge?: boolean;
 
+    inboxRow?: boolean;
     statusBadgeAsIcon?: boolean;
     sequenceCue?: ProjectSequenceTaskCue;
     sequenceLabel?: string;
@@ -234,6 +235,7 @@ function SwipeableTaskItemInner({
     focusToggleDisabledLabel,
     showFocusHighlight = true,
     hideStatusBadge = false,
+    inboxRow = false,
     statusBadgeAsIcon = false,
     sequenceCue,
     sequenceLabel,
@@ -407,8 +409,11 @@ function SwipeableTaskItemInner({
         });
     }, [showToast, t]);
 
+    const completing = useRef(false);
     const handleStatusChange = useCallback((status: TaskStatus) => {
-        if (interactionDisabled) return;
+        if (interactionDisabled || completing.current) return;
+        const inboxCompletion = inboxRow && status === 'done';
+        if (inboxCompletion) completing.current = true;
         const previousStatus = task.status;
         const wasFocusedToday = task.isFocusedToday === true;
         void settleStoreAction(() => onStatusChange(status))
@@ -421,7 +426,7 @@ function SwipeableTaskItemInner({
 
 
                     showToast({
-                        message: formatTaskMarkedDoneMessage(t, task.title),
+                        message: (inboxCompletion ? '✓ ' : '') + formatTaskMarkedDoneMessage(t, task.title),
                         tone: 'info',
                         actionLabel: tFallback(t, 'common.undo', 'Undo'),
                         onAction: () => {
@@ -435,8 +440,8 @@ function SwipeableTaskItemInner({
                     });
                     openProjectNextActionPromptIfNeeded(task.id);
                 }
-            });
-    }, [interactionDisabled, onStatusChange, openProjectNextActionPromptIfNeeded, showActionFailure, showToast, t, task.id, task.isFocusedToday, task.status, task.title]);
+            }).finally(() => { completing.current = false; });
+    }, [inboxRow, interactionDisabled, onStatusChange, openProjectNextActionPromptIfNeeded, showActionFailure, showToast, t, task.id, task.isFocusedToday, task.status, task.title]);
 
     const handleMoveToDestination = useCallback((destination: TaskMoveDestination) => {
         if (interactionDisabled) return;
@@ -655,10 +660,11 @@ function SwipeableTaskItemInner({
 
     const showTrayLabels = fontScale <= TRAY_LABEL_MAX_FONT_SCALE;
 
-    const renderLeftActions = () => (
+    const renderLeftActions = (progress: Animated.AnimatedInterpolation<number>) => (
         <SwipeableTaskItemTray
             actions={swipeActions.swipeRight}
             side="left"
+            progress={inboxRow ? progress : undefined}
             showLabels={showTrayLabels}
             statusColors={statusColors}
             t={t}
@@ -667,10 +673,11 @@ function SwipeableTaskItemInner({
         />
     );
 
-    const renderRightActions = () => (
+    const renderRightActions = (progress: Animated.AnimatedInterpolation<number>) => (
         <SwipeableTaskItemTray
             actions={swipeActions.swipeLeft}
             side="right"
+            progress={inboxRow ? progress : undefined}
             showLabels={showTrayLabels}
             statusColors={statusColors}
             t={t}
@@ -800,6 +807,8 @@ function SwipeableTaskItemInner({
         <SwipeableTaskItemContent
             accessibilityActions={accessibilityActions}
             accessibilityHint={swipeAccessibilityHint}
+            inboxRow={inboxRow}
+            onComplete={inboxRow && !interactionDisabled && !selectionMode ? () => handleStatusChange('done') : undefined}
             canShowFocusToggle={canShowFocusToggle}
             hideStatusBadge={hideStatusBadge || !showStatusBadge}
             hideDetails={hideDetails}

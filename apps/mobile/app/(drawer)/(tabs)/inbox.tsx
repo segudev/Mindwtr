@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useStartupScreenReady } from '@/hooks/use-startup-screen-ready';
 import { WidgetLaunchDestination } from '@/hooks/use-widget-launch';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { Platform, ScrollView, Text, View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Brain, ListChecks } from 'lucide-react-native';
 
-import { buildInboxScreenModel, selectProcessInboxQueue, useTaskStore } from '@mindwtr/core';
+import { buildInboxScreenModel, getInboxQuickControls, resolveNonDoneTaskSortBy, selectProcessInboxQueue, useTaskStore } from '@mindwtr/core';
 import { TaskList, type TaskListGroupBy } from '../../../components/task-list';
 import { InboxProcessingModal } from '../../../components/inbox-processing-modal';
 import { ErrorBoundary } from '../../../components/ErrorBoundary';
@@ -24,6 +24,10 @@ export default function InboxScreen() {
   const settings = useTaskStore((state) => state.settings);
   const tasks = useTaskStore((state) => state.tasks);
   const projects = useTaskStore((state) => state.projects);
+  const android = Platform.OS === 'android';
+  const areas = useTaskStore((state) => state.areas);
+  const updateSettings = useTaskStore((state) => state.updateSettings);
+  const [areaId, setAreaId] = useState('');
   const { t } = useLanguage();
   const tc = useThemeColors();
   const tokens = useThemeTokens();
@@ -47,6 +51,16 @@ export default function InboxScreen() {
     [displayRevision, projects, tasks],
   );
   const screen = buildInboxScreenModel({ count: processingCount, settings, t });
+  const controls = useMemo(() => android ? getInboxQuickControls(areas, settings, t) : null, [android, areas, settings, t]);
+  const activeAreaId = controls?.areas.some(area => area.id === areaId) ? areaId : '';
+  const sortBy = resolveNonDoneTaskSortBy(settings?.taskSortBy, settings);
+  const choice = (id: string, label: string, selected: boolean, onPress: () => void) => (
+    <TouchableOpacity key={id} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+      accessibilityLabel={label} onPress={onPress} style={styles.choiceTarget}>
+      <Text style={[styles.choice, { color: selected ? tc.tint : tc.secondaryText, backgroundColor: selected ? tc.filterBg : 'transparent' }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+  const processScope = activeAreaId ? ' · ' + screen.scopeLabel : '';
   const inboxScopeHint = (
     <View style={styles.scopeHint}>
       <CompactText style={[styles.scopeHintText, { color: tc.secondaryText }]}>
@@ -124,12 +138,37 @@ export default function InboxScreen() {
         showHeader={false}
         enableBulkActions
         enableInboxBulkOrganize
-        onEmptyAction={() => openQuickCapture({ autoRecord: screen.autoRecord })}
-        headerAccessory={screen.mindSweep.placement === 'accessory' ? mindSweepPill : undefined}
+        onEmptyAction={() => activeAreaId ? setAreaId('') : openQuickCapture({ autoRecord: screen.autoRecord })}
+        headerAccessory={!android && screen.mindSweep.placement === 'accessory' ? mindSweepPill : undefined}
         groupBy={groupBy}
         onChangeGroupBy={setGroupBy}
-        primaryActionRow={primaryActionRow}
-        listHeaderComponent={inboxScopeHint}
+        androidInbox={android}
+        inboxAreaId={activeAreaId}
+        leadingAccessory={controls && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel={t('sort.label')}>
+            {controls.sorts.map(option => choice(option.value, option.label, sortBy === option.value, () => { void updateSettings({ taskSortBy: option.value }); }))}
+          </ScrollView>
+        )}
+        primaryActionRow={controls ? (
+          <View style={styles.androidHeading}>
+            <View style={styles.androidActions}>
+              <Text accessibilityRole="header" style={[styles.heading, { color: tc.text }]}>{screen.title}</Text>
+              {screen.process && <TouchableOpacity accessibilityRole="button" accessibilityLabel={screen.process.accessibilityLabel + processScope}
+                style={[styles.processPill, { backgroundColor: tc.filterBg }]} onPress={() => {
+                  void dismissMobileHint('inbox-project');
+                  setShowProcessing(true);
+                }}><Text style={{ color: tc.tint, fontWeight: '600' }}>{screen.process.label + processScope}</Text></TouchableOpacity>}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={screen.mindSweep.label}
+                style={styles.sweepIcon} onPress={() => router.push('/mind-sweep-modal')}>
+                <Brain size={21} color={tc.secondaryText} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel={screen.scopeLabel}>
+              {controls.areas.map(area => choice(area.id, area.label, area.id === activeAreaId, () => setAreaId(area.id)))}
+            </ScrollView>
+          </View>
+        ) : primaryActionRow}
+        listHeaderComponent={android ? undefined : inboxScopeHint}
         defaultEditTab="task"
       />
       <ErrorBoundary>
@@ -143,6 +182,13 @@ export default function InboxScreen() {
 }
 
 const styles = StyleSheet.create({
+  androidHeading: { paddingHorizontal: 16, paddingTop: 6 },
+  androidActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  heading: { fontSize: 28, fontWeight: '700', marginEnd: 'auto' },
+  processPill: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 22 },
+  sweepIcon: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  choiceTarget: { minHeight: 44, justifyContent: 'center' },
+  choice: { fontSize: 14, fontWeight: '600', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 12, overflow: 'hidden' },
   container: {
     flex: 1,
   },

@@ -955,6 +955,7 @@ export default function TabLayout() {
         name="inbox"
         options={{
           title: t('tab.inbox'),
+          ...(Platform.OS === 'android' ? { headerTitle: () => null } : {}),
           tabBarIcon: ({ color, focused }) => (
             <Inbox size={focused ? 26 : 24} color={color} strokeWidth={2} opacity={focused ? 1 : 0.8} />
           ),

@@ -26,6 +26,8 @@ interface SwipeableTaskItemContentProps {
     hideStatusBadge: boolean;
 
     hideDetails: boolean;
+    inboxRow?: boolean;
+    onComplete?: () => void;
 
     statusBadgeAsIcon: boolean;
     isDark: boolean;
@@ -65,6 +67,8 @@ export function SwipeableTaskItemContent({
     focusToggleDisabledLabel,
     hideStatusBadge,
     hideDetails,
+    inboxRow,
+    onComplete,
     statusBadgeAsIcon,
     isDark,
     isHighlighted,
@@ -385,6 +389,9 @@ export function SwipeableTaskItemContent({
                 isMaterial ? { borderRadius: shape.large } : undefined,
                 { backgroundColor: tc.taskItemBg },
                 { borderWidth: 1, borderColor: tc.border },
+                inboxRow && { backgroundColor: tc.bg, borderRadius: 0, borderWidth: 0, borderBottomWidth: 1,
+                    paddingStart: 4, paddingVertical: 5, marginBottom: 0 },
+                inboxRow && isMultiSelected && { backgroundColor: tc.filterBg },
                 isAvailableNextAction && !selectionMode && {
                     backgroundColor: isDark ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.05)',
                     borderColor: isDark ? 'rgba(59, 130, 246, 0.34)' : 'rgba(59, 130, 246, 0.24)',
@@ -416,6 +423,14 @@ export function SwipeableTaskItemContent({
                     pointerEvents="none"
                 />
             )}
+            {onComplete && (
+                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: false }}
+                    accessibilityLabel={t('review.markDone') + ', ' + task.title}
+                    onPress={event => { event.stopPropagation(); onComplete(); }}
+                    style={{ width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+                    <View style={{ width: 18, height: 18, borderRadius: 5, borderColor: tc.secondaryText, borderWidth: 1.5 }} />
+                </Pressable>
+            )}
             {selectionMode && (
                 <View
                     style={[
@@ -435,6 +450,7 @@ export function SwipeableTaskItemContent({
                     <Text
                         style={[
                             styles.taskTitle,
+                            inboxRow && { fontSize: 16, fontWeight: '600' },
                             { color: tc.text, writingDirection: textDirection, textAlign },
                             canShowFocusToggle && styles.taskTitleFlex,
                         ]}

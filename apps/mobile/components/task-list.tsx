@@ -204,6 +204,9 @@ interface TaskListScrollProps {
 
 
 interface TaskListChromeProps {
+  androidInbox?: boolean;
+  inboxAreaId?: string;
+  leadingAccessory?: React.ReactNode;
 
   overflowPlacement?: 'inline' | 'navigation';
   showHeader?: boolean;
@@ -248,6 +251,9 @@ export interface TaskListProps
 
 function TaskListComponent({
   statusFilter,
+  androidInbox = false,
+  inboxAreaId,
+  leadingAccessory,
   title,
   taskSource,
   overflowPlacement = 'inline',
@@ -544,6 +550,7 @@ function TaskListComponent({
     if (statusListKind) {
       return selectStatusListTasks({
         kind: statusListKind,
+        inboxAreaId,
         tasks,
         projects,
         allProjects,
@@ -572,7 +579,7 @@ function TaskListComponent({
       if (!isTaskInActiveProject(task, projectById)) return false;
       return isVisibleInArea(task) && matchesStatus;
     });
-  }, [allProjects, areaById, includeArchived, includeArchivedReferenceProjects, includeDone, projectById, projectId, projects, resolvedAreaFilter, statusFilter, statusListKind, tasks]);
+  }, [allProjects, areaById, inboxAreaId, includeArchived, includeArchivedReferenceProjects, includeDone, projectById, projectId, projects, resolvedAreaFilter, statusFilter, statusListKind, tasks]);
 
 
   const statusListFilterOptions = useMemo(() => (statusListKind
@@ -612,6 +619,7 @@ function TaskListComponent({
   const filterSummary = useMemo(() => (statusListKind
     ? buildStatusListFilterSummary({
       kind: statusListKind,
+      inboxAreaName: inboxAreaId ? areaById.get(inboxAreaId)?.name : undefined,
       chips: selections.chips.map(({ id, label, excluded }) => ({ id, label, excluded: excluded === true })),
       activeCount: selections.activeCount,
       hasActive: selections.hasActive,
@@ -619,7 +627,7 @@ function TaskListComponent({
       settings,
       t,
     })
-    : null), [archivedReferenceFilterActive, selections.activeCount, selections.chips, selections.hasActive, settings, statusListKind, t]);
+    : null), [areaById, inboxAreaId, archivedReferenceFilterActive, selections.activeCount, selections.chips, selections.hasActive, settings, statusListKind, t]);
   const hasActiveTaskFilters = selections.hasActive;
   const totalFilterActiveCount = filterSummary?.activeCount ?? selections.activeCount;
   const hasAnyActiveFilters = filterSummary?.hasActive ?? hasActiveTaskFilters;
@@ -1351,6 +1359,7 @@ function TaskListComponent({
     return (
       <ErrorBoundary>
         <SwipeableTaskItem
+          inboxRow={androidInbox}
           actions={rowActions}
           hideDetails
           hideChecklistProgress={hideChecklistProgressForList}
@@ -1374,6 +1383,7 @@ function TaskListComponent({
       </ErrorBoundary>
     );
   }, [
+    androidInbox,
     effectiveBulkActions,
     getTaskSequenceCue,
     highlightTaskId,
@@ -1624,10 +1634,12 @@ function TaskListComponent({
       {overflowPlacement === 'navigation' ? (
         <TaskListNavigationOverflow headerRight={renderNavigationOverflow} />
       ) : null}
+      {androidInbox && primaryActionRow}
       <TaskListHeader
+        leadingAccessory={leadingAccessory}
         activeFilterChips={activeFilterChips}
         count={orderedTasks.length}
-        directControls={statusFilter === 'inbox' && overflowPlacement === 'inline'}
+        directControls={!androidInbox && statusFilter === 'inbox' && overflowPlacement === 'inline'}
         filterActiveCount={totalFilterActiveCount}
         groupByLabel={showGroupControl ? groupByLabel : undefined}
         hasActiveFilters={hasAnyActiveFilters}
@@ -1646,7 +1658,7 @@ function TaskListComponent({
         title={title}
       />
 
-      {primaryActionRow}
+      {!androidInbox && primaryActionRow}
 
       <TaskFilterSheet
         visible={filtersVisible}
