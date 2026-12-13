@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { dismissOnboarding, localDateKey, seedAppData } from './seed';
 
 test.beforeEach(async ({ page }) => {
@@ -25,7 +25,21 @@ test.beforeEach(async ({ page }) => {
     });
     await page.goto('/?view=inbox');
     await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+    await expect(page.locator('[data-task-id=samples]')).toBeVisible();
 });
+
+async function seedStudioHeading(page: Page, title: string, archived = false) {
+    await page.addInitScript(({ title, archived }) => {
+        if (sessionStorage.getItem('studio-heading-seeded')) return;
+        const data = JSON.parse(localStorage.getItem('mindwtr-data')!);
+        if (archived) data.projects.find((project: { id: string }) => project.id === 'studio').status = 'archived';
+        data.sections.push({ id: 'phase', projectId: 'studio', title, order: 0 });
+        data.tasks.find((task: { id: string }) => task.id === 'A').sectionId = 'phase';
+        localStorage.setItem('mindwtr-data', JSON.stringify(data));
+        sessionStorage.setItem('studio-heading-seeded', 'true');
+    }, { title, archived });
+    await page.reload();
+}
 
 test('navigates at native compact width, finds lists and projects and opens sync settings', async ({
     page,
@@ -204,13 +218,7 @@ test('drags project headings and persists the order', async ({ page }) => {
 });
 
 test('a duplicate project name keeps the heading intact and allows a different move', async ({ page }) => {
-    await page.evaluate(() => {
-        const data = JSON.parse(localStorage.getItem('mindwtr-data')!);
-        data.sections.push({ id: 'phase', projectId: 'studio', title: 'Studio tasks', order: 0 });
-        data.tasks.find((task: { id: string }) => task.id === 'A').sectionId = 'phase';
-        localStorage.setItem('mindwtr-data', JSON.stringify(data));
-    });
-    await page.reload();
+    await seedStudioHeading(page, 'Studio tasks');
     await page.locator('[data-view="project:studio"]').click();
     await page.getByRole('button', { name: 'Reorder Studio tasks' }).click();
     const menu = page.getByRole('menu');
@@ -366,14 +374,7 @@ test('quick capture keeps help folded and the save action reachable in a small w
 });
 
 test('opening an archived project stays in the compact layout and protects the finished tasks', async ({ page }) => {
-    await page.evaluate(() => {
-        const data = JSON.parse(localStorage.getItem('mindwtr-data')!);
-        data.projects.find((project: { id: string }) => project.id === 'studio').status = 'archived';
-        data.sections.push({ id: 'phase', projectId: 'studio', title: 'Phase one', order: 0 });
-        data.tasks.find((task: { id: string }) => task.id === 'A').sectionId = 'phase';
-        localStorage.setItem('mindwtr-data', JSON.stringify(data));
-    });
-    await page.reload();
+    await seedStudioHeading(page, 'Phase one', true);
     await page.locator('[data-view=history]').click();
     await page.locator('.things-project-link').filter({ hasText: 'Studio tasks' }).click();
     const project = page.locator('[data-things-list=projects]');
