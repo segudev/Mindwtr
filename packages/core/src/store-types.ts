@@ -988,7 +988,12 @@ export interface TaskStore {
 
     reorderProjects: (orderedIds: string[], areaId?: string) => Promise<void>;
 
-    reorderProjectTasks: (projectId: string, orderedIds: string[], sectionId?: string | null, movedTaskId?: string) => Promise<void>;
+    reorderProjectTasks: (
+        projectId: string,
+        orderedIds: string[],
+        sectionId?: string | null,
+        move?: string | { moveIntoSection: readonly string[] },
+    ) => Promise<void>;
 
     reorderBoardTasks: (status: TaskStatus, orderedIds: string[], movedTaskId?: string) => Promise<void>;
 

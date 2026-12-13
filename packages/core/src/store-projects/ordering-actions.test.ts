@@ -79,6 +79,16 @@ describe('reorderProjectTasks', () => {
         return tasks;
     };
 
+    it('keeps the whole selection in place if a dragged task or destination disappeared', async () => {
+        const original = seedProjectTasks(3);
+        const store = useTaskStore.getState();
+        const ids = ['task-1', 'task-0'];
+        await store.reorderProjectTasks(project.id, ids, 'missing-section', { moveIntoSection: ids });
+        expect(useTaskStore.getState()._allTasks).toEqual(original);
+        await store.reorderProjectTasks(project.id, ids, null, { moveIntoSection: ['task-1', 'missing-task'] });
+        expect(useTaskStore.getState()._allTasks).toEqual(original);
+    });
+
     it('updates only the moved task when a sparse order slot exists', async () => {
         const originalTasks = seedProjectTasks(100);
         const orderedIds = originalTasks.map((task) => task.id);

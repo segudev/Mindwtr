@@ -474,29 +474,42 @@ export const createOrderingActions = ({
         });
     },
 
-    reorderProjectTasks: async (projectId: string, orderedIds: string[], sectionId?: string | null, movedTaskId?: string) => {
+    reorderProjectTasks: async (projectId, orderedIds, sectionId, move) => {
         if (!projectId || orderedIds.length === 0) return;
+        const incoming = typeof move === 'object' ? move.moveIntoSection : [];
+        const movingIds = new Set(incoming);
+        const movedTaskId = typeof move === 'string' ? move : incoming.length === 1 ? incoming[0] : undefined;
+        const changesSection = (task: Task) =>
+            movingIds.has(task.id) && sectionId !== undefined && (task.sectionId ?? null) !== sectionId;
         let updates = new Map<string, number>();
         let changedCount = 0;
         await mutateTasks({ set, debouncedSave }, {
             selectTasks: (state) => {
+                if (movingIds.size) {
+                    const project = state._allProjects.find(row => row.id === projectId && !row.deletedAt);
+                    if (!project || project.status === 'archived' || sectionId === undefined) return [];
+                    if (sectionId && !state._allSections.some(row =>
+                        row.id === sectionId && row.projectId === projectId && !row.deletedAt)) return [];
+                }
                 const hasSectionFilter = sectionId !== undefined;
                 const isInProject = (task: Task) => {
                     if (task.projectId !== projectId || task.deletedAt) return false;
-                    if (!hasSectionFilter) return true;
+                    if (!hasSectionFilter || movingIds.has(task.id)) return true;
                     return sectionId ? task.sectionId === sectionId : !task.sectionId;
                 };
                 const projectTasks = state._allTasks.filter(isInProject);
+                // Reject a stale group drag as a whole if a source moved or disappeared.
+                if (movingIds.size && projectTasks.filter(task => movingIds.has(task.id)).length !== movingIds.size) return [];
                 updates = projectTaskOrderUpdates(projectTasks, orderedIds, movedTaskId);
-                const changed = projectTasks.filter((task) => updates.has(task.id));
+                const changed = projectTasks.filter((task) => changesSection(task) || updates.has(task.id));
                 changedCount = changed.length;
                 return changed;
             },
             buildUpdates: (task) => {
                 const nextOrder = updates.get(task.id);
                 return {
-                    order: nextOrder!,
-                    orderNum: nextOrder!,
+                    ...(changesSection(task) ? { sectionId: sectionId ?? undefined } : {}),
+                    ...(nextOrder !== undefined ? { order: nextOrder, orderNum: nextOrder } : {}),
                 };
             },
         });
