@@ -6,7 +6,7 @@ Plan for the Mindwtr fork, 3 December 2026. Desktop reference revision `c238f0be
 
 The fork now tracks the [compact desktop interface](../apps/desktop/src/components/things/) and its [regression tests](../e2e/qa-things-desktop.spec.ts). Both Android clients include the Inbox and scheduling changes from milestones 1 and 2. Verify the full Inbox flow on the emulator before closing milestone 1. For milestone 2, check spoken TalkBack output and soft-keyboard dismissal.
 
-The integration branch combines the fork baseline at `a08f6d632` with upstream `813f745c7`. From 1.4.0, the [stable workflow](../.github/workflows/release.yml) selects native Android and iOS builds. The [release-candidate workflow](../.github/workflows/release-rc.yml) also uses native Android for both standard and FOSS builds. The [version check](../scripts/ci/rn-release-allowed.sh) limits React Native releases to versions before 1.4.0.
+The integration branch combines the fork baseline at `a08f6d632` with [1.4.0](../docs/release-notes/1.4.0.md) and upstream's MCP packaging fix at `726520c1b`. From 1.4.0, the [stable workflow](../.github/workflows/release.yml) selects native Android and iOS builds. The [release-candidate workflow](../.github/workflows/release-rc.yml) also uses native Android for both standard and FOSS builds. The [version check](../scripts/ci/rn-release-allowed.sh) limits React Native releases to versions before 1.4.0.
 
 ## What to build first
 
