@@ -2,6 +2,12 @@
 
 Plan for the Mindwtr fork, 3 December 2026. Desktop reference revision `c238f0be4` (fork main), plus the local macOS QA design reviewed on that date.
 
+## Baseline on 13 December 2026
+
+The fork now tracks the [compact desktop interface](../apps/desktop/src/components/things/) and its [regression tests](../e2e/qa-things-desktop.spec.ts). Both Android clients include the Inbox and scheduling changes from milestones 1 and 2. Verify the full Inbox flow on the emulator before closing milestone 1. For milestone 2, check spoken TalkBack output and soft-keyboard dismissal.
+
+The React Native first sequence below describes the 1.3.x fork. [Upstream's 1.4 release workflow](https://github.com/dongdongbh/Mindwtr/blob/813f745c7/docs/development/native-android-release.md) selects the native client for stable Android builds. Revisit the implementation order before milestone 3 when integrating upstream.
+
 ## What to build first
 
 Start with the Inbox on a compact Android phone. A user should be able to scan titles, recognize an approaching deadline, capture a task with the center **+**, and complete a task from its row. This exercises the redesign in a daily workflow and gives us a phone-sized reference for Focus, Projects and search results.
@@ -12,7 +18,7 @@ Build each slice in React Native first and match it in Kotlin/Compose before clo
 
 The merged [Inbox tests](../e2e/inbox-things.spec.ts), [task-card tests](../e2e/things-task-card.spec.ts), [project pin tests](../e2e/project-pins.spec.ts) and [select tests](../e2e/desktop-select.spec.ts) describe the first target. They cover area pills, smart title suggestions, a lighter row, completion feedback, distinct start dates and deadlines, project identity and consistent menus.
 
-The local QA build goes further with Today, Upcoming, Anytime and Logbook, Quick Find, a project/area hierarchy, tag filtering, and heading and checklist actions. Its list rules change which tasks appear. For example, QA Upcoming chooses the earliest future start or due day, while a task explicitly focused for today can appear in Today without either date. Use those behaviors as candidates in milestone 5. Capture the local QA reference before implementation since it has uncommitted changes.
+The local QA build goes further with Today, Upcoming, Anytime and Logbook, Quick Find, a project/area hierarchy, tag filtering, and heading and checklist actions. Its list rules change which tasks appear. For example, QA Upcoming chooses the earliest future start or due day, while a task explicitly focused for today can appear in Today without either date. Use those behaviors as candidates in milestone 5.
 
 ## Implementation sequence
 

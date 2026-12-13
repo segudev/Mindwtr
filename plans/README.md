@@ -1,5 +1,9 @@
 # Plans index
 
+## Fork baseline — December 13, 2026
+
+[136. Bring the desktop redesign to Android](136-desktop-ux-to-android.md) tracks the Inbox, task editor and remaining Android milestones. The [desktop interaction register](../docs/testing/things-mac-interaction-register.md) records the macOS comparisons.
+
 ## Review from v1.3.6 — November 25, 2026
 
 | Plan | Impact | Effort | Verification |
