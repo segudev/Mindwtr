@@ -424,6 +424,21 @@ describe('task editor model rules', () => {
         return { ...layout, all: TASK_EDITOR_SECTION_ORDER.flatMap((id) => layout.sections[id]) };
     };
 
+    it('puts visible notes and dates first on Android and honors editor customization', () => {
+        const defaults = layoutOf({ compactSchedule: true });
+        expect(defaults.sections.basic.slice(0, 3)).toEqual(['description', 'startTime', 'dueDate']);
+        expect(new Set(defaults.all).size).toBe(defaults.all.length);
+        const custom = layoutOf({ compactSchedule: true, taskEditor: { hidden: ['startTime'], sections: { description: 'details' } } });
+        expect(custom.all).not.toContain('startTime');
+        expect(custom.sections.details).toContain('description');
+        expect(custom.sections.basic[0]).toBe('dueDate');
+        const taskEditor = { order: ['project', 'status'] as TaskEditorFieldId[] };
+        expect(layoutOf({ compactSchedule: true, taskEditor }).sections).toEqual(layoutOf({ taskEditor }).sections);
+        const reference = layoutOf({ compactSchedule: true, taskPatch: { status: 'reference' } });
+        expect(reference.all).not.toContain('dueDate');
+        expect(reference.all).not.toContain('startTime');
+    });
+
     it('shows the section field only inside a project, when sections exist or one is chosen', () => {
         expect(layoutOf({ hasProjectSections: true }).all).not.toContain('section');
         expect(layoutOf({ taskPatch: { projectId: 'p' } }).all).not.toContain('section');

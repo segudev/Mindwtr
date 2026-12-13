@@ -640,6 +640,7 @@ export const koOverrides: Record<string, string> = {
         'taskEdit.hideOptions': '옵션 숨기기',
         'taskEdit.discardChanges': '저장되지 않은 변경 사항을 취소하시겠습니까?',
         'taskEdit.discardChangesDesc': '지금 나가면 변경 사항이 손실됩니다.',
+        'taskEdit.when': '언제',
         'taskEdit.startDateLabel': '시작일',
         'taskEdit.dueDateLabel': '마감일',
         'taskEdit.reviewDateLabel': '검토 날짜',

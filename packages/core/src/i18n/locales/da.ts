@@ -640,6 +640,7 @@ export const daOverrides: Record<string, string> = {
     'taskEdit.discardChangesDesc': 'Dine ændringer vil gå tabt, hvis du forlader nu.',
     'taskEdit.unsavedChanges': 'Ikke-gemte ændringer',
     'taskEdit.saveOrDiscardChanges': 'Vil du gemme ændringerne, før du forlader?',
+    'taskEdit.when': 'Hvornår',
     'taskEdit.startDateLabel': 'Startdato',
     'taskEdit.dueDateLabel': 'Forfaldsdato',
     'taskEdit.reviewDateLabel': 'Gennemgangsdato',

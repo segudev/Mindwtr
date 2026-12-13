@@ -630,6 +630,7 @@ export const huOverrides: Record<string, string> = {
     'taskEdit.discardChangesDesc': 'A módosításai elvesznek, ha most kilép.',
     'taskEdit.unsavedChanges': 'Nem mentett módosítások',
     'taskEdit.saveOrDiscardChanges': 'Elmenti a módosításokat, mielőtt kilép?',
+    'taskEdit.when': 'Mikor',
     'taskEdit.startDateLabel': 'Kezdő dátum',
     'taskEdit.dueDateLabel': 'Határidő',
     'taskEdit.reviewDateLabel': 'Áttekintés dátuma',

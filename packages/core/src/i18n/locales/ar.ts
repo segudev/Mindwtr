@@ -483,6 +483,7 @@ export const arOverrides: Record<string, string> = {
         'taskEdit.noAreaOption': 'لا منطقة',
         'taskEdit.moreOptions': 'المزيد من الخيارات',
         'taskEdit.hideOptions': 'إخفاء الخيارات',
+        'taskEdit.when': 'متى',
         'taskEdit.startDateLabel': 'تاريخ البدء',
         'taskEdit.dueDateLabel': 'تاريخ الاستحقاق',
         'taskEdit.reviewDateLabel': 'تاريخ المراجعة',

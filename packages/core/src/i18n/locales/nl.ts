@@ -1,5 +1,7 @@
 
 export const nlOverrides: Record<string, string> = {
+    'taskEdit.when': 'Wanneer',
+    'calendar.deadline': 'Uiterste datum',
     'keybindings.goForward': 'Vooruit',
     "settings.fetchLinkTitles": "Paginatitels ophalen",
     "settings.fetchLinkTitlesHint": "Bezoek de gekoppelde website om opgeslagen links op dit apparaat een naam te geven.",

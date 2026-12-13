@@ -477,6 +477,7 @@ export const plOverrides: Record<string, string> = {
         'taskEdit.noAreaOption': 'Brak obszaru',
         'taskEdit.moreOptions': 'Więcej opcji',
         'taskEdit.hideOptions': 'Ukryj opcje',
+        'taskEdit.when': 'Kiedy',
         'taskEdit.startDateLabel': 'Data rozpoczęcia',
         'taskEdit.dueDateLabel': 'Termin',
         'taskEdit.reviewDateLabel': 'Data przeglądu',

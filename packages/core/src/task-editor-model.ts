@@ -4,7 +4,7 @@ import {
     isCustomTimeEstimate,
     resolveTimeEstimateOptions,
 } from './calendar-scheduling';
-import { normalizeClockTimeInput, safeFormatDate, safeParseDate, type DateFormatter } from './date';
+import { normalizeClockTimeInput, safeFormatDate, safeParseDate, type DateFormattingConfig, type DateFormatter } from './date';
 import { tFallback } from './i18n';
 import { getPersonOptionNames, getPersonSuggestionNames } from './people';
 import { filterProjectsBySelectedArea, getProjectChoiceState, groupProjectsForPicker } from './project-utils';
@@ -149,6 +149,7 @@ export type TaskEditorFieldLayoutInput = {
     checklist: Task['checklist'];
     taskEditor: TaskEditorSettings | undefined;
     hasProjectSections: boolean;
+    compactSchedule?: boolean;
     prioritiesEnabled: boolean;
     timeEstimatesEnabled: boolean;
 
@@ -173,11 +174,20 @@ export function getTaskEditorFieldLayout(input: TaskEditorFieldLayoutInput): Tas
         (fieldId) => !DEFAULT_TASK_EDITOR_VISIBLE.includes(fieldId) || disabledFields.has(fieldId)
     );
     const savedHidden = taskEditor?.hidden ?? defaultHidden;
-    const order = normalizeTaskEditorOrder(taskEditor?.order ?? [], disabledFields);
+    let order = normalizeTaskEditorOrder(taskEditor?.order ?? [], disabledFields);
     const known = new Set(order);
     const hidden = new Set(savedHidden.filter((id) => known.has(id)));
     disabledFields.forEach((fieldId) => hidden.add(fieldId));
     const assignments = getTaskEditorSectionAssignments(taskEditor);
+
+    // Keep an explicitly arranged editor in its saved order.
+    if (input.compactSchedule && (!taskEditor?.order?.length ||
+        taskEditor.order.join() === DEFAULT_TASK_EDITOR_ORDER.join())) {
+        const first: TaskEditorFieldId[] = ['description', 'startTime', 'dueDate'];
+        const promoted = first.filter(id => !taskEditor?.sections?.[id]);
+        for (const id of promoted) assignments[id] = 'basic';
+        order = [...promoted, ...order.filter(id => !promoted.includes(id))];
+    }
 
     const editStatus = draft?.status ?? task?.status;
     const isReference = editStatus === 'reference';
@@ -635,6 +645,7 @@ export type TaskEditorModelInput = {
     language?: string;
 
     groupDeferredProjects?: boolean;
+    androidScheduleFormatting?: DateFormattingConfig;
 };
 
 export type TaskDraftDestinationPicker = {
@@ -759,6 +770,7 @@ export function buildTaskEditorModel(input: TaskEditorModelInput): TaskEditorMod
         draft,
         checklist,
         taskEditor,
+        compactSchedule: Boolean(input.androidScheduleFormatting),
         hasProjectSections: projectSections.length > 0,
         prioritiesEnabled: flags.priorities,
         timeEstimatesEnabled: flags.timeEstimates,
@@ -777,6 +789,7 @@ export function buildTaskEditorModel(input: TaskEditorModelInput): TaskEditorMod
         t,
         now,
         formatDate,
+        scheduleFormatting: input.androidScheduleFormatting,
         defaultScheduleTime: normalizeClockTimeInput(input.settings.gtd?.defaultScheduleTime) || '',
     };
     return {

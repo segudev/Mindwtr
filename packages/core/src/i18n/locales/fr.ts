@@ -536,6 +536,7 @@ export const frOverrides: Record<string, string> = {
         'taskEdit.hideOptions': 'Masquer les options',
         'taskEdit.discardChanges': 'Annuler les changements',
         'taskEdit.discardChangesDesc': 'Vos changements seront perdus si vous quittez maintenant.',
+        'taskEdit.when': 'Quand',
         'taskEdit.startDateLabel': 'Date de début',
         'taskEdit.dueDateLabel': 'Date d’échéance',
         'taskEdit.reviewDateLabel': 'Date de revue',

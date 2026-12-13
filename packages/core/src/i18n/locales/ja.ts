@@ -653,6 +653,7 @@ export const jaOverrides: Record<string, string> = {
         'taskEdit.discardChangesDesc': 'ここで閉じると、変更した内容は失われます。',
         'taskEdit.unsavedChanges': '未保存の変更',
         'taskEdit.saveOrDiscardChanges': '閉じる前に変更を保存しますか？',
+        'taskEdit.when': 'いつ',
         'taskEdit.startDateLabel': '開始日',
         'taskEdit.dueDateLabel': '期限',
         'taskEdit.reviewDateLabel': 'レビュー日',

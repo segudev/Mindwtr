@@ -588,6 +588,9 @@ describe('task editor recurrence calendar preview parity', () => {
     const cases: Array<{ name: string; stored: Partial<Task>; edited?: Partial<TaskDraft>; hint: string }> = [
     { name: 'scheduled daily', stored: { recurrence: { rule: 'daily', strategy: 'strict' } }, hint: 'Next calendar preview: Oct 2, 2026.' },
     { name: 'custom monthly', stored: { dueDate: '2026-10-13', recurrence: { rule: 'monthly', strategy: 'strict', rrule: 'FREQ=MONTHLY;BYDAY=2TU' } }, hint: 'Next calendar preview: Nov 10, 2026.' },
+    { name: 'last Sunday of the month', stored: { dueDate: '2026-10-25', recurrence: {
+        rule: 'monthly', strategy: 'strict', rrule: 'FREQ=MONTHLY;BYDAY=-1SU',
+    } }, hint: 'Next calendar preview: Nov 29, 2026.' },
     { name: 'no recurrence', stored: {}, hint: '' },
     { name: 'exhausted count', stored: { recurrence: { rule: 'daily', strategy: 'strict', count: 3, completedOccurrences: 2 } }, hint: '' },
     { name: 'exhausted until', stored: { recurrence: { rule: 'daily', strategy: 'strict', until: '2026-10-01' } }, hint: '' },

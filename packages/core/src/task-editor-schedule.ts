@@ -1,3 +1,4 @@
+import { formatTaskScheduleDisplay, type TaskScheduleDisplay } from './task-schedule-display';
 import {
     createCustomTimeEstimate,
     formatTimeEstimateLabel,
@@ -13,6 +14,7 @@ import {
     safeParseDate,
     safeParseDueDate,
     type DateFormatter,
+    type DateFormattingConfig,
     type QuickDatePreset,
 } from './date';
 import { tFallback } from './i18n';
@@ -150,6 +152,7 @@ export function getTaskEditorQuickDates(
 }
 
 export type TaskEditorDatePart = {
+    display?: TaskScheduleDisplay;
 
     value: string;
 
@@ -167,13 +170,18 @@ export type TaskEditorDatePart = {
 export function getTaskEditorDatePart(
     field: TaskEditorDateField,
     value: string,
-    options: { t: Translate; now: Date; defaultScheduleTime?: string; formatDate: DateFormatter },
+    options: { t: Translate; now: Date; defaultScheduleTime?: string; formatDate: DateFormatter; scheduleFormatting?: DateFormattingConfig },
 ): TaskEditorDatePart {
     const { formatDate } = options;
     const parsed = value ? safeParseDate(value) : null;
     const hasTime = hasTimeComponent(value);
     const pickerDate = parsed ?? options.now;
+    const display = options.scheduleFormatting && field !== 'reviewAt' && formatTaskScheduleDisplay({
+        value, kind: field === 'dueDate' ? 'due' : 'start', relative: true,
+        now: options.now, dateFormatting: options.scheduleFormatting, t: options.t,
+    });
     return {
+        ...(display ? { display } : {}),
         value,
         label: formatTaskEditorDate(value, formatDate, options.t('common.notSet'), { due: field === 'dueDate' }),
         hasTime,

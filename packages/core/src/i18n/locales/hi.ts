@@ -480,6 +480,7 @@ export const hiOverrides: Record<string, string> = {
         'taskEdit.noAreaOption': 'कोई क्षेत्र नहीं',
         'taskEdit.moreOptions': 'अधिक विकल्प',
         'taskEdit.hideOptions': 'विकल्प छिपाएँ',
+        'taskEdit.when': 'कब',
         'taskEdit.startDateLabel': 'आरंभ करने की तिथि',
         'taskEdit.dueDateLabel': 'नियत तारीख',
         'taskEdit.reviewDateLabel': 'समीक्षा दिनांक',

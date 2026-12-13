@@ -641,6 +641,7 @@ export const svOverrides: Record<string, string> = {
         'taskEdit.discardChangesDesc': 'Dina ändringar går förlorade om du lämnar nu.',
         'taskEdit.unsavedChanges': 'Osparade ändringar',
         'taskEdit.saveOrDiscardChanges': 'Vill du spara ändringarna innan du lämnar?',
+        'taskEdit.when': 'När',
         'taskEdit.startDateLabel': 'Startdatum',
         'taskEdit.dueDateLabel': 'Förfallodatum',
         'taskEdit.reviewDateLabel': 'Granskningsdatum',

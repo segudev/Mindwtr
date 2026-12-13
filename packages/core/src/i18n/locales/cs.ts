@@ -565,6 +565,7 @@ export const csOverrides: Record<string, string> = {
         'taskEdit.hideOptions': 'Skrýt možnosti',
         'taskEdit.discardChanges': 'Zahodit neuložené změny?',
         'taskEdit.discardChangesDesc': 'Pokud nyní odejdete, změny budou ztraceny.',
+        'taskEdit.when': 'Kdy',
         'taskEdit.startDateLabel': 'Datum zahájení',
         'taskEdit.dueDateLabel': 'Termín',
         'taskEdit.reviewDateLabel': 'Datum revize',

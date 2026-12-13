@@ -649,6 +649,7 @@ export const en: Record<string, string> = {
         'taskEdit.discardChangesDesc': 'Your changes will be lost if you leave now.',
         'taskEdit.unsavedChanges': 'Unsaved changes',
         'taskEdit.saveOrDiscardChanges': 'Save your changes before leaving?',
+        'taskEdit.when': 'When',
         'taskEdit.startDateLabel': 'Start Date',
         'taskEdit.dueDateLabel': 'Due Date',
         'taskEdit.reviewDateLabel': 'Review Date',

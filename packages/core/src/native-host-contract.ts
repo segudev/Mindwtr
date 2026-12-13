@@ -1108,6 +1108,7 @@ export function createNativeHostContract(options: {
     focusModelCache?: boolean;
 
     projectPickerGroups?: boolean;
+    compactTaskEditor?: boolean;
 
     repeatingProjectCompletion?: boolean;
 } = {}) {
@@ -1748,6 +1749,7 @@ export function createNativeHostContract(options: {
                 task,
                 draft,
                 groupDeferredProjects: options.projectPickerGroups === true,
+                androidScheduleFormatting: options.compactTaskEditor ? dateFormatting() : undefined,
                 settings: state.settings,
                 projects: state.projects,
                 sections: state.sections,

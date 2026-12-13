@@ -683,6 +683,7 @@ export const zhHans: Record<string, string> = {
         'taskEdit.discardChangesDesc': '如果现在离开，你的更改将会丢失。',
         'taskEdit.unsavedChanges': '未保存的更改',
         'taskEdit.saveOrDiscardChanges': '离开前要保存更改吗？',
+        'taskEdit.when': '何时',
         'taskEdit.startDateLabel': '开始日期',
         'taskEdit.dueDateLabel': '截止日期',
         'taskEdit.reviewDateLabel': '回顾日期',

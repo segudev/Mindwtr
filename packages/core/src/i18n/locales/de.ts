@@ -539,6 +539,7 @@ export const deOverrides: Record<string, string> = {
         'taskEdit.noAreaOption': 'Kein Bereich',
         'taskEdit.moreOptions': 'Mehr Optionen',
         'taskEdit.hideOptions': 'Optionen verstecken',
+        'taskEdit.when': 'Wann',
         'taskEdit.startDateLabel': 'Anfangsdatum',
         'taskEdit.dueDateLabel': 'Fälligkeitsdatum',
         'taskEdit.reviewDateLabel': 'Revisions-Datum',

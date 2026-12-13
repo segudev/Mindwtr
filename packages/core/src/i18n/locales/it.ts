@@ -516,6 +516,7 @@ export const itOverrides: Record<string, string> = {
         'taskEdit.hideOptions': 'Nascondi opzioni',
         'taskEdit.discardChanges': 'Annullare le modifiche non salvate?',
         'taskEdit.discardChangesDesc': 'Le modifiche andranno perse se esci adesso.',
+        'taskEdit.when': 'Quando',
         'taskEdit.startDateLabel': 'Data di inizio',
         'taskEdit.dueDateLabel': 'Data di scadenza',
         'taskEdit.reviewDateLabel': 'Data di revisione',
