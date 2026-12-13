@@ -13,6 +13,7 @@ import {
     createAppLockIdleTracker,
     installAppLockKeyboardGuard,
     loadAppLockState,
+    loadWithAppLockState,
     resetAppLockStoreForTests,
     setAppLockEnabled,
     turnOffAppLockWhenUnavailable,
@@ -79,6 +80,53 @@ describe('startup', () => {
         });
         await loadAppLockState();
         expect(state()).toMatchObject({ locked: true, trigger: 'startup' });
+    });
+
+    const holdLockState = (reply: () => unknown) => {
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        setNativeInvokeTransport(async <T,>(command: string) => {
+            calls.push([command, undefined]);
+            await held;
+            return reply() as T;
+        });
+        return () => release();
+    };
+    const settle = () => vi.waitFor(() => undefined);
+
+    it('starts loading the app while the lock state is read and returns it only after the lock state is applied', async () => {
+        resetAppLockStoreForTests();
+        const release = holdLockState(() => ({ enabled: true, relockDelayMinutes: 1, locked: true }));
+        const load = vi.fn(async () => 'app');
+        let returned = false;
+        const loading = loadWithAppLockState(load).then((value) => {
+            returned = true;
+            expect(state()).toMatchObject({ enabled: true, locked: true, trigger: 'startup' });
+            return value;
+        });
+        await settle();
+        expect(calls.map(([command]) => command)).toEqual(['get_app_lock_state']);
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(returned).toBe(false);
+        release();
+        await expect(loading).resolves.toBe('app');
+    });
+
+    it('returns the app locked when the lock state read fails', async () => {
+        resetAppLockStoreForTests();
+        setNativeInvokeTransport(async () => {
+            throw new Error('ipc down');
+        });
+        await expect(loadWithAppLockState(async () => 'app')).resolves.toBe('app');
+        expect(state()).toMatchObject({ enabled: true, locked: true, trigger: 'startup' });
+    });
+
+    it('rejects when the app fails to load', async () => {
+        resetAppLockStoreForTests();
+        answer = () => ({ enabled: false, relockDelayMinutes: 0, locked: false });
+        await expect(loadWithAppLockState(async () => {
+            throw new Error('chunk failed');
+        })).rejects.toThrow('chunk failed');
     });
 });
 
@@ -174,5 +222,33 @@ describe('keyboard guard', () => {
         resetAppLockStoreForTests({ enabled: true, locked: false });
         expect(press({ key: 'p', ctrlKey: true })).toBe(false);
         expect(rightClick()).toBe(false);
+    });
+
+    it('blocks Enter and Space on a control beneath the lock screen, but not on the lock screen itself', () => {
+        installAppLockKeyboardGuard();
+        const hiddenButton = document.createElement('button');
+        const lockScreen = document.createElement('div');
+        lockScreen.setAttribute('data-app-lock-screen', '');
+        const unlockButton = document.createElement('button');
+        lockScreen.append(unlockButton);
+        document.body.append(hiddenButton, lockScreen);
+        const press = (target: Element, type: 'keydown' | 'keyup', key: string) => {
+            const event = new KeyboardEvent(type, { key, bubbles: true, cancelable: true });
+            target.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+
+        resetAppLockStoreForTests({ enabled: true, locked: true });
+        for (const type of ['keydown', 'keyup'] as const) {
+            expect(press(hiddenButton, type, 'Enter')).toBe(true);
+            expect(press(hiddenButton, type, ' ')).toBe(true);
+            expect(press(unlockButton, type, 'Enter')).toBe(false);
+            expect(press(unlockButton, type, ' ')).toBe(false);
+        }
+
+        resetAppLockStoreForTests({ enabled: true, locked: false });
+        expect(press(hiddenButton, 'keydown', 'Enter')).toBe(false);
+        hiddenButton.remove();
+        lockScreen.remove();
     });
 });

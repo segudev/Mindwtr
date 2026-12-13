@@ -207,7 +207,7 @@ describe('InboxProcessor links', () => {
         const dialog = view.getByRole('dialog', { name: 'attachments.addLink' });
         const input = within(dialog).getByRole('textbox');
         fireEvent.change(input, { target: { value: 'not a URL' } });
-        expect(within(dialog).getByRole('alert')).toBeInTheDocument();
+        expect(within(dialog).getByRole('status')).toBeInTheDocument();
         expect(within(dialog).getByRole('button', { name: 'common.save' })).toBeDisabled();
         fireEvent.keyDown(input, { key: 'Enter' });
         fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
@@ -1262,7 +1262,7 @@ describe('InboxProcessor', () => {
         });
         const { findByRole, getByRole, updateTask } = renderInboxProcessor({
             settings: {
-                ai: { enabled: true, provider: 'openai', baseUrl: 'http://localhost:11434/v1' },
+                ai: { enabled: true, provider: 'openai-compatible', baseUrl: 'http://localhost:11434/v1' },
                 gtd: { inboxProcessing: { projectFirst: true } },
             },
             areas: [workArea, { ...homeArea, deletedAt: nowIso }],
@@ -1290,7 +1290,7 @@ describe('InboxProcessor', () => {
         clarifyTask.mockImplementationOnce(() => new Promise<ClarifyResponse>((resolve) => { finishClarify = resolve; }));
         const { findByText, getByRole, queryByRole } = renderInboxProcessor({
             settings: {
-                ai: { enabled: true, provider: 'openai', baseUrl: 'http://localhost:11434/v1' },
+                ai: { enabled: true, provider: 'openai-compatible', baseUrl: 'http://localhost:11434/v1' },
                 gtd: { inboxProcessing: { projectFirst: true } },
             },
             areas: [workArea, homeArea],
@@ -1326,7 +1326,7 @@ describe('InboxProcessor', () => {
         clarifyTask.mockResolvedValueOnce(initialSuggestion)
             .mockResolvedValueOnce({ ...initialSuggestion, question: 'Which project is this?' });
         const { findByRole, findByText, getByRole, queryByRole } = renderInboxProcessor({
-            settings: { ai: { enabled: true, provider: 'openai', baseUrl: 'http://localhost:11434/v1' } },
+            settings: { ai: { enabled: true, provider: 'openai-compatible', baseUrl: 'http://localhost:11434/v1' } },
             areas: [workArea],
         });
 
@@ -1358,7 +1358,7 @@ describe('InboxProcessor', () => {
             settings: {
                 ai: {
                     enabled: true,
-                    provider: 'openai',
+                    provider: 'openai-compatible',
                     baseUrl: 'http://localhost:11434/v1',
                 },
             },

@@ -92,8 +92,11 @@ export function getClientIp(req: Request, options: ClientIpOptions = false): str
     }
     const forwarded = req.headers.get('x-forwarded-for');
     if (forwarded) {
-        const first = normalizeProxyIp(forwarded.split(',')[0]);
-        if (first) return first;
+        const hops = forwarded.split(',')
+            .map((item) => normalizeProxyIp(item))
+            .filter((item): item is string => Boolean(item));
+        const client = [...hops].reverse().find((hop) => !trustedProxyIps.has(hop)) ?? hops[0];
+        if (client) return client;
     }
     const cfIp = normalizeProxyIp(req.headers.get('cf-connecting-ip'));
     if (cfIp) return cfIp;
@@ -222,6 +225,15 @@ export function toRateLimitRoute(pathname: string): string {
     }
     if (/^\/v1\/tasks\/[^/]+$/.test(pathname)) {
         return '/v1/tasks/:id';
+    }
+    if (/^\/v1\/projects\/[^/]+$/.test(pathname)) {
+        return '/v1/projects/:id';
+    }
+    if (/^\/v1\/sections\/[^/]+$/.test(pathname)) {
+        return '/v1/sections/:id';
+    }
+    if (/^\/v1\/areas\/[^/]+$/.test(pathname)) {
+        return '/v1/areas/:id';
     }
     if (/^\/v1\/capture-tokens\/[^/]+$/.test(pathname)) {
         return '/v1/capture-tokens/:id';

@@ -70,9 +70,6 @@ struct TrashScreen: View {
                                 emptyState.frame(minHeight: max(0, geometry.size.height - 32))
                             }
                         }
-                        if model.busy || (!model.trashCurrent && model.trashError == nil) {
-                            ProgressView().frame(maxWidth: .infinity).padding(12)
-                        }
                     }
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     .listRowSeparator(.hidden)
@@ -82,6 +79,11 @@ struct TrashScreen: View {
                 .scrollContentBackground(.hidden)
                 .accessibilityIdentifier("trash-scroll")
                 .refreshable { await model.pullToRefresh() }
+                .overlay(alignment: .bottom) {
+                    if model.busy || (!model.trashCurrent && model.trashError == nil) {
+                        ProgressView().frame(maxWidth: .infinity).padding(12).allowsHitTesting(false)
+                    }
+                }
             }
             #if DEBUG && targetEnvironment(simulator)
             if model.trashBulkFixtureEnabled {
@@ -265,7 +267,7 @@ struct TrashScreen: View {
             .foregroundStyle(palette.secondary)
             if !project || !item.text("indicatorColor").isEmpty {
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(hex: project ? item.text("indicatorColor") : "6B7280"))
+                    .fill(palette.einkSafe(project ? Color(hex: item.text("indicatorColor")) : palette.secondary))
                     .frame(width: 4).accessibilityHidden(true)
             }
         }

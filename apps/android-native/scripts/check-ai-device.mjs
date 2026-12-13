@@ -234,13 +234,13 @@ const typeInto = async (tag, text, clear = true, settleMs = 700) => {
         sh('input keycombination KEYCODE_CTRL_LEFT KEYCODE_A');
         sh('input keyevent KEYCODE_DEL');
     }
-    sh(`input text '${text}'`);
+    if (text) sh(`input text '${text}'`);
     await sleep(settleMs);
 };
 
 const kinds = (kind) => stub.state.seen.filter((entry) => entry.kind === kind).length;
 
-const dialogTexts = (nodes) => nodes.filter((node) => node.class === 'android.widget.TextView').map((node) => node.text).filter(Boolean);
+const dialogTexts = (nodes) => nodes.filter((node) => node.class !== 'android.widget.EditText').map((node) => node.text).filter(Boolean);
 
 const commands = (operation, outcome = 'saved') => logs().replace(/\\/g, '').split('\n')
     .filter((line) => line.includes(`"operation":"${operation}"`) && line.includes(`"outcome":"${outcome}"`)).length;
@@ -303,7 +303,8 @@ try {
         await tapTag('ai-enabled', (current) => !switchOn(current, enableLabel), 'AI off');
         await until('AI off stored', () => aiSettings().enabled === false, 20_000);
     }
-    const expected = consentPrompt('openai');
+    const startProvider = aiSettings().provider ?? 'openai';
+    const expected = consentPrompt(startProvider);
     const settingsBefore = aiSettings();
 
     const asked = (prompt) => (current) => dialogTexts(current).includes(prompt.title) && Boolean(button(current, prompt.agree));
@@ -314,7 +315,7 @@ try {
     check(JSON.stringify(aiSettings()) === JSON.stringify(settingsBefore) && !rkStorage()['mindwtr-ai-provider-consent-v1'], '(1) nothing is written while the question is open');
     nodes = await tapExpecting(button(nodes, expected.agree), (current) => !asked(expected)(current) && switchOn(current, enableLabel), 'AI on after Agree');
     await until('AI on stored', () => aiSettings().enabled === true, 20_000);
-    check(JSON.parse(rkStorage()['mindwtr-ai-provider-consent-v1'] ?? '{}').openai === true, '(1) Agree recorded the consent under RN\'s key in RKStorage, then turned AI on');
+    check(JSON.parse(rkStorage()['mindwtr-ai-provider-consent-v1'] ?? '{}')[startProvider] === true, '(1) Agree recorded the consent under RN\'s key in RKStorage, then turned AI on');
 
     const gemini = consentPrompt('gemini');
     const geminiConsented = JSON.parse(rkStorage()['mindwtr-ai-provider-consent-v1']).gemini === true;
@@ -323,7 +324,15 @@ try {
         check(dialogTexts(nodes).includes(gemini.message), '(1) choosing Gemini while AI is on asks its own question');
         await tapExpecting(button(nodes, gemini.cancel), (current) => !asked(gemini)(current), 'the question closed');
         await sleep(1000);
-        check((aiSettings().provider ?? 'openai') === 'openai' && !JSON.parse(rkStorage()['mindwtr-ai-provider-consent-v1']).gemini, '(1) Cancel keeps OpenAI and records nothing');
+        check((aiSettings().provider ?? 'openai') === startProvider && !JSON.parse(rkStorage()['mindwtr-ai-provider-consent-v1']).gemini, '(1) Cancel keeps the provider and records nothing');
+    }
+    if (startProvider !== 'openai-compatible') {
+        const compatible = consentPrompt('openai-compatible');
+        nodes = await tapTag('ai-provider-openai-compatible', asked(compatible), 'the OpenAI-compatible consent question');
+        await tapExpecting(button(nodes, compatible.agree), (current) => !asked(compatible)(current), 'the question closed');
+        await until('OpenAI-compatible stored', () => aiSettings().provider === 'openai-compatible', 20_000);
+        check(Boolean(await reveal((current) => tagged(current, 'ai-base-url'), 'the base URL row')),
+            '(1) OpenAI-compatible shows the base URL row that official OpenAI hides');
     }
 
 
@@ -343,9 +352,9 @@ try {
     await typeInto('ai-assistant-key', KEYS.first);
     await hideKeyboard();
     await tapTag('ai-model', (current) => Boolean(current), 'the key field left');
-    await until('the key stored', () => /name="key_v1-mindwtr-ai-key_openai"/.test(sh(`run-as ${PKG} cat shared_prefs/SecureStore.xml`)), 20_000);
+    await until('the key stored', () => /name="key_v1-mindwtr-ai-key_openai-compatible"/.test(sh(`run-as ${PKG} cat shared_prefs/SecureStore.xml`)), 20_000);
     const secretPrefs = sh(`run-as ${PKG} cat shared_prefs/SecureStore.xml`);
-    const item = JSON.parse(/name="key_v1-mindwtr-ai-key_openai">([^<]*)</.exec(secretPrefs)[1].replace(/&quot;/g, '"'));
+    const item = JSON.parse(/name="key_v1-mindwtr-ai-key_openai-compatible">([^<]*)</.exec(secretPrefs)[1].replace(/&quot;/g, '"'));
     check(item.scheme === 'aes' && item.usesKeystoreSuffix === true && item.keystoreAlias === 'key_v1' && item.requireAuthentication === false
         && item.tlen >= 96 && item.ct && item.iv, '(3) the key is sealed in RN\'s SecureStore item (AES-GCM, key_v1, unauthenticated)');
     check(!secretPrefs.includes(KEYS.first), '(3) SecureStore holds no plain key');
@@ -587,6 +596,33 @@ try {
         const bearer = await modelsAsked(seenBefore, 'the model list asked after the kill');
         check(bearer === saved, '(9) a key the field showed as saved is the stored key after a kill at once after');
         journalClean(saved);
+    }
+
+    {
+        await openAI();
+        await unfold('ai-assistant-card', (current) => Boolean(tagged(current, 'ai-enabled')));
+        await typeInto('ai-base-url', '');
+        await hideKeyboard();
+        await until('the base URL cleared', () => !aiSettings().baseUrl, 20_000);
+        check(aiSettings().provider === 'openai-compatible', '(10) clearing the base URL keeps OpenAI-compatible');
+        check(Boolean(await reveal((current) => current.find((node) => node.text === en['settings.aiBaseUrlHint']), 'the base URL hint')),
+            '(10) with a blank base URL the hint row asks for the server URL');
+        const seenBefore = stub.state.seen.length;
+        nodes = await link(`title=${encodeURIComponent(`No server ${run}`)}`, (current) => Boolean(tagged(current, 'capture-modal-title')), 'the capture screen with no server');
+        for (let tries = 0; tries < 3 && keyboardShown(); tries += 1) await hideKeyboard();
+        nodes = await tapExpecting(tagged(await screen(), 'capture-modal-save-edit') ?? fail('no Save & edit'), (current) => inEditor(current), 'the no-server task\'s editor');
+        nodes = await tapExpecting(tagged(nodes, 'ai-clarify'), (current) => dialogTexts(current).includes(en['ai.errorTitle']) && Boolean(button(current, en['common.ok'])), 'the no-server alert', 60_000);
+        const alertText = dialogTexts(nodes).join(' | ');
+        check(alertText.includes('OpenAI-compatible needs the base URL of your server'), `(10) Clarify refuses before sending: ${alertText.slice(0, 200)}`);
+        check(stub.state.seen.length === seenBefore, '(10) the stub saw no request while the base URL was blank');
+        await tapExpecting(button(nodes, en['common.ok']), (current) => !dialogTexts(current).includes(en['ai.errorTitle']), 'the alert closed');
+        await toTabs();
+        await openAI();
+        await unfold('ai-assistant-card', (current) => Boolean(tagged(current, 'ai-enabled')));
+        await typeInto('ai-base-url', BASE_URL);
+        await hideKeyboard();
+        await until('the base URL stored again', () => aiSettings().baseUrl === BASE_URL, 20_000);
+        await toTabs();
     }
 
 

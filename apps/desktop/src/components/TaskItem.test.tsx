@@ -5,7 +5,8 @@ import * as core from '@mindwtr/core';
 import { act, render, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TaskItem } from '../components/TaskItem';
-import { Area, Project, Section, Task, configureDateFormatting, safeFormatDate, useTaskStore } from '@mindwtr/core';
+import { ProjectNextActionPromptHost } from '../components/Task/ProjectNextActionPromptHost';
+import { Area, Project, QUICK_ADD_STATUS_COMMANDS, Section, Task, configureDateFormatting, safeFormatDate, useTaskStore } from '@mindwtr/core';
 import { LanguageProvider } from '../contexts/language-context';
 import { useUiStore } from '../store/ui-store';
 import { holdSyncSave } from '../test/hold-sync-save';
@@ -400,9 +401,12 @@ describe('TaskItem', () => {
         fireEvent.click(view.getByRole('button', { name: 'Details' }));
         fireEvent.click(view.getByRole('button', { name: /add item/i }));
         fireEvent.change(view.getByPlaceholderText(/item name/i), { target: { value: 'Reusable step' } });
+        fireEvent.click(view.getByRole('button', { name: /^Status/ }));
         fireEvent.click(view.getByRole('button', { name: 'Next' }));
+        expect(view.queryByRole('dialog', { name: 'Status' })).toBeNull();
         expect(view.getByDisplayValue('Reusable step')).toBeInTheDocument();
         expect(view.getByRole('button', { name: /add to.*focus/i })).toBeInTheDocument();
+        fireEvent.click(view.getByRole('button', { name: /^Status/ }));
         fireEvent.click(view.getByRole('button', { name: 'Reference' }));
         expect(view.queryByRole('button', { name: /add to.*focus/i })).toBeNull();
         expect(view.getByDisplayValue('Reusable step')).toBeInTheDocument();
@@ -1135,6 +1139,47 @@ describe('TaskItem', () => {
         });
     });
 
+    it.each(QUICK_ADD_STATUS_COMMANDS)('applies an accepted /%s status command from the editor title', async (status) => {
+        const initialStatus = status === 'next' ? 'inbox' : 'next';
+        const editableTask: Task = { ...mockTask, id: `editor-title-status-${status}`, title: 'Email', status: initialStatus };
+        act(() => {
+            useTaskStore.setState((state) => ({
+                ...state,
+                tasks: [editableTask],
+                _allTasks: [editableTask],
+                _tasksById: new Map([[editableTask.id, editableTask]]),
+            }));
+        });
+
+        const { findByRole, getAllByRole, getByDisplayValue, getByRole } = render(
+            <LanguageProvider>
+                <TaskItem editorPresentation="inline" task={editableTask} />
+            </LanguageProvider>
+        );
+
+        await act(async () => {
+            fireEvent.click(getAllByRole('button', { name: /edit/i })[0]);
+        });
+        const titleInput = getByDisplayValue('Email') as HTMLInputElement;
+        fireEvent.change(titleInput, { target: { value: `Email /${status}` } });
+        titleInput.setSelectionRange(titleInput.value.length, titleInput.value.length);
+        fireEvent.click(titleInput);
+
+        expect(await findByRole('option', { name: `/${status}` })).toBeInTheDocument();
+        await act(async () => {
+            fireEvent.keyDown(titleInput, { key: 'Enter' });
+        });
+        await waitFor(() => expect(titleInput.value).toBe('Email'));
+
+        await act(async () => {
+            fireEvent.click(getByRole('button', { name: 'Save' }));
+        });
+
+        await waitFor(() => {
+            expect(useTaskStore.getState()._allTasks.find((task) => task.id === editableTask.id)?.status).toBe(status);
+        });
+    });
+
     it.each([
         { command: 'estimate', value: '45m', enabled: true, expected: 'custom:45' },
         { command: 'duration', value: '1h30m', enabled: true, expected: 'custom:90' },
@@ -1580,7 +1625,7 @@ describe('TaskItem', () => {
             ...mockTask,
             id: 'quick-actions-task',
         };
-        const { container, getByRole, getByText, queryByRole } = render(
+        const { container, getByRole, queryByRole } = render(
             <LanguageProvider>
                 <TaskItem editorPresentation="inline" task={menuTask} />
             </LanguageProvider>
@@ -1593,11 +1638,14 @@ describe('TaskItem', () => {
         });
 
         expect(getByRole('menu', { name: /more options/i })).toBeInTheDocument();
-        expect(getByRole('menuitem', { name: /dates/i })).toBeInTheDocument();
+        expect(getByRole('menuitem', { name: /start date/i })).toBeInTheDocument();
+        expect(getByRole('menuitem', { name: /due date/i })).toBeInTheDocument();
+        expect(getByRole('menuitem', { name: /review date/i })).toBeInTheDocument();
+        expect(getByRole('menuitem', { name: /copy…/i })).toBeInTheDocument();
         expect(getByRole('menuitem', { name: /move to/i })).toBeInTheDocument();
         expect(getByRole('menuitem', { name: /contexts/i })).toBeInTheDocument();
         expect(getByRole('menuitem', { name: /duplicate/i })).toBeInTheDocument();
-        expect(getByText('Delete')).toBeInTheDocument();
+        expect(getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
 
         act(() => {
 
@@ -1731,7 +1779,7 @@ describe('TaskItem', () => {
         };
 
 
-        expect(renderWithStatus('next', 'age-next-task')).not.toContain('5 days old');
+        expect(renderWithStatus('next', 'age-next-task')).toContain('5 days old');
         expect(renderWithStatus('done', 'age-done-task')).not.toContain('5 days old');
         expect(renderWithStatus('archived', 'age-archived-task')).not.toContain('5 days old');
     });
@@ -1907,6 +1955,83 @@ describe('TaskItem', () => {
         expect(getByRole('textbox', { name: /rename task/i })).toHaveValue('Test Task');
     });
 
+    describe('in a sequential section', () => {
+        const at = '2026-10-01T09:00:00.000Z';
+        const project: Project = { id: 'flow', title: 'Flow', status: 'active', color: '#123456', order: 0, tagIds: [], perSectionFlow: true, createdAt: at, updatedAt: at };
+        const section: Section = { id: 'steps', projectId: 'flow', title: 'Steps', order: 0, isSequential: true, createdAt: at, updatedAt: at };
+        const step = (id: string, order: number, extra: Partial<Task> = {}): Task => ({
+            ...mockTask, id, title: id, status: 'next', projectId: 'flow', sectionId: 'steps', order, createdAt: at, updatedAt: at, ...extra,
+        });
+        const seed = (tasks: Task[]) => act(() => {
+            useTaskStore.setState((state) => ({
+                ...state,
+                tasks, _allTasks: tasks, _tasksById: new Map(tasks.map((task) => [task.id, task])),
+                projects: [project], _allProjects: [project], _projectsById: new Map([[project.id, project]]),
+                sections: [section], _allSections: [section], _sectionsById: new Map([[section.id, section]]),
+            }));
+        });
+        const focusedIn = (id: string) => useTaskStore.getState()._tasksById.get(id)?.isFocusedToday === true;
+
+        it('blocks the second step from the editor star like the row menu does', async () => {
+            const tasks = [step('first-step', 0), step('second-step', 1)];
+            seed(tasks);
+            const { getAllByRole, getByRole } = render(<LanguageProvider><TaskItem editorPresentation="inline" task={tasks[1]} /></LanguageProvider>);
+            await act(async () => {
+                fireEvent.click(getAllByRole('button', { name: /edit/i })[0]);
+            });
+            const star = getByRole('button', { name: 'Complete the earlier sequential action before focusing this task.' });
+            await act(async () => {
+                fireEvent.click(star);
+                fireEvent.click(getAllByRole('button', { name: 'Save' })[0]);
+            });
+            expect(focusedIn('second-step')).toBe(false);
+        });
+
+        it('blocks the second step from the toggle-focus shortcut', async () => {
+            const tasks = [step('first-step', 0), step('second-step', 1)];
+            seed(tasks);
+            const { container } = render(<LanguageProvider><TaskItem task={tasks[1]} /></LanguageProvider>);
+            fireEvent(container.querySelector('[data-task-id="second-step"]')!, new CustomEvent('mindwtr:task-row-action', { detail: 'toggle-focus' }));
+            await act(async () => {});
+            expect(focusedIn('second-step')).toBe(false);
+        });
+
+        it('stars an inbox first step from the editor', async () => {
+            const tasks = [step('first-step', 0, { status: 'inbox' }), step('second-step', 1)];
+            seed(tasks);
+            const { getAllByRole, getByRole } = render(<LanguageProvider><TaskItem editorPresentation="inline" task={tasks[0]} /></LanguageProvider>);
+            await act(async () => {
+                fireEvent.click(getAllByRole('button', { name: /edit/i })[0]);
+            });
+            await act(async () => {
+                fireEvent.click(getByRole('button', { name: "Add to today's focus" }));
+                fireEvent.click(getAllByRole('button', { name: 'Save' })[0]);
+            });
+            await waitFor(() => expect(focusedIn('first-step')).toBe(true));
+        });
+
+        it.each([
+            ['a later step is already starred', { isFocusedToday: true }],
+            ['a later step is due today', { dueDate: new Date().toISOString() }],
+        ])('lets the row menu star the first step when %s', async (_name, later) => {
+            const tasks = [step('first-step', 0), step('second-step', 1, later)];
+            seed(tasks);
+            const { container, getByRole } = render(<LanguageProvider><TaskItem task={tasks[0]} /></LanguageProvider>);
+            fireEvent.contextMenu(container.querySelector('[data-task-id="first-step"]')!);
+            fireEvent.click(getByRole('menuitem', { name: /add to today's focus/i }));
+            await waitFor(() => expect(focusedIn('first-step')).toBe(true));
+        });
+
+        it('names Clarify, not the sequence, for an inbox first step in the row menu', () => {
+            const tasks = [step('first-step', 0, { status: 'inbox' }), step('second-step', 1)];
+            seed(tasks);
+            const { container, getByRole } = render(<LanguageProvider><TaskItem task={tasks[0]} /></LanguageProvider>);
+            fireEvent.contextMenu(container.querySelector('[data-task-id="first-step"]')!);
+            expect(getByRole('menuitem', { name: /add to today's focus/i }))
+                .toHaveAttribute('title', 'Clarify this task before adding it to Focus.');
+        });
+    });
+
     it('does not add unclarified inbox tasks to today focus from the quick actions menu', () => {
         const inboxTask: Task = {
             ...mockTask,
@@ -1999,7 +2124,6 @@ describe('TaskItem', () => {
         const row = container.querySelector('[data-task-id="quick-due-task"]');
         expect(row).toBeTruthy();
         fireEvent.contextMenu(row!);
-        fireEvent.click(getByRole('menuitem', { name: /dates/i }));
         fireEvent.click(getByRole('menuitem', { name: /due date/i }));
         fireEvent.change(getByLabelText('Due Date', { selector: 'input' }), { target: { value: '2026-05-01' } });
         fireEvent.click(getByRole('button', { name: 'Save' }));
@@ -2034,7 +2158,6 @@ describe('TaskItem', () => {
         const row = container.querySelector('[data-task-id="quick-review-task"]');
         expect(row).toBeTruthy();
         fireEvent.contextMenu(row!);
-        fireEvent.click(getByRole('menuitem', { name: /dates/i }));
         fireEvent.click(getByRole('menuitem', { name: /review date/i }));
         fireEvent.change(getByLabelText('Review Date', { selector: 'input' }), { target: { value: '2026-05-03' } });
         fireEvent.click(getByRole('button', { name: 'Save' }));
@@ -2473,6 +2596,7 @@ describe('TaskItem', () => {
         const { getByPlaceholderText, getByRole } = render(
             <LanguageProvider>
                 <TaskItem editorPresentation="inline" task={projectTask} />
+                <ProjectNextActionPromptHost />
             </LanguageProvider>
         );
 
@@ -2555,6 +2679,7 @@ describe('TaskItem', () => {
         const view = render(
             <LanguageProvider>
                 <TaskItem editorPresentation="inline" task={projectTask} project={project} />
+                <ProjectNextActionPromptHost />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
@@ -2631,6 +2756,7 @@ describe('TaskItem', () => {
         const view = render(
             <LanguageProvider>
                 <TaskItem editorPresentation="inline" task={projectTask} project={project} />
+                <ProjectNextActionPromptHost />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
@@ -2687,6 +2813,7 @@ describe('TaskItem', () => {
         const view = render(
             <LanguageProvider>
                 <TaskItem editorPresentation="inline" task={projectTask} project={project} />
+                <ProjectNextActionPromptHost />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
@@ -2749,6 +2876,7 @@ describe('TaskItem', () => {
         const view = render(
             <LanguageProvider>
                 <TaskItem editorPresentation="inline" task={projectTask} project={project} />
+                <ProjectNextActionPromptHost />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
@@ -2820,6 +2948,7 @@ describe('TaskItem', () => {
         const view = render(
             <LanguageProvider>
                 <TaskItem editorPresentation="inline" task={projectTask} project={activeProject} />
+                <ProjectNextActionPromptHost />
             </LanguageProvider>
         );
         fireEvent.click(view.getByRole('button', { name: 'Mark Done' }));
@@ -2892,6 +3021,7 @@ describe('TaskItem', () => {
         const { getByRole } = render(
             <LanguageProvider>
                 <TaskItem editorPresentation="inline" task={projectTask} />
+                <ProjectNextActionPromptHost />
             </LanguageProvider>
         );
 

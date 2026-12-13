@@ -3,7 +3,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { box, check, connect, evidenced, fail, inEditor, isOn, Stopped, switchOn, tab, tagged, taskRows, withDescription } from './device.mjs';
+import { box, check, connect, evidenced, fail, inEditor, isOn, pendingAlarms, Stopped, switchOn, tab, tagged, taskRows, withDescription } from './device.mjs';
 
 const [serial, apkArg] = process.argv.slice(2);
 if (!serial) {
@@ -93,7 +93,7 @@ const enqueue = (item) => {
     const bytes = Buffer.from(JSON.stringify(item), 'utf8').toString('base64');
     runAs(`mkdir -p ${QUEUE} && echo ${bytes} | base64 -d > ${QUEUE}/${item.id}.tmp && mv ${QUEUE}/${item.id}.tmp ${QUEUE}/${item.id}.json`);
 };
-const alarms = () => sh('dumpsys alarm').split(/\n(?=\s*(?:RTC_WAKEUP|RTC|ELAPSED_WAKEUP|ELAPSED) #\d+: Alarm\{)/)
+const alarms = () => pendingAlarms(sh('dumpsys alarm'))
     .filter((block) => block.includes(`*walarm*:${FIRE}`) && block.includes(PKG))
     .map((block) => Number(/origWhen[= ](\d+)/.exec(block)?.[1] ?? NaN)).sort();
 const notifications = () => sh('dumpsys notification --noredact').split(/\n(?=\s*NotificationRecord\()/)
@@ -206,7 +206,7 @@ try {
     try {
         await waitFor('the real reminder alarm', () => alarms().includes(due), 60_000, 2000);
     } catch (error) {
-        const blocks = sh('dumpsys alarm').split(/\n(?=\s*(?:RTC_WAKEUP|RTC|ELAPSED_WAKEUP|ELAPSED) #\d+: Alarm\{)/).filter((block) => block.includes(PKG));
+        const blocks = pendingAlarms(sh('dumpsys alarm')).filter((block) => block.includes(PKG));
         console.log(`evidence - due ${due} (${local(due)}); ${blocks.length} ${PKG} alarms in dumpsys alarm:\n${blocks.map((block) => block.trim().slice(0, 600)).join('\n')}`);
         const row = realRows().tasks.find((task) => String(task.title).startsWith(realTitle));
         console.log(`evidence - the stored task: ${JSON.stringify(row ?? null)}`);
@@ -247,6 +247,34 @@ try {
     check(alarms().join(',') === alarmsBefore.join(','), 'inside the sandbox the real alarm list is unchanged');
     const inside = realRows();
     same(before, inside, 'a sample task and a setting changed in the sandbox leave the real tasks and settings rows byte-identical');
+
+    const ageOn = isOn(toggled);
+    const ageLines = (current) => current.filter((node) => (node['resource-id'] ?? '').split('/').pop() === 'task-age').length;
+    const openTile = async (label) => {
+        let current = await toTabs();
+        current = await tapExpecting(tab(current, en['tab.menu']) ?? fail('no Menu tab'), sheetOpen, 'the More sheet');
+        return tapExpecting(withDescription(await device.settle(current), label) ?? fail(`no ${label} tile`), (next) => taskRows(next).length > 0, label);
+    };
+    const labelled = (current, label) => current.find((node) => node.text === label || node['content-desc'] === label);
+    nodes = await openTile(en['nav.waiting']);
+    shot(`task-age-waiting-${ageOn ? 'on' : 'off'}`);
+    check(ageOn === ageLines(nodes) > 0, `Waiting For rows show ${ageOn ? 'core\'s age line' : 'no age line'} with Show task age ${ageOn ? 'on' : 'off'} (${ageLines(nodes)} shown)`);
+    nodes = await openTile(en['nav.someday']);
+    check(ageLines(nodes) === 0, 'Someday rows show no age line while its details are hidden, as on iOS');
+    nodes = await tapExpecting(withDescription(nodes, en['taskEdit.moreOptions']) ?? fail('no Someday More options'),
+        (current) => Boolean(labelled(current, en['list.showDetails'])), 'the Someday More options sheet');
+    nodes = await tapExpecting(labelled(nodes, en['list.showDetails']), (current) => !labelled(current, en['list.showDetails']) && taskRows(current).length > 0, 'Someday details shown');
+    nodes = await waitFor('Someday rows with details', (current) => ageOn === ageLines(current) > 0, 15_000);
+    shot(`task-age-someday-${ageOn ? 'on' : 'off'}`);
+    check(true, `Someday rows with details show ${ageOn ? 'core\'s age line' : 'no age line'} (${ageLines(nodes)} shown)`);
+    nodes = await tapExpecting(withDescription(nodes, en['taskEdit.moreOptions']) ?? fail('no Someday More options'),
+        (current) => Boolean(labelled(current, en['list.hideDetails'])), 'the Someday More options sheet again');
+    await tapExpecting(labelled(nodes, en['list.hideDetails']), (current) => !labelled(current, en['list.hideDetails']), 'Someday details hidden again');
+    for (const label of [en['nav.reference'], en['nav.history']]) {
+        nodes = await openTile(label);
+        shot(`task-age-${label.toLowerCase()}-${ageOn ? 'on' : 'off'}`);
+        check(ageLines(nodes) === 0, `${label} rows never show an age line`);
+    }
 
     nodes = await toTabs();
     const resetPid = pid();

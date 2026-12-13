@@ -17,7 +17,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::Manager;
@@ -96,6 +96,9 @@ pub(crate) struct WebdavSyncReadResult {
 }
 
 const NATIVE_HTTP_TIMEOUT_SECS: u64 = 30;
+pub(crate) const WEBDAV_USER_AGENT: &str = "Mindwtr";
+static LOGGED_WEBDAV_USER_AGENT: AtomicBool = AtomicBool::new(false);
+static LOGGED_MOBILE_QUARANTINE_OPENED_AS_TARGET: AtomicBool = AtomicBool::new(false);
 const WEBDAV_REMOTE_WRITE_CONFLICT: &str = "WEBDAV_REMOTE_WRITE_CONFLICT";
 const WEBDAV_VERSION_MARKER: &str = "mindwtr-webdav-version";
 const DROPBOX_STAGED_CREDENTIAL_TTL_MS: i64 = 30 * 60 * 1000;
@@ -1186,6 +1189,7 @@ fn cloud_redirect_security_error(
 fn redirect_guarded_blocking_http_client(
     proxy_url: Option<&str>,
     label: &'static str,
+    user_agent: Option<&'static str>,
     security_error: impl Fn(&reqwest::Url, &[reqwest::Url]) -> Option<&'static str>
         + Send
         + Sync
@@ -1200,8 +1204,11 @@ fn redirect_guarded_blocking_http_client(
             attempt.follow()
         }
     });
-    blocking_http_client_builder(proxy_url)?
-        .redirect(redirect_policy)
+    let mut builder = blocking_http_client_builder(proxy_url)?.redirect(redirect_policy);
+    if let Some(agent) = user_agent {
+        builder = builder.user_agent(agent);
+    }
+    builder
         .build()
         .map_err(|error| format!("Failed to create {label} HTTP client: {error}"))
 }
@@ -1210,16 +1217,25 @@ fn webdav_blocking_http_client(
     proxy_url: Option<&str>,
     allow_insecure_http: bool,
 ) -> Result<reqwest::blocking::Client, String> {
-    redirect_guarded_blocking_http_client(proxy_url, "WebDAV", move |next, previous| {
-        webdav_redirect_security_error(next, previous, allow_insecure_http)
-    })
+    let client = redirect_guarded_blocking_http_client(
+        proxy_url,
+        "WebDAV",
+        Some(WEBDAV_USER_AGENT),
+        move |next, previous| webdav_redirect_security_error(next, previous, allow_insecure_http),
+    )?;
+    if !LOGGED_WEBDAV_USER_AGENT.swap(true, AtomicOrdering::Relaxed) {
+        log::info!(
+            "WebDAV default User-Agent applied extra.releaseCheck=v1.4.0/webdav-user-agent outcome=applied source=native"
+        );
+    }
+    Ok(client)
 }
 
 fn cloud_blocking_http_client(
     proxy_url: Option<&str>,
     allow_insecure_http: bool,
 ) -> Result<reqwest::blocking::Client, String> {
-    redirect_guarded_blocking_http_client(proxy_url, "Cloud", move |next, previous| {
+    redirect_guarded_blocking_http_client(proxy_url, "Cloud", None, move |next, previous| {
         cloud_redirect_security_error(next, previous, allow_insecure_http)
     })
 }
@@ -1245,7 +1261,12 @@ fn dropbox_redirect_security_error(
 fn dropbox_blocking_http_client(
     proxy_url: Option<&str>,
 ) -> Result<reqwest::blocking::Client, String> {
-    redirect_guarded_blocking_http_client(proxy_url, "Dropbox", dropbox_redirect_security_error)
+    redirect_guarded_blocking_http_client(
+        proxy_url,
+        "Dropbox",
+        None,
+        dropbox_redirect_security_error,
+    )
 }
 
 fn app_blocking_http_client(app: &tauri::AppHandle) -> Result<reqwest::blocking::Client, String> {
@@ -2587,9 +2608,30 @@ fn recover_dropbox_credentials(app: &tauri::AppHandle) -> Result<(), String> {
 pub(crate) fn recover_dropbox_credentials_on_startup(
     app: &tauri::AppHandle,
 ) -> Result<DropboxStartupRecoveryOutcome, String> {
-    classify_dropbox_startup_recovery_with(recover_dropbox_credentials(app), || {
-        read_native_sync_backend(app)
-    })
+    start_without_a_recorded_journal_with(
+        classify_dropbox_startup_recovery_with(recover_dropbox_credentials(app), || {
+            read_native_sync_backend(app)
+        }),
+        || crate::config::dropbox_credential_state_records_no_journal(app),
+    )
+}
+
+fn start_without_a_recorded_journal_with<RecordsNoJournal>(
+    outcome: Result<DropboxStartupRecoveryOutcome, String>,
+    records_no_journal: RecordsNoJournal,
+) -> Result<DropboxStartupRecoveryOutcome, String>
+where
+    RecordsNoJournal: FnOnce() -> Result<bool, String>,
+{
+    match outcome {
+        Err(_) if records_no_journal() == Ok(true) => {
+            log::warn!(
+                "Dropbox startup recovery found no journal; startup continues while the config cannot be read extra.releaseCheck=v1.4.0/unreadable-config-startup outcome=started"
+            );
+            Ok(DropboxStartupRecoveryOutcome::Ready)
+        }
+        other => other,
+    }
 }
 
 fn classify_dropbox_startup_recovery_with<ReadBackend>(
@@ -3757,6 +3799,52 @@ mod tests {
             error.contains("Invalid proxy URL"),
             "unexpected error: {error}"
         );
+    }
+
+    #[test]
+    fn webdav_blocking_http_client_sends_mindwtr_user_agent() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback webdav server");
+        let addr = listener.local_addr().expect("listener addr");
+        let server = std::thread::spawn(move || {
+            let mut captured = Vec::new();
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().expect("accept request");
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .expect("set read timeout");
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).expect("read http request");
+                captured.push(String::from_utf8_lossy(&buf[..n]).to_string());
+                stream
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                    )
+                    .expect("write http response");
+            }
+            captured
+        });
+
+        let client = webdav_blocking_http_client(None, true).expect("webdav client");
+        let get_url = format!("http://{addr}/mindwtr/data.json");
+        let get_res = client.get(&get_url).send().expect("send webdav GET");
+        assert_eq!(get_res.status(), StatusCode::OK);
+        let mkcol_method = reqwest::Method::from_bytes(b"MKCOL").expect("MKCOL method");
+        let mkcol_url = format!("http://{addr}/mindwtr/");
+        let mkcol_res = client
+            .request(mkcol_method, &mkcol_url)
+            .send()
+            .expect("send webdav MKCOL");
+        assert_eq!(mkcol_res.status(), StatusCode::OK);
+
+        let requests = server.join().expect("server thread");
+        assert_eq!(requests.len(), 2);
+        for raw in requests {
+            assert!(
+                raw.lines()
+                    .any(|line| line.eq_ignore_ascii_case("user-agent: Mindwtr")),
+                "expected User-Agent: Mindwtr in request:\n{raw}"
+            );
+        }
     }
 
     #[test]
@@ -5034,6 +5122,55 @@ mod tests {
     }
 
     #[test]
+    fn encryption_artifact_list_skips_mobile_leftovers_and_fails_closed_without_a_sync_document() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::create_dir(directory.path().join("attachments")).unwrap();
+        fs::write(directory.path().join("data.json.enc"), b"current").unwrap();
+        fs::write(
+            directory.path().join(".mindwtr-et-q-mx81ho3z-1-abcdefgh"),
+            b"moved aside",
+        )
+        .unwrap();
+        fs::write(
+            directory
+                .path()
+                .join("attachments")
+                .join(".mindwtr-et-q-mx81ho3z-2-abcdefgh"),
+            b"moved aside",
+        )
+        .unwrap();
+        fs::write(directory.path().join("attachments").join("a1.png"), b"a1").unwrap();
+        let state = FileSyncLeaseState::default();
+        let token = acquire_file_sync_lease_for_dir(&state, directory.path(), "main").unwrap();
+        let list = || {
+            with_file_sync_lease(&state, &token, "main", |lease| {
+                execute_sync_encryption_artifact(lease, SyncEncryptionArtifactRequest::List)
+            })
+        };
+        let listed = list().expect("list beside a sync document");
+        let names = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["name"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+        assert!(names.contains(&"attachments/a1.png".to_string()));
+        assert!(names.iter().all(|name| !name.contains(".mindwtr-et-")));
+
+        fs::remove_file(directory.path().join("data.json.enc")).unwrap();
+        let error = list()
+            .expect_err("a moved-aside document without its sync document is partly encrypted");
+        assert!(
+            error.starts_with("SYNC_ENCRYPTION_PARTLY_ENCRYPTED"),
+            "{error}"
+        );
+        assert_eq!(
+            fs::read(directory.path().join(".mindwtr-et-q-mx81ho3z-1-abcdefgh")).unwrap(),
+            b"moved aside"
+        );
+    }
+
+    #[test]
     fn encryption_artifact_port_binds_names_cas_and_immutable_archives_to_its_lease() {
         let directory = tempfile::tempdir().unwrap();
         fs::create_dir(directory.path().join("attachments")).unwrap();
@@ -5141,6 +5278,43 @@ mod tests {
         drop(leases);
 
         release_file_sync_lease_token(&state, &token, "main").expect("release cycle lease");
+    }
+
+    #[test]
+    fn write_sync_file_moves_a_leftover_temp_aside_and_publishes() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        write_sync_file_to_dir(
+            dir.path(),
+            serde_json::json!({ "tasks": [{ "id": "first" }] }),
+            None,
+        )
+        .expect("seed document");
+        let leftover = b"leftover staged generation";
+        fs::write(dir.path().join("data.json.tmp"), leftover).expect("leave a temp behind");
+
+        write_sync_file_to_dir(
+            dir.path(),
+            serde_json::json!({ "tasks": [{ "id": "second" }] }),
+            None,
+        )
+        .expect("a leftover temp must not block the next write");
+
+        let published: Value =
+            serde_json::from_slice(&fs::read(dir.path().join("data.json")).expect("read document"))
+                .expect("parse document");
+        assert_eq!(published["tasks"][0]["id"], "second");
+        assert!(!dir.path().join("data.json.tmp").exists());
+        let stale: Vec<PathBuf> = fs::read_dir(dir.path())
+            .expect("list sync dir")
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("data.json.tmp.stale-"))
+            })
+            .collect();
+        assert_eq!(stale.len(), 1);
+        assert_eq!(fs::read(&stale[0]).expect("read stale temp"), leftover);
     }
 
     #[cfg(unix)]
@@ -5615,6 +5789,37 @@ mod tests {
             .expect("replacement renderer reacquires after teardown");
         release_file_sync_lease_token(&state, &next, "replacement")
             .expect("release replacement lease");
+    }
+
+    #[test]
+    fn reloaded_renderer_releases_its_leases_when_the_new_page_starts() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = FileSyncLeaseState::default();
+        let _token =
+            acquire_file_sync_lease_for_dir(&state, dir.path(), "main").expect("renderer lease");
+
+        assert_eq!(
+            release_file_sync_leases_for_page_load(
+                &state,
+                "main",
+                tauri::webview::PageLoadEvent::Finished
+            )
+            .expect("finished load"),
+            0
+        );
+        assert_eq!(
+            release_file_sync_leases_for_page_load(
+                &state,
+                "main",
+                tauri::webview::PageLoadEvent::Started
+            )
+            .expect("reload start"),
+            1
+        );
+
+        let next = acquire_file_sync_lease_for_dir(&state, dir.path(), "main")
+            .expect("the reloaded page reacquires the lock");
+        release_file_sync_lease_token(&state, &next, "main").expect("release reloaded lease");
     }
 
     #[test]
@@ -8765,7 +8970,275 @@ mod tests {
     }
 
     #[test]
-    fn desktop_transitions_recover_mobile_flat_generations_in_place() {
+    fn desktop_transitions_pass_over_sealed_mobile_staging_copies_and_keep_them() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        seed_transition_folder(dir.path());
+        let first = enable_sync_encryption_in_dir(dir.path(), "first pass").expect("enable");
+        let stages = [
+            (
+                dir.path()
+                    .join(SYNC_ATTACHMENTS_DIR_NAME)
+                    .join(".mindwtr-et-s-mx81ho3z-d-e427dno6"),
+                encrypt_sync_attachment(b"staged attachment", &first, "attachments/a1.png")
+                    .expect("seal attachment stage"),
+            ),
+            (
+                dir.path().join(".mindwtr-et-s-mx81ho3z-f-k2l9q0zz"),
+                encrypt_sync_document(b"staged document", &first).expect("seal document stage"),
+            ),
+        ];
+        for (path, bytes) in &stages {
+            fs::write(path, bytes).expect("mobile stage");
+        }
+
+        let next = change_sync_encryption_passphrase_in_dir(dir.path(), &first.key, "second pass")
+            .expect("change passphrase beside sealed mobile stages");
+        disable_sync_encryption_in_dir(dir.path(), &next.key)
+            .expect("disable beside sealed mobile stages");
+        for (path, bytes) in &stages {
+            assert_eq!(&fs::read(path).expect("stage kept"), bytes);
+        }
+        assert_eq!(
+            fs::read(dir.path().join("attachments").join("a1.png")).expect("attachment"),
+            b"\x89PNG attachment bytes"
+        );
+    }
+
+    const GENERATED_LEAF: &str = "0b5e8f1a-3c2d-4e6f-8a9b-1c2d3e4f5a6b.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
+
+    #[test]
+    fn desktop_transitions_open_a_named_mobile_quarantine_under_its_target_and_never_restore_it() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        seed_transition_folder(dir.path());
+        let attachment = dir
+            .path()
+            .join(SYNC_ATTACHMENTS_DIR_NAME)
+            .join(GENERATED_LEAF);
+        fs::write(&attachment, b"generated attachment").expect("generated attachment");
+        let first = enable_sync_encryption_in_dir(dir.path(), "first pass").expect("enable");
+        let quarantine = dir.path().join(SYNC_ATTACHMENTS_DIR_NAME).join(format!(
+            ".mindwtr-et-q-mx81ho3z-e-gldvax1r~{GENERATED_LEAF}"
+        ));
+        fs::rename(&attachment, &quarantine).expect("mobile moved the original aside");
+
+        disable_sync_encryption_in_dir(dir.path(), &first.key)
+            .expect("disable opens the moved-aside original in place");
+        assert!(!attachment.exists());
+        assert_eq!(
+            fs::read(&quarantine).expect("quarantine kept"),
+            b"generated attachment"
+        );
+    }
+
+    #[test]
+    fn desktop_transitions_keep_a_mobile_quarantine_they_cannot_open_and_finish() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        seed_transition_folder(dir.path());
+        let first = enable_sync_encryption_in_dir(dir.path(), "first pass").expect("enable");
+        let sealed_elsewhere =
+            encrypt_sync_attachment(b"moved aside", &first, "attachments/notes.txt")
+                .expect("seal under its lost name");
+        let quarantine = dir
+            .path()
+            .join(SYNC_ATTACHMENTS_DIR_NAME)
+            .join(".mindwtr-et-q-mx81ho3z-e-gldvax1r");
+        fs::write(&quarantine, &sealed_elsewhere).expect("unnamed mobile quarantine");
+
+        let next = change_sync_encryption_passphrase_in_dir(dir.path(), &first.key, "second pass")
+            .expect("change passphrase keeps the unreadable quarantine aside");
+        assert_eq!(fs::read(&quarantine).expect("kept"), sealed_elsewhere);
+        disable_sync_encryption_in_dir(dir.path(), &next.key)
+            .expect("disable keeps the unreadable quarantine aside");
+        assert_eq!(fs::read(&quarantine).expect("kept"), sealed_elsewhere);
+        let again = enable_sync_encryption_in_dir(dir.path(), "third pass")
+            .expect("enable keeps the unreadable quarantine aside");
+        assert_eq!(fs::read(&quarantine).expect("kept"), sealed_elsewhere);
+        assert!(decrypt_sync_attachment(
+            &fs::read(dir.path().join("attachments").join("a1.png")).expect("a1"),
+            &again.key,
+            "attachments/a1.png"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn desktop_transitions_leave_unnamed_mobile_quarantines_and_bad_names_as_they_are() {
+        let named = format!(".mindwtr-et-q-mx81ho3z-e-gldvax1r~{GENERATED_LEAF}");
+        assert_eq!(
+            mobile_quarantine_target(&named).as_deref(),
+            Some(GENERATED_LEAF)
+        );
+        let upper_id = GENERATED_LEAF.replacen(
+            "0b5e8f1a-3c2d-4e6f-8a9b-1c2d3e4f5a6b",
+            "0B5E8F1A-3C2D-4E6F-8A9B-1C2D3E4F5A6B",
+            1,
+        );
+        assert_eq!(
+            mobile_quarantine_target(&format!(".mindwtr-et-q-mx81ho3z-e-gldvax1r~{upper_id}"))
+                .as_deref(),
+            Some(upper_id.as_str())
+        );
+        let upper = GENERATED_LEAF.to_ascii_uppercase();
+        let long_id = format!("{}.{}", "x".repeat(65), "a".repeat(64));
+        let probe_id = format!("a-p-b.{}", "a".repeat(64));
+        let long_extension = GENERATED_LEAF.replace(".png", ".toolongext");
+        let probe_inside = GENERATED_LEAF.replace(".png", ".mindwtr-et-p-x");
+        for leaf in [
+            "a1.png",
+            upper.as_str(),
+            long_extension.as_str(),
+            probe_inside.as_str(),
+            long_id.as_str(),
+            probe_id.as_str(),
+            "0b5e8f1a-3c2d-4e6f-8a9b-1c2d3e4f5a6b.png",
+            "..",
+            ".hidden",
+            "x~y",
+            "a/b",
+            "a\\b",
+            "data.json",
+            "data.json.enc",
+            "data.json.enc.bak.previous",
+            "mindwtr-backup-2026-01-01.json",
+        ] {
+            assert_eq!(
+                mobile_quarantine_target(&format!(".mindwtr-et-q-mx81ho3z-e-gldvax1r~{leaf}")),
+                None,
+                "{leaf}"
+            );
+        }
+        for name in [
+            ".mindwtr-et-q-mx81ho3z-e-gldvax1r",
+            &format!(".mindwtr-et-q-mx81ho3z-e-gldvax1~{GENERATED_LEAF}"),
+            &format!(".mindwtr-et-q-mx81ho3z-e-GLDVAX1R~{GENERATED_LEAF}"),
+            &format!(".mindwtr-et-s-mx81ho3z-e-gldvax1r~{GENERATED_LEAF}"),
+            &format!("x.mindwtr-et-q-mx81ho3z-e-gldvax1r~{GENERATED_LEAF}"),
+        ] {
+            assert_eq!(mobile_quarantine_target(name), None, "{name}");
+        }
+        let dir = tempfile::tempdir().expect("temp dir");
+        let at_root = dir.path().join(&named);
+        assert!(named_mobile_quarantine_identity(dir.path(), &at_root).is_none());
+    }
+
+    static CAPTURED_RELEASE_CHECK_LINES: std::sync::Mutex<Vec<(std::thread::ThreadId, String)>> =
+        std::sync::Mutex::new(Vec::new());
+
+    struct ReleaseCheckCapture;
+
+    impl log::Log for ReleaseCheckCapture {
+        fn enabled(&self, metadata: &log::Metadata) -> bool {
+            metadata.level() <= log::Level::Info
+        }
+
+        fn log(&self, record: &log::Record) {
+            let message = record.args().to_string();
+            if message.contains("extra.releaseCheck=") {
+                CAPTURED_RELEASE_CHECK_LINES
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push((std::thread::current().id(), message));
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    fn release_check_lines_on_this_thread() -> Vec<String> {
+        static CAPTURE: ReleaseCheckCapture = ReleaseCheckCapture;
+        static INSTALL: std::sync::Once = std::sync::Once::new();
+        INSTALL.call_once(|| {
+            let _ = log::set_logger(&CAPTURE);
+            log::set_max_level(log::LevelFilter::Info);
+        });
+        let thread = std::thread::current().id();
+        CAPTURED_RELEASE_CHECK_LINES
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .filter(|(id, _)| *id == thread)
+            .map(|(_, message)| message.clone())
+            .collect()
+    }
+
+    #[test]
+    fn keeping_unreadable_mobile_leftovers_aside_logs_the_count_only_when_one_is_kept() {
+        let before = release_check_lines_on_this_thread().len();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let attachments = dir.path().join(SYNC_ATTACHMENTS_DIR_NAME);
+        fs::create_dir_all(&attachments).expect("attachments dir");
+        fs::write(dir.path().join(DATA_FILE_NAME), "{}").expect("data.json");
+        let leftover = |name: &str| SyncDocumentGeneration {
+            path: attachments.join(name),
+            bytes: b"sealed".to_vec(),
+            version: String::new(),
+        };
+        let mut artifacts = SyncFolderArtifacts {
+            attachments: Vec::new(),
+            documents: Vec::new(),
+            kept_aside: Vec::new(),
+            recovery: vec![leftover(".mindwtr-et-q-a-1-old")],
+        };
+        keep_unreadable_mobile_leftovers_aside(dir.path(), &mut artifacts, |_| Ok(true))
+            .expect("readable leftover stays");
+        assert_eq!(release_check_lines_on_this_thread().len(), before);
+
+        artifacts.recovery.push(leftover(".mindwtr-et-q-b-2-old"));
+        artifacts.recovery.push(leftover(".mindwtr-et-q-c-3-old"));
+        keep_unreadable_mobile_leftovers_aside(dir.path(), &mut artifacts, |_| Ok(false))
+            .expect("unreadable leftovers kept aside");
+        assert_eq!(artifacts.kept_aside.len(), 3);
+        assert_eq!(
+            release_check_lines_on_this_thread()[before..],
+            ["Sync encryption transition kept unreadable mobile leftovers aside extra.releaseCheck=v1.4.0/encryption-retry-leftovers outcome=kept-aside keptAside=3".to_string()]
+        );
+    }
+
+    #[test]
+    fn desktop_transitions_fail_closed_on_an_unreadable_mobile_quarantine_beside_the_documents() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        seed_transition_folder(dir.path());
+        let first = enable_sync_encryption_in_dir(dir.path(), "first pass").expect("enable");
+        let enc = dir.path().join("data.json.enc");
+        let quarantine = dir.path().join(".mindwtr-et-q-mx81ho3z-e-gldvax1r");
+        fs::rename(&enc, &quarantine).expect("mobile moved data.json.enc aside");
+        let sealed = fs::read(&quarantine).expect("sealed document");
+
+        assert!(
+            change_sync_encryption_passphrase_in_dir(dir.path(), &first.key, "second pass")
+                .is_err()
+        );
+        assert_eq!(fs::read(&quarantine).expect("kept"), sealed);
+        assert!(!enc.exists());
+    }
+
+    #[test]
+    fn desktop_transitions_finish_a_disable_a_mobile_cut_left_beside_its_new_data_json() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        seed_transition_folder(dir.path());
+        let first = enable_sync_encryption_in_dir(dir.path(), "first pass").expect("enable");
+        let enc = dir.path().join("data.json.enc");
+        let sealed = fs::read(&enc).expect("sealed document");
+        let plain = decrypt_sync_document(&sealed, &first.key).expect("open document");
+        let quarantine = dir.path().join(".mindwtr-et-q-mx81ho3z-e-gldvax1r");
+        fs::write(dir.path().join(DATA_FILE_NAME), &plain).expect("mobile wrote data.json");
+        fs::rename(&enc, &quarantine).expect("mobile moved data.json.enc aside");
+
+        disable_sync_encryption_in_dir(dir.path(), &first.key)
+            .expect("disable finishes beside the moved-aside document");
+        assert_eq!(
+            fs::read(dir.path().join(DATA_FILE_NAME)).expect("data"),
+            plain
+        );
+        assert!(!enc.exists());
+        assert!(matches!(
+            inspect_sync_artifact(&fs::read(&quarantine).expect("kept")),
+            SyncArtifactInspection::Encrypted(_) | SyncArtifactInspection::Plaintext
+        ));
+    }
+
+    #[test]
+    fn desktop_transitions_seal_mobile_flat_generations_then_pass_over_the_sealed_stage() {
         let dir = tempfile::tempdir().expect("temp dir");
         seed_transition_folder(dir.path());
         let retained = [
@@ -8790,21 +9263,18 @@ mod tests {
                 .unwrap_or_else(|_| panic!("{} must decrypt under enabled key", path.display()));
         }
 
+        let sealed_stage = fs::read(&retained[0]).expect("sealed stage");
         let next = change_sync_encryption_passphrase_in_dir(dir.path(), &first.key, "second pass")
             .expect("rotate mobile recovery generations");
-        for path in &retained {
-            let rotated = fs::read(path).expect("rotated recovery generation");
-            assert!(decrypt_artifact_at_path(dir.path(), &rotated, &first.key, path).is_err());
-            decrypt_artifact_at_path(dir.path(), &rotated, &next.key, path)
-                .unwrap_or_else(|_| panic!("{} must decrypt under rotated key", path.display()));
-        }
+        let rotated = fs::read(&retained[1]).expect("rotated recovery generation");
+        assert!(decrypt_artifact_at_path(dir.path(), &rotated, &first.key, &retained[1]).is_err());
+        decrypt_artifact_at_path(dir.path(), &rotated, &next.key, &retained[1])
+            .expect("quarantine decrypts under rotated key");
+        assert_eq!(fs::read(&retained[0]).expect("stage kept"), sealed_stage);
 
         disable_sync_encryption_in_dir(dir.path(), &next.key)
             .expect("disable mobile recovery generations");
-        assert_eq!(
-            fs::read(&retained[0]).expect("opened root recovery"),
-            b"mobile retained document generation"
-        );
+        assert_eq!(fs::read(&retained[0]).expect("stage kept"), sealed_stage);
         assert_eq!(
             fs::read(&retained[1]).expect("opened attachment recovery"),
             b"mobile retained attachment generation"
@@ -9994,6 +10464,7 @@ mod tests {
         let functions: &[(&str, &str, &str)] = &[
             ("config.rs", config_source, "get_ai_key"),
             ("config.rs", config_source, "set_ai_key"),
+            ("config.rs", config_source, "set_ai_key_strict"),
             ("config.rs", config_source, "get_sync_backend"),
             ("config.rs", config_source, "get_sync_cloud_provider"),
             ("config.rs", config_source, "get_sync_cloud_provider_state"),
@@ -10320,6 +10791,10 @@ mod tests {
             (
                 "hide_quick_add_window",
                 "window hide + foreground-window restore, OS window API only",
+            ),
+            (
+                "set_window_decorations",
+                "window decorations and title-bar button visibility, OS window API only",
             ),
             (
                 "cloudkit_consume_pending_remote_change",
@@ -12388,6 +12863,103 @@ mod tests {
         assert!(error.contains("active Dropbox commit was left intact"));
         assert_eq!(backend.borrow().as_str(), "cloud");
         assert_eq!(*active.borrow(), candidate);
+    }
+
+    fn startup_recovery_over_config_files(
+        config_path: &Path,
+        secrets_path: &Path,
+        state_path: &Path,
+    ) -> Result<DropboxStartupRecoveryOutcome, String> {
+        let read_commit_state = || {
+            crate::config::read_sync_backend_publication_state_paths_with(
+                config_path,
+                secrets_path,
+                state_path,
+                || {},
+            )
+            .map(|(raw_backend, state)| DropboxRecoveryCommitState {
+                raw_backend,
+                backend_marker: state.sync_backend_marker,
+                cloud_provider: state.cloud_provider,
+                cloud_provider_authority: state.cloud_provider_authority,
+            })
+        };
+        let recovery = read_commit_state().and_then(|_| {
+            recover_dropbox_credentials_fail_closed_with_commit_state(
+                read_commit_state,
+                |_backend| Err("backend write unavailable".to_string()),
+                || Ok(None),
+                |_journal| Err("previous credentials unavailable".to_string()),
+                |_tokens| Err("token write unavailable".to_string()),
+                || {
+                    read_dropbox_promotion_journal_authority_with(
+                        || Ok(false),
+                        |_payload| Err("journal write unavailable".to_string()),
+                        || {
+                            crate::config::load_or_migrate_dropbox_credential_state_paths_unlocked(
+                                config_path,
+                                secrets_path,
+                                state_path,
+                            )
+                            .map(|state| state.promotion_journal)
+                        },
+                        || Ok(None),
+                        || Ok(()),
+                        || Ok(()),
+                    )
+                },
+                || Err("journal clear unavailable".to_string()),
+            )
+        });
+        start_without_a_recorded_journal_with(
+            classify_dropbox_startup_recovery_with(recovery, || {
+                read_commit_state().map(|state| state.raw_backend)
+            }),
+            || crate::config::dropbox_credential_state_path_records_no_journal(state_path),
+        )
+    }
+
+    fn config_files_with_secrets(secrets: &str) -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config_path = dir.path().join("config.toml");
+        let secrets_path = dir.path().join("secrets.toml");
+        let state_path = dir.path().join(crate::SYNC_BACKEND_STATE_FILE_NAME);
+        fs::write(&config_path, "sync_backend = \"off\"\n").expect("write config");
+        fs::write(&secrets_path, secrets).expect("write secrets");
+        crate::config::load_or_migrate_dropbox_credential_state_paths_unlocked(
+            &config_path,
+            &secrets_path,
+            &state_path,
+        )
+        .expect("migrate Dropbox state");
+        (dir, config_path, secrets_path, state_path)
+    }
+
+    #[test]
+    fn hand_edited_config_that_no_longer_parses_does_not_abort_startup_without_a_journal() {
+        let (_dir, config_path, secrets_path, state_path) = config_files_with_secrets("");
+        startup_recovery_over_config_files(&config_path, &secrets_path, &state_path)
+            .expect("readable config starts");
+        fs::write(&config_path, "sync_backend = [\n").expect("hand-edit config");
+
+        let outcome = startup_recovery_over_config_files(&config_path, &secrets_path, &state_path)
+            .expect("unparseable config must not abort startup");
+
+        assert_eq!(outcome, DropboxStartupRecoveryOutcome::Ready);
+    }
+
+    #[test]
+    fn hand_edited_config_still_fails_closed_when_a_journal_is_recorded_or_unknown() {
+        let (_dir, config_path, secrets_path, state_path) =
+            config_files_with_secrets("dropbox_promotion_journal = \"pending\"\n");
+        fs::write(&config_path, "sync_backend = [\n").expect("hand-edit config");
+        startup_recovery_over_config_files(&config_path, &secrets_path, &state_path)
+            .expect_err("a recorded journal keeps startup recovery fail-closed");
+
+        fs::remove_file(&state_path).expect("drop Dropbox state");
+        startup_recovery_over_config_files(&config_path, &secrets_path, &state_path).expect_err(
+            "a journal that may live in the unreadable config keeps recovery fail-closed",
+        );
     }
 
     #[test]
@@ -14531,6 +15103,21 @@ pub(crate) fn release_file_sync_leases_for_window(
     }
 }
 
+pub(crate) fn release_file_sync_leases_for_page_load(
+    state: &FileSyncLeaseState,
+    owner_window_label: &str,
+    event: tauri::webview::PageLoadEvent,
+) -> Result<usize, String> {
+    if event != tauri::webview::PageLoadEvent::Started {
+        return Ok(0);
+    }
+    let released = release_file_sync_leases_for_window(state, owner_window_label)?;
+    if released > 0 {
+        log::info!("File Sync released the leases of a reloaded page extra.releaseCheck=v1.4.0/desktop-file-sync-lease-reload outcome=released count={released}");
+    }
+    Ok(released)
+}
+
 #[tauri::command(async)]
 pub(crate) fn acquire_file_sync_lease(
     app: tauri::AppHandle,
@@ -14647,13 +15234,27 @@ fn execute_sync_encryption_artifact(
     match request {
         SyncEncryptionArtifactRequest::Revalidate => Ok(Value::Null),
         SyncEncryptionArtifactRequest::List => {
+            require_documents_beside_mobile_quarantines(&lease.sync_dir)?;
             let mut entries = Vec::new();
             for name in managed_sync_document_names(&lease.sync_dir)? {
                 entries.push(serde_json::json!({ "name": name, "kind": "document" }));
             }
+            let recovery = collect_transition_recovery_artifacts(&lease.sync_dir)?
+                .into_iter()
+                .map(snapshot_sync_document)
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .filter(|artifact| {
+                    !artifact
+                        .path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.contains(SYNC_ENCRYPTION_MOBILE_SCRATCH_PREFIX))
+                })
+                .map(|artifact| artifact.path);
             for path in collect_sync_folder_attachments(&lease.sync_dir)?
                 .into_iter()
-                .chain(collect_transition_recovery_artifacts(&lease.sync_dir)?)
+                .chain(recovery)
             {
                 let name = sync_attachment_relative_path(&lease.sync_dir, &path)?
                     .to_str()
@@ -18009,6 +18610,37 @@ where
     )
 }
 
+fn move_leftover_sync_temp_aside(
+    root: &RetainedSyncRoot<'_>,
+    sync_dir: &Path,
+    tmp_file: &Path,
+    data_base: &str,
+    validate_authority: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<(), String> {
+    let leftover_is_file = match root.open_read(tmp_file) {
+        Ok(file) => file
+            .metadata()
+            .map_err(|error| error.to_string())?
+            .is_file(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error.to_string()),
+    };
+    if !leftover_is_file {
+        return Ok(());
+    }
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or_default();
+    let stale = sync_dir.join(format!("{data_base}.tmp.stale-{millis}"));
+    root.rename(tmp_file, &stale, false, &mut || {
+        validate_authority().map_err(std::io::Error::other)
+    })
+    .map_err(|error| error.to_string())?;
+    log::warn!("File Sync moved a leftover temp file aside extra.releaseCheck=v1.4.0/desktop-file-sync-stale-temp outcome=moved");
+    Ok(())
+}
+
 fn write_sync_file_to_dir_with_lease_and_validation_for_platform<ValidateLease>(
     sync_dir: &Path,
     data: Value,
@@ -18123,6 +18755,9 @@ where
         };
 
         validate_authority()?;
+        move_leftover_sync_temp_aside(&root, sync_dir, &tmp_file, &data_base, &mut || {
+            validate_authority()
+        })?;
 
         let windows_replacement =
             windows_semantics && root.exists(&sync_file).map_err(|error| error.to_string())?;
@@ -18320,6 +18955,7 @@ const SYNC_ATTACHMENTS_DIR_NAME: &str = "attachments";
 struct SyncFolderArtifacts {
     attachments: Vec<SyncDocumentGeneration>,
     documents: Vec<SyncDocumentGeneration>,
+    kept_aside: Vec<SyncDocumentGeneration>,
 
     recovery: Vec<SyncDocumentGeneration>,
 }
@@ -18345,6 +18981,147 @@ fn is_transition_recovery_dir(name: &str) -> bool {
 fn is_transition_scratch(name: &str) -> bool {
     name.ends_with(SYNC_ENCRYPTION_TRANSITION_TMP_SUFFIX)
         || name.contains(SYNC_ENCRYPTION_MOBILE_SCRATCH_PREFIX)
+}
+
+const MOBILE_STAGE_PREFIX: &str = ".mindwtr-et-s-";
+const SYNC_ENCRYPTION_PARTLY_ENCRYPTED_MESSAGE: &str = "SYNC_ENCRYPTION_PARTLY_ENCRYPTED: This sync location is partly encrypted. Sync stays paused here so plain files never land beside encrypted ones. Finish or undo the encryption change from a device that can reach it.";
+const MOBILE_QUARANTINE_PREFIX: &str = ".mindwtr-et-q-";
+
+const MAX_NAMED_MOBILE_QUARANTINE_BYTES: usize = 180;
+
+fn is_generated_attachment_leaf(leaf: &str) -> bool {
+    let mut parts = leaf.split('.');
+    let (Some(id), Some(digest)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    let extension_ok = match (parts.next(), parts.next()) {
+        (None, None) => true,
+        (Some(extension), None) => {
+            (1..=8).contains(&extension.len())
+                && extension
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte.is_ascii_lowercase())
+        }
+        _ => false,
+    };
+    let id_ok = (1..=64).contains(&id.len())
+        && id.as_bytes()[0].is_ascii_alphanumeric()
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        && !id.contains("-p-");
+    let digest_ok = digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    extension_ok && id_ok && digest_ok
+}
+
+fn mobile_quarantine_target(name: &str) -> Option<String> {
+    if name.len() > MAX_NAMED_MOBILE_QUARANTINE_BYTES {
+        return None;
+    }
+    let mut parts = name.strip_prefix(MOBILE_QUARANTINE_PREFIX)?.splitn(3, '-');
+    let (time, counter, tail) = (parts.next()?, parts.next()?, parts.next()?);
+    let base36 = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || byte.is_ascii_lowercase())
+    };
+    let (nonce, leaf) = (tail.get(..8)?, tail.get(8..)?.strip_prefix('~')?);
+    (base36(time) && base36(counter) && base36(nonce) && is_generated_attachment_leaf(leaf))
+        .then(|| leaf.to_string())
+}
+
+fn is_mobile_stage_name(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.contains(MOBILE_STAGE_PREFIX))
+}
+
+fn is_sealed_mobile_stage(artifact: &SyncDocumentGeneration) -> bool {
+    is_mobile_stage_name(&artifact.path)
+        && !matches!(
+            inspect_sync_artifact(&artifact.bytes),
+            SyncArtifactInspection::Plaintext
+        )
+}
+
+fn named_mobile_quarantine_identity(sync_dir: &Path, path: &Path) -> Option<SyncArtifactIdentity> {
+    if path.parent()? != sync_dir.join(SYNC_ATTACHMENTS_DIR_NAME) {
+        return None;
+    }
+    let leaf = mobile_quarantine_target(path.file_name()?.to_str()?)?;
+    Some(SyncArtifactIdentity::Attachment(format!(
+        "{SYNC_ATTACHMENTS_DIR_NAME}/{leaf}"
+    )))
+}
+
+fn has_canonical_sync_document(sync_dir: &Path) -> bool {
+    let legacy = format!("{APP_NAME}-sync.json");
+    [
+        DATA_FILE_NAME.to_string(),
+        encrypted_artifact_name(DATA_FILE_NAME),
+        encrypted_artifact_name(&legacy),
+        legacy,
+    ]
+    .iter()
+    .any(|name| sync_dir.join(name).is_file())
+}
+
+fn require_documents_beside_mobile_quarantines(sync_dir: &Path) -> Result<(), String> {
+    if has_canonical_sync_document(sync_dir) {
+        return Ok(());
+    }
+    for entry in transition_directory_entries(sync_dir)? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(MOBILE_QUARANTINE_PREFIX))
+        {
+            return Err(SYNC_ENCRYPTION_PARTLY_ENCRYPTED_MESSAGE.to_string());
+        }
+    }
+    Ok(())
+}
+
+fn keep_unreadable_mobile_leftovers_aside<Readable>(
+    sync_dir: &Path,
+    artifacts: &mut SyncFolderArtifacts,
+    mut readable: Readable,
+) -> Result<(), String>
+where
+    Readable: FnMut(&SyncDocumentGeneration) -> Result<bool, String>,
+{
+    let attachments = sync_dir.join(SYNC_ATTACHMENTS_DIR_NAME);
+    let documents_present = has_canonical_sync_document(sync_dir);
+    let mut kept = Vec::new();
+    let kept_aside_before = artifacts.kept_aside.len();
+    for artifact in std::mem::take(&mut artifacts.recovery) {
+        let parent = artifact.path.parent();
+        let mobile_leftover = (parent == Some(attachments.as_path())
+            || (documents_present && parent == Some(sync_dir)))
+            && artifact
+                .path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.contains(SYNC_ENCRYPTION_MOBILE_SCRATCH_PREFIX));
+        if !mobile_leftover || readable(&artifact)? {
+            kept.push(artifact);
+        } else {
+            artifacts.kept_aside.push(artifact);
+        }
+    }
+    artifacts.recovery = kept;
+    let kept_aside = artifacts.kept_aside.len() - kept_aside_before;
+    if kept_aside > 0 {
+        log::info!(
+            "Sync encryption transition kept unreadable mobile leftovers aside extra.releaseCheck=v1.4.0/encryption-retry-leftovers outcome=kept-aside keptAside={kept_aside}"
+        );
+    }
+    Ok(())
 }
 
 fn transition_directory_entries(dir: &Path) -> Result<fs::ReadDir, String> {
@@ -18611,10 +19388,12 @@ fn collect_sync_folder_artifacts(
         .into_iter()
         .map(snapshot_sync_document)
         .collect::<Result<Vec<_>, _>>()?;
-    let recovery = collect_transition_recovery_artifacts(sync_dir)?
+    let (kept_aside, recovery): (Vec<_>, Vec<_>) = collect_transition_recovery_artifacts(sync_dir)?
         .into_iter()
         .map(snapshot_sync_document)
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .partition(is_sealed_mobile_stage);
     for document in &documents {
         require_sync_document_generation(document)?;
     }
@@ -18622,6 +19401,7 @@ fn collect_sync_folder_artifacts(
     Ok(SyncFolderArtifacts {
         attachments,
         documents,
+        kept_aside,
         recovery,
     })
 }
@@ -18835,11 +19615,15 @@ fn require_captured_sync_attachment_generations(
 
 fn require_captured_sync_recovery_generations(
     generation: &ManagedSyncDocumentGenerations,
-    recovery: &[SyncDocumentGeneration],
+    artifacts: &SyncFolderArtifacts,
 ) -> Result<(), String> {
-    if generation.recovery_versions
-        != captured_sync_recovery_generations(&generation.sync_dir, recovery)?
-    {
+    let mut captured =
+        captured_sync_recovery_generations(&generation.sync_dir, &artifacts.recovery)?;
+    captured.extend(captured_sync_recovery_generations(
+        &generation.sync_dir,
+        &artifacts.kept_aside,
+    )?);
+    if generation.recovery_versions != captured {
         return Err(SYNC_FILE_WRITE_CONFLICT.to_string());
     }
     Ok(())
@@ -19470,7 +20254,27 @@ fn decrypt_artifact_at_path(
     key: &[u8; KEY_LEN],
     path: &Path,
 ) -> Result<Vec<u8>, String> {
-    match sync_artifact_identity(sync_dir, path)? {
+    let own = decrypt_artifact_as(bytes, key, sync_artifact_identity(sync_dir, path)?);
+    match (own, named_mobile_quarantine_identity(sync_dir, path)) {
+        (Err(error), Some(target)) => {
+            let opened = decrypt_artifact_as(bytes, key, target).map_err(|_| error)?;
+            if !LOGGED_MOBILE_QUARANTINE_OPENED_AS_TARGET.swap(true, AtomicOrdering::Relaxed) {
+                log::info!(
+                    "Sync encryption opened a named mobile moved-aside copy under its target extra.releaseCheck=v1.4.0/encryption-retry-leftovers outcome=opened-as-target"
+                );
+            }
+            Ok(opened)
+        }
+        (own, _) => own,
+    }
+}
+
+fn decrypt_artifact_as(
+    bytes: &[u8],
+    key: &[u8; KEY_LEN],
+    identity: SyncArtifactIdentity,
+) -> Result<Vec<u8>, String> {
+    match identity {
         SyncArtifactIdentity::Attachment(identity) => {
             decrypt_sync_attachment(bytes, key, &identity)
         }
@@ -19775,9 +20579,19 @@ fn preflight_enable_transition(
     sync_dir: &Path,
     passphrase: &str,
 ) -> Result<EnableTransitionPreflight, String> {
-    let plaintext_artifacts = collect_sync_folder_artifacts(sync_dir, true)?;
+    let mut plaintext_artifacts = collect_sync_folder_artifacts(sync_dir, true)?;
     let encrypted_artifacts = collect_sync_folder_artifacts(sync_dir, false)?;
     let mut recovered_by_salt = HashMap::new();
+    keep_unreadable_mobile_leftovers_aside(sync_dir, &mut plaintext_artifacts, |artifact| {
+        Ok(authenticate_artifact_with_passphrase(
+            sync_dir,
+            &artifact.path,
+            &artifact.bytes,
+            passphrase,
+            &mut recovered_by_salt,
+        )
+        .is_ok())
+    })?;
     let mut selected = None;
 
     for document in encrypted_artifacts.documents.iter().rev() {
@@ -19883,7 +20697,7 @@ where
         } = preflight_enable_transition(sync_dir, passphrase)?;
         let mut generation = snapshot_managed_sync_document_generations(sync_dir, None, false)?;
         require_captured_sync_attachment_generations(&generation, &artifacts.attachments)?;
-        require_captured_sync_recovery_generations(&generation, &artifacts.recovery)?;
+        require_captured_sync_recovery_generations(&generation, &artifacts)?;
         before_mutation()?;
 
         for artifact in &artifacts.recovery {
@@ -20013,7 +20827,17 @@ where
 {
     let lock = acquire_sync_lock(sync_dir)?;
     let result = (|| -> Result<(), String> {
-        let artifacts = collect_sync_folder_artifacts(sync_dir, false)?;
+        let mut artifacts = collect_sync_folder_artifacts(sync_dir, false)?;
+        keep_unreadable_mobile_leftovers_aside(sync_dir, &mut artifacts, |artifact| {
+            Ok(preflight_artifact_for_disable(
+                sync_dir,
+                &artifact.path,
+                &artifact.bytes,
+                key,
+                false,
+            )
+            .is_ok())
+        })?;
         for document in &artifacts.documents {
             preflight_artifact_for_disable(sync_dir, &document.path, &document.bytes, key, true)?;
         }
@@ -20031,7 +20855,7 @@ where
         }
         let mut generation = snapshot_managed_sync_document_generations(sync_dir, None, false)?;
         require_captured_sync_attachment_generations(&generation, &artifacts.attachments)?;
-        require_captured_sync_recovery_generations(&generation, &artifacts.recovery)?;
+        require_captured_sync_recovery_generations(&generation, &artifacts)?;
         before_mutation()?;
         for artifact in &artifacts.recovery {
             let version = open_artifact_generation_in_place(sync_dir, artifact, key)?;
@@ -20142,8 +20966,20 @@ where
     .map_err(|error| terminal_error(error))?;
     let lock = acquire_sync_lock(sync_dir)?;
     let result = (|| -> Result<(), String> {
-        let artifacts = collect_sync_folder_artifacts(sync_dir, false)?;
+        let mut artifacts = collect_sync_folder_artifacts(sync_dir, false)?;
         let mut recovered_by_salt: HashMap<[u8; SALT_LEN], SyncKeyMaterial> = HashMap::new();
+        keep_unreadable_mobile_leftovers_aside(sync_dir, &mut artifacts, |artifact| {
+            Ok(preflight_artifact_for_rotation(
+                sync_dir,
+                &artifact.path,
+                &artifact.bytes,
+                old_key,
+                next_passphrase,
+                &mut recovered_by_salt,
+                false,
+            )
+            .is_ok())
+        })?;
         for document in &artifacts.documents {
             preflight_artifact_for_rotation(
                 sync_dir,
@@ -20179,7 +21015,7 @@ where
         }
         let mut generation = snapshot_managed_sync_document_generations(sync_dir, None, false)?;
         require_captured_sync_attachment_generations(&generation, &artifacts.attachments)?;
-        require_captured_sync_recovery_generations(&generation, &artifacts.recovery)?;
+        require_captured_sync_recovery_generations(&generation, &artifacts)?;
         require_no_managed_plaintext_document_generations(&generation)?;
         before_mutation()?;
         for artifact in &artifacts.recovery {

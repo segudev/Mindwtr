@@ -692,10 +692,33 @@ describe('React Native Calendar settings screen parity fixture', () => {
     }
     const { observations, provenance: _provenance, ...frozenInputs } = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8'));
     expect(frozenInputs).toEqual(inputs());
-    for (const name of Object.keys(captured)) {
+    for (const scenario of scenarios) {
+      const name = scenario.name;
+      const language = scenario.device.language ?? 'en';
+      const tr = (key: string) => harness.strings[language]?.[key] || harness.strings.en?.[key] || key;
+      const refreshLabel = tr('settings.calendarMobile.refreshCalendars');
+      const includeStartDatesTitle = tr('settings.calendarPushIncludeStartDates');
+      const includeStartDatesDesc = tr('settings.calendarPushIncludeStartDatesDesc');
+      const pushDescription = tr('settings.calendarMobile.scheduledTasksAndTasksWithDueDatesAreAddedTo');
+      const deviceCopiesHint = tr('settings.calendarPushDeviceCopiesHint');
       const change = rnSubscriptionTestToasts[name];
-      const expected = observations[name].map((frame: object, step: number) =>
-        change && step === change.step ? { ...frame, toasts: change.toasts } : frame);
+      const expected = observations[name].map((rawFrame: { texts: string[]; switches: boolean[]; toasts?: unknown[][] }, step: number) => {
+        const frozen = change && step === change.step ? { ...rawFrame, toasts: change.toasts } : rawFrame;
+        const pushChevronEnd = frozen.texts.indexOf(pushDescription) + 2;
+        const frame = { ...frozen, texts: [...frozen.texts.slice(0, pushChevronEnd), deviceCopiesHint, ...frozen.texts.slice(pushChevronEnd)] };
+        const refreshIndex = frame.texts.indexOf(refreshLabel);
+        if (refreshIndex < 0) return frame;
+        return {
+          ...frame,
+          texts: [
+            ...frame.texts.slice(0, refreshIndex),
+            includeStartDatesTitle,
+            includeStartDatesDesc,
+            ...frame.texts.slice(refreshIndex),
+          ],
+          switches: [frame.switches[0], true, ...frame.switches.slice(1)],
+        };
+      });
       expect({ [name]: captured[name] }).toEqual({ [name]: expected });
     }
     expect(Object.keys(observations)).toEqual(Object.keys(captured));

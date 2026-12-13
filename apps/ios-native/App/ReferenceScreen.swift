@@ -307,7 +307,7 @@ private struct ReferenceBulkRemoveTagDialog: View {
                     options
                 }
             }
-            .scrollDismissesKeyboard(.interactively).frame(minHeight: 44, maxHeight: 480)
+            .scrollDismissesKeyboard(.never).frame(minHeight: 44, maxHeight: 480)
             .accessibilityIdentifier("reference-bulk-remove-tag-scroll")
             actions
         }
@@ -413,9 +413,10 @@ struct StatusListContent: View {
                 .scrollContentBackground(.hidden)
                 .accessibilityIdentifier(prefix + "-scroll")
                 .refreshable { await model.pullToRefresh() }
+                .overlay(alignment: .bottom) { loadingIndicator.allowsHitTesting(false) }
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) { contentRows }
+                    LazyVStack(alignment: .leading, spacing: 8) { contentRows; loadingIndicator }
                         .padding(16)
                 }
                 .accessibilityIdentifier(prefix + "-scroll")
@@ -472,7 +473,7 @@ struct StatusListContent: View {
             .confirmationDialog(referenceStatusOptions.text("title"), isPresented: $referenceStatusMenuPresented, titleVisibility: .visible) {
                 ForEach(Array(referenceStatusOptions.objects("options").enumerated()), id: \.offset) { _, option in
                     Button((option.flag("selected") ? "✓ " : "") + option.text("label")) {
-                        guard referenceStatusIsCurrent, enabled, !model.busy, !model.retryNeeded else {
+                        guard referenceStatusIsCurrent, enabled || model.busy, !model.retryNeeded else {
                             closeReferenceStatusMenu()
                             return
                         }
@@ -480,7 +481,7 @@ struct StatusListContent: View {
                         closeReferenceStatusMenu()
                         onStatusChange?(displayed, option.text("status"))
                     }
-                    .disabled(!referenceStatusIsCurrent || !enabled || model.busy || model.retryNeeded)
+                    .disabled(!referenceStatusIsCurrent || !(enabled || model.busy) || model.retryNeeded)
                     .accessibilityAddTraits(option.flag("selected") ? .isSelected : [])
                     .accessibilityIdentifier("reference-status-" + option.text("status"))
                 }
@@ -667,6 +668,9 @@ struct StatusListContent: View {
             }
             if items.isEmpty { emptyState }
         }
+    }
+
+    @ViewBuilder private var loadingIndicator: some View {
         if model.busy || (!current && error == nil) {
             ProgressView().frame(maxWidth: .infinity).padding(12)
         }
@@ -837,6 +841,9 @@ struct TaskRowBackdateDialog: View {
                                         .padding(12).frame(minHeight: 44)
                                         .background(palette.input, in: RoundedRectangle(cornerRadius: 10))
                                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.border, lineWidth: 1))
+                                        .background(GeometryReader { field in
+                                            Color.clear.onChange(of: field.size.height) { _ in scrollMinutesIntoView(reader) }
+                                        })
                                         .accessibilityLabel(options.text("timeSpentLabel"))
                                         .accessibilityIdentifier(identifierPrefix + "-time-spent").disabled(frozen)
                                         .id(identifierPrefix + "-minutes-field")
@@ -857,6 +864,7 @@ struct TaskRowBackdateDialog: View {
                         .frame(maxHeight: max(120, min(dynamicTypeSize.isAccessibilitySize ? .infinity : 420, geometry.size.height - 132)))
                         .accessibilityElement(children: .contain).accessibilityIdentifier(identifierPrefix + "-scroll")
                         .onChange(of: minutesFocused) { _ in scrollMinutesIntoView(reader) }
+                        .onChange(of: geometry.size.height) { _ in scrollMinutesIntoView(reader) }
                         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                             scrollMinutesIntoView(reader)
                         }
@@ -903,8 +911,6 @@ struct TaskRowBackdateDialog: View {
 
     private func scrollMinutesIntoView(_ reader: ScrollViewProxy) {
         guard minutesFocused, !frozen else { return }
-
-
         DispatchQueue.main.async {
             guard minutesFocused, !frozen else { return }
             reader.scrollTo(identifierPrefix + "-minutes-field", anchor: .bottom)
@@ -930,6 +936,8 @@ struct TaskRowDestinationDialog: View {
     @State private var readError: String?
     @State private var readTask: Task<Void, Never>?
     @State private var generation = 0
+    @State private var replacedPages = 0
+    private static let listTop = "destination-list-top"
     @State private var retryOffset = 0
     @State private var retryAppend = false
     @State private var confirming = false
@@ -956,67 +964,71 @@ struct TaskRowDestinationDialog: View {
                         .focused($searchFocused).submitLabel(.search).disabled(frozen)
                         .accessibilityLabel(labels.text("search")).accessibilityIdentifier(identifierPrefix + "-search")
                     }
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 4) {
-                            let choices = self.choices
-                            ForEach(choices.indices, id: \.self) { index in
-                                let choice = choices[index], kind = choice.text("kind")
-                                if kind != "none", index == 0 || choices[index - 1].text("kind") != kind {
-                                    Text(labels.text(kind == "project" ? "projects" : "areas")).rnFont(13, .semibold)
-                                        .foregroundStyle(palette.secondary).padding(.top, 8).accessibilityAddTraits(.isHeader)
-                                }
-                                Button {
-                                    guard !frozen, !loading, readError == nil else { return }
-                                    confirming = true
-                                    searchFocused = false
-                                    let destination: CoreObject = kind == "none" ? ["kind": "none"] : ["kind": kind, "id": choice.text("id")]
-                                    Task { _ = await choose(destination); confirming = false }
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        Text(choice.text("label")).rnFont(16).frame(maxWidth: .infinity, alignment: .leading)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        if choice.flag("selected") { Image(systemName: "checkmark").foregroundStyle(palette.tint) }
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 4) {
+                                let choices = self.choices
+                                ForEach(choices.indices, id: \.self) { index in
+                                    let choice = choices[index], kind = choice.text("kind")
+                                    if kind != "none", index == 0 || choices[index - 1].text("kind") != kind {
+                                        Text(labels.text(kind == "project" ? "projects" : "areas")).rnFont(13, .semibold)
+                                            .foregroundStyle(palette.secondary).padding(.top, 8).accessibilityAddTraits(.isHeader)
                                     }
-                                    .padding(10).frame(minHeight: 44).contentShape(Rectangle())
+                                    PickerRowButton {
+                                        guard !frozen, !loading, readError == nil else { return }
+                                        confirming = true
+                                        searchFocused = false
+                                        let destination: CoreObject = kind == "none" ? ["kind": "none"] : ["kind": kind, "id": choice.text("id")]
+                                        Task { _ = await choose(destination); confirming = false }
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            Text(choice.text("label")).rnFont(16).frame(maxWidth: .infinity, alignment: .leading)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                            if choice.flag("selected") { Image(systemName: "checkmark").foregroundStyle(palette.tint) }
+                                        }
+                                        .padding(10).frame(minHeight: 44).contentShape(Rectangle())
+                                    }
+                                    .disabled(frozen || loading || readError != nil)
+                                    .accessibilityLabel(choice.text("label"))
+                                    .accessibilityAddTraits(choice.flag("selected") ? .isSelected : [])
+                                    .accessibilityIdentifier(identifierPrefix + "-choice-" + String(index))
                                 }
-                                .buttonStyle(.plain).disabled(frozen || loading || readError != nil)
-                                .accessibilityLabel(choice.text("label"))
-                                .accessibilityAddTraits(choice.flag("selected") ? .isSelected : [])
-                                .accessibilityIdentifier(identifierPrefix + "-choice-" + String(index))
-                            }
-                            if !loading, readError == nil, choices.allSatisfy({ $0.text("kind") == "none" }) {
-                                Text(labels.text("noMatches")).rnFont(14).foregroundStyle(palette.secondary)
-                            }
-                            if loading { ProgressView().frame(maxWidth: .infinity).padding(12) }
-                            if let readError {
-                                Text(readError).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                                    .accessibilityIdentifier(identifierPrefix + "-error")
-                                Button { load(offset: retryOffset, append: retryAppend) } label: {
-                                    Text(labels.text("retry").isEmpty ? model.label("common.retry") : labels.text("retry"))
-                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                if !loading, readError == nil, choices.allSatisfy({ $0.text("kind") == "none" }) {
+                                    Text(labels.text("noMatches")).rnFont(14).foregroundStyle(palette.secondary)
                                 }
-                                .buttonStyle(.plain).foregroundStyle(palette.tint).disabled(frozen || loading)
-                                .accessibilityIdentifier(identifierPrefix + "-read-retry")
-                            } else if options.flag("hasMore") {
-                                Button { load(offset: (options["nextOffset"] as? NSNumber)?.intValue ?? 0, append: true) } label: {
-                                    Text(labels.text("more")).frame(minHeight: 44).contentShape(Rectangle())
+                                if loading { ProgressView().frame(maxWidth: .infinity).padding(12) }
+                                if let readError {
+                                    Text(readError).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
+                                        .accessibilityIdentifier(identifierPrefix + "-error")
+                                    Button { load(offset: retryOffset, append: retryAppend) } label: {
+                                        Text(labels.text("retry").isEmpty ? model.label("common.retry") : labels.text("retry"))
+                                            .frame(minHeight: 44).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain).foregroundStyle(palette.tint).disabled(frozen || loading)
+                                    .accessibilityIdentifier(identifierPrefix + "-read-retry")
+                                } else if options.flag("hasMore") {
+                                    Button { load(offset: (options["nextOffset"] as? NSNumber)?.intValue ?? 0, append: true) } label: {
+                                        Text(labels.text("more")).frame(minHeight: 44).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain).foregroundStyle(palette.tint).disabled(frozen || loading)
+                                    .accessibilityIdentifier(identifierPrefix + "-more")
                                 }
-                                .buttonStyle(.plain).foregroundStyle(palette.tint).disabled(frozen || loading)
-                                .accessibilityIdentifier(identifierPrefix + "-more")
-                            }
-                            if pending, let error = error() {
-                                Text(error).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                                    .accessibilityIdentifier(identifierPrefix + "-error")
-                                Button { Task { await retry() } } label: {
-                                    Text(model.label("common.retry")).frame(minHeight: 44).contentShape(Rectangle())
+                                if pending, let error = error() {
+                                    Text(error).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
+                                        .accessibilityIdentifier(identifierPrefix + "-error")
+                                    Button { Task { await retry() } } label: {
+                                        Text(model.label("common.retry")).frame(minHeight: 44).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain).foregroundStyle(palette.tint).disabled(model.busy)
+                                    .accessibilityIdentifier(retryIdentifier)
                                 }
-                                .buttonStyle(.plain).foregroundStyle(palette.tint).disabled(model.busy)
-                                .accessibilityIdentifier(retryIdentifier)
                             }
+                            .id(Self.listTop)
                         }
+                        .frame(maxHeight: max(120, geometry.size.height - 210))
+                        .accessibilityIdentifier(identifierPrefix + "-scroll")
+                        .onChange(of: replacedPages) { reader.scrollTo(Self.listTop, anchor: .top) }
                     }
-                    .frame(maxHeight: max(120, geometry.size.height - 210))
-                    .accessibilityIdentifier(identifierPrefix + "-scroll")
                     HStack {
                         Spacer()
                         Button(action: cancel) {
@@ -1056,6 +1068,7 @@ struct TaskRowDestinationDialog: View {
             guard let page else { readError = error() ?? model.label("common.retry"); return }
             choices = append ? choices + page.objects("choices") : page.objects("choices")
             options = page
+            if !append { replacedPages += 1 }
         }
     }
 
@@ -1195,7 +1208,7 @@ struct TaskListSortChoices: View {
             if let error = model.referenceSortError {
                 Text(error).rnFont(13).foregroundStyle(palette.danger)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier(prefix + "-sort-error")
-                Button(model.label("common.retry")) {
+                Button {
                     Task {
                         switch caller {
                         case .inbox: await model.retryInboxSort()
@@ -1203,14 +1216,17 @@ struct TaskListSortChoices: View {
                         case .contexts: await model.retryContextsSort()
                         }
                     }
+                } label: {
+                    Text(model.label("common.retry")).rnFont(15, .semibold)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
-                .rnFont(15, .semibold).foregroundStyle(palette.tint).frame(minHeight: 44)
+                .foregroundStyle(palette.tint)
                 .disabled(model.busy).accessibilityIdentifier(prefix + "-sort-retry")
             }
             let choices = model.referenceSortOptions.objects("choices")
             ForEach(choices.indices, id: \.self) { index in
                 let option = choices[index]
-                Button {
+                PickerRowButton {
                     Task {
                         switch caller {
                         case .inbox: await model.setInboxSort(option.text("value"))
@@ -1225,7 +1241,7 @@ struct TaskListSortChoices: View {
                     }
                     .padding(10).frame(minHeight: 52).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).disabled(!model.taskListSortActionsEnabled)
+                .disabled(!model.taskListSortActionsEnabled)
                 .accessibilityLabel(option.text("label"))
                 .accessibilityAddTraits(option.flag("selected") ? .isSelected : [])
                 .accessibilityIdentifier(prefix + "-sort-" + option.text("value"))

@@ -256,9 +256,10 @@ private fun ProgressHeader(model: InboxViewModel, flow: InboxProcessing, canSkip
             Icon(Lucide.Pencil, null, tint = c.tint, modifier = Modifier.size(20.dp))
         }
         val quick = view.getString("mode") == "quick"
-        val modeLabel = view.getString("modeToggleLabel")
-        Box(Modifier.size(44.dp).clickable(enabled = !locked, role = Role.Button) { switchProcessingMode(if (quick) "guided" else "quick") }
-            .semantics { contentDescription = modeLabel }, contentAlignment = Alignment.Center) {
+        val modeLabel = view.text("modeToggleLabel")
+        if (modeLabel == null) Spacer(Modifier.size(44.dp))
+        else Box(Modifier.size(44.dp).clickable(enabled = !locked, role = Role.Button) { switchProcessingMode(if (quick) "guided" else "quick") }
+            .semantics { contentDescription = modeLabel }.testTag("process-inbox-mode"), contentAlignment = Alignment.Center) {
             Icon(if (quick) Lucide.LayoutList else Lucide.Layers, null, tint = c.tint, modifier = Modifier.size(20.dp))
         }
         val skip = view.getString("skip")
@@ -323,6 +324,7 @@ private fun InboxViewModel.CaptureCard(flow: InboxProcessing, locked: Boolean, s
         }
         DraftInput("${flow.taskId}:title", capture.getString("title"), pending, titleLabel, titleLabel, !locked, Modifier.fillMaxWidth().testTag("process-title"),
             rnText(17, 700, 24), singleLine = false) { send(JSONObject().put("type", "set").put("field", "title").put("value", it)) }
+        CapturedLine(capture.optJSONObject("captured"))
         val similar = capture.items("similarTasks")
         if (similar.isNotEmpty()) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(capture.getString("similarTasksLabel"), style = rnText(12, 600), color = c.secondaryText)

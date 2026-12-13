@@ -6,6 +6,7 @@ import { runSerializedSyncDocumentOperation } from './data-transfer-transaction'
 import { cloudGetJson, isValidCloudSyncToken } from './cloud';
 import { isDropboxUnauthorizedError as isCoreDropboxUnauthorizedError } from './dropbox';
 import type { DropboxAccessTokenResolution, DropboxAuthTokens } from './dropbox-auth-tokens';
+import type { SyncConfigurationPort } from './sync-configuration-transaction';
 import type { I18nTemplateValues } from './i18n';
 import {
     commitProvenMobileSyncConfiguration,
@@ -98,7 +99,7 @@ export type SyncSettingsTransportParams = {
 
 export type SyncSettingsSyncResult = SyncRunResult & {
     offlineCause?: 'network' | 'request';
-    activationProof?: 'remote-encrypted-no-key';
+    activationProof?: 'remote-encrypted-no-key' | 'remote-plaintext';
 };
 
 type StorageEntry = readonly [string, string];
@@ -181,7 +182,7 @@ export type SyncSettingsDropboxPort = {
 
 export type SyncSettingsTransportHost = {
     beforeDropboxPromotion?: () => Promise<void>;
-    beforeActivation?: () => Promise<void>;
+    beforeActivation?: SyncConfigurationPort['beforeActivation'];
     params(): SyncSettingsTransportParams;
 
     storage: {
@@ -1315,6 +1316,19 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                             tr('common.notice'),
                             tr('settings.syncEncryptionRemoteEncrypted'),
                             6000,
+                        );
+                        return;
+                    }
+                    if (!probeResult.success && probeResult.activationProof === 'remote-plaintext') {
+                        await commitProvenSyncConfiguration(p, configOverride);
+                        void logInfo('Sync location is plaintext while this device encrypts; asking how to continue', {
+                            scope: 'sync', force: true,
+                            extra: { releaseCheck: 'v1.4.0/sync-switch-encryption-choice', outcome: 'asked', backend: effectiveBackend },
+                        });
+                        showSettingsWarning(
+                            tr('common.notice'),
+                            tr('settings.syncEncryptionRemotePlaintextDesc'),
+                            8000,
                         );
                         return;
                     }

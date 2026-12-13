@@ -31,6 +31,8 @@ import { loadNativeRequestReceipts, NativeReceiptSqliteAdapter, resetNativeReque
 import { openScratchSqlite, openSqliteHost } from './screen-parity.replay';
 import { createTaskDraft } from './task-draft';
 import { prepareProjectToSection } from './project-to-section';
+import { prepareSectionMoveToProject } from './section-move-to-project';
+import { prepareSectionToProject } from './section-to-project';
 import { DEFAULT_FOCUS_CONTROL_STATE } from './focus-controls';
 import { TASK_SQLITE_COLUMNS, TASK_SYNC_FIELD_SCHEMA, TASK_SYNC_SCHEMA_FIXTURE, taskToSqliteRow } from './task-sync-schema';
 import { mapSqliteTaskRow, rawReadTaskSnapshot, SqliteAdapter } from './sqlite-adapter';
@@ -1093,6 +1095,31 @@ describe('canonical local reads contract', () => {
             if (!converted.success) throw new Error(`Conversion fixture failed: ${converted.reason}`);
             return converted.receipt;
         };
+        const movedSectionReceipt = async () => {
+            const source = await call('addProject', 'Contract section move source', '#123456', { isSequential: false }) as Project | null;
+            const destination = await call('addProject', 'Contract section move destination', '#123456', { isSequential: false }) as Project | null;
+            if (!source || !destination) throw new Error('Section move fixture projects missing');
+            const section = await call('addSection', source.id, 'Contract moved section') as Section | null;
+            if (!section) throw new Error('Section move fixture section missing');
+            await call('addTask', 'Contract section move child', { projectId: source.id, sectionId: section.id, status: 'next' });
+            const prepared = prepareSectionMoveToProject(useTaskStore.getState(), section.id, destination.id);
+            if (!prepared.ok) throw new Error(`Section move fixture blocked: ${prepared.reason}`);
+            const moved = await useTaskStore.getState().moveSectionToProject(prepared.command);
+            if (!moved.success) throw new Error(`Section move fixture failed: ${moved.reason}`);
+            return moved.receipt;
+        };
+        const convertedSectionReceipt = async () => {
+            const source = await call('addProject', 'Contract section convert source', '#123456', { isSequential: false }) as Project | null;
+            if (!source) throw new Error('Section convert fixture project missing');
+            const section = await call('addSection', source.id, 'Contract converted section') as Section | null;
+            if (!section) throw new Error('Section convert fixture section missing');
+            await call('addTask', 'Contract section convert child', { projectId: source.id, sectionId: section.id, status: 'next' });
+            const prepared = prepareSectionToProject(useTaskStore.getState(), section.id);
+            if (!prepared.ok) throw new Error(`Section convert fixture blocked: ${prepared.reason}`);
+            const converted = await useTaskStore.getState().convertSectionToProject(prepared.command);
+            if (!converted.success) throw new Error(`Section convert fixture failed: ${converted.reason}`);
+            return converted.receipt;
+        };
         const checklistConversion = async () => {
             const added = await useTaskStore.getState().addTask('Contract checklist source', {
                 status: 'inbox', checklist: [
@@ -1265,6 +1292,8 @@ describe('canonical local reads contract', () => {
                 });
             },
             convertProjectToSection: () => convertedProjectReceipt(),
+            moveSectionToProject: () => movedSectionReceipt(),
+            convertSectionToProject: () => convertedSectionReceipt(),
             commitPreparedAreaCreate: async (control) => {
                 const host = await nativeHost(control);
                 const request = { requestId: 'a41285b2-c665-4a18-9764-38e321191cde',
@@ -2973,6 +3002,8 @@ describe('canonical local reads contract', () => {
                     for (const task of command.tasks) expect(written.tasks.find((entry) => entry.id === task.id)?.deletedAt).toBeTruthy();
                 });
             },
+            undoMoveSectionToProject: async () => call('undoMoveSectionToProject', await movedSectionReceipt()),
+            undoSectionToProject: async () => call('undoSectionToProject', await convertedSectionReceipt()),
             undoProjectToSection: async () => call('undoProjectToSection', await convertedProjectReceipt()),
             purgeDeletedProjects: async () => {
                 await call('deleteProject', projectId);

@@ -38,6 +38,10 @@ function logLockEvent(message: string, extra: Record<string, string>): void {
     void logInfo(message, { scope: 'app-lock', force: true, extra: { releaseCheck: RELEASE_CHECK, ...extra } });
 }
 
+export function logLockGuard(message: string, target: 'focus' | 'quick-add' | 'task-link'): void {
+    void logInfo(message, { scope: 'app-lock', force: true, extra: { releaseCheck: 'v1.4.0/app-lock-guard', target } }).catch(() => undefined);
+}
+
 type NativeAppLockState = { enabled: boolean; relockDelayMinutes: number; locked: boolean };
 
 function applyNativeState(state: NativeAppLockState): void {
@@ -66,6 +70,11 @@ export async function loadAppLockState(): Promise<void> {
             extra: { error: error instanceof Error ? error.message : String(error) },
         });
     }
+}
+
+export async function loadWithAppLockState<T>(load: () => Promise<T>): Promise<T> {
+    const [loaded] = await Promise.all([load(), loadAppLockState()]);
+    return loaded;
 }
 
 export const isAppLocked = (): boolean => useAppLockStore.getState().locked;
@@ -171,6 +180,11 @@ export async function withMindwtrDialog<T>(run: () => Promise<T>): Promise<T> {
 let keyboardGuardInstalled = false;
 
 const BROWSER_FUNCTION_KEY = /^F([1-9]|1[0-9]|2[0-4])$/;
+const ACTIVATION_KEYS = new Set(['Enter', ' ', 'Spacebar']);
+
+export const isOutsideLockScreen = (target: EventTarget | null): boolean => (
+    target instanceof Element && !target.closest('[data-app-lock-screen]')
+);
 
 
 export function isBlockedWhileLocked(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey'>): boolean {
@@ -184,7 +198,7 @@ export function installAppLockKeyboardGuard(): void {
     const guard = (event: KeyboardEvent) => {
         if (!isAppLocked()) return;
         event.stopImmediatePropagation();
-        if (isBlockedWhileLocked(event)) event.preventDefault();
+        if (isBlockedWhileLocked(event) || (ACTIVATION_KEYS.has(event.key) && isOutsideLockScreen(event.target))) event.preventDefault();
     };
     (['keydown', 'keyup', 'keypress'] as const).forEach((name) => window.addEventListener(name, guard, true));
     window.addEventListener('contextmenu', (event) => {

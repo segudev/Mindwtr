@@ -9,6 +9,9 @@ import {
     SyncFileLockBusyError,
     SyncRemoteWriteConflict,
     useTaskStore,
+    isNeverUploadedAttachmentRefusedHere,
+    recordNeverUploadedAttachmentRefusal,
+    CLOUDKIT_WRITE_BASELINE_STORAGE_KEY,
     type AppData,
     type Attachment,
 } from '@mindwtr/core';
@@ -32,6 +35,13 @@ import {
     WEBDAV_PASSWORD_KEY,
     WEBDAV_URL_KEY,
     WEBDAV_USERNAME_KEY,
+    clearSyncPath,
+    writeCloudConfig,
+    writeCloudProvider,
+    writeDropboxAppKey,
+    writeSyncBackend,
+    writeSyncPath,
+    writeWebDavConfig,
 } from './sync-service-config';
 import { useUiStore } from '../store/ui-store';
 import { WEBDAV_CAPABILITY_PROOF_STORAGE_KEY } from './webdav-capability-proof';
@@ -142,6 +152,17 @@ afterEach(async () => {
     vi.restoreAllMocks();
     localStorage.clear();
     sessionStorage.clear();
+});
+
+describe('CloudKit write baseline across backend switches (#1667)', () => {
+    it('forgets what iCloud last confirmed once another backend is saved, and keeps it while iCloud stays', async () => {
+        localStorage.setItem(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY, '{"v":1,"entries":{}}');
+        await SyncService.noteSyncBackendPersisted('cloudkit');
+        expect(localStorage.getItem(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY)).not.toBeNull();
+
+        await SyncService.noteSyncBackendPersisted('webdav');
+        expect(localStorage.getItem(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY)).toBeNull();
+    });
 });
 
 describe('covered local snapshot', () => {
@@ -556,33 +577,6 @@ describe('sync-service test utils', () => {
     it('formats fallback hashes as unsigned hex', () => {
         expect(fallbackHashString('mindwtr')).toMatch(/^[0-9a-f]+$/);
         expect(fallbackHashString('mindwtr')).not.toContain('-');
-    });
-
-    it('marks attachments unrecoverable when validation failures hit retry cap', () => {
-        const attachment: Attachment = {
-            id: 'att-1',
-            kind: 'file',
-            title: 'Design Doc',
-            uri: '/tmp/design-doc.pdf',
-            createdAt: '2026-01-01T00:00:00.000Z',
-            updatedAt: '2026-01-01T00:00:00.000Z',
-            localStatus: 'available',
-            cloudKey: 'attachments/att-1.pdf',
-            fileHash: 'hash-1',
-        };
-
-        const first = __syncServiceTestUtils.simulateAttachmentValidationFailure(attachment, 'invalid hash');
-        const second = __syncServiceTestUtils.simulateAttachmentValidationFailure(attachment, 'invalid hash');
-        const third = __syncServiceTestUtils.simulateAttachmentValidationFailure(attachment, 'invalid hash');
-
-        expect(first.reachedLimit).toBe(false);
-        expect(second.reachedLimit).toBe(false);
-        expect(third.reachedLimit).toBe(true);
-        expect(__syncServiceTestUtils.getAttachmentValidationFailureAttempts(attachment.id)).toBe(0);
-        expect(attachment.deletedAt).toBeDefined();
-        expect(attachment.localStatus).toBe('missing');
-        expect(attachment.cloudKey).toBeUndefined();
-        expect(attachment.fileHash).toBeUndefined();
     });
 });
 
@@ -2097,6 +2091,73 @@ describe('SyncService testability hooks', () => {
         expect(await SyncService.getCloudProvider()).toBe('selfhosted');
     });
 
+    it('lets an attachment the server refused 3 times upload again after a sync settings change', async () => {
+        const refused: Attachment = {
+            id: 'attachment-refused', kind: 'file', title: 'photo.jpg', uri: '/local/photo.jpg',
+            localStatus: 'available', createdAt: '2026-12-10T00:00:00.000Z', updatedAt: '2026-12-10T00:00:00.000Z',
+        };
+        for (const change of [
+            () => SyncService.setSyncBackend('webdav'),
+            () => SyncService.setWebDavConfig({ url: 'https://dav.example.com' }),
+            () => SyncService.setCloudConfig({ url: 'https://cloud.example.com' }),
+            () => SyncService.setCloudProvider('selfhosted'),
+        ]) {
+            for (let attempt = 0; attempt < 3; attempt += 1) recordNeverUploadedAttachmentRefusal(refused);
+            expect(isNeverUploadedAttachmentRefusedHere(refused)).toBe(true);
+            await change();
+            expect(isNeverUploadedAttachmentRefusedHere(refused)).toBe(false);
+        }
+    });
+
+    it('lets refused attachments upload again only after a sync settings write succeeds', async () => {
+        const refused: Attachment = {
+            id: 'attachment-refused', kind: 'file', title: 'photo.jpg', uri: '/local/photo.jpg',
+            localStatus: 'available', createdAt: '2026-12-10T00:00:00.000Z', updatedAt: '2026-12-10T00:00:00.000Z',
+        };
+        const refuseThreeTimes = () => {
+            for (let attempt = 0; attempt < 3; attempt += 1) recordNeverUploadedAttachmentRefusal(refused);
+        };
+        const configDeps = (write: 'fails' | 'succeeds', isTauriRuntimeEnv = true) => ({
+            isTauriRuntimeEnv: () => isTauriRuntimeEnv,
+            maybeMigrateLegacyLocalStorageToConfig: async () => {},
+            reportError: vi.fn(),
+            startFileWatcher: async () => {},
+            invokeNative: async <T,>(command: string): Promise<T> => {
+                if (write === 'fails') throw new Error('Keyring unavailable');
+                if (command === 'get_sync_cloud_provider') return 'dropbox' as T;
+                if (command === 'set_sync_path') return { success: true, path: '/sync' } as T;
+                return undefined as T;
+            },
+        });
+        type Deps = ReturnType<typeof configDeps>;
+        const writers: Array<[string, (deps: Deps) => Promise<unknown>]> = [
+            ['backend', (deps) => writeSyncBackend('webdav', deps)],
+            ['webdav', (deps) => writeWebDavConfig({ url: 'https://dav.example.com' }, deps)],
+            ['cloud', (deps) => writeCloudConfig({ url: 'https://cloud.example.com' }, deps)],
+            ['provider', (deps) => writeCloudProvider('dropbox', deps)],
+            ['sync path', (deps) => writeSyncPath('/sync', deps)],
+            ['clear sync path', (deps) => clearSyncPath(deps)],
+            ['dropbox app key', () => writeDropboxAppKey('')],
+        ];
+        const refusedAfter = async (write: () => Promise<unknown>) => {
+            refuseThreeTimes();
+            await write().catch(() => undefined);
+            return isNeverUploadedAttachmentRefusedHere(refused);
+        };
+
+        for (const [name, write] of writers) {
+            expect([name, await refusedAfter(() => write(configDeps('fails')))]).toEqual(
+                [name, name !== 'dropbox app key'],
+            );
+            expect([name, await refusedAfter(() => write(configDeps('succeeds')))]).toEqual([name, false]);
+        }
+        expect(await refusedAfter(() => writeSyncPath('/sync', configDeps('succeeds', false)))).toBe(true);
+        expect(await refusedAfter(() => writeSyncPath('/sync', {
+            ...configDeps('succeeds'),
+            invokeNative: async <T,>() => ({ success: false, path: '' }) as T,
+        }))).toBe(true);
+    });
+
     it('treats Dropbox app key as build-time config', async () => {
         const baseline = await SyncService.getDropboxAppKey();
         await SyncService.setDropboxAppKey('abc123');
@@ -3609,6 +3670,7 @@ describe('SyncService testability hooks', () => {
         const { fetchSpy } = createTestWebdavCapabilityFetch();
         const invoke = vi.fn(async (command: string) => {
             if (command === 'get_webdav_password') return 'stored-secret';
+            if (command === 'get_webdav_config') return { url: 'https://example.com/remote.php/dav/files/user', username: 'alice', hasPassword: true };
             throw new Error(`unexpected command: ${command}`);
         });
         __syncServiceTestUtils.setDependenciesForTests({
@@ -3635,10 +3697,34 @@ describe('SyncService testability hooks', () => {
         });
     });
 
+    it('never sends the saved WebDAV password to a server the user has not saved yet', async () => {
+        const { fetchSpy } = createTestWebdavCapabilityFetch();
+        const invoke = vi.fn(async (command: string) => {
+            if (command === 'get_webdav_password') return 'stored-secret';
+            if (command === 'get_webdav_config') return { url: 'https://saved.example.com/dav', username: 'alice', hasPassword: true };
+            throw new Error(`unexpected command: ${command}`);
+        });
+        __syncServiceTestUtils.setDependenciesForTests({
+            getTauriFetch: async () => fetchSpy as unknown as typeof fetch,
+            invoke: invoke as unknown as <T>(command: string, args?: Record<string, unknown>) => Promise<T>,
+            isTauriRuntime: () => true,
+        });
+
+        for (const url of ['https://other.example.net/dav', 'http://saved.example.com/dav', 'https://saved.example.com:8443/dav']) {
+            fetchSpy.mockClear();
+            await SyncService.testWebDavConnection({ url, username: 'alice', hasPassword: true, allowInsecureHttp: true }).catch(() => undefined);
+            for (const [, init] of fetchSpy.mock.calls) {
+                expect(JSON.stringify((init as RequestInit | undefined)?.headers ?? {})).not.toContain('YWxpY2U6c3RvcmVkLXNlY3JldA==');
+            }
+        }
+        expect(fetchSpy).toHaveBeenCalled();
+    });
+
     it('falls back to the stored WebDAV password when the form field is empty after a restart (#899)', async () => {
         const { fetchSpy } = createTestWebdavCapabilityFetch();
         const invoke = vi.fn(async (command: string) => {
             if (command === 'get_webdav_password') return 'stored-secret';
+            if (command === 'get_webdav_config') return { url: 'https://example.com/remote.php/dav/files/user', username: 'alice', hasPassword: true };
             throw new Error(`unexpected command: ${command}`);
         });
         __syncServiceTestUtils.setDependenciesForTests({

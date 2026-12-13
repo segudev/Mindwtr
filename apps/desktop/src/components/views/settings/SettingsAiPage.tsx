@@ -25,6 +25,7 @@ type Labels = {
     aiProviderOpenAI: string;
     aiProviderGemini: string;
     aiProviderAnthropic: string;
+    aiProviderOpenAICompatible: string;
     aiModel: string;
     aiBaseUrl: string;
     aiBaseUrlHint: string;
@@ -42,6 +43,7 @@ type Labels = {
     aiRequestTimeoutSeconds: string;
     aiConsentTitle: string;
     aiConsentDescription: string;
+    aiConsentDescriptionCompatible: string;
     aiConsentCancel: string;
     aiConsentAgree: string;
     aiReasoning: string;
@@ -59,6 +61,7 @@ type Labels = {
     aiThinkingHigh: string;
     aiApiKey: string;
     aiApiKeyHint: string;
+    aiApiKeyCompatibleHint: string;
     speechTitle: string;
     speechDesc: string;
     speechEnable: string;
@@ -216,14 +219,16 @@ export function SettingsAiPage({
     const [openAIExtraOpen, setOpenAIExtraOpen] = useState(false);
     const [openAIExtraDraft, setOpenAIExtraDraft] = useState(() => formatOpenAIExtraBodyParams(aiOpenAIExtraBodyParams));
     const [openAIExtraError, setOpenAIExtraError] = useState<string | null>(null);
+    const isOpenAICompatible = aiProvider === 'openai-compatible';
     const selectedProviderLabel = aiProvider === 'gemini'
         ? t.aiProviderGemini
         : aiProvider === 'anthropic'
             ? t.aiProviderAnthropic
             : t.aiProviderOpenAI;
-    const aiConsentDescription = t.aiConsentDescription.replace('{provider}', selectedProviderLabel);
-    const showCustomBaseUrlModelHint = aiProvider === 'openai'
-        && !aiBaseUrl.trim()
+    const aiConsentDescription = isOpenAICompatible
+        ? t.aiConsentDescriptionCompatible
+        : t.aiConsentDescription.replace('{provider}', selectedProviderLabel);
+    const showCustomBaseUrlModelHint = !aiBaseUrl.trim()
         && !looksLikeOfficialOpenAIModel(aiModel, aiModelOptions);
     const speechDownloadPercent = speechDownloadProgress?.percent == null
         ? null
@@ -337,6 +342,7 @@ export function SettingsAiPage({
                                     <option value="openai">{t.aiProviderOpenAI}</option>
                                     <option value="gemini">{t.aiProviderGemini}</option>
                                     <option value="anthropic">{t.aiProviderAnthropic}</option>
+                                    <option value="openai-compatible">{t.aiProviderOpenAICompatible}</option>
                                 </Select>
                             </SettingRow>
 
@@ -374,7 +380,7 @@ export function SettingsAiPage({
                                 </datalist>
                             </SettingRow>
 
-                            {aiProvider === 'openai' && (
+                            {(aiProvider === 'openai' || isOpenAICompatible) && (
                                 <SettingRow settingsKey="aiReasoning" title={t.aiReasoning} description={t.aiReasoningHint}>
                                     <Select
                                         aria-label={t.aiReasoning}
@@ -389,31 +395,36 @@ export function SettingsAiPage({
                                 </SettingRow>
                             )}
 
-                            {aiProvider === 'openai' && (
+                            {isOpenAICompatible && (
                                 <SettingField
                                     settingsKey="aiBaseUrl"
                                     title={t.aiBaseUrl}
                                     className="rounded-lg border border-border bg-muted/30 p-3"
                                 >
-                                    <input
-                                        type="text"
-                                        aria-label={t.aiBaseUrl}
-                                        value={aiBaseUrl}
-                                        onChange={(e) => onUpdateAISettings({ baseUrl: e.target.value })}
-                                        placeholder="http://localhost:11434/v1"
-                                        className="w-full text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                                        autoCapitalize="off"
-                                        autoCorrect="off"
-                                        spellCheck={false}
-                                    />
-                                    <div className="text-xs text-muted-foreground">{t.aiBaseUrlHint}</div>
-                                    {showCustomBaseUrlModelHint && (
-                                        <div className="text-xs text-warning">{t.aiBaseUrlModelHint}</div>
+                                    {(controlId) => (
+                                        <>
+                                            <input
+                                                id={controlId}
+                                                type="text"
+                                                aria-label={t.aiBaseUrl}
+                                                value={aiBaseUrl}
+                                                onChange={(e) => onUpdateAISettings({ baseUrl: e.target.value })}
+                                                placeholder="http://localhost:11434/v1"
+                                                className="w-full text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                                autoCapitalize="off"
+                                                autoCorrect="off"
+                                                spellCheck={false}
+                                            />
+                                            <div className={aiBaseUrl.trim() ? 'text-xs text-muted-foreground' : 'text-xs text-warning'}>{t.aiBaseUrlHint}</div>
+                                            {showCustomBaseUrlModelHint && (
+                                                <div className="text-xs text-warning">{t.aiBaseUrlModelHint}</div>
+                                            )}
+                                        </>
                                     )}
                                 </SettingField>
                             )}
 
-                            {aiProvider === 'openai' && (
+                            {isOpenAICompatible && (
                                 <div className="rounded-lg border border-border bg-muted/30">
                                     <button data-settings-key="aiExtraBodyParams"
                                         type="button"
@@ -434,6 +445,7 @@ export function SettingsAiPage({
                                     {openAIExtraOpen && (
                                         <div className="space-y-2 border-t border-border p-3">
                                             <textarea
+                                                aria-label={t.aiExtraBodyParams}
                                                 value={openAIExtraDraft}
                                                 onChange={(event) => setOpenAIExtraDraft(event.target.value)}
                                                 placeholder={'{\n  "thinking": { "type": "disabled" }\n}'}
@@ -512,15 +524,27 @@ export function SettingsAiPage({
                             title={t.aiApiKey}
                             className="border-t border-border p-4"
                         >
-                            <input
-                                type="password"
-                                aria-label={t.aiApiKey}
-                                value={aiApiKey}
-                                onChange={(e) => onAiApiKeyChange(e.target.value)}
-                                placeholder={t.aiApiKey}
-                                className="w-full text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                            />
-                            <div className="text-xs text-muted-foreground">{t.aiApiKeyHint}</div>
+                            {(controlId) => (
+                                <>
+                                    <input
+                                        id={controlId}
+                                        type="password"
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        autoCorrect="off"
+                                        autoCapitalize="off"
+                                        aria-label={t.aiApiKey}
+                                        value={aiApiKey}
+                                        onChange={(e) => onAiApiKeyChange(e.target.value)}
+                                        placeholder={t.aiApiKey}
+                                        className="w-full text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                    />
+                                    <div className="text-xs text-muted-foreground">{t.aiApiKeyHint}</div>
+                                    {isOpenAICompatible && (
+                                        <div className="text-xs text-muted-foreground">{t.aiApiKeyCompatibleHint}</div>
+                                    )}
+                                </>
+                            )}
                         </SettingField>
 
                         <div className="border-t border-border">
@@ -642,20 +666,25 @@ export function SettingsAiPage({
                                 title={t.speechBaseUrl}
                                 className="rounded-lg border border-border bg-muted/30 p-3"
                             >
-                                <input
-                                    type="text"
-                                    aria-label={t.speechBaseUrl}
-                                    value={speechBaseUrl}
-                                    onChange={(e) => onUpdateSpeechSettings({ baseUrl: e.target.value })}
+                                {(controlId) => (
+                                    <>
+                                        <input
+                                            id={controlId}
+                                            type="text"
+                                            aria-label={t.speechBaseUrl}
+                                            value={speechBaseUrl}
+                                            onChange={(e) => onUpdateSpeechSettings({ baseUrl: e.target.value })}
 
 
-                                    placeholder="http://localhost:8000/v1"
-                                    className="w-full text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                                    autoCapitalize="off"
-                                    autoCorrect="off"
-                                    spellCheck={false}
-                                />
-                                <div className="text-xs text-muted-foreground">{t.speechBaseUrlHint}</div>
+                                            placeholder="http://localhost:8000/v1"
+                                            className="w-full text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                            autoCapitalize="off"
+                                            autoCorrect="off"
+                                            spellCheck={false}
+                                        />
+                                        <div className="text-xs text-muted-foreground">{t.speechBaseUrlHint}</div>
+                                    </>
+                                )}
                             </SettingField>
                         )}
 
@@ -761,15 +790,24 @@ export function SettingsAiPage({
 
 
                             <SettingField settingsKey={null} title={t.aiApiKey}>
-                                <input
-                                    type="password"
-                                    aria-label={t.aiApiKey}
-                                    value={speechApiKey}
-                                    onChange={(e) => onSpeechApiKeyChange(e.target.value)}
-                                    placeholder={t.aiApiKey}
-                                    className="w-full text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
-                                />
-                                <div className="text-xs text-muted-foreground">{t.aiApiKeyHint}</div>
+                                {(controlId) => (
+                                    <>
+                                        <input
+                                            id={controlId}
+                                            type="password"
+                                            autoComplete="off"
+                                            spellCheck={false}
+                                            autoCorrect="off"
+                                            autoCapitalize="off"
+                                            aria-label={t.aiApiKey}
+                                            value={speechApiKey}
+                                            onChange={(e) => onSpeechApiKeyChange(e.target.value)}
+                                            placeholder={t.aiApiKey}
+                                            className="w-full text-sm bg-muted/50 text-foreground border border-border rounded px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                        />
+                                        <div className="text-xs text-muted-foreground">{t.aiApiKeyHint}</div>
+                                    </>
+                                )}
                             </SettingField>
                         )}
 

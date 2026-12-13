@@ -31,6 +31,16 @@ on:
         description: Release tag (e.g., v1.0.5 or v1.0.5-rc.1)
         required: false
         type: string
+      source_ref:
+        description: Native TestFlight-only rebuild from this exact main commit (40-char SHA) after the tag; the version still comes from the tag
+        required: false
+        type: string
+        default: ''
+      ios_client:
+        description: iOS client to build, rn (apps/mobile, 1.3.x only) or native (apps/ios-native, 1.4.0 and later, version from the tag)
+        required: false
+        type: string
+        default: 'rn'
       upload:
         description: Upload to App Store Connect
         required: false
@@ -87,6 +97,19 @@ on:
         description: Release tag (e.g., v1.0.5 or v1.0.5-rc.1)
         required: false
         type: string
+      source_ref:
+        description: Native TestFlight-only rebuild from this exact main commit (40-char SHA) after the tag; the version still comes from the tag
+        required: false
+        type: string
+        default: ''
+      ios_client:
+        description: iOS client to build, rn (apps/mobile, 1.3.x only) or native (apps/ios-native, 1.4.0 and later, version from the tag)
+        required: false
+        type: choice
+        options:
+          - rn
+          - native
+        default: 'rn'
       upload:
         description: Upload to App Store Connect
         required: false
@@ -133,7 +156,7 @@ concurrency:
 jobs:
   ios-appstore:
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 300
     outputs:
       app_build_number: ${{ steps.ios-version.outputs.app_build_number }}
     env:
@@ -151,7 +174,8 @@ jobs:
       MINDWTR_RELEASE_VERSION: ${{ inputs.tag || github.ref_name }}
       FEEDBACK_ENDPOINT_URL: ${{ vars.FEEDBACK_ENDPOINT_URL || vars.VITE_FEEDBACK_ENDPOINT_URL || 'https://feedback.mindwtr.app' }}
       DONATION_PROMPT_ENABLED: "true"
-      MINDWTR_WATCH_ENABLED: ${{ inputs.include_watch && 'true' || 'false' }}
+      IOS_CLIENT: ${{ inputs.ios_client }}
+      MINDWTR_WATCH_ENABLED: ${{ (inputs.include_watch || inputs.ios_client == 'native') && 'true' || 'false' }}
       IOS_ARTIFACT_VARIANT: ${{ inputs.testflight_only && 'watch-testflight' || 'appstore' }}
       EXPECTED_WATCH_BUNDLE_ID: tech.dongdongbh.mindwtr.watchkitapp
       EXPECTED_WATCH_WIDGET_BUNDLE_ID: tech.dongdongbh.mindwtr.watchkitapp.widgets
@@ -162,17 +186,59 @@ jobs:
           TESTFLIGHT_ONLY: ${{ inputs.testflight_only && 'true' || 'false' }}
           REQUESTED_SUBMIT_FOR_REVIEW: ${{ inputs.submit_for_review && 'true' || 'false' }}
           FORCE_APPSTORE_UPLOAD: ${{ inputs.force_appstore_upload && 'true' || 'false' }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          if [ "$TESTFLIGHT_ONLY" != "true" ] && [[ "${RELEASE_TAG:-}" == *-* ]]; then
+            echo "::error::Release candidate ${RELEASE_TAG} ships through TestFlight only; set testflight_only."
+            exit 1
+          fi
+          if [ -n "${SOURCE_REF:-}" ]; then
+            if [ "$TESTFLIGHT_ONLY" != "true" ] || [ "$IOS_CLIENT" != "native" ]; then
+              echo "::error::source_ref is only for a native TestFlight-only rebuild."
+              exit 1
+            fi
+            if ! [[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::source_ref must be an exact 40-character commit SHA, got '$SOURCE_REF'."
+              exit 1
+            fi
+          fi
           if [ "$TESTFLIGHT_ONLY" = "true" ] && { [ "$REQUESTED_SUBMIT_FOR_REVIEW" = "true" ] || [ "$FORCE_APPSTORE_UPLOAD" = "true" ]; }; then
             echo "::error::A TestFlight-only upload cannot submit for App Store review or force an App Store upload."
             exit 1
           fi
+          case "$IOS_CLIENT" in
+            rn | native) ;;
+            *)
+              echo "::error::ios_client must be rn or native, got '$IOS_CLIENT'."
+              exit 1
+              ;;
+          esac
 
       - name: Checkout code
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
-          ref: ${{ inputs.tag || github.event.inputs.tag || github.ref }}
+          ref: ${{ inputs.source_ref || inputs.tag || github.event.inputs.tag || github.ref }}
+          fetch-depth: ${{ inputs.source_ref && '0' || '1' }}
+
+      - name: Verify TestFlight source commit
+        if: ${{ inputs.source_ref != '' && inputs.source_ref != null }}
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+          tag_commit="$(git rev-list -n 1 "refs/tags/${RELEASE_TAG}")"
+          if ! git merge-base --is-ancestor "$tag_commit" HEAD; then
+            echo "::error::source_ref does not descend from ${RELEASE_TAG}."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::source_ref is not on main."
+            exit 1
+          fi
+          echo "TestFlight rebuild of ${RELEASE_TAG} from $(git rev-parse HEAD)"
 
       - name: Setup Ruby
         run: bash scripts/ci/setup-ruby.sh 3.3
@@ -211,6 +277,9 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Verify CloudKit production schema is fully deployed
+        run: bun run schema:check -- --release-gate
 
       - name: Validate iOS App Intents availability
         run: node scripts/ci/validate-ios-app-intents-availability.js
@@ -265,12 +334,32 @@ jobs:
           IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
           IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
           IOS_ASC_PRIVATE_KEY: ${{ secrets.IOS_ASC_PRIVATE_KEY }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          APP_VERSION="$(jq -r '.expo.version // empty' apps/mobile/app.json)"
-          APP_BUILD_NUMBER_BASE="$(jq -r '.expo.ios.buildNumber // "0"' apps/mobile/app.json)"
-          if [ -z "${APP_VERSION}" ]; then
-            echo "::error::Missing expo.version in apps/mobile/app.json"
+          if [ "$IOS_CLIENT" = "native" ]; then
+            if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+              echo "::error::A native iOS build takes its version from a release tag like v1.4.0-rc.1, got '$RELEASE_TAG'."
+              exit 1
+            fi
+            APP_VERSION="${RELEASE_TAG#v}"
+            APP_VERSION="${APP_VERSION%%-*}"
+            APP_BUILD_NUMBER_BASE=0
+          else
+            APP_VERSION="$(jq -r '.expo.version // empty' apps/mobile/app.json)"
+            APP_BUILD_NUMBER_BASE="$(jq -r '.expo.ios.buildNumber // "0"' apps/mobile/app.json)"
+            if [ -z "${APP_VERSION}" ]; then
+              echo "::error::Missing expo.version in apps/mobile/app.json"
+              exit 1
+            fi
+          fi
+          RN_ALLOWED="$(bash scripts/ci/rn-release-allowed.sh "$APP_VERSION")"
+          if [ "$IOS_CLIENT" = "native" ] && [ "$RN_ALLOWED" = "true" ]; then
+            echo "::error::Native iOS builds start at 1.4.0, so React Native 1.3.x updates can never replace them; got $APP_VERSION."
+            exit 1
+          fi
+          if [ "$IOS_CLIENT" = "rn" ] && [ "$RN_ALLOWED" != "true" ]; then
+            echo "::error::React Native never ships $APP_VERSION; 1.4.0 and later ship native apps only."
             exit 1
           fi
 
@@ -552,11 +641,40 @@ jobs:
           IOS_WATCH_WIDGET_PROVISIONING_PROFILE: ${{ secrets.IOS_WATCH_WIDGET_PROVISIONING_PROFILE }}
         run: bash scripts/ci/install-watch-profiles.sh
 
+      - name: Check native signing profile names
+        if: env.IOS_CLIENT == 'native'
+        run: |
+          set -euo pipefail
+          PROJECT_FILE=apps/ios-native/MindwtrNative.xcodeproj/project.pbxproj
+          status=0
+          require_profile() {
+            local bundle="$1" profile="$2"
+            if ! grep -Eq "PRODUCT_BUNDLE_IDENTIFIER = \"?${bundle//./\\.}\"?;.*\"PROVISIONING_PROFILE_SPECIFIER\[sdk=(iphoneos|watchos)\*\]\" = \"?${profile}\"?;" "$PROJECT_FILE"; then
+              echo "::error::The installed profile for $bundle is named '$profile', but MindwtrNative.xcodeproj signs that target with a different profile name."
+              status=1
+            fi
+          }
+          require_profile "$EXPECTED_BUNDLE_ID" "$APP_PROFILE_NAME"
+          require_profile "$EXPECTED_WIDGET_BUNDLE_ID" "$WIDGET_PROFILE_NAME"
+          require_profile "$EXPECTED_SHARE_EXTENSION_BUNDLE_ID" "$SHARE_EXTENSION_PROFILE_NAME"
+          require_profile "$EXPECTED_WATCH_BUNDLE_ID" "$WATCH_PROFILE_NAME"
+          require_profile "$EXPECTED_WATCH_WIDGET_BUNDLE_ID" "$WATCH_WIDGET_PROFILE_NAME"
+          exit "$status"
+
+      - name: Build native iOS core bundle
+        if: env.IOS_CLIENT == 'native'
+        run: |
+          set -euo pipefail
+          python3 apps/mobile/modules/whisper-engine/scripts/prepare_vendor.py node_modules/whisper.rn
+          node apps/ios-native/scripts/build-bundle.mjs
+
       - name: Generate iOS native project for release channel
+        if: env.IOS_CLIENT == 'rn'
         working-directory: apps/mobile
         run: npx expo prebuild --platform ios --non-interactive --no-install
 
       - name: Cache CocoaPods dependencies
+        if: env.IOS_CLIENT == 'rn'
         uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
           path: |
@@ -568,6 +686,7 @@ jobs:
             ${{ runner.os }}-cocoapods-
 
       - name: Install CocoaPods dependencies
+        if: env.IOS_CLIENT == 'rn'
         run: |
           set -euo pipefail
           if [ ! -d apps/mobile/ios ]; then
@@ -578,6 +697,7 @@ jobs:
           pod install
 
       - name: Apply iOS version and build number
+        if: env.IOS_CLIENT == 'rn'
         run: |
           set -euo pipefail
           APP_INFO_PLIST="apps/mobile/ios/Mindwtr/Info.plist"
@@ -659,6 +779,7 @@ jobs:
           echo "EXPORT_OPTIONS_PATH=$EXPORT_OPTIONS_PATH" >> "$GITHUB_ENV"
 
       - name: Apply CI signing settings to Xcode project
+        if: env.IOS_CLIENT == 'rn'
         run: |
           set -euo pipefail
           export PROJECT_FILE="apps/mobile/ios/Mindwtr.xcodeproj/project.pbxproj"
@@ -817,17 +938,24 @@ jobs:
           fi
 
       - name: Archive iOS app
-        timeout-minutes: 25
+        timeout-minutes: 60
         run: |
           set -euo pipefail
           ARCHIVE_PATH="$RUNNER_TEMP/Mindwtr.xcarchive"
           ARCHIVE_LOG="$RUNNER_TEMP/ios-xcodebuild-archive.log"
           echo "ARCHIVE_LOG=$ARCHIVE_LOG" >> "$GITHUB_ENV"
 
+          if [ "$IOS_CLIENT" = "native" ]; then
+            BUILD_SOURCE=(-project apps/ios-native/MindwtrNative.xcodeproj -scheme MindwtrNative CODE_SIGNING_ALLOWED=YES)
+            APP_BUNDLE_NAME=MindwtrNative.app
+          else
+            BUILD_SOURCE=(-workspace apps/mobile/ios/Mindwtr.xcworkspace -scheme Mindwtr)
+            APP_BUNDLE_NAME=Mindwtr.app
+          fi
+
           set +e
           xcodebuild \
-            -workspace "apps/mobile/ios/Mindwtr.xcworkspace" \
-            -scheme "Mindwtr" \
+            "${BUILD_SOURCE[@]}" \
             -configuration "Release" \
             -destination "generic/platform=iOS" \
             -archivePath "$ARCHIVE_PATH" \
@@ -850,7 +978,7 @@ jobs:
             exit "$ARCHIVE_STATUS"
           fi
 
-          ARCHIVE_INFO_PLIST="$ARCHIVE_PATH/Products/Applications/Mindwtr.app/Info.plist"
+          ARCHIVE_INFO_PLIST="$ARCHIVE_PATH/Products/Applications/$APP_BUNDLE_NAME/Info.plist"
           if [ ! -f "$ARCHIVE_INFO_PLIST" ]; then
             echo "::error::Archived app Info.plist not found: $ARCHIVE_INFO_PLIST"
             exit 1
@@ -862,6 +990,23 @@ jobs:
           if [ "$ARCHIVE_BUILD_NUMBER" != "$APP_BUILD_NUMBER" ]; then
             echo "::error::Archive build number mismatch (expected $APP_BUILD_NUMBER, got $ARCHIVE_BUILD_NUMBER)."
             exit 1
+          fi
+          if [ "$IOS_CLIENT" = "native" ]; then
+            BUNDLE_COUNT=0
+            while IFS= read -r -d '' bundle; do
+              BUNDLE_COUNT=$((BUNDLE_COUNT + 1))
+              BUNDLE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Info.plist")"
+              BUNDLE_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle/Info.plist")"
+              echo "${bundle#"$ARCHIVE_PATH"/}: $BUNDLE_VERSION ($BUNDLE_BUILD)"
+              if [ "$BUNDLE_VERSION" != "$APP_VERSION" ] || [ "$BUNDLE_BUILD" != "$APP_BUILD_NUMBER" ]; then
+                echo "::error::$bundle must carry version $APP_VERSION ($APP_BUILD_NUMBER)."
+                exit 1
+              fi
+            done < <(find "$ARCHIVE_PATH/Products/Applications" -type d \( -name '*.app' -o -name '*.appex' \) -print0)
+            if [ "$BUNDLE_COUNT" -ne 5 ]; then
+              echo "::error::The native archive must hold the app, widgets, share extension, Watch app and Watch widgets; found $BUNDLE_COUNT bundles."
+              exit 1
+            fi
           fi
           echo "ARCHIVE_PATH=$ARCHIVE_PATH" >> "$GITHUB_ENV"
 
@@ -1062,6 +1207,7 @@ jobs:
           REQUESTED_DISTRIBUTE_TESTFLIGHT: ${{ inputs.distribute_testflight && 'true' || 'false' }}
           FORCE_APPSTORE_UPLOAD: ${{ inputs.force_appstore_upload && 'true' || 'false' }}
           TESTFLIGHT_ONLY: ${{ inputs.testflight_only && 'true' || 'false' }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
 
@@ -1103,10 +1249,18 @@ jobs:
             fi
           fi
 
-          if [ -z "${IOS_ASC_KEY_ID:-}" ] || [ -z "${IOS_ASC_ISSUER_ID:-}" ] || [ -z "${IOS_ASC_PRIVATE_KEY:-}" ]; then
-            echo "::warning::App Store Connect API secrets are missing. Disabling review submission and TestFlight external routing."
+          review_lookup_failed() {
+            if [ "$REQUESTED_SUBMIT_FOR_REVIEW" = "true" ] && [[ "${RELEASE_TAG:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::$1 Stable ${RELEASE_TAG} requested App Store review, so the job stops before the upload. Re-run it once App Store Connect answers."
+              exit 1
+            fi
+            echo "::warning::$1 Disabling review submission and TestFlight external routing."
             echo "EFFECTIVE_SUBMIT_FOR_REVIEW=false" >> "$GITHUB_ENV"
             exit 0
+          }
+
+          if [ -z "${IOS_ASC_KEY_ID:-}" ] || [ -z "${IOS_ASC_ISSUER_ID:-}" ] || [ -z "${IOS_ASC_PRIVATE_KEY:-}" ]; then
+            review_lookup_failed "App Store Connect API secrets are missing."
           fi
 
           ASC_KEY_ID="$(printf '%s' "$IOS_ASC_KEY_ID" | tr -d '\r\n\t ')"
@@ -1115,9 +1269,7 @@ jobs:
           bash scripts/ci/write-asc-private-key.sh "$IOS_ASC_PRIVATE_KEY" "$ASC_KEY_PATH"
 
           if ! openssl pkey -in "$ASC_KEY_PATH" -noout >/dev/null 2>&1; then
-            echo "::warning::IOS_ASC_PRIVATE_KEY is invalid. Disabling review submission and TestFlight external routing."
-            echo "EFFECTIVE_SUBMIT_FOR_REVIEW=false" >> "$GITHUB_ENV"
-            exit 0
+            review_lookup_failed "IOS_ASC_PRIVATE_KEY is invalid."
           fi
 
           ASC_API_TMP_PREFIX="asc-review"
@@ -1126,9 +1278,7 @@ jobs:
           if ! ASC_TOKEN="$(
             node scripts/ci/generate-asc-jwt.js "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$ASC_KEY_PATH"
           )"; then
-            echo "::warning::Failed to generate App Store Connect JWT. Disabling review submission and TestFlight external routing."
-            echo "EFFECTIVE_SUBMIT_FOR_REVIEW=false" >> "$GITHUB_ENV"
-            exit 0
+            review_lookup_failed "Failed to generate App Store Connect JWT."
           fi
 
           APPSTORE_APP_ID_RESOLVED="${APPSTORE_APP_ID:-}"
@@ -1144,9 +1294,7 @@ jobs:
           fi
 
           if [ -z "${APPSTORE_APP_ID_RESOLVED}" ]; then
-            echo "::warning::App lookup returned no App Store Connect app. Disabling review submission and TestFlight external routing."
-            echo "EFFECTIVE_SUBMIT_FOR_REVIEW=false" >> "$GITHUB_ENV"
-            exit 0
+            review_lookup_failed "App lookup returned no App Store Connect app."
           fi
 
           REVIEW_JSON_FILE="$RUNNER_TEMP/asc-review-versions.json"
@@ -1156,9 +1304,7 @@ jobs:
             --data-urlencode "filter[platform]=IOS" \
             --data-urlencode "limit=1" \
             "https://api.appstoreconnect.apple.com/v1/apps/${APPSTORE_APP_ID_RESOLVED}/appStoreVersions"; then
-            echo "::warning::Review-state lookup failed. Disabling review submission and TestFlight external routing."
-            echo "EFFECTIVE_SUBMIT_FOR_REVIEW=false" >> "$GITHUB_ENV"
-            exit 0
+            review_lookup_failed "Review-state lookup failed."
           fi
 
           ACTIVE_REVIEW_ID="$(jq -r '.data[0].id // empty' "$REVIEW_JSON_FILE")"
@@ -1220,7 +1366,7 @@ jobs:
 
       - name: Upload IPA to App Store Connect
         if: ${{ inputs.upload && !inputs.testflight_only && env.SKIP_APPSTORE_UPLOAD != 'true' }}
-        timeout-minutes: 60
+        timeout-minutes: 150
         env:
           IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
           IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
@@ -1303,7 +1449,7 @@ jobs:
 
       - name: Upload TestFlight-only IPA
         if: ${{ inputs.upload && inputs.testflight_only }}
-        timeout-minutes: 30
+        timeout-minutes: 55
         env:
           IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
           IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
@@ -1337,7 +1483,7 @@ jobs:
                 ipa: ENV.fetch("IPA_PATH"),
                 skip_submission: true,
                 skip_waiting_for_build_processing: false,
-                wait_processing_timeout_duration: 1500
+                wait_processing_timeout_duration: 3000
               )
             end
           end

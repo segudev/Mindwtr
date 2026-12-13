@@ -20,6 +20,34 @@
      "assistant: a key and an endpoint saved while it is off list no models before consent: new scenario, no model list asked.",
      "assistant: an unreadable consent record asks again, step 0: the screen reads the consent record when it opens, so its warning comes then too."
     ]
+   },
+   {
+    "base": "4d34ea44c",
+    "command": "cd apps/mobile && MINDWTR_DUMP_AI_SETTINGS=<file> TZ=UTC bunx vitest run components/settings/ai-settings-screen.parity.test.tsx, with the refreshed AI model catalog in place (OpenAI GPT-6, Claude 5.5, Gemini 3.8 Flash, gpt-transcribe as the only OpenAI speech option); only the observations below were replaced, and every other observation matched the frozen one",
+    "observations": [
+     "assistant: defaults, folded rows and the timeout picker: default and offered model ids follow the new catalog",
+     "assistant: turning it on asks for consent once: default and offered model ids follow the new catalog",
+     "assistant: a provider change while on asks for that provider: default and offered model ids follow the new catalog",
+     "assistant: an unreadable consent record asks again: default and offered model ids follow the new catalog",
+     "assistant: models, pickers and the OpenAI panel: default and offered model ids follow the new catalog",
+     "assistant: a key and an endpoint saved while it is off list no models before consent: default and offered model ids follow the new catalog",
+     "assistant: Anthropic thinking: default and offered model ids follow the new catalog",
+     "assistant: live model lists and a failed list: default and offered model ids follow the new catalog",
+     "assistant: a legacy plain key moves into the secure store: default and offered model ids follow the new catalog",
+     "speech: cloud providers: default and offered model ids follow the new catalog",
+     "assistant: in German: default and offered model ids follow the new catalog",
+     "assistant: models, pickers and the OpenAI panel: presses gpt-6.2-sol instead of gpt-5.6 (inputs).",
+     "speech: cloud providers: presses gpt-transcribe instead of gpt-4o-transcribe, and opens the Gemini model picker from gemini-3.8-flash (inputs)."
+    ]
+   },
+   {
+    "base": "7ca06012d",
+    "command": "cd apps/mobile && MINDWTR_DUMP_AI_SETTINGS=<file> TZ=UTC bunx vitest run components/settings/ai-settings-screen.parity.test.tsx, after the OpenAI-compatible split, with the React Native card showing the OpenAI panel for openai-compatible; only the observations below changed, and every other observation matched the frozen one",
+    "observations": [
+     "Every scenario that shows the base URL row: the base URL hint now reads 'The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.' (German: the reworded German hint).",
+     "assistant: extra request parameters, assistant: live model lists and a failed list, and assistant: in German: the 'custom' settings (OpenAI with a custom base URL) now load as provider openai-compatible through the core load migration. The screen names the provider OpenAI-compatible, no provider button is selected, writes and model list requests name openai-compatible, and the model suggestions are the OpenAI-compatible catalog.",
+     "assistant: live model lists and a failed list: the screen reads the key from the openai-compatible slot, which is empty because the React Native app does not run the device step that moves the OpenAI key; so the key field is empty, the model list request has no key, and the legacy plain-key cleanup of mindwtr-ai-key:openai no longer runs."
+    ]
    }
   ]
  },
@@ -277,7 +305,7 @@
     ],
     [
      "press",
-     "gpt-5.6"
+     "gpt-6.2-sol"
     ],
     [
      "type",
@@ -534,7 +562,7 @@
     ],
     [
      "press",
-     "gpt-4o-transcribe"
+     "gpt-transcribe"
     ],
     [
      "type",
@@ -570,7 +598,7 @@
     ],
     [
      "press",
-     "gemini-3.6-flash"
+     "gemini-3.8-flash"
     ],
     [
      "press",
@@ -735,7 +763,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -802,13 +830,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -852,7 +880,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -925,13 +953,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -980,7 +1008,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -1061,13 +1089,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -1116,7 +1144,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -1218,13 +1246,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -1273,7 +1301,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -1354,13 +1382,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -1418,7 +1446,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -1520,13 +1548,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -1575,7 +1603,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -1656,13 +1684,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -1711,7 +1739,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -1786,13 +1814,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -1894,7 +1922,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -1961,13 +1989,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -2011,7 +2039,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -2078,13 +2106,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -2137,7 +2165,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -2204,13 +2232,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -2254,7 +2282,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -2321,13 +2349,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -2380,7 +2408,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -2447,13 +2475,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -2497,7 +2525,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -2564,13 +2592,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -2623,7 +2651,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -2690,13 +2718,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -2755,7 +2783,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -2822,13 +2850,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -2881,7 +2909,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -2948,13 +2976,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -3037,7 +3065,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -3104,13 +3132,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -3154,7 +3182,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -3221,13 +3249,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -3343,12 +3371,12 @@
     ],
     "inputs": [
      [
-      "gemini-3.6-flash",
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
+      "gemini-3.8-flash",
       false
      ],
      [
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
       false
      ],
@@ -3365,7 +3393,7 @@
        "ai": {
         "enabled": true,
         "provider": "gemini",
-        "model": "gemini-3.6-flash",
+        "model": "gemini-3.8-flash",
         "copilotModel": "gemini-3.5-flash-lite",
         "reasoningEffort": "low",
         "thinkingBudget": 0
@@ -3471,12 +3499,12 @@
     ],
     "inputs": [
      [
-      "gemini-3.6-flash",
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
+      "gemini-3.8-flash",
       false
      ],
      [
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
       false
      ],
@@ -3588,12 +3616,12 @@
     ],
     "inputs": [
      [
-      "gemini-3.6-flash",
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
+      "gemini-3.8-flash",
       false
      ],
      [
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
       false
      ],
@@ -3633,7 +3661,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -3700,13 +3728,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -3727,8 +3755,8 @@
        "ai": {
         "enabled": true,
         "provider": "openai",
-        "model": "gpt-5.6-terra",
-        "copilotModel": "gpt-5.6-luna",
+        "model": "gpt-6.1-terra",
+        "copilotModel": "gpt-6-luna",
         "reasoningEffort": "low",
         "thinkingBudget": 0
        }
@@ -3827,12 +3855,12 @@
     ],
     "inputs": [
      [
-      "gemini-3.6-flash",
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
+      "gemini-3.8-flash",
       false
      ],
      [
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
       false
      ],
@@ -3849,7 +3877,7 @@
        "ai": {
         "enabled": true,
         "provider": "gemini",
-        "model": "gemini-3.6-flash",
+        "model": "gemini-3.8-flash",
         "copilotModel": "gemini-3.5-flash-lite",
         "reasoningEffort": "low",
         "thinkingBudget": 0
@@ -3949,12 +3977,12 @@
     ],
     "inputs": [
      [
-      "gemini-3.6-flash",
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
+      "gemini-3.8-flash",
       false
      ],
      [
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
       false
      ],
@@ -3971,7 +3999,7 @@
        "ai": {
         "enabled": false,
         "provider": "gemini",
-        "model": "gemini-3.6-flash",
+        "model": "gemini-3.8-flash",
         "copilotModel": "gemini-3.5-flash-lite",
         "reasoningEffort": "low",
         "thinkingBudget": 0
@@ -4052,13 +4080,13 @@
     ],
     "inputs": [
      [
-      "claude-sonnet-5",
-      "claude-sonnet-5",
+      "claude-sonnet-5-5",
+      "claude-sonnet-5-5",
       false
      ],
      [
-      "claude-sonnet-5",
-      "claude-haiku-4-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
       false
      ],
      [
@@ -4074,8 +4102,8 @@
        "ai": {
         "enabled": false,
         "provider": "anthropic",
-        "model": "claude-sonnet-5",
-        "copilotModel": "claude-haiku-4-5",
+        "model": "claude-sonnet-5-5",
+        "copilotModel": "claude-haiku-5-5",
         "reasoningEffort": "low",
         "thinkingBudget": 0
        }
@@ -4146,7 +4174,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -4213,13 +4241,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -4263,7 +4291,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -4330,13 +4358,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -4394,7 +4422,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -4461,13 +4489,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -4561,7 +4589,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -4628,13 +4656,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -4678,7 +4706,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -4750,8 +4778,8 @@
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -4804,7 +4832,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -4817,9 +4845,10 @@
      "▸",
      "Model",
      "gpt-custom",
-     "gpt-5.6",
-     "gpt-5.6-terra",
-     "gpt-5.6-luna"
+     "gpt-6.2-astra",
+     "gpt-6.2-sol",
+     "gpt-6.1-terra",
+     "gpt-6-luna"
     ],
     "controls": [
      [
@@ -4875,15 +4904,19 @@
       true
      ],
      [
-      "gpt-5.6",
+      "gpt-6.2-astra",
       false
      ],
      [
-      "gpt-5.6-terra",
+      "gpt-6.2-sol",
       false
      ],
      [
-      "gpt-5.6-luna",
+      "gpt-6.1-terra",
+      false
+     ],
+     [
+      "gpt-6-luna",
       false
      ]
     ],
@@ -4897,8 +4930,8 @@
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -4942,7 +4975,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -5009,13 +5042,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -5034,7 +5067,7 @@
       "updateSettings",
       {
        "ai": {
-        "model": "gpt-5.6"
+        "model": "gpt-6.2-sol"
        }
       }
      ]
@@ -5068,7 +5101,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -5135,8 +5168,8 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       false
      ],
      [
@@ -5160,7 +5193,7 @@
       "updateSettings",
       {
        "ai": {
-        "model": "gpt-5.6",
+        "model": "gpt-6.2-sol",
         "copilotModel": "fast-one"
        }
       }
@@ -5195,7 +5228,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -5208,9 +5241,10 @@
      "▸",
      "Copilot model",
      "fast-one",
-     "gpt-5.6",
-     "gpt-5.6-terra",
-     "gpt-5.6-luna"
+     "gpt-6.2-astra",
+     "gpt-6.2-sol",
+     "gpt-6.1-terra",
+     "gpt-6-luna"
     ],
     "controls": [
      [
@@ -5266,15 +5300,19 @@
       true
      ],
      [
-      "gpt-5.6",
+      "gpt-6.2-astra",
       false
      ],
      [
-      "gpt-5.6-terra",
+      "gpt-6.2-sol",
       false
      ],
      [
-      "gpt-5.6-luna",
+      "gpt-6.1-terra",
+      false
+     ],
+     [
+      "gpt-6-luna",
       false
      ]
     ],
@@ -5283,8 +5321,8 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       false
      ],
      [
@@ -5333,7 +5371,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -5400,8 +5438,8 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       false
      ],
      [
@@ -5450,7 +5488,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -5517,8 +5555,8 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       false
      ],
      [
@@ -5542,7 +5580,7 @@
       "updateSettings",
       {
        "ai": {
-        "model": "gpt-5.6",
+        "model": "gpt-6.2-sol",
         "copilotModel": "fast-one",
         "reasoningEffort": "high"
        }
@@ -5578,7 +5616,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -5645,8 +5683,8 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       false
      ],
      [
@@ -5670,7 +5708,7 @@
       "updateSettings",
       {
        "ai": {
-        "model": "gpt-5.6",
+        "model": "gpt-6.2-sol",
         "copilotModel": "fast-one",
         "reasoningEffort": "high",
         "baseUrl": "http://localhost:1234/v1"
@@ -5717,7 +5755,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -5784,8 +5822,8 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       false
      ],
      [
@@ -5855,7 +5893,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -5922,8 +5960,8 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
       false
      ],
      [
@@ -6021,7 +6059,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -6088,13 +6126,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -6138,7 +6176,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -6205,13 +6243,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -6264,7 +6302,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -6331,13 +6369,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -6398,7 +6436,7 @@
     "calls": [
      [
       "fetchModels",
-      "openai",
+      "openai-compatible",
       {
        "apiKey": "",
        "baseUrl": "http://10.0.0.5:11434/v1",
@@ -6415,9 +6453,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -6432,7 +6470,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -6451,7 +6489,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -6532,9 +6570,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -6549,7 +6587,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -6570,7 +6608,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -6660,9 +6698,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -6677,7 +6715,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -6698,7 +6736,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -6788,9 +6826,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -6805,7 +6843,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -6829,7 +6867,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -6926,9 +6964,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -6943,7 +6981,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -6967,7 +7005,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -7057,9 +7095,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -7074,7 +7112,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -7095,7 +7133,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -7178,7 +7216,7 @@
       {
        "ai": {
         "enabled": true,
-        "provider": "openai",
+        "provider": "openai-compatible",
         "model": "qwen3:8b",
         "copilotModel": "qwen3:1.7b",
         "baseUrl": "http://10.0.0.5:11434/v1",
@@ -7203,9 +7241,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -7220,7 +7258,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -7241,7 +7279,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -7331,9 +7369,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -7348,7 +7386,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▾",
@@ -7369,7 +7407,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -7452,7 +7490,7 @@
       {
        "ai": {
         "enabled": true,
-        "provider": "openai",
+        "provider": "openai-compatible",
         "model": "qwen3:8b",
         "copilotModel": "qwen3:1.7b",
         "baseUrl": "http://10.0.0.5:11434/v1",
@@ -8091,13 +8129,13 @@
     ],
     "inputs": [
      [
-      "claude-sonnet-5",
-      "claude-sonnet-5",
+      "claude-sonnet-5-5",
+      "claude-sonnet-5-5",
       false
      ],
      [
-      "claude-sonnet-5",
-      "claude-haiku-4-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
       false
      ],
      [
@@ -8197,13 +8235,13 @@
     ],
     "inputs": [
      [
-      "claude-sonnet-5",
-      "claude-sonnet-5",
+      "claude-sonnet-5-5",
+      "claude-sonnet-5-5",
       false
      ],
      [
-      "claude-sonnet-5",
-      "claude-haiku-4-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
       false
      ],
      [
@@ -8314,13 +8352,13 @@
     ],
     "inputs": [
      [
-      "claude-sonnet-5",
-      "claude-sonnet-5",
+      "claude-sonnet-5-5",
+      "claude-sonnet-5-5",
       false
      ],
      [
-      "claude-sonnet-5",
-      "claude-haiku-4-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
       false
      ],
      [
@@ -8414,13 +8452,13 @@
     ],
     "inputs": [
      [
-      "claude-sonnet-5",
-      "claude-sonnet-5",
+      "claude-sonnet-5-5",
+      "claude-sonnet-5-5",
       false
      ],
      [
-      "claude-sonnet-5",
-      "claude-haiku-4-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
       false
      ],
      [
@@ -8471,19 +8509,14 @@
     "switches": [],
     "inputs": [],
     "writes": [],
-    "device": [
-     [
-      "removeItem",
-      "mindwtr-ai-key:openai"
-     ]
-    ],
+    "device": [],
     "toasts": [],
     "calls": [
      [
       "fetchModels",
-      "openai",
+      "openai-compatible",
       {
-       "apiKey": "sk-live-000",
+       "apiKey": "",
        "baseUrl": "http://10.0.0.5:11434/v1",
        "kind": "chat"
       }
@@ -8498,9 +8531,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -8515,7 +8548,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -8534,7 +8567,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -8598,7 +8631,7 @@
      ],
      [
       "Paste your API key",
-      "•••••••••••",
+      "",
       true
      ]
     ],
@@ -8615,9 +8648,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -8632,7 +8665,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -8654,7 +8687,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -8726,7 +8759,7 @@
      ],
      [
       "Paste your API key",
-      "•••••••••••",
+      "",
       true
      ]
     ],
@@ -8743,9 +8776,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -8760,7 +8793,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -8779,7 +8812,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -8843,7 +8876,7 @@
      ],
      [
       "Paste your API key",
-      "•••••••••••",
+      "",
       true
      ]
     ],
@@ -8860,9 +8893,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -8877,7 +8910,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -8896,7 +8929,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -8960,7 +8993,7 @@
      ],
      [
       "Paste your API key",
-      "•••••••••••",
+      "",
       true
      ]
     ],
@@ -8970,7 +9003,7 @@
       {
        "ai": {
         "enabled": true,
-        "provider": "openai",
+        "provider": "openai-compatible",
         "model": "qwen3:8b",
         "copilotModel": "qwen3:1.7b",
         "baseUrl": "http://10.0.0.6:11434/v1",
@@ -8990,9 +9023,9 @@
     "calls": [
      [
       "fetchModels",
-      "openai",
+      "openai-compatible",
       {
-       "apiKey": "sk-live-000",
+       "apiKey": "",
        "baseUrl": "http://10.0.0.6:11434/v1",
        "kind": "chat"
       }
@@ -9007,9 +9040,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -9024,7 +9057,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -9037,9 +9070,10 @@
      "▸",
      "Model",
      "qwen3:8b",
-     "gpt-5.6",
-     "gpt-5.6-terra",
-     "gpt-5.6-luna"
+     "llama3.2",
+     "qwen2.5",
+     "mistral",
+     "phi-4-mini"
     ],
     "controls": [
      [
@@ -9048,7 +9082,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -9095,15 +9129,19 @@
       true
      ],
      [
-      "gpt-5.6",
+      "llama3.2",
       false
      ],
      [
-      "gpt-5.6-terra",
+      "qwen2.5",
       false
      ],
      [
-      "gpt-5.6-luna",
+      "mistral",
+      false
+     ],
+     [
+      "phi-4-mini",
       false
      ]
     ],
@@ -9128,7 +9166,7 @@
      ],
      [
       "Paste your API key",
-      "•••••••••••",
+      "",
       true
      ]
     ],
@@ -9145,9 +9183,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -9162,7 +9200,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -9181,7 +9219,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -9245,7 +9283,7 @@
      ],
      [
       "Paste your API key",
-      "•••••••••••",
+      "",
       true
      ]
     ],
@@ -9262,9 +9300,9 @@
      "Optional help for clarifying and breaking down tasks.",
      "▾",
      "Enable AI assistant",
-     "When enabled, task text is sent directly to OpenAI using your API key.",
+     "When enabled, task text is sent directly to OpenAI-compatible using your API key.",
      "Provider",
-     "OpenAI",
+     "OpenAI-compatible",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -9279,7 +9317,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -9302,7 +9340,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -9370,7 +9408,7 @@
      ],
      [
       "Paste your API key",
-      "•••••••••••",
+      "",
       true
      ]
     ],
@@ -9455,7 +9493,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -9522,13 +9560,13 @@
     ],
     "inputs": [
      [
-      "gpt-5.6",
-      "gpt-5.6-terra",
+      "gpt-6.2-astra",
+      "gpt-6.1-terra",
       false
      ],
      [
-      "gpt-5.6",
-      "gpt-5.6-luna",
+      "gpt-6.2-astra",
+      "gpt-6-luna",
       false
      ],
      [
@@ -9749,10 +9787,8 @@
      "Title",
      "Description",
      "Speech model",
-     "gpt-transcribe",
-     "gpt-4o-mini-transcribe",
-     "gpt-4o-transcribe",
-     "whisper-1"
+     "whisper-1",
+     "gpt-transcribe"
     ],
     "controls": [
      [
@@ -9800,20 +9836,12 @@
       false
      ],
      [
-      "gpt-transcribe",
-      false
-     ],
-     [
-      "gpt-4o-mini-transcribe",
-      false
-     ],
-     [
-      "gpt-4o-transcribe",
-      false
-     ],
-     [
       "whisper-1",
       true
+     ],
+     [
+      "gpt-transcribe",
+      false
      ]
     ],
     "switches": [
@@ -9932,7 +9960,7 @@
     "inputs": [
      [
       null,
-      "gpt-4o-transcribe",
+      "gpt-transcribe",
       false
      ],
      [
@@ -9959,7 +9987,7 @@
         "speechToText": {
          "enabled": true,
          "provider": "openai",
-         "model": "gpt-4o-transcribe",
+         "model": "gpt-transcribe",
          "baseUrl": "http://stt.local/v1",
          "language": "de",
          "mode": "transcribe_only",
@@ -10059,7 +10087,7 @@
     "inputs": [
      [
       null,
-      "gpt-4o-transcribe",
+      "gpt-transcribe",
       false
      ],
      [
@@ -10086,7 +10114,7 @@
         "speechToText": {
          "enabled": true,
          "provider": "openai",
-         "model": "gpt-4o-transcribe",
+         "model": "gpt-transcribe",
          "baseUrl": "http://stt.local:9000/v1",
          "language": "de",
          "mode": "transcribe_only",
@@ -10196,7 +10224,7 @@
     "inputs": [
      [
       null,
-      "gpt-4o-transcribe",
+      "gpt-transcribe",
       false
      ],
      [
@@ -10223,7 +10251,7 @@
         "speechToText": {
          "enabled": true,
          "provider": "openai",
-         "model": "gpt-4o-transcribe",
+         "model": "gpt-transcribe",
          "baseUrl": "http://stt.local:9000/v1",
          "language": "english",
          "mode": "transcribe_only",
@@ -10323,7 +10351,7 @@
     "inputs": [
      [
       null,
-      "gpt-4o-transcribe",
+      "gpt-transcribe",
       false
      ],
      [
@@ -10350,7 +10378,7 @@
         "speechToText": {
          "enabled": true,
          "provider": "openai",
-         "model": "gpt-4o-transcribe",
+         "model": "gpt-transcribe",
          "baseUrl": "http://stt.local:9000/v1",
          "language": "auto",
          "mode": "transcribe_only",
@@ -10450,7 +10478,7 @@
     "inputs": [
      [
       null,
-      "gpt-4o-transcribe",
+      "gpt-transcribe",
       false
      ],
      [
@@ -10477,7 +10505,7 @@
         "speechToText": {
          "enabled": true,
          "provider": "openai",
-         "model": "gpt-4o-transcribe",
+         "model": "gpt-transcribe",
          "baseUrl": "http://stt.local:9000/v1",
          "language": "auto",
          "mode": "smart_parse",
@@ -10577,7 +10605,7 @@
     "inputs": [
      [
       null,
-      "gpt-4o-transcribe",
+      "gpt-transcribe",
       false
      ],
      [
@@ -10604,7 +10632,7 @@
         "speechToText": {
          "enabled": true,
          "provider": "openai",
-         "model": "gpt-4o-transcribe",
+         "model": "gpt-transcribe",
          "baseUrl": "http://stt.local:9000/v1",
          "language": "auto",
          "mode": "smart_parse",
@@ -10635,7 +10663,7 @@
      "Gemini",
      "On-device (Whisper)",
      "Speech model",
-     "gemini-3.6-flash",
+     "gemini-3.8-flash",
      "▾",
      "API key",
      "Stored locally on this device. Never synced. Official OpenAI requires a key. Custom OpenAI-compatible endpoints may also require one; leave it blank only if your endpoint allows unauthenticated requests.",
@@ -10673,7 +10701,7 @@
       false
      ],
      [
-      "gemini-3.6-flash|▾",
+      "gemini-3.8-flash|▾",
       false
      ],
      [
@@ -10720,7 +10748,7 @@
         "speechToText": {
          "enabled": true,
          "provider": "gemini",
-         "model": "gemini-3.6-flash",
+         "model": "gemini-3.8-flash",
          "baseUrl": "http://stt.local:9000/v1",
          "language": "auto",
          "mode": "smart_parse",
@@ -10752,7 +10780,7 @@
      "Gemini",
      "On-device (Whisper)",
      "Speech model",
-     "gemini-3.6-flash",
+     "gemini-3.8-flash",
      "▾",
      "API key",
      "Stored locally on this device. Never synced. Official OpenAI requires a key. Custom OpenAI-compatible endpoints may also require one; leave it blank only if your endpoint allows unauthenticated requests.",
@@ -10790,7 +10818,7 @@
       false
      ],
      [
-      "gemini-3.6-flash|▾",
+      "gemini-3.8-flash|▾",
       false
      ],
      [
@@ -10872,7 +10900,7 @@
      "Gemini",
      "On-device (Whisper)",
      "Speech model",
-     "gemini-3.6-flash",
+     "gemini-3.8-flash",
      "▾",
      "API key",
      "Stored locally on this device. Never synced. Official OpenAI requires a key. Custom OpenAI-compatible endpoints may also require one; leave it blank only if your endpoint allows unauthenticated requests.",
@@ -10888,8 +10916,8 @@
      "Title",
      "Description",
      "Speech model",
+     "gemini-3.8-flash",
      "gemini-3.6-flash",
-     "gemini-3.5-flash",
      "gemini-3.5-flash-lite"
     ],
     "controls": [
@@ -10914,7 +10942,7 @@
       false
      ],
      [
-      "gemini-3.6-flash|▾",
+      "gemini-3.8-flash|▾",
       false
      ],
      [
@@ -10938,11 +10966,11 @@
       true
      ],
      [
-      "gemini-3.6-flash",
+      "gemini-3.8-flash",
       true
      ],
      [
-      "gemini-3.5-flash",
+      "gemini-3.6-flash",
       false
      ],
      [
@@ -11909,7 +11937,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -12017,7 +12045,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -12143,7 +12171,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -12260,7 +12288,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -12392,7 +12420,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -12529,7 +12557,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -12648,7 +12676,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -12756,7 +12784,7 @@
      "Medium",
      "High",
      "Custom OpenAI-compatible base URL",
-     "Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.",
+     "The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.",
      "Extra request parameters",
      "Optional JSON object merged into OpenAI-compatible requests.",
      "▸",
@@ -12932,7 +12960,7 @@
     "calls": [
      [
       "fetchModels",
-      "openai",
+      "openai-compatible",
       {
        "apiKey": "",
        "baseUrl": "http://10.0.0.5:11434/v1",
@@ -12949,9 +12977,9 @@
      "Optionale Hilfe zum Klären und Aufschlüsseln von Aufgaben.",
      "▾",
      "KI-Assistent aktivieren",
-     "Wenn aktiviert, wird der Aufgabentext mit Deinem API-Schlüssel direkt an OpenAI gesendet.",
+     "Wenn aktiviert, wird der Aufgabentext mit Deinem API-Schlüssel direkt an OpenAI-kompatibel gesendet.",
      "Anbieter",
-     "OpenAI",
+     "OpenAI-kompatibel",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -12966,7 +12994,7 @@
      "Mittel",
      "Hoch",
      "Benutzerdefinierte URL",
-     "Optional. Für lokale OpenAI-Kompatible Server (z. B., http://localhost:11434/v1).",
+     "Basis-URL des OpenAI-kompatiblen Servers, z. B. llama.cpp, Ollama, LM Studio, OpenRouter, GLM oder vLLM.",
      "Zusätzliche Anfrageparameter",
      "Optionales JSON-Objekt, das in OpenAI-kompatible Anfragen eingefügt wird.",
      "▸",
@@ -12985,7 +13013,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -13066,9 +13094,9 @@
      "Optionale Hilfe zum Klären und Aufschlüsseln von Aufgaben.",
      "▾",
      "KI-Assistent aktivieren",
-     "Wenn aktiviert, wird der Aufgabentext mit Deinem API-Schlüssel direkt an OpenAI gesendet.",
+     "Wenn aktiviert, wird der Aufgabentext mit Deinem API-Schlüssel direkt an OpenAI-kompatibel gesendet.",
      "Anbieter",
-     "OpenAI",
+     "OpenAI-kompatibel",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -13083,7 +13111,7 @@
      "Mittel",
      "Hoch",
      "Benutzerdefinierte URL",
-     "Optional. Für lokale OpenAI-Kompatible Server (z. B., http://localhost:11434/v1).",
+     "Basis-URL des OpenAI-kompatiblen Servers, z. B. llama.cpp, Ollama, LM Studio, OpenRouter, GLM oder vLLM.",
      "Zusätzliche Anfrageparameter",
      "Optionales JSON-Objekt, das in OpenAI-kompatible Anfragen eingefügt wird.",
      "▸",
@@ -13106,7 +13134,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -13191,9 +13219,9 @@
      "Optionale Hilfe zum Klären und Aufschlüsseln von Aufgaben.",
      "▾",
      "KI-Assistent aktivieren",
-     "Wenn aktiviert, wird der Aufgabentext mit Deinem API-Schlüssel direkt an OpenAI gesendet.",
+     "Wenn aktiviert, wird der Aufgabentext mit Deinem API-Schlüssel direkt an OpenAI-kompatibel gesendet.",
      "Anbieter",
-     "OpenAI",
+     "OpenAI-kompatibel",
      "OpenAI",
      "Gemini",
      "Anthropic (Claude)",
@@ -13208,7 +13236,7 @@
      "Mittel",
      "Hoch",
      "Benutzerdefinierte URL",
-     "Optional. Für lokale OpenAI-Kompatible Server (z. B., http://localhost:11434/v1).",
+     "Basis-URL des OpenAI-kompatiblen Servers, z. B. llama.cpp, Ollama, LM Studio, OpenRouter, GLM oder vLLM.",
      "Zusätzliche Anfrageparameter",
      "Optionales JSON-Objekt, das in OpenAI-kompatible Anfragen eingefügt wird.",
      "▸",
@@ -13230,7 +13258,7 @@
      "Gemini",
      "Auf dem Gerät (Whisper)",
      "Sprachmodell",
-     "gemini-3.6-flash",
+     "gemini-3.8-flash",
      "▾",
      "API-Schlüssel",
      "Lokal gespeichert. Wird nie synchronisiert.",
@@ -13253,7 +13281,7 @@
      ],
      [
       "OpenAI",
-      true
+      false
      ],
      [
       "Gemini",
@@ -13312,7 +13340,7 @@
       false
      ],
      [
-      "gemini-3.6-flash|▾",
+      "gemini-3.8-flash|▾",
       false
      ],
      [

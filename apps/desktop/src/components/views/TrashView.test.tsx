@@ -121,7 +121,7 @@ describe('TrashView', () => {
 
 
         const description = dialog.querySelector('p')!;
-        expect(description.textContent).toBe('1 tasks · 1 Projects\nThis action cannot be undone.');
+        expect(description.textContent).toBe('1 task · 1 Projects\nThis action cannot be undone.');
         expect(description.className).toContain('whitespace-pre-line');
         fireEvent.click(within(dialog).getByRole('button', { name: 'Clear Trash' }));
 
@@ -147,7 +147,7 @@ describe('TrashView', () => {
             </LanguageProvider>
         );
 
-        fireEvent.change(screen.getByPlaceholderText('Search trashed tasks...'), { target: { value: 'Recently' } });
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search trashed tasks...' }), { target: { value: 'Recently' } });
         fireEvent.click(screen.getByRole('button', { name: 'Clear Trash' }));
         const dialog = screen.getByRole('dialog');
         expect(dialog).not.toHaveTextContent(/all trashed/i);

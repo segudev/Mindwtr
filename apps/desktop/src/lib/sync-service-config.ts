@@ -1,4 +1,4 @@
-import { generateUUID, normalizeCloudProvider, type CloudProvider } from '@mindwtr/core';
+import { clearAttachmentUploadGiveUps, generateUUID, normalizeCloudProvider, type CloudProvider } from '@mindwtr/core';
 
 import { logWarn } from './app-log';
 import type { CloudConfig, WebDavConfig } from './sync-attachment-backends';
@@ -158,10 +158,12 @@ export async function readSyncBackend(deps: ConfigDeps): Promise<SyncBackend> {
 export async function writeSyncBackend(backend: SyncBackend, deps: ConfigWriteDeps): Promise<void> {
     if (!deps.isTauriRuntimeEnv()) {
         setSyncBackendLocal(backend);
+        clearAttachmentUploadGiveUps();
         return;
     }
     try {
         await deps.invokeNative('set_sync_backend', { backend });
+        clearAttachmentUploadGiveUps();
         await deps.startFileWatcher();
     } catch (error) {
         deps.reportError('Failed to set sync backend', error);
@@ -197,6 +199,7 @@ export async function writeWebDavConfig(
 ): Promise<void> {
     if (!deps.isTauriRuntimeEnv()) {
         setWebDavConfigLocal(config);
+        clearAttachmentUploadGiveUps();
         return;
     }
     const capturedLegacy = !config.url ? new Map([
@@ -221,6 +224,7 @@ export async function writeWebDavConfig(
             allowWeakFingerprint: config.allowWeakFingerprint,
             replacePassword: config.replacePassword === true,
         });
+        clearAttachmentUploadGiveUps();
         if (!config.url) retireLegacy();
     } catch (error) {
         if (!config.url) {
@@ -256,6 +260,7 @@ export async function writeCloudConfig(
 ): Promise<void> {
     if (!deps.isTauriRuntimeEnv()) {
         setCloudConfigLocal(config);
+        clearAttachmentUploadGiveUps();
         return;
     }
     try {
@@ -264,6 +269,7 @@ export async function writeCloudConfig(
             token: config.token || '',
             allowInsecureHttp: config.allowInsecureHttp === true,
         });
+        clearAttachmentUploadGiveUps();
     } catch (error) {
         deps.reportError('Failed to set Self-Hosted config', error);
         throw error;
@@ -286,6 +292,7 @@ export async function writeCloudProvider(provider: CloudProvider, deps: ConfigDe
     const normalizedProvider = normalizeCloudProvider(provider);
     if (!deps.isTauriRuntimeEnv()) {
         setCloudProviderLocal(normalizedProvider);
+        clearAttachmentUploadGiveUps();
         return;
     }
     await deps.maybeMigrateLegacyLocalStorageToConfig();
@@ -297,6 +304,7 @@ export async function writeCloudProvider(provider: CloudProvider, deps: ConfigDe
         if (persistedProvider !== normalizedProvider) {
             throw new Error('Cloud sync provider did not persist correctly');
         }
+        clearAttachmentUploadGiveUps();
 
 
         localStorage.removeItem(CLOUD_PROVIDER_KEY);
@@ -312,6 +320,7 @@ export async function readDropboxAppKey(): Promise<string> {
 
 export async function writeDropboxAppKey(value: string): Promise<void> {
     setDropboxAppKeyLocal(value);
+    clearAttachmentUploadGiveUps();
 }
 
 export async function readSyncPath(deps: ConfigDeps): Promise<string> {
@@ -334,6 +343,7 @@ export async function writeSyncPath(
     try {
         const result = await deps.invokeNative<{ success: boolean; path: string }>('set_sync_path', { syncPath: path });
         if (result?.success) {
+            clearAttachmentUploadGiveUps();
             await deps.startFileWatcher();
         }
         return result;
@@ -360,6 +370,7 @@ export async function clearSyncPath(deps: ConfigWriteDeps): Promise<void> {
     if (!deps.isTauriRuntimeEnv()) return;
     try {
         await deps.invokeNative('clear_sync_path');
+        clearAttachmentUploadGiveUps();
         await deps.startFileWatcher();
     } catch (error) {
         deps.reportError('Failed to clear sync path', error);

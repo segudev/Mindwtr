@@ -38,6 +38,8 @@ import {
     TASK_SORT_BY_VALUES,
     useTaskStore,
     type AppData,
+    type Project,
+    type Section,
     type Task,
 } from '@mindwtr/core';
 import {
@@ -371,6 +373,21 @@ describe('cloud server utils', () => {
         })).toBe('203.0.113.10');
     });
 
+    test('reads the client IP from the right of X-Forwarded-For, past trusted proxies only', () => {
+        const options = {
+            trustProxyHeaders: true,
+            requestIpAddress: '10.0.0.1',
+            trustedProxyIps: new Set(['10.0.0.1', '10.0.0.2']),
+        };
+        const clientIpFor = (forwardedFor: string) => getClientIp(new Request('http://localhost/v1/data', {
+            headers: { 'x-forwarded-for': forwardedFor },
+        }), options);
+
+        expect(clientIpFor('198.51.100.1, 203.0.113.7')).toBe('203.0.113.7');
+        expect(clientIpFor('198.51.100.2, 203.0.113.7, 10.0.0.2')).toBe('203.0.113.7');
+        expect(clientIpFor('10.0.0.2')).toBe('10.0.0.2');
+    });
+
     test('parses trusted proxy IP allowlists', () => {
         expect(Array.from(parseTrustedProxyIps(' 10.0.0.1, ::ffff:127.0.0.1 ,, '))).toEqual([
             '10.0.0.1',
@@ -390,6 +407,12 @@ describe('cloud server utils', () => {
         expect(getAuthFailureRateKey(req, {
             trustProxyHeaders: true,
             trustedProxyIps: new Set(['127.0.0.1']),
+            requestIpAddress: '127.0.0.1',
+        })).toBe('auth-failure:ip:10.0.0.1');
+
+        expect(getAuthFailureRateKey(req, {
+            trustProxyHeaders: true,
+            trustedProxyIps: new Set(['127.0.0.1', '10.0.0.1']),
             requestIpAddress: '127.0.0.1',
         })).toBe('auth-failure:ip:203.0.113.10');
 
@@ -525,6 +548,17 @@ describe('cloud server utils', () => {
          }],
      });
      expect(result.ok).toBe(true);
+    });
+
+    test('rejects blank area ids, area names, and section ids in app data', () => {
+        const iso = '2024-01-01T00:00:00.000Z';
+        const project = { id: 'p1', title: 'Project', status: 'active', createdAt: iso, updatedAt: iso };
+        const area = { id: 'a1', name: 'Area', createdAt: iso, updatedAt: iso };
+        const section = { id: 's1', projectId: 'p1', title: 'Section', createdAt: iso, updatedAt: iso };
+        expect(validateAppData({ tasks: [], projects: [], areas: [{ ...area, id: ' ' }] }).ok).toBe(false);
+        expect(validateAppData({ tasks: [], projects: [], areas: [{ ...area, name: ' ' }] }).ok).toBe(false);
+        expect(validateAppData({ tasks: [], projects: [project], sections: [{ ...section, id: ' ' }] }).ok).toBe(false);
+        expect(validateAppData({ tasks: [], projects: [project], sections: [section], areas: [area] }).ok).toBe(true);
     });
 
     test('rejects live records with broken project, section, or area references', () => {
@@ -2259,6 +2293,62 @@ describe('cloud server api', () => {
         }
     });
 
+    test('rejects checklist items that are not objects with a string title in REST writes', async () => {
+        const create = await fetch(`${baseUrl}/v1/tasks`, {
+            method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({
+                title: 'Checklist validation',
+                props: { checklist: [{ id: 'c1', title: 'Real item', isCompleted: false }] },
+            }),
+        });
+        expect(create.status).toBe(201);
+        const { task } = await create.json() as { task: Task };
+        const idless = await fetch(`${baseUrl}/v1/tasks`, {
+            method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({ title: 'Id-less checklist', props: { checklist: [{ title: 'Milk' }] } }),
+        });
+        expect(idless.status).toBe(201);
+        expect((await idless.json() as { task: Task }).task.checklist).toEqual([{ title: 'Milk' }] as Task['checklist']);
+        for (const checklist of [['x'], [{ id: 'c1' }], [{ id: 'c2', title: 7 }], 'x']) {
+            const post = await fetch(`${baseUrl}/v1/tasks`, {
+                method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
+                body: JSON.stringify({ title: 'Invalid checklist', props: { checklist } }),
+            });
+            expect(post.status).toBe(400);
+            expect((await post.json()).error).toContain('Invalid task checklist');
+            const patch = await fetch(`${baseUrl}/v1/tasks/${task.id}`, {
+                method: 'PATCH', headers: { ...authHeaders, 'content-type': 'application/json' },
+                body: JSON.stringify({ checklist }),
+            });
+            expect(patch.status).toBe(400);
+        }
+        const read = await fetch(`${baseUrl}/v1/tasks/${task.id}`, { headers: authHeaders });
+        expect((await read.json()).task.checklist).toEqual([{ id: 'c1', title: 'Real item', isCompleted: false }]);
+    });
+
+    test('whole-document sync and stored data accept id-less and plain text checklist items', async () => {
+        const document = (checklist: unknown) => ({
+            tasks: [{ ...makeTestTask({ id: 'checklist-task', title: 'Groceries' }), checklist }],
+            projects: [], sections: [], areas: [], settings: {},
+        });
+        for (const checklist of [[{ title: 'Milk', isCompleted: false }], ['Milk']]) {
+            expect(validateAppData(document(checklist)).ok).toBe(true);
+        }
+
+        writeFileSync(join(dataDir, `${tokenToKey(integrationToken)}.json`), JSON.stringify(document(['Milk'])));
+        const read = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
+        expect(read.status).toBe(200);
+        expect((await read.json() as AppData).tasks[0]?.checklist).toEqual(['Milk'] as unknown as Task['checklist']);
+
+        for (const checklist of [[{ title: 'Milk', isCompleted: false }], ['Milk']]) {
+            const put = await fetch(`${baseUrl}/v1/data`, {
+                method: 'PUT', headers: { ...authHeaders, 'content-type': 'application/json' },
+                body: JSON.stringify(document(checklist)),
+            });
+            expect(put.status).toBe(200);
+        }
+    });
+
     test('rejects malformed assignees in REST writes but accepts string and cleared assignments (#1233)', async () => {
         const create = await fetch(`${baseUrl}/v1/tasks`, {
             method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
@@ -2752,6 +2842,51 @@ describe('cloud server api', () => {
         const getResponse = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
         const stored = await getResponse.json() as AppData;
         expect(stored.tasks.map((task) => task.id)).toEqual(['server-only']);
+    });
+
+    test('drops an expired tombstone from PUT /v1/data so a client that purged it is not asked to sync again', async () => {
+        const expiredAt = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
+        const liveTask = makeTestTask({ id: 'live-task', title: 'Live task' });
+        const expiredTombstone = makeTestTask({
+            id: 'expired-tombstone',
+            title: 'Deleted long ago',
+            deletedAt: expiredAt,
+            updatedAt: expiredAt,
+        });
+        const put = async (tasks: Task[]) => {
+            const response = await fetch(`${baseUrl}/v1/data`, {
+                method: 'PUT',
+                headers: { ...authHeaders, 'content-type': 'application/json' },
+                body: JSON.stringify({ tasks, projects: [], sections: [], areas: [], settings: {} } satisfies AppData),
+            });
+            expect(response.status).toBe(200);
+            return response.json();
+        };
+
+        const captured: string[] = [];
+        const stdoutSpy = spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
+            captured.push(String(chunk));
+            return true;
+        });
+        let tombstonePut: { serverMergedRemoteData?: boolean };
+        let purgedClientPut: { serverMergedRemoteData?: boolean };
+        try {
+            tombstonePut = await put([liveTask, expiredTombstone]);
+            purgedClientPut = await put([liveTask]);
+        } finally {
+            stdoutSpy.mockRestore();
+        }
+
+        expect(tombstonePut.serverMergedRemoteData).toBe(false);
+        expect(purgedClientPut.serverMergedRemoteData).toBe(false);
+        const proof = captured.join('').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+            .filter((entry) => entry.message === 'Cloud dropped expired tombstones from the stored data');
+        expect(proof.map((entry) => entry.context)).toEqual([
+            { releaseCheck: 'v1.4.0/cloud-expired-tombstone-purge', count: 1 },
+        ]);
+        const getResponse = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
+        const stored = await getResponse.json() as AppData;
+        expect(stored.tasks.map((task) => task.id)).toEqual(['live-task']);
     });
 
     test('does not mark PUT /v1/data when the stored copy only differs in a settings group that is not synced', async () => {
@@ -4133,7 +4268,7 @@ describe('cloud server api', () => {
             }),
         });
         expect(patchResponse.status).toBe(400);
-        expect((await patchResponse.json()).error).toContain('references missing or deleted project');
+        expect((await patchResponse.json()).error).toBe('Project not found');
 
         const dataResponse = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
         expect(dataResponse.status).toBe(200);
@@ -4311,6 +4446,79 @@ describe('cloud server api', () => {
         expect((await areasList.json()).total).toBe(1);
     });
 
+    test('validates /v1/areas inputs, reuses live duplicates, rejects rename collisions, normalizes nulls, and repaints child projects', async () => {
+        const headers = { ...authHeaders, 'content-type': 'application/json' };
+        const invalidColor = await fetch(`${baseUrl}/v1/areas`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ name: 'Health', props: { color: 123 } }),
+        });
+        expect(invalidColor.status).toBe(400);
+
+        const created = await fetch(`${baseUrl}/v1/areas`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ name: 'Health', props: { color: '#22c55e', icon: null } }),
+        });
+        expect(created.status).toBe(201);
+        const healthArea = (await created.json()).area;
+        expect(healthArea.color).toBe('#22c55e');
+        expect(healthArea.icon).toBeUndefined();
+
+        const duplicate = await fetch(`${baseUrl}/v1/areas`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ name: '  health  ', props: { color: '#ef4444' } }),
+        });
+        expect(duplicate.status).toBe(200);
+        const reused = (await duplicate.json()).area;
+        expect(reused.id).toBe(healthArea.id);
+        expect(reused.color).toBe('#22c55e');
+
+        const second = await fetch(`${baseUrl}/v1/areas`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ name: 'Home' }),
+        });
+        expect(second.status).toBe(201);
+        const homeArea = (await second.json()).area;
+
+        const collision = await fetch(`${baseUrl}/v1/areas/${encodeURIComponent(homeArea.id)}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ name: 'HEALTH' }),
+        });
+        expect(collision.status).toBe(409);
+
+        const inheritedProjectRes = await fetch(`${baseUrl}/v1/projects`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ title: 'Run 5k', props: { areaId: healthArea.id } }),
+        });
+        const inheritedProject = (await inheritedProjectRes.json()).project;
+        const overriddenProjectRes = await fetch(`${baseUrl}/v1/projects`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ title: 'Gym', props: { areaId: healthArea.id, colorOverride: '#a855f7' } }),
+        });
+        const overriddenProject = (await overriddenProjectRes.json()).project;
+
+        const recolor = await fetch(`${baseUrl}/v1/areas/${encodeURIComponent(healthArea.id)}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ color: '#ef4444', icon: null }),
+        });
+        expect(recolor.status).toBe(200);
+        const recoloredArea = (await recolor.json()).area;
+        expect(recoloredArea.color).toBe('#ef4444');
+        expect(recoloredArea.icon).toBeUndefined();
+
+        const inheritedAfter = (await (await fetch(`${baseUrl}/v1/projects/${encodeURIComponent(inheritedProject.id)}`, { headers: authHeaders })).json()).project;
+        const overriddenAfter = (await (await fetch(`${baseUrl}/v1/projects/${encodeURIComponent(overriddenProject.id)}`, { headers: authHeaders })).json()).project;
+        expect(inheritedAfter.color).toBe('#ef4444');
+        expect(overriddenAfter.color).toBe('#a855f7');
+    });
+
     test('persists Project color override intent and null reset while rejecting invalid colors', async () => {
         const headers = { ...authHeaders, 'content-type': 'application/json' };
         const create = await fetch(`${baseUrl}/v1/projects`, { method: 'POST', headers,
@@ -4397,8 +4605,8 @@ describe('cloud server api', () => {
     });
 
     test('purges deleted REST projects with refcounted remote attachment cleanup', async () => {
-        const iso = '2026-01-01T00:00:00.000Z';
-        const purgeIso = '2026-01-02T00:00:00.000Z';
+        const iso = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+        const purgeIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
         const projectOnlyCloudKey = 'attachments/project-only.bin';
         const sharedCloudKey = 'attachments/shared.bin';
         const attachmentBase = {
@@ -4612,6 +4820,37 @@ describe('cloud server api', () => {
         expect((pastLimitBody.tasks as Array<{ id: string }>).map((task) => task.id)).toEqual(
             tasks.slice(200).map((task) => task.id),
         );
+    });
+
+    test('GET /v1/tasks returns tasks in status order before paging', async () => {
+        const iso = '2026-01-01T00:00:00.000Z';
+        const seeded = [
+            { id: 'order-someday', status: 'someday' },
+            { id: 'order-next-late', status: 'next', dueDate: '2026-03-02' },
+            { id: 'order-waiting', status: 'waiting' },
+            { id: 'order-inbox', status: 'inbox' },
+            { id: 'order-next-early', status: 'next', dueDate: '2026-03-01' },
+        ].map((task) => ({ ...task, title: task.id, createdAt: iso, updatedAt: iso }));
+        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
+            method: 'PUT',
+            headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({ tasks: seeded, projects: [], sections: [], areas: [], settings: {} }),
+        });
+        expect(seedResponse.status).toBe(200);
+
+        const pageIds = async (offset: number): Promise<string[]> => {
+            const response = await fetch(`${baseUrl}/v1/tasks?offset=${offset}&limit=2`, { headers: authHeaders });
+            expect(response.status).toBe(200);
+            return ((await response.json()).tasks as Array<{ id: string }>).map((task) => task.id);
+        };
+
+        expect([...(await pageIds(0)), ...(await pageIds(2)), ...(await pageIds(4))]).toEqual([
+            'order-inbox',
+            'order-next-early',
+            'order-next-late',
+            'order-waiting',
+            'order-someday',
+        ]);
     });
 
     test('rejects invalid /v1/search pagination parameters', async () => {
@@ -4943,6 +5182,90 @@ describe('cloud server api', () => {
         expect(stored.sections.find((section) => section.id === destination.section.id)?.deletedAt).toBeUndefined();
     });
 
+    test('PATCH /v1/sections/:id atomically moves member tasks when changing projectId and returns 409 for archived projects', async () => {
+        const headers = { ...authHeaders, 'content-type': 'application/json' };
+        const src = (await (await fetch(`${baseUrl}/v1/projects`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ title: 'Move Source' }),
+        })).json()).project as Project;
+        const dst = (await (await fetch(`${baseUrl}/v1/projects`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ title: 'Move Dest' }),
+        })).json()).project as Project;
+        const archived = (await (await fetch(`${baseUrl}/v1/projects`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ title: 'Archived Dest', props: { status: 'archived' } }),
+        })).json()).project as Project;
+        const sec = (await (await fetch(`${baseUrl}/v1/sections`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ title: 'Phase 2', projectId: src.id }),
+        })).json()).section as Section;
+        const task = (await (await fetch(`${baseUrl}/v1/tasks`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ title: 'Move me', props: { projectId: src.id, sectionId: sec.id } }),
+        })).json()).task as Task;
+
+        const archivedMove = await fetch(`${baseUrl}/v1/sections/${encodeURIComponent(sec.id)}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ projectId: archived.id }),
+        });
+        expect(archivedMove.status).toBe(409);
+
+        const okMove = await fetch(`${baseUrl}/v1/sections/${encodeURIComponent(sec.id)}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ projectId: dst.id }),
+        });
+        expect(okMove.status).toBe(200);
+        const movedSection = (await okMove.json()).section as Section;
+        expect(movedSection.projectId).toBe(dst.id);
+
+        const stored = await (await fetch(`${baseUrl}/v1/data`, { headers: authHeaders })).json() as AppData;
+        const movedTask = stored.tasks.find((item) => item.id === task.id);
+        expect(movedTask?.projectId).toBe(dst.id);
+        expect(movedTask?.sectionId).toBe(sec.id);
+    });
+
+    test('toRateLimitRoute collapses entity IDs and unauthenticated traffic does not evict authenticated rate-limit buckets', async () => {
+        expect(toRateLimitRoute('/v1/projects/proj-123')).toBe('/v1/projects/:id');
+        expect(toRateLimitRoute('/v1/sections/sec-456')).toBe('/v1/sections/:id');
+        expect(toRateLimitRoute('/v1/areas/area-789')).toBe('/v1/areas/:id');
+
+        const isolatedDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-rate-iso-'));
+        const goodToken = 'rate-isolation-token-1234567890';
+        const isolated = await startCloudServer({
+            port: 0,
+            host: '127.0.0.1',
+            dataDir: isolatedDir,
+            allowedAuthTokens: new Set([goodToken]),
+            rateMaxKeys: 2,
+            maxPerWindow: 2,
+            windowMs: 60_000,
+        });
+        try {
+            const url = `http://127.0.0.1:${isolated.port}`;
+            const headers = { Authorization: `Bearer ${goodToken}` };
+            expect((await fetch(`${url}/v1/tasks`, { headers })).status).toBe(200);
+            expect((await fetch(`${url}/v1/tasks`, { headers })).status).toBe(200);
+
+            for (let i = 0; i < 6; i += 1) {
+                await fetch(`${url}/v1/tasks`, { headers: { Authorization: `Bearer bad-token-${i}` } });
+                await fetch(`${url}/ready`);
+            }
+
+            expect((await fetch(`${url}/v1/tasks`, { headers })).status).toBe(429);
+        } finally {
+            isolated.stop();
+            rmSync(isolatedDir, { recursive: true, force: true });
+        }
+    });
+
     test('bumps revision when completing and archiving a task', async () => {
         const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
             method: 'POST',
@@ -5017,6 +5340,8 @@ describe('cloud server api', () => {
         expect(Number.isFinite(followUp?.order)).toBe(true);
         expect(followUp?.orderNum).toBe(followUp?.order);
         expect(followUp?.pushCount).toBe(0);
+        expect(followUp?.rev).toBe(1);
+        expect(followUp?.revBy).toBe('cloud');
     });
 
     test('reserves a project order for a recurring follow-up created via a status PATCH', async () => {
@@ -5060,6 +5385,80 @@ describe('cloud server api', () => {
         expect(Number.isFinite(followUp?.order)).toBe(true);
         expect(followUp?.orderNum).toBe(followUp?.order);
         expect(followUp?.pushCount).toBe(0);
+        expect(followUp?.rev).toBe(1);
+        expect(followUp?.revBy).toBe('cloud');
+    });
+
+    test('deduplicates recurring follow-ups on /complete and rejects task recurrence inside repeatAfterCount projects', async () => {
+        const repeatingProjectId = crypto.randomUUID();
+        const seedRes = await fetch(`${baseUrl}/v1/data`, {
+            method: 'PUT',
+            headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({
+                tasks: [],
+                projects: [{
+                    id: repeatingProjectId,
+                    title: 'Repeating Whole Project',
+                    status: 'active',
+                    color: '#3b82f6',
+                    order: 0,
+                    tagIds: [],
+                    repeatAfterCount: 2,
+                    repeatAfterUnit: 'week',
+                    createdAt: '2026-08-01T00:00:00.000Z',
+                    updatedAt: '2026-08-01T00:00:00.000Z',
+                }],
+                sections: [],
+                areas: [],
+                settings: {},
+            } satisfies AppData),
+        });
+        expect(seedRes.status).toBe(200);
+
+        const plainTaskRes = await fetch(`${baseUrl}/v1/tasks`, {
+            method: 'POST',
+            headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({
+                title: 'Regular Task',
+                props: { status: 'next', dueDate: '2026-08-20', recurrence: { rule: 'daily', strategy: 'strict' } },
+            }),
+        });
+        expect(plainTaskRes.status).toBe(201);
+        const plainTaskId = (await plainTaskRes.json()).task.id as string;
+
+        const rejectedMove = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(plainTaskId)}`, {
+            method: 'PATCH',
+            headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({ projectId: repeatingProjectId }),
+        });
+        expect(rejectedMove.status).toBe(400);
+
+        const firstComplete = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(plainTaskId)}/complete`, {
+            method: 'POST',
+            headers: authHeaders,
+        });
+        expect(firstComplete.status).toBe(200);
+
+        const reopen = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(plainTaskId)}`, {
+            method: 'PATCH',
+            headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({ status: 'next' }),
+        });
+        expect(reopen.status).toBe(200);
+
+        const secondComplete = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(plainTaskId)}/complete`, {
+            method: 'POST',
+            headers: authHeaders,
+        });
+        expect(secondComplete.status).toBe(200);
+
+        const listRes = await fetch(`${baseUrl}/v1/tasks?limit=100`, { headers: authHeaders });
+        expect(listRes.status).toBe(200);
+        const allTasks = (await listRes.json()).tasks as Task[];
+        const followUps = allTasks.filter((task) => task.title === 'Regular Task' && task.id !== plainTaskId);
+        expect(followUps).toHaveLength(1);
+        expect(followUps[0]?.rev).toBe(1);
+        expect(followUps[0]?.revBy).toBe('cloud');
     });
 
     test('saves the store stamp shape through both recurring completion routes', async () => {
@@ -5273,6 +5672,40 @@ describe('cloud server api', () => {
         });
         expect(invalidRecurrencePatch.status).toBe(400);
         expect((await invalidRecurrencePatch.json()).error).toContain('recurrence');
+
+        const wrongTypeCreate = await fetch(`${baseUrl}/v1/tasks`, {
+            method: 'POST',
+            headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({ title: 'Cloud Task', props: { description: 42 } }),
+        });
+        expect(wrongTypeCreate.status).toBe(400);
+        expect((await wrongTypeCreate.json()).error).toContain('description');
+
+        const wrongTypePatches: Array<[string, unknown]> = [
+            ['tags', 'work'],
+            ['tags', [1]],
+            ['contexts', '@home'],
+            ['isFocusedToday', 'yes'],
+            ['pushCount', '2'],
+            ['dueDate', 20260101],
+            ['location', {}],
+        ];
+        for (const [field, value] of wrongTypePatches) {
+            const response = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(created.id)}`, {
+                method: 'PATCH',
+                headers: { ...authHeaders, 'content-type': 'application/json' },
+                body: JSON.stringify({ [field]: value }),
+            });
+            expect(response.status).toBe(400);
+            expect((await response.json()).error).toContain(field);
+        }
+
+        const clearingPatch = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(created.id)}`, {
+            method: 'PATCH',
+            headers: { ...authHeaders, 'content-type': 'application/json' },
+            body: JSON.stringify({ description: null, dueDate: null, tags: ['#ok'], pushCount: 1, isFocusedToday: false }),
+        });
+        expect(clearingPatch.status).toBe(200);
     });
 
     test('accepts quick-add input longer than the task title limit when the parsed title stays short', async () => {
@@ -5461,6 +5894,31 @@ describe('cloud server api', () => {
             lastStatus = response.status;
         }
         expect(lastStatus).toBe(429);
+    });
+
+    test('auth failure rate limiting behind a trusted proxy ignores a spoofed leftmost forwarded IP', async () => {
+        const tempDataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-xff-spoof-'));
+        const proxiedServer = await startCloudServer({
+            host: '127.0.0.1',
+            port: 0,
+            dataDir: tempDataDir,
+            allowedAuthTokens: new Set(['xff-spoof-token-1234567890']),
+            trustProxyHeaders: true,
+            trustedProxyIps: new Set(['127.0.0.1']),
+        });
+        try {
+            let lastStatus = 0;
+            for (let attempt = 0; attempt < 31; attempt += 1) {
+                const response = await fetch(`http://127.0.0.1:${proxiedServer.port}/v1/tasks`, {
+                    headers: { 'x-forwarded-for': `198.51.100.${attempt}, 203.0.113.7` },
+                });
+                lastStatus = response.status;
+            }
+            expect(lastStatus).toBe(429);
+        } finally {
+            proxiedServer.stop();
+            rmSync(tempDataDir, { recursive: true, force: true });
+        }
     });
 
     test('supports attachment upload/download/delete endpoints', async () => {
@@ -6446,8 +6904,36 @@ describe('cloud server api', () => {
         expect((persisted.projects as Array<{ id: string }>).some((project) => project.id === 'broken-project')).toBe(true);
     });
 
+    test('PUT /v1/data rejects blank area and section ids and blank area names so stored data stays readable', async () => {
+        const iso = '2026-01-01T00:00:00.000Z';
+        const project = { id: 'blank-id-project', title: 'Project', status: 'active', createdAt: iso, updatedAt: iso };
+        const area = { id: 'blank-id-area', name: 'Area', createdAt: iso, updatedAt: iso };
+        const section = { id: 'blank-id-section', projectId: project.id, title: 'Section', createdAt: iso, updatedAt: iso };
+        const payloads = [
+            { areas: [{ ...area, id: '' }], sections: [] },
+            { areas: [{ ...area, id: '   ' }], sections: [] },
+            { areas: [{ ...area, name: '' }], sections: [] },
+            { areas: [{ ...area, name: '  ' }], sections: [] },
+            { areas: [], sections: [{ ...section, id: '' }] },
+            { areas: [], sections: [{ ...section, id: ' ' }] },
+        ];
+        for (const payload of payloads) {
+            const response = await fetch(`${baseUrl}/v1/data`, {
+                method: 'PUT',
+                headers: { ...authHeaders, 'content-type': 'application/json' },
+                body: JSON.stringify({ tasks: [], projects: [project], settings: {}, ...payload }),
+            });
+            expect(response.status).toBe(400);
+        }
+        const loaded = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
+        expect(loaded.status).toBe(200);
+        expect(parseSyncDocument(await loaded.json(), 'remote').ok).toBe(true);
+    });
+
     test('keeps a nearby legacy delete during /v1/data merge', async () => {
         const base = { projects: [], sections: [], areas: [], settings: {} };
+        const recentBaseMs = Date.now() - 24 * 60 * 60 * 1000;
+        const recentAt = (offsetMs: number) => new Date(recentBaseMs + offsetMs).toISOString();
         const taskId = 'merge-race-live-wins';
 
         const seed = await fetch(`${baseUrl}/v1/data`, {
@@ -6462,8 +6948,8 @@ describe('cloud server api', () => {
                     id: taskId,
                     title: 'Live task',
                     status: 'inbox',
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    updatedAt: '2026-01-01T00:00:00.100Z',
+                    createdAt: recentAt(0),
+                    updatedAt: recentAt(100),
                 }],
             }),
         });
@@ -6481,9 +6967,9 @@ describe('cloud server api', () => {
                     id: taskId,
                     title: 'Live task',
                     status: 'inbox',
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    updatedAt: '2026-01-01T00:00:00.000Z',
-                    deletedAt: '2026-01-01T00:00:00.000Z',
+                    createdAt: recentAt(0),
+                    updatedAt: recentAt(0),
+                    deletedAt: recentAt(0),
                 }],
             }),
         });
@@ -6496,12 +6982,14 @@ describe('cloud server api', () => {
         const body = await getResponse.json();
         const mergedTask = (body.tasks as Array<{ id: string; updatedAt: string; deletedAt?: string }>).find((task) => task.id === taskId);
         expect(mergedTask).toBeTruthy();
-        expect(mergedTask?.deletedAt).toBe('2026-01-01T00:00:00.000Z');
-        expect(mergedTask?.updatedAt).toBe('2026-01-01T00:00:00.000Z');
+        expect(mergedTask?.deletedAt).toBe(recentAt(0));
+        expect(mergedTask?.updatedAt).toBe(recentAt(0));
     });
 
     test('keeps a slightly newer legacy delete during /v1/data merge', async () => {
         const base = { projects: [], sections: [], areas: [], settings: {} };
+        const recentBaseMs = Date.now() - 24 * 60 * 60 * 1000;
+        const recentAt = (offsetMs: number) => new Date(recentBaseMs + offsetMs).toISOString();
         const taskId = 'merge-race-delete-wins';
 
         const seed = await fetch(`${baseUrl}/v1/data`, {
@@ -6516,9 +7004,9 @@ describe('cloud server api', () => {
                     id: taskId,
                     title: 'Task deleted later',
                     status: 'inbox',
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    updatedAt: '2026-01-01T00:00:00.100Z',
-                    deletedAt: '2026-01-01T00:00:00.100Z',
+                    createdAt: recentAt(0),
+                    updatedAt: recentAt(100),
+                    deletedAt: recentAt(100),
                 }],
             }),
         });
@@ -6536,8 +7024,8 @@ describe('cloud server api', () => {
                     id: taskId,
                     title: 'Task deleted later',
                     status: 'inbox',
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    updatedAt: '2026-01-01T00:00:00.000Z',
+                    createdAt: recentAt(0),
+                    updatedAt: recentAt(0),
                 }],
             }),
         });
@@ -6550,8 +7038,8 @@ describe('cloud server api', () => {
         const body = await getResponse.json();
         const mergedTask = (body.tasks as Array<{ id: string; updatedAt: string; deletedAt?: string }>).find((task) => task.id === taskId);
         expect(mergedTask).toBeTruthy();
-        expect(mergedTask?.deletedAt).toBe('2026-01-01T00:00:00.100Z');
-        expect(mergedTask?.updatedAt).toBe('2026-01-01T00:00:00.100Z');
+        expect(mergedTask?.deletedAt).toBe(recentAt(100));
+        expect(mergedTask?.updatedAt).toBe(recentAt(100));
     });
 });
 

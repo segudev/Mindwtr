@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, FileText, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, FileText, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 
+import { useMenuKeyboard } from '../../../hooks/use-menu-keyboard';
 import { cn } from '../../../lib/utils';
 import { getProjectMenuStyle } from './project-menu-position';
 
@@ -13,6 +14,8 @@ type ProjectSectionActionsMenuProps = {
     moveForwardLabel: string;
     notesLabel: string;
     editLabel: string;
+    moveToProjectLabel?: string;
+    convertToProjectLabel?: string;
     deleteLabel: string;
     canMoveBack: boolean;
     canMoveForward: boolean;
@@ -23,6 +26,8 @@ type ProjectSectionActionsMenuProps = {
     onMoveForward: () => void;
     onToggleNotes: () => void;
     onRename: () => void;
+    onMoveToProject?: () => void;
+    onConvertToProject?: () => void;
     onDelete: () => void;
 
     flow?: {
@@ -44,6 +49,8 @@ export function ProjectSectionActionsMenu({
     moveForwardLabel,
     notesLabel,
     editLabel,
+    moveToProjectLabel,
+    convertToProjectLabel,
     deleteLabel,
     canMoveBack,
     canMoveForward,
@@ -54,6 +61,8 @@ export function ProjectSectionActionsMenu({
     onMoveForward,
     onToggleNotes,
     onRename,
+    onMoveToProject,
+    onConvertToProject,
     onDelete,
     flow,
 }: ProjectSectionActionsMenuProps) {
@@ -88,26 +97,20 @@ export function ProjectSectionActionsMenu({
         };
     }, [open]);
 
+    useMenuKeyboard(open, panelRef, () => {
+        setOpen(false);
+        triggerRef.current?.focus();
+    });
+
     useEffect(() => {
         if (!open) return;
-        panelRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
         const handlePointer = (event: MouseEvent) => {
             const target = event.target as Node;
             if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return;
             setOpen(false);
         };
-        const handleKey = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            setOpen(false);
-            triggerRef.current?.focus();
-        };
         window.addEventListener('mousedown', handlePointer);
-        window.addEventListener('keydown', handleKey);
-        return () => {
-            window.removeEventListener('mousedown', handlePointer);
-            window.removeEventListener('keydown', handleKey);
-        };
+        return () => window.removeEventListener('mousedown', handlePointer);
     }, [open]);
 
     const runAction = (action: () => void) => {
@@ -209,6 +212,32 @@ export function ProjectSectionActionsMenu({
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                         {editLabel}
                     </button>
+                    {onMoveToProject && moveToProjectLabel && (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => runAction(onMoveToProject)}
+                            disabled={readOnly}
+                            title={readOnly ? readOnlyHint : moveToProjectLabel}
+                            className={MENU_ITEM_CLASS}
+                        >
+                            <FolderInput className="h-4 w-4" aria-hidden="true" />
+                            {moveToProjectLabel}
+                        </button>
+                    )}
+                    {onConvertToProject && convertToProjectLabel && (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => runAction(onConvertToProject)}
+                            disabled={readOnly}
+                            title={readOnly ? readOnlyHint : convertToProjectLabel}
+                            className={MENU_ITEM_CLASS}
+                        >
+                            <FolderPlus className="h-4 w-4" aria-hidden="true" />
+                            {convertToProjectLabel}
+                        </button>
+                    )}
                     <div className="my-1 border-t border-border/60" role="separator" />
                     <button
                         type="button"

@@ -1,12 +1,12 @@
 import {
+  AREA_SQLITE_COLUMNS,
+  PERSON_SQLITE_COLUMNS,
   PRIORITY_RANK,
   PROJECT_SQLITE_COLUMNS,
+  SECTION_SQLITE_COLUMNS,
   TASK_SQLITE_COLUMNS,
   areaFromSqliteRow,
   buildTaskWhere,
-  filterTasksBySearch,
-  buildTaskFocusEligibilityContext,
-  getTaskFocusEligibility,
   mapSqliteTaskRow,
   parseQuickAdd as parseQuickAddCore,
   personFromSqliteRow,
@@ -25,8 +25,8 @@ import {
 import type { DbClient } from './db.js';
 import type { LinkAttachmentInput } from './link-attachments.js';
 import { NotFoundError } from './errors.js';
-import { MAX_TASK_LIST_LIMIT } from './input-validation.js';
 import type { TaskRecurrenceInput } from './input-validation.js';
+import { applyMcpTaskSearchAndView, clampMcpTaskListLimit, clampMcpTaskListOffset } from './task-domain.js';
 
 export type TaskStatus = CoreTaskStatus;
 export type Task = CoreTask;
@@ -238,9 +238,8 @@ export function listTasks(db: DbClient, input: ListTasksInput): TaskRow[] {
     params.push(input.dueDateTo);
   }
 
-  const limit = Number.isFinite(input.limit) ? Math.max(1, Math.min(MAX_TASK_LIST_LIMIT, input.limit as number)) : 200;
-  const offset = Number.isFinite(input.offset) ? Math.max(0, input.offset as number) : 0;
-
+  const limit = clampMcpTaskListLimit(input.limit);
+  const offset = clampMcpTaskListOffset(input.offset);
 
   const validSortColumns = ['updatedAt', 'createdAt', 'dueDate', 'title', 'priority'];
   const sortBy = validSortColumns.includes(input.sortBy ?? '') ? input.sortBy : 'updatedAt';
@@ -248,31 +247,25 @@ export function listTasks(db: DbClient, input: ListTasksInput): TaskRow[] {
 
   const orderExpr = sortBy === 'priority' ? PRIORITY_SQL_CASE : sortBy;
 
-
   const selectSql = `SELECT ${selectColumns.join(', ')} FROM tasks ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${orderExpr} ${sortOrder}, id ASC`;
 
   if (input.search || input.view) {
-
-
     const projects = listProjects(db) as unknown as CoreProject[];
     const rows = db.prepare(selectSql).all<TaskSqliteRow>(...params).map(mapTaskRow) as unknown as CoreTask[];
-    let matched = input.search ? filterTasksBySearch(rows, projects, input.search) : rows;
-
-    if (input.view) {
-
-
-      const allWhere = buildTaskWhere({ includeDeleted: input.includeDeleted, includeArchived: true });
-      const all = db
-        .prepare(`SELECT ${selectColumns.join(', ')} FROM tasks${allWhere.sql ? ` WHERE ${allWhere.sql}` : ''}`)
-        .all<TaskSqliteRow>(...allWhere.params)
-        .map(mapTaskRow) as unknown as CoreTask[];
-
-
-      const context = buildTaskFocusEligibilityContext({ tasks: all, projects, sections: listSections(db) });
-      const wanted = input.view === 'blocked' ? 'sequential' : input.view === 'deferred' ? 'deferred' : 'eligible';
-      matched = matched.filter((task) => getTaskFocusEligibility(task, { tasks: all, ...context }).reason === wanted);
-    }
-
+    const allTasksForEligibility = input.view
+      ? (() => {
+          const allWhere = buildTaskWhere({ includeDeleted: input.includeDeleted, includeArchived: true });
+          return db
+            .prepare(`SELECT ${selectColumns.join(', ')} FROM tasks${allWhere.sql ? ` WHERE ${allWhere.sql}` : ''}`)
+            .all<TaskSqliteRow>(...allWhere.params)
+            .map(mapTaskRow) as unknown as CoreTask[];
+        })()
+      : undefined;
+    const matched = applyMcpTaskSearchAndView(rows, {
+      projects,
+      sections: input.view ? listSections(db) : undefined,
+      allTasksForEligibility,
+    }, input);
     return matched.slice(offset, offset + limit) as unknown as TaskRow[];
   }
 
@@ -346,20 +339,7 @@ export function getProject(db: DbClient, input: GetProjectInput): Project {
   return projectFromSqliteRow(row);
 }
 
-const BASE_SECTION_COLUMNS = [
-  'id',
-  'projectId',
-  'title',
-  'description',
-  'orderNum',
-  'isCollapsed',
-  'isSequential',
-  'rev',
-  'revBy',
-  'createdAt',
-  'updatedAt',
-  'deletedAt',
-];
+const BASE_SECTION_COLUMNS = [...SECTION_SQLITE_COLUMNS];
 
 const sectionColumnsCache = new WeakMap<DbClient, { hasOrderNum: boolean; selectColumns: string[] }>();
 
@@ -370,14 +350,12 @@ const getSectionColumns = (db: DbClient) => {
     const columns = db.prepare('PRAGMA table_info(sections)').all<ColumnInfoRow>();
     const names = new Set<string>(columns.map((col) => String(col.name)));
     const hasOrderNum = names.has('orderNum');
-
-    const selectColumns = BASE_SECTION_COLUMNS.filter((name) => (hasOrderNum || name !== 'orderNum')
-      && (name !== 'isSequential' || names.has(name)));
-    const resolved = { hasOrderNum, selectColumns };
+    const selectColumns = BASE_SECTION_COLUMNS.filter((name) => names.has(name));
+    const resolved = { hasOrderNum, selectColumns: selectColumns.length > 0 ? selectColumns : BASE_SECTION_COLUMNS };
     sectionColumnsCache.set(db, resolved);
     return resolved;
   } catch {
-    const fallback = { hasOrderNum: true, selectColumns: BASE_SECTION_COLUMNS.filter((name) => name !== 'isSequential') };
+    const fallback = { hasOrderNum: true, selectColumns: BASE_SECTION_COLUMNS };
     sectionColumnsCache.set(db, fallback);
     return fallback;
   }
@@ -422,16 +400,7 @@ export function getSection(db: DbClient, input: GetSectionInput): Section {
   return sectionFromSqliteRow(row);
 }
 
-const BASE_AREA_COLUMNS = [
-  'id',
-  'name',
-  'color',
-  'icon',
-  'orderNum',
-  'createdAt',
-  'updatedAt',
-  'deletedAt',
-];
+const BASE_AREA_COLUMNS = [...AREA_SQLITE_COLUMNS];
 
 const areaColumnsCache = new WeakMap<DbClient, { hasOrderNum: boolean; selectColumns: string[] }>();
 
@@ -442,8 +411,8 @@ const getAreaColumns = (db: DbClient) => {
     const columns = db.prepare('PRAGMA table_info(areas)').all<ColumnInfoRow>();
     const names = new Set<string>(columns.map((col) => String(col.name)));
     const hasOrderNum = names.has('orderNum');
-    const selectColumns = BASE_AREA_COLUMNS.filter((name) => hasOrderNum || name !== 'orderNum');
-    const resolved = { hasOrderNum, selectColumns };
+    const selectColumns = BASE_AREA_COLUMNS.filter((name) => names.has(name));
+    const resolved = { hasOrderNum, selectColumns: selectColumns.length > 0 ? selectColumns : BASE_AREA_COLUMNS };
     areaColumnsCache.set(db, resolved);
     return resolved;
   } catch {
@@ -454,22 +423,13 @@ const getAreaColumns = (db: DbClient) => {
 };
 
 export function listAreas(db: DbClient): Area[] {
-  const { selectColumns } = getAreaColumns(db);
-  const rows = db.prepare(`SELECT ${selectColumns.join(', ')} FROM areas WHERE deletedAt IS NULL ORDER BY orderNum ASC, updatedAt DESC`).all<AreaSqliteRow>();
+  const { hasOrderNum, selectColumns } = getAreaColumns(db);
+  const orderSql = hasOrderNum ? 'orderNum ASC, updatedAt DESC' : 'updatedAt DESC';
+  const rows = db.prepare(`SELECT ${selectColumns.join(', ')} FROM areas WHERE deletedAt IS NULL ORDER BY ${orderSql}`).all<AreaSqliteRow>();
   return rows.map((row) => areaFromSqliteRow(row));
 }
 
-const BASE_PERSON_COLUMNS = [
-  'id',
-  'name',
-  'note',
-  'referenceLink',
-  'rev',
-  'revBy',
-  'createdAt',
-  'updatedAt',
-  'deletedAt',
-];
+const BASE_PERSON_COLUMNS = [...PERSON_SQLITE_COLUMNS];
 
 const peopleColumnsCache = new WeakMap<DbClient, { exists: boolean; selectColumns: string[] }>();
 

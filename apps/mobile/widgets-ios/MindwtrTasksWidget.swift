@@ -857,6 +857,7 @@ private struct MindwtrWidgetTaskRow: View {
             .strikethrough(pendingAction != nil)
             .lineLimit(1)
             .truncationMode(.tail)
+            .privacySensitive()
     }
 
     private var detailedRowText: some View {
@@ -874,6 +875,7 @@ private struct MindwtrWidgetTaskRow: View {
                     Text(detailLabel)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .privacySensitive()
                 }
 
                 Spacer(minLength: 2)

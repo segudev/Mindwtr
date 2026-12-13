@@ -4,26 +4,21 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'fs';
 import { basename, join } from 'path';
 import {
     applyCapturedProject,
-    applyTaskProjectReactivationTransition,
-    applyTaskUpdates,
     applyProjectLifecycleTransition,
     areSyncPayloadsEqual,
     buildCaptureTaskProps,
     buildHttpRemoteFileFingerprint,
     buildNewProject,
     projectAreaSelection,
-    canonicalRecurringFollowUp,
     compactPurgedProjectSectionTombstone,
     compactPurgedProjectTombstone,
     filterNotDeleted,
     filterProjectsBySearch,
     generateUUID,
     getNextProjectOrder,
-    getTaskOrder,
     isTaskFutureFocusCandidate,
     keepSyncedSettingsStamps,
     mergeAppDataWithStats,
-    normalizeTaskUpdate,
     sanitizeAppDataForRemote,
     normalizeTaskLifecycleFields,
     normalizeProjectLifecycleFields,
@@ -32,10 +27,13 @@ import {
     buildQuickAddParseOptions,
     parseQuickAdd,
     parseSyncDocument,
+    purgeExpiredTombstones,
+    planAppDataTaskUpdate,
+    planAreaColorChange,
+    planSectionMoveToProject,
     repairMergedSyncReferences,
     resolveCaptureStatusForStart,
     resolveTaskFocusCreation,
-    resolveTaskFocusUpdate,
     selectFocusedCount,
     suppressLegacyTaskReminders,
     type Area,
@@ -405,11 +403,6 @@ function finalizeCloudDataForWrite(
     return repaired;
 }
 
-
-const stampRecurringFollowUp = (task: Task, completedTask: Task, existingTasks: Task[]): Task => {
-    const order = getTaskOrder(completedTask) ?? getNextProjectOrder(task.projectId, existingTasks);
-    return { ...canonicalRecurringFollowUp(task), order, orderNum: order };
-};
 
 type CloudEntity = {
     id: string;
@@ -818,61 +811,57 @@ const ENTITY_ROUTES: Array<EntityRouteDefinition<any>> = [
             }
 
 
-            const normalizedUpdates = normalizeTaskUpdate(existing, updates, { settings: data.settings });
-            const focusedCount = selectFocusedCount([...data.tasks]);
-            const focusDecision = resolveTaskFocusUpdate(existing, { ...existing, ...normalizedUpdates }, {
-                focusedCount,
-                focusTaskLimit: normalizeFocusTaskLimit(data.settings.gtd?.focusTaskLimit),
+            const planned = planAppDataTaskUpdate({
+                data,
+                taskId: existing.id,
+                updates,
+                nowIso,
+                deviceId: CLOUD_API_REV_BY,
                 now: new Date(),
+                preserveArchiveSectionReference: true,
             });
-            if (focusDecision.outcome === 'refused-limit' && existing.isFocusedToday === true) {
-
-                logInfo('Cloud refused a queued Focus star on activation', {
-                    releaseCheck: 'v1.3.5/cloud-focus-queued-activation',
-                    operation: 'patch',
-                    outcome: focusDecision.outcome,
-                    count: focusedCount,
-                });
-            } else if (focusDecision.outcome !== 'unchanged') {
+            if (!planned.ok) {
+                if (planned.code === 'focus_limit_refused') {
+                    const count = planned.focusedCount ?? 0;
+                    if (existing.isFocusedToday === true) {
+                        logInfo('Cloud refused a queued Focus star on activation', {
+                            releaseCheck: 'v1.3.5/cloud-focus-queued-activation',
+                            operation: 'patch',
+                            outcome: 'refused-limit',
+                            count,
+                        });
+                    } else {
+                        logInfo('Cloud task Focus write policy applied', {
+                            releaseCheck: 'v1.3.0/cloud-focus-write-parity',
+                            operation: 'patch',
+                            outcome: 'refused-limit',
+                            count,
+                        });
+                    }
+                    return errorResponse(planned.error, 409);
+                }
+                return errorResponse(planned.error, planned.code === 'not_found' ? 404 : 400);
+            }
+            if (planned.focusOutcome !== 'unchanged') {
                 logInfo('Cloud task Focus write policy applied', {
-                    releaseCheck: focusDecision.outcome === 'queued' ? 'v1.3.3/scheduled-focus-cloud-write' : 'v1.3.0/cloud-focus-write-parity',
+                    releaseCheck: planned.focusOutcome === 'queued' ? 'v1.3.3/scheduled-focus-cloud-write' : 'v1.3.0/cloud-focus-write-parity',
                     operation: 'patch',
-                    outcome: focusDecision.outcome,
-                    count: focusedCount + (focusDecision.outcome === 'focused' ? 1 : 0),
+                    outcome: planned.focusOutcome,
+                    count: planned.focusedCount + (planned.focusOutcome === 'focused' ? 1 : 0),
                 });
             }
-            if (focusDecision.outcome === 'refused-limit') {
-                return errorResponse(focusDecision.message, 409);
-            }
-            const { updatedTask, nextRecurringTask } = applyTaskUpdates(
-                existing,
-                {
-                    ...normalizedUpdates,
-                    rev: normalizeRevision(existing.rev) + 1,
-                    revBy: CLOUD_API_REV_BY,
-                },
-                nowIso,
-            );
-            if (nextRecurringTask) data.tasks.push(stampRecurringFollowUp(nextRecurringTask, existing, data.tasks));
-            const transition = applyTaskProjectReactivationTransition(
-                [{ task: existing, updates: normalizedUpdates }],
-                data.tasks.map((task) => task.id === existing.id ? updatedTask : task),
-                data.projects,
-                data.sections,
-                nowIso,
-                CLOUD_API_REV_BY,
-            );
-            data.tasks = transition.tasks;
-            data.projects = transition.projects;
-            data.sections = transition.sections;
+            data.tasks = planned.data.tasks;
+            data.projects = planned.data.projects;
+            data.sections = planned.data.sections;
+            data.settings = planned.data.settings;
             return {
                 kind: 'entity-patch',
-                entity: updatedTask,
-                afterDurableWrite: transition.reactivatedProjectIds.length > 0
+                entity: planned.updatedTask,
+                afterDurableWrite: planned.reactivatedProjectIds.length > 0
                     ? () => logInfo('Cloud task reopened archived project', {
                         releaseCheck: 'v1.3.0/reopen-project-task',
                         outcome: 'reactivated',
-                        count: transition.reactivatedProjectIds.length,
+                        count: planned.reactivatedProjectIds.length,
                     })
                     : undefined,
             };
@@ -1068,6 +1057,43 @@ const ENTITY_ROUTES: Array<EntityRouteDefinition<any>> = [
             if (!data.projects.some((project) => project.id === projectId && !project.deletedAt)) {
                 return errorResponse('Project not found', 404);
             }
+            if (projectId !== existing.projectId) {
+                const planned = planSectionMoveToProject(
+                    {
+                        _allProjects: data.projects,
+                        _allSections: data.sections,
+                        _allTasks: data.tasks,
+                        settings: data.settings,
+                    },
+                    existing.id,
+                    projectId,
+                    nowIso,
+                    CLOUD_API_REV_BY,
+                    null,
+                );
+                if (!planned.ok) {
+                    return errorResponse('Cannot move section between inactive projects', 409);
+                }
+                const movedById = new Map<string, Task>();
+                for (const entry of planned.command.tasks) movedById.set(entry.after.id, entry.after);
+                for (const entry of planned.command.detachedTasks) movedById.set(entry.after.id, entry.after);
+                if (movedById.size > 0) {
+                    data.tasks = data.tasks.map((task) => movedById.get(task.id) ?? task);
+                }
+                const movedSection = planned.command.section.after;
+                return {
+                    ...movedSection,
+                    ...updates,
+                    projectId: movedSection.projectId,
+                    order: typeof updates.order === 'number' && Number.isFinite(updates.order)
+                        ? updates.order
+                        : movedSection.order,
+                    title: typeof updates.title === 'string' ? updates.title.trim() : movedSection.title,
+                    updatedAt: movedSection.updatedAt,
+                    rev: movedSection.rev,
+                    revBy: movedSection.revBy,
+                };
+            }
             return {
                 ...existing,
                 ...updates,
@@ -1099,12 +1125,22 @@ const ENTITY_ROUTES: Array<EntityRouteDefinition<any>> = [
                 return errorResponse(`Area name too long (max ${MAX_AREA_NAME_LENGTH} characters)`, 400);
             }
             const props = validatedProps.props as Record<string, unknown>;
+            const existingLive = data.areas.find(
+                (area) => !area.deletedAt && area.name.trim().toLowerCase() === name.toLowerCase(),
+            );
+            if (existingLive) {
+                return jsonResponse({ area: existingLive }, { status: 200 });
+            }
             const rawOrder = props.order;
-            const { order: _order, ...restProps } = props;
+            const { order: _order, color: rawColor, icon: rawIcon, ...restProps } = props;
+            const color = typeof rawColor === 'string' && rawColor.trim() ? rawColor.trim() : undefined;
+            const icon = typeof rawIcon === 'string' && rawIcon.trim() ? rawIcon.trim() : undefined;
             return {
                 id: generateUUID(),
                 name,
                 ...restProps,
+                ...(color !== undefined ? { color } : {}),
+                ...(icon !== undefined ? { icon } : {}),
                 order: typeof rawOrder === 'number' && Number.isFinite(rawOrder) ? rawOrder : nextOrder(data.areas),
                 createdAt: nowIso,
                 updatedAt: nowIso,
@@ -1112,18 +1148,53 @@ const ENTITY_ROUTES: Array<EntityRouteDefinition<any>> = [
                 revBy: CLOUD_API_REV_BY,
             };
         },
-        patchEntity: (bodyRecord, existing: Area, _data, nowIso): Area | Response => {
+        patchEntity: (bodyRecord, existing: Area, data, nowIso): Area | Response => {
             const validatedPatch = validateEntityProps('area', 'patch', bodyRecord);
             if (!validatedPatch.ok) return errorResponse(validatedPatch.error, 400);
-            const updates = validatedPatch.props;
+            const updates = validatedPatch.props as Record<string, unknown>;
             if (typeof updates.name === 'string' && !updates.name.trim()) return errorResponse('Missing area name');
-            if (typeof updates.name === 'string' && updates.name.length > MAX_AREA_NAME_LENGTH) {
+            if (typeof updates.name === 'string' && updates.name.trim().length > MAX_AREA_NAME_LENGTH) {
                 return errorResponse(`Area name too long (max ${MAX_AREA_NAME_LENGTH} characters)`, 400);
+            }
+            const nextName = typeof updates.name === 'string' ? updates.name.trim() : existing.name;
+            if (typeof updates.name === 'string') {
+                const collision = data.areas.find(
+                    (area) => area.id !== existing.id
+                        && !area.deletedAt
+                        && area.name.trim().toLowerCase() === nextName.toLowerCase(),
+                );
+                if (collision) {
+                    return errorResponse('Area name already exists', 409);
+                }
+            }
+            const hasColor = Object.prototype.hasOwnProperty.call(updates, 'color');
+            const hasIcon = Object.prototype.hasOwnProperty.call(updates, 'icon');
+            const nextColor = hasColor
+                ? (typeof updates.color === 'string' && updates.color.trim() ? updates.color.trim() : undefined)
+                : existing.color;
+            const nextIcon = hasIcon
+                ? (typeof updates.icon === 'string' && updates.icon.trim() ? updates.icon.trim() : undefined)
+                : existing.icon;
+            const colorChanged = hasColor && nextColor !== existing.color;
+            if (colorChanged) {
+                const planned = planAreaColorChange(
+                    { ...existing, name: nextName },
+                    data.projects,
+                    nextColor,
+                    CLOUD_API_REV_BY,
+                    nowIso,
+                    2,
+                );
+                if (planned.projectsChanged) {
+                    data.projects = planned.projects;
+                }
             }
             return {
                 ...existing,
-                ...updates,
-                name: typeof updates.name === 'string' ? updates.name.trim() : existing.name,
+                ...(updates as Partial<Area>),
+                name: nextName,
+                color: nextColor,
+                icon: nextIcon,
                 updatedAt: nowIso,
                 rev: normalizeRevision(existing.rev) + 1,
                 revBy: CLOUD_API_REV_BY,
@@ -1142,6 +1213,16 @@ export function resolveServerMergeTimestamp(..._dataSets: AppData[]): string {
     return new Date().toISOString();
 }
 
+const countRemovedExpiredTombstones = (purge: ReturnType<typeof purgeExpiredTombstones>): number => (
+    purge.removedTaskTombstones
+    + purge.removedProjectTombstones
+    + purge.removedSectionTombstones
+    + purge.removedAreaTombstones
+    + purge.removedPersonTombstones
+    + purge.removedAttachmentTombstones
+    + purge.removedSavedFilterTombstones
+);
+
 function isProjectPurgePatch(bodyRecord: Record<string, unknown>): boolean {
     return typeof bodyRecord.purgedAt === 'string' && bodyRecord.purgedAt.trim().length > 0;
 }
@@ -1153,6 +1234,7 @@ type CloudServerOptions = {
     windowMs?: number;
     maxPerWindow?: number;
     maxAttachmentPerWindow?: number;
+    rateMaxKeys?: number;
     maxBodyBytes?: number;
     maxDataBodyBytes?: number;
     maxAttachmentBytes?: number;
@@ -1181,6 +1263,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         rateWindowMs: options.windowMs,
         rateMax: options.maxPerWindow,
         attachmentRateMax: options.maxAttachmentPerWindow,
+        rateMaxKeys: options.rateMaxKeys,
         maxBodyBytes: options.maxBodyBytes,
         maxDataBodyBytes: options.maxDataBodyBytes,
         maxAttachmentBytes: options.maxAttachmentBytes,
@@ -1223,6 +1306,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
         }
     });
     const rateLimiter = createRateLimiter({ windowMs, maxKeys: runtimeConfig.rateMaxKeys });
+    const unauthRateLimiter = createRateLimiter({ windowMs, maxKeys: runtimeConfig.rateMaxKeys });
 
     const getRequestIpAddress = (req: Request): string | null => {
         const bunServer = server as { requestIP?: (request: Request) => { address?: string | null } | null };
@@ -1244,7 +1328,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
             }),
         ].filter((key): key is string => Boolean(key));
         for (const key of authRateLimitKeys) {
-            const authRateLimitResponse = rateLimiter.check(key, runtimeConfig.authFailureRateMax);
+            const authRateLimitResponse = unauthRateLimiter.check(key, runtimeConfig.authFailureRateMax);
             if (authRateLimitResponse) {
                 return authRateLimitResponse;
             }
@@ -1298,7 +1382,9 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
     const attachmentPathServerConfig: ServerConfig = { ...attachmentServerConfig, guardMethods: (method) => method === 'PUT' };
 
     const cleanupTimer = setInterval(() => {
-        rateLimiter.prune(Date.now());
+        const now = Date.now();
+        rateLimiter.prune(now);
+        unauthRateLimiter.prune(now);
     }, rateLimitCleanupMs);
     if (typeof cleanupTimer.unref === 'function') {
         cleanupTimer.unref();
@@ -1424,7 +1510,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
                 if (req.method === 'GET' && pathname === '/ready') {
 
 
-                    const readyRateLimitResponse = rateLimiter.check(
+                    const readyRateLimitResponse = unauthRateLimiter.check(
                         `ready-client:${getAuthFailureRateKey(req, {
                             trustProxyHeaders,
                             trustedProxyIps,
@@ -1468,25 +1554,32 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
                                 const dataResult = loadAppDataOrError(ctx.filePath);
                                 if ('error' in dataResult) return dataResult.error;
                                 const data = dataResult;
-                                const idx = data.tasks.findIndex((t) => t.id === taskId && !t.deletedAt);
-                                if (idx < 0) return errorResponse('Task not found', 404);
-
                                 const nowIso = new Date().toISOString();
-                                const existing = data.tasks[idx];
-                                const { updatedTask, nextRecurringTask } = applyTaskUpdates(
-                                    existing,
-                                    {
-                                        status,
-                                        rev: normalizeRevision(existing.rev) + 1,
-                                        revBy: CLOUD_API_REV_BY,
-                                    },
+                                const planned = planAppDataTaskUpdate({
+                                    data,
+                                    taskId,
+                                    updates: { status },
                                     nowIso,
-                                );
-                                data.tasks[idx] = updatedTask;
-                                if (nextRecurringTask) data.tasks.push(stampRecurringFollowUp(nextRecurringTask, existing, data.tasks));
+                                    deviceId: CLOUD_API_REV_BY,
+                                    now: new Date(),
+                                });
+                                if (!planned.ok) {
+                                    return errorResponse(
+                                        planned.error,
+                                        planned.code === 'not_found'
+                                            ? 404
+                                            : planned.code === 'focus_limit_refused'
+                                                ? 409
+                                                : 400,
+                                    );
+                                }
+                                data.tasks = planned.data.tasks;
+                                data.projects = planned.data.projects;
+                                data.sections = planned.data.sections;
+                                data.settings = planned.data.settings;
                                 const finalized = finalizeCloudDataForWrite(data, nowIso, FINALIZE_REJECT_INVALID_REST_WRITE);
                                 if ('error' in finalized) return finalized.error;
-                                const finalizedTask = finalized.tasks.find((item) => item.id === updatedTask.id) || updatedTask;
+                                const finalizedTask = finalized.tasks.find((item) => item.id === planned.updatedTask.id) || planned.updatedTask;
                                 throwIfRequestAborted(requestAbortController.signal);
                                 writeCloudData(ctx.filePath, finalized, { assertStorageRoot });
                                 return jsonResponse({ task: finalizedTask });
@@ -1694,8 +1787,16 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
                                 const mergeResult = mergeAppDataWithStats(existingData, incomingData, {
                                     nowIso: mergeTimestamp,
                                 });
+                                const storedPurge = purgeExpiredTombstones(mergeResult.data, mergeTimestamp);
+                                const removedExpiredCount = countRemovedExpiredTombstones(storedPurge);
+                                if (removedExpiredCount > 0) {
+                                    logInfo('Cloud dropped expired tombstones from the stored data', {
+                                        releaseCheck: 'v1.4.0/cloud-expired-tombstone-purge',
+                                        count: removedExpiredCount,
+                                    });
+                                }
                                 throwIfRequestAborted(requestAbortController.signal);
-                                writeCloudData(filePath, mergeResult.data, {
+                                writeCloudData(filePath, storedPurge.data, {
                                     assertStorageRoot,
                                     publication,
                                 });
@@ -1719,8 +1820,8 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
                                     settings: {},
                                 }, incomingData, { nowIso: mergeTimestamp });
                                 const serverMergedRemoteData = !areSyncPayloadsEqual(
-                                    sanitizeAppDataForRemote(mergeResult.data),
-                                    sanitizeAppDataForRemote(incomingOnlyMerge.data),
+                                    sanitizeAppDataForRemote(storedPurge.data),
+                                    sanitizeAppDataForRemote(purgeExpiredTombstones(incomingOnlyMerge.data, mergeTimestamp).data),
                                 );
                                 return jsonResponse({
                                     ok: true,
@@ -1792,7 +1893,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
                         trustedProxyIps,
                         requestIpAddress: getRequestIpAddress(req),
                     });
-                    const feedClientRateLimitResponse = rateLimiter.check(
+                    const feedClientRateLimitResponse = unauthRateLimiter.check(
                         `ics-client:${feedClientRateKey}`,
                         maxPerWindow,
                     );
@@ -1805,7 +1906,7 @@ export async function startCloudServer(options: CloudServerOptions = {}): Promis
                     if (!feedNamespaceKey || (allowedAuthTokens && !allowedAuthTokens.keys.has(feedNamespaceKey))) {
                         return errorResponse('Not found', 404);
                     }
-                    const feedRateLimitResponse = rateLimiter.check(
+                    const feedRateLimitResponse = unauthRateLimiter.check(
                         `ics:${tokenToKey(calendarFeedToken)}`,
                         maxPerWindow,
                     );

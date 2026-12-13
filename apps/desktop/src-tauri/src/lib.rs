@@ -64,7 +64,9 @@ mod macos_widget;
 mod obsidian_paths;
 mod obsidian_watcher;
 mod obsidian_writer;
+mod os_version;
 mod platform;
+mod stale_task_merge;
 mod storage;
 mod storage_layout;
 mod sync;
@@ -72,6 +74,12 @@ mod sync_crypto;
 mod sync_encryption;
 mod ui;
 mod window_state;
+mod windows_widget;
+#[cfg(target_os = "windows")]
+mod windows_widget_bindings;
+mod windows_widget_card;
+#[cfg(target_os = "windows")]
+mod windows_widget_provider;
 mod workspaces;
 
 use audio::{
@@ -81,12 +89,12 @@ use audio::{
 use attachment_installer::install_attachment_download;
 use autostart::{get_launch_at_startup_enabled, set_launch_at_startup_enabled};
 use config::{
-    check_obsidian_vault_marker, expand_obsidian_vault_scope, get_ai_key, get_cloud_config,
-    get_external_calendars, get_obsidian_config, get_sync_backend, get_sync_cloud_provider,
-    get_sync_cloud_provider_state, get_sync_configuration_snapshot, get_webdav_config,
-    get_webdav_password, list_obsidian_vaults, read_external_calendar_file, set_ai_key,
-    set_cloud_config, set_external_calendars, set_network_proxy, set_obsidian_config,
-    set_sync_backend, set_sync_cloud_provider, set_webdav_config,
+    check_obsidian_vault_marker, expand_obsidian_vault_scope, get_ai_key, get_ai_key_strict,
+    get_cloud_config, get_external_calendars, get_obsidian_config, get_sync_backend,
+    get_sync_cloud_provider, get_sync_cloud_provider_state, get_sync_configuration_snapshot,
+    get_webdav_config, get_webdav_password, list_obsidian_vaults, read_external_calendar_file,
+    set_ai_key, set_ai_key_strict, set_cloud_config, set_external_calendars, set_network_proxy,
+    set_obsidian_config, set_sync_backend, set_sync_cloud_provider, set_webdav_config,
 };
 use email_capture::{
     email_capture_commit, email_capture_poll, get_email_capture_config, set_email_capture_config,
@@ -137,9 +145,10 @@ use platform::{
 use storage::{
     create_data_snapshot, delete_calendar_sync_entry, get_all_calendar_sync_entries,
     get_calendar_sync_entry, get_data, get_data_path_cmd, get_db_path_cmd,
-    get_device_config_path_for_startup, list_data_snapshots, query_tasks, read_data_json,
-    read_data_snapshot, read_sync_encryption_trusted_local, remove_unreferenced_managed_attachment,
-    save_data, save_task, search_fts, upsert_calendar_sync_entry,
+    get_device_config_path_for_startup, get_sqlite_data_version, list_data_snapshots, query_tasks,
+    read_data_json, read_data_snapshot, read_sync_encryption_trusted_local,
+    remove_unreferenced_managed_attachment, save_data, save_task, search_fts,
+    upsert_calendar_sync_entry,
 };
 use sync::{
     acquire_file_sync_lease, clear_sync_path, cloud_get_json, cloud_put_json, connect_dropbox,
@@ -147,12 +156,13 @@ use sync::{
     get_dropbox_access_token, get_dropbox_redirect_uri, get_sync_path, is_dropbox_connected,
     promote_staged_dropbox_credentials, read_sync_file, read_sync_file_versioned,
     recover_dropbox_credentials_before_sync_configuration, recover_dropbox_credentials_on_startup,
-    release_file_sync_lease, release_file_sync_leases_for_window,
-    rollback_staged_dropbox_credentials, set_sync_path, sync_fs_abandon_attachment_generation,
-    sync_fs_create_dir, sync_fs_exists, sync_fs_publish_attachment_generation, sync_fs_remove_file,
-    sync_fs_rename, sync_fs_reserve_attachment_generation, sync_fs_stat, test_sync_path,
-    webdav_get_json, webdav_put_json, write_sync_file, DropboxStagedCredentialState,
-    DropboxStartupRecoveryOutcome, FileSyncLeaseState,
+    release_file_sync_lease, release_file_sync_leases_for_page_load,
+    release_file_sync_leases_for_window, rollback_staged_dropbox_credentials, set_sync_path,
+    sync_fs_abandon_attachment_generation, sync_fs_create_dir, sync_fs_exists,
+    sync_fs_publish_attachment_generation, sync_fs_remove_file, sync_fs_rename,
+    sync_fs_reserve_attachment_generation, sync_fs_stat, test_sync_path, webdav_get_json,
+    webdav_put_json, write_sync_file, DropboxStagedCredentialState, DropboxStartupRecoveryOutcome,
+    FileSyncLeaseState,
 };
 use sync::{
     change_sync_encryption_passphrase, disable_sync_encryption, enable_sync_encryption,
@@ -166,11 +176,12 @@ use sync_encryption::{
     mark_sync_encryption_transition_incomplete, set_sync_encryption_key_material,
 };
 use ui::{
-    acknowledge_close_request, apply_global_quick_add_shortcut, build_tray_menu, consume_quick_add_pending,
-    create_quick_add_window, get_system_theme_preference, hide_quick_add_window,
-    hide_quick_add_window_for_app, notify_ui_ready, quit_app, reveal_main_window_after_timeout,
-    set_global_quick_add_shortcut, set_tray_labels, set_tray_tooltip, set_tray_visible,
-    show_macos_widget_quick_add_window, show_main, show_quick_add_window, MainWindowReveal,
+    acknowledge_close_request, apply_global_quick_add_shortcut, build_tray_menu,
+    consume_quick_add_pending, create_quick_add_window, get_system_theme_preference,
+    hide_quick_add_window, hide_quick_add_window_for_app, notify_ui_ready, quit_app,
+    reveal_main_window_after_timeout, set_global_quick_add_shortcut, set_tray_labels,
+    set_tray_tooltip, set_tray_visible, set_window_decorations, show_macos_widget_quick_add_window,
+    show_main, show_quick_add_window, MainWindowReveal,
 };
 
 mod app_lock;
@@ -206,6 +217,7 @@ const KEYRING_WEB_DAV_PASSWORD: &str = "webdav_password";
 const KEYRING_CLOUD_TOKEN: &str = "cloud_token";
 const KEYRING_DROPBOX_TOKENS: &str = "dropbox_tokens";
 const KEYRING_AI_OPENAI: &str = "ai_key_openai";
+const KEYRING_AI_OPENAI_COMPATIBLE: &str = "ai_key_openai_compatible";
 const KEYRING_AI_ANTHROPIC: &str = "ai_key_anthropic";
 const KEYRING_AI_GEMINI: &str = "ai_key_gemini";
 const KEYRING_EMAIL_CAPTURE_PASSWORD: &str = "email_capture_password";
@@ -221,6 +233,7 @@ const DROPBOX_TOKEN_REFRESH_SKEW_MS: i64 = 60_000;
 const DROPBOX_DEFAULT_TOKEN_LIFETIME_SECS: i64 = 4 * 60 * 60;
 const QUICK_ADD_CLI_FLAG: &str = "--quick-add";
 const WIDGET_QUICK_ADD_CLI_FLAG: &str = "--widget-quick-add";
+pub(crate) const QUICK_CAPTURE_URL: &str = "mindwtr://capture";
 
 const STARTUP_LAUNCH_CLI_FLAG: &str = "--startup";
 #[cfg(target_os = "linux")]
@@ -271,6 +284,12 @@ const WEBKIT_DISABLE_COMPOSITING_MODE_ENV: &str = "WEBKIT_DISABLE_COMPOSITING_MO
 const WEBKIT_DISABLE_COMPOSITING_MODE_VALUE: &str = "1";
 #[cfg(any(target_os = "linux", test))]
 const MINDWTR_WEBKIT_ENABLE_DMABUF_ENV: &str = "MINDWTR_WEBKIT_ENABLE_DMABUF";
+#[cfg(target_os = "linux")]
+const NVIDIA_DRM_MODESET_PATH: &str = "/sys/module/nvidia_drm/parameters/modeset";
+#[cfg(target_os = "linux")]
+const NVIDIA_DRIVER_VERSION_PATH: &str = "/sys/module/nvidia/version";
+#[cfg(any(target_os = "linux", test))]
+const MIN_NVIDIA_DMABUF_DRIVER_MAJOR: u32 = 565;
 
 #[cfg(target_os = "linux")]
 fn flatpak_notification_id() -> String {
@@ -601,6 +620,8 @@ struct AppConfigToml {
     #[serde(skip_serializing_if = "Option::is_none")]
     ai_key_openai: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    ai_key_openai_compatible: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     ai_key_anthropic: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ai_key_gemini: Option<String>,
@@ -841,6 +862,10 @@ unsafe extern "C" {
     ) -> i32;
     fn mindwtr_macos_make_quick_add_panel(ns_window: *mut std::ffi::c_void) -> bool;
     fn mindwtr_macos_present_quick_add_panel(ns_window: *mut std::ffi::c_void) -> bool;
+    fn mindwtr_macos_set_title_bar_contents_hidden(
+        ns_window: *mut std::ffi::c_void,
+        hidden: bool,
+    ) -> bool;
     fn mindwtr_macos_send_replacing_notification(
         title: *const c_char,
         body: *const c_char,
@@ -934,13 +959,49 @@ fn default_global_quick_add_shortcut() -> &'static str {
     }
 }
 
+fn is_quick_capture_link(arg: &str) -> bool {
+    let arg = arg.trim();
+    arg.strip_suffix('/')
+        .unwrap_or(arg)
+        .eq_ignore_ascii_case(QUICK_CAPTURE_URL)
+}
+
+fn record_quick_capture_link_opened(app: &tauri::AppHandle, launch: &str) {
+    let diagnostic = format!(
+        "Quick capture link opened Quick Add \
+         extra.releaseCheck=v1.4.0/windows-widgets-board source=link launch={launch}"
+    );
+    append_native_log_line(app, &diagnostic);
+}
+
 fn launch_requests_quick_add<I, S>(args: I) -> bool
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    args.into_iter()
-        .any(|arg| arg.as_ref().eq_ignore_ascii_case(QUICK_ADD_CLI_FLAG))
+    args.into_iter().any(|arg| {
+        arg.as_ref().eq_ignore_ascii_case(QUICK_ADD_CLI_FLAG) || is_quick_capture_link(arg.as_ref())
+    })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum SecondInstanceRequest {
+    WidgetQuickAdd,
+    QuickAdd,
+    QuickCaptureLink,
+    Main,
+}
+
+fn second_instance_request(args: &[String]) -> SecondInstanceRequest {
+    if launch_requests_widget_quick_add(args) {
+        SecondInstanceRequest::WidgetQuickAdd
+    } else if args.iter().any(|arg| is_quick_capture_link(arg)) {
+        SecondInstanceRequest::QuickCaptureLink
+    } else if launch_requests_quick_add(args) {
+        SecondInstanceRequest::QuickAdd
+    } else {
+        SecondInstanceRequest::Main
+    }
 }
 
 fn launch_requests_widget_quick_add<I, S>(args: I) -> bool
@@ -1060,13 +1121,49 @@ fn is_nvidia_vendor_id(value: &str) -> bool {
     value.trim().eq_ignore_ascii_case("0x10de")
 }
 
-#[cfg(target_os = "linux")]
-fn linux_nvidia_gpu_detected() -> bool {
-    linux_sysfs_has_nvidia_gpu(Path::new("/sys/class/drm"))
+#[cfg(any(target_os = "linux", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LinuxNvidiaGpuState {
+    NotPrimaryProprietaryNvidia,
+    NvidiaModernKmsReady {
+        major_version: u32,
+    },
+    NvidiaNeedsDmabufFallback {
+        modeset_enabled: bool,
+        major_version: Option<u32>,
+    },
 }
 
-#[cfg(target_os = "linux")]
-fn linux_sysfs_has_nvidia_gpu(root: &Path) -> bool {
+#[cfg(any(target_os = "linux", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LinuxWebkitDmabufDecision {
+    set_disable_dmabuf: bool,
+    outcome: &'static str,
+    reason: &'static str,
+    modeset: bool,
+    nvidia_major: u32,
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_nvidia_modeset_enabled(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    trimmed.eq_ignore_ascii_case("y") || trimmed == "1"
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_nvidia_driver_major(raw: &str) -> Option<u32> {
+    raw.trim().split('.').next()?.trim().parse::<u32>().ok()
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn is_open_source_nvidia_kernel_driver(driver_name: &str) -> bool {
+    driver_name.eq_ignore_ascii_case("nouveau")
+        || driver_name.eq_ignore_ascii_case("nova")
+        || driver_name.eq_ignore_ascii_case("nova_core")
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn linux_sysfs_has_proprietary_nvidia_gpu(root: &Path) -> bool {
     let Ok(entries) = fs::read_dir(root) else {
         return false;
     };
@@ -1080,7 +1177,15 @@ fn linux_sysfs_has_nvidia_gpu(root: &Path) -> bool {
         }
         let device_dir = entry.path().join("device");
         let vendor = fs::read_to_string(device_dir.join("vendor")).unwrap_or_default();
-        let is_nvidia = is_nvidia_vendor_id(&vendor);
+        let open_source_driver = fs::read_link(device_dir.join("driver"))
+            .ok()
+            .and_then(|target| {
+                target
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+            .is_some_and(|name| is_open_source_nvidia_kernel_driver(&name));
+        let is_nvidia = is_nvidia_vendor_id(&vendor) && !open_source_driver;
         any_nvidia |= is_nvidia;
         let boot_vga = fs::read_to_string(device_dir.join("boot_vga")).unwrap_or_default();
         let is_primary = boot_vga.trim() == "1";
@@ -1093,27 +1198,131 @@ fn linux_sysfs_has_nvidia_gpu(root: &Path) -> bool {
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn should_configure_linux_webkit_disable_dmabuf(
-    existing_disable_dmabuf: Option<&str>,
-    enable_dmabuf_override: Option<&str>,
-    disable_hardware_acceleration: bool,
-    detected_nvidia: bool,
-) -> bool {
-    existing_disable_dmabuf.is_none()
-        && (disable_hardware_acceleration
-            || (!bool_setting_enabled(enable_dmabuf_override) && detected_nvidia))
+fn linux_sysfs_nvidia_gpu_state(
+    drm_root: &Path,
+    modeset_path: &Path,
+    version_path: &Path,
+) -> LinuxNvidiaGpuState {
+    if !linux_sysfs_has_proprietary_nvidia_gpu(drm_root) {
+        return LinuxNvidiaGpuState::NotPrimaryProprietaryNvidia;
+    }
+    let modeset_enabled = fs::read_to_string(modeset_path)
+        .map(|value| parse_nvidia_modeset_enabled(&value))
+        .unwrap_or(false);
+    let major_version = fs::read_to_string(version_path)
+        .ok()
+        .and_then(|value| parse_nvidia_driver_major(&value));
+    if modeset_enabled && major_version.is_some_and(|major| major >= MIN_NVIDIA_DMABUF_DRIVER_MAJOR)
+    {
+        return LinuxNvidiaGpuState::NvidiaModernKmsReady {
+            major_version: major_version.unwrap_or(0),
+        };
+    }
+    LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+        modeset_enabled,
+        major_version,
+    }
 }
 
 #[cfg(target_os = "linux")]
-fn configure_linux_webkit_renderer(disable_hardware_acceleration: bool) {
+fn linux_nvidia_gpu_state() -> LinuxNvidiaGpuState {
+    linux_sysfs_nvidia_gpu_state(
+        Path::new("/sys/class/drm"),
+        Path::new(NVIDIA_DRM_MODESET_PATH),
+        Path::new(NVIDIA_DRIVER_VERSION_PATH),
+    )
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn decide_linux_webkit_dmabuf(
+    existing_disable_dmabuf: Option<&str>,
+    enable_dmabuf_override: Option<&str>,
+    disable_hardware_acceleration: bool,
+    gpu_state: LinuxNvidiaGpuState,
+) -> LinuxWebkitDmabufDecision {
+    let (modeset, nvidia_major) = match gpu_state {
+        LinuxNvidiaGpuState::NotPrimaryProprietaryNvidia => (false, 0),
+        LinuxNvidiaGpuState::NvidiaModernKmsReady { major_version } => (true, major_version),
+        LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+            modeset_enabled,
+            major_version,
+        } => (modeset_enabled, major_version.unwrap_or(0)),
+    };
+    if let Some(existing) = existing_disable_dmabuf {
+        return LinuxWebkitDmabufDecision {
+            set_disable_dmabuf: false,
+            outcome: if bool_setting_enabled(Some(existing)) {
+                "dmabuf-disabled"
+            } else {
+                "dmabuf-enabled"
+            },
+            reason: "webkit-env",
+            modeset,
+            nvidia_major,
+        };
+    }
+    if disable_hardware_acceleration {
+        return LinuxWebkitDmabufDecision {
+            set_disable_dmabuf: true,
+            outcome: "dmabuf-disabled",
+            reason: "software-rendering",
+            modeset,
+            nvidia_major,
+        };
+    }
+    if bool_setting_enabled(enable_dmabuf_override) {
+        return LinuxWebkitDmabufDecision {
+            set_disable_dmabuf: false,
+            outcome: "dmabuf-enabled",
+            reason: "mindwtr-env",
+            modeset,
+            nvidia_major,
+        };
+    }
+    match gpu_state {
+        LinuxNvidiaGpuState::NotPrimaryProprietaryNvidia => LinuxWebkitDmabufDecision {
+            set_disable_dmabuf: false,
+            outcome: "dmabuf-enabled",
+            reason: "non-nvidia",
+            modeset,
+            nvidia_major,
+        },
+        LinuxNvidiaGpuState::NvidiaModernKmsReady { .. } => LinuxWebkitDmabufDecision {
+            set_disable_dmabuf: false,
+            outcome: "dmabuf-enabled",
+            reason: "nvidia-kms-ready",
+            modeset,
+            nvidia_major,
+        },
+        LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+            modeset_enabled, ..
+        } => LinuxWebkitDmabufDecision {
+            set_disable_dmabuf: true,
+            outcome: "dmabuf-disabled",
+            reason: if !modeset_enabled {
+                "nvidia-no-kms"
+            } else {
+                "nvidia-legacy-driver"
+            },
+            modeset,
+            nvidia_major,
+        },
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn configure_linux_webkit_renderer(
+    disable_hardware_acceleration: bool,
+) -> LinuxWebkitDmabufDecision {
     let existing_disable_dmabuf = env::var(WEBKIT_DISABLE_DMABUF_RENDERER_ENV).ok();
     let enable_dmabuf_override = env::var(MINDWTR_WEBKIT_ENABLE_DMABUF_ENV).ok();
-    if should_configure_linux_webkit_disable_dmabuf(
+    let decision = decide_linux_webkit_dmabuf(
         existing_disable_dmabuf.as_deref(),
         enable_dmabuf_override.as_deref(),
         disable_hardware_acceleration,
-        linux_nvidia_gpu_detected(),
-    ) {
+        linux_nvidia_gpu_state(),
+    );
+    if decision.set_disable_dmabuf {
         env::set_var(
             WEBKIT_DISABLE_DMABUF_RENDERER_ENV,
             WEBKIT_DISABLE_DMABUF_RENDERER_VALUE,
@@ -1125,6 +1334,7 @@ fn configure_linux_webkit_renderer(disable_hardware_acceleration: bool) {
             WEBKIT_DISABLE_COMPOSITING_MODE_VALUE,
         );
     }
+    decision
 }
 
 #[derive(Debug, Serialize)]
@@ -1537,33 +1747,39 @@ pub(crate) fn install_renderer_recovery(_window: &tauri::WebviewWindow) {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if windows_widget::launch_requests_widgets_board_provider(env::args()) {
+        #[cfg(target_os = "windows")]
+        windows_widget::serve_widgets_board_provider();
+        return;
+    }
     workspaces::remember_launch_environment();
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     let disable_hardware_acceleration = read_startup_disable_hardware_acceleration();
     #[cfg(target_os = "windows")]
     configure_windows_webview2_browser_arguments(disable_hardware_acceleration);
     #[cfg(target_os = "linux")]
-    configure_linux_webkit_renderer(disable_hardware_acceleration);
+    let linux_webkit_decision = configure_linux_webkit_renderer(disable_hardware_acceleration);
 
     let launch_args = env::args().collect::<Vec<_>>();
     let initial_launch_requests_widget_quick_add =
         launch_requests_widget_quick_add(launch_args.iter());
     let initial_launch_requests_quick_add =
         initial_launch_requests_widget_quick_add || launch_requests_quick_add(launch_args.iter());
+    let initial_launch_opens_quick_capture_link =
+        launch_args.iter().any(|arg| is_quick_capture_link(arg));
     let initial_launch_requests_startup = launch_requests_startup(launch_args.iter());
     #[cfg(target_os = "linux")]
     let flatpak_instance_listener = prepare_flatpak_instance_listener(&launch_args);
 
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if launch_requests_widget_quick_add(args.iter()) {
-                show_macos_widget_quick_add_window(app);
-            } else if launch_requests_quick_add(args.iter()) {
-                show_quick_add_window(app);
-            } else {
-                show_main(app);
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(
+            |app, args, _cwd| match second_instance_request(&args) {
+                SecondInstanceRequest::WidgetQuickAdd => show_macos_widget_quick_add_window(app),
+                SecondInstanceRequest::QuickAdd => show_quick_add_window(app),
+                SecondInstanceRequest::QuickCaptureLink => {}
+                SecondInstanceRequest::Main => show_main(app),
+            },
+        ))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(workspaces::init_script_plugin())
         .manage(QuickAddPending(Mutex::new(None)))
@@ -1633,6 +1849,19 @@ pub fn run() {
             _ => {}
         });
     builder
+        .on_page_load(|webview, payload| {
+            let lease_state = webview.app_handle().state::<FileSyncLeaseState>();
+            if let Err(error) = release_file_sync_leases_for_page_load(
+                &lease_state,
+                webview.label(),
+                payload.event(),
+            ) {
+                log::warn!(
+                    "Failed to release File Sync leases for reloaded page {}: {error}",
+                    webview.label()
+                );
+            }
+        })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(_)) {
                 app_lock::focus_changed(window.app_handle());
@@ -1712,6 +1941,26 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            let diagnostics_enabled = diagnostics_enabled();
+            let plugin_logger = if cfg!(debug_assertions) || diagnostics_enabled {
+                let (plugin, _, logger) = tauri_plugin_log::Builder::default()
+                    .level(log::LevelFilter::Info)
+                    .split(app.handle())?;
+                app.handle().plugin(plugin)?;
+                Some(logger)
+            } else {
+                None
+            };
+            crate::logging::install_release_check_forwarder(app.handle(), plugin_logger);
+
+            #[cfg(target_os = "linux")]
+            log::info!(
+                "Linux WebKit renderer configured extra.releaseCheck=v1.4.0/linux-webkit-dmabuf outcome={} reason={} modeset={} nvidiaMajor={}",
+                linux_webkit_decision.outcome,
+                linux_webkit_decision.reason,
+                linux_webkit_decision.modeset,
+                linux_webkit_decision.nvidia_major
+            );
 
 
             #[cfg(target_os = "linux")]
@@ -1724,7 +1973,6 @@ pub fn run() {
                 let diagnostic = format!(
                     "Linux task link handler left to the package extra.releaseCheck=v1.3.8/linux-link-registration-opt-out outcome=skipped"
                 );
-                log::info!("{diagnostic}");
                 append_native_log_line(app.handle(), &diagnostic);
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -1747,14 +1995,24 @@ pub fn run() {
                     let diagnostic = format!(
                         "Linux task link handler checked extra.releaseCheck=v1.3.7/linux-task-link-launcher outcome={outcome}"
                     );
-                    log::info!("{diagnostic}");
 
 
                     append_native_log_line(app.handle(), &diagnostic);
                 }
             }
             let link_app = app.handle().clone();
-            app.deep_link().on_open_url(move |_| show_main(&link_app));
+            app.deep_link().on_open_url(move |event| {
+                if event
+                    .urls()
+                    .iter()
+                    .any(|url| is_quick_capture_link(url.as_str()))
+                {
+                    record_quick_capture_link_opened(&link_app, "running");
+                    show_quick_add_window(&link_app);
+                } else {
+                    show_main(&link_app);
+                }
+            });
             #[cfg(target_os = "macos")]
             let _ = RENDERER_RECOVERY_APP.set(app.handle().clone());
             ensure_data_file(&app.handle()).ok();
@@ -1916,7 +2174,6 @@ pub fn run() {
                 }
             }
 
-            let diagnostics_enabled = diagnostics_enabled();
             let is_flatpak_install = cfg!(target_os = "linux") && is_flatpak();
             if let Some(window) = app.get_webview_window("main") {
                 enable_desktop_spellcheck(&window);
@@ -1939,6 +2196,8 @@ pub fn run() {
                 }
                 if is_flatpak_install {
                     let _ = window.eval("window.__MINDWTR_FLATPAK__ = true;");
+                } else if cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some() {
+                    let _ = window.eval("window.__MINDWTR_WAYLAND__ = true;");
                 }
             }
 
@@ -2045,6 +2304,9 @@ pub fn run() {
                 if initial_launch_requests_widget_quick_add {
                     show_macos_widget_quick_add_window(&handle);
                 } else {
+                    if initial_launch_opens_quick_capture_link {
+                        record_quick_capture_link_opened(&handle, "cold");
+                    }
                     show_quick_add_window(&handle);
                 }
             }
@@ -2054,13 +2316,6 @@ pub fn run() {
                 start_configured_local_api_server(&handle, &local_api_state);
             }
 
-            if cfg!(debug_assertions) || diagnostics_enabled {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
             #[cfg(target_os = "linux")]
             ui::start_portal_theme_watcher(app.handle().clone());
             #[cfg(target_os = "macos")]
@@ -2086,6 +2341,7 @@ pub fn run() {
         .manage(ObsidianWatcherState::default())
         .invoke_handler(tauri::generate_handler![
             notify_ui_ready,
+            set_window_decorations,
             list_system_fonts,
             check_microsoft_store_update,
             get_data,
@@ -2101,9 +2357,12 @@ pub fn run() {
             search_fts,
             get_data_path_cmd,
             get_db_path_cmd,
+            get_sqlite_data_version,
             acknowledge_close_request,
             get_ai_key,
             set_ai_key,
+            get_ai_key_strict,
+            set_ai_key_strict,
             get_sync_path,
             clear_sync_path,
             set_sync_path,
@@ -2242,6 +2501,7 @@ pub fn run() {
             consume_quick_add_pending,
             get_system_theme_preference,
             ui::get_windows_regional_date,
+            os_version::get_os_major,
             set_global_quick_add_shortcut,
             hide_quick_add_window,
             get_install_source,
@@ -2272,6 +2532,7 @@ pub fn run() {
             get_desktop_rendering_config,
             set_desktop_rendering_config,
             write_macos_widget_payload,
+            windows_widget::write_windows_widget_payload,
             workspaces::list_workspaces,
             workspaces::create_workspace,
             workspaces::update_workspace,
@@ -2456,6 +2717,44 @@ arch=x86_64
     }
 
     #[test]
+    fn quick_capture_link_requests_quick_add() {
+        assert!(launch_requests_quick_add(["mindwtr", "mindwtr://capture"]));
+        assert!(launch_requests_quick_add(["mindwtr", "mindwtr://capture/"]));
+        assert!(launch_requests_quick_add(["mindwtr", "MINDWTR://Capture"]));
+        assert!(!launch_requests_quick_add([
+            "mindwtr",
+            "mindwtr://capture?title=Milk"
+        ]));
+        assert!(!launch_requests_quick_add([
+            "mindwtr",
+            "mindwtr://open?task=capture"
+        ]));
+    }
+
+    #[test]
+    fn second_instance_leaves_the_quick_capture_link_to_the_deep_link_handler() {
+        let request = |args: &[&str]| {
+            second_instance_request(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            request(&["mindwtr", "mindwtr://capture"]),
+            SecondInstanceRequest::QuickCaptureLink
+        );
+        assert_eq!(
+            request(&["mindwtr", "--quick-add"]),
+            SecondInstanceRequest::QuickAdd
+        );
+        assert_eq!(
+            request(&["mindwtr", "--quick-add", "--widget-quick-add"]),
+            SecondInstanceRequest::WidgetQuickAdd
+        );
+        assert_eq!(
+            request(&["mindwtr", "mindwtr://open?task=a"]),
+            SecondInstanceRequest::Main
+        );
+    }
+
+    #[test]
     fn launch_requests_widget_quick_add_matches_only_the_widget_marker() {
         assert!(launch_requests_widget_quick_add([
             "mindwtr",
@@ -2521,31 +2820,137 @@ arch=x86_64
     }
 
     #[test]
-    fn linux_webkit_dmabuf_renderer_is_targeted_to_nvidia_or_local_setting() {
-        assert!(!should_configure_linux_webkit_disable_dmabuf(
-            None, None, false, false,
-        ));
-        assert!(should_configure_linux_webkit_disable_dmabuf(
-            None, None, false, true,
-        ));
-        assert!(!should_configure_linux_webkit_disable_dmabuf(
+    fn linux_webkit_dmabuf_renderer_is_scoped_to_legacy_nvidia_no_kms_or_local_setting() {
+        let non_nvidia = decide_linux_webkit_dmabuf(
+            None,
+            None,
+            false,
+            LinuxNvidiaGpuState::NotPrimaryProprietaryNvidia,
+        );
+        assert!(!non_nvidia.set_disable_dmabuf);
+        assert_eq!(non_nvidia.outcome, "dmabuf-enabled");
+        assert_eq!(non_nvidia.reason, "non-nvidia");
+
+        let modern_kms = decide_linux_webkit_dmabuf(
+            None,
+            None,
+            false,
+            LinuxNvidiaGpuState::NvidiaModernKmsReady { major_version: 620 },
+        );
+        assert!(!modern_kms.set_disable_dmabuf);
+        assert_eq!(modern_kms.outcome, "dmabuf-enabled");
+        assert_eq!(modern_kms.reason, "nvidia-kms-ready");
+        assert!(modern_kms.modeset);
+        assert_eq!(modern_kms.nvidia_major, 620);
+
+        let no_kms = decide_linux_webkit_dmabuf(
+            None,
+            None,
+            false,
+            LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+                modeset_enabled: false,
+                major_version: Some(550),
+            },
+        );
+        assert!(no_kms.set_disable_dmabuf);
+        assert_eq!(no_kms.outcome, "dmabuf-disabled");
+        assert_eq!(no_kms.reason, "nvidia-no-kms");
+
+        let legacy_driver = decide_linux_webkit_dmabuf(
+            None,
+            None,
+            false,
+            LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+                modeset_enabled: true,
+                major_version: Some(550),
+            },
+        );
+        assert!(legacy_driver.set_disable_dmabuf);
+        assert_eq!(legacy_driver.outcome, "dmabuf-disabled");
+        assert_eq!(legacy_driver.reason, "nvidia-legacy-driver");
+
+        let mindwtr_override = decide_linux_webkit_dmabuf(
             None,
             Some("1"),
             false,
-            true,
-        ));
-        assert!(should_configure_linux_webkit_disable_dmabuf(
+            LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+                modeset_enabled: false,
+                major_version: Some(550),
+            },
+        );
+        assert!(!mindwtr_override.set_disable_dmabuf);
+        assert_eq!(mindwtr_override.reason, "mindwtr-env");
+
+        let software_setting = decide_linux_webkit_dmabuf(
             None,
             Some("1"),
             true,
-            true,
-        ));
-        assert!(!should_configure_linux_webkit_disable_dmabuf(
+            LinuxNvidiaGpuState::NvidiaModernKmsReady { major_version: 620 },
+        );
+        assert!(software_setting.set_disable_dmabuf);
+        assert_eq!(software_setting.reason, "software-rendering");
+
+        let webkit_env_override = decide_linux_webkit_dmabuf(
             Some("0"),
             None,
             true,
-            true,
-        ));
+            LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+                modeset_enabled: false,
+                major_version: Some(550),
+            },
+        );
+        assert!(!webkit_env_override.set_disable_dmabuf);
+        assert_eq!(webkit_env_override.outcome, "dmabuf-enabled");
+        assert_eq!(webkit_env_override.reason, "webkit-env");
+    }
+
+    #[test]
+    fn linux_sysfs_nvidia_gpu_state_distinguishes_modern_kms_legacy_and_nouveau() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let drm = dir.path().join("drm");
+        let card0 = drm.join("card0").join("device");
+        fs::create_dir_all(&card0).expect("card0 dir");
+        fs::write(card0.join("vendor"), "0x10de\n").expect("vendor");
+        fs::write(card0.join("boot_vga"), "1\n").expect("boot_vga");
+
+        let modeset_path = dir.path().join("modeset");
+        let version_path = dir.path().join("version");
+
+        fs::write(&modeset_path, "N\n").expect("modeset N");
+        fs::write(&version_path, "550.163.01\n").expect("version 550");
+        assert_eq!(
+            linux_sysfs_nvidia_gpu_state(&drm, &modeset_path, &version_path),
+            LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+                modeset_enabled: false,
+                major_version: Some(550),
+            }
+        );
+
+        fs::write(&modeset_path, "Y\n").expect("modeset Y");
+        fs::write(&version_path, "620.85.02\n").expect("version 620");
+        assert_eq!(
+            linux_sysfs_nvidia_gpu_state(&drm, &modeset_path, &version_path),
+            LinuxNvidiaGpuState::NvidiaModernKmsReady { major_version: 620 }
+        );
+
+        fs::write(&modeset_path, "N\n").expect("modeset N modern");
+        assert_eq!(
+            linux_sysfs_nvidia_gpu_state(&drm, &modeset_path, &version_path),
+            LinuxNvidiaGpuState::NvidiaNeedsDmabufFallback {
+                modeset_enabled: false,
+                major_version: Some(620),
+            }
+        );
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/sys/bus/pci/drivers/nouveau", card0.join("driver"))
+                .expect("nouveau driver symlink");
+            assert_eq!(
+                linux_sysfs_nvidia_gpu_state(&drm, &modeset_path, &version_path),
+                LinuxNvidiaGpuState::NotPrimaryProprietaryNvidia
+            );
+        }
     }
 
     #[test]

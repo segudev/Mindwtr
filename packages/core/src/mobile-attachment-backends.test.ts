@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppData, Attachment } from './types';
 import { computeSha256Hex } from './attachment-hash';
 import { mergeAppData } from './sync';
+import { findPendingAttachmentUploads, sanitizeAppDataForRemote } from './sync-helpers';
+import { clearAttachmentUploadGiveUps, recordNeverUploadedAttachmentRefusal } from './attachment-upload-refusal';
 import { createMobileAttachmentAvailability } from './mobile-attachment-availability';
 import { SYNC_BACKEND_KEY, WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY } from './sync-storage-keys';
 import { buildFileSyncGenerationCloudKey } from './attachment-paths';
@@ -151,6 +153,8 @@ const nativeHash = (env: ReturnType<typeof setup>) => env.installer.hashAttachme
 );
 
 
+afterEach(() => clearAttachmentUploadGiveUps());
+
 describe('WebDAV attachment pass', () => {
   it('refuses a keyless plaintext streaming pass when the current encryption posture is enabled', async () => {
     const requests = stubWebdavServer(() => new Response(null, { status: 201 }));
@@ -179,6 +183,39 @@ describe('WebDAV attachment pass', () => {
     }));
     return requests;
   };
+
+  it.each([413, 415, 403])('stops retrying an upload the server refuses with %s after three syncs and no longer holds back the data write', async (status) => {
+    const webdavPutFileVersioned = vi.fn(async () => { throw httpError(status); });
+    const { backends, memory } = setup({ core: {
+      webdavMakeDirectory: vi.fn(async () => undefined),
+      webdavHeadFile: vi.fn(async () => ({ exists: false, fingerprint: null, etag: null, lastModified: null, contentLength: null })),
+      webdavPutFileVersioned,
+    } });
+    memory.put(LOCAL_URI, LOCAL);
+    let latest = withAttachment(fileAttachment());
+    const syncOnce = async () => {
+      const result = await backends.syncWebdavAttachments(latest, webdavConfig, BASE_URL);
+      if (result) latest = result;
+    };
+
+    for (let sync = 0; sync < 2; sync += 1) await syncOnce();
+    expect(findPendingAttachmentUploads(latest)).toHaveLength(1);
+    for (let sync = 0; sync < 3; sync += 1) await syncOnce();
+
+    expect(webdavPutFileVersioned).toHaveBeenCalledTimes(3);
+    expect(findPendingAttachmentUploads(latest)).toEqual([]);
+    expect(attachmentOf(latest)).toMatchObject({ uri: LOCAL_URI, localStatus: 'available' });
+    expect(attachmentOf(latest)?.deletedAt).toBeUndefined();
+    expect(sanitizeAppDataForRemote(latest).tasks[0].attachments).toEqual([]);
+    expect(memory.read(LOCAL_URI)).toEqual(LOCAL);
+
+    webdavPutFileVersioned.mockResolvedValue(undefined as never);
+    const replaced = { ...attachmentOf(latest)!, updatedAt: '2026-09-29T00:00:00.000Z' };
+    expect(findPendingAttachmentUploads(withAttachment(replaced))).toHaveLength(1);
+    const uploaded = attachmentOf(await backends.syncWebdavAttachments(withAttachment(replaced), webdavConfig, BASE_URL));
+    expect(webdavPutFileVersioned).toHaveBeenCalledTimes(4);
+    expect(uploaded?.cloudKey).toBe('attachments/att-1.txt');
+  });
 
   it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
     'rejects an invalid optional host upload capability (%s) at construction', (limit) => {
@@ -670,6 +707,20 @@ describe('WebDAV attachment pass', () => {
         level: 'warn', message: 'Failed to upload attachment att-1', extra: { error: REFUSAL },
       }));
       expect(adoptionLine(lines)?.extra).toMatchObject({ adopted: '0', refused: '1' });
+    });
+
+    it('stops retrying a never-uploaded attachment after three weak-ETag refusals, but keeps refusing a content replacement', async () => {
+      const server = unversionedServer('W/"weak"', REMOTE);
+      const { backends, memory } = setupBounded({ core: server.core });
+      memory.put(LOCAL_URI, LOCAL);
+      const fresh = withAttachment(fileAttachment());
+      for (let sync = 0; sync < 4; sync += 1) await backends.syncWebdavAttachments(fresh, webdavConfig, BASE_URL);
+      expect(server.core.webdavHeadFile).toHaveBeenCalledTimes(3);
+      expect(findPendingAttachmentUploads(fresh)).toEqual([]);
+
+      const replacement = withAttachment(fileAttachment({ id: 'att-2', cloudKey: 'attachments/att-2.txt', pendingContentUpload: true }));
+      for (let sync = 0; sync < 4; sync += 1) await backends.syncWebdavAttachments(replacement, webdavConfig, BASE_URL);
+      expect(findPendingAttachmentUploads(replacement)).toHaveLength(1);
     });
 
     it('does not download a remote copy whose stated size differs from the local file', async () => {
@@ -1248,6 +1299,20 @@ describe('self-hosted cloud attachment pass', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('uploads a row the previous backend refused three times during the activation probe', async () => {
+    const cloudPutFile = vi.fn(async () => undefined);
+    const { backends, memory } = setup({ core: { cloudAttachmentExists: async () => false, cloudPutFile } });
+    memory.put(LOCAL_URI, LOCAL);
+    const input = withAttachment(fileAttachment());
+    const held = input.tasks[0]!.attachments![0]!;
+    for (let attempt = 0; attempt < 3; attempt += 1) recordNeverUploadedAttachmentRefusal(held);
+
+    const result = await backends.syncCloudAttachments(input, cloudConfig, BASE_URL, { activationProbe: true, phase: 'post-merge' });
+
+    expect(cloudPutFile).toHaveBeenCalledTimes(1);
+    expect(attachmentOf(result)?.cloudKey).toBe('attachments/att-1.txt');
+  });
+
   it.each([
     ['candidate', undefined], ['candidate', 404], ['candidate', 429],
     ['winner', undefined], ['winner', 404], ['winner', 429],
@@ -1333,8 +1398,8 @@ describe('self-hosted cloud attachment pass', () => {
       cloudKey: 'attachments/att-1.txt', pendingContentUpload: true, fileHash: (await computeSha256Hex(LOCAL))!,
     } : {}));
     const before = structuredClone(input);
-    const refuseSource = vi.spyOn(files, 'handleAttachmentUploadRefusal');
-    const acknowledge = vi.spyOn(files, 'clearAttachmentUploadRefusal');
+    const refuseSource = vi.spyOn(files.uploadFailures, 'recordFailure');
+    const acknowledge = vi.spyOn(files.uploadFailures, 'succeeded');
 
     await expect(backends.syncCloudAttachments(input, cloudConfig, BASE_URL, { phase: 'post-merge' })).rejects.toBe(failure);
 
@@ -1374,7 +1439,7 @@ describe('self-hosted cloud attachment pass', () => {
     const input = withAttachment(fileAttachment());
     input.tasks[0].attachments!.push(fileAttachment({ id: 'att-2', title: 'att-2.txt', uri: secondUri }));
     const before = structuredClone(input);
-    const acknowledge = vi.spyOn(files, 'clearAttachmentUploadRefusal');
+    const acknowledge = vi.spyOn(files.uploadFailures, 'succeeded');
 
     await expect(backends.syncCloudAttachments(input, cloudConfig, BASE_URL, { phase: 'post-merge' })).rejects.toBe(failure);
 
@@ -1453,7 +1518,7 @@ describe('self-hosted cloud attachment pass', () => {
       memory.put(uri, source);
       if (admission === 'unknown size') vi.spyOn(files, 'statAttachmentFile').mockResolvedValue(null);
       const hash = vi.spyOn(files, 'computeAttachmentFileHash');
-      const handleRefusal = vi.spyOn(files, 'handleAttachmentUploadRefusal');
+      const handleRefusal = vi.spyOn(files.uploadFailures, 'recordFailure');
       const before = structuredClone(input);
 
       await expect(backends.syncCloudAttachments(input, cloudConfig, BASE_URL, { phase }))
@@ -1666,6 +1731,22 @@ describe('Dropbox attachment pass', () => {
     expect(attachmentOf(result)?.cloudKey).toBe('attachments/att-1.txt');
   });
 
+  it('stops retrying a Dropbox upload refused as too large after three syncs and keeps the row on this device', async () => {
+    const uploadDropboxFileVersioned = vi.fn(async () => { throw Object.assign(new Error('Dropbox file upload failed: HTTP 413'), { status: 413 }); });
+    const { backends, memory } = setup({ core: { getDropboxFileMetadata: vi.fn(async () => ({ rev: null })), uploadDropboxFileVersioned } });
+    memory.put(LOCAL_URI, LOCAL);
+    let latest = withAttachment(fileAttachment());
+
+    for (let sync = 0; sync < 5; sync += 1) {
+      const result = await backends.syncDropboxAttachments(latest, 'app-key', vi.fn() as unknown as typeof fetch, { resolveAccessToken });
+      if (result) latest = result;
+    }
+
+    expect(uploadDropboxFileVersioned).toHaveBeenCalledTimes(3);
+    expect(findPendingAttachmentUploads(latest)).toEqual([]);
+    expect(attachmentOf(latest)?.deletedAt).toBeUndefined();
+  });
+
   it('rethrows a revision conflict and records nothing', async () => {
     const { backends, memory } = setup({
       core: {
@@ -1732,6 +1813,19 @@ describe('Dropbox attachment pass', () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  it('backs off a Dropbox download whose bytes fail the hash check instead of fetching it again next sync', async () => {
+    const downloadDropboxFile = vi.fn(async (): Promise<ArrayBuffer> => toArrayBuffer(REMOTE));
+    const { backends, files } = setup({ core: { downloadDropboxFile } });
+    const remote = fileAttachment({ uri: undefined, localStatus: 'missing', cloudKey: 'attachments/att-1.txt', fileHash: 'f'.repeat(64) });
+    const fetcher = vi.fn() as unknown as typeof fetch;
+
+    await backends.syncDropboxAttachments(withAttachment(remote), 'app-key', fetcher, { resolveAccessToken });
+    await backends.syncDropboxAttachments(withAttachment(remote), 'app-key', fetcher, { resolveAccessToken });
+
+    expect(downloadDropboxFile).toHaveBeenCalledTimes(1);
+    expect(files.getWebdavDownloadBackoff(remote.id)).toBeGreaterThan(Date.now());
   });
 
   it('a Dropbox not-found activation probe leaves no ordinary backoff', async () => {

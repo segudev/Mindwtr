@@ -78,7 +78,7 @@ struct WaitingScreen: View {
             let entries = model.waiting.objects("stats")
             ForEach(entries.indices, id: \.self) { index in
                 VStack(spacing: 4) {
-                    Text(String(entries[index].number("value"))).rnFont(24, .bold).foregroundStyle(Color(hex: "F59E0B"))
+                    Text(String(entries[index].number("value"))).rnFont(24, .bold).foregroundStyle(palette.statusText(model.theme, "waiting", fallback: palette.warning))
                     Text(entries[index].text("label")).rnFont(12).foregroundStyle(palette.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -158,7 +158,7 @@ struct WaitingScreen: View {
                     ForEach(entries.indices, id: \.self) { index in
                         let project = entries[index]
                         SwipeActionCard(
-                            palette: palette, enabled: model.waitingActionsEnabled,
+                            palette: palette, enabled: model.waitingActionsEnabled, busy: model.busy,
                             id: "waiting-project-" + project.text("id"),
                             leftLabel: deferred.text("activateLabel"), rightLabel: "",
                             leftSystemImage: "arrow.uturn.backward",

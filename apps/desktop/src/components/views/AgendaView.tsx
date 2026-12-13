@@ -16,15 +16,15 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { shallow, useTaskStore, TaskPriority, TimeEstimateFilterValue, TIME_ESTIMATE_FILTER_OPTIONS, buildFocusPools, compareProjectsByOrder, planFocusFilterCriterionRemoval, formatFocusTaskLimitText,
-    getFocusHiddenByAreaLabel, logInfo, getFocusStarBlockedText, formatTimeEstimateFilterLabel, generateUUID, getUsedTaskTokens, deriveFocusTaskLists, getProjectDeadlineBoostLabel, getTaskMetadataFilterVisibility, isTaskFutureFocusCandidate, markSavedFilterDeleted, normalizeFocusTaskLimit, collectBulkTaskTokens, resolveFeatureFlags, resolveTaskPerspectiveForFeatures, safeFormatDate, safeParseDate, selectFocusSavedFilters, isDueForReview, shouldShowTaskForStart, splitTodayTasksByStartTime, translateWithFallback, tFallback, updateSettingsFromLatest } from '@mindwtr/core';
-import { DEFAULT_FOCUS_SORT_BY } from '@mindwtr/core';
-import type { BulkOrganizeTaskUpdateInput, MultiValueFilterMatchMode, RangeSelectionOptions, SavedFilter, SortField, Task, TaskEnergyLevel, TaskStatus } from '@mindwtr/core';
+    getFocusHiddenByAreaLabel, logInfo, getFocusStarBlockedText, formatTimeEstimateFilterLabel, generateUUID, getUsedTaskTokens, deriveFocusTaskLists, getProjectDeadlineBoostLabel, getTaskMetadataFilterVisibility, isTaskFutureFocusCandidate, markSavedFilterDeleted, planFocusFilterMove, normalizeFocusTaskLimit, collectBulkTaskTokens, resolveFeatureFlags, resolveTaskPerspectiveForFeatures, safeFormatDate, safeParseDate, selectFocusSavedFilters, isDueForReview, shouldShowTaskForStart, splitTodayTasksByStartTime, holdsOverdueOrDueTodayWork, translateWithFallback, tFallback, updateSettingsFromLatest } from '@mindwtr/core';
+import { DEFAULT_FOCUS_SORT_BY, getFocusUpcomingSectionTitle } from '@mindwtr/core';
+import type { BulkOrganizeTaskUpdateInput, FocusFilterMoveDirection, MultiValueFilterMatchMode, RangeSelectionOptions, SavedFilter, SortField, Task, TaskEnergyLevel, TaskStatus } from '@mindwtr/core';
 import { useTaskFilterSelections } from '@mindwtr/core/task-filter-selections';
 import { buildAdvancedChips, buildSelectionChips, type ActiveFilterChipDeps } from './list/active-filter-chips';
 import { useLanguage } from '../../contexts/language-context';
 import { cn } from '../../lib/utils';
 import { useUiStore } from '../../store/ui-store';
-import { AlertCircle, CalendarDays, ChevronDown, ChevronRight, Clock, ArrowRight, Folder, CheckCircle2, MoreHorizontal, Trash2 } from 'lucide-react';
+import { AlertCircle, CalendarDays, ChevronDown, ChevronRight, Clock, ArrowLeft, ArrowRight, Folder, CheckCircle2, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { usePerformanceMonitor } from '../../hooks/usePerformanceMonitor';
 import { checkBudget } from '../../config/performanceBudgets';
@@ -46,6 +46,7 @@ import { GroupedTaskSectionHeader } from './list/GroupedTaskSections';
 import { useTaskGroupCollapse } from './list/useTaskGroupCollapse';
 import { LIST_END_GAP } from './list/list-toolbar';
 import { focusTaskRowWhenMounted, useTaskListScope } from './list/task-list-scope';
+import { ViewChrome } from './list/ViewChrome';
 import {
     emptyCollapsedGroups,
     FOCUS_AXES,
@@ -59,6 +60,7 @@ import { PromptModal } from '../PromptModal';
 import { dispatchNavigateEvent } from '../../lib/navigation-events';
 import { FocusStarIcon } from '../FocusStarIcon';
 import { useFutureStartRevealTick, useLocalDayKey } from '../../hooks/useLocalDayKey';
+import { useMenuKeyboard } from '../../hooks/use-menu-keyboard';
 
 const AGENDA_VIRTUALIZATION_THRESHOLD = 25;
 const AGENDA_ACTIVE_STATUSES: Task['status'][] = ['inbox', 'next', 'waiting', 'someday'];
@@ -69,9 +71,15 @@ type SetFocusCollapsedGroups = (
     updater: (current: CollapsedGroups<NextGroupBy>) => CollapsedGroups<NextGroupBy>,
 ) => void;
 
+type FocusHighlightReveal = {
+    section: FocusSectionKey | null;
+    groupId: string | null;
+};
+
 type FocusPersistedViewState = {
     expandedSections: Record<FocusSectionKey, boolean>;
     collapsedGroups: CollapsedGroups<NextGroupBy>;
+    focusOnly: boolean;
 };
 
 const DEFAULT_FOCUS_VIEW_STATE: FocusPersistedViewState = {
@@ -84,6 +92,7 @@ const DEFAULT_FOCUS_VIEW_STATE: FocusPersistedViewState = {
         reviewProjects: true,
     },
     collapsedGroups: emptyCollapsedGroups(FOCUS_AXES),
+    focusOnly: false,
 };
 
 function sanitizeFocusViewState(value: unknown, fallback: FocusPersistedViewState): FocusPersistedViewState {
@@ -103,6 +112,7 @@ function sanitizeFocusViewState(value: unknown, fallback: FocusPersistedViewStat
             reviewProjects: typeof expandedSections.reviewProjects === 'boolean' ? expandedSections.reviewProjects : fallback.expandedSections.reviewProjects,
         },
         collapsedGroups: sanitizeCollapsedGroups(FOCUS_AXES, parsed.collapsedGroups, fallback.collapsedGroups),
+        focusOnly: typeof parsed.focusOnly === 'boolean' ? parsed.focusOnly : fallback.focusOnly,
     };
 }
 
@@ -133,14 +143,20 @@ function getSavedFilterDefaultName(chips: AgendaActiveFilterChip[], fallback: st
 function SavedFocusFilterChip({
     filter,
     isActive,
+    canMoveEarlier,
+    canMoveLater,
     onApply,
     onDelete,
+    onMove,
     resolveText,
 }: {
     filter: SavedFilter;
     isActive: boolean;
+    canMoveEarlier: boolean;
+    canMoveLater: boolean;
     onApply: (filter: SavedFilter) => void;
     onDelete: (filter: SavedFilter) => Promise<void>;
+    onMove: (filter: SavedFilter, direction: FocusFilterMoveDirection) => void;
     resolveText: (key: string, fallback: string) => string;
 }) {
     const menuAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -172,26 +188,20 @@ function SavedFocusFilterChip({
         };
     }, [menuOpen]);
 
+    useMenuKeyboard(menuOpen, menuPanelRef, () => {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+    });
+
     useEffect(() => {
         if (!menuOpen) return;
-        menuPanelRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
         const handlePointer = (event: Event) => {
             const target = event.target as Node;
             if (menuAnchorRef.current?.contains(target) || menuPanelRef.current?.contains(target)) return;
             setMenuOpen(false);
         };
-        const handleKey = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            setMenuOpen(false);
-            menuButtonRef.current?.focus();
-        };
         window.addEventListener('mousedown', handlePointer);
-        window.addEventListener('keydown', handleKey);
-        return () => {
-            window.removeEventListener('mousedown', handlePointer);
-            window.removeEventListener('keydown', handleKey);
-        };
+        return () => window.removeEventListener('mousedown', handlePointer);
     }, [menuOpen]);
 
     return (
@@ -240,6 +250,36 @@ function SavedFocusFilterChip({
                         menuButtonRef.current?.focus();
                     }}
                 >
+                    {canMoveEarlier && (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setMenuOpen(false);
+                                onMove(filter, 'earlier');
+                                menuButtonRef.current?.focus();
+                            }}
+                            className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm transition-colors hover:bg-muted focus:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        >
+                            <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+                            <span>{resolveText('savedFilters.moveEarlier', 'Move left')}</span>
+                        </button>
+                    )}
+                    {canMoveLater && (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setMenuOpen(false);
+                                onMove(filter, 'later');
+                                menuButtonRef.current?.focus();
+                            }}
+                            className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm transition-colors hover:bg-muted focus:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        >
+                            <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+                            <span>{resolveText('savedFilters.moveLater', 'Move right')}</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         role="menuitem"
@@ -330,20 +370,21 @@ function AgendaTaskList({
         return (
             <div className="divide-y divide-border/30">
                 {tasks.map((task) => (
-                    <StoreTaskItem
-                        key={task.id}
-                        taskId={task.id}
-                        selectionMode={selectionMode}
-                        isMultiSelected={multiSelectedIds.has(task.id)}
-                        onToggleSelectId={onToggleSelect}
-                        buildFocusToggle={buildFocusToggle}
-                        showProjectBadgeInActions={false}
-                        relativeScheduleDates
-                        compactMetaEnabled={showListDetails}
-                        enableDoubleClickEdit
-                        appearsAtLabel={getAppearsAtLabel?.(task.id)}
-                        projectDeadlineLabel={getProjectDeadlineLabel?.(task.id)}
-                    />
+                    <div key={task.id} data-focus-row={task.isFocusedToday || undefined} className="rounded-lg">
+                        <StoreTaskItem
+                            taskId={task.id}
+                            selectionMode={selectionMode}
+                            isMultiSelected={multiSelectedIds.has(task.id)}
+                            onToggleSelectId={onToggleSelect}
+                            buildFocusToggle={buildFocusToggle}
+                            showProjectBadgeInActions={false}
+                            relativeScheduleDates
+                            compactMetaEnabled={showListDetails}
+                            enableDoubleClickEdit
+                            appearsAtLabel={getAppearsAtLabel?.(task.id)}
+                            projectDeadlineLabel={getProjectDeadlineLabel?.(task.id)}
+                        />
+                    </div>
                 ))}
             </div>
         );
@@ -365,7 +406,8 @@ function AgendaTaskList({
                         key={virtualRow.key}
                         ref={rowVirtualizer.measureElement}
                         data-index={virtualRow.index}
-                        className={cn(!isLast && 'border-b border-border/30')}
+                        data-focus-row={task.isFocusedToday || undefined}
+                        className={cn('rounded-lg', !isLast && 'border-b border-border/30')}
                         style={{
                             position: 'absolute',
                             top: 0,
@@ -449,7 +491,8 @@ export function AgendaView() {
         DEFAULT_FOCUS_VIEW_STATE,
         sanitizeFocusViewState
     );
-    const expandedSections = persistedViewState.expandedSections;
+    const storedExpandedSections = persistedViewState.expandedSections;
+    const focusOnly = persistedViewState.focusOnly;
     const {
         priorities: prioritiesEnabled,
         timeEstimates: timeEstimatesEnabled,
@@ -802,6 +845,7 @@ export function AgendaView() {
             title: resolveText('savedFilters.deleteTitle', 'Delete saved filter?'),
             description: filter.name,
             confirmLabel: resolveText('common.delete', 'Delete'),
+            destructive: true,
             cancelLabel: t('common.cancel'),
         });
         if (!confirmed) return;
@@ -812,17 +856,9 @@ export function AgendaView() {
         }).catch(() => undefined);
     }, [activeSavedFilterId, requestConfirmation, resolveText, t, unbindSavedFilter]);
 
-    useEffect(() => {
-        if (!highlightTaskId) return;
-        const el = document.querySelector(`[data-task-id="${highlightTaskId}"]`) as HTMLElement | null;
-        if (el && typeof (el as any).scrollIntoView === 'function') {
-            el.scrollIntoView({ block: 'center' });
-        }
-        focusTaskRowWhenMounted(highlightTaskId);
-        const timer = window.setTimeout(() => setHighlightTask(null), 4000);
-        return () => window.clearTimeout(timer);
-    }, [highlightTaskId, setHighlightTask]);
-
+    const handleMoveSavedFilter = useCallback((filter: SavedFilter, direction: FocusFilterMoveDirection) => {
+        void updateSettingsFromLatest((latest) => planFocusFilterMove(latest.savedFilters, filter.id, direction)).catch(() => undefined);
+    }, []);
 
     const focusDragEnabled = effectiveFocusSortBy === DEFAULT_FOCUS_SORT_BY && !hasTaskFilters;
 
@@ -866,19 +902,37 @@ export function AgendaView() {
             collapsedGroups: updater(current.collapsedGroups),
         }));
     }, [setPersistedViewState]);
+    const [highlightReveal, setHighlightReveal] = useState<FocusHighlightReveal | null>(null);
+    const revealedHighlightTaskIdRef = useRef<string | null>(null);
+    const shownCollapsedGroups = useMemo(() => {
+        const revealedGroupId = highlightReveal?.groupId;
+        const saved = persistedViewState.collapsedGroups;
+        if (!revealedGroupId) return saved;
+        return Object.fromEntries(Object.entries(saved).map(([axis, groupIds]) => [
+            axis,
+            groupIds.filter((groupId) => groupId !== revealedGroupId),
+        ])) as CollapsedGroups<NextGroupBy>;
+    }, [highlightReveal?.groupId, persistedViewState.collapsedGroups]);
     const {
         collapsedGroupIds: collapsedNextActionGroupIds,
         getSectionDomId: getNextActionSectionDomId,
-        toggleGroup: toggleNextActionGroup,
+        toggleGroup: toggleSavedNextActionGroup,
         visibleTasks: visibleNextActions,
     } = useTaskGroupCollapse({
         axis: effectiveNextGroupBy,
         groups: nextActionGroups,
         tasks: sections.nextActions,
         idPrefix: 'agenda-next-group',
-        collapsedGroups: persistedViewState.collapsedGroups,
+        collapsedGroups: shownCollapsedGroups,
         setCollapsedGroups,
     });
+    const toggleNextActionGroup = useCallback((groupId: string) => {
+        if (highlightReveal?.groupId === groupId) {
+            setHighlightReveal({ ...highlightReveal, groupId: null });
+            return;
+        }
+        toggleSavedNextActionGroup(groupId);
+    }, [highlightReveal, toggleSavedNextActionGroup]);
     const getProjectDeadlineLabel = useCallback((taskId: string) => (
         getProjectDeadlineBoostLabel(sections.projectDeadlineBoosts.get(taskId), resolveText)
     ), [resolveText, sections.projectDeadlineBoosts]);
@@ -888,9 +942,21 @@ export function AgendaView() {
     if (sections.nextActions.length > 0) visibleOtherSectionKeys.push('nextActions');
     if (sections.upcoming.length > 0) visibleOtherSectionKeys.push('upcoming');
     if (reviewDueProjects.length > 0) visibleOtherSectionKeys.push('reviewProjects');
+    const sectionsKeptOpen = useMemo(() => {
+        void localDayKey;
+        const now = new Date();
+        return new Set<FocusSectionKey>((['schedule', 'reviewDue', 'nextActions', 'upcoming'] as const)
+            .filter((sectionKey) => holdsOverdueOrDueTodayWork(sections[sectionKey], now)));
+    }, [localDayKey, sections]);
+    const savedExpandedSections = useMemo(() => (focusOnly
+        ? Object.fromEntries(Object.entries(storedExpandedSections)
+            .map(([sectionKey, open]) => [sectionKey, open || sectionsKeptOpen.has(sectionKey as FocusSectionKey)])) as Record<FocusSectionKey, boolean>
+        : storedExpandedSections), [focusOnly, sectionsKeptOpen, storedExpandedSections]);
+    const expandedSections = useMemo(() => (highlightReveal?.section
+        ? { ...savedExpandedSections, [highlightReveal.section]: true }
+        : savedExpandedSections), [highlightReveal?.section, savedExpandedSections]);
     const canToggleOtherSections = visibleOtherSectionKeys.length > 0;
-    const collapseOtherSections = visibleOtherSectionKeys
-        .some((sectionKey) => expandedSections[sectionKey]);
+    const collapseOtherSections = !focusOnly;
 
 
     const visibleTasks = useMemo(() => {
@@ -911,6 +977,53 @@ export function AgendaView() {
         tasksById,
     ]);
     const visibleTaskIds = useMemo(() => visibleTasks.map((task) => task.id), [visibleTasks]);
+    const highlightedTaskVisible = highlightTaskId !== null && visibleTaskIds.includes(highlightTaskId);
+
+    useEffect(() => {
+        if (!highlightTaskId) {
+            revealedHighlightTaskIdRef.current = null;
+            return;
+        }
+        if (highlightedTaskVisible || revealedHighlightTaskIdRef.current === highlightTaskId) return;
+        const holdsHighlight = (tasks: readonly Task[]) => tasks.some((task) => task.id === highlightTaskId);
+        const sectionTasks: [FocusSectionKey, readonly Task[]][] = [
+            ['focus', focusedTasks],
+            ['schedule', sections.schedule],
+            ['reviewDue', sections.reviewDue],
+            ['nextActions', sections.nextActions],
+            ['upcoming', sections.upcoming],
+        ];
+        const sectionKey = sectionTasks.find(([, tasks]) => holdsHighlight(tasks))?.[0];
+        if (!sectionKey) {
+            if (hasTaskFilters && holdsHighlight(activeTasks)) clearAllFilters();
+            return;
+        }
+        revealedHighlightTaskIdRef.current = highlightTaskId;
+        const holdingGroup = sectionKey === 'nextActions'
+            ? nextActionGroups.find((group) => holdsHighlight(group.tasks))
+            : undefined;
+        setHighlightReveal({ section: sectionKey, groupId: holdingGroup?.id ?? null });
+    }, [
+        activeTasks,
+        clearAllFilters,
+        focusedTasks,
+        hasTaskFilters,
+        highlightTaskId,
+        highlightedTaskVisible,
+        nextActionGroups,
+        sections,
+    ]);
+
+    useEffect(() => {
+        if (!highlightTaskId) return;
+        const el = document.querySelector(`[data-task-id="${highlightTaskId}"]`) as HTMLElement | null;
+        if (el && typeof (el as any).scrollIntoView === 'function') {
+            el.scrollIntoView({ block: 'center' });
+        }
+        focusTaskRowWhenMounted(highlightTaskId);
+        const timer = window.setTimeout(() => setHighlightTask(null), 4000);
+        return () => window.clearTimeout(timer);
+    }, [highlightTaskId, highlightedTaskVisible, setHighlightTask]);
     const {
         activeAction,
         allVisibleTasksSelected,
@@ -999,28 +1112,31 @@ export function AgendaView() {
     }, [buildFocusToggle, focusTaskLimit, t]);
 
     const toggleSection = useCallback((sectionKey: FocusSectionKey) => {
+        if (highlightReveal?.section === sectionKey) setHighlightReveal({ ...highlightReveal, section: null });
         setPersistedViewState((current) => ({
             ...current,
+            focusOnly: false,
+            expandedSections: {
+                ...savedExpandedSections,
+                [sectionKey]: !expandedSections[sectionKey],
+            },
+        }));
+    }, [expandedSections, highlightReveal, savedExpandedSections, setPersistedViewState]);
+    const toggleOtherSections = useCallback(() => {
+        setHighlightReveal(null);
+        setPersistedViewState((current) => ({
+            ...current,
+            focusOnly: !current.focusOnly,
             expandedSections: {
                 ...current.expandedSections,
-                [sectionKey]: !current.expandedSections[sectionKey],
+                schedule: current.focusOnly,
+                reviewDue: current.focusOnly,
+                nextActions: current.focusOnly,
+                upcoming: current.focusOnly,
+                reviewProjects: current.focusOnly,
             },
         }));
     }, [setPersistedViewState]);
-    const toggleOtherSections = useCallback(() => {
-        const expanded = !collapseOtherSections;
-        setPersistedViewState((current) => ({
-            ...current,
-            expandedSections: {
-                ...current.expandedSections,
-                schedule: expanded,
-                reviewDue: expanded,
-                nextActions: expanded,
-                upcoming: expanded,
-                reviewProjects: expanded,
-            },
-        }));
-    }, [collapseOtherSections, setPersistedViewState]);
     const nextActionsCount = sections.nextActions.length;
     const hasAgendaContent = focusedCount > 0
         || sections.schedule.length > 0
@@ -1084,7 +1200,7 @@ export function AgendaView() {
             onDragEnd={handleFocusDragEnd}
         >
             <SortableContext items={focusedTasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
-                <div className="divide-y divide-border/30">
+                <div className="space-y-2">
                     {focusedTasks.map(task => (
                         <SortableFocusRow
                             key={task.id}
@@ -1109,20 +1225,21 @@ export function AgendaView() {
             </DragOverlay>
         </DndContext>
     ) : (
-        <div className="divide-y divide-border/30">
+        <div className="space-y-2">
             {focusedTasks.map(task => (
-                <StoreTaskItem
-                    key={task.id}
-                    taskId={task.id}
-                    selectionMode={selectionMode}
-                    isMultiSelected={multiSelectedIds.has(task.id)}
-                    onToggleSelectId={toggleMultiSelect}
-                    buildFocusToggle={buildFocusToggle}
-                    showProjectBadgeInActions={false}
-                    relativeScheduleDates
-                    compactMetaEnabled={showListDetails}
-                    enableDoubleClickEdit
-                />
+                <div key={task.id} data-focus-row className="rounded-lg">
+                    <StoreTaskItem
+                        taskId={task.id}
+                        selectionMode={selectionMode}
+                        isMultiSelected={multiSelectedIds.has(task.id)}
+                        onToggleSelectId={toggleMultiSelect}
+                        buildFocusToggle={buildFocusToggle}
+                        showProjectBadgeInActions={false}
+                        relativeScheduleDates
+                        compactMetaEnabled={showListDetails}
+                        enableDoubleClickEdit
+                    />
+                </div>
             ))}
         </div>
     );
@@ -1130,7 +1247,7 @@ export function AgendaView() {
     const todaysFocusSection = focusedCount > 0 ? (
         <div
             data-testid="todays-focus-section"
-            className="rounded-xl border border-border/70 border-l-4 border-l-amber-400 bg-card/70 p-6 shadow-sm dark:border-border/60 dark:border-l-amber-400/80 dark:bg-card/60"
+            className="rounded-xl border border-border/70 border-l-4 border-l-[hsl(var(--focus-star))] bg-card/70 p-6 shadow-sm dark:border-border/60 dark:bg-card/60"
         >
             <h3 className={cn(expandedSections.focus && 'mb-4')}>
                 <button
@@ -1171,6 +1288,7 @@ export function AgendaView() {
                 collapseOtherSections={collapseOtherSections}
                 onChangeGroupBy={updateFocusGroupBy}
                 onChangeSortBy={updateFocusSortBy}
+                onClearFilters={clearAllFilters}
                 onToggleFilters={() => setFiltersOpen((prev) => !prev)}
                 onToggleDetails={handleToggleDetails}
                 onToggleOtherSections={toggleOtherSections}
@@ -1204,6 +1322,7 @@ export function AgendaView() {
                                 title: tFallback(t, 'common.delete', 'Delete'),
                                 description: tFallback(t, 'list.confirmBatchDelete', 'Delete selected tasks?'),
                                 confirmLabel: tFallback(t, 'common.delete', 'Delete'),
+                                destructive: true,
                                 cancelLabel: tFallback(t, 'common.cancel', 'Cancel'),
                             }),
                         }); }}
@@ -1212,97 +1331,105 @@ export function AgendaView() {
                     />
                 </div>
             )}
-            {savedFocusFilters.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    <button
-                        type="button"
-                        onClick={clearAllFilters}
-                        aria-pressed={isDefaultFocusPerspective}
-                        className={cn(
-                            'shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
-                            isDefaultFocusPerspective
-                                ? 'border-primary bg-primary text-primary-foreground'
-                                : 'border-border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
-                        )}
-                    >
-                        {resolveText('common.all', 'All')}
-                    </button>
-                    {savedFocusFilters.map((filter) => {
-                        const isActive = activeSavedFilterId === filter.id;
-                        return (
-                            <SavedFocusFilterChip
-                                key={filter.id}
-                                filter={filter}
-                                isActive={isActive}
-                                onApply={applySavedFocusFilter}
-                                onDelete={handleDeleteSavedFilter}
-                                resolveText={resolveText}
-                            />
-                        );
-                    })}
-                </div>
-            )}
+            <ViewChrome>
+                {savedFocusFilters.length > 0 && (
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        <button
+                            type="button"
+                            onClick={clearAllFilters}
+                            aria-pressed={isDefaultFocusPerspective}
+                            className={cn(
+                                'shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                                isDefaultFocusPerspective
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'border-border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
+                            )}
+                        >
+                            {resolveText('common.all', 'All')}
+                        </button>
+                        {savedFocusFilters.map((filter, index) => {
+                            const isActive = activeSavedFilterId === filter.id;
+                            return (
+                                <SavedFocusFilterChip
+                                    key={filter.id}
+                                    filter={filter}
+                                    isActive={isActive}
+                                    canMoveEarlier={index > 0}
+                                    canMoveLater={index < savedFocusFilters.length - 1}
+                                    onApply={applySavedFocusFilter}
+                                    onDelete={handleDeleteSavedFilter}
+                                    onMove={handleMoveSavedFilter}
+                                    resolveText={resolveText}
+                                />
+                            );
+                        })}
+                    </div>
+                )}
+
+            </ViewChrome>
 
             {pomodoroEnabled && <PomodoroPanel tasks={pomodoroTasks} />}
 
-            {shouldRenderFiltersPanel && (
-                <AgendaFiltersPanel
-                    anyDateRange={anyDateRange}
-                    onAnyDateRangeChange={setAnyDateRange}
-                    allTokens={allTokens}
-                    activeFilterChips={activeFilterChips}
-                    canSaveFilter={canSaveFocusPerspective}
-                    contextMatchMode={effectiveContextMatchMode}
-                    contextMatchModeLabels={{
-                        title: resolveText('filters.contextMatchMode', 'Context match'),
-                        any: resolveText('filters.matchAny', 'Any'),
-                        all: resolveText('common.all', 'All'),
-                    }}
-                    tagMatchMode={effectiveTagMatchMode}
-                    tagMatchModeLabels={{
-                        title: resolveText('filters.tagMatchMode', 'Tag match'),
-                        any: resolveText('filters.matchAny', 'Any'),
-                        all: resolveText('common.all', 'All'),
-                    }}
-                    energyLevelOptions={energyLevelOptions}
-                    formatEstimate={formatEstimate}
-                    hasFilters={activeFilterCount > 0}
-                    locationFilter={locationFilter}
-                    showEnergyLevelFilters={showEnergyLevelFilters}
-                    showLocationFilter={showLocationFilter}
-                    onClearFilters={clearAllFilters}
-                    onLocationChange={updateLocationFilter}
-                    onSaveFilter={() => setSaveFilterPromptOpen(true)}
-                    onContextMatchModeChange={updateContextMatchMode}
-                    onTagMatchModeChange={updateTagMatchMode}
-                    onSearchChange={setSearchQuery}
-                    onToggleEnergy={toggleEnergyFilter}
-                    onToggleFiltersOpen={() => setFiltersOpen((prev) => !prev)}
-                    onToggleProject={toggleProjectFilter}
-                    onTogglePriority={togglePriorityFilter}
-                    onToggleTime={toggleTimeFilter}
-                    onToggleToken={toggleTokenFilter}
-                    showPriorityFilters={showPriorityFilters}
-                    projectOptions={projectOptions}
-                    priorityOptions={priorityOptions}
-                    searchInputRef={filterInputRef}
-                    searchQuery={searchQuery}
-                    saveFilterLabel={resolveText('savedFilters.save', 'Save')}
-                    selectedEnergyLevels={selectedEnergyLevels}
-                    selectedProjects={selectedProjects}
-                    excludedProjects={filterSelections.excludedProjects}
-                    selectedPriorities={selectedPriorities}
-                    selectedTimeEstimates={selectedTimeEstimates}
-                    selectedTokens={selectedTokens}
-                    excludedTokens={excludedTokens}
-                    excludedStateLabel={resolveText('filters.excluded', 'Excluded')}
-                    showNoProjectOption={showNoProjectOption}
-                    showFiltersPanel={showFiltersPanel}
-                    t={t}
-                    timeEstimateOptions={timeEstimateOptions}
-                    showTimeEstimateFilters={showTimeEstimateFilters}
-                />
-            )}
+            <ViewChrome>
+                {shouldRenderFiltersPanel && (
+                    <AgendaFiltersPanel
+                        anyDateRange={anyDateRange}
+                        onAnyDateRangeChange={setAnyDateRange}
+                        allTokens={allTokens}
+                        activeFilterChips={activeFilterChips}
+                        canSaveFilter={canSaveFocusPerspective}
+                        contextMatchMode={effectiveContextMatchMode}
+                        contextMatchModeLabels={{
+                            title: resolveText('filters.contextMatchMode', 'Context match'),
+                            any: resolveText('filters.matchAny', 'Any'),
+                            all: resolveText('common.all', 'All'),
+                        }}
+                        tagMatchMode={effectiveTagMatchMode}
+                        tagMatchModeLabels={{
+                            title: resolveText('filters.tagMatchMode', 'Tag match'),
+                            any: resolveText('filters.matchAny', 'Any'),
+                            all: resolveText('common.all', 'All'),
+                        }}
+                        energyLevelOptions={energyLevelOptions}
+                        formatEstimate={formatEstimate}
+                        hasFilters={activeFilterCount > 0}
+                        locationFilter={locationFilter}
+                        showEnergyLevelFilters={showEnergyLevelFilters}
+                        showLocationFilter={showLocationFilter}
+                        onClearFilters={clearAllFilters}
+                        onLocationChange={updateLocationFilter}
+                        onSaveFilter={() => setSaveFilterPromptOpen(true)}
+                        onContextMatchModeChange={updateContextMatchMode}
+                        onTagMatchModeChange={updateTagMatchMode}
+                        onSearchChange={setSearchQuery}
+                        onToggleEnergy={toggleEnergyFilter}
+                        onToggleFiltersOpen={() => setFiltersOpen((prev) => !prev)}
+                        onToggleProject={toggleProjectFilter}
+                        onTogglePriority={togglePriorityFilter}
+                        onToggleTime={toggleTimeFilter}
+                        onToggleToken={toggleTokenFilter}
+                        showPriorityFilters={showPriorityFilters}
+                        projectOptions={projectOptions}
+                        priorityOptions={priorityOptions}
+                        searchInputRef={filterInputRef}
+                        searchQuery={searchQuery}
+                        saveFilterLabel={resolveText('savedFilters.save', 'Save')}
+                        selectedEnergyLevels={selectedEnergyLevels}
+                        selectedProjects={selectedProjects}
+                        excludedProjects={filterSelections.excludedProjects}
+                        selectedPriorities={selectedPriorities}
+                        selectedTimeEstimates={selectedTimeEstimates}
+                        selectedTokens={selectedTokens}
+                        excludedTokens={excludedTokens}
+                        excludedStateLabel={resolveText('filters.excluded', 'Excluded')}
+                        showNoProjectOption={showNoProjectOption}
+                        showFiltersPanel={showFiltersPanel}
+                        t={t}
+                        timeEstimateOptions={timeEstimateOptions}
+                        showTimeEstimateFilters={showTimeEstimateFilters}
+                    />
+                )}
+            </ViewChrome>
 
             {error && (
                 <div
@@ -1455,7 +1582,7 @@ export function AgendaView() {
 
                 {sections.upcoming.length > 0 && (
                     <AgendaCollapsibleSection
-                        title={tFallback(t, 'agenda.upcoming', 'Upcoming')}
+                        title={getFocusUpcomingSectionTitle((key) => { const value = t(key); return value === key ? undefined : value; })}
                         icon={CalendarDays}
                         color="text-muted-foreground"
                         count={sections.upcoming.length}

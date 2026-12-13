@@ -49,6 +49,24 @@ export function isTodayScheduleCandidate(
 }
 
 
+export function holdsOverdueOrDueTodayWork(tasks: readonly Task[], now: Date): boolean {
+    const endOfTodayMs = getTodayBounds(now).endOfToday.getTime();
+    return tasks.some((task) => {
+        const due = safeParseDueDate(task.dueDate)?.getTime();
+        return due !== undefined && due <= endOfTodayMs;
+    });
+}
+
+function isWaitingTaskDueTodayOrOverdue(
+    task: Task,
+    bounds: { endOfToday: Date },
+): boolean {
+    if (task.status !== 'waiting') return false;
+    const due = safeParseDueDate(task.dueDate)?.getTime();
+    return due !== undefined && due <= bounds.endOfToday.getTime();
+}
+
+
 export interface FocusPools {
 
 
@@ -198,7 +216,7 @@ export function deriveFocusTaskLists(pools: FocusPools, ctx: FocusListContext): 
     const reviewDueItems = pools.active.filter((task) => (
         !task.isFocusedToday
         && !scheduleIds.has(task.id)
-        && isDueForReview(task.reviewAt, now)
+        && (isDueForReview(task.reviewAt, now) || isWaitingTaskDueTodayOrOverdue(task, todayBounds))
     ));
     const reviewDueIds = new Set(reviewDueItems.map((task) => task.id));
 
@@ -221,13 +239,22 @@ export function deriveFocusTaskLists(pools: FocusPools, ctx: FocusListContext): 
         return Number.POSITIVE_INFINITY;
     };
 
+    const reviewDueSortTime = (task: Task) => {
+        const review = isDueForReview(task.reviewAt, now) ? safeParseDate(task.reviewAt)?.getTime() : undefined;
+        const due = isWaitingTaskDueTodayOrOverdue(task, todayBounds) ? safeParseDueDate(task.dueDate)?.getTime() : undefined;
+        if (typeof review === 'number' && typeof due === 'number') return Math.min(review, due);
+        if (typeof review === 'number') return review;
+        if (typeof due === 'number') return due;
+        return Number.POSITIVE_INFINITY;
+    };
+
     return {
 
 
         focusedTasks: isDefaultSort ? sortTasksByFocusOrder(pools.focused) : sortBySavedPerspective(pools.focused),
         schedule: isDefaultSort ? sortWith(scheduleItems, scheduleSortTime) : sortBySavedPerspective(scheduleItems),
         reviewDue: isDefaultSort
-            ? sortWith(reviewDueItems, (task) => safeParseDate(task.reviewAt)?.getTime() ?? Number.POSITIVE_INFINITY)
+            ? sortWith(reviewDueItems, reviewDueSortTime)
             : sortBySavedPerspective(reviewDueItems),
         nextActions: isDefaultSort
             ? sortFocusNextActions(nextItems, { now, prioritizeByPriority: prioritiesEnabled, projectDeadlineBoosts })
@@ -251,6 +278,10 @@ export interface FocusTaskSection {
 }
 
 
+export function getFocusUpcomingSectionTitle(translate: (key: string) => string | undefined): string {
+    return `${translate('agenda.upcoming') ?? 'Upcoming'} · ${translate('review.upcoming14') ?? 'Next 7 Days'}`;
+}
+
 export function buildFocusTaskSections(
     lists: Pick<FocusTaskLists, 'focusedTasks' | 'schedule' | 'reviewDue' | 'nextActions' | 'upcoming'>,
     translate: (key: string) => string | undefined,
@@ -266,7 +297,7 @@ export function buildFocusTaskSections(
         { key: 'next', title: translate('focus.nextActions') ?? translate('list.next') ?? 'Next actions', items: lists.nextActions },
     );
     if (lists.upcoming.length > 0) {
-        sections.push({ key: 'upcoming', title: translate('agenda.upcoming') ?? 'Upcoming', items: lists.upcoming });
+        sections.push({ key: 'upcoming', title: getFocusUpcomingSectionTitle(translate), items: lists.upcoming });
     }
     return sections;
 }

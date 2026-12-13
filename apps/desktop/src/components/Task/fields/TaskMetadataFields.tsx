@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import {
     AtSign,
     BatteryCharging,
+    Check,
     BatteryFull,
     BatteryLow,
     BatteryMedium,
@@ -44,21 +45,24 @@ import {
     TaskEditorFieldLabel,
 } from '../task-editor-label';
 
-type PillOption<TValue extends string> = {
+type ChoiceOption<TValue extends string> = {
     value: TValue;
     label: string;
     onContextMenu?: () => void;
-
     leading?: ReactNode;
-
-
-    iconOnly?: ReactNode;
-
-
-    activeClassName?: string;
 };
 
 const selectedPillClassName = 'border-primary bg-primary text-primary-foreground shadow-sm hover:bg-primary/90';
+
+export const STATUS_TEXT_CLASSES: Record<TaskStatus, string> = {
+    inbox: 'text-[hsl(var(--status-inbox))]',
+    next: 'text-[hsl(var(--status-next))]',
+    waiting: 'text-[hsl(var(--status-waiting))]',
+    someday: 'text-[hsl(var(--status-someday))]',
+    reference: 'text-[hsl(var(--status-reference))]',
+    done: 'text-[hsl(var(--status-done))]',
+    archived: 'text-[hsl(var(--status-archived))]',
+};
 
 
 const STATUS_OPTION_ICONS = TASK_STATUS_ICONS;
@@ -199,7 +203,7 @@ function SuggestionList({
     );
 }
 
-function PillOptionField<TValue extends string>({
+function ChoiceListField<TValue extends string>({
     t,
     ariaLabel,
     label,
@@ -208,22 +212,19 @@ function PillOptionField<TValue extends string>({
     options,
     value,
     onChange,
-    activeClassName,
 }: {
     t: (key: string) => string;
     ariaLabel: string;
     label: string;
     labelIcon?: LucideIcon;
     labelToken?: string;
-    options: Array<PillOption<TValue>>;
+    options: Array<ChoiceOption<TValue>>;
     value: TValue;
     onChange: (value: TValue) => void;
-    activeClassName?: string;
 }) {
     const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const focusOption = (index: number) => {
         buttonRefs.current[index]?.focus();
-        onChange(options[index].value);
     };
     const handleOptionKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
@@ -253,7 +254,7 @@ function PillOptionField<TValue extends string>({
                 {label}
                 {labelToken && <QuickAddTokenBadge t={t} token={labelToken} />}
             </TaskEditorFieldLabel>
-            <div role="group" aria-label={ariaLabel} className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label={ariaLabel} className="flex min-w-[12rem] flex-col gap-0.5">
                 {options.map((option, index) => {
                     const isActive = value === option.value;
                     return (
@@ -265,7 +266,6 @@ function PillOptionField<TValue extends string>({
                             type="button"
                             aria-label={option.label}
                             aria-pressed={isActive}
-                            title={option.iconOnly ? option.label : undefined}
                             onKeyDown={(event) => handleOptionKeyDown(event, index)}
                             onClick={() => onChange(option.value)}
                             onContextMenu={option.onContextMenu ? (event) => {
@@ -274,19 +274,13 @@ function PillOptionField<TValue extends string>({
                                 option.onContextMenu?.();
                             } : undefined}
                             className={cn(
-                                'inline-flex min-h-7 items-center justify-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40',
-                                option.iconOnly && 'px-2',
-                                isActive
-                                    ? option.activeClassName ?? activeClassName ?? selectedPillClassName
-                                    : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground'
+                                'flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                                isActive && 'font-medium',
                             )}
                         >
-                            {option.iconOnly ?? (
-                                <>
-                                    {option.leading}
-                                    {option.label}
-                                </>
-                            )}
+                            {option.leading}
+                            <span className="flex-1 truncate">{option.label}</span>
+                            {isActive ? <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : null}
                         </button>
                     );
                 })}
@@ -614,38 +608,101 @@ function AutocompleteTextField({
     );
 }
 
-export function StatusField({
-    t,
-    value,
-    onChange,
-    onRequestBackdatedComplete,
-}: {
+const EDITOR_STATUS_ORDER: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'reference', 'done', 'archived'];
+
+type StatusChoiceProps = {
     t: (key: string) => string;
     value: TaskStatus;
     onChange: (value: TaskStatus) => void;
     onRequestBackdatedComplete?: () => void;
-}) {
-    const baseOptions: Array<{ value: TaskStatus; label: string }> = [
-        { value: 'inbox', label: t('status.inbox') },
-        { value: 'next', label: t('status.next') },
-        { value: 'waiting', label: t('status.waiting') },
-        { value: 'someday', label: t('status.someday') },
-        { value: 'reference', label: t('status.reference') },
-        { value: 'done', label: t('status.done') },
-        { value: 'archived', label: t('status.archived') },
-    ];
-    const options: Array<PillOption<TaskStatus>> = baseOptions.map((option) => {
-        const StatusIcon = STATUS_OPTION_ICONS[option.value];
-        return {
-            ...option,
-            leading: <StatusIcon aria-hidden="true" className="h-3 w-3 shrink-0" />,
-            onContextMenu: option.value === 'done' ? onRequestBackdatedComplete : undefined,
-            activeClassName: `${STATUS_PILL_ACTIVE_CLASSES[option.value]} shadow-sm hover:brightness-110`,
-        };
-    });
+};
+
+const statusChoiceOptions = (
+    t: (key: string) => string,
+    onRequestBackdatedComplete?: () => void,
+): Array<ChoiceOption<TaskStatus>> => EDITOR_STATUS_ORDER.map((status) => {
+    const StatusIcon = STATUS_OPTION_ICONS[status];
+    return {
+        value: status,
+        label: t(`status.${status}`),
+        leading: <StatusIcon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', STATUS_TEXT_CLASSES[status])} />,
+        onContextMenu: status === 'done' ? onRequestBackdatedComplete : undefined,
+    };
+});
+
+export function StatusButtons({
+    t,
+    value,
+    onChange,
+    onRequestBackdatedComplete,
+    compact = false,
+    reserveLongestLabel = false,
+}: StatusChoiceProps & { compact?: boolean; reserveLongestLabel?: boolean }) {
+    const options = statusChoiceOptions(t, onRequestBackdatedComplete);
+    const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+    const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+        const target = {
+            ArrowRight: (index + 1) % options.length,
+            ArrowLeft: (index - 1 + options.length) % options.length,
+            Home: 0,
+            End: options.length - 1,
+        }[event.key];
+        if (target === undefined) return;
+        event.preventDefault();
+        buttonRefs.current[target]?.focus();
+    };
 
     return (
-        <PillOptionField
+        <div role="group" aria-label={t('task.aria.status')} className="flex shrink-0 items-center gap-1">
+            {options.map((option, index) => {
+                const isActive = value === option.value;
+                const showsLabel = !compact || isActive;
+                return (
+                    <button
+                        key={option.value}
+                        aria-label={compact ? option.label : undefined}
+                        title={compact ? option.label : undefined}
+                        ref={(element) => {
+                            buttonRefs.current[index] = element;
+                        }}
+                        type="button"
+                        aria-pressed={isActive}
+                        tabIndex={isActive ? 0 : -1}
+                        onKeyDown={(event) => handleKeyDown(event, index)}
+                        onClick={() => onChange(option.value)}
+                        onContextMenu={option.onContextMenu ? (event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            option.onContextMenu?.();
+                        } : undefined}
+                        className={cn(
+                            'inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md border text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                            showsLabel ? 'px-2' : 'w-6 justify-center',
+                            isActive
+                                ? STATUS_PILL_ACTIVE_CLASSES[option.value]
+                                : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
+                        )}
+                    >
+                        {option.leading}
+                        {showsLabel && (reserveLongestLabel ? (
+                            <span className="grid">
+                                {options.map((labelOption) => (
+                                    <span key={labelOption.value} className="col-start-1 row-start-1">{labelOption.label}</span>
+                                ))}
+                            </span>
+                        ) : option.label)}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+export function StatusField({ t, value, onChange, onRequestBackdatedComplete }: StatusChoiceProps) {
+    const options = statusChoiceOptions(t, onRequestBackdatedComplete);
+
+    return (
+        <ChoiceListField
             t={t}
             ariaLabel={t('task.aria.status')}
             label={t('taskEdit.statusLabel')}
@@ -666,11 +723,11 @@ export function PriorityField({
     value: TaskPriority | '';
     onChange: (value: TaskPriority | '') => void;
 }) {
-    const options: Array<PillOption<TaskPriority | ''>> = [
+    const options: Array<ChoiceOption<TaskPriority | ''>> = [
         {
             value: '',
             label: t('common.none'),
-            iconOnly: <CircleSlash aria-hidden="true" className="h-3.5 w-3.5" />,
+            leading: <CircleSlash aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />,
         },
         { value: 'low', label: t('priority.low'), leading: <PriorityFlag priority="low" /> },
         { value: 'medium', label: t('priority.medium'), leading: <PriorityFlag priority="medium" /> },
@@ -679,7 +736,7 @@ export function PriorityField({
     ];
 
     return (
-        <PillOptionField
+        <ChoiceListField
             t={t}
             ariaLabel={t('taskEdit.priorityLabel')}
             label={t('taskEdit.priorityLabel')}
@@ -701,20 +758,20 @@ export function EnergyLevelField({
     value: NonNullable<TaskEnergyLevel> | '';
     onChange: (value: NonNullable<TaskEnergyLevel> | '') => void;
 }) {
-    const options: Array<PillOption<NonNullable<TaskEnergyLevel> | ''>> = [
-        { value: '', label: t('common.none'), iconOnly: <CircleSlash aria-hidden="true" className="h-3.5 w-3.5" /> },
+    const options: Array<ChoiceOption<NonNullable<TaskEnergyLevel> | ''>> = [
+        { value: '', label: t('common.none'), leading: <CircleSlash aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> },
         ...(Object.keys(ENERGY_OPTION_ICONS) as TaskEnergyLevel[]).map((energyLevel) => {
             const EnergyIcon = ENERGY_OPTION_ICONS[energyLevel];
             return {
                 value: energyLevel,
                 label: t(`energyLevel.${energyLevel}`),
-                leading: <EnergyIcon aria-hidden="true" className="h-3 w-3 shrink-0" />,
+                leading: <EnergyIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />,
             };
         }),
     ];
 
     return (
-        <PillOptionField
+        <ChoiceListField
             t={t}
             ariaLabel={t('taskEdit.energyLevel')}
             label={t('taskEdit.energyLevel')}

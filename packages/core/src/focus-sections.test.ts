@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildFocusPools, buildFocusTaskSections, deriveFocusTaskLists, type FocusPools } from './focus-sections';
-import { shouldShowTaskForStart } from './task-utils';
+import { buildFocusPools, buildFocusTaskSections, deriveFocusTaskLists, getFocusUpcomingSectionTitle, holdsOverdueOrDueTodayWork, type FocusPools } from './focus-sections';
+import { shouldShowTaskForStart, UPCOMING_DEFERRED_WINDOW_DAYS } from './task-utils';
 import { computeTodayFocusTasks } from './focus-widget-selection';
 import type { Project, Section, Task } from './types';
 
@@ -131,6 +131,22 @@ describe('deriveFocusTaskLists', () => {
         expect(ids(lists.reviewDue)).toEqual(['waiting']);
     });
 
+    it('surfaces waiting tasks due today or overdue in Review Due even without a due review date', () => {
+        const waitingOverdue = makeTask({ id: 'waiting-overdue', status: 'waiting', dueDate: '2026-03-09' });
+        const reviewEarlier = makeTask({ id: 'review-earlier', status: 'someday', reviewAt: iso('2026-03-09T12:00:00') });
+        const waitingDueToday = makeTask({ id: 'waiting-due-today', status: 'waiting', dueDate: '2026-03-10', reviewAt: '2026-03-20' });
+        const waitingDueTomorrow = makeTask({ id: 'waiting-due-tomorrow', status: 'waiting', dueDate: '2026-03-11' });
+        const waitingStarred = makeTask({ id: 'waiting-starred', status: 'waiting', dueDate: '2026-03-10', isFocusedToday: true });
+        const lists = derive({
+            base: [waitingDueToday, waitingDueTomorrow, waitingOverdue, reviewEarlier, waitingStarred],
+            focused: [waitingStarred],
+        });
+        expect(ids(lists.focusedTasks)).toEqual(['waiting-starred']);
+        expect(ids(lists.schedule)).toEqual([]);
+        expect(ids(lists.nextActions)).toEqual([]);
+        expect(ids(lists.reviewDue)).toEqual(['review-earlier', 'waiting-overdue', 'waiting-due-today']);
+    });
+
     it('breaks an equal Today time by priority and then creation order', () => {
         const at = iso('2026-03-10T17:00:00');
         const low = makeTask({ id: 'low', dueDate: at, priority: 'low', createdAt: iso('2026-01-01T08:00:00') });
@@ -238,18 +254,34 @@ describe('computeTodayFocusTasks parity with the screen derivation', () => {
 
 describe('buildFocusTaskSections', () => {
     const task = (id: string) => ({ id, title: id } as unknown as Task);
-    const translate = (key: string) => ({ 'agenda.todaysFocus': 'Starred', 'focus.schedule': 'Today', 'agenda.reviewDue': 'Review', 'focus.nextActions': 'Next', 'agenda.upcoming': 'Soon' } as Record<string, string>)[key];
+    const translate = (key: string) => ({ 'agenda.todaysFocus': 'Starred', 'focus.schedule': 'Today', 'agenda.reviewDue': 'Review', 'focus.nextActions': 'Next', 'agenda.upcoming': 'Soon', 'review.upcoming14': 'This week' } as Record<string, string>)[key];
 
     it('keeps the Focus screen order and only shows the optional sections when they have tasks', () => {
         const full = buildFocusTaskSections({
             focusedTasks: [task('f')], schedule: [task('s')], reviewDue: [], nextActions: [task('n')], upcoming: [task('u')],
         }, translate);
         expect(full.map((section) => [section.key, section.title, section.items.length])).toEqual([
-            ['focus', 'Starred', 1], ['schedule', 'Today', 1], ['reviewDue', 'Review', 0], ['next', 'Next', 1], ['upcoming', 'Soon', 1],
+            ['focus', 'Starred', 1], ['schedule', 'Today', 1], ['reviewDue', 'Review', 0], ['next', 'Next', 1], ['upcoming', 'Soon · This week', 1],
         ]);
 
         const sparse = buildFocusTaskSections({ focusedTasks: [], schedule: [], reviewDue: [], nextActions: [], upcoming: [] }, () => undefined);
         expect(sparse.map((section) => section.key)).toEqual(['schedule', 'reviewDue', 'next']);
         expect(sparse.map((section) => section.title)).toEqual(['Today', 'Review Due', 'Next actions']);
+    });
+
+    it('names the Upcoming window so tasks starting later are not mistaken for missing', () => {
+        expect(UPCOMING_DEFERRED_WINDOW_DAYS).toBe(7);
+        expect(getFocusUpcomingSectionTitle(() => undefined)).toBe('Upcoming · Next 7 Days');
+    });
+});
+
+describe('holdsOverdueOrDueTodayWork', () => {
+    it('is true only when a task is due today or earlier', () => {
+        expect(holdsOverdueOrDueTodayWork([makeTask({ id: 'overdue', dueDate: '2026-03-01' })], NOW)).toBe(true);
+        expect(holdsOverdueOrDueTodayWork([makeTask({ id: 'today', dueDate: '2026-03-10' })], NOW)).toBe(true);
+        expect(holdsOverdueOrDueTodayWork([makeTask({ id: 'tonight', dueDate: iso('2026-03-10T23:30:00') })], NOW)).toBe(true);
+        expect(holdsOverdueOrDueTodayWork([makeTask({ id: 'tomorrow', dueDate: '2026-03-11' })], NOW)).toBe(false);
+        expect(holdsOverdueOrDueTodayWork([makeTask({ id: 'starts', startTime: iso('2026-03-10T08:00:00') })], NOW)).toBe(false);
+        expect(holdsOverdueOrDueTodayWork([], NOW)).toBe(false);
     });
 });

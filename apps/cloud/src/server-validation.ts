@@ -14,6 +14,7 @@ import {
     normalizeStartReminderLeadMinutes,
     normalizeTimeSpentMinutes,
     filterTasksBySearch,
+    sortTasks,
     taskMatchesQuery,
     TASK_SORT_BY_VALUE_SET,
     TASK_STATUS_VALUES,
@@ -27,6 +28,7 @@ import {
 
 
 import { TASK_RECURRENCE_FIELD_KEYS } from '../../../packages/core/src/task-recurrence-fields';
+import { TASK_SYNC_FIELD_SCHEMA, type TaskCloudKitFieldKind } from '../../../packages/core/src/task-sync-schema';
 import {
     CLOUD_AREA_CREATION_ALLOWED_PROP_KEYS,
     CLOUD_AREA_PATCH_ALLOWED_PROP_KEYS,
@@ -198,6 +200,34 @@ function validateAttachments(value: Record<string, unknown>, entity: 'task' | 'p
     return null;
 }
 
+const TASK_FIELD_KIND_CHECKS: Partial<Record<TaskCloudKitFieldKind, (value: unknown) => boolean>> = {
+    string: (value) => typeof value === 'string',
+    date: (value) => typeof value === 'string',
+    boolean: (value) => typeof value === 'boolean',
+    integer: (value) => typeof value === 'number' && Number.isFinite(value),
+    'string-array': (value) => Array.isArray(value) && value.every((item) => typeof item === 'string'),
+};
+
+function validateTaskFieldTypes(value: Record<string, unknown>): string | null {
+    for (const field of TASK_SYNC_FIELD_SCHEMA) {
+        const kind = field.cloudKit?.kind;
+        const matchesKind = kind ? TASK_FIELD_KIND_CHECKS[kind] : undefined;
+        if (!matchesKind || !hasOwnField(value, field.name)) continue;
+        const fieldValue = value[field.name];
+        if (fieldValue == null) continue;
+        if (!matchesKind(fieldValue)) return `Invalid task ${field.name}: expected ${kind}`;
+    }
+    return null;
+}
+
+function validateTaskChecklist(value: Record<string, unknown>): string | null {
+    const checklist = value.checklist;
+    if (checklist == null) return null;
+    const itemsAreValid = Array.isArray(checklist)
+        && checklist.every((item) => isRecord(item) && typeof item.title === 'string');
+    return itemsAreValid ? null : 'Invalid task checklist: expected items with a string title';
+}
+
 function validateTaskPropValues(value: Record<string, unknown>): string | null {
     return validateCancellationTimestamp(value, 'task')
         ?? validateAttachments(value, 'task')
@@ -238,6 +268,28 @@ function validateProjectPropValues(value: Record<string, unknown>): string | nul
         return null;
     }
     return 'Invalid project taskSortBy';
+}
+
+function validateAreaPropValues(value: Record<string, unknown>): string | null {
+    if (hasOwnField(value, 'name') && value.name !== undefined && typeof value.name !== 'string') {
+        return 'Invalid area name';
+    }
+    if (hasOwnField(value, 'color') && value.color !== undefined && value.color !== null) {
+        if (typeof value.color !== 'string' || value.color.trim().length > 64) {
+            return 'Invalid area color';
+        }
+    }
+    if (hasOwnField(value, 'icon') && value.icon !== undefined && value.icon !== null) {
+        if (typeof value.icon !== 'string' || value.icon.trim().length > 64) {
+            return 'Invalid area icon';
+        }
+    }
+    if (hasOwnField(value, 'order') && value.order !== undefined) {
+        if (typeof value.order !== 'number' || !Number.isFinite(value.order)) {
+            return 'Invalid area order';
+        }
+    }
+    return null;
 }
 
 function isValidIsoTimestamp(value: unknown): boolean {
@@ -348,6 +400,9 @@ export function validateAppData(
             if (!isRecord(section) || typeof section.id !== 'string' || typeof section.projectId !== 'string' || typeof section.title !== 'string') {
                 return { ok: false, error: 'Invalid data: each section must be an object with string id, projectId, and title' };
             }
+            if (section.id.trim().length === 0) {
+                return { ok: false, error: 'Invalid data: each section must include a non-empty id' };
+            }
             if (!isValidIsoTimestamp(section.createdAt) || !isValidIsoTimestamp(section.updatedAt)) {
                 return { ok: false, error: 'Invalid data: section createdAt/updatedAt must be valid ISO timestamps' };
             }
@@ -416,6 +471,9 @@ export function validateAppData(
         for (const area of areas) {
             if (!isRecord(area) || typeof area.id !== 'string' || typeof area.name !== 'string') {
                 return { ok: false, error: 'Invalid data: each area must be an object with string id and name' };
+            }
+            if (area.id.trim().length === 0 || area.name.trim().length === 0) {
+                return { ok: false, error: 'Invalid data: each area must include non-empty id and name' };
             }
             if (!isValidIsoTimestamp(area.createdAt)) {
                 return { ok: false, error: 'Invalid data: area createdAt must be a valid ISO timestamp' };
@@ -545,7 +603,7 @@ const ENTITY_PROPS_CONFIG: Record<EntityPropsKind, EntityPropsConfigEntry> = {
             create: CLOUD_TASK_CREATION_ALLOWED_PROP_KEYS as ReadonlySet<string>,
             patch: CLOUD_TASK_PATCH_ALLOWED_PROP_KEYS as ReadonlySet<string>,
         },
-        validateValues: validateTaskPropValues,
+        validateValues: (value) => validateTaskFieldTypes(value) ?? validateTaskChecklist(value) ?? validateTaskPropValues(value),
     },
     project: {
         allowedKeys: {
@@ -565,6 +623,7 @@ const ENTITY_PROPS_CONFIG: Record<EntityPropsKind, EntityPropsConfigEntry> = {
             create: CLOUD_AREA_CREATION_ALLOWED_PROP_KEYS as ReadonlySet<string>,
             patch: CLOUD_AREA_PATCH_ALLOWED_PROP_KEYS as ReadonlySet<string>,
         },
+        validateValues: validateAreaPropValues,
     },
 };
 
@@ -625,5 +684,5 @@ export function pickTaskList(
         const matchingTaskIds = new Set(filterCloudTasksBySearch(tasks, filterNotDeleted(data.projects), opts.query).map((task) => task.id));
         tasks = tasks.filter((task) => matchingTaskIds.has(task.id));
     }
-    return tasks;
+    return sortTasks(tasks);
 }

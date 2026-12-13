@@ -8,6 +8,7 @@ import {
     resolveOpenAIParseModel,
     runRemoteSpeechToTaskCapture,
     runSpeechToTaskCapture,
+    selectOpenAISpeechParseModel,
     type SpeechToTaskResult,
 } from './speech-to-task';
 import { OPENAI_DEFAULT_MODEL } from './ai/catalog';
@@ -19,12 +20,22 @@ describe('credential-free OpenAI speech projections', () => {
         expect(projected).toEqual({ url: 'http://localhost:8000/v1/audio/transcriptions', method: 'POST', timeoutMs: 30_000,
             fields: [['model', 'gpt-transcribe'], ['languages[]', 'en'], ['response_format', 'json']] });
         expect(JSON.stringify(projected)).not.toContain(config.apiKey);
-        expect(buildRemoteOpenAISpeechTranscriptionRequest({ model: 'whisper-1', language: 'es-MX' }).fields)
-            .toEqual([['model', 'whisper-1'], ['language', 'es'], ['response_format', 'json']]);
-        expect(buildRemoteOpenAISpeechTranscriptionRequest({ model: 'whisper-1', language: 'auto' }))
-            .toMatchObject({ url: 'https://api.openai.com/v1/audio/transcriptions', fields: [['model', 'whisper-1'], ['response_format', 'json']] });
+        expect(buildRemoteOpenAISpeechTranscriptionRequest({ model: 'custom-transcribe', language: 'es-MX' }).fields)
+            .toEqual([['model', 'custom-transcribe'], ['language', 'es'], ['response_format', 'json']]);
+        expect(buildRemoteOpenAISpeechTranscriptionRequest({ model: 'gpt-transcribe', language: 'auto' }))
+            .toMatchObject({ url: 'https://api.openai.com/v1/audio/transcriptions', fields: [['model', 'gpt-transcribe'], ['response_format', 'json']] });
         expect(buildRemoteOpenAISpeechTranscriptionRequest({ model: 'custom', baseUrl: 'https://speech.example/custom/audio/transcriptions' }).url)
             .toBe('https://speech.example/custom/audio/transcriptions');
+    });
+    it('sends retired OpenAI transcription models as gpt-transcribe on the official endpoint only', () => {
+        for (const model of ['whisper-1', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe']) {
+            expect(buildRemoteOpenAISpeechTranscriptionRequest({ model, language: 'es-MX' }).fields)
+                .toEqual([['model', 'gpt-transcribe'], ['languages[]', 'es'], ['response_format', 'json']]);
+            expect(buildRemoteOpenAISpeechTranscriptionRequest({ model, language: 'es-MX', baseUrl: 'https://api.openai.com/v1' }).fields[0])
+                .toEqual(['model', 'gpt-transcribe']);
+        }
+        expect(buildRemoteOpenAISpeechTranscriptionRequest({ model: 'whisper-1', language: 'es-MX', baseUrl: 'http://localhost:8000/v1' }).fields)
+            .toEqual([['model', 'whisper-1'], ['language', 'es'], ['response_format', 'json']]);
     });
     it('decodes transcription text with the existing trim and empty-text behavior', () => {
         expect(decodeRemoteOpenAISpeechTranscriptionResponse({ text: ' \nBuy milk\t' })).toBe('Buy milk');
@@ -61,6 +72,27 @@ describe('credential-free OpenAI speech projections', () => {
             { choices: [{ message: { content: 42 } }] }]) expect(() => decodeRemoteOpenAISpeechParseResponse(value, api)).toThrow('OpenAI returned no content.');
         const invalid = api === 'responses' ? { output_text: 'not JSON' } : { choices: [{ message: { content: 'not JSON' } }] };
         expect(() => decodeRemoteOpenAISpeechParseResponse(invalid, api)).toThrow();
+    });
+    it.each(['responses', 'chat'] as const)('omits temperature for a reasoning parse model on %s', api => {
+        for (const model of [OPENAI_DEFAULT_MODEL, 'gpt-6-luna', 'gpt-5.6-terra']) {
+            const body = JSON.parse(buildRemoteOpenAISpeechParseRequest({}, 'Buy milk', model, api).body);
+            expect(body.model).toBe(model);
+            expect(body.temperature).toBeUndefined();
+        }
+    });
+    it('parses OpenAI speech with the assistant model for official OpenAI and OpenAI-compatible, as before the provider split', () => {
+        const local = 'http://127.0.0.1:11434/v1';
+        expect(selectOpenAISpeechParseModel('openai', { provider: 'openai', model: 'gpt-6-luna' }, undefined)).toBe('gpt-6-luna');
+        expect(selectOpenAISpeechParseModel('openai', { provider: 'openai-compatible', model: 'qwen3:8b' }, local)).toBe('qwen3:8b');
+        expect(selectOpenAISpeechParseModel('openai', { provider: 'openai-compatible', model: 'qwen3:8b' }, undefined)).toBeUndefined();
+        expect(selectOpenAISpeechParseModel('openai', { provider: 'openai-compatible', model: 'qwen3:8b' }, 'https://api.openai.com/v1')).toBeUndefined();
+        expect(selectOpenAISpeechParseModel('openai', { provider: 'gemini', model: 'gemini-3.5-flash' }, local)).toBeUndefined();
+        expect(selectOpenAISpeechParseModel('gemini', { provider: 'openai-compatible', model: 'qwen3:8b' }, local)).toBeUndefined();
+        expect(selectOpenAISpeechParseModel('openai', undefined, local)).toBeUndefined();
+    });
+    it('resolves a retired parse model to its replacement unless a custom endpoint is set', () => {
+        expect(resolveOpenAIParseModel('gpt-5-nano')).toBe('gpt-6-luna');
+        expect(resolveOpenAIParseModel('gpt-5-nano', 'http://localhost:8000/v1')).toBe('gpt-5-nano');
     });
     it('moves the RN parse-model resolution unchanged, including legacy routing and custom models', () => {
         for (const model of [undefined, '', 'gpt-4o-mini', 'GPT-4O', 'gpt-4o-legacy']) expect(resolveOpenAIParseModel(model)).toBe(OPENAI_DEFAULT_MODEL);
@@ -176,8 +208,8 @@ describe('runRemoteSpeechToTaskCapture', () => {
         });
         expect(requests[0]?.init?.body).toBeInstanceOf(FormData);
         const body = requests[0]?.init?.body as FormData;
-        expect(body.get('model')).toBe('whisper-1');
-        expect(body.get('language')).toBe('en');
+        expect(body.get('model')).toBe('gpt-transcribe');
+        expect(body.get('languages[]')).toBe('en');
         expect(body.get('response_format')).toBe('json');
         expect((body.get('file') as File).name).toBe('note.wav');
     });

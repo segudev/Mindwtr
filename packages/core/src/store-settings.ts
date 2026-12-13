@@ -14,7 +14,7 @@ import type { StorageAdapter } from './storage';
 import type { AppData, AppSettings, Area, SavedFilter, Task, TaskEditorFieldId, TaskEditorSectionId } from './types';
 import type { DerivedCache, DerivedState, SavedSearchWriteScope, TaskStore } from './store-types';
 import type { FocusControlState } from './focus-controls';
-import { buildFocusControlsModel } from './focus-controls';
+import { buildFocusControlsModel, planFocusFilterMove, selectFocusSavedFilters } from './focus-controls';
 import {
     computeProjectDerivedState,
     computeTaskDerivedState,
@@ -240,9 +240,8 @@ const presetSections = (value: unknown): value is Partial<Record<TaskEditorField
         (DEFAULT_TASK_EDITOR_ORDER.includes(field as TaskEditorFieldId) || field === 'textDirection')
         && TASK_EDITOR_SECTION_ORDER.includes(section as TaskEditorSectionId));
 const presetSectionOpen = (value: unknown): value is Partial<Record<TaskEditorSectionId, boolean>> =>
-    plain(value) && Object.keys(value).length <= TASK_EDITOR_SECTION_ORDER.length
-    && Object.entries(value).every(([section, open]) =>
-        TASK_EDITOR_SECTION_ORDER.includes(section as TaskEditorSectionId) && typeof open === 'boolean');
+    plain(value) && Object.entries(value).every(([section, open]) =>
+        !TASK_EDITOR_SECTION_ORDER.includes(section as TaskEditorSectionId) || typeof open === 'boolean');
 const presetRaw = <T>(parent: Record<string, unknown> | undefined, field: string,
     valid: (value: unknown) => value is T): GtdWorkflowPresetRaw<T> | null => {
     const present = parent !== undefined && owns(parent, field) && parent[field] !== undefined;
@@ -1475,7 +1474,7 @@ export const createSettingsActions = ({
             const validated = readNativeAIReasoningEffortRequest(request);
             if (!validated) return memory;
             const current = nativeAIReasoningEffortWitness(durable.settings);
-            if (!current || current.providerPresent && current.provider !== 'openai'
+            if (!current || current.providerPresent && current.provider !== 'openai' && current.provider !== 'openai-compatible'
                 || !taskEditValuesEqual(current, request.expected)
                 || current.effortPresent && current.effort === request.value) return memory;
             const settings = { ...durable.settings, ai: { ...(durable.settings.ai ?? {}), reasoningEffort: request.value },
@@ -1690,6 +1689,26 @@ export const createSettingsActions = ({
             const filters = state.settings.savedFilters ?? [];
             const matches = filters.filter((filter) => filter.id === input.after.id);
             if (matches.length > 1) return state;
+
+            if (input.request.operation.type === 'move') {
+                const visibleIds = selectFocusSavedFilters(filters).map((filter) => filter.id);
+                if (matches.length === 1 && focusSavedFilterToken(matches[0]) === focusSavedFilterToken(input.after)
+                    && focusSavedFilterToken(visibleIds) === focusSavedFilterToken(input.orderAfter)) {
+                    result = { success: true, outcome: 'replayed' };
+                    return state;
+                }
+                if (!state.settings.deviceId || matches.length !== 1
+                    || focusSavedFilterToken(matches[0]) !== focusSavedFilterToken(input.scope.before)
+                    || focusSavedFilterToken(visibleIds) !== focusSavedFilterToken(input.scope.order)) return state;
+                const moved = planFocusFilterMove(filters, input.request.operation.id, input.request.operation.direction);
+                if (!moved) return state;
+                const syncPreferencesUpdatedAt = { ...(state.settings.syncPreferencesUpdatedAt ?? {}),
+                    savedFilters: timestampAtLeastAfter(input.preparedAt, state.settings.syncPreferencesUpdatedAt?.savedFilters) };
+                const settings = { ...state.settings, savedFilters: moved.savedFilters, syncPreferencesUpdatedAt };
+                persist(set, debouncedSave, state, { settings });
+                result = { success: true, outcome: 'applied' };
+                return { settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
+            }
 
             if (matches.length === 1 && focusSavedFilterToken(matches[0]) === focusSavedFilterToken(input.after)) {
                 result = { success: true, outcome: 'replayed' };

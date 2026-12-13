@@ -23,6 +23,7 @@ import {
     SyncEncryptionRemoteVersionUnavailableError,
     SyncEncryptionTerminalError,
     decryptRemoteArtifactOrThrow,
+    isSyncEncryptionReconciliationRequiredError,
     reaffirmRemoteEncryptionNoKey,
     runChangeSyncEncryptionPassphraseOverRemote,
     runDisableSyncEncryptionLocalOnly,
@@ -76,6 +77,7 @@ import {
 import type { AppData } from './types';
 import { parseWebdavAttachmentInventory, type WebdavXmlParser } from './webdav-attachment-inventory';
 import {
+    applyDefaultWebdavUserAgent,
     assertWebdavStrongEtagSupport,
     webdavDeleteFileVersioned,
     webdavGetFileVersioned,
@@ -138,6 +140,7 @@ export type SyncEncryptionProgressCallback = (progress: SyncEncryptionTransition
 export type SyncEncryptionTransitionOptions = {
     appData?: AppData | null;
     onProgress?: SyncEncryptionProgressCallback;
+    allowTrustedLocalPublish?: boolean;
 };
 
 
@@ -399,11 +402,11 @@ export const createSyncEncryptionService = <Lease>(deps: SyncEncryptionServiceDe
         options: WebDavOptions,
     ): Promise<string[]> => {
         const collectionUrl = `${baseUrl.replace(/\/+$/, '')}/attachments/`;
-        const headers: Record<string, string> = {
+        const headers: Record<string, string> = applyDefaultWebdavUserAgent({
             ...(options.headers ?? {}),
             'Content-Type': 'application/xml; charset=utf-8',
             Depth: '1',
-        };
+        });
         if (options.username && typeof options.password === 'string') {
             headers.Authorization = `Basic ${bytesToBase64(new TextEncoder().encode(`${options.username}:${options.password}`))}`;
         }
@@ -1131,14 +1134,65 @@ export const createSyncEncryptionService = <Lease>(deps: SyncEncryptionServiceDe
                 const readTrusted = deps.readTrustedLocalData;
                 if (!readTrusted) throw new Error('SYNC_ENCRYPTION_TRUSTED_LOCAL_REQUIRED');
                 const target = await requireTransitionTarget(null);
-                await withTransitionDiagnostics('upgrade', options, (onProgress) =>
-                    runWithFileTransitionLease(target, (port, releaseFence) =>
-                        runWithRemoteMutationFence(port, (remote, keyCache, localState) =>
-                            runUpgradeSyncEncryptionOverRemote(passphrase, readTrusted, remote, keyCache,
-                                localState, onProgress, crypto), revalidateFenceFor(target), releaseFence)));
+                const publishMode = options.allowTrustedLocalPublish ? 'trusted-local' : 'strict';
+                try {
+                    await withTransitionDiagnostics('upgrade', options, (onProgress) =>
+                        runWithFileTransitionLease(target, (port, releaseFence) =>
+                            runWithRemoteMutationFence(port, (remote, keyCache, localState) =>
+                                runUpgradeSyncEncryptionOverRemote(passphrase, readTrusted, remote, keyCache,
+                                    localState, onProgress, crypto, {
+                                        allowTrustedLocalPublish: options.allowTrustedLocalPublish,
+                                    }), revalidateFenceFor(target), releaseFence)));
+                } catch (error) {
+                    if (isSyncEncryptionReconciliationRequiredError(error)) {
+                        const details = error.details;
+                        const diff = details.documentDiff;
+                        try {
+                            await state.logSyncEncryptionEvent(SYNC_ENCRYPTION_LOG_EVENTS.transition, {
+                                releaseCheck: 'v1.4.0/sync-encryption-upgrade-reconcile',
+                                outcome: 'reconciliation-required',
+                                publishMode,
+                                reason: details.reason,
+                                canPublishTrustedLocal: String(details.canPublishTrustedLocal),
+                                ...(diff ? {
+                                    localOnlyTasks: String(diff.localOnlyTasks),
+                                    remoteOnlyTasks: String(diff.remoteOnlyTasks),
+                                    differingTasks: String(diff.differingTasks),
+                                    localOnlyProjects: String(diff.localOnlyProjects),
+                                    remoteOnlyProjects: String(diff.remoteOnlyProjects),
+                                    differingProjects: String(diff.differingProjects),
+                                    localOnlySections: String(diff.localOnlySections),
+                                    remoteOnlySections: String(diff.remoteOnlySections),
+                                    differingSections: String(diff.differingSections),
+                                    localOnlyAreas: String(diff.localOnlyAreas),
+                                    remoteOnlyAreas: String(diff.remoteOnlyAreas),
+                                    differingAreas: String(diff.differingAreas),
+                                    localOnlyPeople: String(diff.localOnlyPeople),
+                                    remoteOnlyPeople: String(diff.remoteOnlyPeople),
+                                    differingPeople: String(diff.differingPeople),
+                                    settingsDiffer: String(diff.settingsDiffer),
+                                } : {}),
+                                ...(details.missingOrUnhashedAttachments !== undefined ? {
+                                    missingOrUnhashedAttachments: String(details.missingOrUnhashedAttachments),
+                                } : {}),
+                                ...(details.mismatchedAttachments !== undefined ? {
+                                    mismatchedAttachments: String(details.mismatchedAttachments),
+                                } : {}),
+                            }, { level: 'warn', force: true });
+                        } catch {                                                             }
+                    }
+                    throw error;
+                }
                 await location.invalidateCycleProofs();
                 await state.logSyncEncryptionEvent(SYNC_ENCRYPTION_LOG_EVENTS.transition,
                     { releaseCheck: 'v1.3.9/sync-artifact-context', format: '2', artifactKind: 'document', outcome: 'upgraded' });
+                if (options.allowTrustedLocalPublish) {
+                    await state.logSyncEncryptionEvent(SYNC_ENCRYPTION_LOG_EVENTS.transition, {
+                        releaseCheck: 'v1.4.0/sync-encryption-upgrade-reconcile',
+                        outcome: 'upgraded',
+                        publishMode,
+                    }, { level: 'info', force: true });
+                }
             }),
         disableSyncEncryption,
         changeSyncEncryptionPassphrase,

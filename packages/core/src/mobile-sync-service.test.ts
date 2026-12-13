@@ -12,8 +12,11 @@ import { createSyncEncryptionStateStore, readSyncLocationScope } from './sync-en
 import { defaultSyncCryptoPrimitives, encryptSyncArtifact } from './sync-crypto';
 import { createSyncEncryptionService } from './sync-encryption-service';
 import { createWebdavCapabilityProofStore } from './webdav-capability-proof';
-import { SYNC_BACKEND_KEY, SYNC_ENCRYPTION_STATE_KEY, WEBDAV_PASSWORD_KEY, WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY, CLOUD_PROVIDER_KEY, CLOUD_URL_KEY, CLOUD_TOKEN_KEY } from './sync-storage-keys';
-import type { AppData } from './types';
+import { SYNC_BACKEND_KEY, SYNC_ENCRYPTION_KEY_KEY, SYNC_ENCRYPTION_STATE_KEY, WEBDAV_PASSWORD_KEY, WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY, CLOUD_PROVIDER_KEY, CLOUD_URL_KEY, CLOUD_TOKEN_KEY } from './sync-storage-keys';
+import type { AppData, Attachment } from './types';
+import { createAttachmentUploadFailureLedger, recordNeverUploadedAttachmentRefusal } from './attachment-upload-refusal';
+import { consoleLogger, setLogger } from './logger';
+import { findPendingAttachmentUploads } from './sync-helpers';
 import * as payloadTrace from './sync-payload-trace';
 
 const emptyData = (): AppData => ({
@@ -194,6 +197,40 @@ describe('mobile sync service behind fake ports', () => {
     expect(clearDownloadBackoff).toHaveBeenCalledTimes(1);
   });
 
+  it('a sync settings change lets an attachment the server refused 3 times upload again', () => {
+    const stamp = '2026-12-10T00:00:00.000Z';
+    const refused: Attachment = {
+      id: 'attachment-refused', kind: 'file', title: 'photo.jpg', uri: '/local/photo.jpg',
+      localStatus: 'available', createdAt: stamp, updatedAt: stamp,
+    };
+    const data = {
+      tasks: [{ id: 't-refused', title: 'Task', status: 'inbox', createdAt: stamp, updatedAt: stamp, attachments: [refused] }],
+      projects: [], sections: [], areas: [], settings: {},
+    } as unknown as AppData;
+    const replaced: Attachment = { ...refused, id: 'attachment-replaced', cloudKey: 'attachments/a.jpg', pendingContentUpload: true };
+    const ledger = createAttachmentUploadFailureLedger();
+    const service = createMobileSyncService(createFakeHost().host);
+    const logged: string[] = [];
+    setLogger((payload) => { logged.push(JSON.stringify(payload)); });
+    try {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        recordNeverUploadedAttachmentRefusal(refused);
+        ledger.recordFailure(replaced, 'server_rejected');
+      }
+      expect(findPendingAttachmentUploads(data)).toEqual([]);
+      expect(ledger.mayUpload(replaced)).toBe(false);
+
+      service.clearMobileSyncConfigCache();
+
+      expect(findPendingAttachmentUploads(data).map((upload) => upload.attachmentId)).toEqual(['attachment-refused']);
+      expect(ledger.mayUpload(replaced)).toBe(true);
+      expect(logged.filter((line) => line.includes('v1.4.0/attachment-give-ups-cleared'))).toHaveLength(1);
+      expect(logged.join('\n')).not.toContain('photo');
+    } finally {
+      setLogger(consoleLogger);
+    }
+  });
+
   it('bounds forced follow-up receipts and one large-store comparison without changing queue or writes', async () => {
     const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'selfhosted',
       [CLOUD_URL_KEY]: 'https://private.example.com', }, secrets: { [CLOUD_TOKEN_KEY]: 'private-credential' } });
@@ -370,6 +407,18 @@ describe('mobile sync service behind fake ports', () => {
     expect(classifySyncFailure(status.lastSyncError)).toBe('auth');
   });
 
+  it.each([
+    ['The Internet connection appears to be offline.', 'network'],
+    ['Network request failed', 'request'],
+  ])('reports a request that fails with "%s" as a %s offline skip', async (message, cause) => {
+    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    vi.mocked(fake.host.core!.performSyncCycle!).mockRejectedValue(new TypeError(message));
+    const service = createMobileSyncService(fake.host);
+
+    await expect(service.performMobileSync(undefined, { manual: true }))
+      .resolves.toMatchObject({ success: true, skipped: 'offline', offlineCause: cause });
+  });
+
   it('skips a remote backend while the device is offline, without starting a cycle', async () => {
     const fake = createFakeHost({ values: WEBDAV_VALUES, offline: true });
     const service = createMobileSyncService(fake.host);
@@ -424,6 +473,53 @@ describe('mobile sync service behind fake ports', () => {
     expect(probe).toHaveBeenCalledWith({ webdav: expect.objectContaining({ url: 'https://candidate.example.com/dav/data.json' }) });
 
     expect(String(result.error ?? '')).not.toContain('PARTLY_ENCRYPTED');
+  });
+
+  it.each([
+    ['enabled', undefined],
+    ['remote-plaintext', 'elsewhere'],
+    ['remote-plaintext', '["cloud","dropbox"]'],
+  ] as const)(
+    'proves a plaintext Dropbox candidate while this device encrypts (%s, found at %s) so Settings can ask instead of failing', async (state, found) => {
+      const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'file' }, dropboxAppKey: 'candidate-client',
+        secrets: { [SYNC_ENCRYPTION_KEY_KEY]: Buffer.from(new Uint8Array(32).fill(1)).toString('base64') } });
+      fake.values.set(SYNC_ENCRYPTION_STATE_KEY, JSON.stringify({
+        state, discoveredSalt: '02'.repeat(16), discoveredParams: { mKib: 19456, t: 2, p: 1 },
+        ...(found ? { discoveredScope: found } : {}),
+      }));
+      const tokens = { accessToken: 'candidate-access', refreshToken: 'candidate-refresh', expiresAt: Date.now() + 3600_000 };
+      fake.host.core!.performSyncCycle = performSyncCycle;
+      fake.host.core!.downloadDropboxAppData = vi.fn(async () => ({ data: null, rev: null, remotePlaintext: true })) as never;
+      fake.host.core!.getDropboxAppDataMetadata = vi.fn(async () => ({ rev: 'data-rev' }));
+      const upload = vi.fn(async () => ({ rev: 'next-rev' }));
+      fake.host.core!.uploadDropboxAppData = upload;
+      const service = createMobileSyncService(fake.host);
+
+      const result = await service.performMobileSync(undefined, {
+        manual: true, activationProbe: true,
+        configOverride: { backend: 'cloud', cloudProvider: 'dropbox', dropbox: { tokens } },
+      });
+
+      expect(result).toMatchObject({ success: false, activationProof: 'remote-plaintext' });
+      expect(upload).not.toHaveBeenCalled();
+      expect(fake.values.get(SYNC_BACKEND_KEY)).toBe('file');
+    },
+  );
+
+  it('never reports a plaintext proof for a candidate when this device does not encrypt', async () => {
+    const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'off' }, dropboxAppKey: 'candidate-client' });
+    const tokens = { accessToken: 'candidate-access', refreshToken: 'candidate-refresh', expiresAt: Date.now() + 3600_000 };
+    fake.host.core!.performSyncCycle = performSyncCycle;
+    fake.host.core!.downloadDropboxAppData = vi.fn(async () => { throw new Error('Dropbox unavailable'); }) as never;
+    const service = createMobileSyncService(fake.host);
+
+    const result = await service.performMobileSync(undefined, {
+      manual: true, activationProbe: true,
+      configOverride: { backend: 'cloud', cloudProvider: 'dropbox', dropbox: { tokens } },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result).not.toHaveProperty('activationProof');
   });
 
   it('refuses a mixed Dropbox candidate while the stored backend is off', async () => {
@@ -849,6 +945,26 @@ describe('mobile sync service behind fake ports', () => {
     expect(fake.logs.some((line) => line.message === 'Sync aborted by app lifecycle transition')).toBe(false);
     await service.waitForMobileSyncIdle();
     expect(performSyncCycle).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails a manual sync on a plaintext location waiting for the encryption choice with that reason, not a missing passphrase', async () => {
+    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
+    const scope = await readSyncLocationScope({ getItem: async (key: string) => fake.values.get(key) ?? null });
+    fake.values.set(SYNC_ENCRYPTION_STATE_KEY, JSON.stringify({
+      state: 'remote-plaintext', discoveredSalt: '02'.repeat(16), discoveredParams: { mKib: 19456, t: 2, p: 1 }, discoveredScope: scope,
+    }));
+    const service = createMobileSyncService(fake.host);
+
+    const manual = await service.performMobileSync(undefined, { manual: true });
+
+    expect(manual.success).toBe(false);
+    expect(String(manual.error)).toContain('SyncEncryptionRemotePlaintextError');
+    expect(String(manual.error)).toContain('This sync location is not encrypted. Choose an option in the Encryption card.');
+    expect(String(manual.error)).not.toContain('passphrase');
+    expect(classifySyncFailure(manual.error)).toBe('encryption');
+    expect(vi.mocked(fake.host.core!.webdavPutSyncDocument!)).not.toHaveBeenCalled();
+    expect(fake.logs).toContainEqual(expect.objectContaining({ message: 'Manual sync waits for the plaintext location choice',
+      extra: expect.objectContaining({ releaseCheck: 'v1.4.0/sync-plaintext-choice-pending' }), force: true }));
   });
 
   it('never syncs a location this device holds as partly encrypted, manual or automatic', async () => {

@@ -33,6 +33,8 @@ import {
     NATIVE_HOST_CONTRACT_VERSION,
     NativeAttachmentCleanupUnconfirmedError,
     CLOUD_PROVIDER_KEY,
+    CLOUDKIT_READ_POSITION_STORAGE_KEY,
+    CLOUDKIT_WRITE_BASELINE_STORAGE_KEY,
     SYNC_BACKEND_KEY,
     generateUUID,
     NATIVE_REMINDER_STATE_STORAGE_KEY,
@@ -180,8 +182,9 @@ import { createIOSStartupPromptHost, createNativeAbout } from './host-about';
 import { readShareCard } from './host-share-card';
 import { createNativeAppSearch, type AppSearchCall } from './host-app-search';
 import { readMarkdownReferences } from './host-markdown-references';
+import { createIOSSiriReminders } from './host-ios-siri-reminders';
 import { enrichAndroidCaptureTitle, enrichAndroidEditorLinkTitles } from './host-link-title';
-import { createNativeAI } from './host-ai';
+import { createNativeAI, runNativeAIProviderSplit } from './host-ai';
 import { createIOSTaskAI } from './host-ios-task-ai';
 import { createIOSInboxAI } from './host-ios-inbox-ai';
 import { createIOSReviewAI } from './host-ios-review-ai';
@@ -227,6 +230,8 @@ import { createNativeAIRequestTimeoutMethods } from '../../../packages/core/src/
 import { createNativeAIReasoningEffortMethods } from '../../../packages/core/src/native-ai-reasoning-effort';
 import { createNativeAIGeminiThinkingBudgetMethods } from '../../../packages/core/src/native-ai-gemini-thinking-budget';
 import { readNativeAIProviderDeviceState } from '../../../packages/core/src/native-ai-provider-device-state';
+import { runOpenAICompatibleDeviceStep } from '../../../packages/core/src/ai-openai-compatible-migration';
+import { getAIKeySecretName, getAIKeyStorageKey } from '../../../packages/core/src/ai-config';
 import { createPreparedProjectAvailabilityMethods, createProjectAvailabilityMethods } from '../../../packages/core/src/native-host-contract-project-availability';
 import { SYNC_ENCRYPTION_STATE_KEY } from '../../../packages/core/src/sync-storage-keys';
 import { createNativeReminders } from './host-reminders';
@@ -450,19 +455,40 @@ const diagnosticsFileLog = createDiagnosticsLog({
 });
 const feedbackDiagnosticsBuffer = createFeedbackDiagnosticsBuffer();
 
+const REPEATED_RECEIPTS = new Set([
+    'v1.3.5/ios-device-storage', 'v1.3.5/ios-secure-storage', 'v1.3.5/ios-http-transport', 'v1.3.5/ios-sync-crypto',
+    'v1.3.5/ios-pomodoro-panel', 'v1.3.5/ios-pomodoro-alarm-effects', 'v1.3.5/ios-reminder-apply', 'v1.3.5/ios-reminder-lifecycle',
+    'v1.3.7/task-reminder-policy',
+    'v1.3.9/ios-widget-family-read', 'v1.3.9/ios-widget-family-publication', 'v1.3.5/ios-search-publication',
+]);
+const REPEATED_RECEIPT_INTERVAL_MS = 60_000;
+const MAX_TRACKED_RECEIPTS = 256;
+let lastLoggedSystemDateFormat: string | null = null;
+const receiptWrittenAt = new Map<string, number>();
+const repeatedReceipt = (entry: Parameters<typeof diagnosticsFileLog.append>[0]): boolean => {
+    const releaseCheck = entry.context?.releaseCheck;
+    if (entry.level !== 'info' || typeof releaseCheck !== 'string' || !REPEATED_RECEIPTS.has(releaseCheck)) return false;
+    const receipt = `${entry.message}\n${JSON.stringify(entry.context)}`;
+    const now = Date.now(), last = receiptWrittenAt.get(receipt);
+    if (last !== undefined && now - last < REPEATED_RECEIPT_INTERVAL_MS) return true;
+    if (last !== undefined || receiptWrittenAt.size < MAX_TRACKED_RECEIPTS) receiptWrittenAt.set(receipt, now);
+    return false;
+};
 
 const diagnosticsLog = {
     ...diagnosticsFileLog,
     append: (...args: Parameters<typeof diagnosticsFileLog.append>) => {
-
+        try {
+            if (repeatedReceipt(args[0])) return diagnosticsFileLog.path();
+        } catch {                                                                 }
         try {
             const entry = feedbackDiagnosticEntry(args[0]);
             if (entry) feedbackDiagnosticsBuffer.record(entry);
         } catch {                                                                 }
         return diagnosticsFileLog.append(...args);
     },
-    clear: () => { feedbackDiagnosticsBuffer.clear(); return diagnosticsFileLog.clear(); },
-    clearChecked: () => { feedbackDiagnosticsBuffer.clear(); return diagnosticsFileLog.clearChecked(); },
+    clear: () => { receiptWrittenAt.clear(); feedbackDiagnosticsBuffer.clear(); return diagnosticsFileLog.clear(); },
+    clearChecked: () => { receiptWrittenAt.clear(); feedbackDiagnosticsBuffer.clear(); return diagnosticsFileLog.clearChecked(); },
 };
 
 setLogger((payload) => {
@@ -619,8 +645,9 @@ const nativeSyncBindings: NativeSyncBindings = {
     trace: (line) => { try { native().log(line); } catch {                             } },
     scheduleBackgroundSync: (on) => { const bridge = native(); if (bridge.bgSyncSchedule) checked(bridge.bgSyncSchedule(on)); },
     isFossBuild,
-
-    listRecoverySnapshots: async () => sortRecoverySnapshotNames((JSON.parse(checked(native().fileList('files/snapshots'))) as string[] | null) ?? []),
+    ...(globalThis.__mindwtrHostPlatform === 'ios' ? {} : {
+        listRecoverySnapshots: async () => sortRecoverySnapshotNames((JSON.parse(checked(native().fileList('files/snapshots'))) as string[] | null) ?? []),
+    }),
 };
 
 
@@ -631,6 +658,22 @@ const nativeSync: NativeSync | null = globalThis.__mindwtrHostPlatform !== 'ios'
 let iosManualSync: NativeSync | null = null;
 let iosCleanupCallback: ((requestJSON: string) => unknown) | null = null;
 let iosDirectorySync: ReturnType<typeof createIosDirectoryFileSync> | null = null;
+const invalidIosEncryptionActionInput = (input: Record<string, unknown>): boolean => {
+    const action = input.action;
+    if (!action || typeof action !== 'object' || Array.isArray(action)
+        || typeof input.revision !== 'string' || !input.revision || input.revision.length > 100) return true;
+    const target = action as Record<string, unknown>;
+    const needsRequest = target.type === 'submit' || target.type === 'decline' || target.type === 'recheck';
+    if (Object.keys(input).length !== (needsRequest ? 3 : 2)
+        || needsRequest && (typeof input.requestId !== 'string' || !/^[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i.test(input.requestId))
+        || !needsRequest && input.requestId !== undefined) return true;
+    return !(target.type === 'open' || target.type === 'submit'
+        ? Object.keys(target).length === 2 && ['unlock', 'enable', 'upgrade', 'change', 'disable', 'abandon',
+            ...(target.type === 'submit' ? ['upgrade-trusted-local'] : [])].includes(target.flow as string)
+        : target.type === 'typed' ? Object.keys(target).length === 3 && ['current', 'next', 'confirm'].includes(target.field as string)
+            && typeof target.value === 'string' && target.value.length <= 1000
+            : ['cancel', 'decline', 'retry', 'recheck'].includes(target.type as string) && Object.keys(target).length === 1);
+};
 const iosCloudKitAvailable = () => globalThis.__mindwtrHostPlatform === 'ios'
     && native().cloudKitAvailable?.() === true && typeof globalThis.__mindwtrCloudKitCall === 'function';
 let iosSelectedCloudKitSource: ((metadataJSON: string, plaintextBase64: string) => string) | null = null;
@@ -652,6 +695,31 @@ const iosCloudKitRecords = createNativeCloudKitRecords(iosCloudKitCall, () => {
     void (async () => diagnosticsLog.append({ ts: new Date().toISOString(), level: 'warn', scope: 'native-ios',
         message: 'Native iOS CloudKit change subscription setup failed (non-fatal)',
         context: { releaseCheck: 'v1.3.9/ios-cloudkit-push', operation: 'subscribe', outcome: 'failed' } }, { force: true }))().catch(() => {});
+}, {
+    baselineStore: {
+        load: () => keyValue.get(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY),
+        save: (value) => keyValue.set(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY, value),
+    },
+    readPositionStore: {
+        load: () => keyValue.get(CLOUDKIT_READ_POSITION_STORAGE_KEY),
+        save: (value) => keyValue.set(CLOUDKIT_READ_POSITION_STORAGE_KEY, value),
+        clear: () => keyValue.remove(CLOUDKIT_READ_POSITION_STORAGE_KEY),
+    },
+    onReadChecked: (fields) => {
+        void (async () => diagnosticsLog.append({ ts: new Date().toISOString(), level: 'info', scope: 'native-ios',
+            message: 'Native iOS CloudKit read checked for changes since the last sync',
+            context: { releaseCheck: 'v1.4.0/ios-cloudkit-changes-read', ...fields } }, { force: true }))().catch(() => {});
+    },
+    onWriteCompared: (fields) => {
+        void (async () => diagnosticsLog.append({ ts: new Date().toISOString(), level: 'info', scope: 'native-ios',
+            message: 'Native iOS CloudKit upload compared with the last confirmed save',
+            context: { releaseCheck: 'v1.4.0/cloudkit-changed-rows-write', ...fields } }, { force: true }))().catch(() => {});
+    },
+    onBaselineTrimmed: (fields) => {
+        void (async () => diagnosticsLog.append({ ts: new Date().toISOString(), level: 'warn', scope: 'native-ios',
+            message: 'Native iOS CloudKit upload list trimmed to fit device storage',
+            context: { releaseCheck: 'v1.4.0/cloudkit-changed-rows-write', ...fields } }, { force: true }))().catch(() => {});
+    },
 });
 let iosDropboxControl: ((requestJSON: string) => unknown) | null = null;
 let iosDropboxRequestId: string | null = null;
@@ -671,9 +739,29 @@ const iosDropboxCapability: NativeIosDropboxCapability = {
             throw new Error('NOT_READY: Dropbox foreground owner changed'); },
     authorizationRequestId: () => { iosDropboxCapability.assertCurrent(); if (!iosDropboxRequestId) throw new Error('NOT_READY: Dropbox authorization requires its original Connect request'); return iosDropboxRequestId; },
     authorize: request => { iosDropboxCapability.assertCurrent(); if (request.requestId !== iosDropboxRequestId) throw new Error('NOT_READY: Dropbox authorization request changed'); const call = (globalThis as { __mindwtrDropboxCall?: (input: unknown, signal?: AbortSignal) => Promise<unknown> }).__mindwtrDropboxCall;
-        if (!call) throw new Error('NOT_READY: Dropbox authorization is unavailable'); return call(request, iosDropboxSignal); },
+        if (!call) throw new Error('NOT_READY: Dropbox authorization is unavailable');
+        return call(request, iosDropboxSignal).then(wire => {
+            let grant: unknown = null;
+            if (typeof wire === 'string') try { grant = JSON.parse(wire) as unknown; } catch { grant = null; }
+            const decoded = !!grant && typeof grant === 'object' && !Array.isArray(grant);
+            void diagnosticsLog.append({ ts: new Date().toISOString(), level: 'info', scope: 'native-ios', message: 'Native iOS Dropbox sign-in grant received',
+                context: { releaseCheck: 'v1.4.0/ios-dropbox-connect', outcome: decoded ? 'decoded' : 'refused' } }, { force: true }).catch(() => {});
+            return decoded ? grant : null;
+        }); },
 };
-const ensureIosManualSync = (): NativeSync => iosManualSync ??= createNativeSync({ ...nativeSyncBindings, dropbox: iosDropboxCapability,
+const iosDropboxNowConfigured = (): boolean => {
+    if (!iosDropboxControl) return false;
+    try { return iosDropboxCapability.configuration() !== null; } catch { return false; }
+};
+const ensureIosManualSync = (): NativeSync => {
+    if (iosManualSync && !iosManualSync.dropboxBinding && iosDropboxNowConfigured()) {
+        iosManualSync = null;
+        void diagnosticsLog.append({ ts: new Date().toISOString(), level: 'info', scope: 'native-ios', message: 'Native iOS sync rebuilt with its Dropbox configuration',
+            context: { releaseCheck: 'v1.4.0/ios-dropbox-option', outcome: 'rebuilt' } }, { force: true }).catch(() => {});
+    }
+    return iosManualSync ??= createIosManualSync();
+};
+const createIosManualSync = (): NativeSync => createNativeSync({ ...nativeSyncBindings, dropbox: iosDropboxCapability,
                     ...(iosCloudKitAvailable() ? { cloudKit: {
                         ...iosCloudKitRecords, isAvailable: iosCloudKitAvailable,
                         getAccountStatus: () => iosCloudKitRecords.accountStatus(),
@@ -682,6 +770,10 @@ const ensureIosManualSync = (): NativeSync => iosManualSync ??= createNativeSync
                     performFileSync: (path, options) => {
                         if (!iosDirectorySync) throw new Error('Directory File Sync requires an explicit manual action');
                         return iosDirectorySync.performFileSync(path, options);
+                    },
+                    withFileFolder: (run) => {
+                        if (!iosDirectorySync) throw new Error('Directory File Sync requires an explicit manual action');
+                        return iosDirectorySync.withFileFolder(run);
                     },
                     pickSyncFolder: () => {
                         if (!iosDirectorySync) throw new Error('Directory selection requires an explicit manual action');
@@ -847,7 +939,7 @@ const contract = createNativeHostContract({
     },
     projectPickerGroups: true,
     compactTaskEditor: globalThis.__mindwtrHostPlatform === 'android',
-    ...(globalThis.__mindwtrHostPlatform === 'android' ? { repeatingProjectCompletion: true } : {}),
+    ...(globalThis.__mindwtrHostPlatform === 'android' || globalThis.__mindwtrHostPlatform === 'ios' ? { repeatingProjectCompletion: true } : {}),
     ...(nativeAbout ? { about: nativeAbout } : {}),
     ...(iosAnalyticsAbout ? { analyticsAbout: iosAnalyticsAbout } : {}),
     ...(iosStartupPromptHost ? { startupPromptHost: iosStartupPromptHost } : {}),
@@ -1102,7 +1194,7 @@ const projectAttachmentInput = (json: string, withAttachmentId = false): { proje
     return input as { projectId: string; attachmentId?: string };
 };
 type MenuCommand = 'activateProject' | 'somedayMove' | 'somedayProjectMove' | 'taskDestinationMove' | 'taskDatesSave' | 'taskSwipeFocus' | 'taskRowChecklistEdit' | 'taskChecklistMove' | 'taskChecklistMoveUndo' | 'somedayUndo' | 'somedayTask' | 'somedaySection' | 'taskListSort' | 'archiveAction' | 'contextsAction' | 'trashAction' | 'reviewAction' | 'reviewTask' | 'calendarAction' | 'calendarCreate' | 'boardAction' | 'boardCreate'
-    | 'bulkAction' | 'focusGroup' | 'focusSave' | 'focusCriterion' | 'focusDelete' | 'focusReorder' | 'bulkCreate' | 'mindSweepAdd' | 'taskCompletedAt' | 'areaOrder' | 'areaColor' | 'areaRename' | 'projectNextAction' | 'savedSearchDelete' | 'savedSearchSort'
+    | 'bulkAction' | 'focusGroup' | 'focusSave' | 'focusCriterion' | 'focusDelete' | 'focusMove' | 'focusReorder' | 'bulkCreate' | 'mindSweepAdd' | 'taskCompletedAt' | 'areaOrder' | 'areaColor' | 'areaRename' | 'projectNextAction' | 'savedSearchDelete' | 'savedSearchSort'
     | 'generalSetting' | 'gtdSetting' | 'manageEditor' | 'manageDelete' | 'somedayRename' | 'somedayReorder' | 'somedayDelete' | 'dataSetting'
     | 'syncPreference' | 'setAISetting' | 'notificationsSetting' | 'calendarSetting' | SyncScreenCommand | AIScreenCommand | CalendarScreenCommand | AttachmentCommand | ProjectDetailCommand | TaskEditorCommand | DataCommand | StartupPromptCommand;
 
@@ -1530,9 +1622,9 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     inboxTokens: (input) => contract.getInboxFilterTokens(input),
     archiveTokens: (input) => contract.getArchiveFilterTokens(input),
     bulk: (input) => contract.getBulkActions(input),
-    focus: (input) => {
+    focus: ({ todayWidgetFilter, ...input }: Parameters<typeof contract.getFocus>[0] & { todayWidgetFilter?: unknown }) => {
         const reply = contract.getFocus(input);
-        if (reply.ok) cacheIOSFocusWidgetFilter(reply.value);
+        if (reply.ok && todayWidgetFilter !== 'hold') cacheIOSFocusWidgetFilter(reply.value);
         return reply;
     },
     focusSection: (input) => contract.getFocusSectionWindow(input),
@@ -1544,7 +1636,7 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
 
     generalSettings: (input) => contract.getGeneralSettings({ ...(input as Parameters<typeof contract.getGeneralSettings>[0]),
         ...(nativeAppSearch ? { appSearch: nativeAppSearch.device() } : {}),
-        ...(globalThis.__mindwtrHostPlatform === 'android' ? { fetchLinkTitlesRow: true } : {}) }),
+        ...(globalThis.__mindwtrHostPlatform === 'android' || globalThis.__mindwtrHostPlatform === 'ios' ? { fetchLinkTitlesRow: true } : {}) }),
     gtdSettings: (input) => contract.getGtdSettings(input),
     manageSettings: (input) => contract.getManageSettings(input),
     manageList: (input) => contract.getManageSettingsList(input),
@@ -1621,10 +1713,12 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     projectTagsOptions: (input) => contract.getProjectTagsEditOptions(input),
     projectDateOptions: (input) => contract.getProjectDateOptions(input),
     projectRepeatOptions: (input) => contract.getProjectRepeatOptions(input),
+    linkTitleTarget: (input) => contract.getLinkTitleTarget(input),
     projectSectionOrderOptions: (input: { projectId: string }) => contract.getProjectSectionOrderOptions({ ...input, sectionFlow: true }),
     projectNotesPreview: (input) => contract.getProjectNotesPreview(input),
 
     projectToSectionOptions: (input) => contract.getProjectToSectionOptions(input),
+    projectSectionMoveToProjectOptions: (input) => contract.getSectionMoveToProjectOptions(input),
     weeklyProjectCompletion: (input) => {
         const read = contract.getWeeklyReviewProjectCompletion(input);
         return read.ok ? { ok: true, value: { completion: read.value } } : read;
@@ -1750,6 +1844,7 @@ const MENU_COMMANDS: Record<MenuCommand, (input: never) => Reply | Promise<Reply
     focusSave: (input) => contract.saveFocusFilter(input),
     focusCriterion: (input) => contract.removeFocusFilterCriterion(input),
     focusDelete: (input) => contract.deleteFocusFilter(input),
+    focusMove: (input) => contract.moveFocusFilter(input),
     focusReorder: (input) => contract.reorderFocus(input),
 
     bulkCreate: (input) => contract.createBulkOrganizeDestination(input),
@@ -1882,6 +1977,7 @@ const boot = (legacyState: string, legacyBackup: string, recoveryLoad = false, j
     loaded = null;
     const result = await activateAndVerify(adapter, recoveryLoad);
     bootAdapter = adapter;
+    if (nativeAI && speechKeys) await runNativeAIProviderSplit(nativeAI, speechKeys);
     return result;
 });
 
@@ -1933,6 +2029,16 @@ const iosWatchReadiness = () => {
         || !bootAdapter.concurrentWritesGuarded || isSandboxMode() || isWorkspaceTransitionActive())
         throw new Error('NOT_READY: Watch intake requires current personal storage');
 };
+const iosPersonalStorageReadiness = () => {
+    try { iosWatchReadiness(); }
+    catch { throw new Error('NOT_READY: This change requires current personal storage'); }
+};
+const iosSiriReminders = createIOSSiriReminders({ current: iosPersonalStorageReadiness, requireSaved, acknowledged: (context) => {
+    try {
+        logInfo('Siri Reminder request acknowledged', { scope: 'native-ios', force: true,
+            context: { releaseCheck: 'v1.3.10/ios-siri-reminder-action', ...context } });
+    } catch {}
+} });
 const iosShareCaptureMethods = createNativeShareCaptureMethods({ contract, current: () => {
     if (globalThis.__mindwtrHostPlatform !== 'ios' || isSandboxMode() || isWorkspaceTransitionActive())
         throw new Error('ACTION_FAILED: Native share waits for its original workspace');
@@ -1998,7 +2104,7 @@ const aiTextConfigurationOwner = (owner: () => unknown, signal: AbortSignal) => 
     };
 };
 type AITextConfigurationSession = {
-    id: string; provider: 'openai' | 'gemini' | 'anthropic'; version: 1 | 2; adapter: NonNullable<ReturnType<typeof getStorageAdapter>>; generation: number;
+    id: string; provider: 'openai' | 'gemini' | 'anthropic' | 'openai-compatible'; version: 1 | 2; adapter: NonNullable<ReturnType<typeof getStorageAdapter>>; generation: number;
     settings: ReturnType<typeof useTaskStore.getState>['settings']; frozen: unknown;
     extraBodyAttempts: Map<string, { expected: unknown; pending: { authority: unknown[]; frozen: unknown } | null }>;
     acceptedAdvance: { generation: number; settings: ReturnType<typeof useTaskStore.getState>['settings']; frozen: unknown } | null;
@@ -2070,7 +2176,7 @@ const runAITextExtraBody = async (input: Record<string, unknown>, owner: (json: 
     const admit = (phase = 'current') => {
         const state = useTaskStore.getState();
         if (signal.aborted || globalThis.__mindwtrHostPlatform !== 'ios' || !session || session.id !== sessionId
-            || session.version !== 2 || session.provider !== 'openai' || iosAITextConfigurationSession !== session
+            || session.version !== 2 || session.provider !== 'openai-compatible' || iosAITextConfigurationSession !== session
             || bootAdapter !== session.adapter || getStorageAdapter() !== session.adapter
             || isSandboxMode() || isWorkspaceTransitionActive() || state.isLoading || state.editLockCount > 0
             || checked(owner(JSON.stringify({ phase }))) !== '')
@@ -2174,7 +2280,7 @@ const runAITextConfigurationSensitive = async (json: string, owner: (json: strin
                 || !taskEditValuesEqual(retry.authority, retry.frozen)))
                 throw new Error('STALE_REVISION: AI text endpoint retry changed');
             const session = currentAITextConfigurationSession(sessionId, true, !retry);
-            if (session.version !== version || (op === 'read-endpoint' || op === 'save-endpoint') && session.provider !== 'openai')
+            if (session.version !== version || (op === 'read-endpoint' || op === 'save-endpoint') && session.provider !== 'openai-compatible')
                 throw new Error('STALE_REVISION: AI text configuration provider changed');
             const admit = (request: object) => {
                 if (checked(owner(JSON.stringify(request))) !== '') throw new Error('STALE_REVISION: AI text configuration owner changed');
@@ -3442,10 +3548,13 @@ globalThis.MindwtrHost = {
                 throw new Error('INVALID_INPUT: The system date format must be a bounded string');
             }
             const applied = unwrap(contract.setSystemDateFormat({ systemDateFormat: format || null }));
-            try {
-                logInfo('System date format configured', { scope: 'regional-format', force: true,
-                    context: { releaseCheck: 'v1.3.9/ios-native-system-date-format', outcome: applied.systemDateFormat ? 'native' : 'locale-fallback' } });
-            } catch { }
+            if (format !== lastLoggedSystemDateFormat) {
+                lastLoggedSystemDateFormat = format;
+                try {
+                    logInfo('System date format configured', { scope: 'regional-format', force: true,
+                        context: { releaseCheck: 'v1.3.9/ios-native-system-date-format', outcome: applied.systemDateFormat ? 'native' : 'locale-fallback' } });
+                } catch { }
+            }
             return applied;
         });
     },
@@ -3556,7 +3665,7 @@ globalThis.MindwtrHost = {
                     light: STATUS_COLORS_BY_THEME[lightPreset ?? 'light'],
                     dark: STATUS_COLORS_BY_THEME[darkPreset ?? 'dark'],
                 },
-                priority: getTaskPriorityColors(lightPreset),
+                priority: getTaskPriorityColors(preset),
             };
         });
     },
@@ -3852,9 +3961,10 @@ globalThis.MindwtrHost = {
             if (globalThis.__mindwtrHostPlatform !== 'ios' || !bootAdapter) throw new Error('NOT_READY: Sync change schedule is unavailable');
             if (!iosManualSync) return { delayMs: null };
             const stored = (await keyValue.get(SYNC_BACKEND_KEY))?.trim();
-            const eligible = stored === 'webdav' || stored === 'cloudkit' && iosCloudKitAvailable()
-                || stored === 'cloud' && isNativeIosSelfHostedProvider(await keyValue.get(CLOUD_PROVIDER_KEY));
-            return iosManualSync.syncChangeSchedule(eligible);
+            const provider = stored === 'cloud' ? (await keyValue.get(CLOUD_PROVIDER_KEY))?.trim() : null;
+            const eligible = stored === 'webdav' || stored === 'file' || stored === 'cloudkit' && iosCloudKitAvailable()
+                || stored === 'cloud' && (provider === 'dropbox' || isNativeIosSelfHostedProvider(provider));
+            return iosManualSync.syncChangeSchedule(eligible, stored === 'file' ? 'file' : undefined);
         });
     },
     iosSearchObservation(): string {
@@ -5437,6 +5547,45 @@ globalThis.MindwtrHost = {
     projectToSectionUndoCommit(json: string): string {
         return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(await contract.commitPreparedProjectToSectionUndo(editorJson(json) as Parameters<typeof contract.commitPreparedProjectToSectionUndo>[0])); });
     },
+    sectionMoveToProjectOptions(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); requireSaved(); return unwrap(contract.getSectionMoveToProjectConversionOptions(completionJson(json, 4_096) as Parameters<typeof contract.getSectionMoveToProjectConversionOptions>[0])); });
+    },
+    sectionMoveToProjectPrepare(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); requireSaved(); return unwrap(contract.prepareSectionMoveToProjectConversion(completionJson(json, 4_096) as Parameters<typeof contract.prepareSectionMoveToProjectConversion>[0])); });
+    },
+    sectionMoveToProjectValidate(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(contract.validatePreparedSectionMoveToProject(editorJson(json) as Parameters<typeof contract.validatePreparedSectionMoveToProject>[0])); });
+    },
+    sectionMoveToProjectCommit(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(await contract.commitPreparedSectionMoveToProject(editorJson(json) as Parameters<typeof contract.commitPreparedSectionMoveToProject>[0])); });
+    },
+    sectionMoveToProjectUndoPrepare(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); requireSaved(); return unwrap(contract.prepareSectionMoveToProjectUndo(editorJson(json) as Parameters<typeof contract.prepareSectionMoveToProjectUndo>[0])); });
+    },
+    sectionMoveToProjectUndoValidate(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(contract.validatePreparedSectionMoveToProjectUndo(editorJson(json) as Parameters<typeof contract.validatePreparedSectionMoveToProjectUndo>[0])); });
+    },
+    sectionMoveToProjectUndoCommit(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(await contract.commitPreparedSectionMoveToProjectUndo(editorJson(json) as Parameters<typeof contract.commitPreparedSectionMoveToProjectUndo>[0])); });
+    },
+    sectionToProjectPrepare(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); requireSaved(); return unwrap(contract.prepareSectionToProject(completionJson(json, 4_096) as Parameters<typeof contract.prepareSectionToProject>[0])); });
+    },
+    sectionToProjectValidate(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(contract.validatePreparedSectionToProject(editorJson(json) as Parameters<typeof contract.validatePreparedSectionToProject>[0])); });
+    },
+    sectionToProjectCommit(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(await contract.commitPreparedSectionToProject(editorJson(json) as Parameters<typeof contract.commitPreparedSectionToProject>[0])); });
+    },
+    sectionToProjectUndoPrepare(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); requireSaved(); return unwrap(contract.prepareSectionToProjectUndo(editorJson(json) as Parameters<typeof contract.prepareSectionToProjectUndo>[0])); });
+    },
+    sectionToProjectUndoValidate(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(contract.validatePreparedSectionToProjectUndo(editorJson(json) as Parameters<typeof contract.validatePreparedSectionToProjectUndo>[0])); });
+    },
+    sectionToProjectUndoCommit(json: string): string {
+        return submit(async () => { if (globalThis.__mindwtrHostPlatform !== 'ios') throw new Error('INVALID_INPUT: Conversion requires iOS'); return unwrap(await contract.commitPreparedSectionToProjectUndo(editorJson(json) as Parameters<typeof contract.commitPreparedSectionToProjectUndo>[0])); });
+    },
     taskDeletePrepare(json: string): string {
         return submit(async () => { requireSaved(); return unwrap(contract.prepareTaskDelete(editorJson(json) as Parameters<typeof contract.prepareTaskDelete>[0])); });
     },
@@ -6271,7 +6420,7 @@ globalThis.MindwtrHost = {
             }
             const settings = question.settings, frozen = JSON.parse(JSON.stringify(settings));
             const provider = settings.ai?.provider ?? 'openai';
-            if (!['openai', 'gemini', 'anthropic'].includes(provider)) throw new Error('NOT_READY: Capture copilot is unavailable');
+            if (!['openai', 'gemini', 'anthropic', 'openai-compatible'].includes(provider)) throw new Error('NOT_READY: Capture copilot is unavailable');
             const generation = getPersistenceStatus().generation;
             const admit = (request: object) => {
                 if (checked(owner(JSON.stringify(request))) !== '') throw new Error('NOT_READY: Capture copilot owner is unavailable');
@@ -7301,6 +7450,50 @@ globalThis.MindwtrHost = {
             return result;
         });
     },
+    iosLinkTitleWrite(json: string): string {
+        const argumentCount = arguments.length;
+        return submit(async () => {
+            if (argumentCount !== 1 || typeof json !== 'string' || json.length > 1_000_000) throw new Error('INVALID_INPUT: Link title write takes one request');
+            iosPersonalStorageReadiness();
+            return unwrap(await contract.applyLinkTitle(JSON.parse(json)));
+        });
+    },
+    iosLinkTitleSetting(json: string): string {
+        const argumentCount = arguments.length;
+        return submit(async () => {
+            if (argumentCount !== 1 || typeof json !== 'string' || json.length > 1_000) throw new Error('INVALID_INPUT: Link title setting takes one request');
+            iosPersonalStorageReadiness();
+            const input = JSON.parse(json) as Record<string, unknown>;
+            if (!input || typeof input !== 'object' || Object.keys(input).sort().join() !== 'requestId,value' || typeof input.value !== 'boolean')
+                throw new Error('INVALID_INPUT: Link title setting takes a request ID and a boolean');
+            return unwrap(await contract.setGeneralSetting({ requestId: input.requestId as string, edit: { type: 'fetchLinkTitles', value: input.value } }));
+        });
+    },
+    iosProjectRepeatWrite(json: string): string {
+        const argumentCount = arguments.length;
+        return submit(async () => {
+            if (argumentCount !== 1 || typeof json !== 'string' || json.length > 4_000) throw new Error('INVALID_INPUT: Project repeat write takes one request');
+            iosPersonalStorageReadiness();
+            const input = JSON.parse(json) as Record<string, unknown>;
+            if (!input || typeof input !== 'object' || Object.keys(input).sort().join() !== 'count,projectId,requestId,unit')
+                throw new Error('INVALID_INPUT: Project repeat write takes a request ID, project ID, count and unit');
+            return unwrap(await contract.runProjectEdit({ ...input, kind: 'repeat' } as Parameters<typeof contract.runProjectEdit>[0]));
+        });
+    },
+    iosSiriReminderSnapshot(preferredId: string): string {
+        const argumentCount = arguments.length;
+        return submit(async () => {
+            if (argumentCount !== 1) throw new Error('INVALID_INPUT: Native iOS Siri Reminder snapshot takes one task ID');
+            return iosSiriReminders.snapshot(preferredId);
+        });
+    },
+    iosSiriReminderApply(requestJSON: string, claimedJSON: string): string {
+        const argumentCount = arguments.length;
+        return submit(async () => {
+            if (argumentCount !== 2) throw new Error('INVALID_INPUT: Native iOS Siri Reminder apply takes a request and its claims');
+            return iosSiriReminders.apply(requestJSON, claimedJSON);
+        });
+    },
     iosShortcutsSnapshot(): string {
         const argumentCount = arguments.length;
         return submit(async () => {
@@ -7410,7 +7603,7 @@ globalThis.MindwtrHost = {
             try {
                 const warning = ['Native iOS reminder response settled', 'Native iOS personal intake check failed'].includes(message);
                 (warning ? logWarn : logInfo)(message, { scope: globalThis.__mindwtrHostPlatform === 'ios' ? 'native-ios' : 'native-android',
-                    ...(warning || ['Native iOS capture copilot completed', 'Native iOS ordinary project next action confirmed', 'Native iOS CloudKit change notification received', 'Native Whisper model store initialized', 'Native Whisper model operation failed', 'Native Android sandbox switch requested', 'Native Android sandbox closed'].includes(message) ? { force: true } : {}), context: JSON.parse(contextJson) as Record<string, unknown> });
+                    ...(warning || ['Native iOS capture copilot completed', 'Native iOS RN attachment without a file hash opened after a container move', 'Native iOS analytics opt-out finished', 'Native iOS store review requested', 'Native iOS ordinary project next action confirmed', 'Native iOS CloudKit change notification received', 'Native iOS stale sync finished its operation', 'Native iOS Someday order retry returned', 'Native iOS Retry tap returned', 'Native Whisper model store initialized', 'Native Whisper model operation failed', 'Native Android sandbox switch requested', 'Native Android sandbox closed'].includes(message) ? { force: true } : {}), context: JSON.parse(contextJson) as Record<string, unknown> });
             } catch {                                                    }
             return {};
         });
@@ -8171,7 +8364,7 @@ globalThis.MindwtrHost = {
             if (Object.keys(input).sort().join(',') !== 'edit,requestId'
                 || !edit || typeof edit !== 'object' || Array.isArray(edit)
                 || typeof (edit as Record<string, unknown>).type !== 'string'
-                || !['push', 'pushTarget', 'pushColor', 'deleteMindwtrCalendar'].includes((edit as Record<string, unknown>).type as string)) {
+                || !['push', 'pushIncludeStartDates', 'pushTarget', 'pushColor', 'deleteMindwtrCalendar'].includes((edit as Record<string, unknown>).type as string)) {
                 throw new Error('INVALID_INPUT: Invalid Calendar push setting');
             }
             return unwrap(await contract.setCalendarSetting(input as Parameters<typeof contract.setCalendarSetting>[0]));
@@ -8596,7 +8789,7 @@ globalThis.MindwtrHost = {
     iosAITextConfigurationSessionOpenV2(id: string, provider: string): string {
         return submit(async () => {
             if (globalThis.__mindwtrHostPlatform !== 'ios' || !bootAdapter || !/^[0-9a-f-]{36}$/.test(id)
-                || (provider !== 'openai' && provider !== 'gemini' && provider !== 'anthropic')
+                || (provider !== 'openai' && provider !== 'gemini' && provider !== 'anthropic' && provider !== 'openai-compatible')
                 || (useTaskStore.getState().settings.ai?.provider ?? 'openai') !== provider)
                 throw new Error('NOT_READY: AI provider configuration is unavailable');
             requireSaved();
@@ -8647,7 +8840,7 @@ globalThis.MindwtrHost = {
                 const result = await discoverNativeAITextModels({
                     provider: session.provider, enabled: options.enabled, model: options.model, copilotModel: options.copilotModel,
                     modelOptions: options.modelOptions, copilotModelOptions: options.copilotModelOptions,
-                    baseUrl: session.provider === 'openai' ? session.settings.ai?.baseUrl : undefined,
+                    baseUrl: session.provider === 'openai-compatible' ? session.settings.ai?.baseUrl : undefined,
                     consent: metadata.consent, isFossBuild,
                 }, {
                     current, signal,
@@ -8684,7 +8877,7 @@ globalThis.MindwtrHost = {
     },
     iosAITextConfigurationPrepareV2(json: string, owner: () => unknown, recordedFor: string | null): string {
         return submit(async signal => {
-            if (recordedFor !== null && recordedFor !== 'openai' && recordedFor !== 'gemini' && recordedFor !== 'anthropic')
+            if (recordedFor !== null && recordedFor !== 'openai' && recordedFor !== 'gemini' && recordedFor !== 'anthropic' && recordedFor !== 'openai-compatible')
                 throw new Error('INVALID_INPUT: AI provider consent observation is invalid');
             return unwrap(await aiTextConfigurationMethods.prepareV2(completionJson(json, 32 * 1024), aiTextConfigurationOwner(owner, signal), recordedFor));
         });
@@ -8736,7 +8929,7 @@ globalThis.MindwtrHost = {
     },
     iosAITextConfigurationAcknowledged(outcome: string = 'settings-saved', provider: string = 'openai', kind: string = 'scalar'): string {
         return submit(async () => {
-            if (globalThis.__mindwtrHostPlatform !== 'ios' || !['openai', 'gemini', 'anthropic'].includes(provider) || !['scalar', 'enabled', 'model', 'copilotModel', 'provider', 'anthropicThinking', 'thinkingBudget', 'extraBodyParams', 'credential', 'endpoint', 'consent'].includes(kind) || !['settings-saved', 'credential-saved', 'credential-cleared', 'endpoint-saved', 'consent-record-failed'].includes(outcome)) return null;
+            if (globalThis.__mindwtrHostPlatform !== 'ios' || !['openai', 'gemini', 'anthropic', 'openai-compatible'].includes(provider) || !['scalar', 'enabled', 'model', 'copilotModel', 'provider', 'anthropicThinking', 'thinkingBudget', 'extraBodyParams', 'credential', 'endpoint', 'consent'].includes(kind) || !['settings-saved', 'credential-saved', 'credential-cleared', 'endpoint-saved', 'consent-record-failed'].includes(outcome)) return null;
             try {
                 logInfo('Native iOS AI text configuration completed', { scope: 'native-ios', force: true,
                     context: { releaseCheck: 'v1.3.9/ios-ai-text-configuration', outcome, provider, kind } });
@@ -8873,6 +9066,35 @@ globalThis.MindwtrHost = {
         });
     },
 
+    iosAIProviderSplitDeviceStep(): string {
+        return submit(async () => {
+            if (globalThis.__mindwtrHostPlatform !== 'ios' || !bootAdapter || isSandboxMode() || isWorkspaceTransitionActive())
+                throw new Error('NOT_READY: AI provider split is unavailable');
+            await flushPendingSave(); requireSaved();
+            const secrets = globalThis.__mindwtrSecrets as HostSecrets;
+            const credentialCopy = await runOpenAICompatibleDeviceStep({
+                settings: () => useTaskStore.getState().settings,
+                updateSettings: (updates) => useTaskStore.getState().updateSettings(updates),
+                isFossBuild,
+                keys: {
+                    read: async (slot) => (await secrets.getSecret(getAIKeySecretName(slot)))
+                        || (await keyValue.get(getAIKeyStorageKey(slot))) || '',
+                    write: async (slot, value) => {
+                        if (value) {
+                            await secrets.setSecret(getAIKeySecretName(slot), value, 'when-unlocked');
+                            return;
+                        }
+                        const secure = await secrets.getSecret(getAIKeySecretName(slot));
+                        const legacy = await keyValue.get(getAIKeyStorageKey(slot));
+                        await secrets.deleteSecret(getAIKeySecretName(slot));
+                        if (legacy && (!secure || legacy === secure)) await keyValue.remove(getAIKeyStorageKey(slot));
+                    },
+                },
+            });
+            await flushPendingSave(); requireSaved();
+            return { credentialCopy };
+        });
+    },
     iosAIProviderDeviceState(json: string, owner: () => unknown,
         inspect: (provider: string, account: string, legacy: string) => unknown): string {
         return submit(async (signal) => {
@@ -9070,23 +9292,33 @@ globalThis.MindwtrHost = {
                 || isSandboxMode() || isWorkspaceTransitionActive() || typeof control !== 'function' || typeof channel !== 'function'
                 || typeof json !== 'string' || new TextEncoder().encode(json).byteLength > 128 * 1024) throw unavailable();
             const input = JSON.parse(json) as Record<string, unknown>;
+            const automatic = { syncStored: 'startup', syncResume: 'resume', syncLeave: 'leave', syncChange: 'change' } as const;
+            const automaticReason = Object.hasOwn(automatic, name) ? automatic[name as keyof typeof automatic] : null;
             if (!input || typeof input !== 'object' || Array.isArray(input)
                 || !['openSyncSettings', 'syncSettings', 'closeSyncSettings', 'selectSyncBackend', 'pickSyncFolder', 'syncNow', 'syncPull',
-                    'continueSyncWithoutFiles'].includes(name)) throw unavailable();
+                    'continueSyncWithoutFiles', 'runSyncEncryptionAction'].includes(name) && !automaticReason) throw unavailable();
+            if (name === 'runSyncEncryptionAction' && invalidIosEncryptionActionInput(input)) throw unavailable();
             if (name === 'selectSyncBackend' && !['off', 'file'].includes(input.option as string)) throw unavailable();
             if (['pickSyncFolder', 'syncNow'].includes(name)
                 && (typeof input.revision !== 'string' || !input.revision || input.revision.length > 100
                     || Object.keys(input).some((field) => !['requestId', 'revision'].includes(field)))) throw unavailable();
-            if (name === 'syncPull' && Object.keys(input).length !== 0) throw unavailable();
+            if ((name === 'syncPull' || automaticReason) && Object.keys(input).length !== 0) throw unavailable();
             if (name === 'continueSyncWithoutFiles' && (Object.keys(input).length !== 3 || typeof input.picked !== 'boolean'
                 || typeof input.requestId !== 'string' || typeof input.questionId !== 'string')) throw unavailable();
             requireSaved();
             const persistence = getPersistenceStatus();
             if (persistence.failed || persistence.queued || persistence.inFlight || persistence.immediate || persistence.retrying) throw unavailable();
             ensureIosManualSync().settingsHost.encryption.mode = 'saved-webdav-or-local';
-            const directory = createIosDirectoryFileSync(nativeSyncBindings, channel, control as (request: string) => unknown);
+            const directory = createIosDirectoryFileSync(nativeSyncBindings, channel, control as (request: string) => unknown,
+                ensureIosManualSync().encryptionState);
             iosDirectorySync = directory;
             try {
+                if (automaticReason) {
+                    if ((await keyValue.get(SYNC_BACKEND_KEY))?.trim() !== 'file') return { ok: true as const, value: { success: true, skipped: true } };
+                    const answer = await ensureIosManualSync().performStoredAutomaticSync(automaticReason);
+                    await flushPendingSave(); requireSaved();
+                    return { ok: true as const, value: { success: answer.success === true, skipped: Boolean(answer.skipped) } };
+                }
                 if (name === 'syncPull') {
                     const value = await ensureIosManualSync().performStoredManualSync();
                     await flushPendingSave(); requireSaved();
@@ -9110,6 +9342,7 @@ globalThis.MindwtrHost = {
     },
     iosForegroundSync(name: string, json: string, cleanup: unknown, currentTargetURI?: unknown, dropboxControl?: unknown): string {
         return submit(async (signal) => {
+            const commandStartedAt = Date.now();
             if (iosForegroundFailure) throw iosForegroundFailure;
             const unavailable = () => new Error('NOT_READY: Foreground sync is unavailable');
             const IOS_STORED_SYNC_COMMANDS = ['syncStored', 'syncResume', 'syncLeave', 'syncChange', 'syncPush', 'syncPull'];
@@ -9143,23 +9376,7 @@ globalThis.MindwtrHost = {
             if (name === 'archiveRetention' && (Object.keys(input).length !== 1 || typeof input.editorOpen !== 'boolean')) {
                 throw new Error('INVALID_INPUT: Archive retention requires the editor state');
             }
-            if (name === 'runSyncEncryptionAction') {
-                const action = input.action;
-                const invalid = () => new Error('INVALID_INPUT: Invalid selected encryption request');
-                if (!action || typeof action !== 'object' || Array.isArray(action)
-                    || typeof input.revision !== 'string' || !input.revision || input.revision.length > 100) throw invalid();
-                const target = action as Record<string, unknown>;
-                const needsRequest = target.type === 'submit' || target.type === 'decline' || target.type === 'recheck';
-                if (Object.keys(input).length !== (needsRequest ? 3 : 2)
-                    || needsRequest && (typeof input.requestId !== 'string' || !/^[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i.test(input.requestId))
-                    || !needsRequest && input.requestId !== undefined) throw invalid();
-                const valid = target.type === 'open' || target.type === 'submit'
-                    ? Object.keys(target).length === 2 && ['unlock', 'enable', 'change', 'disable', 'abandon'].includes(target.flow as string)
-                    : target.type === 'typed' ? Object.keys(target).length === 3 && ['current', 'next', 'confirm'].includes(target.field as string)
-                        && typeof target.value === 'string' && target.value.length <= 1000
-                        : ['cancel', 'decline', 'retry', 'recheck'].includes(target.type as string) && Object.keys(target).length === 1;
-                if (!valid) throw invalid();
-            }
+            if (name === 'runSyncEncryptionAction' && invalidIosEncryptionActionInput(input)) throw new Error('INVALID_INPUT: Invalid selected encryption request');
             if (dropboxControl !== undefined && typeof dropboxControl !== 'function') throw unavailable();
             const dropboxConfig = typeof dropboxControl === 'function' ? (() => {
                 const raw = (dropboxControl as (json: string) => unknown)(JSON.stringify({ phase: 'configuration' }));
@@ -9216,11 +9433,12 @@ globalThis.MindwtrHost = {
                 const selfHosted = stored === 'cloud' && isNativeIosSelfHostedProvider(await keyValue.get(CLOUD_PROVIDER_KEY));
                 const dropboxSelected = !!dropboxConfig && stored === 'cloud' && (await keyValue.get(CLOUD_PROVIDER_KEY))?.trim() === 'dropbox';
                 const cloudKitSelected = stored === 'cloudkit' && iosCloudKitAvailable();
-                const fileMetadata = stored === 'file' && ['openSyncSettings', 'syncSettings', 'closeSyncSettings', 'answerSyncMissingFiles'].includes(name);
-                if (stored && stored !== 'off' && stored !== 'webdav' && !selfHosted && !cloudKitSelected && !dropboxSelected && !fileMetadata) return refused;
+                const settingsWrite = ['openSyncSettings', 'syncSettings', 'closeSyncSettings', 'answerSyncMissingFiles',
+                    'selectSyncBackend', 'saveSyncBackend', 'testSyncConnection', 'connectDropbox', 'disconnectDropbox', 'continueSyncWithoutFiles'].includes(name)
+                    || name === 'syncNow' && (input.webdav !== undefined || input.selfHosted !== undefined || dropboxPanelCall);
+                if (stored && stored !== 'off' && stored !== 'webdav' && !selfHosted && !cloudKitSelected && !dropboxSelected && !settingsWrite) return refused;
                 if (cloudKitSyncNow && !cloudKitSelected) return refused;
-                if (IOS_STORED_SYNC_COMMANDS.includes(name) && stored !== 'webdav' && !selfHosted && !cloudKitSelected
-                    && !(name === 'syncPull' && dropboxSelected)) {
+                if (IOS_STORED_SYNC_COMMANDS.includes(name) && stored !== 'webdav' && !selfHosted && !cloudKitSelected && !dropboxSelected) {
                     if (name === 'syncPull') try {
                         await diagnosticsLog.append({ ts: new Date().toISOString(), level: 'info', scope: 'native-ios',
                             message: 'Native iOS pull Sync command settled',
@@ -9292,16 +9510,17 @@ globalThis.MindwtrHost = {
                     const after = getPersistenceStatus();
                     if (after.failed || after.queued || after.inFlight || after.immediate || after.retrying) throw unavailable();
                 }
-                let storedResult: { success: boolean; skipped: boolean } | null = null;
+                let storedResult: { success: boolean; skipped: boolean; toast?: { title: string; message: string; tone: string } } | null = null;
                 if (IOS_STORED_SYNC_COMMANDS.includes(name)) {
-                    const answer = name === 'syncPull' ? await iosManualSync!.performStoredManualSync()
-                        : await iosManualSync!.performStoredAutomaticSync(name === 'syncStored' ? 'startup'
-                            : name === 'syncLeave' ? 'leave' : name === 'syncChange' ? 'change' : name === 'syncPush' ? 'push' : 'resume');
+                    const manual = name === 'syncPull' ? await iosManualSync!.performStoredManualSync() : null;
+                    const answer = manual ?? await iosManualSync!.performStoredAutomaticSync(name === 'syncStored' ? 'startup'
+                        : name === 'syncLeave' ? 'leave' : name === 'syncChange' ? 'change' : name === 'syncPush' ? 'push' : 'resume');
                     await flushPendingSave();
                     requireSaved();
                     const after = getPersistenceStatus();
                     if (after.failed || after.queued || after.inFlight || after.immediate || after.retrying) throw unavailable();
-                    storedResult = { success: answer.success === true, skipped: Boolean(answer.skipped) };
+                    storedResult = { success: answer.success === true, skipped: Boolean(answer.skipped),
+                        ...(manual?.toast ? { toast: manual.toast } : {}) };
                 }
                 const result = downloadResult ?? (storedResult ? { ok: true as const, value: storedResult }
                     : name === 'syncSettings' ? contract.getSyncSettings(input)
@@ -9316,7 +9535,15 @@ globalThis.MindwtrHost = {
                             || option === 'cloudkit' && iosCloudKitAvailable() || option === 'dropbox' && !!dropboxConfig);
                     }
                 }
-                if (currentTargetURI === undefined && !((name === 'syncChange' || name === 'syncPush') && storedResult?.skipped)
+                if (name === 'connectDropbox' || name === 'openSyncSettings' && dropboxSelected) try {
+                    const saved = (await keyValue.get(SYNC_BACKEND_KEY))?.trim() === 'cloud' && (await keyValue.get(CLOUD_PROVIDER_KEY))?.trim() === 'dropbox';
+                    const shown = contract.getSyncSettings({});
+                    const connected = shown.ok && shown.value.panel?.kind === 'dropbox' && (shown.value.panel as { connected?: boolean }).connected === true;
+                    await diagnosticsLog.append({ ts: new Date().toISOString(), level: 'info', scope: 'native-ios', message: 'Native iOS Dropbox saved backend checked',
+                        context: { releaseCheck: 'v1.4.0/ios-dropbox-saved', operation: name, outcome: saved ? 'saved' : 'not-saved', connected: String(connected) } }, { force: true });
+                } catch { }
+                const quietSettingsRead = ['openSyncSettings', 'syncSettings', 'closeSyncSettings'].includes(name) && result.ok && Date.now() - commandStartedAt < 2_000;
+                if (currentTargetURI === undefined && !quietSettingsRead && !((name === 'syncChange' || name === 'syncPush') && storedResult?.skipped)
                     && (name !== 'projectAttachmentDownload' || result.ok && result.value && typeof result.value === 'object'
                     && 'status' in result.value && result.value.status === 'available')) try {
                     const diagnostic = name === 'projectAttachmentDownload' ? { message: 'Native iOS Project file availability settled', releaseCheck: 'v1.3.5/ios-project-file-download' }
@@ -9346,8 +9573,14 @@ globalThis.MindwtrHost = {
     sendAboutHeartbeat(): string {
         return submit(async () => unwrap(await contract.sendAboutHeartbeat()));
     },
+    syncAboutAnalyticsOptOut(): string {
+        return submit(async () => unwrap(await contract.syncAboutAnalyticsOptOut()));
+    },
     startupPromptAction(json: string): string {
         return submit(async () => unwrap(await contract.startupPromptAction(completionJson(json, 2048))));
+    },
+    attemptAboutStoreReview(json: string): string {
+        return submit(async () => unwrap(await contract.attemptAboutStoreReview(completionJson(json, 2048) as Parameters<typeof contract.attemptAboutStoreReview>[0])));
     },
     gettingStartedOutcome(json: string): string {
         return submit(async () => unwrap(contract.probeGettingStartedOutcome(completionJson(json, 2048) as Parameters<typeof contract.probeGettingStartedOutcome>[0])));

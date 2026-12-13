@@ -3,6 +3,8 @@ import {
     addMonths,
     endOfMonth as endOfGregorianMonth,
     format,
+    formatDistance,
+    formatDistanceStrict,
     getYear as getGregorianYear,
     isSameDay,
     isSameMonth as isSameGregorianMonth,
@@ -15,7 +17,7 @@ import {
     startOfMonth as startOfGregorianMonth,
     type Locale,
 } from 'date-fns';
-import { ar, cs, da, de, enGB, enUS, es, faIR, fr, hi, hu, it, ja, ko, nl, pl, ptBR, ru, sv, tr, uk, vi, zhCN, zhTW } from 'date-fns/locale';
+import { ar, cs, da, de, enGB, enUS, es, faIR, fr, hi, hu, id, it, ja, ko, nl, pl, ptBR, ru, sv, tr, uk, vi, zhCN, zhTW } from 'date-fns/locale';
 import {
     addMonths as addJalaliMonths,
     endOfMonth as endOfJalaliMonth,
@@ -66,6 +68,7 @@ const DATE_LOCALE_BY_LANGUAGE: Record<Language, Locale> = {
     sv,
     da,
     hu,
+    id,
     uk,
 };
 const LOCALE_TAG_BY_LANGUAGE: Record<Language, string> = {
@@ -93,6 +96,7 @@ const LOCALE_TAG_BY_LANGUAGE: Record<Language, string> = {
     sv: 'sv-SE',
     da: 'da-DK',
     hu: 'hu-HU',
+    id: 'id-ID',
     uk: 'uk-UA',
 };
 
@@ -455,11 +459,15 @@ export function getQuickDate(preset: QuickDatePreset, now: Date = new Date()): D
 export function isQuickDatePresetSelected(
     preset: QuickDatePreset,
     selectedDate: Date | null | undefined,
-    now: Date = new Date()
+    now: Date = new Date(),
+    shownPresets: readonly QuickDatePreset[] = [preset],
 ): boolean {
-    if (!selectedDate || preset === 'no_date') return false;
-    const presetDate = getQuickDate(preset, now);
-    return presetDate ? isSameDay(selectedDate, presetDate) : false;
+    if (!selectedDate) return false;
+    const firstMatch = shownPresets.find((candidate) => {
+        const candidateDate = candidate === 'no_date' ? null : getQuickDate(candidate, now);
+        return candidateDate ? isSameDay(selectedDate, candidateDate) : false;
+    });
+    return firstMatch === preset;
 }
 
 export function resolveDateLocaleTag(params: {
@@ -578,6 +586,15 @@ export function getMonthNamesForLanguage(language: Language): string[] {
         }
     }
     return names;
+}
+
+
+export function formatTimeAgo(date: Date, now: Date, language?: string | null): string {
+    const locale = DATE_LOCALE_BY_LANGUAGE[normalizeLanguage(language)];
+    const past = date.getTime() > now.getTime() ? now : date;
+    return now.getTime() - past.getTime() < 60_000
+        ? formatDistance(past, now, { addSuffix: true, locale })
+        : formatDistanceStrict(past, now, { addSuffix: true, locale, roundingMethod: 'floor' });
 }
 
 

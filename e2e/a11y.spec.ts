@@ -15,7 +15,10 @@ const FIXTURE = {
         { id: 'a11y-inbox', title: 'A11y inbox capture', status: 'inbox' as const },
         { id: 'a11y-due', title: 'A11y due today', status: 'next' as const, dueDate: localDateKey(0), projectId: 'a11y-project' },
         { id: 'a11y-waiting', title: 'A11y waiting item', status: 'waiting' as const },
-        { id: 'a11y-focus', title: 'A11y focus item', status: 'next' as const, isFocusedToday: true },
+        {
+            id: 'a11y-focus', title: 'A11y focus item', status: 'next' as const, isFocusedToday: true,
+            dueDate: localDateKey(0), projectId: 'a11y-project', contexts: ['@desk'], timeEstimate: '30min',
+        },
     ],
 };
 
@@ -104,3 +107,59 @@ for (const theme of THEMES) {
         expect([...new Set(found)]).toEqual([]);
     });
 }
+
+
+for (const theme of THEMES) {
+    test(`the task editor date calendar keeps every day readable in the ${theme} theme (#1302)`, async ({ page }) => {
+        if (theme === 'system-oled') await page.emulateMedia({ colorScheme: 'light' });
+        await dismissOnboarding(page);
+        await seedTheme(page, theme);
+        await seedAppData(page, {
+            tasks: [{ id: 'calendar-contrast', title: 'Calendar contrast', status: 'next', dueDate: localDateKey(0) }],
+            settings: { theme, gtd: { taskEditor: { presentation: 'inline' } } },
+        });
+        await page.goto('/?view=next');
+        await page.getByText('Calendar contrast', { exact: true }).dblclick();
+        await page.getByRole('button', { name: /^Due Date/ }).click();
+        const calendar = page.getByRole('group', { name: /Calendar$/ });
+        await expect(calendar).toBeVisible();
+        await page.addScriptTag({ content: axeSource });
+        const failures = await calendar.evaluate(async (element) => {
+            const result = await (window as unknown as { axe: { run: (context: Element, options: unknown) => Promise<{ violations: Array<{ nodes: Array<{ target: string[] }> }> }> } })
+                .axe.run(element, { runOnly: { type: 'rule', values: ['color-contrast'] } });
+            return result.violations.flatMap((violation) => violation.nodes.map((node) => node.target.join(' ')));
+        });
+        expect(failures).toEqual([]);
+    });
+}
+
+const runAxeLabelRule = async (page: Page): Promise<string[]> => {
+    await page.addScriptTag({ content: axeSource });
+    return page.evaluate(async () => {
+        const results = await (window as unknown as {
+            axe: {
+                run: (
+                    context: Document,
+                    options: { runOnly: { type: 'rule'; values: string[] } }
+                ) => Promise<{ violations: Array<{ id: string; nodes: Array<{ target: string[] }> }> }>;
+            };
+        }).axe.run(document, { runOnly: { type: 'rule', values: ['label'] } });
+        return results.violations.flatMap((violation) => violation.nodes.map((node) => node.target.join(' ')));
+    });
+};
+
+test('names every WebDAV and self-hosted field in Settings › Sync', async ({ page }) => {
+    await dismissOnboarding(page);
+    await seedAppData(page, FIXTURE);
+    await page.goto('/?view=settings');
+    await page.locator('#main-content').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.getByRole('button', { name: 'Sync', exact: true }).click();
+
+    await page.getByRole('button', { name: 'WebDAV', exact: true }).click();
+    await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+    expect(await runAxeLabelRule(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Self-hosted', exact: true }).click();
+    await expect(page.getByLabel('Access token', { exact: true })).toBeVisible();
+    expect(await runAxeLabelRule(page)).toEqual([]);
+});

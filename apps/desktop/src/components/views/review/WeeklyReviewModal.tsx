@@ -5,20 +5,22 @@ import {
     buildReviewSteps,
     createAIProvider,
     DEFAULT_AREA_COLOR,
-    filterReviewSuggestionsToKnownIds,
     formatI18nTemplate,
     formatTimeSpentLabel,
     getExternalCalendarDaySummaries,
     getUsedTaskTokens,
+    getWeeklyReviewAnalysisError,
     getWeeklyReviewBuckets,
     getWeeklyReviewRecapPage,
     getProjectAccentColor,
     einkSafeColor,
+    isActionableWeeklyReviewSuggestion,
     isSandboxMode,
     isTaskInActiveProject,
     isTaskFinished,
     parseProjectNextActionInput,
     parseStoredReviewStepSession,
+    readWeeklyReviewAnalysis,
     resolveFeatureFlags,
     resolveReviewStepSession,
     safeFormatDate,
@@ -256,7 +258,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
         [staleItems],
     );
     const inboxTasks = weeklyBuckets.inbox;
-    const waitingGroups = weeklyBuckets.waitingGroups;
+    const { waitingGroups, waitingProjects } = weeklyBuckets;
     const { somedaySections, weekRecap } = weeklyBuckets;
     const projectEntries = weeklyBuckets.projectEntries;
     const projectEntryById = useMemo(
@@ -269,8 +271,9 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
         useUiStore.getState().setProjectView({ selectedProjectId: projectId });
         dispatchNavigateEvent('projects');
     });
-    const reactivateSomedayProject = async (projectId: string) => {
-        if (!useTaskStore.getState().projects.some((project) => project.id === projectId && project.status === 'someday' && !project.deletedAt)) return;
+    const reactivateDeferredProject = async (projectId: string) => {
+        if (!useTaskStore.getState().projects.some((project) => project.id === projectId
+            && (project.status === 'someday' || project.status === 'waiting') && !project.deletedAt)) return;
         try {
             const result = await updateProject(projectId, { status: 'active' });
             if (result && !result.success) throw new Error(result.error || 'Failed to reactivate project');
@@ -284,10 +287,9 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     const calendarReviewItems = weeklyBuckets.calendarItems;
 
 
-    const waitingTasks = useMemo(
-        () => [...waitingGroups.due, ...waitingGroups.scheduled, ...waitingGroups.unscheduled],
-        [waitingGroups],
-    );
+    const waitingScheduledCount = waitingGroups.scheduled.length + waitingProjects.scheduled.length;
+    const waitingCount = waitingScheduledCount + waitingGroups.due.length + waitingGroups.unscheduled.length
+        + waitingProjects.due.length + waitingProjects.unscheduled.length;
     const externalCalendarReviewItems = useMemo(
         () => getExternalCalendarDaySummaries(externalCalendarEvents),
         [externalCalendarEvents],
@@ -464,10 +466,6 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
         return null;
     };
 
-    const isActionableSuggestion = (suggestion: ReviewSuggestion) => (
-        suggestion.action === 'someday' || suggestion.action === 'archive'
-    );
-
     const toggleSuggestion = (id: string) => {
         setAiSelectedIds((prev) => {
             const next = new Set(prev);
@@ -510,20 +508,11 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
             const response = await provider.analyzeReview({ items: staleItems });
 
 
-            const suggestions = filterReviewSuggestionsToKnownIds(
-                response.suggestions || [],
-                staleItems.map((item) => item.id),
-            );
+            const { suggestions, selectedIds } = readWeeklyReviewAnalysis(response, staleItems, { includeProjects: true });
             setAiSuggestions(suggestions);
-            const defaultSelected = new Set(
-                suggestions
-                    .filter(isActionableSuggestion)
-                    .map((suggestion) => suggestion.id),
-            );
-            setAiSelectedIds(defaultSelected);
+            setAiSelectedIds(new Set(selectedIds));
         } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            setAiError(message || t('ai.errorBody'));
+            setAiError(getWeeklyReviewAnalysisError(error, t, apiKey, settings));
         } finally {
             setAiLoading(false);
         }
@@ -532,7 +521,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     const applyAiSuggestions = async () => {
         const selectedSuggestions = aiSuggestions
             .filter((suggestion) => aiSelectedIds.has(suggestion.id))
-            .filter(isActionableSuggestion);
+            .filter((suggestion) => isActionableWeeklyReviewSuggestion(suggestion, { includeProjects: true }));
 
         const taskUpdates = selectedSuggestions
             .filter((suggestion) => !getSuggestionProjectId(suggestion.id))
@@ -643,7 +632,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
         </div>
     );
 
-    const renderSomedayRows = (tasks: Task[], projects: Project[]) => (
+    const renderDeferredRows = (tasks: Task[], projects: Project[]) => (
         <>
             {projects.map((project) => (
                 <DeferredProjectRow
@@ -653,7 +642,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
                     t={t}
                     theme={settings?.theme}
                     onOpen={openProject}
-                    onReactivate={(projectId) => void reactivateSomedayProject(projectId)}
+                    onReactivate={(projectId) => void reactivateDeferredProject(projectId)}
                 />
             ))}
             {tasks.map((task) => <TaskItem key={task.id} task={task} showProjectBadgeInActions={false} />)}
@@ -889,16 +878,14 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
                             {t('review.waitingHint')}
                         </p>
                         <div className="space-y-2">
-                            {waitingTasks.length === 0 ? (
+                            {waitingCount === 0 ? (
                                 <div className="text-center py-12 text-muted-foreground">
                                     <p>{t('review.waitingEmpty')}</p>
                                 </div>
                             ) : (
                                 <>
-                                    {[...waitingGroups.due, ...waitingGroups.unscheduled].map((task) => (
-                                        <TaskItem key={task.id} task={task} showProjectBadgeInActions={false} />
-                                    ))}
-                                    {waitingGroups.scheduled.length > 0 && (
+                                    {renderDeferredRows([...waitingGroups.due, ...waitingGroups.unscheduled], [...waitingProjects.due, ...waitingProjects.unscheduled])}
+                                    {waitingScheduledCount > 0 && (
                                         <div className="pt-4">
                                             <button
                                                 type="button"
@@ -906,11 +893,11 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
                                                 className="mb-2 flex items-center gap-1 text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground"
                                             >
                                                 {showScheduledWaiting ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                                                {t('review.notDueYet')} ({waitingGroups.scheduled.length})
+                                                {t('review.notDueYet')} ({waitingScheduledCount})
                                             </button>
-                                            {showScheduledWaiting && waitingGroups.scheduled.map((task) => (
-                                                <TaskItem key={task.id} task={task} showProjectBadgeInActions={false} />
-                                            ))}
+                                            {showScheduledWaiting && <div className="space-y-2">
+                                                {renderDeferredRows(waitingGroups.scheduled, waitingProjects.scheduled)}
+                                            </div>}
                                         </div>
                                     )}
                                 </>
@@ -1073,7 +1060,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
                         {aiSuggestions.length > 0 && (
                             <div className="space-y-3">
                                 {aiSuggestions.map((suggestion) => {
-                                    const actionable = isActionableSuggestion(suggestion);
+                                    const actionable = isActionableWeeklyReviewSuggestion(suggestion, { includeProjects: true });
                                     const suggestionTitle = staleItemTitleMap[suggestion.id] || suggestion.id;
                                     const actionLabel = t(`review.aiAction.${suggestion.action}`);
                                     return (
@@ -1251,14 +1238,14 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
                                                 {title ?? t('viewSections.noSection')} ({count})
                                             </summary>
                                             <div className="space-y-2 pb-3">
-                                                {renderSomedayRows([...tasks.due, ...tasks.unscheduled], [...projects.due, ...projects.unscheduled])}
+                                                {renderDeferredRows([...tasks.due, ...tasks.unscheduled], [...projects.due, ...projects.unscheduled])}
                                                 {scheduledCount > 0 && (
                                                     <ReviewDetails
                                                         label={`${t('review.notDueYet')} (${scheduledCount})`}
                                                         summaryClassName="text-muted-foreground hover:text-foreground"
                                                     >
                                                         {() => <div className="space-y-2 pt-1">
-                                                            {renderSomedayRows(tasks.scheduled, projects.scheduled)}
+                                                            {renderDeferredRows(tasks.scheduled, projects.scheduled)}
                                                         </div>}
                                                     </ReviewDetails>
                                                 )}

@@ -194,7 +194,7 @@ actor NativeNotificationResponses {
         guard let response = NativeReminderResponse.capture(request, deliveredAt: now, receivedAt: now,
             actionIdentifier: UNNotificationDefaultActionIdentifier, namespace: namespace) else { throw CocoaError(.coderInvalidValue) }
         _ = try retain(response, wake: {
-            NativeAppModel.shared.requestNotificationResponses()
+            NativeAppModel.shared.receiveNotificationResponseCapture()
         }, callbackManaged: true)
         if publisher == nil { publisherFailed = false; startPublisher() }
     }
@@ -231,12 +231,18 @@ actor NativeNotificationResponses {
         pendingCaptures[response.requestID] = entry; captureOrder.append(response.requestID)
         return entry
     }
-    fileprivate func receive(_ response: NativeReminderResponse, wake: Wake?, completion: NativeReminderCallbackCompletion) {
+    fileprivate func receive(_ response: NativeReminderResponse, wake: Wake?, completion: NativeReminderCallbackCompletion) async {
         do {
             _ = try retain(response, wake: wake, callbackManaged: true, completion: completion)
             if publisher == nil { publisherFailed = false; startPublisher() }
         }
         catch { record(response.action, outcome: "capture-refused") }
+        await NativeReminderCaptureLease.shared.hold()
+        await releaseCaptureLeaseIfIdle()
+    }
+    private func releaseCaptureLeaseIfIdle() async {
+        guard publisher == nil else { return }
+        await NativeReminderCaptureLease.shared.release()
     }
     private func ensureCold() async throws {
         if let coldTask { try await coldTask.value; return }
@@ -554,7 +560,10 @@ actor NativeNotificationResponses {
         guard publisher == nil, !publisherFailed, !captureOrder.isEmpty,
               mode == .unchecked || mode == .legacy || mode == .held else { return }
         let id = UUID(); publisherID = id
-        publisher = Task { await publishPending(id) }
+        publisher = Task {
+            await publishPending(id)
+            await releaseCaptureLeaseIfIdle()
+        }
     }
     private func publishPending(_ id: UUID) async {
         defer { if publisherID == id { publisherID = nil; publisher = nil } }
@@ -808,6 +817,23 @@ actor NativeNotificationResponses {
     }
 }
 
+@MainActor
+final class NativeReminderCaptureLease {
+    static let shared = NativeReminderCaptureLease()
+    private var identifier = UIBackgroundTaskIdentifier.invalid
+    func hold() {
+        guard identifier == .invalid else { return }
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "Native reminder capture") {
+            Task { @MainActor in NativeReminderCaptureLease.shared.release() }
+        }
+    }
+    func release() {
+        guard identifier != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(identifier)
+        identifier = .invalid
+    }
+}
+
 fileprivate final class NativeReminderCallbackCompletion: @unchecked Sendable {
     private let lock = NSLock()
     private var completion: (() -> Void)?
@@ -877,7 +903,7 @@ final class NativeNotificationDelegate: NSObject, UIApplicationDelegate, UNUserN
             await original?.recordForegroundReminderPresentation(sound: sound)
         }, wake: { [weak original] in
             guard let original else { return }
-            original.requestNotificationResponses()
+            original.receiveNotificationResponseCapture()
             NotificationCenter.default.post(name: NativeNotificationResponses.changed, object: nil)
         })
         callbackLock.lock(); defer { callbackLock.unlock() }
@@ -966,7 +992,7 @@ final class NativeNotificationDelegate: NSObject, UIApplicationDelegate, UNUserN
         let completion = NativeReminderCallbackCompletion({})
         await NativeNotificationResponses.shared.rememberCallbackFixture(completion, response: response)
         let callbacks = PersonalCallbacks(foreground: { _ in }, wake: { [weak original] in
-            original?.requestNotificationResponses()
+            original?.receiveNotificationResponseCapture()
             NotificationCenter.default.post(name: NativeNotificationResponses.changed, object: nil)
         })
         submit(response, original: callbacks, completion: completion)
@@ -1127,7 +1153,8 @@ struct MindwtrNativeApp: App {
         let isDev = false
         #endif
         NativeAppInfo.install(NativeAppInfo.encode(info: Bundle.main.infoDictionary ?? [:], bundleIdentifier: Bundle.main.bundleIdentifier,
-            systemVersion: UIDevice.current.systemVersion, isPad: UIDevice.current.userInterfaceIdiom == .pad, isDev: isDev))
+            systemVersion: UIDevice.current.systemVersion, isPad: UIDevice.current.userInterfaceIdiom == .pad, isDev: isDev,
+            deviceModel: NativeAppInfo.machineIdentifier()))
     }
     @State private var model = NativeAppModel.shared
     @StateObject private var workspace = NativeAppModel.session
@@ -1171,6 +1198,7 @@ final class AppLockController: ObservableObject {
     @Published private(set) var authenticating = false
     @Published private(set) var errorKey: String?
     @Published private(set) var nonce = 0
+    @Published private(set) var deviceUnavailable = false
     var relockDelayMinutes = 0
     private var relockPolicy = NativeAppLockRelockPolicy()
     private var promptedNonce = -1
@@ -1184,15 +1212,26 @@ final class AppLockController: ObservableObject {
     var testOutcomes: [String] = []
 #endif
     var concealed: Bool { enabled == nil || locked }
+    private var enforced: Bool { enabled == true && !deviceUnavailable }
 
     func saved(_ value: Bool, justEnabled: Bool = false) {
         let firstRead = enabled == nil
         let changed = enabled != value
         if changed { enabled = value }
-        if firstRead || changed || justEnabled { relockPolicy.reset() }
-        if !value { clearLock() }
+        if firstRead || changed || justEnabled {
+            relockPolicy.reset()
+            deviceUnavailable = value && !justEnabled && !deviceCanAuthenticate()
+        }
+        if !value || deviceUnavailable { clearLock() }
         else if justEnabled && phase != .background && successfulAuthenticationGeneration == authenticationGeneration { clearLock() }
         else if firstRead || changed { lock() }
+    }
+
+    private func deviceCanAuthenticate() -> Bool {
+#if DEBUG && targetEnvironment(simulator)
+        if let next = testOutcomes.first { return next != "unavailable" }
+#endif
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
     }
 
     private func clearLock() {
@@ -1213,9 +1252,9 @@ final class AppLockController: ObservableObject {
     }
 
     func concealSnapshot() {
-        guard enabled != false, privacyCovers.isEmpty else { return }
+        guard enabled != false, !deviceUnavailable, privacyCovers.isEmpty else { return }
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-            for window in scene.windows where window.isKeyWindow {
+            for window in scene.windows where !window.isHidden && window.alpha > 0 {
                 let cover = UIView(frame: window.bounds)
                 cover.backgroundColor = .systemBackground
                 cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -1231,11 +1270,11 @@ final class AppLockController: ObservableObject {
         let previous = phase
         phase = next
         if previous == .active && next != .active && !authenticating {
-            relockPolicy.leave(unlocked: enabled == true && !locked, now: Date().timeIntervalSince1970)
+            relockPolicy.leave(unlocked: enforced && !locked, now: Date().timeIntervalSince1970)
         }
         if next == .active {
             let warmReturn = relockPolicy.resume(delayMinutes: relockDelayMinutes, now: Date().timeIntervalSince1970)
-            if enabled == true && locked && !authenticating && warmReturn {
+            if enforced && locked && !authenticating && warmReturn {
                 locked = false
                 errorKey = nil
                 NSLog("Native App lock warm return releaseCheck=v1.3.9/ios-app-lock-delay outcome=within-delay")
@@ -1250,27 +1289,28 @@ final class AppLockController: ObservableObject {
         if next == .background {
             authenticationGeneration += 1
             context?.invalidate()
-            if enabled == true { lock() }
+            if enforced { lock() }
         } else if previous == .active && next == .inactive && !authenticating {
             authenticationGeneration += 1
-            if enabled == true { lock() }
+            if enforced { lock() }
         }
     }
 
     func autoUnlock(label: (String) -> String) async {
-        guard enabled == true, locked, phase == .active, !authenticating, promptedNonce != nonce else { return }
+        guard enforced, locked, phase == .active, !authenticating, promptedNonce != nonce else { return }
         let candidate = nonce
         do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
-        guard candidate == nonce, enabled == true, locked, phase == .active, !authenticating,
+        guard candidate == nonce, enforced, locked, phase == .active, !authenticating,
               promptedNonce != candidate else { return }
         promptedNonce = candidate
         await unlock(label: label)
     }
 
     func unlock(label: (String) -> String) async {
-        guard enabled == true, locked else { return }
+        guard enforced, locked else { return }
         promptedNonce = nonce
         if await authenticate(reason: label("appLock.prompt"), label: label) { locked = false }
+        else if errorKey == "appLock.unavailable" { deviceUnavailable = true; clearLock() }
     }
 
     func authenticate(reason: String, label: (String) -> String) async -> Bool {
@@ -1569,6 +1609,7 @@ private struct AppLockRoot: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             observedApplicationActive = true
+            model.foregroundGateChanged()
             model.dropboxAuthorizationDidBecomeActive()
             model.appleRemindersDidBecomeActive()
             model.notificationSettingsDidBecomeActive()
@@ -1592,6 +1633,7 @@ private struct AppLockRoot: View {
             model.retireProcessInboxAI()
             model.retireTaskAI()
             observedApplicationActive = false
+            model.foregroundGateChanged()
             model.retireTrashPresentation()
             model.retireCaptureEditNavigation()
             model.suspendEntityLinks()
@@ -1606,7 +1648,7 @@ private struct AppLockRoot: View {
             model.cancelCalendarPushLifecycle()
             model.cancelSearchLifecycle()
             model.cancelProjectAttachmentDownload()
-            if !dropboxBrowser { model.clearSettingsSyncForPrivacy() }
+            if !dropboxBrowser { model.clearSettingsSyncForPrivacy(reopeningOnReturn: true) }
             model.stopTaskAudioForBackground()
             model.cancelTaskFileImport()
             model.cancelProjectFileImport()
@@ -1625,6 +1667,7 @@ private struct AppLockRoot: View {
             model.retireCalendarFeed()
         }
         .onChange(of: phase) { next in
+            model.foregroundGateChanged()
             let dropboxBrowser = model.dropboxAuthorizationSceneChanged(next)
             if next == .background { model.cancelAppleRemindersIntent(); model.cancelNotificationSettingsIntent(); model.cancelCalendarSettingsIntent(); model.retireCalendarFeed() }
             model.observeForegroundSyncScene(next, token: startupToken)
@@ -1640,7 +1683,7 @@ private struct AppLockRoot: View {
                 model.cancelSearchLifecycle()
                 model.cancelProjectAttachmentDownload()
                 model.cancelProjectFileAvailabilityRecovery()
-                if !dropboxBrowser { model.clearSettingsSyncForPrivacy() }
+                if !dropboxBrowser { model.clearSettingsSyncForPrivacy(reopeningOnReturn: true) }
                 model.stopTaskAudioForBackground()
                 model.cancelTaskFileImport()
                 model.cancelProjectFileImport()
@@ -1659,6 +1702,7 @@ private struct AppLockRoot: View {
             model.requestSearchLifecycle(token: model.completedStartupToken, active: applicationActive)
         }
         .onChange(of: lock.concealed) { concealed in
+            model.foregroundGateChanged()
             if concealed {
                 model.retireTrashPresentation()
                 model.retireCaptureEditNavigation()
@@ -1675,7 +1719,7 @@ private struct AppLockRoot: View {
                 model.cancelSearchLifecycle()
                 model.cancelProjectAttachmentDownload()
                 model.cancelProjectFileAvailabilityRecovery()
-                model.clearSettingsSyncForPrivacy()
+                model.clearSettingsSyncForPrivacy(reopeningOnReturn: true)
                 model.cancelTaskFileImport()
                 model.cancelProjectFileImport()
                 model.dismissTaskShare()
@@ -1684,7 +1728,8 @@ private struct AppLockRoot: View {
         }
         .onChange(of: scheme) { next in model.widgetAppearanceChanged(next == .dark ? .dark : .light) }
         .onChange(of: lock.enabled) { _ in model.searchPolicyChanged() }
-        .onChange(of: lock.authenticating) { _ in model.searchPolicyChanged() }
+        .onChange(of: lock.deviceUnavailable) { unavailable in if unavailable { model.logAppLockDeviceUnavailable() } }
+        .onChange(of: lock.authenticating) { _ in model.foregroundGateChanged(); model.searchPolicyChanged() }
         .onChange(of: model.appLockActive) { _ in model.searchPolicyChanged() }
         .onChange(of: foreground) { next in
             model.requestForegroundSync(token: next.token, active: next.active)
@@ -1698,6 +1743,9 @@ private struct AppLockRoot: View {
         }
         .onChange(of: model.notificationResponseContextClean) { clean in
             if clean { model.externalContextBecameClean() }
+        }
+        .onChange(of: model.automaticSyncContextClean) { clean in
+            if clean { model.automaticSyncContextBecameClean() }
         }
         #if DEBUG && targetEnvironment(simulator)
         .overlay(alignment: .bottom) {

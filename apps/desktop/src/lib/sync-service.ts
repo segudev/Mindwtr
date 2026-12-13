@@ -9,6 +9,7 @@ import {
     webdavGetSyncDocument,
     type SyncEncryptionStatus,
     type SyncEncryptionTransitionProgress,
+    type SyncEncryptionUpgradeOptions,
     webdavHeadFile,
     webdavPutSyncDocument,
     syncEncryptedArtifactName,
@@ -129,9 +130,11 @@ import {
     type WebDavConfig,
 } from './sync-attachment-backends';
 import {
+    clearCloudKitWriteBaseline,
     ensureCloudKitReady,
     readRemoteCloudKit,
     writeRemoteCloudKit,
+    commitCloudKitChangeToken,
 } from './cloudkit-sync';
 import {
     getBaseSyncUrl,
@@ -159,11 +162,6 @@ import {
     toStableJson,
     yieldToRenderer,
 } from './sync-service-utils';
-import {
-    clearAttachmentValidationFailures,
-    getAttachmentValidationFailureAttempts,
-    handleAttachmentValidationFailure,
-} from './sync-attachment-validation';
 import {
     ensureWebdavCapabilityProof,
     rememberWebdavCapabilityProof,
@@ -274,6 +272,7 @@ type SyncServiceDependencies = {
     ensureCloudKitReady: typeof ensureCloudKitReady;
     readRemoteCloudKit: typeof readRemoteCloudKit;
     writeRemoteCloudKit: typeof writeRemoteCloudKit;
+    commitCloudKitChangeToken: typeof commitCloudKitChangeToken;
 };
 
 const defaultGetTauriFetch = async (): Promise<typeof fetch | undefined> => {
@@ -325,6 +324,7 @@ const defaultSyncServiceDependencies: SyncServiceDependencies = {
     ensureCloudKitReady,
     readRemoteCloudKit,
     writeRemoteCloudKit,
+    commitCloudKitChangeToken,
 };
 
 let syncServiceDependencies: SyncServiceDependencies = {
@@ -729,11 +729,22 @@ function resolveRequestedDropboxCredentialHandleAtExecution(
     return pendingHandle;
 }
 
+function webdavOrigin(url: string | undefined): string | null {
+    try {
+        return new URL((url ?? '').trim()).origin;
+    } catch {
+        return null;
+    }
+}
+
 async function resolveWebdavPassword(config: WebDavConfig): Promise<string> {
     if (typeof config.password === 'string') return config.password;
     if (config.hasPassword === false) return '';
     if (!isTauriRuntimeEnv()) return '';
-    const stored = await invokeSyncNative<string>('get_webdav_password').catch(() => null);
+    const saved = await invokeSyncNative<WebDavConfig>('get_webdav_config').catch(() => null);
+    const requestedOrigin = webdavOrigin(config.url);
+    if (saved && (requestedOrigin === null || requestedOrigin !== webdavOrigin(saved.url))) return '';
+    const stored = saved ? await invokeSyncNative<string>('get_webdav_password').catch(() => null) : null;
     if (stored !== null && (stored || !config.hasPassword)) return stored;
     void logWarn('Saved WebDAV password unavailable', {
         scope: 'sync', extra: { releaseCheck: 'v1.3.10/webdav-password-read', outcome: 'unavailable' },
@@ -887,6 +898,7 @@ type DesktopSyncCycleContext = {
 
 
     deferAttachmentPrepareUntilRead: boolean;
+    cloudKitReadPositionPending: boolean;
 };
 
 
@@ -956,6 +968,7 @@ const createDesktopSyncCycleContext = (): DesktopSyncCycleContext => ({
     allowLegacyWebdavPlaintext: false,
     syncEncryptionOff: false,
     deferAttachmentPrepareUntilRead: false,
+    cloudKitReadPositionPending: false,
 });
 
 const createFetchWithAbortForContext = async (context: DesktopSyncCycleContext): Promise<typeof fetch> => {
@@ -1198,6 +1211,7 @@ export class SyncService {
         }
 
         SyncService.updateSyncStatus({ backend });
+        if (backend !== 'cloudkit') clearCloudKitWriteBaseline();
         if (backend !== 'off') return;
 
 
@@ -1360,7 +1374,6 @@ export class SyncService {
         clearFastSyncState();
         clearLocalSyncStatus();
         clearAttachmentSyncState();
-        clearAttachmentValidationFailures();
     }
 
     private static finalizeAttachmentWarningState(context: { hadAttachmentWarning: boolean }, result: Pick<SyncRunResult, 'success'>) {
@@ -1786,8 +1799,12 @@ export class SyncService {
     static async upgradeSyncEncryption(
         passphrase: string,
         onProgress?: (progress: SyncEncryptionTransitionProgress) => void,
+        options?: SyncEncryptionUpgradeOptions,
     ): Promise<void> {
-        return runSyncRestoreExclusive(() => SyncService.encryptionService().upgradeSyncEncryption(passphrase, { onProgress }));
+        return runSyncRestoreExclusive(() => SyncService.encryptionService().upgradeSyncEncryption(passphrase, {
+            onProgress,
+            allowTrustedLocalPublish: options?.allowTrustedLocalPublish,
+        }));
     }
 
     static async disableSyncEncryption(
@@ -2799,8 +2816,12 @@ export class SyncService {
                     throw error;
                 }
             },
-            cloudKitRead: async () => syncServiceDependencies.readRemoteCloudKit(),
+            cloudKitRead: async () => {
+                context.cloudKitReadPositionPending = true;
+                return syncServiceDependencies.readRemoteCloudKit();
+            },
             cloudKitWrite: async (sanitized) => {
+                context.cloudKitReadPositionPending = true;
                 await syncServiceDependencies.writeRemoteCloudKit(sanitized);
             },
             resolveDropboxToken: (forceRefresh) => SyncService.runDropboxTransientRetry(
@@ -3406,6 +3427,11 @@ export class SyncService {
             logSyncWarning('Dropbox credential cleanup remains pending', error);
         }
         const context = createDesktopSyncCycleContext();
+        const commitCloudKitReadPosition = (): void => {
+            if (!context.cloudKitReadPositionPending || options.activationProbe) return;
+            context.cloudKitReadPositionPending = false;
+            syncServiceDependencies.commitCloudKitChangeToken();
+        };
 
 
         const encryptionStateBeforeProbe = options.activationProbe
@@ -3533,7 +3559,7 @@ export class SyncService {
                         }
                     },
                     acceptCoveredSnapshot: (expectedData) => SyncService.isCoveredLocalSnapshot(expectedData),
-                    cleanupAttachmentTempFiles: () => cleanupAttachmentTempFiles(getAttachmentCleanupDeps()),
+                    cleanupAttachmentTempFiles: (data) => cleanupAttachmentTempFiles(getAttachmentCleanupDeps(), data),
                     shouldRunAttachmentPhase: async (data, phase) => {
 
 
@@ -3586,6 +3612,7 @@ export class SyncService {
                         });
                     },
                     finalizeSuccess: (mergedData, info) => {
+                        commitCloudKitReadPosition();
                         info.acceptCoveredSnapshot(mergedData);
                         if (getStoreState().lastDataChangeAt > info.getLocalSnapshotChangeAt()) {
                             void syncServiceDependencies.logInfo('Sync store refresh kept an edit made after the last snapshot check', {
@@ -3602,6 +3629,7 @@ export class SyncService {
                         SyncService.clearCoveredQueuedSyncRun(info.getLocalSnapshotChangeAt(), options);
                     },
                     onUnchangedSkip: (localSnapshotChangeAt) => {
+                        commitCloudKitReadPosition();
                         SyncService.lastSuccessfulSyncLocalChangeAt = localSnapshotChangeAt;
                         if (getStoreState().lastDataChangeAt !== localSnapshotChangeAt) {
                             void syncServiceDependencies.logInfo('Sync kept an edit made during an unchanged sync pending', {
@@ -3718,15 +3746,6 @@ export const __syncServiceTestUtils = {
     },
     clearWebdavDownloadBackoff() {
         clearAttachmentSyncState();
-    },
-    clearAttachmentValidationFailures() {
-        clearAttachmentValidationFailures();
-    },
-    simulateAttachmentValidationFailure(attachment: Attachment, error?: string) {
-        return handleAttachmentValidationFailure(attachment, error);
-    },
-    getAttachmentValidationFailureAttempts(attachmentId: string) {
-        return getAttachmentValidationFailureAttempts(attachmentId);
     },
     resolveDropboxCleanupTokenForTests(
         clientId: string,

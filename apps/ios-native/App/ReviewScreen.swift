@@ -103,7 +103,7 @@ struct ReviewScreen: View {
             Task { await model.editReviewOverview(expansion: ["type": area ? "toggleArea" : "toggleProject", "id": item.text("id")]) }
         } label: {
             HStack(spacing: 10) {
-                if area { Circle().fill(item.text("color").isEmpty ? palette.tint : Color(hex: item.text("color"))).frame(width: 9, height: 9) }
+                if area { Circle().fill(palette.einkSafe(item.text("color").isEmpty ? palette.tint : Color(hex: item.text("color")))).frame(width: 9, height: 9) }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.text("title")).rnFont(area ? 16 : 15, .bold)
                     HStack(spacing: 5) {
@@ -216,7 +216,7 @@ private struct ReviewScopeOption: View {
     let id: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
+        PickerRowButton(action: action) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).rnFont(15, .bold).foregroundStyle(palette.text)
@@ -230,7 +230,7 @@ private struct ReviewScopeOption: View {
             .background(palette.filter, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? palette.tint : palette.border, lineWidth: 1)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityIdentifier(id).accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(id).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -358,7 +358,7 @@ struct ReviewGuideScreen: View {
         .overlay { if model.reviewProjectTaskPresented { projectTaskPrompt } }
         .alert(model.reviewProjectCompletionOptions.text("title"), isPresented: Binding(
             get: { !model.reviewProjectCompletionOptions.isEmpty },
-            set: { if !$0 { model.cancelWeeklyReviewProjectCompletion() } }
+            set: { if !$0 && !model.busy { model.cancelWeeklyReviewProjectCompletion() } }
         )) {
             Button(model.label("common.cancel"), role: .cancel) { model.cancelWeeklyReviewProjectCompletion() }
                 .accessibilityIdentifier("review-project-complete-cancel")
@@ -506,15 +506,15 @@ struct ReviewGuideScreen: View {
     private func somedayRows(_ rows: [CoreObject]) -> some View {
         ForEach(rows.indices, id: \.self) { index in
             let row = rows[index]
-            if row.text("type") == "somedayProject" { somedayProject(row) }
-            else { guideItem(row) }
+            guideItem(row)
         }
     }
 
-    private func somedayProject(_ project: CoreObject) -> some View {
+    private func deferredProject(_ project: CoreObject) -> some View {
         let id = project.text("id")
+        let prefix = project.text("type") == "waitingProject" ? "weekly-waiting-project-" : "weekly-someday-project-"
         return SwipeActionCard(
-            palette: palette, enabled: model.reviewActionsEnabled, id: "weekly-someday-project-" + id,
+            palette: palette, enabled: model.reviewActionsEnabled, busy: model.busy, id: prefix + id,
             leftLabel: labels.text("reactivate"), rightLabel: "", leftSystemImage: "arrow.uturn.backward",
             open: { Task { await model.openProject(project) } },
             swipe: { _ in Task { await model.activateDeferredProject(id) } },
@@ -579,9 +579,15 @@ struct ReviewGuideScreen: View {
     }
 
     @ViewBuilder private func guideItem(_ item: CoreObject) -> some View {
-        if !item.object("row").isEmpty {
+        if ["somedayProject", "waitingProject"].contains(item.text("type")) {
+            deferredProject(item)
+        } else if !item.object("row").isEmpty {
+            let followUp = daily ? item.object("followUp") : [:]
             TaskCard(row: item.object("row"), model: model, palette: palette,
-                footer: daily ? item.object("followUp").text("label") : "", hideStatusBadge: item.flag("hideStatusBadge"),
+                footer: followUp.text("label"),
+                footerAction: followUp.isEmpty ? nil : { Task { await model.followUpReviewTaskToday(item.object("row")) } },
+                footerActionLabel: followUp.text("accessibilityLabel"), footerActionDisabled: followUp.flag("due"),
+                hideStatusBadge: item.flag("hideStatusBadge"),
                 showFocusToggle: daily && content.text("step") == "focus", onProject: { project in Task { await model.openProject(project) } })
                 .disabled(!model.reviewActionsEnabled)
         } else if item.text("type") == "later" {
@@ -595,7 +601,7 @@ struct ReviewGuideScreen: View {
                 Button { Task { await model.expandWeeklyReviewProject(item.text("id")) } } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Circle().fill(item.text("areaColor").isEmpty ? palette.tint : Color(hex: item.text("areaColor"))).frame(width: 8, height: 8)
+                            Circle().fill(palette.einkSafe(item.text("areaColor").isEmpty ? palette.tint : Color(hex: item.text("areaColor")))).frame(width: 8, height: 8)
                             Text(item.text("title")).rnFont(16, .bold).frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: item.flag("expanded") ? "chevron.down" : "chevron.right")
                         }

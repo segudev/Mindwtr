@@ -3,6 +3,7 @@ import { ThingsGlyph } from '../things/ThingsGlyph';
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary';
 import {
+    formatListItemCount,
     buildTrashTimeline,
     DEFAULT_TOMBSTONE_RETENTION_DAYS,
     formatI18nTemplate,
@@ -176,6 +177,7 @@ export function TrashView() {
             title: t('trash.deleteConfirm'),
             description: t('trash.deleteConfirmBody'),
             confirmLabel: t('trash.deletePermanently'),
+            destructive: true,
             cancelLabel: tFallback(t, 'common.cancel', 'Cancel'),
         });
         if (!confirmed) return;
@@ -197,8 +199,9 @@ export function TrashView() {
                 title: t('trash.deleteConfirm'),
 
 
-                description: `${scope.taskIds.length} ${t('common.tasks')} · ${scope.projectIds.length} ${t('projects.title')}\n${t('trash.deleteConfirmBody')}`,
+                description: `${formatListItemCount(scope.taskIds.length, 'task', t)} · ${scope.projectIds.length} ${t('projects.title')}\n${t('trash.deleteConfirmBody')}`,
                 confirmLabel: t('trash.clearAll'),
+                destructive: true,
                 cancelLabel: tFallback(t, 'common.cancel', 'Cancel'),
             }
             : {
@@ -207,6 +210,7 @@ export function TrashView() {
                     ? t('trash.clearAllConfirmBodyWithProjects')
                     : t('trash.clearAllConfirmBody'),
                 confirmLabel: t('trash.clearAll'),
+                destructive: true,
                 cancelLabel: tFallback(t, 'common.cancel', 'Cancel'),
             });
         if (!confirmed) return;
@@ -225,6 +229,7 @@ export function TrashView() {
             title: task.title,
             description: t('trash.deleteConfirmBody'),
             confirmLabel: t('common.delete'),
+            destructive: true,
             cancelLabel: tFallback(t, 'common.cancel', 'Cancel'),
         });
         if (!confirmed) return;
@@ -236,6 +241,7 @@ export function TrashView() {
             title: project.title,
             description: t('trash.deleteConfirmBody'),
             confirmLabel: t('common.delete'),
+            destructive: true,
             cancelLabel: tFallback(t, 'common.cancel', 'Cancel'),
         });
         if (!confirmed) return;
@@ -315,7 +321,7 @@ export function TrashView() {
                 <h2 className={thingsDesktop ? "things-title" : "text-3xl font-bold tracking-tight"}>{thingsDesktop && <ThingsGlyph view="trash" size={24}/>} {t('trash.title')}</h2>
                 <div className="trash-actions flex items-center gap-3">
                     <div className="trash-count text-sm text-muted-foreground">
-                        {trashedTasks.length} {t('common.tasks')} · {trashedProjects.length} {t('projects.title')}
+                        {formatListItemCount(trashedTasks.length, 'task', t)} · {trashedProjects.length} {t('projects.title')}
                     </div>
                     {trashedItemCount > 0 && (
                         <button
@@ -382,6 +388,7 @@ export function TrashView() {
 
                     data-view-filter-input
                     placeholder={t('trash.searchPlaceholder')}
+                    aria-label={t('trash.searchPlaceholder')}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className={VIEW_FILTER_INPUT}

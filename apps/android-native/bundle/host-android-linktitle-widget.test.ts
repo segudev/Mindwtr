@@ -97,7 +97,7 @@ describe('native Android captured link titles', () => {
         expect(enriched).toEqual([]);
     });
 
-    it('offers the Look up page titles row only to native Android', () => {
+    it('offers the Look up page titles row to native Android and iOS', () => {
         const reads = slice('const MENU_READS: Record<string, (input: never) => Reply> = {', '\n};\n');
         const general = reads.slice(reads.indexOf('    generalSettings: '), reads.indexOf('    gtdSettings: '));
         const run = (platform: string) => {
@@ -109,7 +109,8 @@ describe('native Android captured link titles', () => {
             return inputs[0];
         };
         expect(run('android')).toEqual({ deviceTheme: 'dark', fetchLinkTitlesRow: true });
-        expect(run('ios')).toEqual({ deviceTheme: 'dark' });
+        expect(run('ios')).toEqual({ deviceTheme: 'dark', fetchLinkTitlesRow: true });
+        expect(run('')).toEqual({ deviceTheme: 'dark' });
     });
 
     it('settles draft attachments before looking up titles for new bare links', async () => {

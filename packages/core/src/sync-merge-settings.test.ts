@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
     mergeSettingsForSync,
     mergeSupportPromptSettings,
     restoreDeviceLocalAiSettings,
+    restoreDeviceLocalSettings,
     sanitizeMergedSettingsForSync,
 } from './sync-merge-settings';
 import { selectFocusSavedFilters } from './focus-controls';
@@ -512,11 +513,13 @@ describe('mergeSettingsForSync > savedFilters', () => {
             .toEqual(expected);
     });
 
-    it('settles on one order: the remote copy\'s, unless this device changed its filters later', () => {
+    it('settles on one order: deterministically on a stamp tie, or whichever device changed later', () => {
         const reordered = [older, newer, undated];
 
         const tie = mergeSettingsForSync(settingsWith(stored, OLDER), settingsWith(reordered, OLDER));
+        const reversedTie = mergeSettingsForSync(settingsWith(reordered, OLDER), settingsWith(stored, OLDER));
         expect(tie.savedFilters).toEqual(reordered);
+        expect(reversedTie.savedFilters).toEqual(tie.savedFilters);
         expect(mergeSettingsForSync(tie, settingsWith(reordered, OLDER)).savedFilters).toEqual(reordered);
 
         expect(mergeSettingsForSync(settingsWith(stored, NEWER), settingsWith(reordered, OLDER)).savedFilters).toEqual(stored);
@@ -954,5 +957,85 @@ describe('restoreDeviceLocalAiSettings', () => {
 
         expect(restored).toBe(merged);
         expect(restored.settings.ai?.baseUrl).toBe('http://disk/v1');
+    });
+});
+
+describe('restoreDeviceLocalSettings', () => {
+    const appData = (settings: Settings): AppData => ({
+        tasks: [], projects: [], sections: [], areas: [], people: [], settings,
+    });
+    const captureRestoreLines = () => {
+        const lines: LogPayload[] = [];
+        setLogger((payload) => { if (payload.context?.releaseCheck === 'v1.4.0/sync-opted-out-settings-restored') lines.push(payload); });
+        return lines;
+    };
+    afterEach(() => setLogger(consoleLogger));
+
+    it('restores inboxProcessing.defaultMode, globalQuickAddShortcut, and opted-out settings groups from deviceLocal', () => {
+        const oldFilter: SavedFilter = {
+            id: 'f1',
+            name: 'First',
+            view: 'focus',
+            criteria: normalizeFilterCriteria({}),
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+        };
+        const secondFilter: SavedFilter = {
+            id: 'f2',
+            name: 'Second',
+            view: 'focus',
+            criteria: normalizeFilterCriteria({}),
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+        };
+        const merged = appData({
+            theme: 'light',
+            language: 'en',
+            globalQuickAddShortcut: 'Alt+Shift+M',
+            gtd: { inboxProcessing: { defaultMode: 'guided' }, focusTaskLimit: 5 },
+            savedFilters: [oldFilter, secondFilter],
+            syncPreferences: { savedFilters: false, appearance: false, language: false, gtd: true },
+            syncPreferencesUpdatedAt: { savedFilters: '2026-01-01T00:00:00.000Z', gtd: '2026-01-02T00:00:00.000Z' },
+        });
+        const deviceLocal = appData({
+            theme: 'dark',
+            language: 'id',
+            globalQuickAddShortcut: 'Ctrl+Alt+K',
+            gtd: { inboxProcessing: { defaultMode: 'quick' }, focusTaskLimit: 3 },
+            savedFilters: [secondFilter, oldFilter],
+            syncPreferences: { savedFilters: false, appearance: false, language: false, gtd: true },
+            syncPreferencesUpdatedAt: { savedFilters: '2026-01-03T00:00:00.000Z', gtd: '2026-01-01T00:00:00.000Z' },
+        });
+
+        const lines = captureRestoreLines();
+        const restored = restoreDeviceLocalSettings(merged, deviceLocal);
+
+        expect(lines.map(({ context }) => context)).toEqual([{
+            releaseCheck: 'v1.4.0/sync-opted-out-settings-restored',
+            restored: 6,
+            groups: 'device-local,appearance,language,savedFilters',
+        }]);
+        expect(JSON.stringify(lines)).not.toMatch(/Ctrl\+Alt\+K|dark|quick|First|Second/);
+        expect(restored.settings.globalQuickAddShortcut).toBe('Ctrl+Alt+K');
+        expect(restored.settings.gtd?.inboxProcessing?.defaultMode).toBe('quick');
+        expect(restored.settings.gtd?.focusTaskLimit).toBe(5);
+        expect(restored.settings.theme).toBe('dark');
+        expect(restored.settings.language).toBe('id');
+        expect(restored.settings.savedFilters?.map((f) => f.id)).toEqual(['f2', 'f1']);
+        expect(restored.settings.syncPreferencesUpdatedAt?.savedFilters).toBe('2026-01-03T00:00:00.000Z');
+        expect(restored.settings.syncPreferencesUpdatedAt?.gtd).toBe('2026-01-02T00:00:00.000Z');
+    });
+
+    it('returns the exact same merged reference when nothing changed or deviceLocal settings are empty', () => {
+        const shared: Settings = {
+            theme: 'dark',
+            globalQuickAddShortcut: 'Alt+Shift+M',
+            gtd: { inboxProcessing: { defaultMode: 'quick' } },
+        };
+        const merged = appData(shared);
+        const lines = captureRestoreLines();
+        expect(restoreDeviceLocalSettings(merged, appData({ ...shared, gtd: { inboxProcessing: { defaultMode: 'quick' } } }))).toBe(merged);
+        expect(restoreDeviceLocalSettings(merged, appData({}))).toBe(merged);
+        expect(lines).toEqual([]);
     });
 });

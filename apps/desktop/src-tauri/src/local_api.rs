@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use tauri::Emitter;
 use time::format_description::well_known::Rfc3339;
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime};
 
@@ -34,6 +35,7 @@ const MAX_LOCAL_API_CONNECTIONS: usize = 32;
 const REQUEST_DEADLINE: Duration = Duration::from_secs(10);
 const LOCAL_API_TOKEN_BYTES: usize = 32;
 const LOCAL_API_REV_BY: &str = "desktop-local-api";
+const LOCAL_API_DATA_CHANGED_EVENT: &str = "local-api-data-changed";
 const MAX_SYNC_REVISION: i64 = 2_147_483_647;
 const MAX_TASK_TITLE_LENGTH: usize = 500;
 const MAX_AREA_NAME_LENGTH: usize = 200;
@@ -340,19 +342,52 @@ fn start_runtime_with_access(
 ) -> Result<LocalApiHandle, String> {
     ensure_data_file(&app)?;
     start_http_listener(port, allow_write, move |access, port, request| {
-        if let Some(permissions) = mcp_permissions {
-            crate::mcp_server::handle_mcp_request(
-                &token,
-                access,
-                permissions,
-                port,
-                request,
-                |operation| execute_operation(&app, &write_lock, access, operation),
-            )
-        } else {
-            handle_api_request(&app, &token, &write_lock, access, request)
-        }
+        dispatch_local_request(
+            &token,
+            access,
+            mcp_permissions,
+            port,
+            request,
+            |operation| execute_operation(&app, &write_lock, access, operation),
+            || notify_main_window_of_local_api_write(&app),
+        )
     })
+}
+
+fn dispatch_local_request(
+    token: &str,
+    access: &LocalApiAccess,
+    mcp_permissions: Option<crate::mcp_server::McpPermissions>,
+    port: u16,
+    request: ApiRequest,
+    execute: impl Fn(LocalOperation) -> Result<Value, String>,
+    notify_write: impl Fn(),
+) -> ApiResponse {
+    let execute_and_notify = |operation: LocalOperation| {
+        let writes = operation.writes();
+        let result = execute(operation);
+        if writes && result.is_ok() {
+            notify_write();
+        }
+        result
+    };
+    match mcp_permissions {
+        Some(permissions) => crate::mcp_server::handle_mcp_request(
+            token,
+            access,
+            permissions,
+            port,
+            request,
+            execute_and_notify,
+        ),
+        None => handle_api_operation(token, access, request, execute_and_notify),
+    }
+}
+
+fn notify_main_window_of_local_api_write(app: &tauri::AppHandle) {
+    if let Err(error) = app.emit_to("main", LOCAL_API_DATA_CHANGED_EVENT, ()) {
+        log::warn!("Local API write notification failed: {error}");
+    }
 }
 
 pub(crate) fn start_http_listener(
@@ -766,18 +801,6 @@ fn http_response(response: &ApiResponse) -> String {
 
 fn serialized_json_body(body: &Value) -> String {
     serde_json::to_string_pretty(body).unwrap_or_else(|_| "{}".to_string())
-}
-
-fn handle_api_request(
-    app: &tauri::AppHandle,
-    token: &str,
-    write_lock: &Arc<Mutex<()>>,
-    access: &LocalApiAccess,
-    request: ApiRequest,
-) -> ApiResponse {
-    handle_api_operation(token, access, request, |operation| {
-        execute_operation(app, write_lock, access, operation)
-    })
 }
 
 fn handle_api_operation(
@@ -5291,6 +5314,82 @@ fn local_api_focus_order(task: &Map<String, Value>, has_order: bool) -> f64 {
         .unwrap_or(f64::INFINITY)
 }
 
+fn local_api_section_order_ranks(
+    data: &Value,
+    project_id: &str,
+) -> std::collections::HashMap<String, usize> {
+    let mut sections: Vec<(f64, String, String)> = array_items(data, "sections")
+        .into_iter()
+        .filter(|section| {
+            section.get("projectId").and_then(Value::as_str) == Some(project_id)
+                && !has_string_field(section, "deletedAt")
+        })
+        .filter_map(|section| {
+            let id = section.get("id").and_then(Value::as_str)?.to_string();
+            let order = section
+                .get("order")
+                .and_then(Value::as_f64)
+                .filter(|value| value.is_finite())
+                .unwrap_or(0.0);
+            let title = section
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_lowercase();
+            Some((order, title, id))
+        })
+        .collect();
+    sections.sort_by(|left, right| {
+        left.0
+            .total_cmp(&right.0)
+            .then_with(|| left.1.cmp(&right.1))
+            .then_with(|| left.2.cmp(&right.2))
+    });
+    sections
+        .into_iter()
+        .enumerate()
+        .map(|(index, (_, _, id))| (id, index))
+        .collect()
+}
+
+fn local_api_manual_hierarchy_cmp(
+    left: &Map<String, Value>,
+    right: &Map<String, Value>,
+    has_order: bool,
+    section_ranks: Option<&std::collections::HashMap<String, usize>>,
+) -> std::cmp::Ordering {
+    if let Some(ranks) = section_ranks {
+        let left_rank = left
+            .get("sectionId")
+            .and_then(Value::as_str)
+            .and_then(|id| ranks.get(id).copied())
+            .unwrap_or(usize::MAX);
+        let right_rank = right
+            .get("sectionId")
+            .and_then(Value::as_str)
+            .and_then(|id| ranks.get(id).copied())
+            .unwrap_or(usize::MAX);
+        let section_cmp = left_rank.cmp(&right_rank);
+        if section_cmp != std::cmp::Ordering::Equal {
+            return section_cmp;
+        }
+    }
+    let order_cmp =
+        local_api_focus_order(left, has_order).total_cmp(&local_api_focus_order(right, has_order));
+    if order_cmp != std::cmp::Ordering::Equal {
+        return order_cmp;
+    }
+    let created_cmp =
+        local_api_focus_order(left, false).total_cmp(&local_api_focus_order(right, false));
+    if created_cmp != std::cmp::Ordering::Equal {
+        return created_cmp;
+    }
+    left.get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .cmp(right.get("id").and_then(Value::as_str).unwrap_or_default())
+}
+
 fn local_api_focus_candidate_is_sequential_first(
     candidate: &Map<String, Value>,
     data: &Value,
@@ -5324,6 +5423,7 @@ fn local_api_focus_candidate_is_sequential_first(
     }
     let section_scoped = in_sequential_section
         || project.get("sequentialScope").and_then(Value::as_str) == Some("section");
+    let section_ranks = (!section_scoped).then(|| local_api_section_order_ranks(data, project_id));
     let mut candidates = array_items(data, "tasks")
         .into_iter()
         .filter_map(|task| {
@@ -5338,7 +5438,10 @@ fn local_api_focus_candidate_is_sequential_first(
                     Some("inbox" | "next" | "waiting" | "someday")
                 )
                 || !(task.get("isFocusedToday").and_then(Value::as_bool) == Some(true)
-                    || task.get("status").and_then(Value::as_str) == Some("next")
+                    || matches!(
+                        task.get("status").and_then(Value::as_str),
+                        Some("next" | "waiting")
+                    )
                     || local_api_review_is_due(&task, now, local_wall))
             {
                 return None;
@@ -5353,22 +5456,36 @@ fn local_api_focus_candidate_is_sequential_first(
             .or_else(|| task.get("orderNum").and_then(Value::as_f64))
             .is_some_and(|value| value.is_finite())
     });
-    let mut best_id = None;
+    let mut best_schedule_task: Option<&Map<String, Value>> = None;
     let mut best_schedule = (u8::MAX, PrimitiveDateTime::MAX);
-    let mut best_order = f64::INFINITY;
+    let mut best_manual_task: Option<&Map<String, Value>> = None;
     for task in &candidates {
         let schedule = local_api_focus_schedule_key(task, now, local_wall);
-        let order = local_api_focus_order(task, has_order);
-        if best_id.is_none()
-            || schedule < best_schedule
-            || (schedule == best_schedule && order < best_order)
-        {
-            best_id = task.get("id").and_then(Value::as_str);
+        let schedule_is_better = best_schedule_task.is_none_or(|best| {
+            schedule < best_schedule
+                || (schedule == best_schedule
+                    && local_api_manual_hierarchy_cmp(
+                        task,
+                        best,
+                        has_order,
+                        section_ranks.as_ref(),
+                    ) == std::cmp::Ordering::Less)
+        });
+        if schedule_is_better {
+            best_schedule_task = Some(task);
             best_schedule = schedule;
-            best_order = order;
+        }
+        let manual_is_better = best_manual_task.is_none_or(|best| {
+            local_api_manual_hierarchy_cmp(task, best, has_order, section_ranks.as_ref())
+                == std::cmp::Ordering::Less
+        });
+        if manual_is_better {
+            best_manual_task = Some(task);
         }
     }
-    best_id == candidate.get("id").and_then(Value::as_str)
+    let candidate_id = candidate.get("id").and_then(Value::as_str);
+    best_schedule_task.and_then(|task| task.get("id").and_then(Value::as_str)) == candidate_id
+        || best_manual_task.and_then(|task| task.get("id").and_then(Value::as_str)) == candidate_id
 }
 
 fn normalize_created_task_focus(
@@ -6644,6 +6761,125 @@ fn hex_value(value: u8) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
+    fn window_notifications_after_request(
+        mcp_permissions: Option<crate::mcp_server::McpPermissions>,
+        request: ApiRequest,
+        outcome: Result<Value, String>,
+    ) -> usize {
+        let notifications = std::cell::Cell::new(0);
+        let access = LocalApiAccess {
+            allow_write: true,
+            shutdown: Arc::new(AtomicBool::new(false)),
+        };
+        let outcome = std::cell::RefCell::new(Some(outcome));
+        dispatch_local_request(
+            "secret",
+            &access,
+            mcp_permissions,
+            8722,
+            request,
+            |_| {
+                outcome
+                    .borrow_mut()
+                    .take()
+                    .expect("one execution per request")
+            },
+            || notifications.set(notifications.get() + 1),
+        );
+        notifications.get()
+    }
+
+    fn mcp_tool_request(name: &str, arguments: Value) -> ApiRequest {
+        ApiRequest {
+            method: "POST".into(),
+            path: "/mcp".into(),
+            query: HashMap::new(),
+            headers: HashMap::from([
+                ("host".into(), "127.0.0.1:8722".into()),
+                ("authorization".into(), "Bearer secret".into()),
+                ("content-type".into(), "application/json".into()),
+                (
+                    "accept".into(),
+                    "application/json, text/event-stream".into(),
+                ),
+            ]),
+            body: serde_json::to_vec(&json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }))
+            .unwrap(),
+        }
+    }
+
+    fn rest_request(method: &str, path: &str, body: Value) -> ApiRequest {
+        ApiRequest {
+            method: method.into(),
+            path: path.into(),
+            query: HashMap::new(),
+            headers: HashMap::from([("authorization".into(), "Bearer secret".into())]),
+            body: if body.is_null() {
+                Vec::new()
+            } else {
+                serde_json::to_vec(&body).unwrap()
+            },
+        }
+    }
+
+    #[test]
+    fn committed_local_api_and_mcp_writes_notify_the_window_once() {
+        let mcp = Some(crate::mcp_server::McpPermissions {
+            allow_write: true,
+            allow_archive: true,
+            allow_delete: true,
+        });
+        let task = json!({"task": {"id": "task", "title": "Task"}});
+        let add_task = || mcp_tool_request("mindwtr_add_task", json!({"title": "Task"}));
+        let create_task = || rest_request("POST", "/tasks", json!({"title": "Task"}));
+
+        assert_eq!(
+            window_notifications_after_request(mcp, add_task(), Ok(task.clone())),
+            1
+        );
+        assert_eq!(
+            window_notifications_after_request(None, create_task(), Ok(task.clone())),
+            1
+        );
+        assert_eq!(
+            window_notifications_after_request(
+                mcp,
+                mcp_tool_request("mindwtr_get_task", json!({"id": "task"})),
+                Ok(task.clone()),
+            ),
+            0
+        );
+        assert_eq!(
+            window_notifications_after_request(
+                None,
+                rest_request("GET", "/tasks", Value::Null),
+                Ok(json!({"tasks": []})),
+            ),
+            0
+        );
+        assert_eq!(
+            window_notifications_after_request(mcp, add_task(), Err("Task not found".into())),
+            0
+        );
+        assert_eq!(
+            window_notifications_after_request(None, create_task(), Err("Task not found".into())),
+            0
+        );
+        assert_eq!(
+            window_notifications_after_request(
+                Some(crate::mcp_server::McpPermissions::default()),
+                add_task(),
+                Ok(task),
+            ),
+            0
+        );
+    }
+
     fn reliability_create(
         conn: &rusqlite::Connection,
         token: &str,
@@ -8171,6 +8407,44 @@ mod tests {
             true,
             "a Parallel section never holds a task back"
         );
+    }
+
+    #[test]
+    fn local_api_sequential_focus_keeps_manual_head_eligible_and_respects_waiting_chain() {
+        let now = "2026-10-21T10:00:00Z";
+        let local_wall =
+            |instant: OffsetDateTime| Some(PrimitiveDateTime::new(instant.date(), instant.time()));
+        let data = json!({
+            "tasks": [
+                {"id": "step-1", "status": "next", "projectId": "p-seq", "orderNum": 1},
+                {"id": "step-2", "status": "next", "projectId": "p-seq", "orderNum": 2, "dueDate": "2026-10-21"},
+                {"id": "wait-1", "status": "waiting", "projectId": "p-wait", "orderNum": 1}
+            ],
+            "projects": [
+                {"id": "p-seq", "status": "active", "isSequential": true},
+                {"id": "p-wait", "status": "active", "isSequential": true}
+            ],
+            "sections": []
+        });
+        let mut head = json!({
+            "id": "step-1", "status": "next", "projectId": "p-seq",
+            "orderNum": 1, "isFocusedToday": true, "focusOrder": 1
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        normalize_created_task_focus(&mut head, &data, now, &local_wall);
+        assert_eq!(head["isFocusedToday"], true);
+
+        let mut after_wait = json!({
+            "id": "step-after-wait", "status": "next", "projectId": "p-wait",
+            "orderNum": 2, "isFocusedToday": true, "focusOrder": 1
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        normalize_created_task_focus(&mut after_wait, &data, now, &local_wall);
+        assert_eq!(after_wait["isFocusedToday"], false);
     }
 
     #[test]

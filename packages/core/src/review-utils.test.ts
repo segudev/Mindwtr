@@ -401,6 +401,24 @@ describe('getDailyReviewBuckets', () => {
         expect(buckets.focusCandidates.map((task) => task.id)).toEqual(['seq-1']);
     });
 
+    it('lists only tasks that can be starred, even when a blocked task is overdue (#1662)', () => {
+        const project = createProject({ id: 'seq-project', isSequential: true });
+        const overdue = new Date(2018, 4, 1).toISOString();
+        const first = createTask({ id: 'seq-1', status: 'next', projectId: project.id, order: 0 });
+        const laterOverdue = createTask({ id: 'seq-2-overdue', status: 'next', projectId: project.id, order: 1, dueDate: overdue });
+        const waitingOverdue = createTask({ id: 'waiting-overdue', status: 'waiting', dueDate: overdue });
+        const inboxOverdue = createTask({ id: 'inbox-overdue', status: 'inbox', dueDate: overdue });
+        const nextOverdue = createTask({ id: 'next-overdue', status: 'next', dueDate: overdue });
+        const starredLater = createTask({ id: 'seq-3-starred', status: 'next', projectId: project.id, order: 2, isFocusedToday: true });
+
+        const buckets = getDailyReviewBuckets(
+            [first, laterOverdue, waitingOverdue, inboxOverdue, nextOverdue, starredLater], [project], { now: dailyNow },
+        );
+
+        expect(buckets.focusCandidates.map((task) => task.id).sort()).toEqual(['next-overdue', 'seq-1', 'seq-3-starred']);
+        expect(buckets.overdue.map((task) => task.id).sort()).toEqual(['inbox-overdue', 'next-overdue', 'seq-2-overdue', 'waiting-overdue']);
+    });
+
     it('uses section order for across-sections focus candidates', () => {
         const project = createProject({ id: 'seq-project', isSequential: true });
         const sections: Section[] = [
@@ -475,6 +493,24 @@ describe('getWeeklyReviewBuckets', () => {
 
         expect(buildReviewSteps(buckets, { kind: 'weekly' })).toContainEqual({ id: 'someday', hasWork: true });
         expect(buckets.somedaySections[0].projects.scheduled).toEqual([project]);
+    });
+
+    it('lists live Waiting projects in project order and separates future review dates', () => {
+        const later = createProject({ id: 'later', status: 'waiting', order: 0, reviewAt: '2026-03-02' });
+        const due = createProject({ id: 'due', status: 'waiting', order: 1, reviewAt: '2026-02-28' });
+        const plain = createProject({ id: 'plain', status: 'waiting', order: 2 });
+        const deleted = createProject({ id: 'deleted', status: 'waiting', deletedAt: staleUpdatedAt });
+        const parked = createProject({ id: 'parked', status: 'someday' });
+        const buckets = getWeeklyReviewBuckets([], [plain, deleted, later, parked, due], { now: weeklyNow });
+
+        expect(buckets.waitingProjects).toEqual({ due: [due], scheduled: [later], unscheduled: [plain] });
+        expect(buildReviewSteps(buckets, { kind: 'weekly' })).toContainEqual({ id: 'waiting', hasWork: true });
+    });
+
+    it('treats a Waiting project scheduled for later like a scheduled waiting task', () => {
+        const buckets = getWeeklyReviewBuckets([], [createProject({ status: 'waiting', reviewAt: '2026-03-02' })], { now: weeklyNow });
+
+        expect(buildReviewSteps(buckets, { kind: 'weekly' })).toContainEqual({ id: 'waiting', hasWork: false });
     });
 
     it('derives the completed-task look-back from the configured review-week window', () => {

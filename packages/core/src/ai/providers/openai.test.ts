@@ -141,7 +141,8 @@ describe('openai provider auth behavior', () => {
 
         const provider = createOpenAIProvider({
             provider: 'openai',
-            apiKey: 'test-key',
+            endpoint: 'http://localhost:11434/v1/chat/completions',
+            apiKey: '',
             model: 'gpt-4o-mini',
         });
 
@@ -319,6 +320,29 @@ describe('openai structured outputs', () => {
                 json_schema: expect.objectContaining({ name: 'clarify_response', strict: true }),
             }),
         );
+    });
+
+    it('treats the official endpoint written with another case or a trailing slash as official', async () => {
+        const fetchMock = vi.fn(async () => mockOpenAiSuccess());
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+        const provider = createOpenAIProvider({ provider: 'openai', endpoint: 'https://API.openai.com/v1/chat/completions/', apiKey: 'test-key', model: 'gpt-5.4-mini' });
+        await provider.clarifyTask({ title: 'Plan trip' });
+
+        expect(readBody(fetchMock).response_format).toEqual(expect.objectContaining({ type: 'json_schema' }));
+        await expect(createOpenAIProvider({ provider: 'openai', endpoint: 'https://api.openai.com/v1/chat/completions/', apiKey: '', model: 'gpt-5.4-mini' })
+            .clarifyTask({ title: 'Plan trip' })).rejects.toThrow('OpenAI API key is required.');
+    });
+
+    it('refuses to send an OpenAI-compatible request without a server URL, so its key never reaches api.openai.com', async () => {
+        const fetchMock = vi.fn(async () => mockOpenAiSuccess());
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+        for (const endpoint of [undefined, '  ', 'https://api.openai.com/v1']) {
+            await expect(createOpenAIProvider({ provider: 'openai-compatible', endpoint, apiKey: 'sk-third-party', model: 'llama3.2' })
+                .clarifyTask({ title: 'Plan trip' })).rejects.toThrow(/base URL/);
+        }
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('uses json_object first on custom OpenAI-compatible endpoints', async () => {
@@ -515,5 +539,50 @@ describe('openai error body parsing', () => {
         await expect(provider.clarifyTask({ title: 'Plan trip' })).rejects.toThrow(
             'OpenAI request failed (502) : gateway exploded',
         );
+    });
+});
+
+describe('openai GPT-6 requests', () => {
+    const readBody = (fetchMock: ReturnType<typeof vi.fn>) => {
+        const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+        return JSON.parse(String(requestInit?.body ?? '{}')) as Record<string, unknown>;
+    };
+
+    it('sends reasoning effort and no temperature to every GPT-6 option', async () => {
+        for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']) {
+            const fetchMock = vi.fn(async () => mockOpenAiSuccess());
+            globalThis.fetch = fetchMock as unknown as typeof fetch;
+            const provider = createOpenAIProvider({ provider: 'openai', apiKey: 'test-key', model, reasoningEffort: 'low' });
+
+            await provider.clarifyTask({ title: 'Plan trip' });
+
+            const body = readBody(fetchMock);
+            expect(body.model).toBe(model);
+            expect(body.temperature).toBeUndefined();
+            expect(body.reasoning_effort).toBe('low');
+            expect(body.tools).toBeUndefined();
+        }
+    });
+
+    it('sends a retired model id as its current replacement on the official endpoint', async () => {
+        const fetchMock = vi.fn(async () => mockOpenAiSuccess());
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        const provider = createOpenAIProvider({ provider: 'openai', apiKey: 'test-key', model: 'gpt-5-mini', reasoningEffort: 'low' });
+
+        await provider.clarifyTask({ title: 'Plan trip' });
+
+        expect(readBody(fetchMock).model).toBe('gpt-6.1-terra');
+    });
+
+    it('keeps the stored model id on a custom endpoint', async () => {
+        const fetchMock = vi.fn(async () => mockOpenAiSuccess());
+        globalThis.fetch = fetchMock as unknown as typeof fetch;
+        const provider = createOpenAIProvider({
+            provider: 'openai', endpoint: 'http://localhost:11434/v1/chat/completions', apiKey: '', model: 'gpt-5-mini',
+        });
+
+        await provider.clarifyTask({ title: 'Plan trip' });
+
+        expect(readBody(fetchMock).model).toBe('gpt-5-mini');
     });
 });

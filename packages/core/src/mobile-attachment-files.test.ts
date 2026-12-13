@@ -242,6 +242,73 @@ describe('mobile attachment files: storage home and safe writes', () => {
 
     expect([...memory.files.keys()].sort()).toEqual([`${MANAGED}4b28a96e.tmp`, `${MANAGED}other.txt`]);
   });
+
+  it('keeps fresh in-flight attachment write temp files until they are at least one hour old', async () => {
+    const { files, memory } = setup();
+    const freshStamp = (Date.now() - 5 * 60 * 1000).toString(36);
+    const freshUri = `${MANAGED}.mindwtr-attachment-write-${freshStamp}-012345abcdef.tmp`;
+    const staleUri = `${MANAGED}.mindwtr-attachment-write-m7v0x9k2-012345abcdef.tmp`;
+    const recentlyTouchedStaleNameUri = `${MANAGED}.mindwtr-attachment-write-m7v0x9k2-abcdef012345.tmp`;
+    memory.put(freshUri, bytes(1));
+    memory.put(staleUri, bytes(2));
+    memory.put(recentlyTouchedStaleNameUri, bytes(3));
+    memory.files.get(recentlyTouchedStaleNameUri)!.mtimeMs = Date.now() - 5 * 60 * 1000;
+
+    await files.cleanupAttachmentTempFiles();
+
+    expect([...memory.files.keys()].sort()).toEqual([freshUri, recentlyTouchedStaleNameUri].sort());
+  });
+});
+
+describe('mobile attachment files: stranded scratch sweep', () => {
+  it('removes stale legacy safe-write temps by exact name, age and ownership only', async () => {
+    const { files, memory, lines } = setup();
+    const old = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    const fresh = Date.now() - 60 * 1000;
+    const stale = [`${MANAGED}att-9.png.tmp-${old}-a1b2c3`, `${MANAGED}.mindwtr-download-1-2-ab-att-9.staged.tmp-${old}-0f0f0f`];
+    const kept = [
+      `${MANAGED}att-1.txt`,
+      `${MANAGED}att-2.png.tmp-${fresh}-a1b2c3`,
+      `${MANAGED}att-1.txt.tmp-${old}-a1b2c3`,
+      `${MANAGED}report.tmp-notes.pdf`,
+      `${MANAGED}holiday.tmp-${old}-a1b2c3.pdf`,
+    ];
+    for (const uri of [...stale, ...kept]) memory.put(uri, bytes(1, 2));
+
+    await files.cleanupAttachmentTempFiles(documentWith([attachment({ uri: `${MANAGED}att-1.txt.tmp-${old}-a1b2c3` })]));
+
+    expect([...memory.files.keys()].sort()).toEqual([...kept].sort());
+    expect(lines.filter((line) => line.level === 'info')).toEqual([{
+      level: 'info',
+      message: 'Removed stranded attachment scratch files',
+      extra: { releaseCheck: 'v1.4.0/attachment-temp-sweep', removed: '2', bytes: '4' },
+    }]);
+  });
+
+  it('removes a stale download stage file left by an interrupted install and keeps a fresh one', async () => {
+    const { files, memory } = setup();
+    const old = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    const fresh = Date.now() - 60 * 1000;
+    const staleStage = `${MANAGED}.mindwtr-download-${old}-3-9f1c2ab0-att_9.staged`;
+    const freshStage = `${MANAGED}.mindwtr-download-${fresh}-4-0a1b2c3d-att_9.staged`;
+    memory.put(staleStage, bytes(1, 2));
+    memory.put(freshStage, bytes(3));
+
+    await files.cleanupAttachmentTempFiles(documentWith([attachment()]));
+
+    expect([...memory.files.keys()]).toEqual([freshStage]);
+  });
+
+  it('keeps stranded scratch files when the sweep has no library to check ownership against', async () => {
+    const { files, memory, lines } = setup();
+    const uri = `${MANAGED}att-9.png.tmp-${Date.now() - 3 * 24 * 60 * 60 * 1000}-a1b2c3`;
+    memory.put(uri, bytes(1, 2));
+
+    await files.cleanupAttachmentTempFiles();
+
+    expect([...memory.files.keys()]).toEqual([uri]);
+    expect(lines.filter((line) => line.level === 'info')).toEqual([]);
+  });
 });
 
 describe('mobile attachment files: an owned file is never deleted', () => {
@@ -298,33 +365,7 @@ describe('mobile attachment files: presence and stat', () => {
   });
 });
 
-describe('mobile attachment files: upload refusals and download backoff', () => {
-  it('marks a first upload unrecoverable on the third refusal', () => {
-    const { files } = setup();
-    const refused = attachment();
-
-    expect(files.handleAttachmentUploadRefusal(refused, 'server_rejected')).toMatchObject({ attempts: 1, reachedLimit: false });
-    expect(files.handleAttachmentUploadRefusal(refused, 'server_rejected')).toMatchObject({ attempts: 2, reachedLimit: false });
-    const third = files.handleAttachmentUploadRefusal(refused, 'server_rejected');
-
-    expect(third).toMatchObject({ attempts: 3, reachedLimit: true, mutated: true });
-    expect(third.message).not.toContain('notes.txt');
-    expect(refused.deletedAt).toBeDefined();
-    expect(refused.cloudKey).toBeUndefined();
-  });
-
-  it('keeps a refused replacement pending and the remote copy unchanged', () => {
-    const { files } = setup();
-    const replacement = attachment({ cloudKey: 'attachments/att-1.txt', fileHash: 'a'.repeat(64), pendingContentUpload: true });
-    for (let i = 0; i < 3; i += 1) files.handleAttachmentUploadRefusal(replacement, 'server_rejected');
-
-    expect(replacement).toMatchObject({ cloudKey: 'attachments/att-1.txt', pendingContentUpload: true });
-    expect(replacement.deletedAt).toBeUndefined();
-    expect(files.shouldAttemptAttachmentUpload(replacement)).toBe(false);
-    replacement.fileHash = 'b'.repeat(64);
-    expect(files.shouldAttemptAttachmentUpload(replacement)).toBe(true);
-  });
-
+describe('mobile attachment files: download backoff', () => {
   it('keeps backed-off missing rows idle and configuration changes unblock every row', async () => {
     const { files } = setup();
     const remote = attachment({ uri: '', cloudKey: 'attachments/att-1.txt', localStatus: 'missing' });

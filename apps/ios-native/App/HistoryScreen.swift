@@ -99,6 +99,9 @@ struct HistoryScreen: View {
         } message: {
             Text(model.history.object("confirmations").object("trashTask").text("message"))
         }
+        .onChange(of: archiveDeletePresented) { presented in
+            if presented { model.startHistoryRefreshHoldFixture() }
+        }
         .alert(archiveProjectDeleteConfirmation.text("title"), isPresented: $archiveProjectDeletePresented) {
             Button(archiveProjectDeleteConfirmation.text("cancelLabel"), role: .cancel) {}
             Button(archiveProjectDeleteConfirmation.text("confirmLabel"), role: .destructive) {
@@ -300,9 +303,6 @@ struct HistoryScreen: View {
                         }
                         if !model.history.object("empty").isEmpty { archiveEmpty }
                     }
-                    if model.busy || (!model.historyCurrent && model.historyError == nil) {
-                        ProgressView().frame(maxWidth: .infinity).padding(12)
-                    }
                 }
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                 .listRowSeparator(.hidden)
@@ -313,6 +313,11 @@ struct HistoryScreen: View {
             .accessibilityIdentifier("archive-scroll")
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await model.pullToRefresh() }
+            .overlay(alignment: .bottom) {
+                if model.busy || (!model.historyCurrent && model.historyError == nil) {
+                    ProgressView().frame(maxWidth: .infinity).padding(12).allowsHitTesting(false)
+                }
+            }
         }
     }
 
@@ -476,7 +481,7 @@ struct HistoryScreen: View {
             Text(model.history.object("labels").text("delete")).rnFont(13, .semibold).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).foregroundStyle(.red)
+        .buttonStyle(.plain).foregroundStyle(palette.danger)
         .background(palette.row, in: RoundedRectangle(cornerRadius: 8))
         .disabled(!model.historyArchiveBulkRestoreEnabled).accessibilityIdentifier("archive-bulk-delete")
     }
@@ -590,7 +595,7 @@ struct HistoryScreen: View {
                 .foregroundStyle(palette.secondary)
                 if !project || !item.text("indicatorColor").isEmpty {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(Color(hex: project ? item.text("indicatorColor") : "6B7280"))
+                        .fill(palette.einkSafe(project ? Color(hex: item.text("indicatorColor")) : palette.secondary))
                         .frame(width: 4)
                 }
             }
@@ -648,7 +653,7 @@ struct HistoryScreen: View {
             .foregroundStyle(palette.secondary)
             if !project || !item.text("indicatorColor").isEmpty {
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(hex: project ? item.text("indicatorColor") : "6B7280"))
+                    .fill(palette.einkSafe(project ? Color(hex: item.text("indicatorColor")) : palette.secondary))
                     .frame(width: 4).accessibilityHidden(true)
             }
         }

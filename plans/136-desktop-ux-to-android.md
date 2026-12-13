@@ -6,13 +6,13 @@ Plan for the Mindwtr fork, 3 December 2026. Desktop reference revision `c238f0be
 
 The fork now tracks the [compact desktop interface](../apps/desktop/src/components/things/) and its [regression tests](../e2e/qa-things-desktop.spec.ts). Both Android clients include the Inbox and scheduling changes from milestones 1 and 2. Verify the full Inbox flow on the emulator before closing milestone 1. For milestone 2, check spoken TalkBack output and soft-keyboard dismissal.
 
-The React Native first sequence below describes the 1.3.x fork. [Upstream's 1.4 release workflow](https://github.com/dongdongbh/Mindwtr/blob/813f745c7/docs/development/native-android-release.md) selects the native client for stable Android builds. Revisit the implementation order before milestone 3 when integrating upstream.
+The integration branch combines the fork baseline at `a08f6d632` with upstream `813f745c7`. From 1.4.0, the [stable workflow](../.github/workflows/release.yml) selects native Android and iOS builds. The [release-candidate workflow](../.github/workflows/release-rc.yml) also uses native Android for both standard and FOSS builds. The [version check](../scripts/ci/rn-release-allowed.sh) limits React Native releases to versions before 1.4.0.
 
 ## What to build first
 
 Start with the Inbox on a compact Android phone. A user should be able to scan titles, recognize an approaching deadline, capture a task with the center **+**, and complete a task from its row. This exercises the redesign in a daily workflow and gives us a phone-sized reference for Focus, Projects and search results.
 
-Build each slice in React Native first and match it in Kotlin/Compose before closing the milestone. The fork's [stable workflow](../.github/workflows/release.yml) uses the [React Native default](../.github/workflows/release-android.yml). Its [release-candidate workflow](../.github/workflows/release-rc.yml) selects Compose for both standard and FOSS builds. Keep Android presentation choices scoped in the shared React Native app so the iOS UI can evolve independently. Reuse shared core logic for list membership, task mutations, labels and settings.
+For 1.4, start each Android slice in Kotlin/Compose and verify it on the development build. Keep the React Native comparison in each milestone and scope Android presentation changes in that client to Android. Reuse shared core logic for list membership, task mutations, labels and settings.
 
 ## Desktop references
 

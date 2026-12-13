@@ -5,6 +5,8 @@ import { sanitizeLogContext } from './log-sanitize';
 
 const RELEASE_CHECK_FIELD_NAMES = [
     'minutes',
+    'owner',
+    'sent',
 
     'staleTaskCount', 'staleProjectCount',
     'pruned',
@@ -27,6 +29,7 @@ const RELEASE_CHECK_FIELD_NAMES = [
     'entries', 'writes',
 
     'cleaned',
+    'removed',
 
 
     'sectionDefaults',
@@ -34,6 +37,9 @@ const RELEASE_CHECK_FIELD_NAMES = [
     'missing',
 
     'restored',
+
+    'held', 'attempts',
+    'tasksWithBoardOrder',
 
     'job', 'reminders',
 
@@ -68,6 +74,7 @@ const RELEASE_CHECK_FIELD_NAMES = [
 
 
     'step', 'gateWaitMs',
+    'includeStartDates',
 
     'nullEntries', 'untitledTasks', 'untitledProjects', 'untitledSections', 'unnamedAreas', 'missingCreatedAt', 'orphanSections',
 
@@ -113,6 +120,14 @@ const RELEASE_CHECK_FIELD_NAMES = [
 
 
     'axis', 'collapsedCount',
+
+    'publishMode', 'canPublishTrustedLocal',
+    'localOnlyTasks', 'remoteOnlyTasks', 'differingTasks',
+    'localOnlyProjects', 'remoteOnlyProjects', 'differingProjects',
+    'localOnlySections', 'remoteOnlySections', 'differingSections',
+    'localOnlyAreas', 'remoteOnlyAreas', 'differingAreas',
+    'localOnlyPeople', 'remoteOnlyPeople', 'differingPeople',
+    'settingsDiffer', 'missingOrUnhashedAttachments', 'mismatchedAttachments',
 
 
     'applied',
@@ -186,6 +201,9 @@ const RELEASE_CHECK_FIELD_NAMES = [
 
     'scheduled', 'cancelled',
 
+    'keptAside', 'openedAsTarget', 'rewrappedWithOriginalName',
+    'groups',
+
     'tagged', 'replaced', 'taggedRemoved',
     'releaseCheck', 'backend', 'statusPublished', 'lastSyncAt', 'lastSyncStatus',
     'artifact', 'cloudProvider', 'scheme', 'host', 'delivery', 'deduped',
@@ -222,6 +240,9 @@ const RELEASE_CHECK_FIELD_NAMES = [
 
     'items', 'outcome',
 
+    'fromVersion', 'toVersion',
+    'modeset', 'nvidiaMajor',
+
     'engine', 'cache', 'load',
 
     'rows',
@@ -249,7 +270,7 @@ const RELEASE_CHECK_FIELD_NAMES = [
 
     'format', 'artifactKind',
 
-    'retryAfterMs',
+    'retryAfterMs', 'view',
 
     'status',
 
@@ -287,9 +308,27 @@ const RELEASE_CHECK_FIELD_NAMES = [
     'dueLeadMinutes', 'startLeadMinutes',
 
     'repaired', 'ms',
+
+    'migrated', 'fossBuild', 'credentialCopy',
+    'sentRows', 'totalRows', 'deletedRows', 'purgedGoneRows', 'vanishedLiveRows',
+    'retryAfterMs', 'nextRetryMs', 'baselineTrimmed', 'readPosition',
 ];
 
 describe('release diagnostics field names', () => {
+    it('preserves the OpenAI-compatible provider split receipt', () => {
+        for (const credentialCopy of ['copied', 'skipped', 'failed', 'kept-for-speech']) {
+            const receipt = { releaseCheck: 'v1.4.0/ai-openai-compatible-split', migrated: 'true', fossBuild: 'false', credentialCopy };
+            expect(sanitizeLogContext(receipt)).toEqual(receipt);
+        }
+    });
+    it('preserves the v1.4.0 encryption leftover and settings restore receipts', () => {
+        for (const receipt of [
+            { releaseCheck: 'v1.4.0/encryption-retry-leftovers', operation: 'change-passphrase', keptAside: '1', openedAsTarget: '2', rewrappedWithOriginalName: '3' },
+            { releaseCheck: 'v1.4.0/sync-opted-out-settings-restored', restored: '6', groups: 'device-local,appearance,language,savedFilters' },
+        ]) {
+            expect(sanitizeLogContext(receipt)).toEqual(receipt);
+        }
+    });
     it('preserves the content-free widget launch acknowledgement and recovery receipts', () => {
         for (const stage of ['acknowledged', 'fallback', 'cancelled']) {
             const receipt = { releaseCheck: 'v1.3.8/widget-launch-destination', stage, outcome: 'preserved-draft' };
@@ -377,6 +416,50 @@ describe('release diagnostics field names', () => {
 
     it.each(['created', 'already-created', 'destination-unavailable', 'invalid-destination'])('preserves capture destination %s evidence', outcome => {
         const receipt = { releaseCheck: 'v1.3.9/android-capture-destination', kind: 'audio', destination: 'area', outcome };
+        expect(sanitizeLogContext(receipt)).toEqual(receipt);
+    });
+
+    it('preserves content-free sync encryption upgrade reconciliation diagnostics', () => {
+        const mismatchReceipt = {
+            releaseCheck: 'v1.4.0/sync-encryption-upgrade-reconcile',
+            outcome: 'reconciliation-required',
+            publishMode: 'strict',
+            reason: 'document-mismatch',
+            canPublishTrustedLocal: 'true',
+            localOnlyTasks: '2',
+            remoteOnlyTasks: '1',
+            differingTasks: '3',
+            localOnlyProjects: '0',
+            remoteOnlyProjects: '0',
+            differingProjects: '0',
+            localOnlySections: '0',
+            remoteOnlySections: '0',
+            differingSections: '0',
+            localOnlyAreas: '0',
+            remoteOnlyAreas: '0',
+            differingAreas: '0',
+            localOnlyPeople: '0',
+            remoteOnlyPeople: '0',
+            differingPeople: '0',
+            settingsDiffer: 'true',
+        };
+        expect(sanitizeLogContext(mismatchReceipt)).toEqual(mismatchReceipt);
+        const upgradedReceipt = {
+            releaseCheck: 'v1.4.0/sync-encryption-upgrade-reconcile',
+            outcome: 'upgraded',
+            publishMode: 'trusted-local',
+        };
+        expect(sanitizeLogContext(upgradedReceipt)).toEqual(upgradedReceipt);
+    });
+
+    it('preserves Linux WebKit DMABUF startup diagnostics', () => {
+        const receipt = {
+            releaseCheck: 'v1.4.0/linux-webkit-dmabuf',
+            outcome: 'dmabuf-enabled',
+            reason: 'nvidia-kms-ready',
+            modeset: 'true',
+            nvidiaMajor: '620',
+        };
         expect(sanitizeLogContext(receipt)).toEqual(receipt);
     });
 

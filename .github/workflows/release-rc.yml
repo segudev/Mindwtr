@@ -41,7 +41,7 @@ on:
         default: true
         type: boolean
       run_aur_beta:
-        description: 'Update the current and transitional AUR beta package identities for the RC'
+        description: 'Update the current AUR beta package for the RC'
         required: false
         default: true
         type: boolean
@@ -51,12 +51,12 @@ on:
         default: true
         type: boolean
       testflight_group:
-        description: 'External TestFlight group used only when manual distribution is enabled'
+        description: 'External TestFlight group for iOS and macOS builds. Native iOS RCs (1.4.0 and later) replace RN for this group.'
         required: false
         default: 'external_testing'
         type: string
       android_version_code:
-        description: 'Native Android versionCode. Required when run_play_testing is off, because the code cannot then be read from Google Play.'
+        description: 'Native Android versionCode. Optional; when set it must equal the versionCode committed in apps/android-native/version.properties.'
         required: false
         default: ''
         type: string
@@ -208,6 +208,14 @@ jobs:
           fi
           echo "Verified $TAG points at $HEAD_SHA."
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: ".bun-version"
+
+      - name: Verify CloudKit production schema is fully deployed
+        run: bun run schema:check -- --release-gate
+
   linux:
     if: ${{ needs.validate.outputs.existing_release != 'true' }}
     needs: validate
@@ -278,10 +286,6 @@ jobs:
           REQUESTED_VERSION_CODE: ${{ github.event_name == 'workflow_dispatch' && inputs.android_version_code || '' }}
         run: |
           set -euo pipefail
-          if [ "$USE_PLAY_TRACKS" != "true" ] && [ -z "$REQUESTED_VERSION_CODE" ]; then
-            echo "::error::Without Google Play testing the native versionCode cannot be read from Play. Dispatch again with android_version_code set." >&2
-            exit 1
-          fi
           if [ "$USE_PLAY_TRACKS" = "true" ]; then
             if [ -z "${GOOGLE_PLAY_ACCESS_TOKEN:-}" ]; then
               echo "Missing Google Play access token for Android versionCode preflight" >&2
@@ -323,11 +327,12 @@ jobs:
     secrets: inherit
 
   ios-appstore:
-    if: ${{ needs.validate.outputs.existing_release != 'true' && needs.validate.outputs.rn_ios == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_ios_testflight) }}
+    if: ${{ needs.validate.outputs.existing_release != 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_ios_testflight) }}
     needs: validate
     uses: ./.github/workflows/release-ios-appstore.yml
     with:
       tag: ${{ needs.validate.outputs.tag }}
+      ios_client: ${{ needs.validate.outputs.rn_ios == 'true' && 'rn' || 'native' }}
       upload: true
       submit_for_review: false
       include_watch: true

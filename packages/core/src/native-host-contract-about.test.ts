@@ -357,27 +357,69 @@ describe('native host contract: Settings › About against RN\'s frozen fixture'
         expect(bound.events.filter((event) => event[0] === 'fetch')).toHaveLength(1);
     });
 
-    it('asks for the store review when RN would, recording the attempt first', async () => {
+    it('sends the device model with the heartbeat and drops characters outside the model alphabet', async () => {
+        const bound = device({ heartbeatUrl: 'https://analytics.example.test/', version: '1.4.0', releaseVersion: 'v1.4.0' });
+        bound.host.app = { ...bound.host.app, platform: 'android', platformVersion: 36, osRelease: '16', deviceModel: ' samsung SM-F966U\u0000<x> ' };
+        const contract = await openContract(bound, 'en', {}, 'analyticsAbout');
+        expect(value(await contract.sendAboutHeartbeat())).toEqual({ sent: true });
+        const sent = bound.events.filter((event) => event[0] === 'fetch')[0][1] as { body: Record<string, string> };
+        expect(sent.body.device_model).toBe('samsung SM-F966Ux');
+        expect(sent.body.device_class).toBe('phone');
+    });
+
+    it('sends RN\'s opt-out event once after the opt-out is saved, and re-arms it after opting back in', async () => {
+        const bound = device({ heartbeatUrl: 'https://analytics.example.test/', storage: { 'mindwtr-analytics-distinct-id': 'rn-id' } });
+        bound.host.app = { ...bound.host.app, platform: 'ios', platformVersion: '17.5.1', osRelease: '17.5.1' };
+        const contract = await openContract(bound, 'en', {}, 'analyticsAbout');
+        const optOuts = () => bound.events.filter((event) => event[0] === 'fetch')
+            .map((event) => (event[1] as { body: Record<string, string> }).body)
+            .filter((body) => body.event === 'opt_out');
+        expect(value(await contract.setDataSetting({ requestId: '00000000-0000-4000-8000-000000000011', edit: { type: 'analyticsOptOut', value: true } })).changed).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(optOuts()).toHaveLength(0);
+        expect(bound.storage.has('mindwtr-analytics-opt-out-sent')).toBe(false);
+        expect(value(await contract.syncAboutAnalyticsOptOut())).toEqual({ sent: true });
+        expect(optOuts()).toHaveLength(1);
+        expect(optOuts()[0]).toMatchObject({ distinct_id: 'rn-id', analytics_enabled: 'false' });
+        expect(value(await contract.syncAboutAnalyticsOptOut())).toEqual({ sent: false });
+        expect(optOuts()).toHaveLength(1);
+        await useTaskStore.getState().updateSettings({ analytics: { heartbeatEnabled: true } });
+        expect(value(await contract.syncAboutAnalyticsOptOut())).toEqual({ sent: false });
+        await useTaskStore.getState().updateSettings({ analytics: { heartbeatEnabled: false } });
+        expect(value(await contract.syncAboutAnalyticsOptOut())).toEqual({ sent: true });
+        expect(optOuts()).toHaveLength(2);
+    });
+
+    it('asks for the store review when RN would, recording the attempt first, on Android and iOS', async () => {
         const rn = fixture.observations.storeReviews as { name: string; requested: boolean; storage: Record<string, string> }[];
         const day = 24 * 60 * 60 * 1000;
         const days = (count: number) => Array.from({ length: count }, (_, index) => new Date(NOW - index * day).toISOString().slice(0, 10));
         const state = (extra: Record<string, unknown> = {}) => JSON.stringify({ firstSeenAt: new Date(NOW - 20 * day).toISOString(), activeDayKeys: days(8), ...extra });
         const cases: { name: string; stored?: string; foss?: boolean; hasAction?: boolean }[] = [
             { name: 'eligible', stored: state() },
+            { name: 'no state yet' },
+            { name: 'unreadable state', stored: '{' },
+            { name: 'too new', stored: state({ firstSeenAt: new Date(NOW - 3 * day).toISOString() }) },
             { name: 'too few active days', stored: state({ activeDayKeys: days(3) }) },
             { name: 'recent attempt', stored: state({ storeReview: { lastAttemptAt: new Date(NOW - 30 * day).toISOString(), attemptCount: 1 } }) },
+            { name: 'old attempt', stored: state({ storeReview: { lastAttemptAt: new Date(NOW - 100 * day).toISOString(), attemptCount: 1 } }) },
+            { name: 'recent other prompt', stored: state({ lastInterruptivePromptAt: new Date(NOW - 2 * day).toISOString() }) },
             { name: 'no review action', stored: state(), hasAction: false },
             { name: 'foss build', stored: state(), foss: true },
         ];
+        expect(cases.map((entry) => entry.name)).toEqual(rn.map((item) => item.name));
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
-        for (const entry of cases) {
-            const bound = device({ foss: entry.foss, storage: entry.stored === undefined ? {} : { 'mindwtr:local-user-prompts:v1': entry.stored } });
-            const contract = await openContract(bound);
-            const answer = value(await contract.attemptAboutStoreReview({ storeReviewAvailable: entry.hasAction ?? true }));
-            const expected = rn.find((item) => item.name === entry.name)!;
-            expect(answer.request, entry.name).toBe(expected.requested);
-            expect(Object.fromEntries(bound.storage.entries()), entry.name).toEqual(expected.storage);
+        for (const platform of ['android', 'ios'] as const) {
+            for (const entry of cases) {
+                const bound = device({ foss: entry.foss, storage: entry.stored === undefined ? {} : { 'mindwtr:local-user-prompts:v1': entry.stored } });
+                bound.host.app = { ...bound.host.app, platform };
+                const contract = await openContract(bound);
+                const answer = value(await contract.attemptAboutStoreReview({ storeReviewAvailable: entry.hasAction ?? true }));
+                const expected = rn.find((item) => item.name === entry.name)!;
+                expect(answer.request, `${platform} ${entry.name}`).toBe(expected.requested);
+                expect(Object.fromEntries(bound.storage.entries()), `${platform} ${entry.name}`).toEqual(expected.storage);
+            }
         }
     });
 

@@ -6,6 +6,7 @@ import { useOptionalKeybindings, type TaskListScope } from '../../../contexts/ke
 import { reportError } from '../../../lib/report-error';
 import { showUndoToast } from '../../../lib/undo-registry';
 import { undoTaskCompletion } from '../../../lib/undo-task-completion';
+import { openProjectNextActionPrompt } from '../../Task/ProjectNextActionPromptHost';
 import { requestTaskRowAction, type TaskRowAction } from '../../../lib/task-row-actions';
 import { copyTaskTitles } from '../../../lib/task-clipboard';
 import { useInboxCompletion, type InboxCompletionTracker } from '../../../contexts/inbox-session-context';
@@ -22,6 +23,7 @@ export type TaskListScopeDeps = {
     setSelectedIndex: (index: number) => void;
     t: TranslateFn;
     addInputRef?: RefObject<HTMLElement | null>;
+    openAddTask?: () => boolean;
 
 
     revealSelected?: (task: Task) => void;
@@ -184,6 +186,7 @@ export function createTaskListScope(deps: TaskListScopeDeps): TaskListScope {
                 .then((result) => {
                     assertStoreActionSucceeded(result, 'Failed to change task status');
                     if (nextStatus !== 'done' || previousStatus === 'done') return;
+                    openProjectNextActionPrompt(task.id);
                     showUndoToast(formatTaskMarkedDoneMessage(deps.t, task.title), () => {
                         void undoTaskCompletion(task.id, previousStatus, wasFocusedToday)
                             .catch((error) => reportError('Failed to undo task completion', error));
@@ -238,6 +241,7 @@ export function createTaskListScope(deps: TaskListScopeDeps): TaskListScope {
             void Promise.resolve(moveTask(task.id, status))
                 .then((result) => {
                     assertStoreActionSucceeded(result, 'Failed to change task status');
+                    if (status === 'done') openProjectNextActionPrompt(task.id);
                     showUndoToast(
                         status === 'done'
                             ? formatTaskMarkedDoneMessage(deps.t, task.title)
@@ -260,7 +264,7 @@ export function createTaskListScope(deps: TaskListScopeDeps): TaskListScope {
         },
         focusAddInput: () => {
             const input = deps.addInputRef?.current;
-            if (!input) return false;
+            if (!input) return deps.openAddTask?.() ?? false;
             input.focus();
             return true;
         },
@@ -293,6 +297,7 @@ export function useRegisteredTaskListScope(
         setSelectedIndex: (index) => depsRef.current.setSelectedIndex(index),
         t: (key) => depsRef.current.t(key),
         addInputRef: depsRef.current.addInputRef,
+        openAddTask: () => depsRef.current.openAddTask?.() ?? false,
         revealSelected: depsRef.current.revealSelected && ((task) => depsRef.current.revealSelected?.(task)),
         focusSelected: depsRef.current.focusSelected && (() => depsRef.current.focusSelected?.() ?? false),
         toggleSelect: depsRef.current.toggleSelect && ((task) => depsRef.current.toggleSelect?.(task)),

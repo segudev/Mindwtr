@@ -677,7 +677,7 @@ class CoreHost(
 
 
     fun editTaskDraft(id: String, draftJson: String, editJson: String, checklistJson: String = ""): JSONObject =
-        callAsync("editDraft", JSONObject().put("id", id).put("draft", JSONObject(draftJson))
+        callAsync("editDraft", JSONObject().put("id", id).put("draft", JSONObject(draftJson)).put("displayValues", true)
             .apply { if (editJson.isNotEmpty()) put("edit", JSONObject(editJson)) }
             .apply { if (checklistJson.isNotEmpty()) put("checklist", JSONArray(checklistJson)) }.toString())
 
@@ -720,6 +720,12 @@ class CoreHost(
 
     fun logLinkHandoff(outcome: String, surface: String) {
         runCatching { callAsync("logLinkHandoff", outcome, surface) }
+    }
+
+    fun benchmarkMemoryProbe() {
+        val quickjsUsedBytes = onEngine { checkNotNull(context).run { runGC(); memoryUsedSize } }
+        Runtime.getRuntime().gc()
+        Log.i(TAG, "Native Android benchmark memory probe quickjsUsedBytes=$quickjsUsedBytes")
     }
 
     fun logLine(message: String, context: JSONObject) {
@@ -1066,7 +1072,11 @@ class CoreHost(
 
 
     private fun startNextWrite(call: Call) {
-        val next = writeQueue.ended(call) ?: return
+        writeQueue.ended(call)?.let(::launch)
+    }
+
+
+    private fun launch(next: Call) {
         runCatching {
             executor.execute {
                 if (stopped == null && context != null) start(next)
@@ -1109,16 +1119,34 @@ class CoreHost(
 
 
     private fun start(call: Call) = traced("core:${call.method}") {
+        writeQueue.runAdmitted(call, ::send, ::abandon, ::launch)
+        settleWatched()
+        pollCalls()
+        schedulePump()
+    }
 
+
+    private fun abandon(call: Call, failure: Throwable) {
+        val dropped = dropUnacceptedWrite(journal, call.entry, accepted = call.id.isNotEmpty())
+        Log.w(TAG, "Native Android core call failed to start releaseCheck=v1.4.0/native-android-write-start-failure " +
+            "method=${call.method} journaled=${call.entry != null} dropped=$dropped error=${failure.javaClass.simpleName}")
+        dropSent(call.method, call.sent)
+        call.done.completeExceptionally(failure)
+    }
+
+
+    private fun send(call: Call) {
         val sent = try { sendArgs(call.method, call.args) } catch (mismatch: BackupOperations.Mismatch) {
             Log.w(TAG, "Native Android backup operation refused before send: ${mismatch.message}")
             finish(call, JSONObject().put("ok", false).put("error", "INVALID_INPUT: Backup operation files do not match"))
-            return@traced
+            return
         }
         call.sent = sent
         call.id = call(call.method, *sent) as String
         call.deadlineAt = SystemClock.uptimeMillis() + call.deadlineMs
-        val answer = call("poll", call.id) as String?
+        val answer = answerOrPending({ call("poll", call.id) as String? }) {
+            Log.w(TAG, "Native Android core poll failed after send method=${call.method} error=${it.javaClass.simpleName}")
+        }
         if (answer != null) {
             finish(call, JSONObject(answer))
         } else {
@@ -1128,10 +1156,6 @@ class CoreHost(
                 executor.execute { idlePump() }
             }
         }
-
-        settleWatched()
-        pollCalls()
-        schedulePump()
     }
 
 
@@ -1153,19 +1177,30 @@ class CoreHost(
 
     private fun expire(call: Call) {
         call.deadlineCheck?.cancel(false)
+        writeQueue.expire(call, ::cancelExpired, ::resumeAfterExpiry, ::stopAfterExpiry, ::launch)
+    }
+
+
+    private fun cancelExpired(call: Call): Boolean {
         call("cancel", call.id)
-        if (pumpUntil(call.id, DRAIN_MS) == null) {
-            val reason = "Core host stopped: ${call.method} did not end after its deadline"
-            stopped = reason
-            Log.e(TAG, reason)
-            call.done.completeExceptionally(IllegalStateException(reason))
-            closeOnEngine()
-            return
-        }
+        return pumpUntil(call.id, DRAIN_MS) != null
+    }
+
+
+    private fun resumeAfterExpiry(call: Call) {
         checkNotNull(context).globalObject.getJSFunction("__resumeHostCalls").call()
         schedulePump()
         call.done.completeExceptionally(IllegalStateException("Core ${call.method} timed out"))
-        startNextWrite(call)
+    }
+
+
+    private fun stopAfterExpiry(call: Call, failure: Throwable?) {
+        val reason = "Core host stopped: ${call.method} did not end after its deadline"
+        stopped = reason
+        Log.w(TAG, "Native Android core host stopped after a deadline releaseCheck=v1.4.0/android-core-expire-stop " +
+            "method=${call.method} cause=${failure?.javaClass?.simpleName ?: "drain-timeout"}")
+        call.done.completeExceptionally(IllegalStateException(reason))
+        closeOnEngine()
     }
 
 

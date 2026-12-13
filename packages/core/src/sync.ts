@@ -1,5 +1,6 @@
 import type { AppData, Attachment, Area, Person, Project, Section, Task } from './types';
 import { logInfo, logWarn } from './logger';
+import { parseCloudKitRetryAfterMs, resolveSyncFailureCooldownMs } from './sync-runtime-utils';
 import {
     PREPARED_UNCHANGED,
     type ClockSkewWarning,
@@ -340,6 +341,20 @@ const preserveTaskCancellationFromStrippedPeer = (
     if (!cancelledAt || (localTask.cancelledAt && incomingTask.cancelledAt)) return winner;
     if (winner.cancelledAt === cancelledAt && winner.completedAt === undefined) return winner;
     return { ...winner, cancelledAt, completedAt: undefined };
+};
+
+const preserveTaskBoardOrderFromStrippedPeer = (
+    localTask: Task,
+    incomingTask: Task,
+    winner: Task,
+): Task => {
+    if (
+        Number.isFinite(winner.boardOrder)
+        || winner.purgedAt
+        || !hasSamePersistedOperationIdentity(localTask, incomingTask)
+    ) return winner;
+    const boardOrder = Number.isFinite(localTask.boardOrder) ? localTask.boardOrder : incomingTask.boardOrder;
+    return Number.isFinite(boardOrder) ? { ...winner, boardOrder } : winner;
 };
 
 const preserveProjectCancellationFromStrippedPeer = (
@@ -1211,10 +1226,14 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
             return repairTaskRecurrenceSeriesIdentity(
                 localTask,
                 incomingTask,
-                preserveTaskCancellationFromStrippedPeer(
+                preserveTaskBoardOrderFromStrippedPeer(
                     localTask,
                     incomingTask,
-                    withMergedAttachments(keepReminderLeadsFromPeer(winnerWithForwardCompatibleViewSections, winner === localTask ? incomingTask : localTask), attachments),
+                    preserveTaskCancellationFromStrippedPeer(
+                        localTask,
+                        incomingTask,
+                        withMergedAttachments(keepReminderLeadsFromPeer(winnerWithForwardCompatibleViewSections, winner === localTask ? incomingTask : localTask), attachments),
+                    ),
                 ),
             );
         },
@@ -1355,6 +1374,14 @@ const clearPendingRemoteWriteFlag = (data: AppData): AppData => {
 
 const hasPendingRemoteWriteFlag = (data: AppData): boolean => isValidTimestamp(data.settings.pendingRemoteWriteAt);
 
+const hasRetryMarkerWithoutPendingWrite = (data: AppData): boolean => (
+    !hasPendingRemoteWriteFlag(data)
+    && (
+        data.settings.pendingRemoteWriteRetryAt !== undefined
+        || data.settings.pendingRemoteWriteAttempts !== undefined
+    )
+);
+
 const isLocalSyncAbortError = (error: unknown): boolean => (
     error instanceof Error && error.name === 'LocalSyncAbort'
 );
@@ -1395,10 +1422,25 @@ const withPendingRemoteWriteRetry = (data: AppData, nowIso: string, error?: unkn
     const rawNextAttempts = getPendingRemoteWriteAttemptCount(data) + 1;
     const nextAttempts = Math.min(rawNextAttempts, PENDING_REMOTE_WRITE_MAX_ATTEMPTS);
     const reachedAttemptCeiling = rawNextAttempts >= PENDING_REMOTE_WRITE_MAX_ATTEMPTS;
-    const backoffMs = Math.min(
-        PENDING_REMOTE_WRITE_RETRY_MAX_MS,
-        PENDING_REMOTE_WRITE_RETRY_BASE_MS * (2 ** Math.max(0, nextAttempts - 1))
-    );
+    const backoffMs = resolveSyncFailureCooldownMs({
+        error,
+        consecutiveFailures: nextAttempts,
+        baseMs: PENDING_REMOTE_WRITE_RETRY_BASE_MS,
+        maxMs: PENDING_REMOTE_WRITE_RETRY_MAX_MS,
+    });
+    const retryAfterMs = parseCloudKitRetryAfterMs(error);
+    if (retryAfterMs !== null) {
+        logInfo('Sync upload waits for the interval iCloud asked for', {
+            scope: 'sync',
+            force: true,
+            context: {
+                releaseCheck: 'v1.4.0/cloudkit-retry-after-honoured',
+                retryAfterMs,
+                nextRetryMs: backoffMs,
+                attempts: nextAttempts,
+            },
+        });
+    }
     const baseMs = Date.parse(nowIso);
     const retryAt = Number.isFinite(baseMs)
         ? new Date(baseMs + backoffMs).toISOString()
@@ -1449,7 +1491,8 @@ async function performSyncCycleUnlocked(io: SyncCycleIO): Promise<SyncCycleResul
         }
         | undefined;
 
-    if (hasPendingRemoteWriteFlag(localData)) {
+    const retryMarkerWithoutPendingWrite = hasRetryMarkerWithoutPendingWrite(localData);
+    if (hasPendingRemoteWriteFlag(localData) || retryMarkerWithoutPendingWrite) {
         const blockedMs = getPendingRemoteWriteBlockedMs(localData, nowIso);
         if (blockedMs > 0) {
             const seconds = Math.max(1, Math.ceil(blockedMs / 1000));
@@ -1462,9 +1505,15 @@ async function performSyncCycleUnlocked(io: SyncCycleIO): Promise<SyncCycleResul
             };
         }
         pendingRemoteWriteMeta = {
-            pendingAt: localData.settings.pendingRemoteWriteAt as string,
+            pendingAt: retryMarkerWithoutPendingWrite ? nowIso : localData.settings.pendingRemoteWriteAt as string,
             attempts: getPendingRemoteWriteAttemptCount(localData),
         };
+        if (retryMarkerWithoutPendingWrite) {
+            logInfo('Sync retried a remote write whose retry marker had no pending write', {
+                scope: 'sync',
+                context: { releaseCheck: 'v1.4.0/stale-retry-marker', attempts: pendingRemoteWriteMeta.attempts },
+            });
+        }
         if (typeof io.flushPendingLocalBeforeRetryRead === 'function') {
             await io.flushPendingLocalBeforeRetryRead();
         }
@@ -1651,7 +1700,10 @@ async function performSyncCycleUnlocked(io: SyncCycleIO): Promise<SyncCycleResul
 
                 io.onStep?.('write-local');
                 await yieldToUi();
-                await saveRemoteWriteRetrySchedule(io, withPendingRemoteWriteRetry(finalData, nowIso, error));
+                await saveRemoteWriteRetrySchedule(
+                    io,
+                    withPendingRemoteWriteRetry(withPendingRemoteWriteFlag(finalData, nowIso), nowIso, error),
+                );
             }
             throw error;
         }

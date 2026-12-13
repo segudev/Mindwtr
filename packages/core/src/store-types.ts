@@ -12,6 +12,8 @@ import type { AreaOrderIntent } from './area-ordering';
 import type { ProjectTaskOrderAnchor, ProjectTaskOrderIdentity } from './project-task-reorder';
 import type { FocusControlState } from './focus-controls';
 import type { PreparedProjectToSection, ProjectToSectionReceipt } from './project-to-section';
+import type { PreparedSectionMoveToProject, SectionMoveToProjectReceipt } from './section-move-to-project';
+import type { PreparedSectionToProject, SectionToProjectReceipt } from './section-to-project';
 import type { FocusDateProjection } from './task-utils';
 
 
@@ -87,7 +89,8 @@ export type PreparedFocusOrder = {
 };
 
 export type FocusSavedFilterOperation = { type: 'save'; view?: 'contexts' } | { type: 'delete'; id: string }
-    | { type: 'removeCriterion'; criterionId: string };
+    | { type: 'removeCriterion'; criterionId: string }
+    | { type: 'move'; id: string; direction: import('./focus-controls').FocusFilterMoveDirection };
 export type FocusSavedFilterRequest = { requestId: string; controls: FocusControlState;
     operation: FocusSavedFilterOperation; name: string | null; expected: string };
 export type FocusSavedFilterResult = { controls: FocusControlState; id: string; view?: 'contexts' };
@@ -97,8 +100,9 @@ export type PreparedFocusSavedFilter = {
     scope: { before: SavedFilter | null; creation: {
         canSave: boolean; currentCriteria: FilterCriteria; effectiveSortBy: SortField;
         effectiveGroupBy: FocusGroupBy;
-    } | null };
+    } | null; order?: string[] };
     after: SavedFilter;
+    orderAfter?: string[];
     preparedAt: string;
     result: FocusSavedFilterResult;
 };
@@ -964,6 +968,22 @@ export interface TaskStore {
 
     undoProjectToSection: (receipt: ProjectToSectionReceipt) => Promise<
         { success: true; sourceProjectId: string }
+        | { success: false; reason: 'conflict' | 'save-failed' | 'invalid'; error: string }>;
+
+    moveSectionToProject: (command: PreparedSectionMoveToProject) => Promise<
+        { success: true; receipt: SectionMoveToProjectReceipt; sectionId: string; sourceProjectId: string; destinationProjectId: string }
+        | { success: false; reason: 'conflict' | 'save-failed' | 'invalid'; error: string }>;
+
+    undoMoveSectionToProject: (receipt: SectionMoveToProjectReceipt) => Promise<
+        { success: true; sectionId: string; sourceProjectId: string }
+        | { success: false; reason: 'conflict' | 'save-failed' | 'invalid'; error: string }>;
+
+    convertSectionToProject: (command: PreparedSectionToProject) => Promise<
+        { success: true; receipt: SectionToProjectReceipt; sectionId: string; sourceProjectId: string; projectId: string }
+        | { success: false; reason: 'conflict' | 'save-failed' | 'invalid'; error: string }>;
+
+    undoSectionToProject: (receipt: SectionToProjectReceipt) => Promise<
+        { success: true; sectionId: string; sourceProjectId: string }
         | { success: false; reason: 'conflict' | 'save-failed' | 'invalid'; error: string }>;
 
 

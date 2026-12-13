@@ -72,9 +72,14 @@ private struct AITextConfigurationCard: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("ai-text-credential-status-unavailable")
                         }
-                        if options.provider == .openai {
+                        if options.provider.usesReasoningEffort {
                             Text(model.label("settings.aiApiKeyHint")).rnFont(14).foregroundStyle(palette.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if options.provider == .openaiCompatible {
+                            Text(model.label("settings.aiMobile.useTheApiKeyForYourLocalOrSelfHosted")).rnFont(14).foregroundStyle(palette.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("ai-text-credential-compatible-note")
                         }
                         SecureField(model.label("settings.aiApiKeyPlaceholder"), text: $credentialDraft)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -96,7 +101,7 @@ private struct AITextConfigurationCard: View {
                         }
                     }
 
-                    if options.provider == .openai {
+                    if options.provider == .openaiCompatible {
                         VStack(alignment: .leading, spacing: 10) {
                             heading("settings.aiBaseUrl")
                             Text(model.label("settings.aiBaseUrlHint")).rnFont(14).foregroundStyle(palette.secondary)
@@ -296,7 +301,7 @@ private struct AITextConfigurationCard: View {
                         .accessibilityIdentifier("ai-text-anthropic-thinking-budget-value")
                     ForEach(thinking.options.indices, id: \.self) { index in
                         let option = thinking.options[index]
-                        Button {
+                        PickerRowButton {
                             dismissKeyboard(); model.saveAITextConfiguration(.thinkingBudget(option.value))
                         } label: {
                             HStack {
@@ -304,7 +309,7 @@ private struct AITextConfigurationCard: View {
                                 Spacer(minLength: 8)
                                 if option.value == thinking.value { Image(systemName: "checkmark").accessibilityHidden(true) }
                             }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).foregroundStyle(palette.text).disabled(!model.settingsAITextCanEdit)
+                        }.foregroundStyle(palette.text).disabled(!model.settingsAITextCanEdit)
                             .accessibilityAddTraits(option.value == thinking.value ? .isSelected : [])
                             .accessibilityIdentifier("ai-text-anthropic-thinking-budget-choice-" + String(option.value))
                     }
@@ -495,12 +500,6 @@ private struct SpeechSettingsCard: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
                 modelDraft = ""; languageDraft = ""; clearSensitiveDrafts(); model.closeVoiceSettings()
             }
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button(model.label("common.done")) { dismissKeyboard() }.accessibilityIdentifier("voice-settings-keyboard-done")
-                }
-            }
     }
     private func modelEditor(_ options: NativeVoiceSettingsOptions) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -662,13 +661,13 @@ private struct SpeechSettingsCard: View {
             .accessibilityIdentifier("voice-settings-" + id)
     }
     private func choice(_ key: String, selected: Bool, id: String, perform: @escaping () -> Void) -> some View {
-        Button { dismissKeyboard(); perform() } label: {
+        PickerRowButton { dismissKeyboard(); perform() } label: {
             HStack {
                 Text(model.label(key)).rnFont(15).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
             }.frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundStyle(palette.text).disabled(!model.settingsVoiceCanEdit)
+        }.foregroundStyle(palette.text).disabled(!model.settingsVoiceCanEdit)
             .accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("voice-settings-" + id)
     }
     private func heading(_ key: String) -> some View {
@@ -719,6 +718,7 @@ struct SettingsScreen: View {
     @State private var syncCloudKitHistoryExpanded = false
     private enum SyncField: Hashable { case url, username, password, token, encryption(String) }
     @FocusState private var syncField: SyncField?
+    @State private var syncPassphraseDrafts: [String: String] = [:]
     @State private var notificationPicker: String?
     @State private var notificationDayDraft = 0
     @State private var notificationDefaultDraft = "send"
@@ -755,7 +755,7 @@ struct SettingsScreen: View {
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(model.settingsSyncChecking || model.settingsSyncRestartRequired || (!model.settingsDataPresented && ((model.busy && !model.settingsAboutCanCancel && !model.settingsCalendarCanCancel && !model.settingsAICanCancel) || model.retryNeeded || model.somedaySectionRenamePending
+                .disabled(model.settingsSyncChecking || model.settingsSyncRestartRequired || (!model.settingsDataPresented && ((model.busy && !model.settingsAboutCanCancel && !model.settingsCalendarCanCancel && !model.settingsAICanCancel && !model.settingsSyncCanLeaveRunning && !model.settingsCanLeaveWhileSyncRuns) || model.retryNeeded || model.somedaySectionRenamePending
                           || model.somedaySectionRenameAwaitingRefresh
                           || model.somedaySectionDeletePending || model.somedaySectionDeleteAwaitingRefresh
                           || model.somedaySectionOrderActive || model.unassignedAreaColorActive
@@ -807,6 +807,7 @@ struct SettingsScreen: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 5)
             .background(palette.card)
+            if let waiting = model.syncWaitingNotice { SyncWaitingNoticeRow(text: waiting, palette: palette) }
             if model.settingsRemindersPresented { appleRemindersContent }
             else if model.settingsSyncPresented { syncContent }
             else if model.settingsDataPresented {
@@ -966,6 +967,18 @@ struct SettingsScreen: View {
                 if !personDeleteConfirmAnswered && !personDeleteConfirmPresented { model.cancelSettingsPersonDelete() }
             }
         }
+        .onChange(of: model.busy) { busy in
+            guard !busy else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { representUnfinishedDeleteConfirmations() }
+        }
+    }
+
+    private func representUnfinishedDeleteConfirmations() {
+        guard !model.busy else { return }
+        if deleteConfirmAnswered && !deleteConfirmPresented { presentSomedayDeleteConfirmationIfReady() }
+        if areaDeleteConfirmAnswered && !areaDeleteConfirmPresented { presentAreaDeleteConfirmationIfReady() }
+        if taxonomyDeleteConfirmAnswered && !taxonomyDeleteConfirmPresented { presentTaxonomyDeleteConfirmationIfReady() }
+        if personDeleteConfirmAnswered && !personDeleteConfirmPresented { presentPersonDeleteConfirmationIfReady() }
     }
 
     private var settingsPresentation: some View {
@@ -995,7 +1008,7 @@ struct SettingsScreen: View {
             set: { if !$0 && !model.appLock.concealed { model.cancelSettingsAreaEdit() } }
         )) { areaEditSheet }
         .sheet(isPresented: Binding(
-            get: { notificationPicker != nil && model.settingsNotificationsPresented && !model.appLock.concealed },
+            get: { notificationPicker != nil && model.settingsNotificationsPresented && !model.appLockConcealed },
             set: { if !$0 { notificationPicker = nil } }
         )) { notificationPickerSheet }
     }
@@ -1004,7 +1017,7 @@ struct SettingsScreen: View {
         settingsPresentation
         .sheet(item: Binding(
             get: {
-                guard model.settingsCalendarPresented, !model.appLock.concealed,
+                guard model.settingsCalendarPresented, !model.appLockConcealed,
                       model.calendarFileImporterPresented, let pickerID = model.calendarFileImporterID else { return nil }
                 return NativeDocumentPickerClaim(id: pickerID)
             },
@@ -1019,12 +1032,13 @@ struct SettingsScreen: View {
             }
         .sheet(item: Binding(
             get: {
-                guard model.settingsSyncPresented, !model.appLock.concealed,
+                guard model.settingsSyncPresented, !model.appLockConcealed,
                       let pickerID = model.settingsSyncDirectoryPickerID else { return nil }
                 return NativeDocumentPickerClaim(id: pickerID)
             },
             set: { (claim: NativeDocumentPickerClaim?) in
-                if claim == nil, let pickerID = model.settingsSyncDirectoryPickerID {
+                if claim == nil, let pickerID = model.settingsSyncDirectoryPickerID,
+                   !model.settingsSyncPresented || model.appLockConcealed {
                     model.completeSettingsSyncDirectory(.failure(CocoaError(.userCancelled)), pickerID: pickerID)
                 }
             })) { claim in
@@ -1081,7 +1095,7 @@ struct SettingsScreen: View {
                     Text(backend.text("title")).rnFont(16, .semibold).foregroundStyle(palette.text)
                     ForEach(backend.objects("options").indices, id: \.self) { index in
                         let option = backend.objects("options")[index]
-                        Button {
+                        PickerRowButton {
                             guard !option.flag("selected") else { return }
                             syncField = nil
                             if model.settingsSyncDraftDirty {
@@ -1094,7 +1108,7 @@ struct SettingsScreen: View {
                                 Spacer()
                                 if option.flag("selected") { Image(systemName: "checkmark").accessibilityHidden(true) }
                             }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).foregroundStyle(palette.text)
+                        }.foregroundStyle(palette.text)
                             .disabled(!model.settingsSyncCanEdit || model.settingsSyncChecking)
                             .accessibilityAddTraits(option.flag("selected") ? .isSelected : [])
                             .accessibilityIdentifier("sync-option-" + option.text("option"))
@@ -1116,11 +1130,16 @@ struct SettingsScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }.padding(14).background(palette.card, in: RoundedRectangle(cornerRadius: 12))
             }
+            #if DEBUG && targetEnvironment(simulator)
+            if !model.dropboxAuthorizationFixtureState.isEmpty {
+                Text(model.dropboxAuthorizationFixtureState).rnFont(12).accessibilityIdentifier("dropbox-authorization-fixture-state")
+            }
+            #endif
             if model.settingsSync.object("panel").text("kind") == "file" { AnyView(syncDirectoryContent) }
             if model.settingsSync.object("panel").text("kind") == "cloudkit" { AnyView(syncCloudKitContent) }
             if model.settingsSync.object("panel").text("kind") == "dropbox" { AnyView(syncDropboxContent) }
             if ["webdav", "selfhosted"].contains(model.settingsSync.object("panel").text("kind")) { AnyView(syncRemoteContent) }
-            if !["selfhosted", "file", "cloudkit"].contains(model.settingsSync.object("panel").text("kind")),
+            if !["selfhosted", "cloudkit"].contains(model.settingsSync.object("panel").text("kind")),
                !model.settingsSync.object("encryption").isEmpty { AnyView(syncEncryptionContent) }
         })
     }
@@ -1136,7 +1155,7 @@ struct SettingsScreen: View {
             }.buttonStyle(.plain).padding(14).background(palette.card, in: RoundedRectangle(cornerRadius: 12))
                 .disabled(!model.settingsSyncCanEdit || model.settingsSyncChecking || model.settingsSyncDraftDirty)
                 .accessibilityIdentifier("sync-apple-reminders")
-            if let failure = model.settingsSyncError {
+            if let failure = model.settingsSyncVisibleError {
                 Text(failure).rnFont(14).foregroundStyle(palette.danger)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("sync-error")
             }
@@ -1177,6 +1196,8 @@ struct SettingsScreen: View {
                 }
             }.padding(16).foregroundStyle(palette.text)
         }.accessibilityIdentifier("sync-screen")
+            .overlay(alignment: .bottom) { SyncErrorToastOverlay(model: model, palette: palette) }
+            .onChange(of: model.settingsSyncPassphraseEpoch) { syncPassphraseDrafts = [:] }
     }
 
     private var appleRemindersContent: some View {
@@ -1239,7 +1260,7 @@ struct SettingsScreen: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(Array(model.appleRemindersLists.enumerated()), id: \.offset) { index, list in
-                        Button {
+                        PickerRowButton {
                             model.saveAppleRemindersPreference(["type": "selectedList", "id": list.text("id"),
                                 "sourceId": list.text("sourceId"), "title": list.text("title")])
                         } label: {
@@ -1250,7 +1271,7 @@ struct SettingsScreen: View {
                                     Image(systemName: "checkmark").accessibilityHidden(true)
                                 }
                             }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(!model.appleRemindersCanEdit)
+                        }.disabled(!model.appleRemindersCanEdit)
                             .accessibilityIdentifier("apple-reminders-list-" + String(index))
                     }
                     if model.appleRemindersNeedsRetry {
@@ -1276,6 +1297,12 @@ struct SettingsScreen: View {
             ForEach(rows.indices, id: \.self) { index in
                 syncEncryptionRow(rows[index], index: index)
             }
+            if let progress = model.settingsSyncProgressText {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(progress).rnFont(14).foregroundStyle(palette.secondary)
+                }.accessibilityElement(children: .combine).accessibilityIdentifier("sync-encryption-progress")
+            }
         }.padding(14).background(palette.card, in: RoundedRectangle(cornerRadius: 12))
     }
 
@@ -1291,13 +1318,13 @@ struct SettingsScreen: View {
         case "field":
             VStack(alignment: .leading, spacing: 8) {
                 Text(row.text("label")).rnFont(14, .semibold)
-                SecureField(row.text("label"), text: Binding(get: { model.settingsSyncPassphrase(row.text("field")) },
-                    set: { model.setSettingsSyncPassphrase($0, field: row.text("field")) }))
+                SecureField(row.text("label"), text: Binding(get: { syncPassphraseDrafts[row.text("field")] ?? model.settingsSyncPassphrase(row.text("field")) },
+                    set: { syncPassphraseDrafts[row.text("field")] = $0; model.setSettingsSyncPassphrase($0, field: row.text("field")) }))
                     .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
                     .focused($syncField, equals: .encryption(row.text("field"))).submitLabel(.done).onSubmit { syncField = nil }
                     .rnFont(16).padding(12).frame(minHeight: 44)
                     .background(palette.bg, in: RoundedRectangle(cornerRadius: 8))
-                    .disabled(!model.settingsSyncCanEdit || model.settingsSyncChecking || model.settingsSyncDraftDirty)
+                    .disabled(!model.settingsSyncCanEdit || model.settingsSyncDraftDirty)
                     .accessibilityLabel(row.text("label")).accessibilityIdentifier("sync-encryption-" + row.text("field"))
                 if let tooLong = model.settingsSyncPassphraseTooLong(row.text("field")) {
                     Text(tooLong).rnFont(14).foregroundStyle(palette.danger)
@@ -1306,7 +1333,7 @@ struct SettingsScreen: View {
             }
         case "action":
             let action = row.object("action")
-            Button { syncField = nil; Task { await model.performSettingsSyncEncryption(action) } } label: {
+            Button { syncField = nil; let typed = syncPassphraseDrafts; Task { await model.performSettingsSyncEncryption(action, typedPassphrases: typed) } } label: {
                 Text(row.text("label")).rnFont(15, .semibold)
                     .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.bordered).tint(palette.tint)
@@ -1502,11 +1529,6 @@ struct SettingsScreen: View {
                     }
                 }
             }
-            #if DEBUG && targetEnvironment(simulator)
-            if !model.dropboxAuthorizationFixtureState.isEmpty {
-                Text(model.dropboxAuthorizationFixtureState).rnFont(12).accessibilityIdentifier("dropbox-authorization-fixture-state")
-            }
-            #endif
         }.padding(14).background(palette.card, in: RoundedRectangle(cornerRadius: 12))
     }
 
@@ -1629,13 +1651,6 @@ struct SettingsScreen: View {
         .onChange(of: gtdTimeFocused) { focused in
             if !focused && !model.appLock.concealed { Task { await model.commitGtdScheduleDraft() } }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button(model.label("common.done")) { gtdTimeFocused = false; Task { await model.commitGtdScheduleDraft() } }
-                    .accessibilityIdentifier("gtd-time-done")
-            }
-        }
     }
 
     private var gtdArchiveContent: some View {
@@ -1647,7 +1662,7 @@ struct SettingsScreen: View {
                     let options = model.gtdArchive.objects("options")
                     ForEach(options.indices, id: \.self) { index in
                         let option = options[index]
-                        Button { Task { await model.chooseGtdWorkflow(option.object("edit")) } } label: {
+                        PickerRowButton { Task { await model.chooseGtdWorkflow(option.object("edit")) } } label: {
                             HStack {
                                 Text(option.text("label")).rnFont(16).fixedSize(horizontal: false, vertical: true)
                                 Spacer()
@@ -1655,7 +1670,7 @@ struct SettingsScreen: View {
                             }.foregroundStyle(option.flag("selected") ? palette.tint : palette.text)
                                 .padding(14).frame(maxWidth: .infinity, minHeight: 48)
                                 .contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(!model.gtdWorkflowEnabled)
+                        }.disabled(!model.gtdWorkflowEnabled)
                             .accessibilityAddTraits(option.flag("selected") ? .isSelected : [])
                             .accessibilityIdentifier("gtd-autoArchiveDays-" + String(option.number("value")))
                     }
@@ -1936,13 +1951,13 @@ struct SettingsScreen: View {
                             .accessibilityAddTraits(.isHeader)
                         ForEach(sections.objects("options").indices, id: \.self) { index in
                             let option = sections.objects("options")[index]
-                            Button { Task { await model.chooseGtdWorkflow(option.object("edit")) } } label: {
+                            PickerRowButton { Task { await model.chooseGtdWorkflow(option.object("edit")) } } label: {
                                 HStack {
                                     Text(option.text("label")).rnFont(16).foregroundStyle(palette.text)
                                         .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                                     if option.flag("selected") { Image(systemName: "checkmark").foregroundStyle(palette.tint) }
                                 }.padding(14).frame(minHeight: 48).contentShape(Rectangle())
-                            }.buttonStyle(.plain).background(palette.card, in: RoundedRectangle(cornerRadius: 12))
+                            }.background(palette.card, in: RoundedRectangle(cornerRadius: 12))
                                 .disabled(!model.gtdWorkflowEnabled)
                                 .accessibilityAddTraits(option.flag("selected") ? .isSelected : [])
                                 .accessibilityIdentifier("gtd-field-section-" + option.text("value"))
@@ -2023,13 +2038,13 @@ struct SettingsScreen: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(Array(model.gtdCaptureAreaOptions.enumerated()), id: \.offset) { _, option in
-                        Button { Task { await model.chooseGtdCaptureArea(option.object("edit")) } } label: {
+                        PickerRowButton { Task { await model.chooseGtdCaptureArea(option.object("edit")) } } label: {
                             HStack {
                                 Text(option.text("label")).rnFont(16).foregroundStyle(palette.text)
                                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                                 if option.flag("selected") { Image(systemName: "checkmark").foregroundStyle(palette.tint).accessibilityHidden(true) }
                             }.padding(14).frame(minHeight: 48).contentShape(Rectangle())
-                        }.buttonStyle(.plain).background(palette.card, in: RoundedRectangle(cornerRadius: 12))
+                        }.background(palette.card, in: RoundedRectangle(cornerRadius: 12))
                             .disabled(!model.gtdWorkflowEnabled)
                             .accessibilityAddTraits(option.flag("selected") ? .isSelected : [])
                             .accessibilityIdentifier("gtd-area-option-" + option.text("value"))
@@ -2122,6 +2137,10 @@ struct SettingsScreen: View {
             .tint(palette.tint).padding(14).disabled(!model.appLockCanChange)
             .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
             .accessibilityIdentifier("general-app-lock")
+            if model.appLock.enabled == true && model.appLock.deviceUnavailable {
+                Text(model.label("appLock.unavailable")).rnFont(13).foregroundStyle(palette.secondary)
+                    .accessibilityIdentifier("general-app-lock-unavailable")
+            }
             if model.appLock.enabled == true && !model.appLockDelayRow.isEmpty {
                 Button { model.openGeneralPreferencePicker("appLockRelockDelay") } label: {
                     HStack {
@@ -2134,6 +2153,20 @@ struct SettingsScreen: View {
                 .buttonStyle(.plain).disabled(!model.generalPreferenceEnabled)
                 .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
                 .accessibilityIdentifier("general-app-lock-delay")
+            }
+            let linkTitles = privacy.object("fetchLinkTitles")
+            if !linkTitles.isEmpty {
+                Toggle(isOn: Binding(get: { linkTitles.flag("value") },
+                                     set: { value in Task { await model.saveLinkTitleLookup(value) } })) {
+                    generalSettingLabel(linkTitles, description: "description")
+                }
+                .tint(palette.tint).padding(14).disabled(!model.generalPreferenceEnabled)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier("general-fetch-link-titles")
+                if let failure = model.linkTitleSettingError {
+                    Text(failure).rnFont(13).foregroundStyle(palette.danger)
+                        .accessibilityIdentifier("general-fetch-link-titles-error")
+                }
             }
             if let failure = model.appLockError {
                 Text(failure).rnFont(13).foregroundStyle(palette.danger)
@@ -2315,7 +2348,7 @@ struct SettingsScreen: View {
     }
 
     private func generalPreferenceOption(_ option: CoreObject) -> some View {
-        Button { Task { await model.saveGeneralPreference(option.object("edit")) } } label: {
+        PickerRowButton { Task { await model.saveGeneralPreference(option.object("edit")) } } label: {
             HStack {
                 if !option.text("icon").isEmpty {
                     Image(systemName: settingsSymbol(option.text("icon")))
@@ -2328,7 +2361,7 @@ struct SettingsScreen: View {
                 }
             }.padding(14).frame(minHeight: 48).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).background(palette.card, in: RoundedRectangle(cornerRadius: 12))
+        .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
         .disabled(!model.generalPreferenceEnabled)
         .accessibilityAddTraits(option["selected"] as? Bool == true ? .isSelected : [])
         .accessibilityIdentifier("general-option-" + (option.object("edit").text("type") == "appLockRelockDelay"
@@ -2443,6 +2476,11 @@ struct SettingsScreen: View {
             }
             .tint(palette.tint).padding(14).frame(minHeight: 48)
             .disabled(!model.calendarPushSettingEnabled).accessibilityIdentifier("calendar-push-enabled")
+            if !push.text("deviceCopiesHint").isEmpty {
+                Text(push.text("deviceCopiesHint")).rnFont(12).foregroundStyle(palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.bottom, 14).accessibilityIdentifier("calendar-push-device-copies-hint")
+            }
             if push.flag("enabled"), target.isEmpty {
                 palette.border.frame(height: 0.5)
                 VStack(alignment: .leading, spacing: 8) {
@@ -2470,7 +2508,7 @@ struct SettingsScreen: View {
                     let options = target.objects("options")
                     ForEach(options.indices, id: \.self) { index in
                         let option = options[index]
-                        Button { model.saveCalendarPushSetting(option.object("edit")) } label: {
+                        PickerRowButton { model.saveCalendarPushSetting(option.object("edit")) } label: {
                             HStack(spacing: 10) {
                                 if !option.text("color").isEmpty {
                                     Circle().fill(Color(hex: option.text("color"))).frame(width: 16, height: 16).accessibilityHidden(true)
@@ -2482,12 +2520,25 @@ struct SettingsScreen: View {
                                 if option.flag("selected") { Image(systemName: "checkmark").foregroundStyle(palette.tint).accessibilityHidden(true) }
                             }.frame(minHeight: 48).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain).disabled(!model.calendarPushSettingEnabled || option.object("edit").isEmpty)
+                        .disabled(!model.calendarPushSettingEnabled || option.object("edit").isEmpty)
                         .accessibilityLabel(option.text("accessibilityLabel"))
                         .accessibilityAddTraits(option.flag("selected") ? .isSelected : [])
                         .accessibilityIdentifier("calendar-push-target-" + String(index))
                     }
                     if !target.object("colors").isEmpty { calendarPushColors(target.object("colors")) }
+                    let includeStartDates = target.object("includeStartDates")
+                    if !includeStartDates.isEmpty {
+                        Toggle(isOn: Binding(get: { includeStartDates.flag("enabled") }, set: { _ in model.saveCalendarPushSetting(includeStartDates.object("toggle")) })) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(includeStartDates.text("title")).rnFont(15).foregroundStyle(palette.text)
+                                Text(includeStartDates.text("description")).rnFont(12).foregroundStyle(palette.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .tint(palette.tint).frame(minHeight: 48)
+                        .disabled(!model.calendarPushSettingEnabled || includeStartDates.object("toggle").isEmpty)
+                        .accessibilityIdentifier("calendar-push-include-start-dates")
+                    }
                     Button { Task { await model.refreshCalendarPushTargets() } } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(target.object("refresh").text("label")).rnFont(15)
@@ -2795,7 +2846,7 @@ struct SettingsScreen: View {
             }.padding(16)
         }.accessibilityIdentifier("notifications-scroll")
         .alert(model.label("settings.appIconBadge"), isPresented: Binding(
-            get: { model.appIconBadgeNotice != nil && model.settingsNotificationsPresented && !model.appLock.concealed },
+            get: { model.appIconBadgeNotice != nil && model.settingsNotificationsPresented && !model.appLockConcealed },
             set: { if !$0 { model.dismissAppIconBadgeNotice() } }
         )) {
             Button(model.label("common.ok")) { model.dismissAppIconBadgeNotice() }
@@ -2878,7 +2929,7 @@ struct SettingsScreen: View {
                     VStack(spacing: 8) {
                         ForEach(Array((row["options"] as? [CoreObject] ?? []).enumerated()), id: \.offset) { _, option in
                             let selected = type == "taskReminderDefault" ? notificationDefaultDraft == option.text("value") : notificationDayDraft == option.number("value")
-                            Button {
+                            PickerRowButton {
                                 if type == "taskReminderDefault" { notificationDefaultDraft = option.text("value") }
                                 else { notificationDayDraft = option.number("value") }
                             } label: {
@@ -2890,7 +2941,7 @@ struct SettingsScreen: View {
                                     }
                                 }.padding(14).frame(minHeight: 48).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).background(palette.card, in: RoundedRectangle(cornerRadius: 12))
+                            .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .accessibilityIdentifier(type == "taskReminderDefault" ? "notifications-default-" + option.text("value") : "notifications-day-" + String(option.number("value")))
                         }
@@ -3022,6 +3073,7 @@ struct SettingsScreen: View {
             if let projection = model.settingsAIProjection {
                 aiSummaryRow("settings.aiEnable", value: model.label(projection.aiEnabled ? "settings.on" : "settings.off"), id: "enabled")
                 aiSummaryRow("settings.aiProvider", value: model.label(projection.aiProvider == .openai ? "settings.aiProviderOpenAI"
+                    : projection.aiProvider == .openaiCompatible ? "settings.aiProviderOpenAICompatible"
                     : projection.aiProvider == .gemini ? "settings.aiProviderGemini" : "settings.aiProviderAnthropic"), id: "provider")
                 if projection.aiProvider == .gemini {
                     aiSummaryRow("settings.aiThinkingBudget", value: model.aiGeminiThinkingBudgetLabel(projection.aiThinkingBudgetSavedValue), id: "gemini-budget")
@@ -3056,19 +3108,19 @@ struct SettingsScreen: View {
 
     private var aiSummaryProviderControls: AnyView {
         AnyView(Group {
-            if model.settingsAIProjection?.aiProvider == .openai {
-                Text(model.label("settings.aiReasoningHint")).rnFont(14).foregroundStyle(palette.secondary)
+            if let provider = model.settingsAIProjection?.aiProvider, provider.usesReasoningEffort {
+                Text(model.label(provider == .openaiCompatible ? "settings.aiReasoningHintFoss" : "settings.aiReasoningHint")).rnFont(14).foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let options = model.settingsAIEffortOptions {
                     ForEach([NativeAIReasoningEffortValue.low, .medium, .high], id: \.rawValue) { value in
-                        Button { model.saveAIReasoningEffort(value) } label: {
+                        PickerRowButton { model.saveAIReasoningEffort(value) } label: {
                             HStack {
                                 Text(model.label(value == .low ? "settings.aiEffortLow"
                                     : value == .medium ? "settings.aiEffortMedium" : "settings.aiEffortHigh")).rnFont(15)
                                 Spacer()
                                 if options.value.rawValue == value.rawValue { Image(systemName: "checkmark") }
                             }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).foregroundStyle(palette.text)
+                        }.foregroundStyle(palette.text)
                             .disabled(!model.settingsAIReasoningCanChoose)
                             .accessibilityAddTraits(options.value.rawValue == value.rawValue ? .isSelected : [])
                             .accessibilityIdentifier("ai-effort-choice-" + value.rawValue)
@@ -3088,13 +3140,13 @@ struct SettingsScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let options = model.settingsAIGeminiOptions {
                     ForEach([NativeAIGeminiThinkingBudgetValue.off, .low, .medium, .high], id: \.rawValue) { value in
-                        Button { model.saveAIGeminiThinkingBudget(value) } label: {
+                        PickerRowButton { model.saveAIGeminiThinkingBudget(value) } label: {
                             HStack {
                                 Text(model.aiGeminiThinkingBudgetLabel(value.rawValue)).rnFont(15)
                                 Spacer()
                                 if options.value == value.rawValue { Image(systemName: "checkmark") }
                             }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).foregroundStyle(palette.text)
+                        }.foregroundStyle(palette.text)
                             .disabled(!model.settingsAIGeminiCanChoose)
                             .accessibilityAddTraits(options.value == value.rawValue ? .isSelected : [])
                             .accessibilityIdentifier("ai-gemini-choice-" + String(value.rawValue))
@@ -3129,14 +3181,14 @@ struct SettingsScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let options = model.settingsAIOptions {
                     ForEach([30, 60, 120, 300], id: \.self) { seconds in
-                        Button { model.saveAIRequestTimeout(seconds) } label: {
+                        PickerRowButton { model.saveAIRequestTimeout(seconds) } label: {
                             HStack {
                                 Text(model.label("settings.aiRequestTimeoutSeconds")
                                     .replacingOccurrences(of: "{{seconds}}", with: String(seconds))).rnFont(15)
                                 Spacer()
                                 if options.value == seconds { Image(systemName: "checkmark") }
                             }.frame(minHeight: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).foregroundStyle(palette.text)
+                        }.foregroundStyle(palette.text)
                             .disabled(!model.settingsAITimeoutCanChoose)
                             .accessibilityAddTraits(options.value == seconds ? .isSelected : [])
                             .accessibilityIdentifier("ai-timeout-choice-" + String(seconds))
@@ -3268,7 +3320,7 @@ struct SettingsScreen: View {
     private var manageContent: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                LazyVStack(spacing: 16) {
+                VStack(spacing: 16) {
                     if let failure = model.managePersonReferenceError {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(failure).rnFont(13).foregroundStyle(palette.danger)
@@ -3325,6 +3377,11 @@ struct SettingsScreen: View {
                                 Button(model.label("common.cancel")) { model.cancelSettingsAreaDelete() }
                                     .frame(minHeight: 44).accessibilityIdentifier("manage-area-delete-error-cancel")
                             }
+                        }
+                    } else if let failure = model.areaOrderError ?? model.areaOrderReadError
+                                ?? model.areaColorError ?? model.areaColorReadError {
+                        errorBlock(failure, id: "manage-area-order-error", retryID: "manage-area-order-retry") {
+                            Task { await model.retrySettingsAreaRead() }
                         }
                     } else if let failure = model.somedaySectionOrderError {
                         errorBlock(failure, id: "manage-someday-order-error",
@@ -3384,11 +3441,13 @@ struct SettingsScreen: View {
                             }
                             if areas && section.flag("open") {
                                 unassignedAreaRow
+                                    .task(id: model.manageSettings.text("revision")) { await model.readSettingsAreaOrder() }
                                 if model.managedAreasTotal == 0,
                                    let empty = model.manageSettings.object("areas")["empty"] as? String {
                                     Text(empty).rnFont(14).foregroundStyle(palette.secondary)
                                         .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                                 }
+                                if model.managedAreasTotal > 1 { areaSortRow }
                                 ForEach(Array(model.managedAreas.enumerated()), id: \.offset) { rowIndex, area in
                                     areaRow(area, index: rowIndex)
                                 }
@@ -3614,7 +3673,7 @@ struct SettingsScreen: View {
     private var unassignedAreaRow: some View {
         let row = model.manageSettings.object("areas").object("unassigned")
         return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 6).fill(Color(hex: row.text("color")))
+            RoundedRectangle(cornerRadius: 6).fill(palette.einkSafe(Color(hex: row.text("color"))))
                 .frame(width: 24, height: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.text("label")).rnFont(15, .semibold).foregroundStyle(palette.text)
@@ -3674,16 +3733,78 @@ struct SettingsScreen: View {
                       || model.somedaySectionOrderActive || model.somedaySectionRenameIndex != nil)
             .accessibilityLabel(model.label("common.delete") + ": " + row.text("name"))
             .accessibilityIdentifier("manage-area-delete-\(index)")
+            areaRowMenu(row, index: index)
         }
         .padding(.horizontal, 12).frame(minHeight: 52)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("manage-area-row-\(index)")
     }
 
+    @ViewBuilder
+    private func areaRowMenu(_ row: CoreObject, index: Int) -> some View {
+        let id = row.text("id")
+        let canMoveUp = index > 0
+        let canMoveDown = index < model.managedAreasTotal - 1
+        let colorSet = model.settingsAreaColorIsSet(id)
+        if canMoveUp || canMoveDown || colorSet {
+            areaRowMenuButton(row, index: index, canMoveUp: canMoveUp, canMoveDown: canMoveDown, colorSet: colorSet)
+        } else {
+            Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+        }
+    }
+
+    private func areaRowMenuButton(_ row: CoreObject, index: Int, canMoveUp: Bool, canMoveDown: Bool,
+                                   colorSet: Bool) -> some View {
+        let id = row.text("id")
+        return Menu {
+            Section(row.text("name")) {
+                if canMoveUp {
+                    Button(model.label("projects.moveUp")) { Task { await model.moveSettingsArea(id, up: true) } }
+                        .accessibilityIdentifier("manage-area-up-\(index)")
+                }
+                if canMoveDown {
+                    Button(model.label("projects.moveDown")) { Task { await model.moveSettingsArea(id, up: false) } }
+                        .accessibilityIdentifier("manage-area-down-\(index)")
+                }
+                if colorSet {
+                    Button(model.label("projects.color") + ": " + model.label("projects.colorNone")) {
+                        Task { await model.clearSettingsAreaColor(id) }
+                    }
+                    .accessibilityIdentifier("manage-area-color-none-\(index)")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 18)).foregroundStyle(palette.secondary)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .disabled(!model.settingsAreaRowActionsEnabled)
+        .accessibilityLabel(model.label("common.more") + ": " + row.text("name"))
+        .accessibilityIdentifier("manage-area-more-\(index)")
+    }
+
+    private var areaSortRow: some View {
+        HStack {
+            Spacer(minLength: 0)
+            Menu {
+                Button(model.label("projects.sortByName")) { Task { await model.sortSettingsAreas("sortName") } }
+                    .accessibilityIdentifier("manage-area-sortName")
+                Button(model.label("projects.sortByColor")) { Task { await model.sortSettingsAreas("sortColor") } }
+                    .accessibilityIdentifier("manage-area-sortColor")
+            } label: {
+                Label(model.label("sort.label"), systemImage: "arrow.up.arrow.down")
+                    .rnFont(14, .semibold).foregroundStyle(palette.tint)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .disabled(!model.settingsAreaRowActionsEnabled)
+            .accessibilityIdentifier("manage-area-sort")
+        }
+        .padding(.horizontal, 12)
+    }
+
     private var newAreaRow: some View {
         let row = model.manageSettings.object("areas").object("newArea")
         return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 6).fill(Color(hex: row.text("color")))
+            RoundedRectangle(cornerRadius: 6).fill(palette.einkSafe(Color(hex: row.text("color"))))
                 .frame(width: 24, height: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.text("label")).rnFont(15, .semibold).foregroundStyle(palette.text)
@@ -3759,13 +3880,6 @@ struct SettingsScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(copy.text("title"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button(model.label("common.done")) { taxonomyNameFocused = false }
-                        .frame(minHeight: 44).accessibilityIdentifier("manage-taxonomy-keyboard-done")
-                }
-            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -4327,11 +4441,17 @@ struct DiagnosticsCard: View {
                 .accessibilityLabel(card.text("daysLabel"))
                 .accessibilityIdentifier("archive-retention-days")
                 .disabled(!model.diagnosticsToggleEnabled)
+            let storedDays = card.number("days")
+            let draftDays = Int(model.archiveRetentionDaysDraft.trimmingCharacters(in: .whitespaces))
+            let saveEnabled = !model.busy && draftDays.map { (1...36500).contains($0) && $0 != storedDays } == true
+            let neverEnabled = !model.busy && storedDays != 0
             HStack(spacing: 16) {
                 Button(card.text("save")) { retentionDaysFocused = false; Task { await model.saveArchiveRetention() } }
-                    .frame(minHeight: 44).accessibilityIdentifier("archive-retention-save")
+                    .frame(minHeight: 44).disabled(!saveEnabled).opacity(saveEnabled ? 1 : 0.45)
+                    .accessibilityIdentifier("archive-retention-save")
                 Button(card.object("never").text("label")) { retentionDaysFocused = false; Task { await model.saveArchiveRetention(never: true) } }
-                    .frame(minHeight: 44).accessibilityIdentifier("archive-retention-never")
+                    .frame(minHeight: 44).disabled(!neverEnabled).opacity(neverEnabled ? 1 : 0.45)
+                    .accessibilityIdentifier("archive-retention-never")
                 Spacer()
             }.disabled(!model.diagnosticsToggleEnabled)
             if let error = model.archiveRetentionError {
@@ -4850,7 +4970,7 @@ private struct AboutSettingsCard: View {
             ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Mindwtr"
     }
     private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        NativeAppInfo.displayVersion(info: Bundle.main.infoDictionary ?? [:])
     }
     private var appIcon: UIImage? {
         let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
@@ -5106,12 +5226,12 @@ private struct FeedbackSettingsForm: View {
         Text(model.label(key)).rnFont(15, .semibold).foregroundStyle(palette.text).accessibilityAddTraits(.isHeader)
     }
     private func choice(_ text: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        PickerRowButton(action: action) {
             HStack(spacing: 8) {
                 Text(text).rnFont(15).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
             }.foregroundStyle(selected ? palette.tint : palette.text).padding(12).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!model.settingsFeedbackEditable)
+        }.disabled(!model.settingsFeedbackEditable)
             .accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier(id)
     }
 }
@@ -5227,5 +5347,70 @@ private struct GmailCaptureCard: View {
             .navigationTitle(model.label("settings.gmailCaptureLabel"))
             .navigationBarTitleDisplayMode(.inline)
         }.presentationDetents([.medium, .large])
+    }
+}
+
+struct SyncWaitingNoticeRow: View {
+    let text: String
+    let palette: AppPalette
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+            Text(text).rnFont(14).foregroundStyle(palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(palette.card)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("sync-waiting-notice")
+    }
+}
+
+struct SyncErrorToastOverlay: View {
+    let model: CoreModel
+    let palette: AppPalette
+    @State private var syncErrorToastDrag: (id: UUID, x: CGFloat)?
+
+    var body: some View {
+        ZStack {
+            if let toast = model.settingsSyncErrorToast {
+                VStack(alignment: .leading, spacing: 3) {
+                    if !toast.title.isEmpty { Text(toast.title).rnFont(15, .bold).foregroundStyle(palette.text).lineLimit(2) }
+                    Text(toast.message).rnFont(13).foregroundStyle(palette.secondary).lineLimit(5)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 16)
+                    .overlay(alignment: .leading) { Capsule().fill(palette.danger).frame(width: 4) }
+                    .padding(.vertical, 14).padding(.leading, 16).padding(.trailing, 14).frame(maxWidth: 520, minHeight: 56)
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.border, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.18), radius: 9, y: 10)
+                    .offset(x: syncErrorToastDrag?.id == toast.id ? syncErrorToastDrag?.x ?? 0 : 0)
+                    .gesture(DragGesture(minimumDistance: 12).onChanged { drag in
+                        let sideways = abs(drag.translation.width) > abs(drag.translation.height) * 1.4
+                        syncErrorToastDrag = (toast.id, sideways ? drag.translation.width : 0)
+                    }.onEnded { drag in
+                        let sideways = abs(drag.translation.width) > abs(drag.translation.height) * 1.4
+                        if sideways && (abs(drag.translation.width) >= 72 || abs(drag.velocity.width) >= 550) {
+                            let direction: CGFloat = drag.translation.width < 0 ? -1 : 1
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                syncErrorToastDrag = (toast.id, direction * 420)
+                                model.dismissSettingsSyncErrorToast(toast.id)
+                            }
+                        } else { withAnimation(.easeOut(duration: 0.14)) { syncErrorToastDrag = (toast.id, 0) } }
+                    })
+                    .padding(.horizontal, 16).padding(.bottom, 16)
+                    .accessibilityElement(children: .combine).accessibilityIdentifier("sync-error-toast")
+                    .transition(.opacity)
+            }
+        }.animation(.easeOut(duration: 0.18), value: model.settingsSyncErrorToast?.id)
+        .onChange(of: model.settingsSyncErrorToast?.id) {
+            guard let toast = model.settingsSyncErrorToast else { return }
+            UIAccessibility.post(notification: .announcement, argument: [toast.title, toast.message].filter { !$0.isEmpty }.joined(separator: "\n"))
+        }
+        .task(id: model.settingsSyncErrorToast?.id) {
+            guard let toast = model.settingsSyncErrorToast else { return }
+            try? await Task.sleep(for: .milliseconds(toast.durationMs))
+            model.dismissSettingsSyncErrorToast(toast.id)
+        }
     }
 }

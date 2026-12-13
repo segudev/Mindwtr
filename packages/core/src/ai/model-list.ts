@@ -1,9 +1,10 @@
 
 
 
+import { OPENAI_COMPATIBLE_NEEDS_BASE_URL, isOfficialOpenAIBaseUrl } from './catalog';
 import { fetchTextWithTimeout } from './utils';
 
-export type ModelListProviderId = 'openai' | 'gemini' | 'anthropic';
+export type ModelListProviderId = 'openai' | 'openai-compatible' | 'gemini' | 'anthropic';
 export type ModelListKind = 'chat' | 'transcription';
 
 export type FetchProviderModelsOptions = {
@@ -51,11 +52,12 @@ const OPENAI_CHAT_EXCLUDE = /(embed|tts|audio|whisper|transcribe|realtime|image|
 const OPENAI_TRANSCRIBE_INCLUDE = /(whisper|transcribe)/i;
 
 async function fetchOpenAIModels(options: ResolvedOptions): Promise<string[]> {
-    const root = String(options.baseUrl || '').trim().replace(/\/+$/, '') || OPENAI_DEFAULT_ROOT;
+    const official = isOfficialOpenAIBaseUrl(options.baseUrl);
+    const root = official ? OPENAI_DEFAULT_ROOT : String(options.baseUrl).trim().replace(/\/+$/, '');
     const apiKey = String(options.apiKey || '').trim();
 
 
-    if (!apiKey && root === OPENAI_DEFAULT_ROOT) {
+    if (!apiKey && official) {
         throw new Error('OpenAI models request needs an API key or a base URL.');
     }
     const response = await fetchTextWithTimeout(
@@ -172,7 +174,10 @@ export function fetchProviderModels(
     options: FetchProviderModelsOptions = {}
 ): Promise<string[]> {
     const resolved = resolveOptions(options);
-    if (provider === 'openai') return fetchOpenAIModels(resolved);
+    if (provider === 'openai-compatible' && isOfficialOpenAIBaseUrl(resolved.baseUrl)) {
+        return Promise.reject(new Error(OPENAI_COMPATIBLE_NEEDS_BASE_URL));
+    }
+    if (provider === 'openai' || provider === 'openai-compatible') return fetchOpenAIModels(resolved);
     if (provider === 'gemini') return fetchGeminiModels(resolved);
     return fetchAnthropicModels(resolved);
 }

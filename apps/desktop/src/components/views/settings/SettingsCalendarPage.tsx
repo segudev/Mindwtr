@@ -40,12 +40,15 @@ type Labels = {
     calendarSystemDeniedHint: string;
     calendarPushTitle: string;
     calendarPushDesc: string;
+    calendarPushDeviceCopiesHint: string;
     calendarPushEnable: string;
     calendarPushTarget: string;
     calendarPushManagedTarget: string;
     calendarPushRefresh: string;
     calendarPushLoading: string;
     calendarPushTargetHint: string;
+    calendarPushIncludeStartDates: string;
+    calendarPushIncludeStartDatesDesc: string;
 };
 
 type SettingsCalendarPageProps = {
@@ -57,6 +60,7 @@ type SettingsCalendarPageProps = {
     showSystemCalendarSection: boolean;
     systemCalendarPermission: SystemCalendarPermissionStatus;
     calendarPushEnabled: boolean;
+    calendarPushIncludeStartDates?: boolean;
     calendarPushTargetCalendarId: string | null;
     calendarPushTargets: SystemCalendarPushTarget[];
     calendarPushLoading: boolean;
@@ -71,6 +75,7 @@ type SettingsCalendarPageProps = {
     onRemoveCalendar: (id: string) => void;
     onRequestSystemCalendarPermission: () => void;
     onToggleCalendarPush: (enabled: boolean) => Promise<void> | void;
+    onToggleCalendarPushIncludeStartDates?: (includeStartDates: boolean) => Promise<void> | void;
     onCalendarPushTargetChange: (id: string | null) => Promise<void> | void;
     onRefreshCalendarPushTargets: () => Promise<void> | void;
     maskCalendarUrl: (url: string) => string;
@@ -85,6 +90,7 @@ export function SettingsCalendarPage({
     showSystemCalendarSection,
     systemCalendarPermission,
     calendarPushEnabled,
+    calendarPushIncludeStartDates = true,
     calendarPushTargetCalendarId,
     calendarPushTargets,
     calendarPushLoading,
@@ -98,6 +104,7 @@ export function SettingsCalendarPage({
     onRemoveCalendar,
     onRequestSystemCalendarPermission,
     onToggleCalendarPush,
+    onToggleCalendarPushIncludeStartDates,
     onCalendarPushTargetChange,
     onRefreshCalendarPushTargets,
     maskCalendarUrl,
@@ -158,6 +165,7 @@ export function SettingsCalendarPage({
                             onCheckedChange={onToggleCalendarPush}
                         />
                     </SettingRow>
+                    <p className="-mt-2 px-4 pb-4 text-xs text-muted-foreground">{t.calendarPushDeviceCopiesHint}</p>
                     {calendarPushEnabled && systemCalendarPermission === 'granted' && (
                         <div className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
                             <label data-settings-key="calendarPushTarget" className="space-y-1">
@@ -186,6 +194,21 @@ export function SettingsCalendarPage({
                                 {calendarPushLoading ? t.calendarPushLoading : t.calendarPushRefresh}
                             </button>
                         </div>
+                    )}
+                    {calendarPushEnabled && systemCalendarPermission === 'granted' && (
+                        <SettingRow
+                            padded
+                            settingsKey="calendarPushIncludeStartDates"
+                            title={t.calendarPushIncludeStartDates}
+                            description={t.calendarPushIncludeStartDatesDesc}
+                        >
+                            <Switch
+                                aria-label={t.calendarPushIncludeStartDates}
+                                checked={calendarPushIncludeStartDates}
+                                disabled={calendarPushLoading}
+                                onCheckedChange={(checked) => onToggleCalendarPushIncludeStartDates?.(checked)}
+                            />
+                        </SettingRow>
                     )}
                 </SettingsDisclosureCard>
             )}
@@ -332,7 +355,7 @@ export function SettingsCalendarPage({
                                             aria-label={calendar.name}
                                             checked={calendar.enabled}
                                             onChange={(e) => onToggleCalendar(calendar.id, e.target.checked)}
-                                            className="h-4 w-4 accent-blue-600"
+                                            className="h-4 w-4 accent-primary"
                                         />
                                         <button
                                             type="button"

@@ -125,7 +125,7 @@ export const createSecureSyncConfigStore = ({ storage, secrets, vault }: SecureS
             if (await vault.isSecureStoreAvailable()) {
                 const secureValue = await secrets.getItem(secureKey);
                 if (secureValue !== null) {
-                    await storage.removeItem(key);
+                    if (await storage.getItem(key) !== null) await storage.removeItem(key);
                     return secureValue;
                 }
 

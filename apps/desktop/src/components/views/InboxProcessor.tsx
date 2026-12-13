@@ -8,6 +8,7 @@ import {
 import { InboxProcessingQuickPanel } from '../InboxProcessingQuickPanel';
 import { InboxProcessingWizard } from '../InboxProcessingWizard';
 import { MindSweepLauncher, MindSweepTrigger } from '../MindSweepModal';
+import { ViewChrome } from './list/ViewChrome';
 import { useInboxProcessingController } from './inbox/useInboxProcessingController';
 
 type InboxProcessorProps = {
@@ -108,23 +109,25 @@ export function InboxProcessor({
 
     return (
         <>
-            {headerActions}
-            {showStartButton && headerActionsContainer === undefined && (
-                <div className="flex flex-wrap items-stretch gap-2">
-                    <button
-                        onClick={handleStart}
-                        className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap bg-primary px-4 py-3 font-medium text-primary-foreground transition-colors hover:bg-primary/90 rounded-lg"
-                    >
-                        <Play className="w-4 h-4" />
-                        {t('process.btn')} ({inboxCount})
-                    </button>
-                    {onOpenMindSweep ? (
-                        <MindSweepTrigger t={t} onOpen={onOpenMindSweep} variant="secondary" />
-                    ) : (
-                        <MindSweepLauncher t={t} addTask={addTask} variant="secondary" />
-                    )}
-                </div>
-            )}
+            <ViewChrome>
+                {headerActions}
+                {showStartButton && headerActionsContainer === undefined && (
+                    <div className="flex flex-wrap items-stretch gap-2">
+                        <button
+                            onClick={handleStart}
+                            className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap bg-primary px-4 py-3 font-medium text-primary-foreground transition-colors hover:bg-primary/90 rounded-lg"
+                        >
+                            <Play className="w-4 h-4" />
+                            {t('process.btn')} ({inboxCount})
+                        </button>
+                        {onOpenMindSweep ? (
+                            <MindSweepTrigger t={t} onOpen={onOpenMindSweep} variant="secondary" />
+                        ) : (
+                            <MindSweepLauncher t={t} addTask={addTask} variant="secondary" />
+                        )}
+                    </div>
+                )}
+            </ViewChrome>
 
             {quickPanelProps ? (
                 <InboxProcessingQuickPanel {...quickPanelProps} />

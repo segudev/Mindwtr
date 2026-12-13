@@ -114,6 +114,26 @@ describe('SettingsManagePage Someday sections', () => {
         });
     });
 
+    it('sorts Areas A–Z and by color, the sorts the Projects view used to offer', () => {
+        const reorderAreas = vi.fn(async () => undefined);
+        const stamp = '2026-06-01T00:00:00.000Z';
+        const area = (id: string, name: string, order: number, color?: string) => ({ id, name, order, color, createdAt: stamp, updatedAt: stamp });
+        const areas = [area('zulu', 'Zulu', 0, '#3b82f6'), area('alpha', 'Alpha', 1), area('beta', 'Beta', 2, '#10b981')];
+        useTaskStore.setState({ reorderAreas, areas, _allAreas: areas });
+        const view = render(
+            <SettingsManagePage
+                t={{ manage: 'Manage' }}
+                translate={translate}
+                requestConfirmation={vi.fn(async () => true)}
+            />,
+        );
+        fireEvent.click(view.getByRole('button', { name: /Manage Areas\s*3/ }));
+        fireEvent.click(view.getByRole('button', { name: 'projects.sortByName' }));
+        expect(reorderAreas).toHaveBeenLastCalledWith(['alpha', 'beta', 'zulu']);
+        fireEvent.click(view.getByRole('button', { name: 'projects.sortByColor' }));
+        expect(reorderAreas).toHaveBeenLastCalledWith(['beta', 'zulu', 'alpha']);
+    });
+
     it('refuses a new area named like a live area: Create is off, the line says why, the typed name stays', () => {
         const addArea = vi.fn(async () => null);
         const home = { id: 'home', name: 'Home', order: 0, color: '#22c55e', createdAt: '2026-06-01T00:00:00.000Z', updatedAt: '2026-06-01T00:00:00.000Z' };
@@ -300,6 +320,101 @@ describe('Manage saved contexts and tags', () => {
             fireEvent.click(view.getByRole('button', { name: 'Edit' }));
             expect(view.getByDisplayValue('@outside')).toBeEnabled();
         } else expect(view.queryByText('@garden')).toBeNull();
+    });
+
+    it('exposes aria-expanded, reverts Area name on Escape, and confirms colliding Area merges', async () => {
+        const updateArea = vi.fn(async () => ({ success: true as const }));
+        const requestConfirmation = vi.fn<() => Promise<boolean>>()
+            .mockResolvedValueOnce(false)
+            .mockResolvedValueOnce(true);
+        const stamp = '2026-06-01T00:00:00.000Z';
+        const areas = [
+            { id: 'work', name: 'Work', order: 0, color: '#3b82f6', createdAt: stamp, updatedAt: stamp },
+            { id: 'home', name: 'Home', order: 1, color: '#22c55e', createdAt: stamp, updatedAt: stamp },
+        ];
+        useTaskStore.setState({ areas, _allAreas: areas, updateArea });
+
+        const view = render(
+            <SettingsManagePage
+                t={{ manage: 'Manage' }}
+                translate={translate}
+                requestConfirmation={requestConfirmation}
+            />,
+        );
+
+        const toggle = view.getByRole('button', { name: /Manage Areas\s*2/ });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(view.getByLabelText('New Area')).toHaveAttribute('id', 'manage-new-area-name');
+
+        const workInput = view.getByDisplayValue('Work') as HTMLInputElement;
+        fireEvent.change(workInput, { target: { value: 'Draft' } });
+        fireEvent.keyDown(workInput, { key: 'Escape' });
+        expect(workInput.value).toBe('Work');
+        expect(updateArea).not.toHaveBeenCalled();
+
+        fireEvent.change(workInput, { target: { value: 'home' } });
+        fireEvent.blur(workInput);
+        await waitFor(() => {
+            expect(requestConfirmation).toHaveBeenCalledTimes(1);
+            expect(workInput.value).toBe('Work');
+        });
+        expect(updateArea).not.toHaveBeenCalled();
+
+        fireEvent.change(workInput, { target: { value: 'Home' } });
+        fireEvent.blur(workInput);
+        await waitFor(() => {
+            expect(requestConfirmation).toHaveBeenCalledTimes(2);
+            expect(updateArea).toHaveBeenCalledWith('work', { name: 'Home' });
+        });
+    });
+
+    it('commits Enter once without resetting colliding Area rename before confirmation resolves', async () => {
+        const updateArea = vi.fn(async () => ({ success: true as const }));
+        let resolveConfirm!: (value: boolean) => void;
+        const requestConfirmation = vi.fn<() => Promise<boolean>>().mockImplementation(
+            () => new Promise<boolean>((resolve) => {
+                resolveConfirm = resolve;
+            }),
+        );
+        const stamp = '2026-06-01T00:00:00.000Z';
+        const areas = [
+            { id: 'work', name: 'Work', order: 0, color: '#3b82f6', createdAt: stamp, updatedAt: stamp },
+            { id: 'home', name: 'Home', order: 1, color: '#22c55e', createdAt: stamp, updatedAt: stamp },
+        ];
+        useTaskStore.setState({ areas, _allAreas: areas, updateArea });
+        const view = render(
+            <SettingsManagePage
+                t={{ manage: 'Manage' }}
+                translate={translate}
+                requestConfirmation={requestConfirmation}
+            />,
+        );
+
+        fireEvent.click(view.getByRole('button', { name: /Manage Areas\s*2/ }));
+        const workInput = view.getByDisplayValue('Work') as HTMLInputElement;
+
+        workInput.focus();
+        fireEvent.change(workInput, { target: { value: 'home' } });
+        fireEvent.keyDown(workInput, { key: 'Enter' });
+
+        expect(requestConfirmation).toHaveBeenCalledTimes(1);
+        expect(workInput.value).toBe('home');
+
+        resolveConfirm(false);
+        await waitFor(() => {
+            expect(workInput.value).toBe('Work');
+        });
+        expect(updateArea).not.toHaveBeenCalled();
+
+        workInput.focus();
+        fireEvent.change(workInput, { target: { value: 'Studio' } });
+        fireEvent.keyDown(workInput, { key: 'Enter' });
+        await waitFor(() => {
+            expect(updateArea).toHaveBeenCalledTimes(1);
+            expect(updateArea).toHaveBeenCalledWith('work', { name: 'Studio' });
+        });
     });
 
 });

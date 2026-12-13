@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { safeFormatDate, useTaskStore, type Project, type SavedFilter, type Task } from '@mindwtr/core';
 import { LanguageProvider } from '../../contexts/language-context';
 import { KeybindingProvider } from '../../contexts/keybinding-context';
@@ -9,6 +9,7 @@ import { MINDWTR_NAVIGATE_EVENT } from '../../lib/navigation-events';
 import { selectToolbarOption } from '../../test/toolbar-select';
 import { expectScrolledEndGap } from '../../test/list-end-gap';
 import { holdSyncSave } from '../../test/hold-sync-save';
+import { expectMenuArrowKeys } from '../../test/menu-keyboard';
 
 
 let capturedFocusDndProps: { onDragEnd?: (event: unknown) => void } = {};
@@ -229,14 +230,91 @@ describe('AgendaView', () => {
         expect(getByText('Checklist item')).toBeInTheDocument();
     });
 
+    it('marks every starred Focus row so it reads as one highlighted group, and leaves other rows plain (#1302)', () => {
+        setAgendaTasks([
+            makeAgendaTask('star-1', 'First starred', { isFocusedToday: true }),
+            makeAgendaTask('star-2', 'Second starred', { isFocusedToday: true }),
+            makeAgendaTask('plain-next', 'Plain next action'),
+        ]);
+        const { getByTestId, getByText } = renderAgenda();
+
+        const marked = [...getByTestId('todays-focus-section').querySelectorAll('[data-focus-row]')];
+        expect(marked.map((row) => row.textContent)).toEqual([
+            expect.stringContaining('First starred'),
+            expect.stringContaining('Second starred'),
+        ]);
+        expect(getByText('Plain next action').closest('[data-focus-row]')).toBeNull();
+    });
+
+    it('keeps the starred highlight on a starred task that shows in another Focus section (#1302)', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(nowIso));
+        setAgendaTasks([
+            makeAgendaTask('starred-later', 'Starred for later', { isFocusedToday: true, startTime: '2026-03-03' }),
+            makeAgendaTask('plain-later', 'Plain for later', { startTime: '2026-03-03' }),
+        ]);
+        const { getByText } = renderAgenda();
+
+        expect(getByText('Starred for later').closest('[data-focus-row]')).not.toBeNull();
+        expect(getByText('Plain for later').closest('[data-focus-row]')).toBeNull();
+    });
+
     it('uses a neutral surface for today focus in dark mode', () => {
         const { getByTestId } = renderAgenda();
 
         const sectionClassName = getByTestId('todays-focus-section').className;
         expect(sectionClassName).toContain('bg-card/70');
-        expect(sectionClassName).toContain('border-l-amber-400');
+        expect(sectionClassName).toContain('border-l-[hsl(var(--focus-star))]');
         expect(sectionClassName).not.toContain('dark:from-yellow');
         expect(sectionClassName).not.toContain('dark:to-amber');
+    });
+
+    it('keeps Today and Review Due open on Focus only while they hold overdue or due-today work (#1302)', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(nowIso));
+        setAgendaTasks([
+            makeAgendaTask('starred', 'Starred task', { isFocusedToday: true }),
+            makeAgendaTask('overdue-task', 'Overdue task', { dueDate: '2026-02-20' }),
+            makeAgendaTask('review-due-today', 'Review due today', { status: 'waiting', reviewAt: '2026-02-27T09:00:00.000Z', dueDate: '2026-02-28' }),
+            makeAgendaTask('next-task', 'Next task'),
+        ]);
+        const { getByRole, getByText, queryByText } = renderAgenda();
+
+        fireEvent.click(getByRole('button', { name: 'Focus only' }));
+
+        expect(getByRole('button', { name: /Today\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'true');
+        expect(getByRole('button', { name: /Review Due\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'true');
+        expect(getByRole('button', { name: /Next Actions\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
+        expect(getByText('Overdue task')).toBeInTheDocument();
+        expect(getByText('Review due today')).toBeInTheDocument();
+        expect(queryByText('Next task')).not.toBeInTheDocument();
+
+        fireEvent.click(getByRole('button', { name: 'Expand sections' }));
+        expect(getByText('Next task')).toBeInTheDocument();
+    });
+
+    it('shows overdue work that came due after Focus only was saved, and lets the Today header still fold it (#1302)', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(nowIso));
+        window.localStorage.setItem(focusViewStateStorageKey, JSON.stringify({
+            expandedSections: { focus: true, schedule: false, reviewDue: false, nextActions: false, upcoming: false, reviewProjects: false },
+            focusOnly: true,
+        }));
+        setAgendaTasks([
+            makeAgendaTask('starred', 'Starred task', { isFocusedToday: true }),
+            makeAgendaTask('overdue-task', 'Overdue task', { dueDate: '2026-02-20' }),
+            makeAgendaTask('next-task', 'Next task'),
+        ]);
+        const { getByRole, getByText, queryByText } = renderAgenda();
+
+        expect(getByRole('button', { name: /Today\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'true');
+        expect(getByText('Overdue task')).toBeInTheDocument();
+        expect(queryByText('Next task')).not.toBeInTheDocument();
+
+        fireEvent.click(getByRole('button', { name: /Today\s*\(1\)/ }));
+        expect(getByRole('button', { name: /Today\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
+        expect(getByRole('button', { name: /Next Actions\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
+        expect(JSON.parse(window.localStorage.getItem(focusViewStateStorageKey) ?? '{}').focusOnly).toBe(false);
     });
 
     it('collapses populated non-focus sections while keeping Focus and every heading available', () => {
@@ -249,7 +327,7 @@ describe('AgendaView', () => {
         ));
         const tasks = [
             ...focusTasks,
-            makeAgendaTask('today-task', 'Today task', { dueDate: '2026-02-28' }),
+            makeAgendaTask('today-task', 'Today task', { startTime: '2026-02-28' }),
             makeAgendaTask('review-task', 'Review task', {
                 status: 'waiting',
                 reviewAt: '2026-02-27T09:00:00.000Z',
@@ -288,7 +366,7 @@ describe('AgendaView', () => {
         expect(getByRole('button', { name: /Today\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
         expect(getByRole('button', { name: /Review Due\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
         expect(getByRole('button', { name: /Next Actions\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
-        expect(getByRole('button', { name: /Upcoming\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
+        expect(getByRole('button', { name: /Upcoming · Next 7 Days\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
         expect(getByRole('button', { name: /Projects to review\s*\(1\)/ })).toHaveAttribute('aria-expanded', 'false');
         expect(queryByText('Today task')).not.toBeInTheDocument();
         expect(queryByText('Review task')).not.toBeInTheDocument();
@@ -449,7 +527,7 @@ describe('AgendaView', () => {
 
         const { getByText, queryByText } = renderAgenda();
 
-        expect(getByText('Upcoming')).toBeInTheDocument();
+        expect(getByText('Upcoming · Next 7 Days')).toBeInTheDocument();
         expect(getByText('Deferred prep task')).toBeInTheDocument();
         expect(getByText('Weekly meeting task')).toBeInTheDocument();
         expect(queryByText('Far away task')).not.toBeInTheDocument();
@@ -2161,6 +2239,7 @@ describe('AgendaView', () => {
         fireEvent.click(menuTrigger);
         const keyboardMenuItem = getByRole('menuitem', { name: 'Delete saved filter Desk' });
         expect(keyboardMenuItem).toHaveFocus();
+        expectMenuArrowKeys(getByRole('menu'));
         fireEvent.keyDown(keyboardMenuItem, { key: 'Escape' });
         expect(queryByRole('menuitem', { name: 'Delete saved filter Desk' })).not.toBeInTheDocument();
         expect(menuTrigger).toHaveFocus();
@@ -2188,6 +2267,28 @@ describe('AgendaView', () => {
             ]);
         });
         expect(queryByRole('button', { name: 'Desk' })).not.toBeInTheDocument();
+    });
+
+    it('moves saved Focus filters left and right from their menus', async () => {
+        const make = (id: string, name: string): SavedFilter => ({ id, name, view: 'focus', criteria: { contexts: [`@${id}`] }, createdAt: nowIso, updatedAt: nowIso });
+        useTaskStore.setState({ settings: { savedFilters: [make('desk', 'Desk'), make('phone', 'Phone'), make('home', 'Home')] } });
+        const { getByRole, queryByRole } = renderAgenda();
+        const storedIds = () => useTaskStore.getState().settings.savedFilters?.map((filter) => filter.id);
+
+        fireEvent.click(getByRole('button', { name: 'More options: Desk' }));
+        expect(queryByRole('menuitem', { name: 'Move left' })).not.toBeInTheDocument();
+        expect(getByRole('menuitem', { name: 'Move right' })).toHaveFocus();
+        fireEvent.click(getByRole('menuitem', { name: 'Move right' }));
+        await waitFor(() => expect(storedIds()).toEqual(['phone', 'desk', 'home']));
+        expect(getByRole('button', { name: 'More options: Desk' })).toHaveFocus();
+
+        fireEvent.click(getByRole('button', { name: 'More options: Home' }));
+        expect(queryByRole('menuitem', { name: 'Move right' })).not.toBeInTheDocument();
+        fireEvent.click(getByRole('menuitem', { name: 'Move left' }));
+        await waitFor(() => expect(storedIds()).toEqual(['phone', 'home', 'desk']));
+
+        const chips = Array.from(getByRole('button', { name: 'All' }).parentElement?.querySelectorAll('button[aria-pressed]') ?? []).map((node) => node.textContent);
+        expect(chips).toEqual(['All', 'Phone', 'Home', 'Desk']);
     });
 
     it('deletes a saved Focus filter on the stored list, keeping a filter another device deleted meanwhile', async () => {
@@ -2999,5 +3100,55 @@ describe('AgendaView', () => {
         await waitFor(() => {
             expect(useUiStore.getState().toasts.map((toast) => toast.message)).toContain('Disk full');
         });
+    });
+});
+
+describe('AgendaView in Focus mode', () => {
+    const otherTask = makeAgendaTask('other-task', 'Other task');
+    const initialUiState = useUiStore.getState();
+
+    beforeEach(() => {
+        window.localStorage.removeItem(focusViewStateStorageKey);
+        setAgendaTasks([focusedTask, otherTask]);
+    });
+
+    afterEach(() => {
+        useUiStore.setState(initialUiState, true);
+    });
+
+    const setFocusMode = (value: boolean) => act(() => useUiStore.getState().setFocusMode(value));
+
+    it('shows only the Focus title, count and sections, then restores the toolbar on exit (#1302)', () => {
+        const view = renderAgenda();
+        setFocusMode(true);
+
+        expect(view.getByRole('heading', { name: 'Focus' })).toBeInTheDocument();
+        expect(view.getByText('Focused task')).toBeInTheDocument();
+        expect(view.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
+        expect(view.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
+        expect(view.queryByRole('combobox', { name: 'Sort' })).not.toBeInTheDocument();
+        expect(view.queryByRole('combobox', { name: 'Group' })).not.toBeInTheDocument();
+        expect(view.queryByRole('button', { name: /^(Show|Hide) details$/ })).not.toBeInTheDocument();
+
+        setFocusMode(false);
+
+        expect(view.getByRole('button', { name: /^Filters/ })).toBeInTheDocument();
+        expect(view.getByRole('button', { name: 'Select' })).toBeInTheDocument();
+        expect(view.getByRole('combobox', { name: 'Sort' })).toBeInTheDocument();
+    });
+
+    it('hides the filter panel but keeps a Clear chip while a search narrows Focus (#1302)', () => {
+        const view = renderAgenda();
+        fireEvent.click(view.getByRole('button', { name: /^Filters$/i }));
+        fireEvent.change(view.getByPlaceholderText('Search task titles'), { target: { value: 'Focused' } });
+        expect(view.queryByText('Other task')).not.toBeInTheDocument();
+
+        setFocusMode(true);
+
+        expect(view.queryByPlaceholderText('Search task titles')).not.toBeInTheDocument();
+        const chip = view.getByTestId('focus-mode-filter-chip');
+        fireEvent.click(within(chip).getByRole('button', { name: /^Clear: / }));
+        expect(view.getByText('Other task')).toBeInTheDocument();
+        expect(view.queryByTestId('focus-mode-filter-chip')).not.toBeInTheDocument();
     });
 });

@@ -37,6 +37,7 @@ import {
 import { filterProjectsBySelectedArea, getProjectChoiceState, getProjectSectionsForView, groupProjectsForPicker, isSelectableProjectForTaskAssignment } from './project-utils';
 import type { StoreActionResult } from './store-types';
 import { findSimilarTasks, type TaskSimilarityIndex } from './task-similarity';
+import { formatTaskCapturedDisplay, type TaskCapturedDisplay } from './task-captured-display';
 import { collectTaskTokenUsage, getTaskTokenCatalog, getTaskTokenPickerOptions } from './task-token-usage';
 import { formatTaskMarkedDoneMessage, formatTaskMovedMessage } from './undo-task-completion';
 import { getSomedaySectionChoices } from './task-editor-model';
@@ -144,6 +145,10 @@ export function resolveProcessInboxStep(
     if (execution === 'delegate') return 'waiting';
     if (plan.visibleFields.project && !answers.oneActionAnswered) return 'oneAction';
     return 'file';
+}
+
+export function isProcessInboxModeStep(step: ProcessInboxStep): boolean {
+    return step === 'decisions' || step === 'actionable' || step === 'twoMinute' || step === 'execution';
 }
 
 export function isProcessInboxTerminalStep(step: ProcessInboxStep): boolean {
@@ -1468,7 +1473,7 @@ export type ProcessInboxStepView = {
     step: ProcessInboxStep;
     entryStep: ProcessInboxStep;
     mode: ProcessInboxMode;
-    modeToggleLabel: string;
+    modeToggleLabel: string | null;
     back: string | null;
     skip: string;
     question: string | null;
@@ -1480,6 +1485,7 @@ export type ProcessInboxStepView = {
         title: string;
         titleLabel: string;
         returningLabel: string | null;
+        captured: TaskCapturedDisplay | null;
         description: string;
         notePreview: string;
         descriptionLabel: string;
@@ -1656,6 +1662,7 @@ export type ProcessInboxViewInput = {
     similarityIndex: TaskSimilarityIndex | null;
     t: Translate;
     formatDate: DateFormatter;
+    language: string;
     now: Date;
     groupDeferredProjects?: boolean;
 };
@@ -1694,8 +1701,8 @@ export function buildProcessInboxStepView(input: ProcessInboxViewInput): Process
                 const [hour, minute] = (value.time || defaultScheduleTime || '09:00').split(':').map(Number);
                 return { label: value.time || tf('calendar.changeTime', 'Add time'), hour, minute, edit: { type: 'setTime', field } };
             })() : null,
-            quickDates: presets.filter((preset) => allowClear || preset !== 'no_date').map((preset) => {
-                const active = isQuickDatePresetSelected(preset, selectedDate, input.now);
+            quickDates: presets.filter((preset) => allowClear || preset !== 'no_date').map((preset, _index, shown) => {
+                const active = isQuickDatePresetSelected(preset, selectedDate, input.now, shown);
                 const picked = active && allowClear ? null : getQuickDate(preset, input.now);
                 const labels = PROCESS_INBOX_QUICK_DATE_LABELS[preset];
                 return {
@@ -1939,7 +1946,9 @@ export function buildProcessInboxStepView(input: ProcessInboxViewInput): Process
         step,
         entryStep,
         mode,
-        modeToggleLabel: mode === 'quick' ? tf('process.modeGuided', 'Guided') : tf('process.modeQuick', 'Quick'),
+        modeToggleLabel: !isProcessInboxModeStep(step)
+            ? null
+            : mode === 'quick' ? tf('process.modeGuided', 'Guided') : tf('process.modeQuick', 'Quick'),
         back: step !== entryStep ? `‹ ${tf('common.back', 'Back')}` : null,
         skip: tf('inbox.skip', 'Skip'),
         question,
@@ -1952,6 +1961,7 @@ export function buildProcessInboxStepView(input: ProcessInboxViewInput): Process
             title: draft.title,
             titleLabel: t(titleLabelKey),
             returningLabel: isProcessInboxReturningTask(input.task, input.now) ? tf('process.returningItem', 'Back to clarify') : null,
+            captured: formatTaskCapturedDisplay({ createdAt: input.task.createdAt, now: input.now, language: input.language, formatDate: input.formatDate, t }),
             description: draft.description,
             notePreview: getProcessInboxNotePreview(draft.description),
             descriptionLabel: t('taskEdit.descriptionLabel'),

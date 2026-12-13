@@ -20,6 +20,7 @@ import { Attachment,
     type TaskSortBy,
     generateUUID,
     formatI18nTemplate,
+    flushPendingSave,
     parseAttachmentLinkBatch,
     getInlineMarkdownPreview,
     stripMarkdown,
@@ -43,11 +44,13 @@ import { BulkSelectionToolbar } from '../list/BulkSelectionToolbar';
 import { LIST_END_GAP, SortBySelect, VIEW_FILTER_INPUT } from '../list/list-toolbar';
 import { sortDoneTasksForListView } from '../list/done-sort';
 import { focusTaskRowWhenMounted, useTaskListScope } from '../list/task-list-scope';
+import { FocusModeFilterChip, ViewChrome, useIsFocusMode } from '../list/ViewChrome';
 import { useTaskSelection } from '../list/useTaskSelection';
 import { ListBulkActions } from '../list/ListBulkActions';
 import { TaskBulkOrganizeModal } from '../list/TaskBulkOrganizeModal';
 import { cn } from '../../../lib/utils';
 import { reportError } from '../../../lib/report-error';
+import { isImeComposing } from '../../../lib/ime';
 import { showUndoToast } from '../../../lib/undo-registry';
 import { useMiddleMousePan } from './use-column-pan';
 import { appendProjectAttachments, useProjectAttachmentActions } from './useProjectAttachmentActions';
@@ -57,7 +60,9 @@ import { ProjectDetailsHeader } from './ProjectDetailsHeader';
 import { ProjectDetailsFields } from './ProjectDetailsFields';
 import { ProjectNotesSection } from './ProjectNotesSection';
 import { ProjectSectionActionsMenu } from './ProjectSectionActionsMenu';
+import { MoveSectionToProjectDialog } from './MoveSectionToProjectDialog';
 import { ProjectTaskToolbarMenu } from './ProjectTaskToolbarMenu';
+import { SectionNotesBlock } from './SectionNotesBlock';
 import { DraggableProjectTaskRow, SortableProjectTaskRow } from './SortableRows';
 import { SectionDropZone, SortableSectionHeader, getSectionHeaderId, getSectionContainerId, getSectionIdFromContainer, NO_SECTION_CONTAINER } from './section-dnd';
 import {
@@ -71,6 +76,30 @@ import type { ConfirmationRequestOptions } from '../../../hooks/useConfirmDialog
 
 
 const SECTION_NOTES_PREVIEW_MAX_CHARS = 300;
+const SECTION_NOTES_SKIP_LINE_RE = /^(?:[-*_]{3,}\s*|```.*)$/;
+
+function getSectionNotesPreview(description: string): { preview: string; tooltip: string } {
+    const firstLine = getInlineMarkdownPreview(description);
+    if (!firstLine) return { preview: '', tooltip: '' };
+    const nonEmptyLines = description
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .filter((line) => line.trim().length > 0 && !SECTION_NOTES_SKIP_LINE_RE.test(line.trim()));
+    const stripped = stripMarkdown(firstLine);
+    const hasMore = nonEmptyLines.length > 1
+        || stripped.length > SECTION_NOTES_PREVIEW_MAX_CHARS
+        || firstLine.length > SECTION_NOTES_PREVIEW_MAX_CHARS;
+    const truncatedPreview = firstLine.length > SECTION_NOTES_PREVIEW_MAX_CHARS
+        ? firstLine.slice(0, SECTION_NOTES_PREVIEW_MAX_CHARS).trimEnd()
+        : firstLine;
+    const truncatedTooltip = stripped.length > SECTION_NOTES_PREVIEW_MAX_CHARS
+        ? stripped.slice(0, SECTION_NOTES_PREVIEW_MAX_CHARS).trimEnd()
+        : stripped;
+    return {
+        preview: hasMore ? `${truncatedPreview}…` : truncatedPreview,
+        tooltip: hasMore ? `${truncatedTooltip}…` : truncatedTooltip,
+    };
+}
 
 const PROJECT_TASK_VIRTUALIZATION_THRESHOLD = 80;
 const PROJECT_TASK_ROW_ESTIMATE = 88;
@@ -348,7 +377,6 @@ type ProjectWorkspaceProps = {
     onDuplicateProject: (projectId: string) => Promise<void> | void;
     onConvertProjectToSection?: (projectId: string) => Promise<void> | void;
 
-    onManageAreas: () => void;
 
     onRequestQuickArea: (projectId: string) => void;
 
@@ -390,7 +418,6 @@ export function ProjectWorkspace({
     language,
     onDuplicateProject,
     onConvertProjectToSection,
-    onManageAreas,
     onRequestQuickArea,
     onToggleShowCompletedTasks,
     requestConfirmation,
@@ -447,6 +474,7 @@ export function ProjectWorkspace({
     selectedProjectRef.current = selectedProject;
     const [showNotesPreview, setShowNotesPreview] = useState(true);
     const [showSectionPrompt, setShowSectionPrompt] = useState(false);
+    const [movingSection, setMovingSection] = useState<Section | null>(null);
     const [sectionDraft, setSectionDraft] = useState('');
     const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
     const [sectionNotesOpen, setSectionNotesOpen] = useState<Record<string, boolean>>({});
@@ -455,6 +483,7 @@ export function ProjectWorkspace({
 
     const tagDraftBaseRef = useRef<Project | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
+    const hasProjectSearch = searchQuery.trim() !== '';
     const [editProjectTitle, setEditProjectTitle] = useState('');
 
 
@@ -470,6 +499,7 @@ export function ProjectWorkspace({
     const [completedTasksCollapsed, setCompletedTasksCollapsed] = useState(true);
     const [projectTaskToolbarCompact, setProjectTaskToolbarCompact] = useState(false);
     const editingTaskId = useUiStore((state) => state.editingTaskId);
+    const isFocusMode = useIsFocusMode();
     const projectScrollRef = useRef<HTMLDivElement | null>(null);
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const lastProjectScrollTopRef = useRef(0);
@@ -542,9 +572,9 @@ export function ProjectWorkspace({
         searchInputRef.current?.focus();
     }, []);
 
-    const openProjectQuickAdd = useCallback((sectionId?: string | null) => {
+    const openProjectQuickAdd = useCallback((sectionId?: string | null): boolean => {
         const current = getMutableSelectedProject();
-        if (!current) return;
+        if (!current) return false;
         window.dispatchEvent(new CustomEvent('mindwtr:quick-add', {
             detail: {
                 initialProps: {
@@ -554,12 +584,14 @@ export function ProjectWorkspace({
                 },
             },
         }));
+        return true;
     }, [getMutableSelectedProject]);
 
     const {
         handleAddSection,
         handleRenameSection,
         handleDeleteSection,
+        handleConvertSectionToProject,
         handleToggleSection,
         handleToggleSectionNotes,
     } = useProjectSectionActions({
@@ -646,8 +678,17 @@ export function ProjectWorkspace({
         return sortProjectTasks(projectTasks);
     }, [projectTasks, selectedProject, sortProjectTasks]);
 
+    const projectSections = useMemo(
+        () => getProjectSectionsForView(selectedProject, sections, allSections),
+        [allSections, sections, selectedProject],
+    );
+
+    const hasProjectSections = projectSections.length > 0;
+    const shouldExtractCompletedTasks = shouldGroupCompletedTasks && !hasProjectSections;
+    const shouldSortCompletedLastInSection = shouldGroupCompletedTasks && hasProjectSections;
+
     const { activeTasks: orderedProjectTasks, completedTasks: completedProjectTasks } = useMemo(() => {
-        if (!shouldGroupCompletedTasks) {
+        if (!shouldExtractCompletedTasks) {
             return { activeTasks: sortedProjectTasks, completedTasks: [] as Task[] };
         }
         const { activeTasks, completedTasks } = splitCompletedTasks(sortedProjectTasks);
@@ -655,20 +696,13 @@ export function ProjectWorkspace({
             activeTasks,
             completedTasks: projectTaskSortBy === 'default' ? sortDoneTasksForListView(completedTasks) : completedTasks,
         };
-    }, [projectTaskSortBy, shouldGroupCompletedTasks, sortedProjectTasks]);
+    }, [projectTaskSortBy, shouldExtractCompletedTasks, sortedProjectTasks]);
 
-    const projectSections = useMemo(
-        () => getProjectSectionsForView(selectedProject, sections, allSections),
-        [allSections, sections, selectedProject],
-    );
-
-
-    const hasProjectSections = projectSections.length > 0;
     const columnsLayout = hasProjectSections && storedProjectLayout === 'columns';
     const columnsScrollRef = useRef<HTMLDivElement | null>(null);
     const handleColumnsPointerDown = useMiddleMousePan(columnsScrollRef);
 
-    const canDragSections = !isArchivedProject && projectSections.length > 1 && !showSectionPrompt
+    const canDragSections = !isArchivedProject && projectSections.length > 1 && !showSectionPrompt && !movingSection
         && !editingTaskId && !isCreatingProject && !Object.values(sectionNotesOpen).some(Boolean);
 
     const handleReorderSection = useCallback((sectionId: string, overSectionId: string) => {
@@ -695,6 +729,16 @@ export function ProjectWorkspace({
         if (currentIndex >= 0 && destination) handleReorderSection(sectionId, destination.id);
     };
 
+    const orderSectionTasks = useCallback((items: Task[]) => {
+        const sorted = sortProjectTasks(items);
+        if (!shouldSortCompletedLastInSection) return sorted;
+        const { activeTasks, completedTasks } = splitCompletedTasks(sorted);
+        return [
+            ...activeTasks,
+            ...(projectTaskSortBy === 'default' ? sortDoneTasksForListView(completedTasks) : completedTasks),
+        ];
+    }, [projectTaskSortBy, shouldSortCompletedLastInSection, sortProjectTasks]);
+
     const sectionTaskGroups = useMemo(() => {
         if (!selectedProjectId || projectSections.length === 0) {
             return { sections: [] as Array<{ section: Section; tasks: Task[] }>, unsectioned: orderedProjectTasks };
@@ -718,11 +762,11 @@ export function ProjectWorkspace({
         return {
             sections: projectSections.map((section) => ({
                 section,
-                tasks: sortProjectTasks(tasksBySection.get(section.id) ?? []),
+                tasks: orderSectionTasks(tasksBySection.get(section.id) ?? []),
             })),
-            unsectioned: sortProjectTasks(unsectioned),
+            unsectioned: orderSectionTasks(unsectioned),
         };
-    }, [orderedProjectTasks, projectSections, selectedProjectId, sortProjectTasks]);
+    }, [orderSectionTasks, orderedProjectTasks, projectSections, selectedProjectId]);
 
 
     const [taskDragActive, setTaskDragActive] = useState(false);
@@ -860,6 +904,7 @@ export function ProjectWorkspace({
                     title: tFallback(t, 'common.delete', 'Delete'),
                     description: tFallback(t, 'list.confirmBatchDelete', 'Delete selected tasks?'),
                     confirmLabel: tFallback(t, 'common.delete', 'Delete'),
+                    destructive: true,
                     cancelLabel: tFallback(t, 'common.cancel', 'Cancel'),
                 });
                 return confirmed && Boolean(getMutableSelectedProject());
@@ -944,6 +989,7 @@ export function ProjectWorkspace({
         setSelectedIndex: setSelectedTaskIndex,
         t,
         toggleSelect: (task) => toggleMultiSelect(task.id),
+        openAddTask: isArchivedProject ? undefined : () => openProjectQuickAdd(),
     });
 
     useEffect(() => {
@@ -966,7 +1012,7 @@ export function ProjectWorkspace({
             if (cancelled) return;
             const el = document.querySelector(`[data-task-id="${highlightTaskId}"]`) as HTMLElement | null;
             if (el) {
-                el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                el.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
                 return;
             }
             if (attempts >= 8) return;
@@ -1236,19 +1282,9 @@ export function ProjectWorkspace({
             : resolveText('projects.moveSectionDown', 'Move section down');
 
 
-        const notesPreview = hasNotes && !notesOpen
-            ? getInlineMarkdownPreview(group.section.description ?? '').slice(0, SECTION_NOTES_PREVIEW_MAX_CHARS)
-            : '';
-
-
-        const notesTooltip = notesPreview
-            ? (() => {
-                const stripped = stripMarkdown(getInlineMarkdownPreview(group.section.description ?? ''));
-                return stripped.length > SECTION_NOTES_PREVIEW_MAX_CHARS
-                    ? `${stripped.slice(0, SECTION_NOTES_PREVIEW_MAX_CHARS).trimEnd()}…`
-                    : stripped;
-            })()
-            : '';
+        const { preview: notesPreview, tooltip: notesTooltip } = hasNotes && !notesOpen && isCollapsed
+            ? getSectionNotesPreview(group.section.description ?? '')
+            : { preview: '', tooltip: '' };
         const moreOptionsLabel = resolveText('taskEdit.moreOptions', 'More options');
 
         const sectionFlowLabel = isPerSectionProject
@@ -1310,6 +1346,8 @@ export function ProjectWorkspace({
                         moveForwardLabel={moveForwardLabel}
                         notesLabel={t('projects.sectionNotes')}
                         editLabel={t('common.edit')}
+                        moveToProjectLabel={tFallback(t, 'projects.moveSectionToProject', 'Move to project…')}
+                        convertToProjectLabel={tFallback(t, 'projects.convertSectionToProject', 'Convert to project')}
                         deleteLabel={t('common.delete')}
                         canMoveBack={sectionTaskGroups.sections.length > 1 && canMoveBack}
                         canMoveForward={sectionTaskGroups.sections.length > 1 && canMoveForward}
@@ -1320,6 +1358,11 @@ export function ProjectWorkspace({
                         onMoveForward={() => handleMoveSection(group.section.id, 1)}
                         onToggleNotes={() => handleToggleSectionNotes(group.section.id)}
                         onRename={() => handleRenameSection(group.section)}
+                        onMoveToProject={() => {
+                            if (!getMutableSelectedProject()) return;
+                            setMovingSection(group.section);
+                        }}
+                        onConvertToProject={() => { void handleConvertSectionToProject(group.section); }}
                         onDelete={() => handleDeleteSection(group.section)}
                         flow={isPerSectionProject ? {
                             label: resolveText('projects.sequenceMode', 'Flow Mode'),
@@ -1354,27 +1397,79 @@ export function ProjectWorkspace({
         </div>
     );
 
-    const renderSectionNotes = (section: Section) => {
-        if (!(sectionNotesOpen[section.id] ?? false)) return null;
-        if (isArchivedProject) {
+    const renderSectionNotes = (
+        section: Section,
+        isCollapsed: boolean,
+        orientation: 'vertical' | 'horizontal',
+    ) => {
+        const hasNotes = Boolean(section.description?.trim());
+        const isEditing = sectionNotesOpen[section.id] ?? false;
+        const compactPadding = orientation === 'horizontal';
+
+        if (!isEditing) {
+            if (isCollapsed || !hasNotes) return null;
             return (
-                <div className="border-b border-border/50 px-3 py-2 text-xs text-muted-foreground">
-                    <InlineMarkdown markdown={section.description || ''} interactiveLinks={false} />
-                </div>
+                <SectionNotesBlock
+                    markdown={section.description || ''}
+                    readOnly={isArchivedProject}
+                    compactPadding={compactPadding}
+                    onEdit={() => setSectionNotesOpen((prev) => ({ ...prev, [section.id]: true }))}
+                    t={t}
+                />
             );
         }
+
+        if (isArchivedProject) {
+            if (!hasNotes) return null;
+            return (
+                <SectionNotesBlock
+                    markdown={section.description || ''}
+                    readOnly
+                    compactPadding={compactPadding}
+                    onEdit={() => undefined}
+                    t={t}
+                />
+            );
+        }
+
+        const commitSectionNotes = (rawValue: string, closeAfter: boolean) => {
+            if (getMutableSelectedProject()) {
+                const nextValue = rawValue.trimEnd();
+                if ((section.description || '') !== nextValue) {
+                    updateSection(section.id, { description: nextValue || undefined });
+                }
+            }
+            if (closeAfter) {
+                setSectionNotesOpen((prev) => ({ ...prev, [section.id]: false }));
+            }
+        };
+
         return (
-            <div className="border-b border-border/50 px-3 py-2">
+            <div className={cn('border-b border-border/50 py-2 space-y-2', compactPadding ? 'px-3' : 'px-1')}>
                 <textarea
+                    autoFocus
                     className="min-h-[90px] w-full resize-y rounded border border-border bg-background p-2 text-xs focus:bg-accent/5 focus:outline-none"
                     placeholder={t('projects.sectionNotesPlaceholder')}
                     defaultValue={section.description || ''}
-                    onBlur={(event) => {
-                        if (!getMutableSelectedProject()) return;
-                        const nextValue = event.target.value.trimEnd();
-                        updateSection(section.id, { description: nextValue || undefined });
+                    onKeyDown={(event) => {
+                        if (isImeComposing(event)) return;
+                        if (event.key === 'Escape' || (event.key === 'Enter' && (event.metaKey || event.ctrlKey))) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            commitSectionNotes(event.currentTarget.value, true);
+                        }
                     }}
+                    onBlur={(event) => commitSectionNotes(event.target.value, false)}
                 />
+                <div className="flex justify-end">
+                    <button
+                        type="button"
+                        onClick={() => setSectionNotesOpen((prev) => ({ ...prev, [section.id]: false }))}
+                        className="rounded border border-border bg-muted/50 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    >
+                        {tFallback(t, 'common.done', 'Done')}
+                    </button>
+                </div>
             </div>
         );
     };
@@ -1388,23 +1483,26 @@ export function ProjectWorkspace({
                 onPointerDown={handleColumnsPointerDown}
                 className="flex items-start gap-3 overflow-x-auto pb-2"
             >
-                {sectionTaskGroups.sections.map((group, index) => (
-                    <ProjectSectionColumn
-                        key={group.section.id}
-                        id={getSectionContainerId(group.section.id)}
-                        header={renderSectionHeader(group, index, 'horizontal')}
-                        notes={renderSectionNotes(group.section)}
-                        collapsed={isArchivedProject
-                            ? (archivedSectionCollapsed[group.section.id] ?? group.section.isCollapsed ?? false)
-                            : Boolean(group.section.isCollapsed)}
-                    >
-                        {(scrollRef) => (group.tasks.length > 0 ? (
-                            renderTasks(group.tasks, scrollRef)
-                        ) : (
-                            sectionEmptyState
-                        ))}
-                    </ProjectSectionColumn>
-                ))}
+                {sectionTaskGroups.sections.map((group, index) => {
+                    const isCollapsed = isArchivedProject
+                        ? (archivedSectionCollapsed[group.section.id] ?? group.section.isCollapsed ?? false)
+                        : Boolean(group.section.isCollapsed);
+                    return (
+                        <ProjectSectionColumn
+                            key={group.section.id}
+                            id={getSectionContainerId(group.section.id)}
+                            header={renderSectionHeader(group, index, 'horizontal')}
+                            notes={renderSectionNotes(group.section, isCollapsed, 'horizontal')}
+                            collapsed={isCollapsed}
+                        >
+                            {(scrollRef) => (group.tasks.length > 0 ? (
+                                renderTasks(group.tasks, scrollRef)
+                            ) : (
+                                sectionEmptyState
+                            ))}
+                        </ProjectSectionColumn>
+                    );
+                })}
                 {showUnsectionedGroup && (
                     <ProjectSectionColumn
                         id={NO_SECTION_CONTAINER}
@@ -1453,29 +1551,32 @@ export function ProjectWorkspace({
 
         return (
             <div className="space-y-3">
-                {sectionTaskGroups.sections.map((group, index) => (
-                    <SectionDropZone
-                        key={group.section.id}
-                        id={getSectionContainerId(group.section.id)}
-                        className="border-b border-border/40 pb-3"
-                    >
-                        <div className="border-b border-border/50 px-1 py-3">
-                            {renderSectionHeader(group, index, 'vertical')}
-                        </div>
-                        {renderSectionNotes(group.section)}
-                        {!(isArchivedProject
-                            ? (archivedSectionCollapsed[group.section.id] ?? group.section.isCollapsed ?? false)
-                            : Boolean(group.section.isCollapsed)) && (
-                            <div className="px-1 py-1">
-                                {group.tasks.length > 0 ? (
-                                    renderTasks(group.tasks)
-                                ) : (
-                                    sectionEmptyState
-                                )}
+                {sectionTaskGroups.sections.map((group, index) => {
+                    const isCollapsed = isArchivedProject
+                        ? (archivedSectionCollapsed[group.section.id] ?? group.section.isCollapsed ?? false)
+                        : Boolean(group.section.isCollapsed);
+                    return (
+                        <SectionDropZone
+                            key={group.section.id}
+                            id={getSectionContainerId(group.section.id)}
+                            className="border-b border-border/40 pb-3"
+                        >
+                            <div className="border-b border-border/50 px-1 py-3">
+                                {renderSectionHeader(group, index, 'vertical')}
                             </div>
-                        )}
-                    </SectionDropZone>
-                ))}
+                            {renderSectionNotes(group.section, isCollapsed, 'vertical')}
+                            {!isCollapsed && (
+                                <div className="px-1 py-1">
+                                    {group.tasks.length > 0 ? (
+                                        renderTasks(group.tasks)
+                                    ) : (
+                                        sectionEmptyState
+                                    )}
+                                </div>
+                            )}
+                        </SectionDropZone>
+                    );
+                })}
                 {showUnsectionedGroup && (
                     <SectionDropZone
                         id={NO_SECTION_CONTAINER}
@@ -1610,6 +1711,7 @@ export function ProjectWorkspace({
                 title: tFallback(t, 'common.delete', 'Delete'),
                 description: t('projects.deleteConfirm'),
                 confirmLabel: tFallback(t, 'common.delete', 'Delete'),
+                destructive: true,
                 cancelLabel: tFallback(t, 'common.cancel', 'Cancel'),
             });
             if (confirmed && getMutableSelectedProject()?.id === projectId) {
@@ -1839,154 +1941,159 @@ export function ProjectWorkspace({
                                 projectProgress={selectedProject.cancelledAt ? null : projectProgress}
                                 t={t}
                             />
-                            {isGettingStartedProject(selectedProject, allTasks) && <GettingStartedActions t={t} />}
+                            <ViewChrome>
+                                {isGettingStartedProject(selectedProject, allTasks) && <GettingStartedActions t={t} />}
 
-                            {projectDetailsExpanded && (
-                                <ProjectDetailsFields
-                                        project={selectedProject}
-                                        selectedAreaId={
-                                            selectedProject.areaId && areaById.has(selectedProject.areaId)
-                                                ? selectedProject.areaId
-                                                : noAreaId
-                                        }
-                                        sortedAreas={sortedAreas}
-                                        noAreaId={noAreaId}
-                                        t={t}
-                                        tagDraft={tagDraft}
-                                        tagSuggestions={addTagOptions}
-                                        onTagDraftChange={setTagDraft}
-                                        onCommitTags={() => {
-
-
-                                            const current = getMutableSelectedProject();
-                                            if (!current) return;
-                                            const base = tagDraftBaseRef.current?.id === current.id ? tagDraftBaseRef.current : current;
-                                            void updateProjectFromDraft(current.id, base, { tagIds: parseTagInput(tagDraft) });
-                                        }}
-                                        onNewArea={() => {
-                                            const current = getMutableSelectedProject();
-                                            if (current) onRequestQuickArea(current.id);
-                                        }}
-                                        onManageAreas={onManageAreas}
-                                        onAreaChange={(value) => {
-                                            updateMutableSelectedProject({ areaId: value === noAreaId ? undefined : value });
-                                        }}
-                                        onColorChange={async (colorOverride) => {
-                                            const state = useTaskStore.getState();
-                                            if (state.persistenceFailure) await state.retryPersistence();
-                                            return updateMutableSelectedProject({ colorOverride });
-                                        }}
-                                        flowMode={getProjectFlowMode(selectedProject)}
-                                        onFlowModeChange={(mode) => {
-                                            const current = getMutableSelectedProject();
-                                            if (current) void useTaskStore.getState().setProjectFlowMode(current.id, mode);
-                                        }}
-                                        sequentialScope={selectedProject.sequentialScope ?? 'project'}
-                                        onSequentialScopeChange={(sequentialScope) => updateMutableSelectedProject({ sequentialScope })}
-                                        status={selectedProject.status}
-                                        onChangeStatus={(status) => updateMutableSelectedProject({ status })}
-                                        startDateValue={toDateInputValue(selectedProject.startDate)}
-                                        onStartDateChange={(value) => updateMutableSelectedProject({ startDate: value || undefined })}
-                                        dueDateValue={toDateInputValue(selectedProject.dueDate)}
-                                        onDueDateChange={(value) => updateMutableSelectedProject({ dueDate: value || undefined })}
-                                        onRepeatAfterChange={async (updates) => {
-                                            const current = getMutableSelectedProject();
-                                            if (!current) return { success: false };
-                                            const state = useTaskStore.getState();
-                                            if (state.persistenceFailure) {
-                                                await state.retryPersistence();
-                                                if (getMutableSelectedProject()?.id !== current.id) return { success: false };
-                                                const latest = useTaskStore.getState();
-                                                const saved = latest._projectsById.get(current.id);
-                                                if (!latest.persistenceFailure && saved
-                                                    && saved.repeatAfterCount === updates.repeatAfterCount
-                                                    && saved.repeatAfterUnit === updates.repeatAfterUnit) {
-                                                    return { success: true };
-                                                }
+                                {projectDetailsExpanded && (
+                                    <ProjectDetailsFields
+                                            project={selectedProject}
+                                            selectedAreaId={
+                                                selectedProject.areaId && areaById.has(selectedProject.areaId)
+                                                    ? selectedProject.areaId
+                                                    : noAreaId
                                             }
-                                            return updateProject(current.id, updates);
-                                        }}
-                                        reviewAtValue={toDateTimeLocalValue(selectedProject.reviewAt)}
-                                        onReviewAtChange={(value) => updateMutableSelectedProject({ reviewAt: value || undefined })}
-                                        readOnly={isArchivedProject}
-                                        readOnlyHint={archivedReadOnlyHint}
-                                />
-                            )}
+                                            sortedAreas={sortedAreas}
+                                            noAreaId={noAreaId}
+                                            t={t}
+                                            tagDraft={tagDraft}
+                                            tagSuggestions={addTagOptions}
+                                            onTagDraftChange={setTagDraft}
+                                            onCommitTags={() => {
 
-                            <button
-                                type="button"
-                                data-project-notes-disclosure
-                                aria-expanded={projectNotesExpanded}
-                                onClick={() => setProjectNotesExpanded((value) => !value)}
-                                className="flex h-12 w-full items-center justify-between border-b border-border/50 px-1 text-left text-base font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                            >
-                                <span className="inline-flex items-center gap-3"><FileText className="h-5 w-5" aria-hidden="true" />{t('project.notes')}</span>
-                                {projectNotesExpanded
-                                    ? <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                                    : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
-                            </button>
-                            {projectNotesExpanded && (
-                                <ProjectNotesSection
-                                        project={selectedProject}
-                                        showNotesPreview={showNotesPreview}
-                                        onTogglePreview={() => setShowNotesPreview((value) => !value)}
-                                        onAddFile={addProjectFileAttachment}
-                                        onAddLink={addProjectLinkAttachment}
-                                        onLinkFolder={isTauriRuntime() ? addProjectFolderLinkAttachment : undefined}
-                                        attachmentsBusy={isProjectAttachmentBusy}
-                                        visibleAttachments={visibleAttachments}
-                                        attachmentError={attachmentError}
-                                        onOpenAttachment={openAttachment}
-                                        onRemoveAttachment={removeProjectAttachment}
-                                        onUpdateNotes={(value) => updateMutableSelectedProject({ supportNotes: value })}
-                                        t={t}
-                                        language={language}
-                                        readOnly={isArchivedProject}
-                                        readOnlyHint={archivedReadOnlyHint}
-                                        showHeading={false}
-                                />
-                            )}
 
-                            <section className="py-4">
+                                                const current = getMutableSelectedProject();
+                                                if (!current) return;
+                                                const base = tagDraftBaseRef.current?.id === current.id ? tagDraftBaseRef.current : current;
+                                                void updateProjectFromDraft(current.id, base, { tagIds: parseTagInput(tagDraft) });
+                                            }}
+                                            onNewArea={() => {
+                                                const current = getMutableSelectedProject();
+                                                if (current) onRequestQuickArea(current.id);
+                                            }}
+                                            onAreaChange={(value) => {
+                                                updateMutableSelectedProject({ areaId: value === noAreaId ? undefined : value });
+                                            }}
+                                            onColorChange={async (colorOverride) => {
+                                                const state = useTaskStore.getState();
+                                                if (state.persistenceFailure) await state.retryPersistence();
+                                                return updateMutableSelectedProject({ colorOverride });
+                                            }}
+                                            flowMode={getProjectFlowMode(selectedProject)}
+                                            onFlowModeChange={(mode) => {
+                                                const current = getMutableSelectedProject();
+                                                if (current) void useTaskStore.getState().setProjectFlowMode(current.id, mode);
+                                            }}
+                                            sequentialScope={selectedProject.sequentialScope ?? 'project'}
+                                            onSequentialScopeChange={(sequentialScope) => updateMutableSelectedProject({ sequentialScope })}
+                                            status={selectedProject.status}
+                                            onChangeStatus={(status) => updateMutableSelectedProject({ status })}
+                                            startDateValue={toDateInputValue(selectedProject.startDate)}
+                                            onStartDateChange={(value) => updateMutableSelectedProject({ startDate: value || undefined })}
+                                            dueDateValue={toDateInputValue(selectedProject.dueDate)}
+                                            onDueDateChange={(value) => updateMutableSelectedProject({ dueDate: value || undefined })}
+                                            onRepeatAfterChange={async (updates) => {
+                                                const current = getMutableSelectedProject();
+                                                if (!current) return { success: false };
+                                                const state = useTaskStore.getState();
+                                                if (state.persistenceFailure) {
+                                                    await state.retryPersistence();
+                                                    if (getMutableSelectedProject()?.id !== current.id) return { success: false };
+                                                    const latest = useTaskStore.getState();
+                                                    const saved = latest._projectsById.get(current.id);
+                                                    if (!latest.persistenceFailure && saved
+                                                        && saved.repeatAfterCount === updates.repeatAfterCount
+                                                        && saved.repeatAfterUnit === updates.repeatAfterUnit) {
+                                                        return { success: true };
+                                                    }
+                                                }
+                                                return updateProject(current.id, updates);
+                                            }}
+                                            reviewAtValue={toDateTimeLocalValue(selectedProject.reviewAt)}
+                                            onReviewAtChange={(value) => updateMutableSelectedProject({ reviewAt: value || undefined })}
+                                            readOnly={isArchivedProject}
+                                            readOnlyHint={archivedReadOnlyHint}
+                                    />
+                                )}
+
+                                <button
+                                    type="button"
+                                    data-project-notes-disclosure
+                                    aria-expanded={projectNotesExpanded}
+                                    onClick={() => setProjectNotesExpanded((value) => !value)}
+                                    className="flex h-12 w-full items-center justify-between border-b border-border/50 px-1 text-left text-base font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                                >
+                                    <span className="inline-flex items-center gap-3"><FileText className="h-5 w-5" aria-hidden="true" />{t('project.notes')}</span>
+                                    {projectNotesExpanded
+                                        ? <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                                        : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
+                                </button>
+                                {projectNotesExpanded && (
+                                    <ProjectNotesSection
+                                            project={selectedProject}
+                                            showNotesPreview={showNotesPreview}
+                                            onTogglePreview={() => setShowNotesPreview((value) => !value)}
+                                            onAddFile={addProjectFileAttachment}
+                                            onAddLink={addProjectLinkAttachment}
+                                            onLinkFolder={isTauriRuntime() ? addProjectFolderLinkAttachment : undefined}
+                                            attachmentsBusy={isProjectAttachmentBusy}
+                                            visibleAttachments={visibleAttachments}
+                                            attachmentError={attachmentError}
+                                            onOpenAttachment={openAttachment}
+                                            onRemoveAttachment={removeProjectAttachment}
+                                            onUpdateNotes={(value) => updateMutableSelectedProject({ supportNotes: value })}
+                                            t={t}
+                                            language={language}
+                                            readOnly={isArchivedProject}
+                                            readOnlyHint={archivedReadOnlyHint}
+                                            showHeading={false}
+                                    />
+                                )}
+                            </ViewChrome>
+
+                            <section className={isFocusMode ? 'pb-4 pt-3' : 'py-4'}>
                                 <div
                                     data-project-task-toolbar
                                     data-compact={projectTaskToolbarCompact ? 'true' : 'false'}
+                                    hidden={isFocusMode && !selectionMode && !hasProjectSearch}
                                     className={cn(
                                         'sticky top-0 z-20 -mx-2 mb-4 bg-background/95 px-2 shadow-sm backdrop-blur transition-[padding] duration-150 supports-[backdrop-filter]:bg-background/85',
                                         projectTaskToolbarCompact ? 'py-2' : 'py-3',
                                     )}
                                 >
-                                    <div
-                                        className="flex flex-wrap items-center justify-between gap-3"
-                                        data-project-task-toolbar-row
-                                    >
+                                    <FocusModeFilterChip active={hasProjectSearch} onClear={() => setSearchQuery('')} t={t} />
+                                    <ViewChrome>
                                         <div
-                                            className="flex min-w-[160px] flex-1 items-center gap-3"
-                                            data-project-task-primary-controls
+                                            className="flex flex-wrap items-center justify-between gap-3"
+                                            data-project-task-toolbar-row
                                         >
-                                            {projectSearch}
-                                        </div>
-                                        <div
-                                            className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2"
-                                            data-project-task-secondary-controls
-                                        >
-                                            <fieldset
-                                                className="m-0 min-w-0 border-0 p-0 disabled:cursor-not-allowed disabled:opacity-60"
-                                                disabled={isArchivedProject}
-                                                title={isArchivedProject ? archivedReadOnlyHint : undefined}
+                                            <div
+                                                className="flex min-w-[160px] flex-1 items-center gap-3"
+                                                data-project-task-primary-controls
                                             >
-                                                <SortBySelect
-                                                    value={projectTaskSortBy}
-                                                    defaultValue="default"
-                                                    options={PROJECT_TASK_SORT_OPTIONS}
-                                                    onChange={handleProjectTaskSortByChange}
-                                                    t={t}
-                                                />
-                                            </fieldset>
-                                            {selectProjectTasksButton}
-                                            {projectTaskToolbarMenu}
+                                                {projectSearch}
+                                            </div>
+                                            <div
+                                                className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2"
+                                                data-project-task-secondary-controls
+                                            >
+                                                <fieldset
+                                                    className="m-0 min-w-0 border-0 p-0 disabled:cursor-not-allowed disabled:opacity-60"
+                                                    disabled={isArchivedProject}
+                                                    title={isArchivedProject ? archivedReadOnlyHint : undefined}
+                                                >
+                                                    <SortBySelect
+                                                        value={projectTaskSortBy}
+                                                        defaultValue="default"
+                                                        options={PROJECT_TASK_SORT_OPTIONS}
+                                                        onChange={handleProjectTaskSortByChange}
+                                                        t={t}
+                                                    />
+                                                </fieldset>
+                                                {selectProjectTasksButton}
+                                                {projectTaskToolbarMenu}
+                                            </div>
                                         </div>
-                                    </div>
+                                    </ViewChrome>
                                     {selectionMode && (
                                         <div className="mt-3 space-y-3">
                                             <BulkSelectionToolbar
@@ -2155,6 +2262,51 @@ export function ProjectWorkspace({
                 onCancel={() => setBulkOrganizeOpen(false)}
                 onApply={handleApplyTaskBulkOrganize}
             />
+            {movingSection && (
+                <MoveSectionToProjectDialog
+                    key={movingSection.id}
+                    section={movingSection}
+                    projects={projects}
+                    t={t}
+                    onCancel={() => setMovingSection(null)}
+                    onSuccess={(result) => {
+                        setMovingSection(null);
+                        const message = formatI18nTemplate(
+                            tFallback(t, 'projects.moveSectionSuccess', 'Moved "{{section}}" to {{destination}}'),
+                            {
+                                section: result.receipt.preview.sectionTitle,
+                                destination: result.receipt.preview.destinationTitle,
+                            },
+                        );
+                        const undo = async () => {
+                            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                            try {
+                                await flushPendingSave();
+                            } catch {
+                                showToast(
+                                    tFallback(t, 'projects.moveSectionUndoFailed', 'Could not undo moving section.'),
+                                    'error',
+                                    5000,
+                                    { label: tFallback(t, 'common.retry', 'Retry'), onClick: () => { void undo(); } },
+                                );
+                                return;
+                            }
+                            const outcome = await useTaskStore.getState().undoMoveSectionToProject(result.receipt);
+                            if (!outcome.success) {
+                                showToast(
+                                    tFallback(t, 'projects.moveSectionUndoFailed', 'Could not undo moving section.'),
+                                    'error',
+                                    5000,
+                                    outcome.reason === 'save-failed'
+                                        ? { label: tFallback(t, 'common.retry', 'Retry'), onClick: () => { void undo(); } }
+                                        : undefined,
+                                );
+                            }
+                        };
+                        showUndoToast(message, () => { void undo(); }, t);
+                    }}
+                />
+            )}
         </>
     );
 }

@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { buildPersonSearchQuery } from './people';
-import { filterProjectsBySearch, filterTasksBySearch, parseSearchQuery, searchAll } from './search';
+import { filterProjectsBySearch, filterTasksBySearch, normalizeSearchText, parseSearchQuery, searchAll } from './search';
+import { NFKC_STABLE_TEXT } from './search-nfkc-gate';
 import type { Project, Task } from './types';
 
 describe('search', () => {
@@ -519,5 +520,296 @@ describe('search', () => {
 
         const results = filterTasksBySearch(tasks, projects, 'status:inbox');
         expect(results).toHaveLength(1);
+    });
+
+    it('supports date:none and per-field none operators for undated tasks', () => {
+        const now = new Date('2025-01-01T10:00:00Z');
+        const tasks: Task[] = [
+            {
+                id: 'undated-inbox',
+                title: 'Undated inbox',
+                status: 'inbox',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+            {
+                id: 'due-inbox',
+                title: 'Due inbox',
+                status: 'inbox',
+                dueDate: '2025-01-03',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+            {
+                id: 'start-inbox',
+                title: 'Start inbox',
+                status: 'inbox',
+                startTime: '2025-01-02T09:00:00Z',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+            {
+                id: 'review-inbox',
+                title: 'Review inbox',
+                status: 'inbox',
+                reviewAt: '2025-01-05',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+            {
+                id: 'undated-next',
+                title: 'Undated next',
+                status: 'next',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+        ];
+        const projects: Project[] = [
+            {
+                id: 'p1',
+                title: 'Project without review',
+                status: 'active',
+                color: '#3b82f6',
+                order: 0,
+                tagIds: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+            {
+                id: 'p2',
+                title: 'Project with review',
+                status: 'active',
+                color: '#3b82f6',
+                order: 1,
+                tagIds: [],
+                reviewAt: '2025-01-10',
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+        ];
+
+        expect(filterTasksBySearch(tasks, projects, 'status:inbox date:none', now).map((t) => t.id)).toEqual(['undated-inbox']);
+        expect(filterTasksBySearch(tasks, projects, 'status:inbox dates:none', now).map((t) => t.id)).toEqual(['undated-inbox']);
+        expect(filterTasksBySearch(tasks, projects, 'status:inbox -date:none', now).map((t) => t.id)).toEqual(['due-inbox', 'start-inbox', 'review-inbox']);
+        expect(filterTasksBySearch(tasks, projects, 'status:inbox due:none', now).map((t) => t.id)).toEqual(['undated-inbox', 'start-inbox', 'review-inbox']);
+        expect(filterTasksBySearch(tasks, projects, 'status:inbox start:none', now).map((t) => t.id)).toEqual(['undated-inbox', 'due-inbox', 'review-inbox']);
+        expect(filterTasksBySearch(tasks, projects, 'status:inbox review:none', now).map((t) => t.id)).toEqual(['undated-inbox', 'due-inbox', 'start-inbox']);
+        expect(filterTasksBySearch(tasks, projects, 'date:<=3d', now).map((t) => t.id)).toEqual(['due-inbox', 'start-inbox']);
+        expect(filterProjectsBySearch(projects, 'date:none', now)).toEqual([]);
+        expect(filterProjectsBySearch(projects, 'review:none', now).map((p) => p.id)).toEqual(['p1']);
+    });
+
+    it('supports project:none and -project:none for unprojected and project-assigned tasks', () => {
+        const now = new Date('2025-01-01T10:00:00Z');
+        const projects: Project[] = [
+            {
+                id: 'p1',
+                title: 'Work',
+                status: 'active',
+                color: '#3b82f6',
+                order: 0,
+                tagIds: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+        ];
+        const tasks: Task[] = [
+            {
+                id: 'inbox-unassigned',
+                title: 'Inbox lone',
+                status: 'inbox',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+            {
+                id: 'inbox-project',
+                title: 'Inbox work',
+                status: 'inbox',
+                projectId: 'p1',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+            {
+                id: 'done-unassigned',
+                title: 'Done lone',
+                status: 'done',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+            {
+                id: 'done-project',
+                title: 'Done work',
+                status: 'done',
+                projectId: 'p1',
+                tags: [],
+                contexts: [],
+                createdAt: '2025-01-01T00:00:00Z',
+                updatedAt: '2025-01-01T00:00:00Z',
+            },
+        ];
+
+        expect(filterTasksBySearch(tasks, projects, 'project:none', now).map((t) => t.id)).toEqual(['inbox-unassigned', 'done-unassigned']);
+        expect(filterTasksBySearch(tasks, projects, 'PROJECT:NONE', now).map((t) => t.id)).toEqual(['inbox-unassigned', 'done-unassigned']);
+        expect(filterTasksBySearch(tasks, projects, '-project:none', now).map((t) => t.id)).toEqual(['inbox-project', 'done-project']);
+        expect(filterTasksBySearch(tasks, projects, 'status:inbox project:none', now).map((t) => t.id)).toEqual(['inbox-unassigned']);
+        expect(filterTasksBySearch(tasks, projects, 'status:done -project:none', now).map((t) => t.id)).toEqual(['done-project']);
+        expect(filterProjectsBySearch(projects, 'project:none', now)).toEqual([]);
+    });
+
+    it('treats relative offsets on created: as past dates and supports yesterday and signed offsets', () => {
+        const now = new Date('2026-12-09T12:00:00Z');
+        const tasks: Task[] = [
+            {
+                id: 'fresh',
+                title: 'Fresh task',
+                status: 'inbox',
+                tags: [],
+                contexts: [],
+                dueDate: '2026-12-12T09:00:00Z',
+                createdAt: '2026-12-09T06:00:00Z',
+                updatedAt: '2026-12-09T06:00:00Z',
+            },
+            {
+                id: 'yesterday',
+                title: 'Yesterday task',
+                status: 'next',
+                tags: [],
+                contexts: [],
+                dueDate: '2026-12-07T09:00:00Z',
+                createdAt: '2026-12-08T10:00:00Z',
+                updatedAt: '2026-12-08T10:00:00Z',
+            },
+            {
+                id: 'week',
+                title: 'Ten day old task',
+                status: 'next',
+                tags: [],
+                contexts: [],
+                dueDate: '2026-12-01T09:00:00Z',
+                createdAt: '2026-11-29T12:00:00Z',
+                updatedAt: '2026-11-29T12:00:00Z',
+            },
+            {
+                id: 'ancient',
+                title: 'Old task',
+                status: 'next',
+                tags: [],
+                contexts: [],
+                dueDate: '2026-12-25T09:00:00Z',
+                createdAt: '2026-10-20T12:00:00Z',
+                updatedAt: '2026-10-20T12:00:00Z',
+            },
+        ];
+        const projects: Project[] = [
+            {
+                id: 'p-recent',
+                title: 'Recent project',
+                status: 'active',
+                color: '#3b82f6',
+                order: 0,
+                tagIds: [],
+                createdAt: '2026-12-05T12:00:00Z',
+                updatedAt: '2026-12-05T12:00:00Z',
+            },
+            {
+                id: 'p-old',
+                title: 'Old project',
+                status: 'active',
+                color: '#3b82f6',
+                order: 1,
+                tagIds: [],
+                createdAt: '2026-11-01T12:00:00Z',
+                updatedAt: '2026-11-01T12:00:00Z',
+            },
+        ];
+
+        expect(filterTasksBySearch(tasks, projects, 'created:>=30d', now).map((t) => t.id)).toEqual(['fresh', 'yesterday', 'week']);
+        expect(filterTasksBySearch(tasks, projects, 'created:<1d', now).map((t) => t.id)).toEqual(['yesterday', 'week', 'ancient']);
+        expect(filterTasksBySearch(tasks, projects, 'created:>1d', now).map((t) => t.id)).toEqual(['fresh']);
+        expect(filterTasksBySearch(tasks, projects, 'created:today', now).map((t) => t.id)).toEqual(['fresh']);
+        expect(filterTasksBySearch(tasks, projects, 'created:yesterday', now).map((t) => t.id)).toEqual(['yesterday']);
+        expect(filterTasksBySearch(tasks, projects, 'created:1d', now).map((t) => t.id)).toEqual(['yesterday']);
+        expect(filterTasksBySearch(tasks, projects, 'created:>=-7d', now).map((t) => t.id)).toEqual(['fresh', 'yesterday']);
+        expect(filterProjectsBySearch(projects, 'created:>=7d', now).map((p) => p.id)).toEqual(['p-recent']);
+        expect(filterProjectsBySearch(projects, 'created:<7d', now).map((p) => p.id)).toEqual(['p-old']);
+        expect(filterTasksBySearch(tasks, projects, 'due:<=7d', now).map((t) => t.id)).toEqual(['fresh', 'yesterday', 'week']);
+        expect(filterTasksBySearch(tasks, projects, 'due:>=-7d due:<today', now).map((t) => t.id)).toEqual(['yesterday']);
+    });
+
+    it('matches styled Unicode letters and plain letters in both directions', () => {
+        const task = (id: string, title: string, extra: Partial<Task> = {}): Task => ({
+            id, title, status: 'next', tags: [], contexts: [],
+            createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...extra,
+        });
+        const tasks = [
+            task('monospace', '\u{1D683}\u{1D68A}\u{1D69C}\u{1D694} list'),
+            task('plain', 'Task list'),
+            task('fullwidth', 'Ｔａｓｋ board'),
+            task('ligature', 'Review ﬁle', { description: '\u{1D401}\u{1D428}\u{1D425}\u{1D41D} note' }),
+            task('cjk', '明天会议'),
+            task('accent', 'Café menu'),
+            task('decomposed', 'Café order'),
+        ];
+        const ids = (query: string) => filterTasksBySearch(tasks, [], query).map((item) => item.id);
+
+        expect(ids('Task')).toEqual(['monospace', 'plain', 'fullwidth']);
+        expect(ids('task')).toEqual(['monospace', 'plain', 'fullwidth']);
+        expect(ids('\u{1D683}\u{1D68A}\u{1D69C}\u{1D694}')).toEqual(['monospace', 'plain', 'fullwidth']);
+        expect(ids('Ｔａｓｋ')).toEqual(['monospace', 'plain', 'fullwidth']);
+        expect(ids('file')).toEqual(['ligature']);
+        expect(ids('bold')).toEqual(['ligature']);
+        expect(ids('\u{1D683}ask ｌｉｓｔ')).toEqual(['monospace', 'plain']);
+        expect(ids('会议')).toEqual(['cjk']);
+        expect(ids('café')).toEqual(['accent', 'decomposed']);
+        expect(ids('cafe')).toEqual([]);
+        expect(filterProjectsBySearch([{
+            id: 'p', title: 'Ｐｌａｎ', status: 'active', color: '#000000', order: 0, tagIds: [],
+            createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+        }], 'plan').map((item) => item.id)).toEqual(['p']);
+    });
+
+    it('skips Unicode normalization for text that normalization cannot change', () => {
+        const normalize = vi.spyOn(String.prototype, 'normalize');
+        try {
+            for (const text of ['Task list', '明天会议', 'Café', '가나', '明天，会议。　？']) {
+                expect(normalizeSearchText(text)).toBe(text.toLowerCase());
+            }
+            expect(normalize).not.toHaveBeenCalled();
+            for (const text of ['\u{1D683}ask', 'Café', 'ﬁle', '가', '각', '豈']) {
+                expect(normalizeSearchText(text)).toBe(text.normalize('NFKC').toLowerCase());
+            }
+            expect(normalize).toHaveBeenCalledTimes(12);
+        } finally {
+            normalize.mockRestore();
+        }
+    });
+
+    it('treats every letter, digit and symbol that normalization changes as unstable', () => {
+        const missed: string[] = [];
+        for (let codePoint = 0; codePoint <= 0x10ffff; codePoint += 1) {
+            if (codePoint >= 0xd800 && codePoint <= 0xdfff) continue;
+            const character = String.fromCodePoint(codePoint);
+            if (/[\p{P}\p{Z}]/u.test(character)) continue;
+            if (character.normalize('NFKC') !== character && NFKC_STABLE_TEXT.test(character)) {
+                missed.push(codePoint.toString(16));
+            }
+        }
+        expect(missed).toEqual([]);
     });
 });

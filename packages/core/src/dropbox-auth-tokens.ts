@@ -104,8 +104,10 @@ export const createDropboxTokenStore = ({
         if (await vault.isSecureStoreAvailable()) {
             const secureValue = await secrets.getItem(DROPBOX_SECURESTORE_TOKENS_KEY);
             if (secureValue) {
-                beforeMutation?.();
-                await storage.removeItem(DROPBOX_ASYNC_TOKENS_KEY);
+                if (await storage.getItem(DROPBOX_ASYNC_TOKENS_KEY) !== null) {
+                    beforeMutation?.();
+                    await storage.removeItem(DROPBOX_ASYNC_TOKENS_KEY);
+                }
                 return secureValue;
             }
 

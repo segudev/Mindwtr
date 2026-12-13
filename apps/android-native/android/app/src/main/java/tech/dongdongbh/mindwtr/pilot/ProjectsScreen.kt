@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,6 +73,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 
 data class ProjectRow(
     val id: String,
@@ -140,9 +144,6 @@ data class DetailSection(val id: String, val title: String, val count: Int, val 
 data class DetailTask(val row: TaskRow, val sequenceCue: String?) : DetailItem
 
 
-private val CUE_KEYS = mapOf("available" to "projects.availableNextAction", "later" to "projects.laterInSequence")
-
-
 data class ProjectDetail(val revision: String, val projectId: String, val readOnly: Boolean, val total: Int, val items: List<DetailItem>,
                          val metadata: JSONObject? = null, val gettingStarted: JSONObject? = null, val controls: JSONObject? = null,
 
@@ -193,16 +194,23 @@ fun ProjectsTab(model: InboxViewModel, modifier: Modifier) {
 
 
 @Composable
-private fun CompletedHeading(entry: DetailSection, enabled: Boolean, toggle: () -> Unit) {
+private fun SyntheticSectionHeading(entry: DetailSection, enabled: Boolean, toggle: (() -> Unit)?) {
     val c = LocalTheme.current.colors
     val open = !entry.collapsed
-    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = toggle)
-        .semantics { stateDescription = t(if (open) "markdown.collapse" else "markdown.expand") }
-        .padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 6.dp).testTag("project-completed-heading"),
+    val behavior = if (toggle == null) {
+        Modifier.clearAndSetSemantics { text = AnnotatedString(listOfNotNull(entry.title, entry.flowLabel, entry.count.toString()).joinToString(" · ")); heading() }
+    } else {
+        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = toggle)
+            .semantics { stateDescription = t(if (open) "markdown.collapse" else "markdown.expand") }.testTag("project-completed-heading")
+    }
+    Row(Modifier.fillMaxWidth().then(behavior).padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (open) Lucide.ChevronDownPlain else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
-        Text(entry.title.uppercase(), style = rnText(13, 700, letterSpacing = 0.6f), color = if (entry.muted) c.secondaryText else c.text,
-            modifier = Modifier.weight(1f))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (toggle != null) Icon(if (open) Lucide.ChevronDownPlain else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
+            Text(entry.title.uppercase(), style = rnText(13, 700, letterSpacing = 0.6f), color = if (entry.muted) c.secondaryText else c.text,
+                modifier = Modifier.weight(1f, fill = false))
+            entry.flowLabel?.let { Text(it, style = rnText(11, 600), color = c.secondaryText) }
+        }
         Text("${entry.count}", style = rnText(11, 600), color = c.secondaryText)
     }
 }
@@ -280,8 +288,6 @@ private fun ProjectList(model: InboxViewModel, modifier: Modifier) = with(model)
     Column(modifier) {
         Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(start = 16.dp, end = 16.dp, top = 16.dp).testTag("projects-list-controls")) {
             AddProjectField(model)
-            val manage = t("projects.manageAreas")
-            val shape = RoundedCornerShape(8.dp)
             val active = projectTagFilter != ALL_PROJECT_TAGS
             val heading = if (active) "${t("projects.tagFilter")}: ${projectTagLabel(projectTagFilter)}" else t("projects.tagFilter")
             val action = t(if (projectTagFilterOpen) "filters.hide" else "filters.show")
@@ -299,11 +305,6 @@ private fun ProjectList(model: InboxViewModel, modifier: Modifier) = with(model)
                             modifier = Modifier.weight(1f))
                         Text(action, style = rnText(12, 600), color = c.secondaryText, maxLines = 1, textAlign = TextAlign.End,
                             modifier = Modifier.widthIn(min = 48.dp))
-                    }
-                    Box(Modifier.heightIn(min = 44.dp).clip(shape).rnBorder(1.dp, c.border, shape)
-                        .clickable(enabled = writable && !busy, role = Role.Button) { openAreaManager() }
-                        .semantics { contentDescription = manage }.testTag("projects-manage-areas").padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(manage, style = rnText(12, 600), color = c.text)
                     }
                 }
                 if (projectTagFilterOpen) ProjectTagChips(model)
@@ -346,7 +347,7 @@ private fun ProjectList(model: InboxViewModel, modifier: Modifier) = with(model)
 
                     val areaKey = group.areaId ?: "no-area"
                     val folded = areaKey in projectsView.collapsedAreas
-                    item(key = "area:$bucket:${group.areaId}") { AreaHeader(model, bucket, group, areaKey, folded) }
+                    item(key = "area:$bucket:${group.areaId}") { AreaHeader(model, group, areaKey, folded) }
                     if (!folded) for (row in group.projects) item(key = "project:${row.id}") {
                         val (up, down) = projects?.moves?.get(row.id) ?: (false to false)
                         ProjectRowItem(model, row, group.projects.map { it.id }, up, down)
@@ -359,13 +360,12 @@ private fun ProjectList(model: InboxViewModel, modifier: Modifier) = with(model)
 
 
 @Composable
-private fun AreaHeader(model: InboxViewModel, bucket: String, group: ProjectGroup, areaKey: String, folded: Boolean) {
+private fun AreaHeader(model: InboxViewModel, group: ProjectGroup, areaKey: String, folded: Boolean) {
     val c = LocalTheme.current.colors
     val area = group.areaName ?: t("projects.noArea")
     val toggleLabel = t(if (folded) "markdown.expand" else "markdown.collapse")
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Row(
-        Modifier.weight(1f).heightIn(min = 44.dp)
+        Modifier.fillMaxWidth().heightIn(min = 44.dp)
             .clearAndSetSemantics {
                 text = AnnotatedString(area)
                 heading()
@@ -381,15 +381,6 @@ private fun AreaHeader(model: InboxViewModel, bucket: String, group: ProjectGrou
         Text(area.uppercase(), style = rnText(12, 700, letterSpacing = 0.4f), color = c.secondaryText, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
         Icon(if (folded) Lucide.ChevronRight else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
-    }
-    val areaId = group.areaId
-    if (areaId != null) {
-        val label = "${t("projects.manageAreas")}: $area"
-        Box(Modifier.size(44.dp).clickable(enabled = model.writable && !model.busy, role = Role.Button) { model.openAreaManager(areaId, area) }
-            .semantics { contentDescription = label }.testTag("project-area-menu-$bucket-$areaId"), contentAlignment = Alignment.Center) {
-            Icon(Lucide.MoreHorizontal, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
-        }
-    }
     }
 }
 
@@ -532,10 +523,10 @@ fun ProjectListOverlays(model: InboxViewModel) = with(model) {
             if (row.status != "archived") AreaRow(t("projects.areaLabel"), null, enabled = enabled, tag = "project-menu-area") { openAreaMove(id) }
         }
     }
-    areaMove?.let { (_, options) ->
+    areaMove?.let { (projectId, options) ->
         val enabled = writable && !busy && failedAction == null
         PickerCard(t("projects.areaLabel"), ::closeAreaMove, "project-area-move-sheet") {
-            AreaRow(t("projects.manageAreas"), null, muted = true, enabled = enabled, tag = "project-area-move-manage", pick = ::manageAreasFromMove)
+            AreaRow(t("areas.new"), null, muted = true, enabled = enabled, tag = "project-area-move-new") { openNewArea(projectId) }
             AreaRow(options.getString("noAreaLabel"), null, enabled = enabled, tag = "project-area-move-none") { moveToArea(null) }
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 for (area in options.menuObjects("areas")) AreaRow(area.getString("label"), area, enabled = enabled, tag = "project-area-picker-${area.getString("id")}") { moveToArea(area) }
@@ -568,10 +559,10 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
         menu.projectShown = true
         onDispose { menu.projectShown = false; projectDetails.closeOverlays() }
     }
-    Column(modifier) {
+    Column(modifier.navigationBarsPadding()) {
 
 
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.3.dp).background(c.cardBg).bottomBorder(c.border).padding(horizontal = 8.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.3.dp).background(c.cardBg).bottomBorder(c.border).padding(start = 12.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val back = t("common.back")
             IconButton(onClick = model::backFromProject, enabled = failedAction == null, modifier = Modifier.semantics { contentDescription = back }) {
@@ -581,10 +572,14 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
 
             val actionsLabel = t("projects.actionsLabel")
             val actionsShape = RoundedCornerShape(10.dp)
-            Box(Modifier.padding(start = 8.dp).size(38.dp).clip(actionsShape).background(c.filterBg).rnBorder(1.dp, c.border, actionsShape)
-                .clickable(enabled = writable && detail != null && failedAction == null, role = Role.Button) { projectDetails.openActions() }
+            val actionsPress = remember { MutableInteractionSource() }
+            Box(Modifier.padding(start = 3.dp).size(48.dp)
+                .clickable(actionsPress, null, enabled = writable && detail != null && failedAction == null, role = Role.Button) { projectDetails.openActions() }
                 .semantics { contentDescription = actionsLabel }.testTag("project-actions-menu-button"), contentAlignment = Alignment.Center) {
-                Icon(Ionicons.EllipsisHorizontal, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
+                Box(Modifier.size(38.dp).clip(actionsShape).background(c.filterBg).rnBorder(1.dp, c.border, actionsShape).indication(actionsPress, LocalIndication.current),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Ionicons.EllipsisHorizontal, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
+                }
             }
         }
 
@@ -679,14 +674,13 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
                                 add = if (writable && completable && projectId != null && projectId == openProjectId) {
                                     { openProjectCapture(projectId, entry.sectionId) }
                                 } else null)
-                            entry.collapsible -> CompletedHeading(entry, enabled, toggle = model::toggleProjectCompleted)
-                            else -> SectionTitle(entry.title, entry.count,
-                                Modifier.fillMaxWidth().fade(if (entry.muted) 0.6f else 1f).padding(top = 12.dp, bottom = 8.dp, start = 4.dp), note = entry.flowLabel)
+                            entry.collapsible -> SyntheticSectionHeading(entry, enabled, toggle = model::toggleProjectCompleted)
+                            else -> SyntheticSectionHeading(entry, enabled, toggle = null)
                         }
                     }
                     is DetailTask -> item(key = "task:${entry.row.id}") {
-                        TaskRowItem(model, entry.row, status = RowStatus.Badge, completable = completable,
-                            note = entry.sequenceCue?.let(CUE_KEYS::get)?.let(::t), available = entry.sequenceCue == "available",
+                        TaskRowItem(model, entry.row, status = RowStatus.Icon, completable = completable,
+                            available = entry.sequenceCue == "available",
                             actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable))
                     }
                 }

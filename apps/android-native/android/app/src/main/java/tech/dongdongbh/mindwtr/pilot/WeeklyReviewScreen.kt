@@ -231,7 +231,7 @@ private fun ReviewAnalysisCard(model: InboxViewModel, labels: JSONObject) {
             Text(labels.getString("aiDesc"), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.weight(1f))
         }
 
-        PrimaryButton(labels.getString(if (running) "aiRunning" else "aiRun"), Modifier.padding(top = 12.dp).fillMaxWidth().testTag("review-ai-run"), true) { ai.runAnalysis() }
+        PrimaryButton(labels.getString(if (running) "aiRunning" else "aiRun"), Modifier.padding(top = 12.dp).fillMaxWidth().testTag("review-ai-run"), !running) { ai.runAnalysis() }
         analysis.error?.let { Text(it, style = rnText(14, 400), color = c.danger, modifier = Modifier.padding(top = 12.dp, bottom = 16.dp).testTag("review-ai-error")) }
         if (analysis.ran && !running && analysis.suggestions.isEmpty() && analysis.error == null) {
             Text(labels.getString("aiEmpty"), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(top = 12.dp, bottom = 16.dp))
@@ -259,7 +259,7 @@ private fun ReviewAnalysisCard(model: InboxViewModel, labels: JSONObject) {
         }
         if (analysis.suggestions.isNotEmpty()) {
             PrimaryButton("${labels.getString("aiApply")} (${analysis.selected.size})", Modifier.padding(top = 12.dp).fillMaxWidth().testTag("review-ai-apply"),
-                model.menu.idle) { ai.applySuggestions() }
+                reviewAIApplyEnabled(model.menu.idle, analysis.selected, analysis.suggestions)) { ai.applySuggestions() }
         }
     }
 }
@@ -279,7 +279,7 @@ private fun LazyListScope.stepHeading(icon: ImageVector, title: String, hint: St
 
 @Composable
 private fun ReviewRow(model: InboxViewModel, row: TaskRow) = with(model.menu) {
-    TaskRowItem(model, row, status = RowStatus.Badge, details = true, actions = RowActions(
+    TaskRowItem(model, row, status = RowStatus.Icon, details = true, actions = RowActions(
         status = { status -> act("reviewAction", setTaskStatus(row.id, status, row.taskRevision)) },
         delete = { act("reviewAction", trashTask(row.id, row.taskRevision)) },
     ))
@@ -361,7 +361,8 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
 
             val split = shown.items.indexOfFirst { it.json.optBoolean("scheduled") }.takeIf { it >= 0 } ?: shown.items.size
             val later = shown.items.subList(split, shown.items.size)
-            rows(shown.items.subList(0, split))
+            val reactivate = labels.getString("reactivate")
+            deferredRows(model, shown.items.subList(0, split), reactivate)
             content.optJSONObject("scheduled")?.let { scheduled ->
                 val open = menu.own("weekly").optBoolean("scheduled")
                 item(key = "scheduled") {
@@ -374,7 +375,7 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
                         Text(label.uppercase(), style = rnText(12, 600, letterSpacing = 0.5f), color = c.secondaryText)
                     }
                 }
-                if (open) rows(later)
+                if (open) deferredRows(model, later, reactivate)
             }
         }
         "someday" -> {
@@ -426,7 +427,7 @@ private fun LazyListScope.somedayEntries(model: InboxViewModel, entries: List<Me
             }
         }
         if (!open) continue
-        somedayRows(model, entries.subList(start, scheduledStart), reactivate)
+        deferredRows(model, entries.subList(start, scheduledStart), reactivate)
         if (futureCount > 0) {
             val expanded = future?.optBoolean(sectionId) == true
             item(key = "somedayScheduled:$sectionId") {
@@ -438,15 +439,15 @@ private fun LazyListScope.somedayEntries(model: InboxViewModel, entries: List<Me
                     }
                 }
             }
-            if (expanded) somedayRows(model, entries.subList(scheduledStart, nextHeader), reactivate)
+            if (expanded) deferredRows(model, entries.subList(scheduledStart, nextHeader), reactivate)
         }
     }
 }
 
 
-private fun LazyListScope.somedayRows(model: InboxViewModel, entries: List<MenuItem>, reactivate: String) {
+private fun LazyListScope.deferredRows(model: InboxViewModel, entries: List<MenuItem>, reactivate: String) {
     items(entries, key = { it.key }) { entry ->
-        if (entry.type == "somedayProject") ParkedProject(model, entry.json, reactivate)
+        if (entry.type == "somedayProject" || entry.type == "waitingProject") Box(Modifier.padding(bottom = TaskRowGap)) { ParkedProject(model, entry.json, reactivate) }
         else entry.row?.let { ReviewRow(model, it) }
     }
 }

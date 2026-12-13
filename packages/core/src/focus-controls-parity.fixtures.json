@@ -3,14 +3,25 @@
   "command": "cd apps/mobile && TZ=UTC MINDWTR_CAPTURE_FOCUS_CONTROLS=1 bunx vitest run lib/focus-controls-parity.test.tsx",
   "capturedAt": "6cb44d10c5b45fbdd2ef54bd441050e1d0a01948",
   "sourceState": "The harness file was added to a checkout of that commit before any other change; the RN Focus screen, filter sheet and selections hook were unchanged.",
-  "manualAdjustment": "2026-09-24: moved the existing Next Actions section before Review Due in 74 observations for Focus #1281; original RN capture inputs and section content are unchanged. This was not recaptured from runtime.",
+  "manualAdjustment": "2026-12-09: the 44 Upcoming section titles now read \"Upcoming · Next 7 Days\" (feedback 56e251f2); section content is unchanged. 2026-09-24: moved the existing Next Actions section before Review Due in 74 observations for Focus #1281; original RN capture inputs and section content are unchanged. This was not recaptured from runtime.",
   "recapture": "2026-09-26 (task rn-focus-menu-bugs-20260924-01): recaptured with MINDWTR_CAPTURE_FOCUS_CONTROLS=1 after two RN fixes. (1) useTaskFilterSelections drops an applied saved filter's selections for hidden sections: observations 1-3 of \"priority rules with priorities off\" now show priorities [] and More filters \"All\". (2) markSavedFilterDeleted changes only the deleted entry: observations 2-3 of \"delete saved filters\" now write sf-list with its stored view \"list\" in stored order, so \"List only\" no longer appears in the Focus saved row. Every other observation and every input is byte-identical.",
   "clockRecapture": "2026-09-28: recaptured via MINDWTR_CAPTURE_FOCUS_CONTROLS=1 on 8d0a3267ae002400f992186f2ad1ef7aeadb3b28 after the shared saved-filter store adopted monotonic update clocks. Only one repeated-edit write timestamp advances from .000Z to .001Z; all inputs and other observations are unchanged.",
   "areaSelectionRecapture": " 2026-10-20 (#1421): real RN Focus harness recaptured with the area-selection fix; only Today’s Focus sections/counts and the occupied empty state changed in 47 observations. Empty sibling sections are retained with that occupied header. Occupied slots are global before criteria; no inputs, writes, nonempty sibling sections, or other behavior changed.",
   "projectColorRecapture": "2026-10-20: real RN Focus harness recaptured on 3d10ce6154d1a485e860a30945fec9040b54faf0 with MINDWTR_CAPTURE_FOCUS_CONTROLS=1 after Project color inheritance changed. Exactly four Alpha project headers now omit the implicit default-gray accent; every input and all other observations are unchanged.",
   "noColorDotRecapture": "2026-10-24 (#1422 follow-up): real RN Focus harness recaptured with MINDWTR_CAPTURE_FOCUS_CONTROLS=1 after a Project with no Area and no own color got the grey default dot back, as Area buckets have. Exactly the four Alpha project headers changed (empty color to #94a3b8); every input and all other observations are unchanged.",
   "reviewOrderRecapture": "2026-11-14 (#1557 / #1092): recaptured from the real RN Focus harness with MINDWTR_CAPTURE_FOCUS_CONTROLS=1 while preparing the requested restoration of Review Due between Today and Next Actions, superseding the #1281 ordering decision. Exactly 91 observations change section positions only; every input, section content, task order, control and write remains identical.",
-  "noEstimateFilterAdjustment": "2026-11-19 (#1507): added No estimate to enabled estimate choices and projected Time estimate visibility for empty Focus."
+  "noEstimateFilterAdjustment": "2026-11-19 (#1507): added No estimate to enabled estimate choices and projected Time estimate visibility for empty Focus.",
+  "recaptured": [
+   {
+    "base": "6ec77d9f9",
+    "command": "cd apps/mobile && MINDWTR_CAPTURE_FOCUS_CONTROLS=1 TZ=UTC bunx vitest run lib/focus-controls-parity.test.tsx, with task editor defaultsVersion 6 (#1302); only the observations below were replaced, and they differ only by defaultsVersion 6 in their writes",
+    "observations": [
+     "every sort and group",
+     "priority rules with priorities off",
+     "a picker change, sort or group unbinds a saved filter"
+    ]
+   }
+  ]
  },
  "timeZone": "America/New_York",
  "now": "2026-09-23T14:00:00.000Z",
@@ -965,7 +976,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -1237,7 +1248,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -7593,7 +7604,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -7865,7 +7876,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -8707,7 +8718,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -8977,7 +8988,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -9247,7 +9258,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -9517,7 +9528,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -9787,7 +9798,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -10057,7 +10068,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -10327,7 +10338,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -10602,7 +10613,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -10840,7 +10851,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -10897,7 +10908,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -11135,7 +11146,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -11155,7 +11166,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "project"
@@ -11211,7 +11222,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -11449,7 +11460,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -11469,7 +11480,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "project"
@@ -11489,7 +11500,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "area"
@@ -11545,7 +11556,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -11783,7 +11794,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -11803,7 +11814,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "project"
@@ -11823,7 +11834,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "area"
@@ -11843,7 +11854,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "energy"
@@ -11900,7 +11911,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -12138,7 +12149,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -12158,7 +12169,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "project"
@@ -12178,7 +12189,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "area"
@@ -12198,7 +12209,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "energy"
@@ -12218,7 +12229,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "priority"
@@ -12274,7 +12285,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -12512,7 +12523,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -12532,7 +12543,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "project"
@@ -12552,7 +12563,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "area"
@@ -12572,7 +12583,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "energy"
@@ -12592,7 +12603,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "priority"
@@ -12612,7 +12623,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "person"
@@ -12668,7 +12679,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -12906,7 +12917,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -12926,7 +12937,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "project"
@@ -12946,7 +12957,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "area"
@@ -12966,7 +12977,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "energy"
@@ -12986,7 +12997,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "priority"
@@ -13006,7 +13017,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "person"
@@ -13026,7 +13037,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "tag"
@@ -13079,7 +13090,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -13317,7 +13328,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -13337,7 +13348,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "project"
@@ -13357,7 +13368,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "area"
@@ -13377,7 +13388,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "energy"
@@ -13397,7 +13408,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "priority"
@@ -13417,7 +13428,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "person"
@@ -13437,7 +13448,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "tag"
@@ -13457,7 +13468,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "none"
@@ -13516,7 +13527,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -13768,7 +13779,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -14020,7 +14031,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -14270,7 +14281,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -14804,7 +14815,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -15075,7 +15086,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -15310,7 +15321,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1
        }
@@ -15598,7 +15609,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1
        }
@@ -15655,7 +15666,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -15890,7 +15901,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1
        }
@@ -15944,7 +15955,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -16448,7 +16459,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -17291,7 +17302,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -17834,7 +17845,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -18106,7 +18117,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -20014,7 +20025,7 @@
           "assignedTo",
           "location"
          ],
-         "defaultsVersion": 5
+         "defaultsVersion": 6
         },
         "focusGroupByDefaultsVersion": 1,
         "focusGroupBy": "context"
@@ -20069,7 +20080,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -22847,7 +22858,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -23226,7 +23237,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -23496,7 +23507,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -23766,7 +23777,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -24011,7 +24022,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -24380,7 +24391,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -26182,7 +26193,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -26695,7 +26706,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -28033,7 +28044,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -29310,7 +29321,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -29909,7 +29920,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"
@@ -30204,7 +30215,7 @@
      },
      {
       "type": "upcoming",
-      "title": "Upcoming",
+      "title": "Upcoming · Next 7 Days",
       "total": 1,
       "items": [
        "u1"

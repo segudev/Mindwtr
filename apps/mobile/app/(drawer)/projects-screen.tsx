@@ -43,6 +43,7 @@ import {
 import { useProjectAttachments } from '@/components/projects-screen/use-project-attachments';
 import { useProjectNotesEditor } from '@/components/projects-screen/use-project-notes-editor';
 import { TaskEditModal } from '@/components/task-edit-modal';
+import { useStatusColors } from '@/hooks/use-status-colors';
 import type { TaskEditTab } from '@/components/task-edit/use-task-edit-state';
 import { useProjectFiltering } from '@/hooks/use-project-filtering';
 import { useAndroidActivitySession } from '@/hooks/use-android-activity-session';
@@ -131,7 +132,8 @@ export default function ProjectsScreen() {
     [projects],
   );
   const router = useRouter();
-  const statusPalette = buildProjectStatusPalette(tc);
+  const statusColors = useStatusColors();
+  const statusPalette = buildProjectStatusPalette(tc, statusColors);
   const [newProjectTitle, setNewProjectTitle] = useState('');
   const [newProjectAreaId, setNewProjectAreaId] = useState('');
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
@@ -1109,17 +1111,6 @@ export default function ProjectsScreen() {
               >
                 {projectTagFilterActionLabel}
               </CompactText>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={t('projects.manageAreas')}
-              onPress={() => {
-                setManagerAreaId(null);
-                setShowAreaManager(true);
-              }}
-              style={[styles.areaSortButton, { borderColor: tc.border, minHeight: 44, justifyContent: 'center' }]}
-            >
-              <CompactText style={[styles.areaSortText, { color: tc.text }]}>{t('projects.manageAreas')}</CompactText>
             </TouchableOpacity>
           </View>
           {showTagFilter ? renderProjectTagFilters() : null}

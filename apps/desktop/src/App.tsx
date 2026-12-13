@@ -71,16 +71,17 @@ import {
     startDesktopCalendarPushSync,
     stopDesktopCalendarPushSync,
 } from './lib/desktop-calendar-push-sync';
-import { startMacWidgetSync, stopMacWidgetSync } from './lib/macos-widget-sync';
+import { startDesktopWidgetSync, stopDesktopWidgetSync } from './lib/desktop-widget-sync';
 import { SyncService } from './lib/sync-service';
 import { showSyncErrorToast } from './lib/sync-error-toast';
 import type { ExternalSyncChange, ExternalSyncChangeResolution } from './lib/sync-service';
 import { migratePortableAttachments } from './lib/portable-migration';
+import { startOpenAICompatibleDeviceStep } from './lib/ai-openai-compatible-startup';
 import { logDesktopStartupContext } from './lib/startup-context';
 import * as LocalDataWatcher from './lib/local-data-watcher';
 import { invokeNative } from './lib/tauri-invoke';
 import { syncDesktopDateFormatting } from './lib/system-locale';
-import { getInstallSourceOrFallback, isFlatpakRuntime, isLinuxRuntime, isTauriRuntime } from './lib/runtime';
+import { getInstallSourceOrFallback, isFlatpakRuntime, isLinuxRuntime, isMacRuntime, isTauriRuntime } from './lib/runtime';
 import { useDesktopShellSync } from './lib/desktop-shell-sync';
 import { useAppLockStore } from './lib/app-lock';
 import { reportError as reportAppError } from './lib/report-error';
@@ -111,6 +112,7 @@ import {
     watchSystemThemePortalPreference,
     watchNativeSystemThemePreference,
     watchSystemThemePreference,
+    watchThemeBackgroundColor,
 } from './lib/theme';
 import {
     DEFAULT_DESKTOP_TEXT_SIZE_MODE,
@@ -766,7 +768,7 @@ function App() {
         await hideMainWindowToTray();
     }, []);
 
-    const quitApp = useCallback(async () => {
+    const quitAfterCloseFlush = useCallback(async () => {
 
 
         await beginCloseFlush({
@@ -785,6 +787,12 @@ function App() {
 
         void logInfo('Close trace: quit_app invoke returned without exit', { scope: 'app', force: true });
     }, []);
+
+    const quitApp = useCallback(() => new Promise<void>((resolve, reject) => {
+        runAfterTaskEditExit(() => {
+            quitAfterCloseFlush().then(resolve, reject);
+        });
+    }), [quitAfterCloseFlush]);
 
     useEffect(() => {
         if (import.meta.env.MODE === 'test' || import.meta.env.VITEST || process.env.NODE_ENV === 'test') return;
@@ -815,11 +823,12 @@ function App() {
                     setStartupDataReady(true);
                 }
                 if (!sandboxMode && !disposed && isTauriRuntime()) {
+                    if (!useTaskStore.getState().error) void startOpenAICompatibleDeviceStep();
                     void migratePortableAttachments();
                     stopCalendarPush = startDesktopCalendarPushSync();
                     runFullDesktopCalendarPushSync()
                         .catch((error) => reportError('Calendar push failed', error));
-                    startMacWidgetSync();
+                    startDesktopWidgetSync();
                 }
             })
             .catch((error) => reportError('Data load failed', error));
@@ -879,6 +888,7 @@ function App() {
                                 + 'Close anyway? Unsaved changes will be lost.'
                             ),
                             confirmLabel: translateOrFallbackRef.current('common.close', 'Close'),
+                            destructive: true,
                             cancelLabel: translateOrFallbackRef.current('common.cancel', 'Cancel'),
                         });
                         if (!closeAnyway) {
@@ -1041,7 +1051,7 @@ function App() {
             emailCaptureController?.dispose();
             stopCalendarPush?.();
             stopDesktopCalendarPushSync();
-            stopMacWidgetSync();
+            stopDesktopWidgetSync();
             stopDesktopNotifications();
             LocalDataWatcher.stop();
             SyncService.stopFileWatcher().catch((error) => reportError('File watcher failed', error));
@@ -1163,19 +1173,19 @@ function App() {
     }, [hideToTray, isFlatpak, quitApp, sandboxMode, setClosePromptOpenValue, setClosePromptRememberValue, setError]);
 
     useEffect(() => {
+        if (!isTauriRuntime() || !isMacRuntime()) return;
+        return watchThemeBackgroundColor((color) => {
+            invokeNative('plugin:window|set_background_color', { value: color })
+                .catch((error) => void logError(error, { scope: 'window', step: 'setBackgroundColor' }));
+        });
+    }, []);
+
+    useEffect(() => {
         if (!isTauriRuntime()) return;
         if (windowDecorations === undefined) return;
-        if (!/linux/i.test(navigator.userAgent || '')) return;
-        let cancelled = false;
-        import('@tauri-apps/api/window')
-            .then(({ getCurrentWindow }) => {
-                if (cancelled) return;
-                return getCurrentWindow().setDecorations(windowDecorations);
-            })
+        if (!/linux/i.test(navigator.userAgent || '') && !isMacRuntime()) return;
+        invokeNative('set_window_decorations', { enabled: windowDecorations })
             .catch((error) => void logError(error, { scope: 'window', step: 'setDecorations' }));
-        return () => {
-            cancelled = true;
-        };
     }, [windowDecorations]);
 
     useEffect(() => {

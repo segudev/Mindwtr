@@ -1,13 +1,14 @@
 import { logInfo } from '../../../lib/app-log';
-import { useState, useCallback } from 'react';
-import { DndContext, type DragEndEvent, closestCenter, useSensor, useSensors, PointerSensor } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import { useState, useCallback, useRef } from 'react';
+import { DndContext, type DragEndEvent, closestCenter, useSensor, useSensors, PointerSensor, KeyboardSensor } from '@dnd-kit/core';
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Trash2, ChevronDown, ChevronRight, Pencil, Check, X, ExternalLink } from 'lucide-react';
 import { buildPersonSearchQuery, DEFAULT_AREA_COLOR, formatI18nTemplate, getPersonNameKey, getPersonTaskCounts, sortViewSectionDefinitions, translateWithFallback, useTaskStore, type Area, type Person, type ViewSectionDefinition,
     baseTextCollator, buildSomedaySectionsSettingsUpdate, isManageAreaNameTaken, isSafePersonReferenceLink, orderSomedaySections, removeSomedaySection, renameSomedaySection, updateSettingsFromLatest,
 } from '@mindwtr/core';
 import { AreaColorPicker } from '../projects/AreaColorPicker';
+import { sortAreasByColor, sortAreasByName } from '../projects/projects-utils';
 import { reportError } from '../../../lib/report-error';
 import { isImeComposing } from '../../../lib/ime';
 import { isTauriRuntime } from '../../../lib/runtime';
@@ -33,7 +34,7 @@ function SortableAreaRow({
 }: {
     area: Area;
     onDelete: (id: string) => void;
-    onUpdateName: (id: string, name: string) => void;
+    onUpdateName: (id: string, name: string) => Promise<boolean>;
     onUpdateColor: (id: string, color: string | undefined) => void;
     translate: (key: string) => string;
 }) {
@@ -43,10 +44,30 @@ function SortableAreaRow({
         transition,
         opacity: isDragging ? 0.6 : 1,
     };
-    const commitName = (raw: string) => {
-        const name = raw.trim();
-        if (!name || name === area.name) return;
-        onUpdateName(area.id, name);
+    const skipBlurCommitRef = useRef(false);
+    const committingRef = useRef(false);
+    const blurWithoutCommit = (input: HTMLInputElement) => {
+        if (document.activeElement === input) {
+            skipBlurCommitRef.current = true;
+            input.blur();
+            skipBlurCommitRef.current = false;
+        }
+    };
+    const commitName = (input: HTMLInputElement) => {
+        if (committingRef.current) return;
+        const name = input.value.trim();
+        if (!name || name === area.name) {
+            input.value = area.name;
+            return;
+        }
+        committingRef.current = true;
+        void onUpdateName(area.id, name)
+            .then((saved) => {
+                if (!saved) input.value = area.name;
+            })
+            .finally(() => {
+                committingRef.current = false;
+            });
     };
     const commitColor = (color: string | undefined) => {
         if (color === area.color) return;
@@ -76,13 +97,27 @@ function SortableAreaRow({
             <input
                 key={`${area.id}-${area.updatedAt}`}
                 defaultValue={area.name}
-                onBlur={(e) => commitName(e.target.value)}
+                aria-label={translateWithFallback(translate, 'areas.namePlaceholder', 'Area name')}
+                onBlur={(e) => {
+                    if (skipBlurCommitRef.current) {
+                        skipBlurCommitRef.current = false;
+                        return;
+                    }
+                    commitName(e.currentTarget);
+                }}
                 onKeyDown={(e) => {
                     if (isImeComposing(e)) return;
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.value = area.name;
+                        blurWithoutCommit(e.currentTarget);
+                        return;
+                    }
                     if (e.key === 'Enter') {
                         e.preventDefault();
-                        commitName(e.currentTarget.value);
-                        e.currentTarget.blur();
+                        commitName(e.currentTarget);
+                        blurWithoutCommit(e.currentTarget);
                     }
                 }}
                 className="flex-1 bg-muted/50 border border-border rounded px-2 py-1 text-sm min-w-0"
@@ -244,6 +279,7 @@ function TokenRow({ value, state, disabled, onEdit, onDraft, onSave, onDelete, o
                 <div className="flex items-center gap-2">
                     <input
                         type="text"
+                        aria-label={translate(state.kind === 'context' ? 'contexts.title' : 'tags.title')}
                         disabled={busy || state.failed}
                         value={state.draft}
                         onChange={(event) => onDraft(event.target.value)}
@@ -420,6 +456,7 @@ function ManageSection({
             <button
                 type="button"
                 data-settings-key={settingsKey}
+                aria-expanded={open}
                 onClick={() => setOpen((prev) => !prev)}
                 className="w-full flex items-center gap-2 px-4 py-3 text-left hover:bg-muted/50 transition-colors"
             >
@@ -510,7 +547,10 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
     const [newPersonName, setNewPersonName] = useState('');
     const [isCreatingPerson, setIsCreatingPerson] = useState(false);
 
-    const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+        useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    );
 
 
     const persistSomedaySections = useCallback((edit: (stored: ViewSectionDefinition[] | undefined) => ViewSectionDefinition[] | null) => {
@@ -559,8 +599,10 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
     }, [sortedAreas, reorderAreas]);
 
     const handleSortAreasByName = useCallback(() => {
-        const sorted = [...sortedAreas].sort((a, b) => a.name.localeCompare(b.name));
-        void reorderAreas(sorted.map((a) => a.id));
+        void reorderAreas(sortAreasByName(sortedAreas));
+    }, [sortedAreas, reorderAreas]);
+    const handleSortAreasByColor = useCallback(() => {
+        void reorderAreas(sortAreasByColor(sortedAreas));
     }, [sortedAreas, reorderAreas]);
 
     const handleCreatePerson = useCallback(async () => {
@@ -588,10 +630,31 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
             title: resolveText('common.delete', 'Delete'),
             description: formatI18nTemplate(resolveText(messageKey, fallback), params),
             confirmLabel: resolveText('common.delete', 'Delete'),
+            destructive: true,
             cancelLabel: resolveText('common.cancel', 'Cancel'),
         });
         if (confirmed) onConfirm();
     }, [requestConfirmation, resolveText]);
+
+    const handleUpdateAreaName = useCallback(async (id: string, name: string): Promise<boolean> => {
+        const trimmed = name.trim();
+        if (!trimmed) return false;
+        const colliding = areas.find(
+            (candidate) => candidate.id !== id && !candidate.deletedAt && candidate.name.trim().toLowerCase() === trimmed.toLowerCase(),
+        );
+        if (colliding) {
+            const source = areas.find((candidate) => candidate.id === id);
+            const confirmed = await requestConfirmation({
+                title: resolveText('areas.manage', 'Manage Areas'),
+                description: `Merge "${source?.name ?? ''}" into "${colliding.name}"?`,
+                confirmLabel: resolveText('common.save', 'Save'),
+                cancelLabel: resolveText('common.cancel', 'Cancel'),
+            });
+            if (!confirmed) return false;
+        }
+        await updateArea(id, { name: trimmed });
+        return true;
+    }, [areas, requestConfirmation, resolveText, updateArea]);
 
     return (
         <div className="space-y-6">
@@ -616,6 +679,13 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                             >
                                 {translate('projects.sortByName')}
                             </button>
+                            <button
+                                type="button"
+                                onClick={handleSortAreasByColor}
+                                className="text-xs px-2 py-1 rounded border border-border bg-muted/50 hover:bg-muted"
+                            >
+                                {translate('projects.sortByColor')}
+                            </button>
                         </div>
                         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                             <SortableContext items={sortedAreas.map((a) => a.id)} strategy={verticalListSortingStrategy}>
@@ -624,7 +694,7 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                                         key={area.id}
                                         area={area}
                                         onDelete={(id) => void confirmDelete('areas.deleteConfirm', 'Delete this area? Projects and tasks in this area will be kept and moved to unassigned.', () => void deleteArea(id))}
-                                        onUpdateName={(id, name) => void updateArea(id, { name })}
+                                        onUpdateName={handleUpdateAreaName}
                                         onUpdateColor={(id, color) => void updateArea(id, { color })}
                                         translate={translate}
                                     />
@@ -634,7 +704,7 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                     </>
                 )}
                 <div className="border-t border-border/50 pt-3 space-y-2">
-                    <label className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                    <label htmlFor="manage-new-area-name" className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
                         {resolveText('areas.new', 'New Area')}
                     </label>
                     <div className="flex items-center gap-2">
@@ -648,6 +718,7 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                             cancelLabel={translate('common.cancel')}
                         />
                         <input
+                            id="manage-new-area-name"
                             type="text"
                             value={newAreaName}
                             onChange={(e) => setNewAreaName(e.target.value)}
@@ -703,11 +774,12 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                     />
                 ))}
                 <div className="border-t border-border/50 pt-3 space-y-2">
-                    <label className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                    <label htmlFor="manage-new-person-name" className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
                         {resolveText('people.new', 'New Person')}
                     </label>
                     <div className="flex items-center gap-2">
                         <input
+                            id="manage-new-person-name"
                             type="text"
                             value={newPersonName}
                             onChange={(e) => setNewPersonName(e.target.value)}

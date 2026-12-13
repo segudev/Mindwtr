@@ -3,11 +3,17 @@
 
 import type { AppData, Attachment } from './types';
 import { ATTACHMENTS_DIR_NAME, extractExtension } from './attachment-paths';
+import {
+  collectReferencedAttachmentFileNames,
+  isStaleAttachmentWriteTempFile,
+  isStaleStrandedAttachmentScratchFile,
+  isStaleStrandedAttachmentScratchName,
+} from './attachment-scratch-files';
 import { computeSha256Hex, isSha256Hex } from './attachment-hash';
 import { isAttachmentPresenceStampFresh, type AttachmentPresenceStamp } from './attachment-presence-repair';
 import { collectAttachmentsById, type LocalAttachmentPresence } from './attachment-transfer';
 import type { LocalFileStat } from './attachment-change-detection';
-import { markAttachmentUnrecoverable, preserveRefusedAttachmentContentUpload } from './attachment-validation';
+import { createAttachmentUploadFailureLedger } from './attachment-upload-refusal';
 import { decodeUriSafe } from './async-utils';
 import { isSandboxMode } from './sandbox';
 import { sanitizeAttachmentUriForSyncMerge } from './sync-normalization';
@@ -39,9 +45,6 @@ export const getManagedAttachmentFileName = (attachment: Pick<Attachment, 'id' |
   `${attachment.id}${extractExtension(attachment.title) || extractExtension(attachment.uri)}`
 );
 
-
-const ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS = 3;
-type AttachmentUploadRefusal = { contentIdentity: string; attempts: number };
 
 const ATTACHMENT_TEMP_FILE_PREFIX = '.mindwtr-attachment-write-';
 
@@ -221,68 +224,11 @@ export type MobileAttachmentFilesHost = {
 export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => {
   const core: MobileAttachmentFilesCoreFunctions = { isSandboxMode, ...host.core };
   const { fs } = host;
-  const attachmentUploadRefusals = new Map<string, AttachmentUploadRefusal>();
+  const uploadFailures = createAttachmentUploadFailureLedger();
   const webdavDownloadBackoff = createWebdavDownloadBackoff({
     missingBackoffMs: WEBDAV_ATTACHMENT_MISSING_BACKOFF_MS,
     errorBackoffMs: WEBDAV_ATTACHMENT_ERROR_BACKOFF_MS,
   });
-
-  const attachmentContentIdentity = (attachment: Attachment): string => (
-    attachment.pendingContentUpload === true
-      ? attachment.fileHash?.trim().toLowerCase() ?? ''
-      : ''
-  );
-
-  const matchingUploadRefusal = (attachment: Attachment): AttachmentUploadRefusal | undefined => {
-    const refusal = attachmentUploadRefusals.get(attachment.id);
-    if (!refusal || refusal.contentIdentity === attachmentContentIdentity(attachment)) return refusal;
-    attachmentUploadRefusals.delete(attachment.id);
-    return undefined;
-  };
-
-  const clearAttachmentUploadRefusal = (attachmentId: string): void => {
-    attachmentUploadRefusals.delete(attachmentId);
-  };
-
-  const clearAttachmentUploadRefusals = (): void => {
-    attachmentUploadRefusals.clear();
-  };
-
-  const shouldAttemptAttachmentUpload = (attachment: Attachment): boolean => (
-    (matchingUploadRefusal(attachment)?.attempts ?? 0) < ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS
-  );
-
-  const handleAttachmentUploadRefusal = (
-    attachment: Attachment,
-    reason: string,
-  ): { attempts: number; reachedLimit: boolean; mutated: boolean; message: string; logMessage: string } => {
-    const contentIdentity = attachmentContentIdentity(attachment);
-    const attempts = Math.min(
-      (matchingUploadRefusal(attachment)?.attempts ?? 0) + 1,
-      ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS,
-    );
-    attachmentUploadRefusals.set(attachment.id, { contentIdentity, attempts });
-
-    const message = `Attachment upload refused (${reason}) for ${attachment.id}`
-      + ` [attempt ${attempts}/${ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS}]`;
-    if (attempts < ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS) {
-      return { attempts, reachedLimit: false, mutated: false, message, logMessage: message };
-    }
-    const keepsRemoteCopy = preserveRefusedAttachmentContentUpload(attachment);
-    if (keepsRemoteCopy) {
-      return {
-        attempts,
-        reachedLimit: true,
-        mutated: false,
-        message,
-        logMessage: `${message}; keeping the edited content pending and the remote copy unchanged`,
-      };
-    }
-    attachmentUploadRefusals.delete(attachment.id);
-    const mutated = markAttachmentUnrecoverable(attachment);
-    const logMessage = `${message}; marking attachment unrecoverable`;
-    return { attempts, reachedLimit: true, mutated, message, logMessage };
-  };
 
 
   const describeErrorForLog = (error: unknown, knownUris: string[]): string => {
@@ -502,21 +448,57 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     }
   };
 
-  const cleanupAttachmentTempFiles = async (): Promise<void> => {
+  const removeStrandedScratchFile = async (uri: string, name: string, nowMs: number): Promise<number | null> => {
+    const info = await fs.getInfo(uri);
+    const modifiedAtMs = typeof info.modificationTime === 'number' ? info.modificationTime * 1000 : null;
+    if (info.isDirectory || !isStaleStrandedAttachmentScratchFile(name, modifiedAtMs, nowMs)) return null;
+    await fs.delete(uri);
+    return info.size ?? 0;
+  };
+
+  const cleanupAttachmentTempFiles = async (data?: AppData): Promise<void> => {
     const dir = await getAttachmentsDir();
     if (!dir) return;
+    const nowMs = Date.now();
+    const referencedNames = data ? collectReferencedAttachmentFileNames(data) : null;
+    let removedStranded = 0;
+    let removedStrandedBytes = 0;
     try {
       const entries = await fs.readDirectory(dir);
       for (const entry of entries) {
-        if (!isTempAttachmentFile(entry)) continue;
         try {
-          await fs.delete(`${dir}${entry}`);
+          if (isTempAttachmentFile(entry)) {
+            const info = await fs.getInfo(`${dir}${entry}`);
+            const modifiedAtMs = typeof info?.modificationTime === 'number' ? info.modificationTime * 1000 : null;
+            if (info?.isDirectory || !isStaleAttachmentWriteTempFile(entry, modifiedAtMs, nowMs)) continue;
+            await fs.delete(`${dir}${entry}`);
+          } else if (
+            referencedNames !== null
+            && !referencedNames.has(entry.toLowerCase())
+            && isStaleStrandedAttachmentScratchName(entry, nowMs)
+          ) {
+            const removedBytes = await removeStrandedScratchFile(`${dir}${entry}`, entry, nowMs);
+            if (removedBytes === null) continue;
+            removedStranded += 1;
+            removedStrandedBytes += removedBytes;
+          }
         } catch (error) {
           logAttachmentWarn('Failed to remove temp attachment file', error);
         }
       }
     } catch (error) {
       logAttachmentWarn('Failed to scan temp attachment files', error);
+    }
+    if (removedStranded > 0) {
+      void host.log.info('Removed stranded attachment scratch files', {
+        scope: 'attachment',
+        force: true,
+        extra: {
+          releaseCheck: 'v1.4.0/attachment-temp-sweep',
+          removed: String(removedStranded),
+          bytes: String(removedStrandedBytes),
+        },
+      });
     }
   };
 
@@ -939,10 +921,7 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
   };
 
   return {
-    clearAttachmentUploadRefusal,
-    clearAttachmentUploadRefusals,
-    shouldAttemptAttachmentUpload,
-    handleAttachmentUploadRefusal,
+    uploadFailures,
     logAttachmentWarn,
     logAttachmentInfo,
     getWebdavDownloadBackoff,

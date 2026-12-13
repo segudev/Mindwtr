@@ -12,9 +12,11 @@ import { useUiStore } from '../store/ui-store';
 import { saveStoredFullscreen } from '../lib/window-state';
 import {
     applyGlobalQuickAddShortcut,
+    globalQuickAddShortcutForDiagnostics,
     type GlobalQuickAddShortcutSetting,
     matchesGlobalQuickAddShortcut,
     normalizeGlobalQuickAddShortcut,
+    resolveGlobalQuickAddApplyOutcome,
 } from '../lib/global-quick-add-shortcut';
 import { areaFilterSelectionToFilters } from '@mindwtr/core';
 import type { TaskStatus } from '@mindwtr/core';
@@ -181,6 +183,13 @@ function focusMainContent(): boolean {
     return true;
 }
 
+function refocusMainContentWhenFocusDropped(): void {
+    window.setTimeout(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        focusMainContent();
+    }, 0);
+}
+
 function triggerGlobalSearch() {
     const isMacPlatform = typeof navigator !== 'undefined' && /mac/i.test(navigator.userAgent);
     const event = new KeyboardEvent('keydown', {
@@ -258,6 +267,10 @@ export function KeybindingProvider({
         shallow
     );
     const { t } = useLanguage();
+    const translateRef = useRef(t);
+    useEffect(() => {
+        translateRef.current = t;
+    }, [t]);
     const toggleFocusMode = useUiStore((state) => state.toggleFocusMode);
     const showToast = useUiStore((state) => state.showToast);
     const listOptions = useUiStore((state) => state.listOptions);
@@ -1048,6 +1061,7 @@ export function KeybindingProvider({
                 if (e.code === 'Backslash') {
                     e.preventDefault();
                     toggleFocusMode();
+                    refocusMainContentWhenFocusDropped();
                     return;
                 }
                 if (e.code === 'KeyD') {
@@ -1109,6 +1123,7 @@ export function KeybindingProvider({
 
 
     const isStoreHydrated = Boolean(settings.deviceId);
+    const startupShortcutAppliedRef = useRef(false);
     useEffect(() => {
         if (sandboxMode || isTest || !isTauriRuntime() || !isStoreHydrated) return;
         let cancelled = false;
@@ -1125,16 +1140,28 @@ export function KeybindingProvider({
                     force: true,
                     extra: {
                         releaseCheck: 'v1.3.4/global-shortcut-startup',
-                        requestedShortcut: quickAddShortcut,
-                        appliedShortcut,
+                        requestedShortcut: globalQuickAddShortcutForDiagnostics(quickAddShortcut),
+                        appliedShortcut: globalQuickAddShortcutForDiagnostics(appliedShortcut),
                         outcome: appliedShortcut === quickAddShortcut ? 'applied' : 'fallback',
                     },
                 });
-                if (result?.warning) {
+                const isStartup = !startupShortcutAppliedRef.current;
+                startupShortcutAppliedRef.current = true;
+                const outcome = resolveGlobalQuickAddApplyOutcome({
+                    requested: quickAddShortcut,
+                    applied: appliedShortcut,
+                    isStartup,
+                    isFlatpak: isFlatpakRuntime(),
+                    isMac,
+                    translate: translateRef.current,
+                });
+                if (outcome.takenNotice) {
+                    showToast(outcome.takenNotice, 'info', 6000);
+                } else if (result?.warning) {
                     showToast(result.warning, 'info', 6000);
                 }
-                if (appliedShortcut !== quickAddShortcut) {
-                    updateSettings({ globalQuickAddShortcut: appliedShortcut })
+                if (outcome.persist) {
+                    updateSettings({ globalQuickAddShortcut: outcome.persist })
                         .catch((error) => reportError('Failed to persist quick add shortcut fallback', error));
                 }
             })

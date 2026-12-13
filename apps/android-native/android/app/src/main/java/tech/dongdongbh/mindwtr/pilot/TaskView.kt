@@ -207,17 +207,33 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
                             .clickable(enabled = enabled, role = Role.Button) { attachments.open(owner, item.getString("id")) }.padding(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             if (item.getBoolean("image")) AttachmentThumbnail(item.getString("uri"), item.getString("title"))
-                            else {
-                                Text(item.getString("title"), style = rnText(12, 600), color = c.text, textAlign = TextAlign.Center, maxLines = 2)
-                                item.menuText("note")?.let { Text(it, style = rnText(11, 400), color = c.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
-                            }
+                            else Text(item.getString("title"), style = rnText(12, 600), color = c.text, textAlign = TextAlign.Center, maxLines = 2)
+                            item.menuText("note")?.let { Text(it, style = rnText(11, 400), color = c.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)) }
                         }
                     }
                 }
             }
         }
+        CapturedLine(editor.view.captured)
         Spacer(Modifier.heightIn(min = 100.dp))
     }
+}
+
+
+internal data class CapturedText(val text: String, val spoken: String)
+
+
+internal fun capturedText(captured: JSONObject?): CapturedText? = captured?.let {
+    val label = it.getString("label")
+    CapturedText(label, "$label, ${it.getString("exactLabel")}")
+}
+
+
+@Composable
+internal fun CapturedLine(captured: JSONObject?) {
+    val line = capturedText(captured) ?: return
+    Text(line.text, style = rnText(12, 400), color = LocalTheme.current.colors.secondaryText,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = line.spoken; testTag = "task-captured" })
 }
 
 

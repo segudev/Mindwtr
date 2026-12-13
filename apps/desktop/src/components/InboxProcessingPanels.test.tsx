@@ -237,6 +237,27 @@ function WizardHarness({ processingStep = 'refine' as ProcessingStep, initialDra
     );
 }
 
+describe('Inbox processing captured time', () => {
+    afterEach(() => {
+        cleanup();
+    });
+
+    const capturedTwoDaysAgo = { ...processingTask, createdAt: new Date(Date.now() - 50 * 3_600_000).toISOString() };
+    const withoutCreatedAt = { ...processingTask, createdAt: '' };
+
+    it.each([
+        ['guided', (task: Task) => render(<WizardHarness processingTask={task} />)],
+        ['quick', (task: Task) => render(<QuickPanelHarness processingTask={task} />)],
+    ] as const)('shows when the item was captured in %s mode and hides the line without a capture time', (_mode, renderPanel) => {
+        const view = renderPanel(capturedTwoDaysAgo);
+        const line = view.getByText('Captured 2 days ago');
+        expect(line).toHaveAttribute('title', expect.stringMatching(/\d/));
+        view.unmount();
+
+        expect(renderPanel(withoutCreatedAt).queryByText(/^Captured /)).toBeNull();
+    });
+});
+
 describe('Inbox processing similar-task hint', () => {
     afterEach(() => {
         cleanup();
@@ -272,6 +293,11 @@ describe('Inbox processing similar-task hint', () => {
 describe('InboxProcessingQuickPanel draft editing', () => {
     afterEach(() => {
         cleanup();
+    });
+
+    it('keeps the Quick/Guided switch on the one-page quick panel (#1206)', () => {
+        const { getByRole } = render(<QuickPanelHarness />);
+        expect(getByRole('button', { name: 'process.modeGuided' })).toBeInTheDocument();
     });
 
     it('writes title edits through the draft', () => {
@@ -372,6 +398,18 @@ describe('InboxProcessingQuickPanel draft editing', () => {
 describe('InboxProcessingWizard draft editing', () => {
     afterEach(() => {
         cleanup();
+    });
+
+    it.each(['refine', 'actionable', 'twomin', 'decide'] as ProcessingStep[])('offers the Quick/Guided switch on the %s step (#1206)', (processingStep) => {
+        const { getByRole } = render(<WizardHarness processingStep={processingStep} />);
+        expect(getByRole('button', { name: 'process.modeQuick' })).toBeInTheDocument();
+        expect(getByRole('button', { name: 'process.modeGuided' })).toBeInTheDocument();
+    });
+
+    it.each(['projectcheck', 'context', 'reference', 'someday', 'project', 'delegate'] as ProcessingStep[])('hides the Quick/Guided switch on the %s filing step, where it changes nothing (#1206)', (processingStep) => {
+        const { queryByRole } = render(<WizardHarness processingStep={processingStep} />);
+        expect(queryByRole('button', { name: 'process.modeQuick' })).toBeNull();
+        expect(queryByRole('button', { name: 'process.modeGuided' })).toBeNull();
     });
 
     it.each([{ suggestedContexts: [] }, { suggestedContexts: ['@home'] }])('keeps the Contexts heading above its input with suggestions $suggestedContexts', ({ suggestedContexts }) => {

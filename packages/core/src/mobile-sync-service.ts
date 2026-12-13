@@ -4,10 +4,11 @@
 import type { AppData, Attachment } from './types';
 import type { SqliteReadToken, SqliteStaleOption } from './sqlite-adapter';
 import { SYNC_ENCRYPTION_LOG_EVENTS, buildSyncEncryptionActivationExtra, buildSyncEncryptionErrorExtra, buildSyncEncryptionRemoteReadExtra, buildSyncEncryptionStateExtra, type SyncEncryptionStateDecision } from './sync-encryption-diagnostics';
-import { buildSyncLocationScope, isSyncEncryptionPartlyEncryptedError, markRemoteEncryptionDiscovered, SyncEncryptionPartlyEncryptedError, markRemotePlaintextDiscovered, restoreVerifiedRemoteEncryption, syncEncryptedArtifactName, SyncEncryptionRemoteConflictError, SyncEncryptionRemotePlaintextError, SyncEncryptionRemoteVersionUnavailableError, SyncEncryptionTerminalError, SyncEncryptionTransitionIncompleteError, type SyncEncryptionState } from './sync-encryption';
+import { buildSyncLocationScope, isSyncEncryptionPartlyEncryptedError, markRemoteEncryptionDiscovered, SyncEncryptionPartlyEncryptedError, markRemotePlaintextDiscovered, restoreVerifiedRemoteEncryption, syncEncryptedArtifactName, SyncEncryptionRemoteConflictError, SyncEncryptionRemotePlaintextError, SYNC_ENCRYPTION_PLAINTEXT_CHOICE_PENDING, SyncEncryptionRemoteVersionUnavailableError, SyncEncryptionTerminalError, SyncEncryptionTransitionIncompleteError, type SyncEncryptionState } from './sync-encryption';
 import { SyncEncryptionNoKeyError, SyncEncryptionStateUnavailableError, type SyncEncryptionStateStore } from './sync-encryption-local-state';
 import type { SyncCryptoPrimitives, SyncKeyMaterial } from './sync-crypto';
 import type { AttachmentTransferAdmission } from './attachment-transfer';
+import { clearAttachmentUploadGiveUps } from './attachment-upload-refusal';
 import { UNREACHABLE_ATTACHMENTS_KEY } from './unreachable-attachments';
 import type { SyncEncryptionService } from './sync-encryption-service';
 import { acquireSyncRemoteMutationFence, SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS } from './sync-remote-fence';
@@ -28,7 +29,7 @@ import { hasPendingSyncSideEffects, injectExternalCalendars as injectExternalCal
 import { buildFastSyncScope, parseFastSyncState, serializeFastSyncState, type FastSyncState } from './sync-fast-sync';
 import { CLOUD_PROVIDER_DROPBOX, CLOUD_PROVIDER_SELF_HOSTED, applySyncedDataToStore, captureInMemoryAppDataSnapshot, createAbortableFetch, getInMemoryAppDataSnapshot, loadLeavesStorePass, prepareSyncedDataPublishPass, normalizeCloudProvider as normalizeCoreCloudProvider, type CloudProvider } from './sync-client-helpers';
 import { buildSyncPayloadSurfaceTraceExtra, buildSyncPayloadTraceExtra, isSyncPayloadTraceEnabled, SYNC_TRACE_EVENT_MESSAGES } from './sync-payload-trace';
-import { isLikelyOfflineSyncError, isRemoteSyncBackend, SYNC_FILE_NAME, SyncFileLockUnavailableError, type SyncBackend } from './sync-service-utils';
+import { isDeviceOfflineSyncError, isLikelyOfflineSyncError, isRemoteSyncBackend, SYNC_FILE_NAME, SyncFileLockUnavailableError, type SyncBackend } from './sync-service-utils';
 import { summarizeTaskLifecycleCounts } from './task-utils';
 import { decodeUriSafe } from './async-utils';
 import { flushPendingSave, lastStoreLoadWasRecovery, sameStoreData, storeDataOf, useTaskStore } from './store';
@@ -98,7 +99,7 @@ type MobileSyncActivityListener = (state: MobileSyncActivityState) => void;
 
 
 type MobileSyncOfflineCause = 'network' | 'request';
-type MobileSyncResult = SyncRunResult & { offlineCause?: MobileSyncOfflineCause; activationProof?: 'remote-encrypted-no-key' };
+type MobileSyncResult = SyncRunResult & { offlineCause?: MobileSyncOfflineCause; activationProof?: 'remote-encrypted-no-key' | 'remote-plaintext' };
 export type MobileWebDavSyncConfig = { url: string; username: string; password: string; allowInsecureHttp?: boolean; allowWeakFingerprint?: boolean };
 export type MobileCloudSyncConfig = { url: string; token: string; allowInsecureHttp?: boolean };
 export type MobileDropboxSyncCredentials = { tokens: DropboxAuthTokens };
@@ -328,7 +329,7 @@ export type MobileSyncAttachmentsPort = {
     material?: SyncKeyMaterial;
     transferAdmission?: AttachmentTransferAdmission;
   }): AttachmentPassResult;
-  cleanupTempFiles(): Promise<void>;
+  cleanupTempFiles(data?: AppData): Promise<void>;
 
   hasCompletedPresenceReconciliation(): Promise<boolean>;
   hasPendingWork(data: AppData, options: { contentCheckEnabled?: boolean }): Promise<boolean>;
@@ -343,6 +344,7 @@ export type MobileSyncCloudKitPort = {
   ensureReady(options: { signal: AbortSignal }): Promise<void>;
   read(options: { signal: AbortSignal }): Promise<AppData | null>;
   write(data: AppData, options: { signal: AbortSignal }): Promise<void>;
+  commitReadPosition?(): Promise<void>;
   syncAttachments(data: AppData, signal: AbortSignal, options: {
     activationProbe: boolean;
     phase?: 'prepare' | 'post-merge';
@@ -765,6 +767,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
   const clearMobileSyncConfigCache = (): void => {
     syncConfigCache.clear();
     host.attachments.clearDownloadBackoff?.();
+    clearAttachmentUploadGiveUps();
   };
 
   const getCachedConfigValue = async (key: string): Promise<string | null> => {
@@ -918,8 +921,15 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
     private lastStep = 'init';
 
+    private async commitCloudKitReadPosition(): Promise<void> {
+      if (!this.cloudKitReadPositionPending || this.activationProbe) return;
+      this.cloudKitReadPositionPending = false;
+      await cloudKit.commitReadPosition?.();
+    }
+
     private lastPreparedPublish: { data: AppData; storeData: readonly unknown[] } | null = null;
     uploadedChangeAt: number | null = null;
+    private cloudKitReadPositionPending = false;
     private readonly syncDiagnosticStartedAt = Date.now();
     private syncDiagnosticPhaseStartedAt = this.syncDiagnosticStartedAt;
     private attachmentPrepareStartedAt = this.syncDiagnosticStartedAt;
@@ -1051,6 +1061,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
             return { ...result, data: redactSyncData(result.data) };
           },
         });
+        if (!cycleResult.success) await this.proveCandidatePlaintextRemote();
         result = this.activationProof ? { ...cycleResult, activationProof: this.activationProof } : cycleResult;
         await this.logActivationOutcome();
       } catch (error) {
@@ -1069,6 +1080,15 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         : result;
     }
 
+
+    private async proveCandidatePlaintextRemote(): Promise<void> {
+      if (this.activationProof || !this.activationProbe || !this.configOverride || !this.locationScope
+        || (this.encryptionStateAtSetup !== 'enabled' && this.encryptionStateAtSetup !== 'remote-plaintext')) return;
+      const after = await host.encryption.loadSyncEncryptionLocalState().catch(() => null);
+      if (after?.state === 'remote-plaintext' && after.discoveredScope === this.locationScope) {
+        this.activationProof = 'remote-plaintext';
+      }
+    }
 
     private async logActivationOutcome(): Promise<void> {
       if (!this.activationProbe) return;
@@ -1707,6 +1727,13 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
                 null,
               );
               if (!this.manual) return { kind: 'disabled' };
+              if (localState?.state === 'remote-plaintext') {
+                void log.info('Manual sync waits for the plaintext location choice', {
+                  scope: 'sync', force: true,
+                  extra: { releaseCheck: 'v1.4.0/sync-plaintext-choice-pending', backend },
+                });
+                throw new SyncEncryptionRemotePlaintextError(SYNC_ENCRYPTION_PLAINTEXT_CHOICE_PENDING);
+              }
               throw new SyncEncryptionNoKeyError();
             }
 
@@ -1841,7 +1868,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
           this.mergeCycleStartedAt = Date.now();
         },
         isCycleAborted: () => this.requestAbortController.signal.aborted,
-        cleanupAttachmentTempFiles: () => host.attachments.cleanupTempFiles(),
+        cleanupAttachmentTempFiles: (data) => host.attachments.cleanupTempFiles(data),
         runAttachmentCleanup: async (data, context) => {
           context.setStep('attachments_cleanup');
           context.ensureLocalSnapshotFresh();
@@ -1942,7 +1969,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
             reason: this.offlineDetectionCause ?? 'unknown',
             error: formatSyncErrorMessage(error, backend),
           });
-          return buildOfflineSkipResult(this.networkWentOffline ? 'network' : 'request');
+          return buildOfflineSkipResult(this.networkWentOffline || isDeviceOfflineSyncError(error) ? 'network' : 'request');
         },
         finalizeErrorStatus: async ({ at, message, step, history, wroteLocal }) => {
           logSyncDiagnostic('Sync diagnostic error', this.syncDiagnosticStartedAt, {
@@ -1962,10 +1989,12 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
             lastSyncHistory: history,
           });
         },
-        onUnchangedSkip: (localSnapshotChangeAt) => {
+        onUnchangedSkip: async (localSnapshotChangeAt) => {
           this.uploadedChangeAt = localSnapshotChangeAt;
+          await this.commitCloudKitReadPosition();
         },
         finalizeSuccess: async (mergedData, info) => {
+          await this.commitCloudKitReadPosition();
 
 
           const refreshStartedAt = Date.now();
@@ -2285,8 +2314,12 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
             throw error;
           }
         },
-        cloudKitRead: async () => cloudKit.read({ signal: this.requestAbortController.signal }),
+        cloudKitRead: async () => {
+          this.cloudKitReadPositionPending = true;
+          return cloudKit.read({ signal: this.requestAbortController.signal });
+        },
         cloudKitWrite: async (sanitized) => {
+          this.cloudKitReadPositionPending = true;
           await cloudKit.write(sanitized, { signal: this.requestAbortController.signal });
         },
         resolveDropboxToken: (forceRefresh) => this.runDropboxTransientRetry(

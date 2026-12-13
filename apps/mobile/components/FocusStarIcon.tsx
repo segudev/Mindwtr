@@ -1,7 +1,7 @@
 import React from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Star } from 'lucide-react-native';
-import { useEinkSafeColor } from '../hooks/use-eink-safe-color';
+import { useOptionalThemeColors } from '../hooks/use-optional-theme-colors';
 
 export const FOCUS_STAR_COLOR = '#F59E0B';
 
@@ -20,8 +20,8 @@ export function FocusStarIcon({
     size = 22,
     style,
 }: FocusStarIconProps) {
-    const einkSafe = useEinkSafeColor();
-    const starColor = einkSafe(FOCUS_STAR_COLOR);
+    const tc = useOptionalThemeColors();
+    const starColor = tc?.warning ?? FOCUS_STAR_COLOR;
     return (
         <Star
             size={size}

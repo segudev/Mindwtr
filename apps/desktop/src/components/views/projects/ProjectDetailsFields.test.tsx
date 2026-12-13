@@ -9,7 +9,6 @@ import { ProjectDetailsFields } from './ProjectDetailsFields';
 const translations: Record<string, string> = {
     'projects.areaLabel': 'Area',
     'projects.create': 'Create',
-    'projects.manageAreas': 'Manage areas',
     'projects.noArea': 'No area',
     'projects.parallel': 'Parallel',
     'projects.parallelTooltip': 'Parallel project',
@@ -67,7 +66,6 @@ const defaultProps = {
     onTagDraftChange: vi.fn(),
     onCommitTags: vi.fn(),
     onNewArea: vi.fn(),
-    onManageAreas: vi.fn(),
     onAreaChange: vi.fn(),
     flowMode: 'parallel' as const,
     onFlowModeChange: vi.fn(),
@@ -109,6 +107,14 @@ describe('ProjectDetailsFields', () => {
         expect(repeat).toHaveValue('10');
         expect(unit).toHaveValue('week');
         expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    });
+
+    it('offers the Area picker and New area, but no Area manager: Areas are managed in Settings', () => {
+        const onNewArea = vi.fn();
+        render(<LanguageProvider><ProjectDetailsFields {...defaultProps} onNewArea={onNewArea} /></LanguageProvider>);
+        fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+        expect(onNewArea).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('button', { name: /manage ?areas/i })).toBeNull();
     });
 
     it('displays a saved interval and clears both fields in one update', async () => {
@@ -231,5 +237,33 @@ describe('ProjectDetailsFields', () => {
 
         fireEvent.change(startInput, { target: { value: '2026-10-05' } });
         expect(onStartDateChange).toHaveBeenCalledWith('2026-10-05');
+    });
+
+    it('renders Project color as the last field in the project details grid', () => {
+        const onColorChange = vi.fn().mockResolvedValue({ success: true });
+        const { container, rerender } = render(
+            <LanguageProvider>
+                <ProjectDetailsFields {...defaultProps} onColorChange={onColorChange} />
+            </LanguageProvider>
+        );
+
+        const assertColorFieldLast = () => {
+            const grid = container.querySelector('[data-project-details-grid]');
+            const reviewInput = screen.getByLabelText('Review Date');
+            const colorButton = screen.getByRole('button', { name: 'Project color' });
+            expect(grid).not.toBeNull();
+            expect(grid?.lastElementChild?.contains(colorButton)).toBe(true);
+            expect(reviewInput.compareDocumentPosition(colorButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        };
+
+        assertColorFieldLast();
+
+        rerender(
+            <LanguageProvider>
+                <ProjectDetailsFields {...defaultProps} flowMode="sequential" onColorChange={onColorChange} />
+            </LanguageProvider>
+        );
+
+        assertColorFieldLast();
     });
 });

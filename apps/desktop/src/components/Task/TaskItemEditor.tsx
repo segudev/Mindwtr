@@ -1,11 +1,45 @@
-import { useState, useEffect, useRef, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import {
+    useState,
+    useEffect,
+    useRef,
+    type CSSProperties,
+    type DragEvent,
+    type FormEvent,
+    type KeyboardEvent,
+    type PointerEvent,
+    type ReactNode,
+} from 'react';
 import { ContextualHelp } from '../ContextualHelp';
-import { ArrowRight, Check, FolderPlus, HelpCircle, Layers, MapPin, Rows3, Trash2 } from 'lucide-react';
+import { dismissDesktopOnboardingHint, isDesktopOnboardingHintDismissed } from '../../lib/desktop-onboarding-events';
+import {
+    Archive,
+    ArrowRight,
+    BatteryCharging,
+    Calendar,
+    CalendarClock,
+    CalendarDays,
+    Check,
+    Flag,
+    FolderPlus,
+    HelpCircle,
+    Hourglass,
+    Layers,
+    ListTodo,
+    MapPin,
+    Repeat,
+    Rows3,
+    Trash2,
+    User,
+    type LucideIcon,
+} from 'lucide-react';
 import {
     buildTaskMovePatch,
+    getTaskDateCoherenceIssues,
+    getTaskEditorDisplayValues,
     resolveAutoTextDirection,
     setTaskViewSectionId,
     tFallback,
+    type TaskEditorDisplayField,
     type Area,
     type Project,
     type Section,
@@ -23,17 +57,65 @@ import { TaskInput, type TaskInputAcceptedSuggestion } from './TaskInput';
 import { applyTitleSuggestionToDraft } from './task-title-suggestion';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
+import { TASK_STATUS_ICONS } from '../../lib/task-status-icons';
+import { STATUS_TEXT_CLASSES, StatusButtons } from './fields/TaskMetadataFields';
+import { PriorityFlag } from './PriorityFlag';
 import {
-    QUICK_ADD_FIELD_TOKENS,
-    QuickAddTokenBadge,
-    taskEditorLabelClassName,
-    TaskEditorFieldLabel,
-} from './task-editor-label';
+    TASK_EDITOR_ROW_TONE_CLASS,
+    TaskEditorFieldRow,
+    TaskEditorFieldRows,
+    TaskEditorFitRow,
+    TaskEditorInlineFieldRow,
+    taskEditorInlineRowControlClassName,
+} from './TaskEditorFieldRow';
 import { findAttachmentsSection } from './task-item-helpers';
 import { FocusStarIcon } from '../FocusStarIcon';
 import { TaskEditorAiMenu, TaskEditorAiPanels } from './TaskEditorAiPanels';
 import type { useTaskItemAi } from './useTaskItemAi';
 import { TaskEditorSection } from './TaskEditorSection';
+import { TaskCapturedLine } from './TaskCapturedLine';
+import {
+    clampTaskEditorRightColumnWidth,
+    DEFAULT_TASK_EDITOR_RIGHT_COLUMN_WIDTH,
+    getMaxTaskEditorRightColumnWidth,
+    MIN_TASK_EDITOR_RIGHT_COLUMN_WIDTH,
+    readStoredTaskEditorRightColumnWidth,
+    TASK_EDITOR_COLUMN_KEYBOARD_STEP,
+    writeStoredTaskEditorRightColumnWidth,
+} from './task-editor-column-width';
+
+const POPOVER_ROW_FIELDS: Partial<Record<TaskEditorFieldId, { display: TaskEditorDisplayField; labelKey: string; icon: LucideIcon; closeOnChoice?: boolean }>> = {
+    status: { display: 'status', labelKey: 'taskEdit.statusLabel', icon: ListTodo, closeOnChoice: true },
+    startTime: { display: 'startTime', labelKey: 'taskEdit.startDateLabel', icon: Calendar },
+    dueDate: { display: 'dueDate', labelKey: 'taskEdit.dueDateLabel', icon: CalendarDays },
+    reviewAt: { display: 'reviewAt', labelKey: 'taskEdit.reviewDateLabel', icon: CalendarClock },
+    recurrence: { display: 'recurrence', labelKey: 'taskEdit.recurrenceLabel', icon: Repeat },
+    priority: { display: 'priority', labelKey: 'taskEdit.priorityLabel', icon: Flag, closeOnChoice: true },
+    energyLevel: { display: 'energyLevel', labelKey: 'taskEdit.energyLevel', icon: BatteryCharging, closeOnChoice: true },
+    timeEstimate: { display: 'timeEstimate', labelKey: 'taskEdit.timeEstimateLabel', icon: Hourglass },
+    assignedTo: { display: 'assignedTo', labelKey: 'taskEdit.assignedTo', icon: User },
+};
+
+const isRowField = (fieldId: TaskEditorFieldId): boolean =>
+    fieldId in POPOVER_ROW_FIELDS || fieldId === 'project' || fieldId === 'area' || fieldId === 'section';
+
+type TaskEditorFieldGroup =
+    | { kind: 'rows'; fieldIds: TaskEditorFieldId[] }
+    | { kind: 'field'; fieldId: TaskEditorFieldId };
+
+function groupRowFields(sectionFields: TaskEditorFieldId[], hasProject: boolean): TaskEditorFieldGroup[] {
+    const firstDestinationIndex = sectionFields.findIndex((id) => id === 'area' || id === 'project');
+    const groups: TaskEditorFieldGroup[] = [];
+    sectionFields.forEach((fieldId, index) => {
+        if ((fieldId === 'area' || fieldId === 'project') && index !== firstDestinationIndex) return;
+        if (fieldId === 'section' && !hasProject) return;
+        const last = groups[groups.length - 1];
+        if (!isRowField(fieldId)) groups.push({ kind: 'field', fieldId });
+        else if (last?.kind === 'rows') last.fieldIds.push(fieldId);
+        else groups.push({ kind: 'rows', fieldIds: [fieldId] });
+    });
+    return groups;
+}
 
 interface TaskItemEditorProps {
     t: (key: string) => string;
@@ -67,6 +149,7 @@ interface TaskItemEditorProps {
     sectionOpenDefaults: Record<TaskEditorSectionId, boolean>;
     renderField: (fieldId: TaskEditorFieldId) => ReactNode;
     language: string;
+    createdAt?: string;
     inputContexts: string[];
 
     inputPeople?: string[];
@@ -114,6 +197,7 @@ export function TaskItemEditor({
     sectionOpenDefaults,
     renderField,
     language,
+    createdAt,
     inputContexts,
     inputPeople,
     onAcceptTitleSuggestion,
@@ -151,10 +235,16 @@ export function TaskItemEditor({
         'taskEdit.editorLayoutHelpText',
         'You can customize which fields appear here in Settings -> GTD -> Task Editor Layout.'
     );
+    const [editorLayoutHelpDismissed, setEditorLayoutHelpDismissed] = useState(() =>
+        isDesktopOnboardingHintDismissed('editor-layout'),
+    );
     const [editorLayoutHelpOpen, setEditorLayoutHelpOpen] = useState(false);
+    const closeEditorLayoutHelp = () => {
+        dismissDesktopOnboardingHint('editor-layout');
+        setEditorLayoutHelpDismissed(true);
+        setEditorLayoutHelpOpen(false);
+    };
 
-    const showProjectDestination = organizerFields.includes('project');
-    const showAreaDestination = organizerFields.includes('area');
     const destinationValue: TaskMoveDestination = editProjectId
         ? { kind: 'project', id: editProjectId }
         : editAreaId
@@ -166,9 +256,143 @@ export function TaskItemEditor({
         setEditAreaId(patch.areaId ?? '');
         setEditSectionId(patch.sectionId ?? '');
     };
-    const [schedulingOpen, setSchedulingOpen] = useState(() => sectionOpenDefaults.scheduling || sectionCounts.scheduling > 0);
-    const [organizationOpen, setOrganizationOpen] = useState(() => sectionOpenDefaults.organization || sectionCounts.organization > 0);
-    const [detailsOpen, setDetailsOpen] = useState(() => sectionOpenDefaults.details || sectionCounts.details > 0);
+    const allBasicFields = [...basicFieldsBeforeOrganizers, ...organizerFields, ...basicFieldsAfterOrganizers];
+    const descriptionBesideDetails = isModalEditor && allBasicFields.includes('description');
+    const basicFields = descriptionBesideDetails ? allBasicFields.filter((fieldId) => fieldId !== 'description') : allBasicFields;
+    const hasBasicFields = basicFields.length > 0;
+    const modalAutoOpenScheduling = isModalEditor && !hasBasicFields && schedulingFields.length > 0;
+    const modalAutoOpenOrganization = isModalEditor && !hasBasicFields && schedulingFields.length === 0 && organizationFields.length > 0;
+    const [schedulingOpen, setSchedulingOpen] = useState(
+        () => sectionOpenDefaults.scheduling || sectionCounts.scheduling > 0 || modalAutoOpenScheduling,
+    );
+    const [organizationOpen, setOrganizationOpen] = useState(
+        () => sectionOpenDefaults.organization || sectionCounts.organization > 0 || modalAutoOpenOrganization,
+    );
+    const [detailsOpen, setDetailsOpen] = useState(
+        () => isModalEditor || sectionOpenDefaults.details || sectionCounts.details > 0,
+    );
+    const columnsContainerRef = useRef<HTMLDivElement | null>(null);
+    const [columnsContainerWidth, setColumnsContainerWidth] = useState<number | undefined>(undefined);
+    const [rightColumnWidth, setRightColumnWidth] = useState<number>(() => readStoredTaskEditorRightColumnWidth());
+    const [isResizingColumns, setIsResizingColumns] = useState(false);
+    const resizeDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
+    const latestRightColumnWidthRef = useRef(rightColumnWidth);
+    latestRightColumnWidthRef.current = rightColumnWidth;
+    const resizeColumnsLabel = tFallback(t, 'taskEdit.resizeColumnsLabel', 'Resize editor columns');
+    const resizeColumnsHint = tFallback(
+        t,
+        'taskEdit.resizeColumnsHint',
+        'Drag to resize columns. Double-click to reset.',
+    );
+
+    const hasStatusField = [
+        basicFieldsBeforeOrganizers,
+        basicFieldsAfterOrganizers,
+        schedulingFields,
+        organizationFields,
+        detailsFields,
+    ].some((fields) => fields.includes('status'));
+    const showFallbackSomedaySection = editStatus === 'someday' && !hasStatusField;
+    const hasRightColumnContent = hasBasicFields
+        || schedulingFields.length > 0
+        || organizationFields.length > 0
+        || showFallbackSomedaySection;
+    const isTwoColumnModal = isModalEditor && (detailsFields.length > 0 || descriptionBesideDetails) && hasRightColumnContent;
+    const maxRightColumnWidth = getMaxTaskEditorRightColumnWidth(columnsContainerWidth);
+    const effectiveRightColumnWidth = clampTaskEditorRightColumnWidth(rightColumnWidth, columnsContainerWidth);
+
+    useEffect(() => {
+        if (!isTwoColumnModal) return;
+        const container = columnsContainerRef.current;
+        if (!container) return;
+        const updateWidth = () => {
+            const width = container.getBoundingClientRect().width;
+            if (width > 0) setColumnsContainerWidth(width);
+        };
+        updateWidth();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(updateWidth);
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, [isTwoColumnModal]);
+
+    const applyRightColumnWidth = (nextWidth: number, persist: boolean) => {
+        const clamped = clampTaskEditorRightColumnWidth(nextWidth, columnsContainerWidth);
+        latestRightColumnWidthRef.current = clamped;
+        setRightColumnWidth(clamped);
+        if (persist) writeStoredTaskEditorRightColumnWidth(clamped);
+    };
+
+    const resetRightColumnWidth = () => {
+        const nextWidth = clampTaskEditorRightColumnWidth(DEFAULT_TASK_EDITOR_RIGHT_COLUMN_WIDTH, columnsContainerWidth);
+        latestRightColumnWidthRef.current = nextWidth;
+        setRightColumnWidth(nextWidth);
+        writeStoredTaskEditorRightColumnWidth(null);
+    };
+
+    const handleDividerPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const containerWidth = columnsContainerRef.current?.getBoundingClientRect().width;
+        if (containerWidth && containerWidth > 0) setColumnsContainerWidth(containerWidth);
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        resizeDragRef.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startWidth: effectiveRightColumnWidth,
+        };
+        setIsResizingColumns(true);
+    };
+
+    const handleDividerPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+        const active = resizeDragRef.current;
+        if (!active || active.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        const deltaX = event.clientX - active.startX;
+        applyRightColumnWidth(active.startWidth - deltaX, false);
+    };
+
+    const finishDividerDrag = (event: PointerEvent<HTMLDivElement>) => {
+        const active = resizeDragRef.current;
+        if (!active || active.pointerId !== event.pointerId) return;
+        resizeDragRef.current = null;
+        if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+            event.currentTarget.releasePointerCapture?.(event.pointerId);
+        }
+        setIsResizingColumns(false);
+        writeStoredTaskEditorRightColumnWidth(
+            clampTaskEditorRightColumnWidth(latestRightColumnWidthRef.current, columnsContainerWidth),
+        );
+    };
+
+    const handleDividerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        const step = event.shiftKey ? TASK_EDITOR_COLUMN_KEYBOARD_STEP * 2 : TASK_EDITOR_COLUMN_KEYBOARD_STEP;
+        if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            applyRightColumnWidth(effectiveRightColumnWidth + step, true);
+            return;
+        }
+        if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            applyRightColumnWidth(effectiveRightColumnWidth - step, true);
+            return;
+        }
+        if (event.key === 'Home') {
+            event.preventDefault();
+            applyRightColumnWidth(MIN_TASK_EDITOR_RIGHT_COLUMN_WIDTH, true);
+            return;
+        }
+        if (event.key === 'End') {
+            event.preventDefault();
+            applyRightColumnWidth(maxRightColumnWidth, true);
+            return;
+        }
+        if (event.key === 'Enter' || event.key === '0') {
+            event.preventDefault();
+            resetRightColumnWidth();
+        }
+    };
 
 
     const attachmentsSection = findAttachmentsSection(schedulingFields, organizationFields, detailsFields);
@@ -221,20 +445,187 @@ export function TaskItemEditor({
         return applyTitleSuggestionToDraft(suggestion, draft, setField, areas);
     };
 
-    const detailsSection = detailsFields.length > 0 && (
-        <div className="min-w-0">
-            <TaskEditorSection
-                title={t('taskEdit.details')}
-                count={sectionCounts.details}
-                open={detailsOpen}
-                onToggle={() => setDetailsOpen((prev) => !prev)}
+    const displayValues = getTaskEditorDisplayValues({ draft, projects, sections, areas, t });
+    const startAfterDue = getTaskDateCoherenceIssues({
+        startTime: draft.startTime || undefined,
+        dueDate: draft.dueDate || undefined,
+    }).some((issue) => issue.code === 'start_after_due');
+
+    const somedaySectionRow = editStatus === 'someday' ? (
+        <TaskEditorInlineFieldRow key="someday-section" fieldId="somedaySection" label={tFallback(t, 'viewSections.somedaySection', 'Someday section')} icon={Archive}>
+            <SomedaySectionSelector
+                id="task-edit-someday-section"
+                sections={somedaySections}
+                value={editViewSectionIds?.someday}
+                onChange={(sectionId) => setField(
+                    'viewSectionIds',
+                    setTaskViewSectionId(editViewSectionIds, 'someday', sectionId),
+                )}
+                onCreateSection={onCreateSomedaySection}
+                t={t}
+                className="max-w-full rounded-sm bg-transparent text-right text-sm text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            />
+        </TaskEditorInlineFieldRow>
+    ) : null;
+
+    const renderDestinationControl = (showProjects: boolean, showAreas: boolean, key: string) => (
+        <TaskEditorInlineFieldRow key={key} fieldId="destination" label={t('task.destination')} icon={MapPin}>
+            <DestinationSelector
+                projects={projects}
+                areas={areas}
+                value={destinationValue}
+                onChange={setDestination}
+                onCreateProject={(title) => onCreateProject(title, editAreaId || undefined)}
+                onCreateArea={onCreateArea}
+                destinationLabel={t('task.destination')}
+                projectsLabel={t('projects.title')}
+                areasLabel={t('areas.manage')}
+                deferredLabel={t('projects.deferredSection')}
+                noneLabel={t('common.none')}
+                searchPlaceholder={t('common.search')}
+                noMatchesLabel={t('common.noMatches')}
+                createProjectLabel={t('projects.new')}
+                createAreaLabel={t('areas.new')}
+                showProjects={showProjects}
+                showAreas={showAreas}
+                className="min-w-0 max-w-full"
+                controlClassName={cn(taskEditorInlineRowControlClassName, TASK_EDITOR_ROW_TONE_CLASS[displayValues.destination.tone])}
+            />
+        </TaskEditorInlineFieldRow>
+    );
+
+    const renderProjectSectionControl = (key: string) => {
+        if (!editProjectId) return null;
+        return (
+            <TaskEditorInlineFieldRow key={key} fieldId="section" label={t('taskEdit.sectionLabel')} icon={Layers}>
+                <SectionSelector
+                    sections={sections}
+                    value={editSectionId}
+                    onChange={setEditSectionId}
+                    onCreateSection={onCreateSection}
+                    placeholder={t('taskEdit.noSectionOption')}
+                    noSectionLabel={t('taskEdit.noSectionOption')}
+                    searchPlaceholder={t('sections.search')}
+                    noMatchesLabel={t('common.noMatches')}
+                    createSectionLabel={t('projects.addSection')}
+                    ariaLabel={t('taskEdit.sectionLabel')}
+                    className="min-w-0 max-w-full"
+                    controlClassName={cn(taskEditorInlineRowControlClassName, TASK_EDITOR_ROW_TONE_CLASS[displayValues.section.tone])}
+                />
+            </TaskEditorInlineFieldRow>
+        );
+    };
+
+    const renderPopoverRow = (fieldId: TaskEditorFieldId) => {
+        const config = POPOVER_ROW_FIELDS[fieldId];
+        if (!config) return null;
+        const StatusIcon = TASK_STATUS_ICONS[editStatus];
+        return (
+            <TaskEditorFieldRow
+                key={fieldId}
+                fieldId={fieldId}
+                label={t(config.labelKey)}
+                icon={config.icon}
+                value={displayValues[config.display]}
+                closeOnChoice={config.closeOnChoice}
+                dangerLabel={tFallback(t, 'agenda.overdue', 'Overdue')}
+                valueClassName={fieldId === 'status' ? STATUS_TEXT_CLASSES[editStatus] : undefined}
+                valueLeading={fieldId === 'status'
+                    ? <StatusIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    : fieldId === 'priority' && draft.priority
+                        ? <PriorityFlag priority={draft.priority} className="h-3.5 w-3.5" />
+                        : undefined}
             >
-                {detailsFields.map((fieldId) => (
-                    <div key={fieldId} ref={fieldId === 'attachments' ? attachmentsFieldRef : undefined}>{renderField(fieldId)}</div>
-                ))}
-            </TaskEditorSection>
+                {renderField(fieldId)}
+            </TaskEditorFieldRow>
+        );
+    };
+
+    const renderStatusButtons = (compact: boolean, measuring: boolean) => (
+        <StatusButtons
+            t={t}
+            value={editStatus}
+            onChange={(status) => setField('status', status)}
+            onRequestBackdatedComplete={onRequestBackdatedComplete}
+            compact={compact}
+            reserveLongestLabel={measuring}
+        />
+    );
+    const statusButtonTiers = [
+        { name: 'labeled', render: () => renderStatusButtons(false, false) },
+        { name: 'labeled-stacked', stacked: true, render: () => renderStatusButtons(false, false) },
+        { name: 'compact', render: (measuring: boolean) => renderStatusButtons(true, measuring) },
+        { name: 'compact-stacked', stacked: true, render: (measuring: boolean) => renderStatusButtons(true, measuring) },
+    ];
+
+    const renderRow = (fieldId: TaskEditorFieldId, sectionFields: TaskEditorFieldId[]) => {
+        if (fieldId === 'area' || fieldId === 'project') {
+            return renderDestinationControl(sectionFields.includes('project'), sectionFields.includes('area'), 'destination');
+        }
+        if (fieldId === 'section') return renderProjectSectionControl(fieldId);
+        if (fieldId === 'status') {
+            return [
+                <TaskEditorFitRow
+                    key={fieldId}
+                    fieldId={fieldId}
+                    label={t('taskEdit.statusLabel')}
+                    icon={ListTodo}
+                    tiers={statusButtonTiers}
+                    narrow={renderPopoverRow(fieldId)}
+                />,
+                somedaySectionRow,
+            ];
+        }
+        return renderPopoverRow(fieldId);
+    };
+
+    const renderSectionFields = (sectionFields: TaskEditorFieldId[]) =>
+        groupRowFields(sectionFields, Boolean(editProjectId)).map((group) => {
+            if (group.kind === 'field') {
+                return (
+                    <div
+                        key={group.fieldId}
+                        ref={group.fieldId === 'attachments' ? attachmentsFieldRef : undefined}
+                        className="min-w-0"
+                    >
+                        {renderField(group.fieldId)}
+                    </div>
+                );
+            }
+            const hasDatePair = group.fieldIds.includes('startTime') || group.fieldIds.includes('dueDate');
+            return (
+                <div key={`rows-${group.fieldIds.join('-')}`} className="space-y-1">
+                    <TaskEditorFieldRows>
+                        {group.fieldIds.map((fieldId) => renderRow(fieldId, sectionFields))}
+                    </TaskEditorFieldRows>
+                    {hasDatePair && startAfterDue && (
+                        <p className="px-1 text-xs text-warning" role="note">
+                            {tFallback(t, 'task.dateIssue.startAfterDue', 'Starts after due date')}
+                        </p>
+                    )}
+                </div>
+            );
+        });
+
+    const detailsSection = (detailsFields.length > 0 || descriptionBesideDetails) && (
+        <div className={cn('min-w-0 space-y-3', isTwoColumnModal && 'lg:pr-6')}>
+            {descriptionBesideDetails && renderSectionFields(['description'])}
+            {detailsFields.length > 0 && (
+                <TaskEditorSection
+                    title={t('taskEdit.details')}
+                    count={sectionCounts.details}
+                    open={detailsOpen}
+                    onToggle={() => setDetailsOpen((prev) => !prev)}
+                >
+                    {renderSectionFields(detailsFields)}
+                </TaskEditorSection>
+            )}
         </div>
     );
+
+    const columnsStyle = isTwoColumnModal
+        ? ({ '--task-editor-right-col': `${effectiveRightColumnWidth}px` } as CSSProperties)
+        : undefined;
 
     return (
         <form
@@ -245,6 +636,7 @@ export function TaskItemEditor({
             onKeyDown={(event) => {
                 if (isImeComposing(event)) return;
                 if (event.key === 'Escape') {
+                    if (event.defaultPrevented) return;
                     event.preventDefault();
                     event.stopPropagation();
                     onCancel();
@@ -268,11 +660,14 @@ export function TaskItemEditor({
             onDrop={handleFormDrop}
             className={cn(
                 'flex flex-col gap-3',
-                isModalEditor ? 'max-h-[calc(90vh-3rem)]' : 'max-h-[80vh]',
+                isModalEditor && 'max-h-[calc(90vh-3rem)]',
                 isFileDragOver && 'ring-2 ring-primary/50',
             )}
         >
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 pl-1 -ml-1 pt-1 -mt-1 pb-1 -mb-1 space-y-3">
+            <div className={cn(
+                'pr-1 pl-1 -ml-1 pt-1 -mt-1 pb-1 -mb-1 space-y-3',
+                isModalEditor && 'flex-1 min-h-0 overflow-y-auto',
+            )}>
                 <div className="flex items-start gap-3 pt-0.5">
                     {onMarkDone && (
                         <button
@@ -340,108 +735,62 @@ export function TaskItemEditor({
                     <TaskEditorAiMenu ai={ai} t={t} />
                 </div>
             <TaskEditorAiPanels ai={ai} timeEstimatesEnabled={timeEstimatesEnabled} t={t} />
-            <div className={cn(
-                'flex flex-col gap-3',
-                isModalEditor && detailsFields.length > 0 && 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-6',
-            )}>
+            <div
+                ref={columnsContainerRef}
+                style={columnsStyle}
+                className={cn(
+                    'flex flex-col gap-3',
+                    isTwoColumnModal && 'lg:grid lg:grid-cols-[minmax(0,1fr)_auto_var(--task-editor-right-col)] lg:gap-0',
+                    isResizingColumns && 'select-none',
+                )}
+            >
             {isModalEditor && detailsSection}
-            <div className={cn(
-                'min-w-0 space-y-3',
-                isModalEditor && detailsFields.length > 0 && 'lg:border-l lg:border-border lg:pl-6',
-            )}>
-            {basicFieldsBeforeOrganizers.length > 0 && (
-                <div className="space-y-3">
-                    {basicFieldsBeforeOrganizers.map((fieldId) => (
-                        <div key={fieldId}>{renderField(fieldId)}</div>
-                    ))}
-                </div>
-            )}
-            {organizerFields.length > 0 && (
-                <div className={cn('flex gap-4', isModalEditor ? 'flex-col' : 'flex-wrap')}>
-                    {organizerFields.map((fieldId, index) => {
-                        if (fieldId === 'area' || fieldId === 'project') {
-                            const firstDestinationIndex = organizerFields.findIndex((id) => id === 'area' || id === 'project');
-                            if (index !== firstDestinationIndex) return null;
-                            return (
-                                <div key="destination" className="flex flex-col gap-1 flex-1 min-w-0">
-                                    <TaskEditorFieldLabel icon={MapPin}>
-                                        {t('task.destination')}
-                                        {showProjectDestination && <QuickAddTokenBadge t={t} token={QUICK_ADD_FIELD_TOKENS.project} />}
-                                        {showAreaDestination && <QuickAddTokenBadge t={t} token={QUICK_ADD_FIELD_TOKENS.area} />}
-                                    </TaskEditorFieldLabel>
-                                    <DestinationSelector
-                                        projects={projects}
-                                        areas={areas}
-                                        value={destinationValue}
-                                        onChange={setDestination}
-                                        onCreateProject={(title) => onCreateProject(title, editAreaId || undefined)}
-                                        onCreateArea={onCreateArea}
-                                        destinationLabel={t('task.destination')}
-                                        projectsLabel={t('projects.title')}
-                            areasLabel={t('areas.manage')}
-                                        deferredLabel={t('projects.deferredSection')}
-                                        noneLabel={t('common.none')}
-                                        searchPlaceholder={t('common.search')}
-                                        noMatchesLabel={t('common.noMatches')}
-                                        createProjectLabel={t('projects.new')}
-                                        createAreaLabel={t('areas.new')}
-                                        showProjects={showProjectDestination}
-                                        showAreas={showAreaDestination}
-                                        className="w-full"
-                                    />
-                                </div>
-                            );
-                        }
-                        if (fieldId === 'section') {
-                            if (!editProjectId) return null;
-                            return (
-                                <div key={fieldId} className="flex flex-col gap-1 flex-1 min-w-0">
-                                    <TaskEditorFieldLabel icon={Layers}>{t('taskEdit.sectionLabel')}</TaskEditorFieldLabel>
-                                    <SectionSelector
-                                        sections={sections}
-                                        value={editSectionId}
-                                        onChange={setEditSectionId}
-                                        onCreateSection={onCreateSection}
-                                        placeholder={t('taskEdit.noSectionOption')}
-                                        noSectionLabel={t('taskEdit.noSectionOption')}
-                                        searchPlaceholder={t('sections.search')}
-                                        noMatchesLabel={t('common.noMatches')}
-                                        createSectionLabel={t('projects.addSection')}
-                                        className="w-full"
-                                    />
-                                </div>
-                            );
-                        }
-                        return null;
-                    })}
-                </div>
-            )}
-            {editStatus === 'someday' && (
-                <div className="flex flex-col gap-1">
-                    <label className={taskEditorLabelClassName} htmlFor="task-edit-someday-section">
-                        {tFallback(t, 'viewSections.somedaySection', 'Someday section')}
-                    </label>
-                    <SomedaySectionSelector
-                        id="task-edit-someday-section"
-                        sections={somedaySections}
-                        value={editViewSectionIds?.someday}
-                        onChange={(sectionId) => setField(
-                            'viewSectionIds',
-                            setTaskViewSectionId(editViewSectionIds, 'someday', sectionId),
+            {isTwoColumnModal && (
+                <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={resizeColumnsLabel}
+                    aria-valuemin={MIN_TASK_EDITOR_RIGHT_COLUMN_WIDTH}
+                    aria-valuemax={maxRightColumnWidth}
+                    aria-valuenow={effectiveRightColumnWidth}
+                    title={resizeColumnsHint}
+                    tabIndex={0}
+                    data-testid="task-editor-column-divider"
+                    onPointerDown={handleDividerPointerDown}
+                    onPointerMove={handleDividerPointerMove}
+                    onPointerUp={finishDividerDrag}
+                    onPointerCancel={finishDividerDrag}
+                    onDoubleClick={resetRightColumnWidth}
+                    onKeyDown={handleDividerKeyDown}
+                    className="group relative hidden lg:flex w-4 -mx-2 shrink-0 cursor-col-resize select-none touch-none items-stretch justify-center focus:outline-none"
+                >
+                    <span
+                        aria-hidden="true"
+                        className={cn(
+                            'w-px transition-colors',
+                            isResizingColumns ? 'bg-primary' : 'bg-border group-hover:bg-primary/60 group-focus-visible:bg-primary/70',
                         )}
-                        onCreateSection={onCreateSomedaySection}
-                        t={t}
-                        className="w-full rounded border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    />
+                    <span
+                        aria-hidden="true"
+                        className={cn(
+                            'pointer-events-none absolute top-1/2 -translate-y-1/2 h-8 w-1 rounded-full transition-colors',
+                            isResizingColumns ? 'bg-primary' : 'bg-transparent group-hover:bg-primary/50 group-focus-visible:bg-primary/70',
+                        )}
                     />
                 </div>
             )}
-            {basicFieldsAfterOrganizers.length > 0 && (
+            {(!isModalEditor || hasRightColumnContent) && (
+            <div className={cn(
+                'min-w-0 space-y-3',
+                isTwoColumnModal && 'lg:pl-6',
+            )}>
+            {hasBasicFields && (
                 <div className="space-y-3">
-                    {basicFieldsAfterOrganizers.map((fieldId) => (
-                        <div key={fieldId}>{renderField(fieldId)}</div>
-                    ))}
+                    {renderSectionFields(basicFields)}
                 </div>
             )}
+            {showFallbackSomedaySection ? <TaskEditorFieldRows>{somedaySectionRow}</TaskEditorFieldRows> : null}
             <div className="space-y-3">
                 {(schedulingFields.length > 0 || detailsFields.length > 0) && (
                     <ContextualHelp topic={schedulingOpen && schedulingFields.length > 0 ? 'scheduling' : 'details'} t={t} />
@@ -454,9 +803,7 @@ export function TaskItemEditor({
                             open={schedulingOpen}
                             onToggle={() => setSchedulingOpen((prev) => !prev)}
                         >
-                            {schedulingFields.map((fieldId) => (
-                                <div key={fieldId} ref={fieldId === 'attachments' ? attachmentsFieldRef : undefined}>{renderField(fieldId)}</div>
-                            ))}
+                            {renderSectionFields(schedulingFields)}
                         </TaskEditorSection>
                     )}
                     {organizationFields.length > 0 && (
@@ -466,41 +813,46 @@ export function TaskItemEditor({
                             open={organizationOpen}
                             onToggle={() => setOrganizationOpen((prev) => !prev)}
                         >
-                            {organizationFields.map((fieldId) => (
-                                <div key={fieldId} ref={fieldId === 'attachments' ? attachmentsFieldRef : undefined}>{renderField(fieldId)}</div>
-                            ))}
+                            {renderSectionFields(organizationFields)}
                         </TaskEditorSection>
                     )}
                 </div>
             </div>
             </div>
+            )}
             {!isModalEditor && detailsSection}
             </div>
+            <TaskCapturedLine createdAt={createdAt} language={language} t={t} />
             </div>
-            <div className={cn(
-                'flex shrink-0 flex-wrap items-center gap-2',
-                isModalEditor ? 'border-t border-border pt-4' : 'pt-1',
-            )}>
-                <div className="relative">
-                    <button
-                        type="button"
-                        aria-label={taskEditorLayoutHelpLabel}
-                        aria-expanded={editorLayoutHelpOpen}
-                        title={taskEditorLayoutHelpLabel}
-                        onClick={() => setEditorLayoutHelpOpen((open) => !open)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                    >
-                        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                    {editorLayoutHelpOpen && (
-                        <div
-                            role="note"
-                            className="absolute bottom-9 left-0 z-30 w-72 rounded-md border border-border bg-popover px-3 py-2 text-xs leading-5 text-popover-foreground shadow-lg"
+            <div
+                data-editor-actions
+                className={cn(
+                    'flex shrink-0 flex-wrap items-center gap-2',
+                    isModalEditor ? 'border-t border-border pt-4' : 'sticky bottom-0 z-10 -mx-1 border-t border-border/60 bg-card px-1 py-2',
+                )}
+            >
+                {!editorLayoutHelpDismissed && (
+                    <div className="relative">
+                        <button
+                            type="button"
+                            aria-label={taskEditorLayoutHelpLabel}
+                            aria-expanded={editorLayoutHelpOpen}
+                            title={taskEditorLayoutHelpLabel}
+                            onClick={() => (editorLayoutHelpOpen ? closeEditorLayoutHelp() : setEditorLayoutHelpOpen(true))}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                         >
-                            {taskEditorLayoutHelpText}
-                        </div>
-                    )}
-                </div>
+                            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        {editorLayoutHelpOpen && (
+                            <div
+                                role="note"
+                                className="absolute bottom-9 left-0 z-30 w-72 rounded-md border border-border bg-popover px-3 py-2 text-xs leading-5 text-popover-foreground shadow-lg"
+                            >
+                                {taskEditorLayoutHelpText}
+                            </div>
+                        )}
+                    </div>
+                )}
                 {editStatus === 'reference' && (
                     <button
                         type="button"

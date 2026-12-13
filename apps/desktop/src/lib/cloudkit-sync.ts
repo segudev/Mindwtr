@@ -1,7 +1,26 @@
 
 
 
-import { CLOUDKIT_ATTACHMENT_RECORD_TYPE, parseCloudKitRetryAfterMs, type AppData } from '@mindwtr/core';
+import {
+    CLOUDKIT_ATTACHMENT_RECORD_TYPE,
+    CLOUDKIT_WRITE_BASELINE_STORAGE_KEY,
+    describeCloudKitWritePlan,
+    fitCloudKitWriteBaseline,
+    forgetCloudKitVanishedRecords,
+    isCloudKitChangeSetOwnUpload,
+    isCloudKitWritePlanEmpty,
+    parseCloudKitRetryAfterMs,
+    parseCloudKitWriteBaseline,
+    planCloudKitWrite,
+    reconcileCloudKitWriteBaselineWithFullRead,
+    recordCloudKitRowsDeleted,
+    recordCloudKitRowsSaved,
+    serializeCloudKitWriteBaseline,
+    trimCloudKitWriteBaseline,
+    type AppData,
+    type CloudKitWriteBaseline,
+    type CloudKitWriteBaselineFit,
+} from '@mindwtr/core';
 import { isTauriRuntime } from './runtime';
 import { logInfo, logWarn, logError } from './app-log';
 import { invokeNative as invokeTauriNative } from './tauri-invoke';
@@ -28,6 +47,7 @@ type ChangeResult = {
     deletedIDs: Record<string, string[]>;
     changeToken?: string;
     tokenExpired?: boolean;
+    zoneGone?: boolean;
 };
 
 type AccountStatus = 'available' | 'noAccount' | 'restricted' | 'temporarilyUnavailable' | 'unknown' | 'unsupported';
@@ -92,6 +112,7 @@ const RECORD_TYPES = {
 const CLOUDKIT_CHANGE_TOKEN_KEY = '@mindwtr_cloudkit_change_token';
 const CLOUDKIT_SEEDED_KEY = '@mindwtr_cloudkit_seeded';
 const CLOUDKIT_ZONE_CREATED_KEY = '@mindwtr_cloudkit_zone_created';
+const CLOUDKIT_TOKEN_RESET_KEY = '@mindwtr_cloudkit_token_reset_v1';
 
 
 const isMacOS = (): boolean => {
@@ -115,15 +136,30 @@ export const getCloudKitAccountStatus = async (): Promise<AccountStatus> => {
 };
 
 
+const createZone = async (): Promise<void> => {
+    await invokeNative('cloudkit_ensure_zone');
+    localStorage.removeItem(CLOUDKIT_CHANGE_TOKEN_KEY);
+    clearCloudKitWriteBaseline();
+    localStorage.setItem(CLOUDKIT_ZONE_CREATED_KEY, '1');
+};
+
+const recreateDeletedZone = async (): Promise<void> => {
+    void logInfo('CloudKit zone was deleted; recreating it and sending every record again', {
+        scope: 'cloudkit',
+        force: true,
+        extra: { releaseCheck: 'v1.4.0/cloudkit-zone-gone-resend', outcome: 'zone-gone' },
+    });
+    localStorage.removeItem(CLOUDKIT_ZONE_CREATED_KEY);
+    await createZone();
+};
+
 export const ensureCloudKitReady = async (): Promise<void> => {
     if (!isCloudKitAvailable()) {
         throw new Error('CloudKit is not available on this platform');
     }
 
-    const zoneCreated = localStorage.getItem(CLOUDKIT_ZONE_CREATED_KEY);
-    if (!zoneCreated) {
-        await invokeNative('cloudkit_ensure_zone');
-        localStorage.setItem(CLOUDKIT_ZONE_CREATED_KEY, '1');
+    if (!localStorage.getItem(CLOUDKIT_ZONE_CREATED_KEY)) {
+        await createZone();
         void logInfo('CloudKit zone created', { scope: 'cloudkit' });
     }
 
@@ -140,12 +176,74 @@ export const ensureCloudKitReady = async (): Promise<void> => {
 };
 
 
+const loadWriteBaseline = (): CloudKitWriteBaseline =>
+    parseCloudKitWriteBaseline(localStorage.getItem(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY));
+
+const WRITE_BASELINE_MAX_BYTES = 2 * 1024 * 1024;
+
+const storeWriteBaseline = ({ baseline, trimmed }: CloudKitWriteBaselineFit): number => {
+    try {
+        localStorage.setItem(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY, serializeCloudKitWriteBaseline(baseline));
+    } catch {
+        localStorage.removeItem(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY);
+    }
+    return trimmed;
+};
+
+const reportWriteBaselineTrimmed = (trimmed: number): void => {
+    if (trimmed === 0) return;
+    void logWarn('CloudKit upload list trimmed to fit device storage', {
+        scope: 'cloudkit',
+        force: true,
+        extra: { releaseCheck: 'v1.4.0/cloudkit-changed-rows-write', baselineTrimmed: String(trimmed) },
+    });
+};
+
+export const clearCloudKitWriteBaseline = (): void => {
+    localStorage.removeItem(CLOUDKIT_WRITE_BASELINE_STORAGE_KEY);
+};
+
+let uncommittedChangeToken: string | undefined;
+let uncommittedTokenReset = false;
+let uncommittedReadReturnedRecords = false;
+
+export const commitCloudKitChangeToken = (): void => {
+    if (uncommittedChangeToken !== undefined) localStorage.setItem(CLOUDKIT_CHANGE_TOKEN_KEY, uncommittedChangeToken);
+    if (uncommittedTokenReset) localStorage.setItem(CLOUDKIT_TOKEN_RESET_KEY, '1');
+    uncommittedChangeToken = undefined;
+    uncommittedTokenReset = false;
+    uncommittedReadReturnedRecords = false;
+};
+
+const DOCUMENT_RECORD_TYPES: ReadonlySet<string> = new Set(Object.values(RECORD_TYPES));
+
+const documentChangesOnly = <T>(byType: Record<string, T[]> | undefined): Record<string, T[]> =>
+    Object.fromEntries(Object.entries(byType ?? {}).filter(([recordType]) => DOCUMENT_RECORD_TYPES.has(recordType)));
+
 export const readRemoteCloudKit = async (): Promise<AppData | null> => {
     if (!isCloudKitAvailable()) return null;
     remoteEmptyRecordTypes.clear();
 
     try {
-        const changeToken = localStorage.getItem(CLOUDKIT_CHANGE_TOKEN_KEY);
+        uncommittedChangeToken = undefined;
+        if (uncommittedReadReturnedRecords) {
+            uncommittedReadReturnedRecords = false;
+            void logInfo('CloudKit re-read changes that an earlier read did not keep', {
+                scope: 'cloudkit',
+                force: true,
+                extra: { releaseCheck: 'v1.3.10/desktop-cloudkit-token-after-merge', outcome: 'reread' },
+            });
+        }
+        uncommittedTokenReset = !localStorage.getItem(CLOUDKIT_TOKEN_RESET_KEY);
+        const savedChangeToken = localStorage.getItem(CLOUDKIT_CHANGE_TOKEN_KEY);
+        if (uncommittedTokenReset && savedChangeToken) {
+            void logInfo('CloudKit reads every record once to recover changes an older version skipped', {
+                scope: 'cloudkit',
+                force: true,
+                extra: { releaseCheck: 'v1.3.10/desktop-cloudkit-token-after-merge', outcome: 'reset' },
+            });
+        }
+        const changeToken = savedChangeToken;
 
 
         if (changeToken) {
@@ -158,12 +256,18 @@ export const readRemoteCloudKit = async (): Promise<AppData | null> => {
                     scope: 'cloudkit',
                 });
                 localStorage.removeItem(CLOUDKIT_CHANGE_TOKEN_KEY);
-                return await fullFetch();
+                const remote = await fullFetch(true);
+                storeWriteBaseline({ baseline: forgetCloudKitVanishedRecords(loadWriteBaseline()), trimmed: 0 });
+                return remote;
             }
 
+            if (result.zoneGone) {
+                await recreateDeletedZone();
+                return await fullFetch(true);
+            }
 
             if (result.changeToken) {
-                localStorage.setItem(CLOUDKIT_CHANGE_TOKEN_KEY, result.changeToken);
+                uncommittedChangeToken = result.changeToken;
             }
 
 
@@ -171,14 +275,14 @@ export const readRemoteCloudKit = async (): Promise<AppData | null> => {
                 Object.values(result.records).some((arr) => arr.length > 0) ||
                 Object.values(result.deletedIDs).some((arr) => arr.length > 0);
 
-            if (!hasChanges) return null;
+            if (!hasChanges && !uncommittedTokenReset) return null;
 
 
             return await fullFetch();
         }
 
 
-        return await fullFetch();
+        return await fullFetch(true);
     } catch (error) {
         void logError(error instanceof Error ? error : new Error(String(error)), {
             scope: 'cloudkit',
@@ -194,14 +298,13 @@ const remoteEmptyRecordTypes = new Set<string>();
 const saveRecordsOfType = async (
     recordType: string,
     records: unknown[],
-): Promise<{ conflictIDs: string[]; savedCount?: number }> => {
-    const assumeNew = remoteEmptyRecordTypes.delete(recordType);
-    return await invokeNative<{ conflictIDs: string[]; savedCount?: number }>('cloudkit_save_records', {
+    assumeNew: boolean,
+): Promise<{ conflictIDs: string[]; savedCount?: number }> =>
+    await invokeNative<{ conflictIDs: string[]; savedCount?: number }>('cloudkit_save_records', {
         recordType,
         recordsJson: JSON.stringify(records),
         assumeNew,
     });
-};
 
 export const writeRemoteCloudKit = async (data: AppData): Promise<void> => {
     if (!isCloudKitAvailable()) return;
@@ -213,46 +316,44 @@ export const writeRemoteCloudKit = async (data: AppData): Promise<void> => {
         const allAreas = Array.isArray(data.areas) ? data.areas : [];
         const allPeople = Array.isArray(data.people) ? data.people : [];
 
+        let baseline = loadWriteBaseline();
+        const plan = planCloudKitWrite(
+            { tasks: allTasks, projects: allProjects, sections: allSections, areas: allAreas, people: allPeople, settings: data.settings },
+            baseline,
+            new Date().toISOString(),
+        );
+        void logInfo('CloudKit upload compared with the last confirmed save', {
+            scope: 'cloudkit',
+            force: true,
+            extra: { releaseCheck: 'v1.4.0/cloudkit-changed-rows-write', ...describeCloudKitWritePlan(plan) },
+        });
+        if (isCloudKitWritePlanEmpty(plan)) return;
+
+        const typesFoundEmpty = new Set(remoteEmptyRecordTypes);
+        remoteEmptyRecordTypes.clear();
+        const document = { tasks: allTasks, projects: allProjects, sections: allSections, areas: allAreas, people: allPeople };
+        let trimmed = 0;
+        const keep = (next: CloudKitWriteBaseline): CloudKitWriteBaseline => {
+            const fit = fitCloudKitWriteBaseline(next, document, WRITE_BASELINE_MAX_BYTES);
+            trimmed += storeWriteBaseline(fit);
+            return fit.baseline;
+        };
         const saveResults: { conflictIDs: string[]; savedCount?: number }[] = [];
-
-        if (allTasks.length > 0) {
-            saveResults.push(
-                await saveRecordsOfType(RECORD_TYPES.task, allTasks),
-            );
-        }
-        if (allProjects.length > 0) {
-            saveResults.push(
-                await saveRecordsOfType(RECORD_TYPES.project, allProjects),
-            );
-        }
-        if (allSections.length > 0) {
-            saveResults.push(
-                await saveRecordsOfType(RECORD_TYPES.section, allSections),
-            );
-        }
-        if (allAreas.length > 0) {
-            saveResults.push(
-                await saveRecordsOfType(RECORD_TYPES.area, allAreas),
-            );
-        }
-        if (allPeople.length > 0) {
-            saveResults.push(
-                await saveRecordsOfType(RECORD_TYPES.person, allPeople),
-            );
-        }
-
-
-        if (data.settings && Object.keys(data.settings).length > 0) {
-            const settingsRecord = [
-                {
-                    id: 'settings',
-                    payload: data.settings,
-                    updatedAt: new Date().toISOString(),
-                },
-            ];
-            saveResults.push(
-                await saveRecordsOfType(RECORD_TYPES.settings, settingsRecord),
-            );
+        try {
+            for (const save of plan.saves) {
+                const result = await saveRecordsOfType(save.recordType, save.rows, typesFoundEmpty.has(save.recordType));
+                saveResults.push(result);
+                baseline = keep(recordCloudKitRowsSaved(baseline, save.recordType, save.rows, result.conflictIDs ?? []));
+            }
+            await Promise.all(plan.deletes.map(async (deletion) => {
+                await invokeNative('cloudkit_delete_records', {
+                    recordType: deletion.recordType,
+                    recordIds: deletion.ids,
+                });
+                baseline = keep(recordCloudKitRowsDeleted(baseline, deletion.recordType, deletion.ids));
+            }));
+        } finally {
+            reportWriteBaselineTrimmed(trimmed);
         }
 
         const allConflicts = saveResults.flatMap((r) => r.conflictIDs ?? []);
@@ -273,15 +374,23 @@ export const writeRemoteCloudKit = async (data: AppData): Promise<void> => {
         }
 
 
-        await deletePurgedRecords(data);
-
-
         if (allConflicts.length === 0) {
             const changeResult = await invokeNative<ChangeResult>('cloudkit_fetch_changes', {
-                changeToken: localStorage.getItem(CLOUDKIT_CHANGE_TOKEN_KEY) ?? null,
+                changeToken: uncommittedChangeToken ?? localStorage.getItem(CLOUDKIT_CHANGE_TOKEN_KEY) ?? null,
             });
-            if (changeResult.changeToken) {
-                localStorage.setItem(CLOUDKIT_CHANGE_TOKEN_KEY, changeResult.changeToken);
+            if (changeResult.changeToken && !changeResult.tokenExpired) {
+                if (isCloudKitChangeSetOwnUpload(baseline, {
+                    records: documentChangesOnly(changeResult.records),
+                    deletedIDs: documentChangesOnly(changeResult.deletedIDs),
+                })) {
+                    uncommittedChangeToken = changeResult.changeToken;
+                } else {
+                    void logInfo('CloudKit kept unread changes from another device for the next sync', {
+                        scope: 'cloudkit',
+                        force: true,
+                        extra: { releaseCheck: 'v1.3.10/desktop-cloudkit-token-after-merge', outcome: 'kept-unread' },
+                    });
+                }
             }
         }
 
@@ -374,7 +483,17 @@ export const consumePendingRemoteChange = async (): Promise<boolean> => {
 };
 
 
-async function fullFetch(): Promise<AppData> {
+async function fullFetch(needsBaselineToken = false): Promise<AppData> {
+    if (needsBaselineToken) {
+        const startingPosition = () => invokeNative<ChangeResult>('cloudkit_fetch_changes', { changeToken: null })
+            .catch(() => undefined);
+        let start = await startingPosition();
+        if (start?.zoneGone) {
+            await recreateDeletedZone();
+            start = await startingPosition();
+        }
+        uncommittedChangeToken = start?.changeToken || undefined;
+    }
     const [tasks, projects, sections, areas, people, settingsRecords] = await Promise.all([
         invokeNative<Array<Record<string, unknown>>>('cloudkit_fetch_all_records', { recordType: RECORD_TYPES.task }),
         invokeNative<Array<Record<string, unknown>>>('cloudkit_fetch_all_records', { recordType: RECORD_TYPES.project }),
@@ -395,6 +514,21 @@ async function fullFetch(): Promise<AppData> {
     }
 
 
+    const asRows = (records: unknown): unknown[] => (Array.isArray(records) ? records : []);
+    const remoteRows = {
+        [RECORD_TYPES.task]: asRows(tasks),
+        [RECORD_TYPES.project]: asRows(projects),
+        [RECORD_TYPES.section]: asRows(sections),
+        [RECORD_TYPES.area]: asRows(areas),
+        [RECORD_TYPES.person]: asRows(people),
+        [RECORD_TYPES.settings]: asRows(settingsRecords),
+    };
+    reportWriteBaselineTrimmed(storeWriteBaseline(trimCloudKitWriteBaseline(
+        reconcileCloudKitWriteBaselineWithFullRead(loadWriteBaseline(), remoteRows),
+        remoteRows,
+        WRITE_BASELINE_MAX_BYTES,
+    )));
+
     let settings: Record<string, unknown> = {};
     if (Array.isArray(settingsRecords) && settingsRecords.length > 0) {
         const settingsRecord = settingsRecords[0];
@@ -404,20 +538,7 @@ async function fullFetch(): Promise<AppData> {
     }
 
 
-    const changeToken = localStorage.getItem(CLOUDKIT_CHANGE_TOKEN_KEY);
-    if (!changeToken) {
-        try {
-            const result = await invokeNative<ChangeResult>('cloudkit_fetch_changes', {
-                changeToken: null,
-            });
-            if (result.changeToken) {
-                localStorage.setItem(CLOUDKIT_CHANGE_TOKEN_KEY, result.changeToken);
-            }
-        } catch {
-
-        }
-    }
-
+    uncommittedReadReturnedRecords = true;
     return {
         tasks: Array.isArray(tasks) ? tasks : [],
         projects: Array.isArray(projects) ? projects : [],
@@ -426,31 +547,4 @@ async function fullFetch(): Promise<AppData> {
         people: Array.isArray(people) ? people : [],
         settings,
     } as unknown as AppData;
-}
-
-async function deletePurgedRecords(data: AppData): Promise<void> {
-    const purgedTaskIDs = (data.tasks ?? []).filter((t) => t.purgedAt).map((t) => t.id);
-    const purgedProjectIDs = (data.projects ?? []).filter((p) => (p as any).purgedAt).map((p) => p.id);
-
-    const deletePromises: Promise<boolean>[] = [];
-    if (purgedTaskIDs.length > 0) {
-        deletePromises.push(
-            invokeNative('cloudkit_delete_records', {
-                recordType: RECORD_TYPES.task,
-                recordIds: purgedTaskIDs,
-            }),
-        );
-    }
-    if (purgedProjectIDs.length > 0) {
-        deletePromises.push(
-            invokeNative('cloudkit_delete_records', {
-                recordType: RECORD_TYPES.project,
-                recordIds: purgedProjectIDs,
-            }),
-        );
-    }
-
-    if (deletePromises.length > 0) {
-        await Promise.all(deletePromises);
-    }
 }

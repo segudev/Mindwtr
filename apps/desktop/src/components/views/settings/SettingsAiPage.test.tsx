@@ -16,9 +16,10 @@ const t = {
     aiProviderOpenAI: 'OpenAI',
     aiProviderGemini: 'Gemini',
     aiProviderAnthropic: 'Anthropic (Claude)',
+    aiProviderOpenAICompatible: 'OpenAI-compatible',
     aiModel: 'Model',
     aiBaseUrl: 'Custom OpenAI-compatible base URL',
-    aiBaseUrlHint: 'Leave blank for official OpenAI. Set this for local or third-party OpenAI-compatible APIs such as llama.cpp, Ollama, LM Studio, GLM, or vLLM.',
+    aiBaseUrlHint: 'The base URL of your OpenAI-compatible server, such as llama.cpp, Ollama, LM Studio, OpenRouter, GLM, or vLLM.',
     aiBaseUrlModelHint: 'This model looks non-OpenAI. If you are using GLM or another OpenAI-compatible provider, set a custom base URL.',
     aiExtraBodyParams: 'Extra request parameters',
     aiExtraBodyParamsDesc: 'Optional JSON object merged into OpenAI-compatible requests.',
@@ -33,6 +34,7 @@ const t = {
     aiRequestTimeoutSeconds: '{{seconds}} seconds',
     aiConsentTitle: 'Enable AI Features?',
     aiConsentDescription: 'To use this feature, your task data will be sent to {provider} for processing.',
+    aiConsentDescriptionCompatible: 'Your task text will be sent to your configured OpenAI-compatible endpoint.',
     aiConsentCancel: 'Cancel',
     aiConsentAgree: 'Agree',
     aiReasoning: 'Reasoning effort',
@@ -50,6 +52,7 @@ const t = {
     aiThinkingHigh: 'High',
     aiApiKey: 'API key',
     aiApiKeyHint: 'Stored locally on this device. Never synced. Official OpenAI requires a key. Custom OpenAI-compatible endpoints may also require one; leave it blank only if your endpoint allows unauthenticated requests.',
+    aiApiKeyCompatibleHint: 'Use the API key for your local or self-hosted OpenAI-compatible server if it requires one.',
     speechTitle: 'Speech to text',
     speechDesc: 'Transcribe voice captures and map them into task fields.',
     speechEnable: 'Enable speech to text',
@@ -176,21 +179,88 @@ describe('SettingsAiPage', () => {
         expect(getByLabelText('Request timeout')).toHaveValue('120');
     });
 
+    it('offers OpenAI, Gemini, Claude and OpenAI-compatible in that order', () => {
+        const { getByLabelText, getByRole } = render(<SettingsAiPage {...baseProps} />);
+
+        fireEvent.click(getByRole('button', { name: /Enable AI assistant/i }));
+
+        const options = [...getByLabelText('Provider').querySelectorAll('option')];
+        expect(options.map((option) => [option.value, option.textContent])).toEqual([
+            ['openai', 'OpenAI'],
+            ['gemini', 'Gemini'],
+            ['anthropic', 'Anthropic (Claude)'],
+            ['openai-compatible', 'OpenAI-compatible'],
+        ]);
+    });
+
+    it('shows the base URL and extra parameters only for OpenAI-compatible', () => {
+        const official = render(<SettingsAiPage {...baseProps} aiBaseUrl="http://localhost:11434/v1" />);
+        fireEvent.click(official.getByRole('button', { name: /Enable AI assistant/i }));
+        expect(official.queryByLabelText('Custom OpenAI-compatible base URL')).not.toBeInTheDocument();
+        expect(official.queryByRole('button', { name: /Extra request parameters/i })).not.toBeInTheDocument();
+        expect(official.getByLabelText('Reasoning effort')).toBeInTheDocument();
+        official.unmount();
+
+        const compatible = render(
+            <SettingsAiPage {...baseProps} aiProvider="openai-compatible" aiBaseUrl="http://localhost:11434/v1" />
+        );
+        fireEvent.click(compatible.getByRole('button', { name: /Enable AI assistant/i }));
+        expect(compatible.getByLabelText('Custom OpenAI-compatible base URL')).toHaveValue('http://localhost:11434/v1');
+        expect(compatible.getByRole('button', { name: /Extra request parameters/i })).toBeInTheDocument();
+        expect(compatible.getByLabelText('Reasoning effort')).toBeInTheDocument();
+    });
+
+    it('marks the base URL hint as a warning while OpenAI-compatible has no server URL', () => {
+        const blank = render(<SettingsAiPage {...baseProps} aiProvider="openai-compatible" aiBaseUrl="  " />);
+        fireEvent.click(blank.getByRole('button', { name: /Enable AI assistant/i }));
+        expect(blank.getByText(t.aiBaseUrlHint)).toHaveClass('text-warning');
+        blank.unmount();
+
+        const filled = render(<SettingsAiPage {...baseProps} aiProvider="openai-compatible" aiBaseUrl="http://localhost:11434/v1" />);
+        fireEvent.click(filled.getByRole('button', { name: /Enable AI assistant/i }));
+        expect(filled.getByText(t.aiBaseUrlHint)).not.toHaveClass('text-warning');
+    });
+
+    it('keeps the stored-locally key hint and notes that OpenAI-compatible servers may not need an API key', () => {
+        const compatible = render(
+            <SettingsAiPage {...baseProps} aiProvider="openai-compatible" />
+        );
+        fireEvent.click(compatible.getByRole('button', { name: /Enable AI assistant/i }));
+        expect(compatible.getByText(t.aiApiKeyHint)).toBeInTheDocument();
+        expect(compatible.getByText(t.aiApiKeyCompatibleHint)).toBeInTheDocument();
+        compatible.unmount();
+
+        const official = render(<SettingsAiPage {...baseProps} aiProvider="openai" />);
+        fireEvent.click(official.getByRole('button', { name: /Enable AI assistant/i }));
+        expect(official.getByText(t.aiApiKeyHint)).toBeInTheDocument();
+        expect(official.queryByText(t.aiApiKeyCompatibleHint)).not.toBeInTheDocument();
+    });
+
+    it('asks consent for the configured OpenAI-compatible endpoint instead of a named provider', async () => {
+        const { findByText, getByRole } = render(
+            <SettingsAiPage {...baseProps} aiEnabled={false} aiProvider="openai-compatible" />
+        );
+
+        fireEvent.click(getByRole('switch', { name: 'Enable AI assistant' }));
+
+        expect(await findByText(t.aiConsentDescriptionCompatible)).toBeInTheDocument();
+    });
+
     it('warns when a non-OpenAI model is configured without a custom endpoint', () => {
-        const { getByRole, getByText } = render(<SettingsAiPage {...baseProps} />);
+        const { getByRole, getByText } = render(<SettingsAiPage {...baseProps} aiProvider="openai-compatible" />);
 
         fireEvent.click(getByRole('button', { name: /Enable AI assistant/i }));
 
         expect(getByText('Custom OpenAI-compatible base URL')).toBeInTheDocument();
         expect(getByText('This model looks non-OpenAI. If you are using GLM or another OpenAI-compatible provider, set a custom base URL.')).toBeInTheDocument();
-        expect(getByText('Stored locally on this device. Never synced. Official OpenAI requires a key. Custom OpenAI-compatible endpoints may also require one; leave it blank only if your endpoint allows unauthenticated requests.')).toBeInTheDocument();
     });
 
     it('saves extra OpenAI-compatible request parameters from folded JSON input', () => {
         const onUpdateAISettings = vi.fn();
-        const { getByPlaceholderText, getByRole, getByText } = render(
+        const { getByRole, getByText } = render(
             <SettingsAiPage
                 {...baseProps}
+                aiProvider="openai-compatible"
                 onUpdateAISettings={onUpdateAISettings}
             />
         );
@@ -198,7 +268,7 @@ describe('SettingsAiPage', () => {
         fireEvent.click(getByRole('button', { name: /Enable AI assistant/i }));
         expect(getByText('Extra request parameters')).toBeInTheDocument();
         fireEvent.click(getByRole('button', { name: /Extra request parameters/i }));
-        fireEvent.change(getByPlaceholderText(/thinking/), {
+        fireEvent.change(getByRole('textbox', { name: 'Extra request parameters' }), {
             target: { value: '{ "thinking": { "type": "disabled" } }' },
         });
         fireEvent.click(getByRole('button', { name: 'Save parameters' }));
@@ -343,6 +413,7 @@ describe('SettingsAiPage', () => {
         const { getByLabelText, getByRole } = render(
             <SettingsAiPage
                 {...baseProps}
+                aiProvider="openai-compatible"
                 aiBaseUrl="http://localhost:11434/v1"
                 speechProvider="openai"
                 speechModel="gpt-4o-transcribe"

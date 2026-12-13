@@ -40,7 +40,6 @@ import { ErrorBoundary } from '../ErrorBoundary';
 import { useLanguage } from '../../contexts/language-context';
 import { PromptModal } from '../PromptModal';
 import { ProjectsSidebar } from './projects/ProjectsSidebar';
-import { AreaManagerModal } from './projects/AreaManagerModal';
 import { ProjectWorkspace } from './projects/ProjectWorkspace';
 import { ProjectToSectionDialog } from './projects/ProjectToSectionDialog';
 import { computeProjectAreaDragResult } from './projects/project-area-dnd';
@@ -55,8 +54,6 @@ import type { ProjectAreaSection } from './projects/project-area-collapse';
 import {
     DEFAULT_AREA_COLOR,
     getProjectColor,
-    sortAreasByColor as sortAreasByColorIds,
-    sortAreasByName as sortAreasByNameIds,
 } from './projects/projects-utils';
 import { usePerformanceMonitor } from '../../hooks/usePerformanceMonitor';
 import { checkBudget } from '../../config/performanceBudgets';
@@ -82,6 +79,7 @@ import {
 } from '../../constants/layout';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { usePersistedViewState } from '../../hooks/usePersistedViewState';
+import { useIsFocusMode } from './list/ViewChrome';
 import { getWorkspaceCache } from '../../lib/workspace-cache';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 
@@ -168,9 +166,6 @@ export function ProjectsView() {
         projects,
         areas,
         addArea,
-        updateArea,
-        deleteArea,
-        reorderAreas,
         reorderProjects,
         addProject,
         updateProject,
@@ -218,9 +213,6 @@ export function ProjectsView() {
     const [isSidebarResizing, setIsSidebarResizing] = useState(false);
     const [availableProjectsWidth, setAvailableProjectsWidth] = useState<number | null>(null);
     const [compactSidebarOpen, setCompactSidebarOpen] = useState(false);
-    const [showAreaManager, setShowAreaManager] = useState(false);
-    const [newAreaName, setNewAreaName] = useState('');
-    const [newAreaColor, setNewAreaColor] = useState<string | undefined>(DEFAULT_AREA_COLOR);
     const [showQuickAreaPrompt, setShowQuickAreaPrompt] = useState(false);
     const [pendingAreaAssignProjectId, setPendingAreaAssignProjectId] = useState<string | null>(null);
     const [isCreatingProject, setIsCreatingProject] = useState(false);
@@ -253,9 +245,15 @@ export function ProjectsView() {
     }, [setPersistedViewState]);
     const fallbackProjectsWidth = typeof window === 'undefined' ? PROJECTS_VIEW_DEFAULT_MAX_WIDTH : window.innerWidth;
     const isCompactProjectsLayout = (availableProjectsWidth ?? fallbackProjectsWidth) < 760;
+    const isFocusMode = useIsFocusMode();
+    const [focusModeSidebarOpen, setFocusModeSidebarOpen] = useState(false);
+    useEffect(() => { setFocusModeSidebarOpen(false); }, [isFocusMode]);
+    const focusModeOwnsSidebar = isFocusMode && Boolean(selectedProjectId) && !isCompactProjectsLayout;
     const projectsSidebarVisible = isCompactProjectsLayout
         ? compactSidebarOpen
-        : !projectsSidebarCollapsed;
+        : focusModeOwnsSidebar
+            ? focusModeSidebarOpen
+            : !projectsSidebarCollapsed;
     const projectsSidebarEffectivelyCollapsed = !projectsSidebarVisible;
 
     const toggleProjectsSidebarCollapsed = useCallback(() => {
@@ -263,11 +261,15 @@ export function ProjectsView() {
             setCompactSidebarOpen((current) => !current);
             return;
         }
+        if (focusModeOwnsSidebar) {
+            setFocusModeSidebarOpen((current) => !current);
+            return;
+        }
         setPersistedViewState((current) => ({
             ...current,
             projectsSidebarCollapsed: !current.projectsSidebarCollapsed,
         }));
-    }, [isCompactProjectsLayout, setPersistedViewState]);
+    }, [focusModeOwnsSidebar, isCompactProjectsLayout, setPersistedViewState]);
 
     useEffect(() => {
         if (!isCompactProjectsLayout) setCompactSidebarOpen(false);
@@ -467,19 +469,12 @@ export function ProjectsView() {
         sortedAreas,
         areaById,
         areaFilterLabel,
-        areaSensors,
         toggleAreaCollapse,
-        handleAreaDragEnd,
-        handleDeleteArea,
     } = useAreaSidebarState({
         areas,
         settings,
         t,
-        reorderAreas,
-        deleteArea,
         setCollapsedAreas,
-        requestConfirmation,
-        showToast,
     });
 
     const getProjectColorForTask = (project: Project) => getProjectColor(project, areaById, DEFAULT_AREA_COLOR, settings?.theme);
@@ -487,9 +482,6 @@ export function ProjectsView() {
     useEffect(() => {
         setNewProjectAreaId(selectedAreaValue !== ALL_AREAS && selectedAreaValue !== NO_AREA ? selectedAreaValue : '');
     }, [selectedAreaValue, ALL_AREAS, NO_AREA]);
-
-    const sortAreasByName = () => reorderAreas(sortAreasByNameIds(sortedAreas));
-    const sortAreasByColor = () => reorderAreas(sortAreasByColorIds(sortedAreas));
 
     const {
         tagOptions,
@@ -884,7 +876,6 @@ export function ProjectsView() {
                             language={language}
                             onDuplicateProject={handleDuplicateProject}
                             onConvertProjectToSection={handleConvertProjectToSection}
-                            onManageAreas={() => setShowAreaManager(true)}
                             onRequestQuickArea={(projectId) => {
                                 setPendingAreaAssignProjectId(projectId);
                                 setShowQuickAreaPrompt(true);
@@ -909,39 +900,6 @@ export function ProjectsView() {
                 </DragOverlay>
                 </DndContext>
 
-                {showAreaManager && (
-                    <AreaManagerModal
-                        sortedAreas={sortedAreas}
-                        areaSensors={areaSensors}
-                        onDragEnd={handleAreaDragEnd}
-                        onDeleteArea={handleDeleteArea}
-                        onUpdateArea={updateArea}
-                        newAreaColor={newAreaColor}
-                        onChangeNewAreaColor={setNewAreaColor}
-                        newAreaName={newAreaName}
-                        onChangeNewAreaName={(event) => setNewAreaName(event.target.value)}
-                        onCreateArea={async () => {
-                            const name = newAreaName.trim();
-
-                            if (!name || isManageAreaNameTaken('newArea', name, areas)) return;
-                            setIsAreaCreating(true);
-                            try {
-                                await addArea(name, { color: newAreaColor });
-                                setNewAreaName('');
-                            } catch (error) {
-                                reportError('Failed to create area', error);
-                                showToast(tFallback(t, 'projects.createAreaFailed', 'Failed to create area'), 'error');
-                            } finally {
-                                setIsAreaCreating(false);
-                            }
-                        }}
-                        isCreatingArea={isAreaCreating}
-                        onSortByName={sortAreasByName}
-                        onSortByColor={sortAreasByColor}
-                        onClose={() => setShowAreaManager(false)}
-                        t={t}
-                    />
-                )}
 
                 <PromptModal
                     isOpen={showQuickAreaPrompt}
@@ -964,7 +922,7 @@ export function ProjectsView() {
                         const targetProjectId = pendingAreaAssignProjectId;
                         setIsAreaCreating(true);
                         try {
-                            await addArea(name, { color: newAreaColor });
+                            await addArea(name, { color: DEFAULT_AREA_COLOR });
                             const state = useTaskStore.getState();
                             const matching = [...state.areas]
                                 .filter((area) => area.name.trim().toLowerCase() === name.toLowerCase())

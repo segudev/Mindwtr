@@ -35,6 +35,7 @@ export type QuickCaptureOptions = {
     destination?: CaptureDestination;
     audioDestination?: CaptureDestinationSnapshot;
     sectionId?: string;
+    status?: 'next';
 
     note: string;
 
@@ -520,6 +521,7 @@ export function buildQuickCaptureRequest(
         parsed.projectTitle = options.audioDestination.projectToCreate?.title;
     }
     const pickedDueDate = getQuickCapturePickedDueDate(options, context.formatDate);
+    const preset = presetUnderOptions(context.initialProps, options);
     const prioritiesEnabled = resolveFeatureFlags(context.settings).priorities;
     return {
         input: {
@@ -527,7 +529,7 @@ export function buildQuickCaptureRequest(
             rawInput: trimmed,
             fallbackTitle: input.fallbackTitle,
             projects,
-            initialProps: presetUnderOptions(context.initialProps, options),
+            initialProps: options.status ? { ...preset, status: options.status } : preset,
             extraProps: input.extraProps,
             selectedAreaId: options.audioDestination ? (options.audioDestination.destination.kind === 'area' ? options.audioDestination.destination.id : null) : options.areaId,
             destination: resolvedDestination.projectToCreate && resolvedDestination.available ? undefined : resolvedDestination.destination,
@@ -758,7 +760,7 @@ export function buildQuickCaptureView(text: string, options: QuickCaptureOptions
             },
             clear: { type: 'clearDueDate' },
             quickDates: QUICK_CAPTURE_DATE_PRESETS.map((preset) => {
-                const selected = isQuickDatePresetSelected(preset, dueDate, context.now);
+                const selected = isQuickDatePresetSelected(preset, dueDate, context.now, QUICK_CAPTURE_DATE_PRESETS);
 
                 const day = getQuickDate(preset, context.now)!;
                 return {

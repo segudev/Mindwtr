@@ -1,4 +1,4 @@
-import { getProjectAccentColor } from '@mindwtr/core';
+import { formatListItemCount, getProjectAccentColor } from '@mindwtr/core';
 import React from 'react';
 import {
     DndContext,
@@ -26,12 +26,13 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { TaskItem } from '../TaskItem';
 import { ErrorBoundary } from '../ErrorBoundary';
-import { shallow, useTaskStore, sortTasksBy, sortTasksByBoardOrder, buildProjectOrderMap, compareTasksByProjectThenOrder, getSequentialFirstTaskIds, getTaskSequencing, hasTaskSequences, isSequentialChainStatus, isTaskSequenceBlocked, translateWithFallback, createTaskFilterPredicate, hasActiveFilterCriteria, getUsedTaskTokens, tFallback } from '@mindwtr/core';
+import { formatI18nTemplate, shallow, useTaskStore, sortTasksBy, sortTasksByBoardOrder, buildProjectOrderMap, compareTasksByProjectThenOrder, getSequentialFirstTaskIds, getTaskSequencing, hasTaskSequences, isSequentialChainStatus, isTaskSequenceBlocked, translateWithFallback, createTaskFilterPredicate, hasActiveFilterCriteria, getUsedTaskTokens, tFallback } from '@mindwtr/core';
 import { buildActiveFilterChips, removeFilterChipFromCriteria } from './list/active-filter-chips';
 import { resolveBoardDragEnd } from './board-view-dnd';
+import { openProjectNextActionPrompt } from '../Task/ProjectNextActionPromptHost';
 import type { Task, TaskStatus, FilterCriteria } from '@mindwtr/core';
 import { useLanguage } from '../../contexts/language-context';
-import { Filter, GripVertical } from 'lucide-react';
+import { ChevronsLeftRight, ChevronsRightLeft, Filter, GripVertical } from 'lucide-react';
 import { useUiStore } from '../../store/ui-store';
 import { usePerformanceMonitor } from '../../hooks/usePerformanceMonitor';
 import { checkBudget } from '../../config/performanceBudgets';
@@ -47,12 +48,16 @@ import { beginRendererActivity, recordRendererActivity } from '../../lib/rendere
 
 const BOARD_VIEW_STATE_STORAGE_KEY = 'mindwtr:view:board:v1';
 
+const COLUMN_STATUSES: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'done'];
+
 type BoardPersistedViewState = {
     filtersOpen: boolean;
+    foldedColumns: TaskStatus[];
 };
 
 const DEFAULT_BOARD_VIEW_STATE: BoardPersistedViewState = {
     filtersOpen: false,
+    foldedColumns: ['done'],
 };
 
 function sanitizeBoardViewState(value: unknown, fallback: BoardPersistedViewState): BoardPersistedViewState {
@@ -61,10 +66,11 @@ function sanitizeBoardViewState(value: unknown, fallback: BoardPersistedViewStat
         : {};
     return {
         filtersOpen: typeof parsed.filtersOpen === 'boolean' ? parsed.filtersOpen : fallback.filtersOpen,
+        foldedColumns: Array.isArray(parsed.foldedColumns)
+            ? COLUMN_STATUSES.filter((status) => parsed.foldedColumns?.includes(status))
+            : fallback.foldedColumns,
     };
 }
-
-const COLUMN_STATUSES: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'done'];
 
 const getColumns = (t: (key: string) => string): { id: TaskStatus; label: string }[] => [
     { id: 'inbox', label: tFallback(t, 'list.inbox', 'Inbox') },
@@ -91,64 +97,106 @@ function DroppableColumn({
     id,
     label,
     tasks,
+    taskCount,
     emptyState,
     onQuickAdd,
     dragLabel,
     compact,
+    folded,
+    onToggleFold,
+    showColumnLabel,
+    hideColumnLabel,
 }: {
     id: TaskStatus;
     label: string;
     tasks: Task[];
+    taskCount: number;
     emptyState: { title: string; body: string; action: string };
     onQuickAdd: (status: TaskStatus) => void;
     dragLabel: string;
     compact?: boolean;
+    folded: boolean;
+    onToggleFold: (status: TaskStatus) => void;
+    showColumnLabel: string;
+    hideColumnLabel: string;
 }) {
-    const { setNodeRef } = useDroppable({ id });
-
+    const { setNodeRef, isOver } = useDroppable({ id });
+    const toggleLabel = folded ? showColumnLabel : hideColumnLabel;
+    const toggleButton = (
+        <button
+            type="button"
+            onClick={() => onToggleFold(id)}
+            aria-expanded={!folded}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            className={folded
+                ? 'flex h-full w-full flex-col items-center gap-3 rounded-b-xl px-1 py-3 text-muted-foreground hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50'
+                : 'shrink-0 rounded p-1 text-muted-foreground/70 hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50'}
+        >
+            {folded ? (
+                <>
+                    <ChevronsLeftRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="text-[11px] font-medium bg-muted/60 px-1.5 py-0.5 rounded-full">{taskCount}</span>
+                    <span className="text-sm font-semibold text-foreground [writing-mode:vertical-rl] whitespace-nowrap">{label}</span>
+                </>
+            ) : (
+                <ChevronsRightLeft className="h-4 w-4" aria-hidden="true" />
+            )}
+        </button>
+    );
 
     const columnPadding = compact ? 'px-2 pt-2' : 'px-3 pt-3';
     const headerMargin = compact ? 'mb-3' : 'mb-4';
     const listSpacing = compact ? 'space-y-2' : 'space-y-3';
     const columnMinWidth = compact ? 'min-w-[36ch]' : 'min-w-[40ch]';
+    const frame = `flex flex-col h-full bg-muted/20 rounded-xl border border-border/30 border-t-[3px] ${STATUS_BORDER[id]}`;
 
     return (
         <div
             ref={setNodeRef}
-            className={`flex flex-col h-full ${columnMinWidth} flex-1 bg-muted/20 rounded-xl border border-border/30 border-t-[3px] ${columnPadding} ${STATUS_BORDER[id]}`}
+            className={folded
+                ? `${frame} w-11 flex-none ${isOver ? 'ring-2 ring-primary/50' : ''}`
+                : `${frame} ${columnMinWidth} flex-1 ${columnPadding}`}
         >
-            <h3 className={`font-semibold ${headerMargin} flex items-center justify-between text-sm`}>
-                {label}
-                <span className="text-[11px] font-medium bg-muted/60 px-2 py-0.5 rounded-full text-muted-foreground">{tasks.length}</span>
-            </h3>
-            <div
-                className="flex-1 overflow-y-auto min-h-[100px] focus:outline-none focus:ring-2 focus:ring-primary/50 rounded-md px-1"
-                tabIndex={0}
-                role="list"
-                aria-label={`${label} tasks list`}
-            >
-                <div data-list-end className={`${listSpacing} ${LIST_END_GAP}`}>
-                {tasks.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center text-center text-xs text-muted-foreground py-6 px-2 gap-2">
-                        <div className="text-sm font-medium text-foreground">{emptyState.title}</div>
-                        <div>{emptyState.body}</div>
-                        <button
-                            type="button"
-                            onClick={() => onQuickAdd(id)}
-                            className="mt-1 text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-                        >
-                            {emptyState.action}
-                        </button>
-                    </div>
-                ) : (
-                    <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
-                        {tasks.map((task) => (
-                            <DraggableTask key={task.id} task={task} dragLabel={dragLabel} />
-                        ))}
-                    </SortableContext>
+            <div className={folded ? 'contents' : `${headerMargin} flex items-center gap-1`}>
+                {folded ? null : (
+                    <h3 className="font-semibold flex flex-1 items-center justify-between text-sm">
+                        {label}
+                        <span className="text-[11px] font-medium bg-muted/60 px-2 py-0.5 rounded-full text-muted-foreground">{taskCount}</span>
+                    </h3>
                 )}
-                </div>
+                {toggleButton}
             </div>
+            {folded ? null : (
+                <div
+                    className="flex-1 overflow-y-auto min-h-[100px] focus:outline-none focus:ring-2 focus:ring-primary/50 rounded-md px-1"
+                    tabIndex={0}
+                    role="list"
+                    aria-label={`${label} tasks list`}
+                >
+                    <div data-list-end className={`${listSpacing} ${LIST_END_GAP}`}>
+                    {tasks.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center text-center text-xs text-muted-foreground py-6 px-2 gap-2">
+                            <div className="text-sm font-medium text-foreground">{emptyState.title}</div>
+                            <div>{emptyState.body}</div>
+                            <button
+                                type="button"
+                                onClick={() => onQuickAdd(id)}
+                                className="mt-1 text-xs px-2 py-1 rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                            >
+                                {emptyState.action}
+                            </button>
+                        </div>
+                    ) : (
+                        <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
+                            {tasks.map((task) => (
+                                <DraggableTask key={task.id} task={task} dragLabel={dragLabel} />
+                            ))}
+                        </SortableContext>
+                    )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -245,6 +293,15 @@ export function BoardView() {
     const hasSearch = searchQuery.trim().length > 0;
     const hasBoardFilters = hasFilters || hasSearch;
     const showFiltersPanel = persistedViewState.filtersOpen;
+    const foldedColumns = persistedViewState.foldedColumns;
+    const toggleColumnFold = (status: TaskStatus) => {
+        setPersistedViewState((current) => ({
+            ...current,
+            foldedColumns: current.foldedColumns.includes(status)
+                ? current.foldedColumns.filter((folded) => folded !== status)
+                : [...current.foldedColumns, status],
+        }));
+    };
     const selectedContexts = criteria.contexts ?? [];
     const selectedTags = criteria.tags ?? [];
     const excludedContexts = criteria.excludedContexts ?? [];
@@ -401,41 +458,85 @@ export function BoardView() {
         [projectOrderMap],
     );
 
-    const getColumnTasks = React.useCallback((status: TaskStatus) => {
-        let list = filteredTasks.filter((task) => task.status === status);
-        if (status === 'next') {
-            list = list.filter((task) => (
-                !computeSequential || !isTaskSequenceBlocked(task, sequencing, sequentialProjectFirstTasks)
-            ));
-            if (sortBy === 'default') {
-                list = sortByProjectOrder(list);
+    const foldedColumnSet = React.useMemo(
+        () => new Set<TaskStatus>(foldedColumns),
+        [foldedColumns],
+    );
+
+    const { columnTasksByStatus, columnCountsByStatus, totalVisibleCount } = React.useMemo(() => {
+        const buckets: Record<TaskStatus, Task[]> = {
+            inbox: [],
+            next: [],
+            waiting: [],
+            someday: [],
+            reference: [],
+            done: [],
+            archived: [],
+        };
+        const counts: Record<TaskStatus, number> = {
+            inbox: 0,
+            next: 0,
+            waiting: 0,
+            someday: 0,
+            reference: 0,
+            done: 0,
+            archived: 0,
+        };
+        for (const task of filteredTasks) {
+            if (!COLUMN_STATUSES.includes(task.status)) continue;
+            if (
+                task.status === 'next'
+                && computeSequential
+                && isTaskSequenceBlocked(task, sequencing, sequentialProjectFirstTasks)
+            ) {
+                continue;
+            }
+            counts[task.status] += 1;
+            if (!foldedColumnSet.has(task.status)) {
+                buckets[task.status].push(task);
             }
         }
-        return sortBy === 'default' ? sortTasksByBoardOrder(list) : list;
-    }, [computeSequential, filteredTasks, sequencing, sequentialProjectFirstTasks, sortBy, sortByProjectOrder]);
+        for (const status of COLUMN_STATUSES) {
+            if (foldedColumnSet.has(status) || buckets[status].length <= 1) continue;
+            if (sortBy === 'default') {
+                const ordered = status === 'next' ? sortByProjectOrder(buckets[status]) : buckets[status];
+                buckets[status] = sortTasksByBoardOrder(ordered);
+            }
+        }
+        const total = COLUMN_STATUSES.reduce((sum, status) => sum + counts[status], 0);
+        return {
+            columnTasksByStatus: buckets,
+            columnCountsByStatus: counts,
+            totalVisibleCount: total,
+        };
+    }, [computeSequential, filteredTasks, foldedColumnSet, sequencing, sequentialProjectFirstTasks, sortBy, sortByProjectOrder]);
+
+    const getColumnTasks = React.useCallback(
+        (status: TaskStatus) => columnTasksByStatus[status] ?? [],
+        [columnTasksByStatus],
+    );
 
     const columnIdSet = React.useMemo(
         () => new Set<string>(getColumns(t).map((column) => column.id)),
         [t]
     );
 
-
-    const visibleTasks = React.useMemo(
-        () => COLUMN_STATUSES.flatMap((status) => getColumnTasks(status)),
-        [getColumnTasks],
-    );
     React.useEffect(() => {
         if (!computeSequential || sequentialPhase.current !== 'fired') return;
         sequentialPhase.current = 'committed';
         recordRendererActivity(sequentialActivity.current, 'committed', {
-            filteredCount: filteredTasks.length, visibleCount: visibleTasks.length,
+            filteredCount: filteredTasks.length, visibleCount: totalVisibleCount,
             sequentialProjectCount: sequencing.sequentialProjectIds.size + sequencing.sequentialSectionKeys.size,
             sequentialResultCount: sequentialProjectFirstTasks.size,
         });
-    }, [computeSequential, filteredTasks, visibleTasks, sequencing, sequentialProjectFirstTasks]);
+    }, [computeSequential, filteredTasks, totalVisibleCount, sequencing, sequentialProjectFirstTasks]);
+    const openColumnTasks = React.useMemo(
+        () => COLUMN_STATUSES.filter((status) => !foldedColumnSet.has(status)).flatMap((status) => columnTasksByStatus[status]),
+        [foldedColumnSet, columnTasksByStatus],
+    );
     const [selectedTaskIndex, setSelectedTaskIndex] = React.useState(0);
     useTaskListScope({
-        getTasks: () => visibleTasks,
+        getTasks: () => openColumnTasks,
         getSelectedIndex: () => selectedTaskIndex,
         setSelectedIndex: setSelectedTaskIndex,
         t,
@@ -478,14 +579,18 @@ export function BoardView() {
             overColumnTaskIds: overTask ? getColumnTasks(overTask.status).map((task) => task.id) : undefined,
             canReorder: sortBy === 'default',
         });
+        const moveBoardTask = async (taskId: string, status: TaskStatus) => {
+            const result = await moveTask(taskId, status);
+            if (status === 'done' && result.success) openProjectNextActionPrompt(taskId);
+        };
         if (action.type === 'move') {
-            moveTask(action.taskId, action.status);
+            void moveBoardTask(action.taskId, action.status);
         } else if (action.type === 'reorder') {
             void reorderBoardTasks(action.status, action.orderedIds);
         } else if (action.type === 'moveAndReorder') {
 
             void (async () => {
-                await moveTask(action.taskId, action.status);
+                await moveBoardTask(action.taskId, action.status);
                 await reorderBoardTasks(action.status, action.orderedIds);
             })();
         }
@@ -572,13 +677,13 @@ export function BoardView() {
                         <div className="flex items-center gap-3">
                             <h2 className="text-2xl font-bold tracking-tight">{t('board.title')}</h2>
                             <span className="text-xs text-muted-foreground">
-                                {filteredTasks.length} {t('common.tasks')}
+                                {formatListItemCount(filteredTasks.length, 'task', t)}
                             </span>
                         </div>
                         <div className="flex items-center gap-2">
                             <ToolbarButton
                                 active={showFiltersPanel || hasBoardFilters}
-                                onClick={() => setPersistedViewState((current) => ({ filtersOpen: !current.filtersOpen }))}
+                                onClick={() => setPersistedViewState((current) => ({ ...current, filtersOpen: !current.filtersOpen }))}
                                 aria-expanded={showFiltersPanel}
                                 aria-controls="board-filters-panel"
                                 icon={<Filter className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -644,18 +749,35 @@ export function BoardView() {
                             collisionDetection={collisionDetection}
                             sensors={sensors}
                         >
-                            {COLUMNS.map((col) => (
-                                <DroppableColumn
-                                    key={col.id}
-                                    id={col.id}
-                                    label={col.label}
-                                    tasks={getColumnTasks(col.id)}
-                                    emptyState={getEmptyState(col.id)}
-                                    onQuickAdd={openQuickAdd}
-                                    dragLabel={tFallback(t, 'board.dragTask', 'Drag task')}
-                                    compact={isDense}
-                                />
-                            ))}
+                            {COLUMNS.map((col) => {
+                                const columnTasks = columnTasksByStatus[col.id];
+                                const columnCount = columnCountsByStatus[col.id];
+                                return (
+                                    <DroppableColumn
+                                        key={col.id}
+                                        id={col.id}
+                                        label={col.label}
+                                        tasks={columnTasks}
+                                        taskCount={columnCount}
+                                        emptyState={getEmptyState(col.id)}
+                                        onQuickAdd={openQuickAdd}
+                                        dragLabel={tFallback(t, 'board.dragTask', 'Drag task')}
+                                        compact={isDense}
+                                        folded={foldedColumnSet.has(col.id)}
+                                        onToggleFold={toggleColumnFold}
+                                        showColumnLabel={formatI18nTemplate(
+                                            columnCount === 1
+                                                ? tFallback(t, 'board.showColumnSingular', 'Show {column} column ({count} task)')
+                                                : tFallback(t, 'board.showColumn', 'Show {column} column ({count} tasks)'),
+                                            { column: col.label, count: columnCount },
+                                        )}
+                                        hideColumnLabel={formatI18nTemplate(
+                                            tFallback(t, 'board.hideColumn', 'Hide {column} column'),
+                                            { column: col.label },
+                                        )}
+                                    />
+                                );
+                            })}
 
                             <DragOverlay>
                                 {activeTask ? (

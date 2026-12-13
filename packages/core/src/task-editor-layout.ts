@@ -1,18 +1,20 @@
 import type { TaskEditorFieldId, TaskEditorSectionId, TaskEditorSettings } from './types';
 
+export const TASK_EDITOR_DEFAULTS_VERSION = 6;
+
 export const DEFAULT_TASK_EDITOR_ORDER: TaskEditorFieldId[] = [
+    'description',
     'status',
     'project',
     'area',
-    'contexts',
-    'dueDate',
     'section',
+    'dueDate',
+    'contexts',
 
     'startTime',
     'reviewAt',
     'recurrence',
     'tags',
-    'description',
     'attachments',
     'checklist',
     'priority',
@@ -32,6 +34,7 @@ export const DEFAULT_TASK_EDITOR_VISIBLE: TaskEditorFieldId[] = [
     'startTime',
     'reviewAt',
     'tags',
+    'priority',
     'description',
     'attachments',
     'checklist',
@@ -41,7 +44,78 @@ export const DEFAULT_TASK_EDITOR_HIDDEN: TaskEditorFieldId[] = DEFAULT_TASK_EDIT
     (fieldId) => !DEFAULT_TASK_EDITOR_VISIBLE.includes(fieldId)
 );
 
-export const TASK_EDITOR_FIXED_FIELDS: TaskEditorFieldId[] = ['status', 'project', 'section', 'area'];
+const LEGACY_PERSISTED_TASK_EDITOR_HIDDEN: TaskEditorFieldId[] = [
+    'section',
+    'priority',
+    'energyLevel',
+    'timeEstimate',
+    'assignedTo',
+    'location',
+];
+
+const matchesHiddenSet = (hidden: readonly TaskEditorFieldId[] | undefined, target: readonly TaskEditorFieldId[]): boolean =>
+    Boolean(hidden)
+    && hidden!.length === target.length
+    && target.every((field) => hidden!.includes(field));
+
+export function isDefaultTaskEditorHiddenList(hidden: readonly TaskEditorFieldId[] | undefined): boolean {
+    return matchesHiddenSet(hidden, DEFAULT_TASK_EDITOR_HIDDEN)
+        || matchesHiddenSet(hidden, LEGACY_PERSISTED_TASK_EDITOR_HIDDEN);
+}
+
+export function isPersistedDefaultTaskEditorHidden(
+    taskEditor: TaskEditorSettings | undefined,
+): boolean {
+    return Boolean(taskEditor?.defaultsVersion)
+        && !taskEditor?.order?.length
+        && isDefaultTaskEditorHiddenList(taskEditor?.hidden);
+}
+
+const LEGACY_DESCRIPTION_IN_DETAILS_ORDER: TaskEditorFieldId[] = [
+    'status', 'project', 'area', 'contexts', 'dueDate', 'section', 'startTime', 'reviewAt', 'recurrence', 'tags',
+    'description', 'attachments', 'checklist', 'priority', 'energyLevel', 'timeEstimate', 'assignedTo', 'location',
+];
+
+const completesTo = (order: readonly TaskEditorFieldId[], target: readonly TaskEditorFieldId[]): boolean => {
+    const known = order.filter((id) => target.includes(id));
+    const completed = [...known, ...target.filter((id) => !known.includes(id))];
+    return completed.every((id, index) => id === target[index]);
+};
+
+export const isDefaultLikeTaskEditorOrder = (order: readonly TaskEditorFieldId[]): boolean =>
+    completesTo(order, LEGACY_DESCRIPTION_IN_DETAILS_ORDER) || completesTo(order, DEFAULT_TASK_EDITOR_ORDER);
+
+const savedOrderOf = (taskEditor: TaskEditorSettings | undefined): TaskEditorFieldId[] =>
+    Array.isArray(taskEditor?.order) ? taskEditor!.order!.filter((id) => id !== 'textDirection') : [];
+
+const LEGACY_BASIC_FIELDS: TaskEditorFieldId[] = ['status', 'project', 'area', 'contexts', 'dueDate'];
+
+const placesDescriptionAfterLegacyBasic = (order: readonly TaskEditorFieldId[]): boolean => {
+    const descriptionIndex = order.indexOf('description');
+    return descriptionIndex >= 0 && LEGACY_BASIC_FIELDS.every((id) => !order.includes(id) || order.indexOf(id) < descriptionIndex);
+};
+
+const hasCustomOrderWithUnplacedDescription = (taskEditor: TaskEditorSettings | undefined): boolean => {
+    const order = savedOrderOf(taskEditor);
+    return !taskEditor?.sections?.description && order.length > 0 && !isDefaultLikeTaskEditorOrder(order)
+        && placesDescriptionAfterLegacyBasic(order);
+};
+
+export type TaskEditorDescriptionPlacementOutcome = 'moved' | 'kept-placed' | 'kept-custom-order';
+
+export function getTaskEditorDescriptionPlacementOutcome(taskEditor: TaskEditorSettings): TaskEditorDescriptionPlacementOutcome {
+    if (taskEditor.sections?.description) return 'kept-placed';
+    return hasCustomOrderWithUnplacedDescription(taskEditor) ? 'kept-custom-order' : 'moved';
+}
+
+export function migrateTaskEditorDescriptionPlacement(taskEditor: TaskEditorSettings): TaskEditorSettings {
+    const order = savedOrderOf(taskEditor);
+    if (order.length && isDefaultLikeTaskEditorOrder(order)) return { ...taskEditor, order: [...DEFAULT_TASK_EDITOR_ORDER] };
+    if (!hasCustomOrderWithUnplacedDescription(taskEditor)) return taskEditor;
+    return { ...taskEditor, sections: { ...(taskEditor.sections ?? {}), description: 'details' } };
+}
+
+export const TASK_EDITOR_FIXED_FIELDS: TaskEditorFieldId[] = [];
 
 export const TASK_EDITOR_SECTION_ORDER: TaskEditorSectionId[] = ['basic', 'scheduling', 'organization', 'details'];
 
@@ -61,7 +135,7 @@ export const DEFAULT_TASK_EDITOR_SECTION_BY_FIELD: Record<TaskEditorFieldId, Tas
     startTime: 'scheduling',
     dueDate: 'basic',
     reviewAt: 'scheduling',
-    description: 'details',
+    description: 'basic',
     textDirection: 'details',
     attachments: 'details',
     checklist: 'details',
@@ -96,14 +170,22 @@ export function isTaskEditorSectionFieldVisible(
     if (!projectId) return false;
     if (sectionId) return true;
     const hidden = taskEditor?.hidden;
-
-
-    const hasPersistedDefaults = Boolean(taskEditor?.defaultsVersion)
-        && !taskEditor?.order?.length
-        && hidden?.length === DEFAULT_TASK_EDITOR_HIDDEN.length
-        && DEFAULT_TASK_EDITOR_HIDDEN.every((field) => hidden.includes(field));
-    if (hidden && !hasPersistedDefaults) return !hidden.includes('section');
+    if (hidden && !isPersistedDefaultTaskEditorHidden(taskEditor)) return !hidden.includes('section');
     return hasProjectSections;
+}
+
+export function isTaskEditorPriorityFieldVisible(
+    taskEditor: TaskEditorSettings | undefined,
+    { prioritiesEnabled, hasValue }: {
+        prioritiesEnabled: boolean;
+        hasValue: boolean;
+    },
+): boolean {
+    if (!prioritiesEnabled) return false;
+    if (hasValue) return true;
+    const hidden = taskEditor?.hidden;
+    if (hidden && !isPersistedDefaultTaskEditorHidden(taskEditor)) return !hidden.includes('priority');
+    return true;
 }
 
 export const getTaskEditorSectionAssignments = (
@@ -143,7 +225,7 @@ export function normalizeTaskEditorOrder(
     disabledFields: ReadonlySet<TaskEditorFieldId>
 ): TaskEditorFieldId[] {
     const known = new Set(DEFAULT_TASK_EDITOR_ORDER);
-    const normalized = savedOrder.filter((id) => known.has(id));
+    const normalized = isDefaultLikeTaskEditorOrder(savedOrder) ? [] : savedOrder.filter((id) => known.has(id));
     const missing = DEFAULT_TASK_EDITOR_ORDER.filter((id) => !normalized.includes(id));
     return [...normalized, ...missing].filter((id) => !disabledFields.has(id));
 }

@@ -28,6 +28,7 @@ import { getSystemDefaultLocale } from '../../lib/system-locale';
 import { reportError } from '../../lib/report-error';
 import { registerUndoableAction } from '../../lib/undo-registry';
 import { undoTaskCompletion } from '../../lib/undo-task-completion';
+import { openProjectNextActionPrompt } from './ProjectNextActionPromptHost';
 import { useUiStore } from '../../store/ui-store';
 import { runAfterTaskEditExit } from './task-edit-session';
 import { formatTaskMarkedDoneMessage, formatTaskMovedMessage } from '@mindwtr/core';
@@ -327,6 +328,7 @@ export function useTaskQuickActionMenuProps(
                 if (!result.success) {
                     throw new Error(result.error || 'Failed to change task status');
                 }
+                if (nextStatus === 'done') openProjectNextActionPrompt(task.id);
                 const undo = registerUndoableAction(() => {
                     if (nextStatus === 'done') {
                         void undoTaskCompletion(task.id, previousStatus, wasFocusedToday)
@@ -381,14 +383,22 @@ type TaskQuickActionMenuHostProps = {
     task: Task;
     x: number;
     y: number;
+    openedByKeyboard?: boolean;
     onClose: () => void;
     overrides?: TaskQuickActionMenuOverrides;
 };
 
 
-export function TaskQuickActionMenuHost({ task, x, y, onClose, overrides }: TaskQuickActionMenuHostProps) {
+export function TaskQuickActionMenuHost({
+    task,
+    x,
+    y,
+    openedByKeyboard,
+    onClose,
+    overrides,
+}: TaskQuickActionMenuHostProps) {
     const props = useTaskQuickActionMenuProps(task, overrides);
 
 
-    return createElement(TaskQuickActionMenu, { ...props, x, y, onClose });
+    return createElement(TaskQuickActionMenu, { ...props, x, y, openedByKeyboard, onClose });
 }

@@ -8,7 +8,7 @@ import { filterProjectsBySelectedArea } from './project-utils';
 import { WEEKDAY_ORDER } from './recurrence-constants';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { createTaskDraft, setTaskDraftField, type TaskDraft, type TaskDraftField } from './task-draft';
-import { DEFAULT_TASK_EDITOR_HIDDEN, DEFAULT_TASK_EDITOR_ORDER, getTaskEditorSectionOpenDefaults, TASK_EDITOR_SECTION_ORDER } from './task-editor-layout';
+import { DEFAULT_TASK_EDITOR_HIDDEN, DEFAULT_TASK_EDITOR_ORDER, getTaskEditorSectionOpenDefaults, normalizeTaskEditorOrder, TASK_EDITOR_SECTION_ORDER } from './task-editor-layout';
 import {
     applyTaskDraftPatch,
     buildTaskEditorModel,
@@ -22,10 +22,12 @@ import {
     getTaskEditorProjectSections,
     getTaskEditorSuggestions,
     getTaskEditorBackdatedCompletionStart,
+    getTaskEditorDisplayValues,
     getTaskEditorTimeEstimateValues,
     resolveTaskEditorBackdatedCompletion,
     toggleTaskEditorToken,
     resolveTaskEditorMonthlyAnchorDate,
+    TASK_EDITOR_DISPLAY_FIELDS,
     TASK_EDITOR_ENERGY_LEVEL_OPTIONS,
     TASK_EDITOR_PRIORITY_OPTIONS,
     TASK_EDITOR_RECURRENCE_OPTIONS,
@@ -158,15 +160,66 @@ const encodePatch = (patch: Partial<Task> | null) => patch === null
     ? null
     : Object.entries(patch).map(([key, value]) => [key, value === undefined ? '<undefined>' : value]);
 
-const referenceContextLayout = (key: string, frozen: [string, number[], boolean]): [string, number[], boolean] => {
+const REFERENCE_HIDDEN_SET = new Set<TaskEditorFieldId>([
+    'dueDate', 'startTime', 'reviewAt', 'recurrence', 'priority', 'energyLevel', 'timeEstimate', 'assignedTo', 'location',
+]);
+
+const approvedLayout = (key: string, frozen: [string, number[], boolean]): [string, number[], boolean] => {
     const [taskId, settingsName, editName] = key.split('|');
-    const state = applyEdit(tasksById.get(taskId)!, fixture.edits[editName]);
-    if (state.draft.status !== 'reference') return frozen;
-    const anchor = settingsName === 'customOrder' ? 'project' : 'area';
+    const task = tasksById.get(taskId)!;
+    const settings = fixture.settings[settingsName];
+    const state = applyEdit(task, fixture.edits[editName]);
+    const [encodedFrozenFields, , showStatusField] = frozen;
+    let encodedFields = encodedFrozenFields;
+
+    if (state.draft.status === 'reference') {
+        const anchor = settingsName === 'customOrder' ? 'project' : 'area';
+        encodedFields = encodedFields.replace(anchor, `${anchor},contexts`);
+    }
+
+    const sectionLists = encodedFields.split('|').map((part) => (part ? part.split(',') as TaskEditorFieldId[] : []));
+    const flags = resolveFeatureFlags(settings);
+    const order = normalizeTaskEditorOrder(settings.gtd?.taskEditor?.order ?? [], new Set());
+    const insertOrdered = (sectionIndex: number, fieldId: TaskEditorFieldId) => {
+        if (sectionLists[sectionIndex].includes(fieldId)) return;
+        sectionLists[sectionIndex] = order.filter((id) => sectionLists[sectionIndex].includes(id) || id === fieldId);
+    };
+
+    if ((settingsName === 'empty' || settingsName === 'migratedDefaults') && flags.priorities && state.draft.status !== 'reference') {
+        insertOrdered(2, 'priority');
+    }
+
+    const baseline = snapshot.layouts[`${taskId}|${settingsName}|none`];
+    if (baseline && editName !== 'none') {
+        const baselineSections = baseline[0].split('|').map((part) => (part ? part.split(',') as TaskEditorFieldId[] : []));
+        for (let sectionIndex = 0; sectionIndex < baselineSections.length; sectionIndex += 1) {
+            for (const fieldId of baselineSections[sectionIndex]) {
+                if (state.draft.status === 'reference' && REFERENCE_HIDDEN_SET.has(fieldId)) continue;
+                if (fieldId === 'section' && !state.draft.projectId) continue;
+                if (fieldId === 'assignedTo' && state.draft.status !== 'waiting' && !task.assignedTo?.trim()) continue;
+                if (fieldId === 'section' && state.draft.projectId !== task.projectId && !task.sectionId) continue;
+                if (fieldId === 'section' && state.draft.projectId !== task.projectId) continue;
+                insertOrdered(sectionIndex, fieldId);
+            }
+        }
+    }
+
+    if (settingsName === 'customSections' && sectionLists[0].includes('project')) {
+        sectionLists[0] = sectionLists[0].filter((id) => id !== 'project');
+        insertOrdered(3, 'project');
+    }
+
+    const descriptionMovedUnderTitle = sectionLists[3].includes('description') && !settings.gtd?.taskEditor?.sections?.description;
+    if (descriptionMovedUnderTitle) {
+        sectionLists[3] = sectionLists[3].filter((id) => id !== 'description');
+        insertOrdered(0, 'description');
+    }
+
+    const inOrder = sectionLists.map((fields) => order.filter((id) => fields.includes(id)));
     return [
-        frozen[0].replace(anchor, `${anchor},contexts`),
-        frozen[1].map((count, index) => count + (index === 0 && state.contextInputDraft.trim() ? 1 : 0)),
-        frozen[2],
+        inOrder.map((fields) => fields.join(',')).join('|'),
+        inOrder.map((fields) => countTaskEditorFilledFields(fields, state)),
+        showStatusField,
     ];
 };
 
@@ -201,9 +254,9 @@ describe('task editor model parity with the mobile editor', () => {
         ]))).toEqual(snapshot.sectionOpen);
     });
 
-    it('preserves frozen layouts with the approved Reference context visibility change (#1565)', () => {
-        const referenceContextLayouts = Object.fromEntries(Object.entries(snapshot.layouts).map(([key, frozen]) => [
-            key, referenceContextLayout(key, frozen),
+    it('preserves frozen layouts with approved visibility changes (#1565, #1630, #1635, #1302)', () => {
+        const expectedLayouts = Object.fromEntries(Object.entries(snapshot.layouts).map(([key, frozen]) => [
+            key, approvedLayout(key, frozen),
         ]));
         const layouts = Object.fromEntries(Object.keys(snapshot.layouts).map((key) => {
             const [taskId, settingsName, editName] = key.split('|');
@@ -231,7 +284,7 @@ describe('task editor model parity with the mobile editor', () => {
                 layout.showStatusField,
             ]];
         }));
-        expect(layouts).toEqual(referenceContextLayouts);
+        expect(layouts).toEqual(expectedLayouts);
     });
 
     it('offers the same projects, sections, estimates and recurrence state', () => {
@@ -269,12 +322,12 @@ describe('task editor model parity with the mobile editor', () => {
         expect(JSON.stringify(patches)).toBe(expected);
     });
 
-    it('preserves frozen host layouts with the approved Reference context visibility change (#1565)', () => {
+    it('preserves frozen host layouts with approved visibility changes (#1565, #1630, #1635, #1302)', () => {
         for (const key of Object.keys(snapshot.layouts).filter((entry) => entry.endsWith('|none'))) {
             const [taskId, settingsName] = key.split('|');
             const task = tasksById.get(taskId)!;
             const draft = createTaskDraft(task);
-            const [fields, filled, showStatusField] = referenceContextLayout(key, snapshot.layouts[key]);
+            const [fields, filled, showStatusField] = approvedLayout(key, snapshot.layouts[key]);
             const option = snapshot.options[`${taskId}|none`];
             const open = snapshot.sectionOpen[settingsName] as Record<string, boolean>;
             const model = buildTaskEditorModel({
@@ -502,6 +555,18 @@ describe('task editor model rules', () => {
         expect(layoutOf({ taskEditor: { hidden: ['contexts'] }, contextInputDraft: ' ' }).all).not.toContain('contexts');
     });
 
+    it('shows priority by default on fresh and v5 migrated defaults, and keeps cleared hidden fields visible mid-edit (#1630)', () => {
+        expect(layoutOf({}).sections.organization).toContain('priority');
+        const legacyV5 = { defaultsVersion: 5, hidden: ['section', 'priority', 'energyLevel', 'timeEstimate', 'assignedTo', 'location'] as TaskEditorFieldId[] };
+        expect(layoutOf({ taskEditor: legacyV5 }).sections.organization).toContain('priority');
+
+        const explicitHide = { order: [...DEFAULT_TASK_EDITOR_ORDER], hidden: [...DEFAULT_TASK_EDITOR_HIDDEN, 'priority'] as TaskEditorFieldId[] };
+        expect(layoutOf({ taskEditor: explicitHide }).all).not.toContain('priority');
+
+        const clearedDraft = setTaskDraftField(createTaskDraft({ ...task, priority: 'high' }), 'priority', '');
+        expect(layoutOf({ taskPatch: { priority: 'high' }, draft: clearedDraft, taskEditor: explicitHide }).sections.organization).toContain('priority');
+    });
+
     it('applies status first so an explicit completion time or star survives its cascade', () => {
         const draft = createTaskDraft(task);
         expect(applyTaskDraftPatch(draft, { completedAt: '2026-09-20T10:00:00.000Z', status: 'done' }))
@@ -537,5 +602,85 @@ describe('task editor model calendar preview hint', () => {
         expect(buildTaskEditorModel(input).fields.recurrence.calendarPreviewHint).toBe('Next calendar preview: Oct 2, 2026.');
         expect(buildTaskEditorModel({ ...input, draft: { ...input.draft, recurrence: '', recurrenceRRule: '' } })
             .fields.recurrence.calendarPreviewHint).toBe('');
+    });
+});
+
+describe('task editor filled-field count', () => {
+    it('counts a due date moved into Scheduling and opens the section', () => {
+        const task: Task = { id: 'due-only', title: 'Due only', status: 'next', tags: [], contexts: [],
+            dueDate: '2026-10-01', createdAt: CREATED, updatedAt: CREATED };
+        const draft = createTaskDraft(task);
+        expect(countTaskEditorFilledFields(['dueDate'], { draft, checklist: undefined, attachments: undefined })).toBe(1);
+        expect(countTaskEditorFilledFields(['dueDate'], { draft: { ...draft, dueDate: '' }, checklist: undefined, attachments: undefined })).toBe(0);
+        const model = buildTaskEditorModel({ task, draft, settings: { gtd: { taskEditor: { sections: { dueDate: 'scheduling' } } } },
+            projects: [], sections: [], areas: [], tasks: [task], people: [], contexts: [], tags: [], t: (key: string) => key,
+            now: new Date('2026-09-27T12:00:00.000Z'),
+            formatDate: createDateFormatter({ language: 'en', dateFormat: 'system', timeFormat: 'system', systemLocale: 'en-US' }) });
+        const scheduling = model.layout.sections.find((section) => section.id === 'scheduling');
+        expect(scheduling?.fields).toContain('dueDate');
+        expect(scheduling).toMatchObject({ filledCount: 1, open: true });
+    });
+});
+
+describe('task editor display values (#1302)', () => {
+    const formatDate = createDateFormatter({ language: 'en', dateFormat: 'system', timeFormat: 'system', systemLocale: 'en-US' });
+    const now = new Date('2026-09-27T12:00:00.000Z');
+    const project: Project = { id: 'p1', title: 'Launch', status: 'active', color: '#123456', order: 0, tagIds: [], createdAt: CREATED, updatedAt: CREATED };
+    const area: Area = { id: 'a1', name: 'Work', order: 0, createdAt: CREATED, updatedAt: CREATED };
+    const section: Section = { id: 's1', projectId: 'p1', title: 'Week 1', order: 0, createdAt: CREATED, updatedAt: CREATED };
+    let t: (key: string) => string = (key) => key;
+    beforeAll(async () => {
+        const english = await loadTranslations('en');
+        t = (key) => english[key] || key;
+    });
+    const display = (extra: Partial<Task>) => {
+        const task: Task = { id: 'd', title: 'Display', status: 'next', tags: [], contexts: [], createdAt: CREATED, updatedAt: CREATED, ...extra };
+        return getTaskEditorDisplayValues({ draft: createTaskDraft(task), projects: [project], sections: [section], areas: [area], t, formatDate, now });
+    };
+
+    it('gives every single-value field one fixed-shape value', () => {
+        const values = display({});
+        expect(Object.keys(values)).toEqual([...TASK_EDITOR_DISPLAY_FIELDS]);
+        for (const field of TASK_EDITOR_DISPLAY_FIELDS) expect(Object.keys(values[field]).sort(), field).toEqual(['text', 'tone']);
+        expect(values).toEqual({
+            status: { text: 'Next', tone: 'value' },
+            destination: { text: 'None', tone: 'placeholder' },
+            section: { text: 'No Section', tone: 'placeholder' },
+            startTime: { text: 'Not set', tone: 'placeholder' },
+            dueDate: { text: 'Not set', tone: 'placeholder' },
+            reviewAt: { text: 'Not set', tone: 'placeholder' },
+            recurrence: { text: 'None', tone: 'placeholder' },
+            priority: { text: 'None', tone: 'placeholder' },
+            energyLevel: { text: 'None', tone: 'placeholder' },
+            timeEstimate: { text: 'None', tone: 'placeholder' },
+            assignedTo: { text: 'None', tone: 'placeholder' },
+        });
+    });
+
+    it('prints filled values the way the destination picker and editor dates already do', () => {
+        expect(display({ status: 'waiting', projectId: 'p1', sectionId: 's1', startTime: '2026-10-01T09:30:00',
+            dueDate: '2026-10-02', reviewAt: '2026-10-03', recurrence: { rule: 'weekly', strategy: 'fluid' },
+            priority: 'urgent', energyLevel: 'high', timeEstimate: '30min', assignedTo: '  Sam  ' })).toEqual({
+            status: { text: 'Waiting', tone: 'value' },
+            destination: { text: 'Launch', tone: 'value' },
+            section: { text: 'Week 1', tone: 'value' },
+            startTime: { text: '10/01/2026 9:30 AM', tone: 'value' },
+            dueDate: { text: '10/02/2026', tone: 'value' },
+            reviewAt: { text: '10/03/2026', tone: 'value' },
+            recurrence: { text: 'Weekly · after completion', tone: 'value' },
+            priority: { text: 'Urgent', tone: 'value' },
+            energyLevel: { text: 'High energy', tone: 'value' },
+            timeEstimate: { text: '30m', tone: 'value' },
+            assignedTo: { text: 'Sam', tone: 'value' },
+        });
+        expect(display({ areaId: 'a1' }).destination).toEqual({ text: 'Work', tone: 'value' });
+        expect(display({ status: 'archived' }).status).toEqual({ text: 'Archived', tone: 'value' });
+    });
+
+    it('marks only an overdue due date on an open task as danger', () => {
+        expect(display({ dueDate: '2026-09-20' }).dueDate.tone).toBe('danger');
+        expect(display({ dueDate: '2026-09-20', status: 'done' }).dueDate.tone).toBe('value');
+        expect(display({ dueDate: '2026-10-20' }).dueDate.tone).toBe('value');
+        expect(display({ startTime: '2026-09-20' }).startTime.tone).toBe('value');
     });
 });

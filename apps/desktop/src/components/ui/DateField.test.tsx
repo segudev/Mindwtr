@@ -10,6 +10,7 @@ import { useNativeDateInputLocale } from '../../hooks/use-native-date-input-loca
 
 import { Dialog, DialogBody } from './Dialog';
 import { DateField } from './DateField';
+import { EditorPopoverContext } from './editor-popover-context';
 
 const translations: Record<string, string> = {
     'calendar.date': 'Date',
@@ -36,6 +37,23 @@ afterEach(() => {
 });
 
 describe('DateField', () => {
+    it('shows the calendar and quick dates in place inside an editor popover (#1302)', () => {
+        const onDateChange = vi.fn();
+        render(
+            <EditorPopoverContext.Provider value>
+                <DateField t={t} dateAriaLabel="Due" dateValue="2026-04-19" selectedDate={new Date(2026, 3, 19)}
+                    nativeDateInputLocale="en-US" dateInputClassName="border" onDateChange={onDateChange} onClear={vi.fn()} hasValue />
+            </EditorPopoverContext.Provider>,
+        );
+        const calendar = screen.getByRole('group', { name: 'Due Calendar' });
+        expect(calendar).toHaveTextContent('April 2026');
+        expect(screen.queryByRole('button', { name: 'Due Calendar' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }));
+        expect(onDateChange).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('group', { name: 'Due Calendar' })).toBeInTheDocument();
+    });
+
     it('opens and edits dates when WebKit reports navigator.language as C', () => {
         const previousSettings = useTaskStore.getState().settings;
         const language = vi.spyOn(navigator, 'language', 'get').mockReturnValue('C');
@@ -99,6 +117,34 @@ describe('DateField', () => {
         expect(screen.getByRole('dialog', { name: 'Host dialog' }).contains(popover)).toBe(true);
     });
 
+
+    it('closes only the innermost layer on Escape: the calendar first, then the host dialog', () => {
+        const onClose = vi.fn();
+        render(
+            <Dialog onClose={onClose} label="Host dialog">
+                <DialogBody>
+                    <DateField
+                        t={t}
+                        label="Due"
+                        dateAriaLabel="Due"
+                        dateValue="2026-04-19"
+                        selectedDate={new Date(2026, 3, 19)}
+                        nativeDateInputLocale="en-US"
+                        dateInputClassName="border"
+                        onDateChange={vi.fn()}
+                    />
+                </DialogBody>
+            </Dialog>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Due Calendar' }));
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Next month' }), { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'Due Calendar' })).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(screen.getByRole('textbox', { name: 'Due' }), { key: 'Escape' });
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
 
     it('keeps the calendar open and pages it when a month arrow is pressed', () => {
         render(

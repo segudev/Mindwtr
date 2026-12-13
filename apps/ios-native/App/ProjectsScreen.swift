@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import MindwtrNativeCore
 
 private struct ProjectDetailDisplayItem: Identifiable {
     let value: CoreObject
@@ -47,14 +48,6 @@ struct ProjectsScreen: View {
         }
         .accessibilityIdentifier("projects-scroll")
         .refreshable { await model.pullToRefresh() }
-        .sheet(isPresented: Binding(
-            get: { model.areaManagerPresented && model.areaManagerProjectID == nil },
-            set: { if !$0 && !model.appLock.concealed { model.closeAreaManager() } }
-        )) {
-            AreaManagerSheet(model: model, palette: palette)
-                .presentationDetents([.medium, .large])
-                .interactiveDismissDisabled(!model.areaManagerCloseEnabled)
-        }
         .alert(rowMoveTarget.text("title"), isPresented: $rowMovePresented) {
             ForEach(["up", "down"].filter { model.projectRowCanMove(rowMoveTarget, direction: $0) }, id: \.self) { direction in
                 Button(rowMoveLabel(direction)) {
@@ -192,11 +185,6 @@ struct ProjectsScreen: View {
                 }
                 .buttonStyle(.plain).disabled(!model.projectTagFilterInputEnabled)
                     .accessibilityIdentifier("projects-tag-filter-toggle")
-                Button(model.label("areas.manage")) { Task { await model.openAreaManager() } }
-                    .rnFont(12, .semibold).padding(.horizontal, 8).frame(minHeight: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.border, lineWidth: 1))
-                    .buttonStyle(.plain).disabled(!model.projectCreateInputEnabled)
-                    .accessibilityIdentifier("projects-manage-areas")
             }
             if model.projectTagFilterShown {
                 let tags = model.projectTagValues
@@ -357,7 +345,7 @@ struct ProjectsScreen: View {
                         Image(systemName: "exclamationmark.triangle").font(.system(size: 12)).accessibilityHidden(true)
                         Text(model.label("projects.noNextAction")).rnFont(12)
                     }
-                    .foregroundStyle(Color(hex: "F59E0B"))
+                    .foregroundStyle(palette.warning)
                 } else {
                     Text(row.text("statusLabel")).rnFont(12).foregroundStyle(statusColor(row.text("status")))
                 }
@@ -366,7 +354,7 @@ struct ProjectsScreen: View {
             .onTapGesture { _ = open() }
             .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
             .accessibilityAction { _ = open() }
-            .disabled(model.busy || model.retryNeeded)
+            .disabled(model.retryNeeded)
             .accessibilityActions {
                 ForEach(moves, id: \.self) { direction in
                     Button(rowMoveLabel(direction)) { Task { await model.moveProjectRow(row, direction: direction) } }
@@ -428,446 +416,10 @@ struct ProjectsScreen: View {
 
         switch status {
         case "active": return palette.tint
-        case "waiting": return Color(hex: "F59E0B")
-        case "someday": return Color(hex: "A855F7")
+        case "waiting": return palette.statusText(model.theme, "waiting", fallback: palette.warning)
+        case "someday": return palette.statusText(model.theme, "someday", fallback: palette.tint)
         default: return palette.secondary
         }
-    }
-}
-
-private struct AreaManagerSheet: View {
-    let model: CoreModel
-    let palette: AppPalette
-    @FocusState private var nameFocused: Bool
-    @FocusState private var renameFocused: Bool
-
-    private var areas: [CoreObject] { model.areaManagerAreas }
-    private var colors: [String] { model.areaCreateOptions["colors"] as? [String] ?? [] }
-    private var areaColors: [String] { model.areaColorOptions["colors"] as? [String] ?? [] }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(model.label("areas.manage")).rnFont(20, .bold)
-                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                Button { model.closeAreaManager() } label: {
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).disabled(!model.areaManagerCloseEnabled)
-                .accessibilityLabel(model.label("common.close"))
-                .accessibilityIdentifier("area-manager-close")
-            }
-            .padding(.horizontal, 20).padding(.vertical, 8)
-            .background(palette.card)
-            .overlay(alignment: .bottom) { palette.border.frame(height: 1) }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 12) {
-                        Button { submitAreaOrder("sortName") } label: {
-                            Text(model.label("projects.sortByName"))
-                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("area-order-sort-name")
-                        Button { submitAreaOrder("sortColor") } label: {
-                            Text(model.label("projects.sortByColor"))
-                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("area-order-sort-color")
-                    }
-                    .buttonStyle(.plain).rnFont(14, .semibold).foregroundStyle(palette.tint)
-                    .disabled(!model.areaOrderInputEnabled || areas.isEmpty)
-                    if areas.isEmpty {
-                        Text(model.label("projects.noArea")).rnFont(14).foregroundStyle(palette.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    } else {
-                        VStack(spacing: 0) {
-                            let areaRows = areas
-                            ForEach(areaRows.indices, id: \.self) { index in
-                                let area = areaRows[index]
-                                let canDelete = area.flag("canDelete")
-                                let deleteDecisionAvailable = area["canDelete"] is Bool
-                                VStack(spacing: 0) {
-                                    HStack(spacing: 4) {
-                                        Button { model.toggleAreaColorPicker(area.text("id")) } label: {
-                                            Circle().fill(palette.einkSafe(area.text("color").isEmpty
-                                                ? palette.tint : Color(hex: area.text("color"))))
-                                                .frame(width: 18, height: 18)
-                                                .frame(width: 44, height: 44).contentShape(Rectangle())
-                                        }
-                                        .buttonStyle(.plain).disabled(!model.areaColorInputEnabled)
-                                        .accessibilityLabel("\(model.label("projects.changeColor")): \(area.text("name"))")
-                                        .accessibilityIdentifier("area-color-open-" + area.text("id"))
-                                        Button {
-                                            model.openAreaRename(area.text("id"))
-                                        } label: {
-                                            Text(area.text("name")).rnFont(15)
-                                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                                                .contentShape(Rectangle())
-                                        }
-                                        .buttonStyle(.plain).disabled(!model.areaRenameOpenEnabled)
-                                        .accessibilityLabel("\(model.label("common.rename")): \(area.text("name"))")
-                                        .accessibilityIdentifier("area-rename-open-" + area.text("id"))
-                                        Button { submitAreaOrder("moveUp", areaID: area.text("id")) } label: {
-                                            Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold))
-                                                .frame(width: 44, height: 44).contentShape(Rectangle())
-                                        }
-                                        .buttonStyle(.plain)
-                                        .disabled(index == 0 || !model.areaOrderInputEnabled)
-                                        .accessibilityLabel("\(model.label("projects.moveUp")): \(area.text("name"))")
-                                        .accessibilityIdentifier("area-order-up-" + area.text("id"))
-                                        Button { submitAreaDelete(area.text("id")) } label: {
-                                            Text(model.label("common.delete")).rnFont(14, .semibold)
-                                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                                        }
-                                        .buttonStyle(.plain)
-                                        .foregroundStyle(canDelete ? palette.danger : palette.secondary)
-                                        .disabled(!canDelete || !model.areaDeleteInputEnabled)
-                                        .accessibilityLabel("\(model.label("common.delete")): \(area.text("name"))")
-                                        .accessibilityHint(deleteDecisionAvailable && !canDelete
-                                            ? model.label("projects.areaInUse") : "")
-                                        .accessibilityIdentifier("area-delete-" + area.text("id"))
-                                    }
-                                    .frame(minHeight: 44)
-                                    if model.areaRenameEditingID == area.text("id") {
-                                        areaRenameForm
-                                    }
-                                    if model.expandedAreaColorID == area.text("id") {
-                                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 10) {
-                                            Button { submitAreaColor(area.text("id"), color: nil) } label: {
-                                                Image(systemName: "slash.circle").font(.system(size: 22))
-                                                    .foregroundStyle(palette.secondary)
-                                                    .frame(width: 44, height: 44)
-                                                    .overlay(Circle().stroke(colorSelected(area, nil) ? palette.tint : palette.border,
-                                                                             lineWidth: colorSelected(area, nil) ? 3 : 1))
-                                                    .contentShape(Rectangle())
-                                            }
-                                            .buttonStyle(.plain).disabled(!model.areaColorInputEnabled)
-                                            .accessibilityLabel(model.label("projects.colorNone"))
-                                            .accessibilityAddTraits(colorSelected(area, nil) ? .isSelected : [])
-                                            .accessibilityIdentifier("area-color-" + area.text("id") + "-none")
-                                            ForEach(areaColors, id: \.self) { color in
-                                                Button { submitAreaColor(area.text("id"), color: color) } label: {
-                                                    Circle().fill(Color(hex: color)).frame(width: 34, height: 34)
-                                                        .frame(width: 44, height: 44)
-                                                        .overlay(Circle().stroke(colorSelected(area, color) ? palette.tint : palette.border,
-                                                                                 lineWidth: colorSelected(area, color) ? 3 : 1))
-                                                        .contentShape(Rectangle())
-                                                }
-                                                .buttonStyle(.plain).disabled(!model.areaColorInputEnabled)
-                                                .accessibilityLabel(color)
-                                                .accessibilityAddTraits(colorSelected(area, color) ? .isSelected : [])
-                                                .accessibilityIdentifier("area-color-" + area.text("id") + "-" + color)
-                                            }
-                                        }
-                                        .padding(.bottom, 10)
-                                    }
-                                }
-                                if index < areas.count - 1 { palette.border.frame(height: 1) }
-                            }
-                        }
-                        .padding(.horizontal, 14).background(palette.card, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.border, lineWidth: 1))
-                    }
-                    if let editingID = model.areaRenameEditingID,
-                       !areas.contains(where: { $0.text("id") == editingID }) {
-                        areaRenameForm
-                    }
-                    if let message = model.areaColorError {
-                        Text(message).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                            .accessibilityIdentifier("area-color-error")
-                        if model.areaColorPending && model.retryNeeded {
-                            Button { Task { await model.retry() } } label: {
-                                Text(model.label("common.retry")).rnFont(14, .semibold)
-                                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                            }
-                            .disabled(model.busy).accessibilityIdentifier("area-color-retry")
-                        }
-                    }
-                    if let message = model.areaColorReadError {
-                        Text(message).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                            .accessibilityIdentifier("area-color-read-error")
-                        Button { Task { await model.retryAreaColorRead() } } label: {
-                            Text(model.label("common.retry")).rnFont(14, .semibold)
-                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                        }
-                            .disabled(model.busy || model.retryNeeded)
-                            .accessibilityIdentifier("area-color-read-retry")
-                    }
-                    if let message = model.areaOrderError {
-                        Text(message).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                            .accessibilityIdentifier("area-order-error")
-                        if model.areaOrderPending && model.retryNeeded {
-                            Button { Task { await model.retry() } } label: {
-                                Text(model.label("common.retry")).rnFont(14, .semibold)
-                                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                            }
-                            .disabled(model.busy).accessibilityIdentifier("area-order-retry")
-                        }
-                    }
-                    if let message = model.areaOrderReadError {
-                        Text(message).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                            .accessibilityIdentifier("area-order-read-error")
-                        Button { Task { await model.retryAreaOrderRead() } } label: {
-                            Text(model.label("common.retry")).rnFont(14, .semibold)
-                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                        }
-                        .disabled(model.busy || model.retryNeeded)
-                        .accessibilityIdentifier("area-order-read-retry")
-                    }
-                    if let message = model.areaDeleteError {
-                        Text(message).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                            .accessibilityIdentifier("area-delete-error")
-                        if model.areaDeletePending && model.retryNeeded {
-                            Button { Task { await model.retry() } } label: {
-                                Text(model.label("common.retry")).rnFont(14, .semibold)
-                                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                            }
-                            .disabled(model.busy).accessibilityIdentifier("area-delete-retry")
-                        }
-                    }
-                    if let message = model.areaDeleteReadError {
-                        Text(message).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                            .accessibilityIdentifier("area-delete-read-error")
-                        Button { Task { await model.retryAreaDeleteRead() } } label: {
-                            Text(model.label("common.retry")).rnFont(14, .semibold)
-                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                        }
-                        .disabled(model.busy || model.retryNeeded)
-                        .accessibilityIdentifier("area-delete-read-retry")
-                    }
-                    if model.areaManagerProjectID != nil {
-                        if model.projectAreaCreatedStatusVisible {
-                            Text(model.label("projects.areaAvailableSelectToAssign"))
-                                .rnFont(14).foregroundStyle(palette.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("project-area-created-status")
-                        }
-                        if let message = model.projectAreaError {
-                            Text(message).rnFont(13).foregroundStyle(palette.danger)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("project-area-error")
-                            Button {
-                                Task {
-                                    if model.projectAreaPending { await model.retry() }
-                                    else { await model.retryProjectAreaRead() }
-                                }
-                            } label: {
-                                Text(model.label("common.retry"))
-                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain).disabled(model.busy)
-                            .accessibilityIdentifier("project-area-retry")
-                        }
-                        if model.projectAreaReadError != nil || model.projectAreaNeedsRead {
-                            if let message = model.projectAreaReadError {
-                                Text(message).rnFont(13).foregroundStyle(palette.danger)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .accessibilityIdentifier("project-area-read-error")
-                            }
-                            Button { Task { await model.retryProjectAreaRead() } } label: {
-                                Text(model.label("common.retry"))
-                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain).disabled(model.busy || model.retryNeeded || model.projectAreaPending)
-                            .accessibilityIdentifier("project-area-read-retry")
-                        }
-                    }
-                    TextField(model.label("projects.areaLabel"), text: Binding(
-                        get: { model.areaCreateName }, set: { model.setAreaCreateName($0) }))
-                        .focused($nameFocused).submitLabel(.done)
-                        .onSubmit { submitArea() }
-                        .rnFont(16).padding(.horizontal, 12).frame(minHeight: 46)
-                        .background(palette.input, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.border, lineWidth: 1))
-                        .disabled(!model.areaCreateInputEnabled)
-                        .contentShape(Rectangle()).onTapGesture {
-                            if model.areaCreateInputEnabled { nameFocused = true }
-                        }
-                        .accessibilityLabel(model.label("projects.areaLabel"))
-                        .accessibilityIdentifier("area-create-name")
-                    if model.areaCreateNameTaken {
-                        Text(model.label("areas.nameExists")).rnFont(13).foregroundStyle(palette.danger)
-                            .accessibilityIdentifier("area-create-name-taken")
-                    }
-                    if model.areaCreateNameChecking { ProgressView().accessibilityIdentifier("area-create-name-checking") }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 10) {
-                        ForEach(colors, id: \.self) { color in
-                            Button { model.selectAreaCreateColor(color) } label: {
-                                Circle().fill(Color(hex: color)).frame(width: 34, height: 34)
-                                    .frame(width: 44, height: 44).contentShape(Rectangle())
-                                    .overlay(Circle().stroke(model.areaCreateColor == color ? palette.tint : palette.border,
-                                                             lineWidth: model.areaCreateColor == color ? 3 : 1))
-                            }
-                            .buttonStyle(.plain).disabled(!model.areaCreateInputEnabled)
-                            .accessibilityLabel(color)
-                            .accessibilityAddTraits(model.areaCreateColor == color ? .isSelected : [])
-                            .accessibilityIdentifier("area-create-color-" + color)
-                        }
-                    }
-                    if let message = model.areaCreateError {
-                        Text(message).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                            .accessibilityIdentifier("area-create-error")
-                        if model.areaCreatePending && model.retryNeeded {
-                            Button { Task { await model.retry() } } label: {
-                                Text(model.label("common.retry")).rnFont(14, .semibold)
-                                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                            }
-                                .disabled(model.busy).accessibilityIdentifier("area-create-retry")
-                        }
-                    }
-                    if let message = model.areaCreateReadError {
-                        Text(message).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
-                            .accessibilityIdentifier("area-create-read-error")
-                        Button { Task { await model.retryAreaCreateRead() } } label: {
-                            Text(model.label("common.retry")).rnFont(14, .semibold)
-                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                        }
-                            .disabled(model.busy || model.retryNeeded)
-                            .accessibilityIdentifier("area-create-read-retry")
-                    }
-                    if model.busy { ProgressView().frame(maxWidth: .infinity).padding(8) }
-                    HStack(spacing: 12) {
-                        Button { model.closeAreaManager() } label: {
-                            Text(model.label("common.cancel"))
-                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                        }
-                            .disabled(!model.areaManagerCloseEnabled)
-                            .accessibilityIdentifier("area-create-cancel")
-                        Button { submitArea() } label: {
-                            Text(model.label("common.save"))
-                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                        }
-                            .disabled(!model.areaCreateCanSubmit)
-                            .accessibilityIdentifier("area-create-save")
-                    }
-                    .buttonStyle(.plain).rnFont(15, .semibold).foregroundStyle(palette.tint)
-                }
-                .frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
-                .padding(20)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .accessibilityIdentifier("area-manager-scroll")
-        }
-        .background(palette.bg.ignoresSafeArea())
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { model.closeAreaManager() }
-        .onChange(of: model.areaRenameInputEnabled) { renameFocused = $0 }
-    }
-
-    private var areaRenameForm: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("\(model.label("common.rename")): \(model.areaRenameOriginalName)").rnFont(14, .semibold)
-                .foregroundStyle(palette.secondary)
-            TextField(model.label("projects.areaLabel"), text: Binding(
-                get: { model.areaRenameDraft },
-                set: { model.setAreaRenameDraft($0) }))
-                .focused($renameFocused).submitLabel(.done)
-                .onSubmit { submitAreaRename() }
-                .rnFont(16).padding(.horizontal, 12).frame(minHeight: 48)
-                .background(palette.input, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.border, lineWidth: 1))
-                .disabled(!model.areaRenameInputEnabled)
-                .contentShape(Rectangle()).onTapGesture {
-                    if model.areaRenameInputEnabled { renameFocused = true }
-                }
-                .accessibilityLabel(model.label("projects.areaLabel"))
-                .accessibilityIdentifier("area-rename-name")
-            if let message = model.areaRenameError {
-                Text(message).rnFont(13).foregroundStyle(palette.danger)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("area-rename-error")
-            } else if let message = model.areaRenameReadError {
-                Text(message).rnFont(13).foregroundStyle(palette.danger)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("area-rename-error")
-            }
-            if model.areaRenamePending && model.retryNeeded {
-                Button { Task { await model.retry() } } label: {
-                    Text(model.label("common.retry")).rnFont(14, .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).foregroundStyle(palette.tint)
-                .disabled(model.busy).accessibilityIdentifier("area-rename-retry")
-            }
-            if model.areaRenameReadError != nil && !model.areaRenamePending {
-                Button { Task { await model.retryAreaRenameRead() } } label: {
-                    Text(model.label("common.retry")).rnFont(14, .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).foregroundStyle(palette.tint)
-                .disabled(model.busy || model.retryNeeded)
-                .accessibilityIdentifier("area-rename-read-retry")
-            }
-            HStack(spacing: 12) {
-                Button { cancelAreaRename() } label: {
-                    Text(model.label("common.cancel"))
-                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                }
-                .disabled(!model.areaRenameCanCancel)
-                .accessibilityIdentifier("area-rename-cancel")
-                Button { submitAreaRename() } label: {
-                    Text(model.label("common.save"))
-                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                }
-                .disabled(!model.areaRenameCanSubmit)
-                .accessibilityIdentifier("area-rename-save")
-            }
-            .buttonStyle(.plain).rnFont(15, .semibold).foregroundStyle(palette.tint)
-        }
-        .padding(12).background(palette.filter, in: RoundedRectangle(cornerRadius: 8))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("area-rename-form")
-    }
-
-    private func submitArea() {
-        guard model.areaCreateCanSubmit else { return }
-        nameFocused = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        Task { await model.addArea() }
-    }
-
-    private func submitAreaColor(_ id: String, color: String?) {
-        guard model.areaColorInputEnabled else { return }
-        nameFocused = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        Task { await model.changeAreaColor(id, color: color) }
-    }
-
-    private func submitAreaRename() {
-        guard model.areaRenameCanSubmit else { return }
-        renameFocused = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        Task { await model.renameArea() }
-    }
-
-    private func cancelAreaRename() {
-        guard model.areaRenameCanCancel else { return }
-        renameFocused = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        model.cancelAreaRename()
-    }
-
-    private func submitAreaOrder(_ kind: String, areaID: String? = nil) {
-        guard model.areaOrderInputEnabled else { return }
-        nameFocused = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        Task { await model.changeAreaOrder(kind, areaID: areaID) }
-    }
-
-    private func submitAreaDelete(_ id: String) {
-        guard model.areaDeleteInputEnabled else { return }
-        nameFocused = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        Task { await model.deleteArea(id) }
-    }
-
-    private func colorSelected(_ area: CoreObject, _ color: String?) -> Bool {
-        if model.areaColorIntentID == area.text("id") { return model.areaColorIntentColor == color }
-        return (area["color"] as? String) == color
     }
 }
 
@@ -947,6 +499,7 @@ struct ProjectFileAddRecoveryPanel: View {
 
 struct ProjectDetailScreen: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let model: CoreModel
     let palette: AppPalette
     @FocusState private var renameFocused: Bool
@@ -1030,14 +583,14 @@ struct ProjectDetailScreen: View {
             if detailsExpanded && model.projectCurrent && !model.projectSelectionMode {
                 await model.readProjectAttachments()
                 await model.readProjectCalendarReference()
+                await model.readProjectRepeat()
             }
         }
         .task(id: model.projectDetail.text("mutationRevision")) {
             if model.projectDateField != nil && !model.projectDatePending && model.projectCurrent {
                 await model.retryProjectDateRead()
             }
-            if model.projectAreaPresented && !model.areaManagerPresented
-                && !model.projectAreaPending && model.projectCurrent {
+            if model.projectAreaPresented && !model.projectAreaPending && model.projectCurrent {
                 await model.retryProjectAreaRead()
             }
             if model.projectTagsPresented && !model.projectTagsPending && model.projectCurrent {
@@ -1162,7 +715,8 @@ struct ProjectDetailScreen: View {
                 if model.projectFiltersPresented { projectFiltersSheet }
                 else { projectTaskViewSheet }
             }
-            .presentationDetents(model.projectTaskSortPresented || model.projectFiltersPresented ? [.large] : [.medium, .large])
+            .presentationDetents(model.projectTaskSortPresented || model.projectFiltersPresented
+                || dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
             .interactiveDismissDisabled(model.retryNeeded || model.projectTaskSortPending
                 || (!model.projectFiltersPresented && model.busy))
         }
@@ -1319,7 +873,7 @@ struct ProjectDetailScreen: View {
                     if model.projectTaskSortPresented {
                         projectTaskSortErrors
                         ForEach(Array(model.projectTaskSortOptions.objects("choices").enumerated()), id: \.offset) { _, choice in
-                            Button { Task { await model.setProjectTaskSort(choice.text("id")) } } label: {
+                            PickerRowButton { Task { await model.setProjectTaskSort(choice.text("id")) } } label: {
                                 HStack(spacing: 12) {
                                     Text(choice.text("label")).rnFont(16).fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 0)
@@ -1330,7 +884,7 @@ struct ProjectDetailScreen: View {
                                 .background(choice.flag("selected") ? palette.filter : Color.clear,
                                             in: RoundedRectangle(cornerRadius: 8))
                             }
-                            .buttonStyle(.plain).disabled(!model.projectTaskSortInputEnabled)
+                            .disabled(!model.projectTaskSortInputEnabled)
                             .accessibilityAddTraits(choice.flag("selected") ? .isSelected : [])
                             .accessibilityIdentifier("project-sort-option-" + choice.text("id"))
                         }
@@ -1389,7 +943,7 @@ struct ProjectDetailScreen: View {
                             .accessibilityIdentifier("project-view-order-option")
                         }
                         if model.projectDetail.object("controls").flag("canToggleCompleted") {
-                            Button { Task { await model.toggleProjectShowCompleted() } } label: {
+                            PickerRowButton { Task { await model.toggleProjectShowCompleted() } } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: model.projectDetail.object("controls").flag("showCompleted") ? "eye" : "eye.slash")
                                         .accessibilityHidden(true)
@@ -1403,7 +957,7 @@ struct ProjectDetailScreen: View {
                                 .foregroundStyle(palette.text)
                                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).disabled(!model.projectViewOpenEnabled)
+                            .disabled(!model.projectViewOpenEnabled)
                             .accessibilityAddTraits(model.projectDetail.object("controls").flag("showCompleted") ? .isSelected : [])
                             .accessibilityIdentifier("project-view-completed-option")
                         }
@@ -1595,7 +1149,7 @@ struct ProjectDetailScreen: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(["parallel", "sequential", "perSection"], id: \.self) { mode in
-                        Button { Task { await model.chooseProjectFlowMode(mode) } } label: {
+                        PickerRowButton { Task { await model.chooseProjectFlowMode(mode) } } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(model.label("projects." + mode)).rnFont(16, .semibold).foregroundStyle(palette.text)
@@ -1610,7 +1164,7 @@ struct ProjectDetailScreen: View {
                             .padding(12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             .background(palette.card, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain).disabled(model.busy || model.retryNeeded)
+                        .disabled(model.busy || model.retryNeeded)
                         .accessibilityAddTraits(model.projectFlowMode == mode ? .isSelected : [])
                         .accessibilityIdentifier("project-flow-mode-" + mode)
                     }
@@ -1729,7 +1283,7 @@ struct ProjectDetailScreen: View {
                                         .accessibilityIdentifier("project-section-down-" + row.text("id"))
                                         Spacer(minLength: 0)
                                     }
-                                    HStack(spacing: 12) {
+                                    AppChipFlow {
                                         Button { Task { await model.beginProjectSectionRename(row.text("id")) } } label: {
                                             Text(model.label("common.edit")).rnFont(14, .semibold)
                                                 .foregroundStyle(palette.tint)
@@ -1738,6 +1292,22 @@ struct ProjectDetailScreen: View {
                                         .buttonStyle(.plain).disabled(!model.projectSectionEditEnabled(row.text("id")))
                                         .accessibilityLabel(model.label("common.edit") + " " + row.text("title"))
                                         .accessibilityIdentifier("project-section-edit-" + row.text("id"))
+                                        Button { Task { await model.beginProjectSectionMoveToProject(row.text("id")) } } label: {
+                                            Text(model.label("projects.moveSectionToProject")).rnFont(14, .semibold)
+                                                .foregroundStyle(palette.tint)
+                                                .frame(minWidth: 48, minHeight: 48).contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain).disabled(!model.projectSectionEditEnabled(row.text("id")))
+                                        .accessibilityLabel(model.label("projects.moveSectionToProject") + " " + row.text("title"))
+                                        .accessibilityIdentifier("project-section-move-project-" + row.text("id"))
+                                        Button { Task { await model.convertProjectSectionToProject(row.text("id")) } } label: {
+                                            Text(model.label("projects.convertSectionToProject")).rnFont(14, .semibold)
+                                                .foregroundStyle(palette.tint)
+                                                .frame(minWidth: 48, minHeight: 48).contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain).disabled(!model.projectSectionEditEnabled(row.text("id")))
+                                        .accessibilityLabel(model.label("projects.convertSectionToProject") + " " + row.text("title"))
+                                        .accessibilityIdentifier("project-section-convert-project-" + row.text("id"))
                                         Button {
                                             Task {
                                                 if await model.beginProjectSectionDelete(row.text("id")),
@@ -1753,7 +1323,6 @@ struct ProjectDetailScreen: View {
                                         .buttonStyle(.plain).disabled(!model.projectSectionDeleteEnabled(row.text("id")))
                                         .accessibilityLabel(model.label("common.delete") + " " + row.text("title"))
                                         .accessibilityIdentifier("project-section-delete-" + row.text("id"))
-                                        Spacer(minLength: 0)
                                     }
                                 }
                             }
@@ -1804,6 +1373,7 @@ struct ProjectDetailScreen: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("project-sections-sheet")
+        .overlay { if model.sectionMovePresented { SectionMoveToProjectDialog(model: model, palette: palette) } }
         .onChange(of: model.projectSectionEditing) { if $0 { sectionFocused = true } }
         .onChange(of: model.projectSectionInputEnabled) { if $0 && model.projectSectionEditing { sectionFocused = true } }
     }
@@ -1906,13 +1476,17 @@ struct ProjectDetailScreen: View {
                             }
                             .buttonStyle(.plain).foregroundStyle(palette.tint)
                             .disabled(!model.projectViewOpenEnabled || model.projectAttachmentOpening
-                                || model.appLock.concealed || entry.flag("downloading"))
+                                || model.appLockConcealed || entry.flag("downloading"))
                             .accessibilityLabel(entry.text("title"))
                             .accessibilityIdentifier("project-attachment-open-" + entry.text("id"))
                         } else {
                             Text(entry.text("title")).rnFont(14).foregroundStyle(palette.text)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        if entry.flag("refused") {
+                            Text(model.label("attachments.serverRefused")).rnFont(12).foregroundStyle(palette.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if ["link", "file"].contains(entry.text("kind")) {
                             Button {
@@ -2301,6 +1875,17 @@ private struct ProjectDetailViewBar: View {
                 .accessibilityIdentifier("project-filter-button")
             }
             Spacer(minLength: 0)
+            if !model.projectDetail.flag("readOnly") {
+                Button { onResign(); Task { await model.openProjectCapture() } } label: {
+                    AppIcon(name: "plus", size: 24).foregroundStyle(palette.onTint)
+                        .frame(width: 56, height: 44).contentShape(Rectangle())
+                        .background(palette.tint, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .modifier(ModelDisabled { !model.ready || model.busyShown || model.retryNeeded || model.projectSelectionMode })
+                .accessibilityLabel(model.label("nav.addTask"))
+                .accessibilityIdentifier("project-add-task-button")
+            }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8).background(palette.card)
@@ -2392,7 +1977,9 @@ private struct ProjectDetailList: View {
                         ForEach(items.map { ProjectDetailDisplayItem(value: $0) }) { entry in
                             let item = entry.value
                             if item.text("type") == "section" {
-                                if item.flag("collapsible") {
+                                if !item.text("sectionId").isEmpty {
+                                    ProjectSectionHeading(model: model, palette: palette, item: item, onResign: onResign)
+                                } else if item.flag("collapsible") {
                                     Button {
                                         onResign()
                                         Task { await model.toggleProjectCompletedSection(item.text("id")) }
@@ -2420,7 +2007,9 @@ private struct ProjectDetailList: View {
                                     .padding(.top, 12).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                                 }
                             } else if item.text("type") == "task" {
-                                ProjectDetailTaskRow(model: model, palette: palette, row: item.object("row"), onResign: onResign)
+                                ProjectDetailTaskRow(model: model, palette: palette, row: item.object("row"),
+                                                     sequenceAvailable: NativeSequenceCueEmphasis.highlights(cue: item.text("sequenceCue"), selecting: model.projectSelectionMode),
+                                                     onResign: onResign)
                             }
                         }
                         if items.count < model.projectDetail.number("total") {
@@ -2453,10 +2042,65 @@ private struct ProjectDetailList: View {
     }
 }
 
+private struct ProjectSectionHeading: View {
+    let model: CoreModel
+    let palette: AppPalette
+    let item: CoreObject
+    let onResign: () -> Void
+
+    var body: some View {
+        let sectionID = item.text("sectionId")
+        let collapsed = item.flag("collapsed")
+        let title = item.text("title")
+        let flowLabel = item.text("flowLabel")
+        HStack(spacing: 0) {
+            Button {
+                onResign()
+                Task { await model.toggleProjectSection(sectionID) }
+            } label: {
+                HStack(spacing: 8) {
+                    AppIcon(name: "chevron", size: 15)
+                        .rotationEffect(.degrees(collapsed ? -90 : 0)).accessibilityHidden(true)
+                        .foregroundStyle(palette.secondary)
+                    Text(title.uppercased()).rnFont(13, .bold).tracking(0.6)
+                        .foregroundStyle(item.flag("muted") ? palette.secondary : palette.text)
+                    if !flowLabel.isEmpty {
+                        Text(flowLabel).rnFont(11, .semibold).foregroundStyle(palette.secondary)
+                            .accessibilityIdentifier("project-section-flow-label-" + item.text("id"))
+                    }
+                    Spacer(minLength: 0)
+                    Text(String(item.number("count"))).rnFont(11, .semibold).foregroundStyle(palette.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(!model.projectViewOpenEnabled)
+            .accessibilityLabel([title, flowLabel, String(item.number("count"))].filter { !$0.isEmpty }.joined(separator: ", "))
+            .accessibilityValue(model.label(collapsed ? "markdown.expand" : "markdown.collapse"))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("project-section-toggle-" + sectionID)
+            if !model.projectDetail.flag("readOnly") {
+                Button {
+                    onResign()
+                    Task { await model.openProjectCapture(sectionID: sectionID) }
+                } label: {
+                    AppIcon(name: "plus", size: 20).foregroundStyle(palette.tint)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .modifier(ModelDisabled { !model.ready || model.busyShown || model.retryNeeded || model.projectSelectionMode })
+                .accessibilityLabel(model.label("viewSections.addTask").replacingOccurrences(of: "{section}", with: title))
+                .accessibilityIdentifier("project-section-add-task-" + sectionID)
+            }
+        }
+        .padding(.top, 4)
+    }
+}
+
 private struct ProjectDetailTaskRow: View {
     let model: CoreModel
     let palette: AppPalette
     let row: CoreObject
+    let sequenceAvailable: Bool
     let onResign: () -> Void
 
     var body: some View {
@@ -2479,6 +2123,7 @@ private struct ProjectDetailTaskRow: View {
             TaskCard(row: row, model: model, palette: palette,
                      readOnly: !writable || model.projectSelectionMode,
                      hideStatusBadge: model.projectSelectionMode,
+                     sequenceAvailable: sequenceAvailable,
                      beforeAction: onResign,
                      onSelection: model.projectSelectionMode && writable ? { selected in
                          onResign(); Task { await model.selectProjectTask(selected) }
@@ -2556,7 +2201,7 @@ private struct ProjectToSectionDialog: View {
         ForEach(options.objects("destinations").map { $0.text("id") }, id: \.self) { id in
             let row = options.objects("destinations").first { $0.text("id") == id } ?? [:]
             let selected = model.projectConvertDestinationID == id
-            Button { model.selectProjectConvertDestination(id) } label: {
+            PickerRowButton { model.selectProjectConvertDestination(id) } label: {
                 HStack(spacing: 10) {
                     Circle().fill(row.text("color").isEmpty ? palette.secondary : palette.einkSafe(Color(hex: row.text("color"))))
                         .frame(width: 12, height: 12).accessibilityHidden(true)
@@ -2567,7 +2212,7 @@ private struct ProjectToSectionDialog: View {
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).disabled(frozen)
+            .disabled(frozen)
             .accessibilityAddTraits(selected ? [.isSelected] : [])
             .accessibilityIdentifier("project-convert-destination-" + id)
         }
@@ -2656,6 +2301,99 @@ private struct ProjectToSectionDialog: View {
         guard !frozen else { return }
         titleFocused = false
         model.cancelProjectConvert()
+    }
+}
+
+private struct SectionMoveToProjectDialog: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let model: CoreModel
+    let palette: AppPalette
+    private var options: CoreObject { model.sectionMoveOptions }
+    private var destination: CoreObject { model.sectionMoveDestination }
+    private var owed: Bool { model.sectionMovePending && model.retryNeeded }
+    private var frozen: Bool { model.busy || model.sectionMovePending }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { model.cancelSectionMove() }.accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(model.label("projects.moveSectionTitle")).rnFont(18, .bold)
+                        .accessibilityAddTraits(.isHeader).accessibilityIdentifier("project-section-move-title")
+                    ScrollView { form.frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: max(160, min(dynamicTypeSize.isAccessibilitySize ? .infinity : 420, geometry.size.height - 160)))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("project-section-move-scroll")
+                    HStack {
+                        Spacer()
+                        Button { model.cancelSectionMove() } label: {
+                            Text(model.label("common.cancel")).frame(minWidth: 48, minHeight: 48).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).foregroundStyle(palette.secondary)
+                        .disabled(frozen).accessibilityIdentifier("project-section-move-cancel")
+                        Button {
+                            Task { if owed { await model.retry() } else { await model.submitSectionMove() } }
+                        } label: {
+                            Text(owed ? model.label("common.retry") : model.label("projects.moveSectionToProject"))
+                                .frame(minWidth: 48, minHeight: 48).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).foregroundStyle(palette.tint)
+                        .disabled(model.busy || (!owed && !model.sectionMoveCanSubmit))
+                        .accessibilityIdentifier(owed ? "project-section-move-retry" : "project-section-move-confirm")
+                    }
+                    .rnFont(14, .semibold)
+                }
+                .padding(16).frame(maxWidth: 460)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.border, lineWidth: 1)).padding(16)
+            }
+            .foregroundStyle(palette.text).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) { model.cancelSectionMove() }
+        }
+    }
+
+    @ViewBuilder private var form: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if model.sectionMoveLoading && options.isEmpty {
+                ProgressView().accessibilityLabel(model.label("common.loading"))
+            } else if options.objects("destinations").isEmpty && !options.isEmpty {
+                Text(model.label("projects.moveSectionNoDestinations")).rnFont(14).foregroundStyle(palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("project-section-move-empty")
+            } else {
+                Text(model.label("projects.convertDestination")).rnFont(14).foregroundStyle(palette.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(options.objects("destinations").map { $0.text("id") }, id: \.self) { id in
+                    let row = options.objects("destinations").first { $0.text("id") == id } ?? [:]
+                    let selected = model.sectionMoveDestinationID == id
+                    PickerRowButton { model.selectSectionMoveDestination(id) } label: {
+                        HStack(spacing: 10) {
+                            Circle().fill(row.text("color").isEmpty ? palette.secondary : palette.einkSafe(Color(hex: row.text("color"))))
+                                .frame(width: 12, height: 12).accessibilityHidden(true)
+                            Text(row.text("title")).rnFont(16, selected ? .semibold : .regular)
+                                .foregroundStyle(selected ? palette.tint : palette.text)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if selected { Image(systemName: "checkmark").foregroundStyle(palette.tint).accessibilityHidden(true) }
+                        }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .disabled(frozen)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    .accessibilityIdentifier("project-section-move-dest-" + id)
+                }
+                if !destination.isEmpty {
+                    Text(destination.text("summary")).rnFont(14).foregroundStyle(palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("project-section-move-summary")
+                }
+            }
+            if let error = model.sectionMoveError {
+                Text(error).rnFont(13).foregroundStyle(palette.danger).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("project-section-move-error")
+            }
+        }
     }
 }
 
@@ -2817,7 +2555,7 @@ private struct ProjectNotesPreview: View {
                 }
                 .buttonStyle(.plain).disabled(!model.projectActionsEnabled)
                 .accessibilityIdentifier("project-notes-retry")
-            } else if model.projectNotesCurrent {
+            } else if model.projectNotesCurrent || model.projectNotesPaging {
                 let notes = model.projectNotes
                 let blocks = notes.objects("blocks")
                 if let message = model.projectNotesReferenceError {
@@ -2845,7 +2583,9 @@ private struct ProjectNotesPreview: View {
                         .environment(\.layoutDirection, notes.text("direction") == "rtl" ? .rightToLeft : .leftToRight)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("project-notes-content")
-                    if blocks.count < notes.number("total") {
+                    if model.projectNotesPaging {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 44)
+                    } else if blocks.count < notes.number("total") {
                         Button { Task { await model.loadMoreProjectNotes() } } label: {
                             Text(model.label("common.more")).rnFont(14, .semibold)
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
@@ -2867,7 +2607,7 @@ private struct ProjectAttachmentLinkSheet: View {
 
     var body: some View {
         Group {
-            if model.appLock.concealed {
+            if model.appLockConcealed {
                 palette.card.ignoresSafeArea()
             } else {
                 ScrollView {
@@ -2990,7 +2730,7 @@ private struct ProjectStatusMetadata: View {
                 if model.projectStatusOpen {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(["active", "waiting", "someday"], id: \.self) { status in
-                            Button {
+                            PickerRowButton {
                                 onInteraction()
                                 Task { await model.changeProjectStatus(status) }
                             } label: {
@@ -3006,7 +2746,7 @@ private struct ProjectStatusMetadata: View {
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).disabled(!model.projectStatusPickTapEnabled)
+                            .disabled(!model.projectStatusPickTapEnabled)
                             .accessibilityAddTraits(model.projectStatusSelectedStatus == status ? .isSelected : [])
                             .accessibilityIdentifier("project-status-" + status)
                         }
@@ -3263,12 +3003,100 @@ private struct ProjectDatesMetadata: View {
             ProjectDateMetadataRow(model: model, palette: palette, field: "dueDate",
                                    value: metadata.text("dueDateLabel"),
                                    hasValue: metadata.flag("hasDueDate"), onResignNotes: onResignNotes)
+            if model.projectRepeat.text("projectId") == model.projectHeader.text("id") {
+                ProjectRepeatMetadataRow(model: model, palette: palette, options: model.projectRepeat)
+            }
             ProjectDateMetadataRow(model: model, palette: palette, field: "reviewAt",
                                    value: metadata.text("reviewDateLabel"),
                                    hasValue: metadata.flag("hasReviewDate"), onResignNotes: onResignNotes)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.filter, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct ProjectRepeatMetadataRow: View {
+    let model: CoreModel
+    let palette: AppPalette
+    let options: CoreObject
+    @State private var count: String?
+    @State private var unit: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let title = model.label("recurrence.afterCompletion")
+        let savedCount = (options["count"] as? NSNumber).map { $0.stringValue } ?? ""
+        let savedUnit = options.text("unit").isEmpty ? "month" : options.text("unit")
+        let shownCount = count ?? savedCount, shownUnit = unit ?? savedUnit
+        let units = options["units"] as? [String] ?? []
+        let unitLabel = model.label("recurrence.\(shownUnit)Unit")
+        let enabled = options.flag("canEdit") && !model.busy && !model.retryNeeded
+        let dirty = model.projectRepeatError != nil || shownCount.trimmingCharacters(in: .whitespaces) != savedCount
+            || (!shownCount.trimmingCharacters(in: .whitespaces).isEmpty && shownUnit != savedUnit)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(title).rnFont(12, .semibold).foregroundStyle(palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .center, spacing: 8) {
+                TextField(model.label("settings.off"), text: Binding(get: { shownCount }, set: { value in
+                    guard value != shownCount else { return }
+                    model.clearProjectRepeatError()
+                    count = String(value.prefix(4))
+                }))
+                .keyboardType(.numberPad).focused($focused).rnFont(14)
+                .padding(.horizontal, 10).frame(minWidth: 64, maxWidth: 96, minHeight: 48)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.border, lineWidth: 1))
+                .disabled(!enabled)
+                .accessibilityLabel(title)
+                .accessibilityIdentifier("project-repeat-after-count")
+                Menu {
+                    ForEach(units, id: \.self) { option in
+                        Button { model.clearProjectRepeatError(); unit = option } label: {
+                            if option == shownUnit { Label(model.label("recurrence.\(option)Unit"), systemImage: "checkmark") }
+                            else { Text(model.label("recurrence.\(option)Unit")) }
+                        }
+                        .accessibilityIdentifier("project-repeat-after-unit-" + option)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(unitLabel).rnFont(14).foregroundStyle(palette.text).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 12)).foregroundStyle(palette.secondary)
+                    }
+                    .padding(.horizontal, 10).frame(minHeight: 48)
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.border, lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .disabled(!enabled)
+                .accessibilityLabel(model.label("recurrence.repeatEvery"))
+                .accessibilityValue(unitLabel)
+                .accessibilityIdentifier("project-repeat-after-unit")
+                Spacer(minLength: 0)
+            }
+            if options.flag("canEdit") && dirty {
+                Button {
+                    focused = false
+                    Task {
+                        if await model.saveProjectRepeat(count: shownCount, unit: shownUnit) { count = nil; unit = nil }
+                    }
+                } label: {
+                    Text(model.label("common.save")).rnFont(14, .semibold).foregroundStyle(palette.onTint)
+                        .padding(.horizontal, 16).frame(minHeight: 44)
+                        .background(palette.tint, in: RoundedRectangle(cornerRadius: 8))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(!enabled)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityIdentifier("project-repeat-after-save")
+            }
+            if let message = model.projectRepeatError {
+                Text(message).rnFont(13).foregroundStyle(palette.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("project-repeat-after-error")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: options.text("projectId")) { _ in count = nil; unit = nil }
     }
 }
 
@@ -3517,7 +3345,7 @@ private struct ProjectTagsSelectionSheet: View {
                     .accessibilityIdentifier("project-tags-add")
                     let suggestions = model.projectTagsOptions["suggestions"] as? [String] ?? []
                     ForEach(suggestions.indices, id: \.self) { index in
-                        Button { Task { await model.toggleProjectTag(index) } } label: {
+                        PickerRowButton { Task { await model.toggleProjectTag(index) } } label: {
                             HStack(spacing: 10) {
                                 Text(suggestions[index]).rnFont(16).foregroundStyle(palette.text)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -3532,7 +3360,7 @@ private struct ProjectTagsSelectionSheet: View {
                             .background(palette.filter, in: RoundedRectangle(cornerRadius: 8))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain).disabled(!model.projectTagsChoiceEnabled)
+                        .disabled(!model.projectTagsChoiceEnabled)
                         .accessibilityLabel(suggestions[index])
                         .accessibilityAddTraits(model.projectTagsChoiceSelected(index) ? .isSelected : [])
                         .accessibilityIdentifier("project-tags-choice-" + String(index))
@@ -3658,9 +3486,6 @@ private struct ProjectAreaSelectionSheet: View {
     let palette: AppPalette
 
     var body: some View {
-        if model.areaManagerPresented {
-            AreaManagerSheet(model: model, palette: palette)
-        } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
@@ -3754,13 +3579,6 @@ private struct ProjectAreaSelectionSheet: View {
                     }
                     .buttonStyle(.plain).disabled(!model.projectAreaAddEnabled)
                     .accessibilityIdentifier("project-area-add")
-                    Button { Task { await model.openProjectAreaManager() } } label: {
-                        Label(model.label("projects.manageAreas"), systemImage: "slider.horizontal.3")
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                            .padding(.horizontal, 12).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).disabled(!model.projectAreaManagerOpenEnabled)
-                    .accessibilityIdentifier("project-area-manage")
                     let areas = model.projectAreaOptions.objects("areas")
                     ForEach(areas.indices, id: \.self) { index in
                         let area = areas[index]
@@ -3781,12 +3599,11 @@ private struct ProjectAreaSelectionSheet: View {
             }
             .background(palette.card)
             .accessibilityIdentifier("project-area-sheet")
-        }
     }
 
     private func areaChoice(_ label: String, color: String?, selected: Bool,
                             identifier: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        PickerRowButton(action: action) {
             HStack(spacing: 10) {
                 if let color, !color.isEmpty {
                     Circle().fill(palette.einkSafe(Color(hex: color))).frame(width: 12, height: 12)
@@ -3806,7 +3623,7 @@ private struct ProjectAreaSelectionSheet: View {
             .background(palette.filter, in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(!model.projectAreaChoiceEnabled)
+        .disabled(!model.projectAreaChoiceEnabled)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }

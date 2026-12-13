@@ -13,14 +13,18 @@ enum CloudKitChangeTracker {
 
 
     static func fetchChanges(
-        database: CKDatabase,
+        database: @autoclosure () -> CKDatabase,
         zoneID: CKRecordZone.ID,
-        changeTokenBase64: String?
+        changeTokenBase64: String?,
+        desiredKeys: [CKRecord.FieldKey]? = nil,
+        schedule: ((CKDatabaseOperation, (Error) -> Void) -> Void)? = nil,
+        complete: ((CKDatabaseOperation) -> Void)? = nil
     ) async throws -> ChangeResult {
         let previousToken = deserializeToken(changeTokenBase64)
 
         let config = CKFetchRecordZoneChangesOperation.ZoneConfiguration()
         config.previousServerChangeToken = previousToken
+        config.desiredKeys = desiredKeys
 
         let op = CKFetchRecordZoneChangesOperation(recordZoneIDs: [zoneID], configurationsByRecordZoneID: [zoneID: config])
         op.fetchAllChanges = true
@@ -69,6 +73,7 @@ enum CloudKitChangeTracker {
             }
 
             op.fetchRecordZoneChangesResultBlock = { overallResult in
+                complete?(op)
                 callbackQueue.sync {
 
                     if tokenExpired {
@@ -93,7 +98,11 @@ enum CloudKitChangeTracker {
                 }
             }
 
-            database.add(op)
+            if let schedule {
+                schedule(op) { continuation.resume(throwing: $0) }
+            } else {
+                database().add(op)
+            }
         }
     }
 

@@ -1,7 +1,7 @@
 import { Select } from '../../ui/Select';
 import { normalizeProjectRepeatAfterCount, normalizeProjectRepeatAfterUnit, PROJECT_REPEAT_UNITS, safeFormatDate, safeParseDate, type Project, type ProjectFlowMode, type ProjectRepeatUnit, type StoreActionResult } from '@mindwtr/core';
 import { joinDateTime, splitDateTime } from '@mindwtr/core/date-draft';
-import { Calendar, CalendarClock, CalendarRange, FolderOpenDot, ListOrdered, Plus, Repeat, Settings2, Signal, Tags } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarRange, FolderOpenDot, ListOrdered, Plus, Repeat, Signal, Tags } from 'lucide-react';
 import { useNativeDateInputLocale } from '../../../hooks/use-native-date-input-locale';
 import { isImeComposing } from '../../../lib/ime';
 import { TokenAutocompleteInput } from '../../Task/TokenAutocompleteInput';
@@ -23,7 +23,6 @@ type ProjectDetailsFieldsProps = {
     onTagDraftChange: (value: string) => void;
     onCommitTags: () => void;
     onNewArea: () => void;
-    onManageAreas: () => void;
     onAreaChange: (value: string) => void;
     onColorChange?: (value: string | null) => unknown | Promise<unknown>;
     flowMode: ProjectFlowMode;
@@ -54,7 +53,6 @@ export function ProjectDetailsFields({
     onTagDraftChange,
     onCommitTags,
     onNewArea,
-    onManageAreas,
     onAreaChange,
     onColorChange,
     flowMode,
@@ -152,21 +150,6 @@ export function ProjectDetailsFields({
                 title={readOnly ? readOnlyHint : undefined}
             >
             <div data-project-details-grid className="grid grid-cols-1 gap-x-2 gap-y-2 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-6">
-                {onColorChange && <div className="min-w-0 space-y-1">
-                    <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{resolveText('projects.color', 'Project color')}</div>
-                    <fieldset disabled={colorSaving} className="flex items-center gap-2">
-                        <AreaColorPicker value={project.colorOverride ?? undefined} onChange={(value) => { void saveColor(value ?? null); }}
-                            title={resolveText('projects.color', 'Project color')}
-                            noneLabel={resolveText('projects.useAreaColor', 'Use Area color')}
-                            customLabel={resolveText('projects.colorCustom', 'Custom color')}
-                            applyLabel={t('common.save')} cancelLabel={t('common.cancel')} />
-                        <span className="truncate text-xs text-muted-foreground">{project.colorOverride ?? resolveText('projects.useAreaColor', 'Use Area color')}</span>
-                    </fieldset>
-                    {colorError && <div role="alert" className="text-xs text-destructive">
-                        {resolveText('projects.colorSaveFailed', 'Color could not be saved.')}{' '}
-                        <button type="button" disabled={colorSaving} className="underline" onClick={() => { void saveColor(colorIntent); }}>{t('common.retry')}</button>
-                    </div>}
-                </div>}
                 <div className="min-w-0 space-y-1">
                     <label className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider flex items-center gap-1.5 truncate">
                         <Signal className="h-3.5 w-3.5" />
@@ -254,15 +237,6 @@ export function ProjectDetailsFields({
                             aria-label={t('projects.create')}
                         >
                             <Plus className="h-4 w-4" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={onManageAreas}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
-                            title={t('projects.manageAreas')}
-                            aria-label={t('projects.manageAreas')}
-                        >
-                            <Settings2 className="h-4 w-4" />
                         </button>
                     </div>
                 </div>
@@ -422,6 +396,22 @@ export function ProjectDetailsFields({
                         onDateOnly={reviewTime ? () => onReviewAtChange(reviewDate) : undefined}
                     />
                 </div>
+
+                {onColorChange && <div className="min-w-0 space-y-1">
+                    <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{resolveText('projects.color', 'Project color')}</div>
+                    <fieldset disabled={colorSaving} className="flex items-center gap-2">
+                        <AreaColorPicker value={project.colorOverride ?? undefined} onChange={(value) => { void saveColor(value ?? null); }}
+                            title={resolveText('projects.color', 'Project color')}
+                            noneLabel={resolveText('projects.useAreaColor', 'Use Area color')}
+                            customLabel={resolveText('projects.colorCustom', 'Custom color')}
+                            applyLabel={t('common.save')} cancelLabel={t('common.cancel')} />
+                        <span className="truncate text-xs text-muted-foreground">{project.colorOverride ?? resolveText('projects.useAreaColor', 'Use Area color')}</span>
+                    </fieldset>
+                    {colorError && <div role="alert" className="text-xs text-destructive">
+                        {resolveText('projects.colorSaveFailed', 'Color could not be saved.')}{' '}
+                        <button type="button" disabled={colorSaving} className="underline" onClick={() => { void saveColor(colorIntent); }}>{t('common.retry')}</button>
+                    </div>}
+                </div>}
             </div>
             <p id="project-review-date-hint" className="sr-only">
                 {t('projects.reviewAtHint')}

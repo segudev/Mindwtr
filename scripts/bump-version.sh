@@ -67,7 +67,7 @@ fs.writeFileSync(appJsonPath, JSON.stringify(json, null, 2) + '\n');
 console.log(`Bumped Android versionCode: ${current || 0} -> ${next}`);
 NODE
 
-    if [ -n "${ANDROID_REMOTE_MAX_VERSION_CODE:-}" ]; then
+    if [ -n "${ANDROID_REMOTE_MAX_VERSION_CODE:-}" ] && [ "$(bash scripts/ci/rn-release-allowed.sh "$RELEASE_TAG")" = "true" ]; then
         echo "Ensuring Android versionCode is above Google Play max ${ANDROID_REMOTE_MAX_VERSION_CODE}..."
         REMOTE_MAX_VERSION_CODE="${ANDROID_REMOTE_MAX_VERSION_CODE}" \
             AUTO_BUMP_APP_JSON_VERSION_CODE=1 \
@@ -77,8 +77,20 @@ NODE
 }
 
 
+bump_native_android_version() {
+    if [ "$(bash scripts/ci/rn-release-allowed.sh "$RELEASE_TAG")" = "true" ]; then
+        return 0
+    fi
+    ANDROID_CLIENT=native \
+        WRITE_NATIVE_VERSION_NAME="${RELEASE_TAG#v}" \
+        PLAY_MAX_VERSION_CODE="${ANDROID_REMOTE_MAX_VERSION_CODE:-0}" \
+        node scripts/ci/android-version-code-policy.js
+}
+
+
 node scripts/update-versions.js "$NEW_VERSION"
 bump_android_version_code
+bump_native_android_version
 
 
 printf '{\n  "releaseVersion": "%s"\n}\n' "${RELEASE_TAG#v}" > apps/mobile/release-version.json

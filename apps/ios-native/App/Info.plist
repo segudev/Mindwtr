@@ -26,8 +26,12 @@
     <string>$(MINDWTR_URL_SCHEME)://redirect</string>
     <key>MindwtrAnalyticsHeartbeatURL</key>
     <string>$(MINDWTR_ANALYTICS_HEARTBEAT_URL)</string>
+    <key>MindwtrAnalyticsHeartbeatDisabled</key>
+    <string>$(MINDWTR_ANALYTICS_HEARTBEAT_DISABLED)</string>
     <key>MindwtrReleaseVersion</key>
     <string>$(MINDWTR_RELEASE_VERSION)</string>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>MindwtrWatchEnabled</key>
     <true/>
     <key>MindwtrFeedbackEndpointURL</key>
@@ -155,6 +159,7 @@
 		<string>fa</string>
 		<string>sv</string>
 		<string>da</string>
+		<string>id</string>
 	</array>
 </dict>
 </plist>

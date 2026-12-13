@@ -1,6 +1,6 @@
 import { AlertTriangle, AlignLeft, Folder, Calendar as CalendarIcon, Tag, Trash2, ArrowRight, Repeat, Check, Clock, Timer, Link2, ListChecks, Paperclip, RotateCcw, Copy, MapPin, History, Hourglass, Play, Zap, MoreHorizontal, XCircle, Flag } from 'lucide-react';
-import type { Area, Attachment, Project, RangeSelectionOptions, Section, Task, TaskStatus, RecurrenceRule, RecurrenceStrategy, Language } from '@mindwtr/core';
-import { einkSafeColor, DEFAULT_AREA_COLOR, getTaskPriorityColors, formatRecurrenceLabel, formatTimeEstimateLabel, formatTimeSpentLabel, getChecklistProgress, getContextColor, getInlineMarkdownPreview, getRecurringTaskPreviewDate, getTaskAgeLabel, getTaskDateCoherenceIssues, getTaskStaleness, getTaskUrgency, hasTimeComponent, formatTaskRelativeDate, getDateFormattingConfig, isTaskActionable, isTaskCancelled, isTaskCompleted, isTaskFinished, safeFormatDate, resolveTaskTextDirection, tFallback } from '@mindwtr/core';
+import type { AppTheme, Area, Attachment, Project, RangeSelectionOptions, Section, Task, TaskStatus, RecurrenceRule, RecurrenceStrategy, Language } from '@mindwtr/core';
+import { DEFAULT_AREA_COLOR, getTaskPriorityColors, resolveThemeStatusPreset, themeAccentDisplayColor, formatRecurrenceLabel, formatTimeEstimateLabel, formatTimeSpentLabel, getChecklistProgress, getContextColor, getInlineMarkdownPreview, getRecurringTaskPreviewDate, getTaskAgeLabel, getTaskDateCoherenceIssues, getTaskStaleness, getTaskUrgency, hasTimeComponent, formatTaskRelativeDate, getDateFormattingConfig, isTaskActionable, isTaskCancelled, isTaskCompleted, isTaskFinished, isNeverUploadedAttachmentRefusedHere, safeFormatDate, resolveTaskTextDirection, tFallback } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
 import { STATUS_PILL_CLASSES } from '../../lib/status-colors';
@@ -143,6 +143,10 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
 }: TaskItemDisplayProps) {
     useTaskDisplayClock(Boolean(task.dueDate || task.startTime || task.completedAt || task.cancelledAt || (isTaskActionable(task) && showTaskAge)));
     const scheduleFormatting = { ...getDateFormattingConfig(), language };
+    const resolvedThemePreset = resolveThemeStatusPreset(
+        (theme ?? 'system') as AppTheme,
+        typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+    );
     const now = new Date();
     const startDisplay = formatTaskRelativeDate({ value: task.startTime, kind: 'start', now, dateFormatting: scheduleFormatting });
     const dueDisplay = formatTaskRelativeDate({ value: task.dueDate, kind: 'due', now, dateFormatting: scheduleFormatting });
@@ -184,6 +188,8 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
         ? `${recurrenceLabel} · ${tFallback(t, 'recurrence.nextCalendarPreview', 'Next calendar preview')}: ${projectedRecurrenceDateLabel}`
         : recurrenceLabel;
     const ageLabel = getTaskAgeLabel(task.createdAt, language);
+    const capturedExactLabel = tFallback(t, 'task.capturedAgo', 'Captured {{time}}')
+        .replace('{{time}}', safeFormatDate(task.createdAt, 'Pp', task.createdAt));
     const isBareFileReference = useBareFileReferenceCheck();
     const showCompactMeta = compactMetaEnabled && !isViewOpen;
     const collapsedPriorityAccessibilityLabel = !isReference
@@ -258,6 +264,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
             || checklistProgress
             || waitingAssignee
             || (timeEstimatesEnabled && task.timeEstimate)
+            || showAgeBadge
         );
     const resolvedDirection = resolveTaskTextDirection(task);
     const isRtl = resolvedDirection === 'rtl';
@@ -366,7 +373,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                 <MetadataBadge
                     variant="project"
                     label={label}
-                    dotColor={einkSafeColor(projectColor || DEFAULT_AREA_COLOR, theme)}
+                    dotColor={themeAccentDisplayColor(projectColor || DEFAULT_AREA_COLOR, resolvedThemePreset)}
                 />
             );
         }
@@ -382,7 +389,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                 <MetadataBadge
                     variant="project"
                     label={label}
-                    dotColor={einkSafeColor(projectColor || DEFAULT_AREA_COLOR, theme)}
+                    dotColor={themeAccentDisplayColor(projectColor || DEFAULT_AREA_COLOR, resolvedThemePreset)}
                 />
             </span>
         );
@@ -520,6 +527,14 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
             label={`${t('taskEdit.assignedTo')}: ${assignedTo}`}
         />
     );
+    const renderChecklistMetadataBadge = () => checklistProgress && (
+        <MetadataBadge
+            variant="info"
+            icon={ListChecks}
+            label={`${checklistProgress.completed}/${checklistProgress.total}`}
+            ariaLabel={`${t('checklist.progress')}: ${checklistProgress.completed}/${checklistProgress.total}`}
+        />
+    );
     const renderMetadataRow = (className?: string, expanded = false) => (
         <div className={cn("flex flex-wrap items-center text-xs", className)}>
             {showProjectBadgeInMetadata && renderProjectBadge()}
@@ -529,7 +544,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                 <MetadataBadge
                     variant="project"
                     label={area.name}
-                    dotColor={einkSafeColor(area.color || DEFAULT_AREA_COLOR, theme)}
+                    dotColor={themeAccentDisplayColor(area.color || DEFAULT_AREA_COLOR, resolvedThemePreset)}
                 />
             )}
             {!isReference && renderCompletionMetadataBadge()}
@@ -630,20 +645,14 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                     </div>
                 </div>
             )}
-            {!expanded && checklistProgress && (
+            {!expanded && renderChecklistMetadataBadge()}
+            {(expanded || showCompactMeta) && !isReference && showAgeBadge && (
                 <MetadataBadge
-                    variant="info"
-                    icon={ListChecks}
-                    label={`${checklistProgress.completed}/${checklistProgress.total}`}
-                    ariaLabel={`${t('checklist.progress')}: ${checklistProgress.completed}/${checklistProgress.total}`}
-                />
-            )}
-            {expanded && !isReference && showAgeBadge && (
-                <MetadataBadge
-                    variant="age"
+                    variant={task.status === 'someday' ? 'info' : 'age'}
                     icon={Clock}
                     label={ageLabel!}
-                    className={cn(
+                    title={capturedExactLabel}
+                    className={task.status === 'someday' ? 'text-muted-foreground' : cn(
                         getTaskStaleness(task.createdAt) === 'fresh' && 'metadata-badge--age-fresh',
                         getTaskStaleness(task.createdAt) === 'aging' && 'metadata-badge--age-aging',
                         getTaskStaleness(task.createdAt) === 'stale' && 'metadata-badge--age-stale',
@@ -729,7 +738,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                     aria-hidden="true"
                     data-priority-strip={task.priority}
                     className="pointer-events-none absolute inset-y-0 -start-1.5 w-[3px] rounded-full"
-                    style={{ backgroundColor: getTaskPriorityColors(theme)[task.priority] }}
+                    style={{ backgroundColor: getTaskPriorityColors(resolvedThemePreset)[task.priority] }}
                 />
             )}
             {overlayDragHandle && (
@@ -891,7 +900,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                         dense ? "mt-0.5" : "mt-1",
                         (overlayDragHandle || overlayQuickDone) && "pl-12"
                     ))}
-                    {!isReference && !showCompactMeta && !isViewOpen && (completionLabel || projectDeadlineLabel || appearsAtLabel || hasTimedStart || waitingAssignee) && (
+                    {!isReference && !showCompactMeta && !isViewOpen && (completionLabel || projectDeadlineLabel || appearsAtLabel || hasTimedStart || waitingAssignee || checklistProgress) && (
                         <div className={cn(
                             "flex flex-wrap items-center gap-2 text-xs text-muted-foreground",
                             dense ? "mt-0.5" : "mt-1",
@@ -912,6 +921,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                     title={exactStart}
                                 />
                             )}
+                            {renderChecklistMetadataBadge()}
                         </div>
                     )}
 
@@ -963,6 +973,8 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                                                 <div className="truncate text-foreground">{displayTitle}</div>
                                                                 {isDownloading ? (
                                                                     <div className="text-[11px] text-muted-foreground">{t('common.loading')}</div>
+                                                                ) : isNeverUploadedAttachmentRefusedHere(attachment) ? (
+                                                                    <div className="text-[11px] text-muted-foreground">{t('attachments.serverRefused')}</div>
                                                                 ) : null}
                                                             </div>
                                                             <AttachmentProgressIndicator attachmentId={attachment.id} />
@@ -981,19 +993,24 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                                 {isFolderLinkAttachment(attachment)
                                                     ? <Folder className="w-3 h-3 shrink-0" aria-hidden="true" />
                                                     : isPointer && <Link2 className="w-3 h-3 shrink-0" aria-hidden="true" />}
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        openAttachment(attachment);
-                                                    }}
-                                                    className="truncate hover:underline"
-                                                    title={fullTitle || displayTitle}
-                                                    aria-label={`${tFallback(t, 'attachments.open', 'Open')}: ${displayTitle}`}
-                                                >
-                                                    {displayTitle}
-                                                </button>
+                                                <div className="flex min-w-0 flex-col items-start">
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            openAttachment(attachment);
+                                                        }}
+                                                        className="max-w-full truncate hover:underline"
+                                                        title={fullTitle || displayTitle}
+                                                        aria-label={`${tFallback(t, 'attachments.open', 'Open')}: ${displayTitle}`}
+                                                    >
+                                                        {displayTitle}
+                                                    </button>
+                                                    {isNeverUploadedAttachmentRefusedHere(attachment) ? (
+                                                        <span className="text-[11px] text-muted-foreground">{t('attachments.serverRefused')}</span>
+                                                    ) : null}
+                                                </div>
                                                 <AttachmentProgressIndicator attachmentId={attachment.id} />
                                             </div>
                                         );
@@ -1007,15 +1024,11 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                     className="mt-3 space-y-1 pl-1"
                                     onPointerDown={(e) => e.stopPropagation()}
                                 >
-                                    {
-
-
-                                                                                                     }
                                     {(task.checklist || []).map((item, index) => (
                                         <div
                                             key={item.id || index}
                                             className={cn(
-                                                "w-full flex items-center gap-2 text-left text-xs text-muted-foreground rounded px-1.5 py-1 hover:bg-muted/60 transition-colors",
+                                                "w-full flex items-start gap-2 text-left text-xs text-muted-foreground rounded px-1.5 py-1 hover:bg-muted/60 transition-colors",
                                                 readOnly ? "hover:bg-transparent" : "cursor-pointer"
                                             )}
                                             onClick={(event) => {
@@ -1026,7 +1039,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                         >
                                             <button
                                                 type="button"
-                                                className="shrink-0 flex items-center justify-center"
+                                                className="shrink-0 flex h-4 items-center justify-center"
                                                 onClick={(event) => {
                                                     event.stopPropagation();
                                                     if (readOnly) return;
@@ -1049,7 +1062,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                             </button>
                                             <InlineMarkdown
                                                 markdown={item.title}
-                                                className={cn(item.isCompleted && "line-through")}
+                                                className={cn("min-w-0 [overflow-wrap:anywhere]", item.isCompleted && "line-through")}
                                             />
                                         </div>
                                     ))}
@@ -1210,7 +1223,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                         }
                                         onStatusChange(status as TaskStatus);
                                     }}
-                                    triggerClassName={STATUS_PILL_CLASSES[task.status]}
+                                    triggerClassName={cn('status-pill', STATUS_PILL_CLASSES[task.status])}
                                     options={(['inbox', 'next', 'waiting', 'someday', 'reference', 'done', 'archived'] as TaskStatus[])
                                         .map((status) => ({ value: status, label: t(`status.${status}`) }))}
                                 />

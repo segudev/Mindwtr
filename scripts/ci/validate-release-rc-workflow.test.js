@@ -69,7 +69,7 @@ test('Watch release routing embeds Watch in stable and RC archives', () => {
 
   const ios = readIosRelease();
   expect(ios.jobs['ios-appstore'].env.MINDWTR_WATCH_ENABLED)
-    .toBe("${{ inputs.include_watch && 'true' || 'false' }}");
+    .toBe("${{ (inputs.include_watch || inputs.ios_client == 'native') && 'true' || 'false' }}");
   for (const trigger of ['workflow_call', 'workflow_dispatch']) {
     expect(ios.on[trigger].inputs.include_watch.default).toBe(false);
     expect(ios.on[trigger].inputs.testflight_only.default).toBe(false);
@@ -157,6 +157,7 @@ test('TestFlight-only builds reject production submission and forced App Store u
         const execute = () => execFileSync('bash', ['-c', gate.run], {
           env: {
             ...process.env,
+            IOS_CLIENT: 'rn',
             TESTFLIGHT_ONLY: String(testflightOnly),
             REQUESTED_SUBMIT_FOR_REVIEW: String(review),
             FORCE_APPSTORE_UPLOAD: String(force),
@@ -194,7 +195,7 @@ test('TestFlight-only route bypasses production version state and uses only pilo
   }
   const production = steps.find((step) => step.name === 'Upload IPA to App Store Connect');
   expect(production.if).toContain('!inputs.testflight_only');
-  expect(production['timeout-minutes']).toBe(60);
+  expect(production['timeout-minutes']).toBe(150);
   for (const name of ['Prepare Fastlane metadata', 'Prepare Fastlane screenshots']) {
     expect(steps.find((step) => step.name === name).if).toContain('!inputs.testflight_only');
   }
@@ -570,7 +571,7 @@ test("RC Android Play and FOSS builds share a parallel versionCode preflight", (
   );
 });
 
-test("RC Android is always native and stable Android is always React Native", () => {
+test("RC Android is always native and stable Android follows the version's mobile client", () => {
   const rc = parse(readFileSync(".github/workflows/release-rc.yml", "utf8"));
   const stable = parse(readFileSync(".github/workflows/release.yml", "utf8"));
   const resolve = (workflow) => workflow.jobs["android-version-code"].steps.find((step) => step.id === "version_code");
@@ -579,9 +580,10 @@ test("RC Android is always native and stable Android is always React Native", ()
   expect(rc.jobs["android-foss"].with.android_client).toBe("native");
   expect(rc.on.workflow_dispatch.inputs.android_client).toBeUndefined();
   expect(resolve(rc).env.ANDROID_CLIENT).toBe("native");
-  expect(stable.jobs.android.with.android_client).toBeUndefined();
-  expect(stable.jobs["android-foss"].with.android_client).toBeUndefined();
-  expect(resolve(stable).env.ANDROID_CLIENT).toBe("rn");
+  const stableClient = "${{ needs.validate.outputs.mobile_client }}";
+  expect(stable.jobs.android.with.android_client).toBe(stableClient);
+  expect(stable.jobs["android-foss"].with.android_client).toBe(stableClient);
+  expect(resolve(stable).env.ANDROID_CLIENT).toBe(stableClient);
   for (const workflow of [rc, stable]) {
     const run = resolve(workflow).run;
     expect(run).toContain("scripts/ci/google-play-edit.py max-version-code");
@@ -613,7 +615,7 @@ test("RC validation stops every platform before publishing when an Android signi
   for (const name of secrets) expect(run({ ...all, [name]: "" })).toBe(1);
 });
 
-test("an RC dispatch without Play testing needs an explicit Android versionCode", () => {
+test("an RC dispatch without Play testing uses the committed native versionCode, and a requested code must equal it", () => {
   const rc = parse(readFileSync(".github/workflows/release-rc.yml", "utf8"));
   const step = rc.jobs["android-version-code"].steps.find((entry) => entry.id === "version_code");
   expect(rc.on.workflow_dispatch.inputs.android_version_code.default).toBe("");
@@ -621,13 +623,21 @@ test("an RC dispatch without Play testing needs an explicit Android versionCode"
   const dir = mkdtempSync(join(tmpdir(), "rc-version-code-"));
   try {
     writeFileSync(join(dir, "app.json"), JSON.stringify({ expo: { android: { versionCode: 160 } } }));
+    writeFileSync(join(dir, "version.properties"), "versionName=1.4.0-rc.2\nversionCode=180\n");
     const run = (env) => {
       const output = join(dir, "output");
       writeFileSync(output, "");
       try {
         execFileSync("bash", ["-c", step.run], {
           cwd: process.cwd(),
-          env: { PATH: process.env.PATH, APP_JSON_PATH: join(dir, "app.json"), GITHUB_OUTPUT: output, ANDROID_CLIENT: "native", ...env },
+          env: {
+            PATH: process.env.PATH,
+            APP_JSON_PATH: join(dir, "app.json"),
+            NATIVE_VERSION_PATH: join(dir, "version.properties"),
+            GITHUB_OUTPUT: output,
+            ANDROID_CLIENT: "native",
+            ...env,
+          },
           stdio: "pipe",
         });
         return { status: 0, output: readFileSync(output, "utf8") };
@@ -635,11 +645,14 @@ test("an RC dispatch without Play testing needs an explicit Android versionCode"
         return { status: error.status, output: readFileSync(output, "utf8") };
       }
     };
-    expect(run({ USE_PLAY_TRACKS: "false", REQUESTED_VERSION_CODE: "" }).status).toBe(1);
+    expect(run({ USE_PLAY_TRACKS: "false", REQUESTED_VERSION_CODE: "" }).output).toContain("resolved_code=180");
     const explicit = run({ USE_PLAY_TRACKS: "false", REQUESTED_VERSION_CODE: "180" });
     expect(explicit.status).toBe(0);
     expect(explicit.output).toContain("resolved_code=180");
+    expect(run({ USE_PLAY_TRACKS: "false", REQUESTED_VERSION_CODE: "181" }).status).toBe(1);
     expect(run({ USE_PLAY_TRACKS: "false", REQUESTED_VERSION_CODE: "170" }).status).toBe(1);
+    writeFileSync(join(dir, "version.properties"), "versionName=1.4.0-rc.2\nversionCode=174\n");
+    expect(run({ USE_PLAY_TRACKS: "false", REQUESTED_VERSION_CODE: "" }).status).toBe(1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -830,6 +843,38 @@ test("RC validation checks the committed FOSS version before platform builds sta
   );
   expect(steps[versionCheckIndex].run).toContain("./scripts/bump-version.sh");
   expect(versionCheckIndex).toBeLessThan(tagCommitCheckIndex);
+});
+
+test("RC validation refuses to build while a CloudKit field is pending Production deployment", () => {
+  const workflow = parse(readFileSync(".github/workflows/release-rc.yml", "utf8"));
+  const steps = workflow.jobs.validate.steps;
+  const gateIndex = steps.findIndex(
+    (step) => step.name === "Verify CloudKit production schema is fully deployed",
+  );
+
+  expect(gateIndex).toBeGreaterThan(-1);
+  expect(steps[gateIndex].run).toBe("bun run schema:check -- --release-gate");
+  expect(steps.slice(0, gateIndex).some((step) => String(step.uses).startsWith("oven-sh/setup-bun@"))).toBe(true);
+  for (const job of ["ios-appstore", "macos-appstore", "macos", "android", "prerelease"]) {
+    expect(asNeedsList(workflow.jobs[job].needs)).toContain("validate");
+  }
+});
+
+test("App Store and TestFlight builds refuse to start while a CloudKit field is pending Production deployment", () => {
+  for (const [workflow, job] of [[readIosRelease(), "ios-appstore"], [readMacosRelease(), "macos-appstore"]]) {
+    const steps = workflow.jobs[job].steps;
+    const gateIndex = steps.findIndex(
+      (step) => step.name === "Verify CloudKit production schema is fully deployed",
+    );
+    const bunIndex = steps.findIndex((step) => String(step.uses).startsWith("oven-sh/setup-bun@"));
+    const installIndex = steps.findIndex((step) => step.name === "Install dependencies");
+
+    expect(bunIndex).toBeGreaterThan(-1);
+    expect(installIndex).toBeGreaterThan(bunIndex);
+    expect(steps[gateIndex].run).toBe("bun run schema:check -- --release-gate");
+    expect(gateIndex).toBeGreaterThan(installIndex);
+    expect(steps.slice(0, gateIndex).some((step) => /build|archive|upload/i.test(String(step.name)))).toBe(false);
+  }
 });
 
 test("existing RC releases stay immutable while dispatch can retry beta channels", () => {

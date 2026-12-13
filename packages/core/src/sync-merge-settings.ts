@@ -1,4 +1,4 @@
-import type { AiSettings, AppData, GtdSettings, SavedFilter, SettingsSyncGroup, SettingsSyncPreferences, SupportPromptSettings } from './types';
+import type { AiSettings, AppData, GtdSettings, SavedFilter, SettingsSyncGroup, SettingsSyncPreferences, SupportPromptSettings, TaskEditorFieldId } from './types';
 import { mergeTaxonomyCatalog } from './taxonomy-catalog';
 import {
     AI_PROVIDER_VALUE_SET,
@@ -22,6 +22,7 @@ import {
     STT_MODE_VALUE_SET,
     STT_PROVIDER_VALUE_SET,
     getGtdSyncSnapshot,
+    isSettingsSyncGroupEnabled,
     type GtdSyncSnapshot,
 } from './settings-options';
 import { isNonEmptyString, isObjectRecord, isValidTimestamp } from './sync-normalization';
@@ -32,8 +33,9 @@ import { chooseDeterministicWinner } from './sync-signatures';
 import { DELETE_VS_LIVE_AMBIGUOUS_WINDOW_MS } from './sync-types';
 import { normalizeExternalCalendarColor } from './external-calendar-colors';
 import { AI_REQUEST_TIMEOUT_OPTIONS } from './ai-config';
-import { DEFAULT_TASK_EDITOR_HIDDEN } from './task-editor-layout';
+import { isDefaultTaskEditorHiddenList } from './task-editor-layout';
 import { logInfo } from './logger';
+import { resolveSyncedAIProvider, toSyncedAIProvider } from './ai-openai-compatible';
 
 const parseSyncTimestamp = (value?: string): number => {
     if (!value) return NaN;
@@ -41,7 +43,7 @@ const parseSyncTimestamp = (value?: string): number => {
     return Number.isFinite(parsed) ? parsed : NaN;
 };
 
-const TIE_BROKEN_SETTINGS_GROUPS: ReadonlySet<SettingsSyncGroup> = new Set(['appearance', 'language', 'gtd']);
+const TIE_BROKEN_SETTINGS_GROUPS: ReadonlySet<SettingsSyncGroup> = new Set(['appearance', 'language', 'gtd', 'savedFilters']);
 
 const isIncomingNewer = (localAt?: string, incomingAt?: string): boolean => {
     const localTime = parseSyncTimestamp(localAt);
@@ -58,8 +60,7 @@ const isMigrationTaskEditorDefault = (value: Record<string, unknown>): boolean =
         && value.defaultsVersion > 0
         && Object.keys(value).every((field) => field === 'hidden' || field === 'defaultsVersion')
         && Array.isArray(hidden)
-        && hidden.length === DEFAULT_TASK_EDITOR_HIDDEN.length
-        && DEFAULT_TASK_EDITOR_HIDDEN.every((field) => hidden.includes(field));
+        && isDefaultTaskEditorHiddenList(hidden as TaskEditorFieldId[]);
 };
 
 const getSavedFilterOperationTime = (filter: SavedFilter): number => {
@@ -198,8 +199,10 @@ const sanitizeAiForSync = (
     localAi?: AiSettings
 ): AiSettings | undefined => {
     if (!ai) return ai;
+    const provider = resolveSyncedAIProvider(ai.provider, localAi);
     const sanitized: AiSettings = {
         ...ai,
+        ...(provider === undefined ? {} : { provider }),
         apiKey: undefined,
 
 
@@ -229,11 +232,13 @@ export const restoreDeviceLocalAiSettings = (merged: AppData, deviceLocal: AppDa
     const source = deviceLocal.settings.ai;
     const mergedAi = merged.settings.ai;
     if (!source || !mergedAi) return merged;
+    const provider = resolveSyncedAIProvider(toSyncedAIProvider(mergedAi.provider), source);
     const mergedSpeech = mergedAi.speechToText;
     const sourceSpeech = source.speechToText;
     const sameExtraBody = JSON.stringify(mergedAi.openAIExtraBodyParams ?? null)
         === JSON.stringify(source.openAIExtraBodyParams ?? null);
-    if (mergedAi.baseUrl === source.baseUrl
+    if (mergedAi.provider === provider
+        && mergedAi.baseUrl === source.baseUrl
         && sameExtraBody
         && mergedSpeech?.baseUrl === sourceSpeech?.baseUrl
         && mergedSpeech?.offlineModelPath === sourceSpeech?.offlineModelPath) {
@@ -241,6 +246,7 @@ export const restoreDeviceLocalAiSettings = (merged: AppData, deviceLocal: AppDa
     }
     const ai: AiSettings = {
         ...mergedAi,
+        ...(provider === undefined ? {} : { provider }),
         baseUrl: source.baseUrl,
         openAIExtraBodyParams: source.openAIExtraBodyParams
             ? cloneSettingValue(source.openAIExtraBodyParams)
@@ -255,6 +261,186 @@ export const restoreDeviceLocalAiSettings = (merged: AppData, deviceLocal: AppDa
     }
     return { ...merged, settings: { ...merged.settings, ai } };
 };
+
+const restoreDeviceLocalSecurity = (merged: AppData, deviceLocal: AppData): AppData => {
+    const security = deviceLocal.settings.security;
+    if (security === undefined || isDeepJsonEqual(security, merged.settings.security)) return merged;
+    logInfo('Synced App Lock value ignored', {
+        scope: 'sync',
+        context: {
+            releaseCheck: 'v1.4.0/app-lock-device-local',
+            outcome: 'synced-ignored',
+            enabled: security.mobileAppLockEnabled === true,
+        },
+    });
+    return { ...merged, settings: { ...merged.settings, security: cloneSettingValue(security) } };
+};
+
+const restoreOptedOutAndLocalSettings = (merged: AppData, deviceLocal: AppData): AppData => {
+    const source = deviceLocal.settings;
+    if (!source || Object.keys(source).length === 0) return merged;
+    let nextSettings: AppData['settings'] | null = null;
+    let restoringGroup: SettingsSyncGroup | 'device-local' = 'device-local';
+    const restoredGroups = new Set<string>();
+    let restored = 0;
+    const currentSettings = () => nextSettings ?? merged.settings;
+    const ensureSettings = () => {
+        restored += 1;
+        restoredGroups.add(restoringGroup);
+        return (nextSettings ??= { ...merged.settings });
+    };
+
+    const applyTopLevelField = <K extends keyof AppData['settings']>(key: K, value: AppData['settings'][K]) => {
+        if (isDeepJsonEqual(currentSettings()[key], value)) return;
+        const target = ensureSettings();
+        if (value === undefined) {
+            delete target[key];
+        } else {
+            target[key] = cloneSettingValue(value);
+        }
+    };
+
+    applyTopLevelField('globalQuickAddShortcut', source.globalQuickAddShortcut);
+
+    const localDefaultMode = source.gtd?.inboxProcessing?.defaultMode;
+    const mergedDefaultMode = currentSettings().gtd?.inboxProcessing?.defaultMode;
+    if (localDefaultMode !== mergedDefaultMode) {
+        const target = ensureSettings();
+        const nextGtd = { ...(target.gtd ?? {}) } as Record<string, unknown>;
+        const nextInboxProcessing = isObjectRecord(nextGtd.inboxProcessing)
+            ? { ...nextGtd.inboxProcessing }
+            : {};
+        if (localDefaultMode === undefined) {
+            delete nextInboxProcessing.defaultMode;
+        } else {
+            nextInboxProcessing.defaultMode = localDefaultMode;
+        }
+        if (Object.keys(nextInboxProcessing).length > 0) {
+            nextGtd.inboxProcessing = nextInboxProcessing;
+        } else {
+            delete nextGtd.inboxProcessing;
+        }
+        if (Object.keys(nextGtd).length > 0) {
+            target.gtd = nextGtd as GtdSettings;
+        } else {
+            delete target.gtd;
+        }
+    }
+
+    for (const group of SETTINGS_SYNC_GROUP_KEYS) {
+        if (isSettingsSyncGroupEnabled(source.syncPreferences, group)) continue;
+        restoringGroup = group;
+        if (group === 'appearance') {
+            applyTopLevelField('theme', source.theme);
+            applyTopLevelField('appearance', source.appearance);
+            applyTopLevelField('keybindingStyle', source.keybindingStyle);
+        } else if (group === 'language') {
+            applyTopLevelField('language', source.language);
+            applyTopLevelField('weekStart', source.weekStart);
+            applyTopLevelField('dateFormat', source.dateFormat);
+            applyTopLevelField('timeFormat', source.timeFormat);
+        } else if (group === 'gtd') {
+            const snapshot = getGtdSyncSnapshot(source);
+            const currentGtd = currentSettings().gtd;
+            const nextGtd = { ...(currentGtd ?? {}) } as Record<string, unknown>;
+            let gtdChanged = false;
+            for (const key of GTD_SYNCED_FIELD_KEYS) {
+                const value = snapshot.gtd?.[key];
+                if (!isDeepJsonEqual(nextGtd[key], value)) {
+                    gtdChanged = true;
+                    if (value === undefined) delete nextGtd[key];
+                    else nextGtd[key] = cloneSettingValue(value);
+                }
+            }
+            const nextInboxProcessing = isObjectRecord(nextGtd.inboxProcessing)
+                ? { ...nextGtd.inboxProcessing }
+                : {};
+            let inboxChanged = false;
+            for (const key of GTD_SYNCED_INBOX_PROCESSING_FIELD_KEYS) {
+                const value = snapshot.gtd?.inboxProcessing?.[key];
+                if (!isDeepJsonEqual(nextInboxProcessing[key], value)) {
+                    inboxChanged = true;
+                    if (value === undefined) delete nextInboxProcessing[key];
+                    else nextInboxProcessing[key] = cloneSettingValue(value);
+                }
+            }
+            if (inboxChanged) {
+                gtdChanged = true;
+                if (Object.keys(nextInboxProcessing).length > 0) nextGtd.inboxProcessing = nextInboxProcessing;
+                else delete nextGtd.inboxProcessing;
+            }
+            if (gtdChanged) {
+                const target = ensureSettings();
+                if (Object.keys(nextGtd).length > 0) target.gtd = nextGtd as GtdSettings;
+                else delete target.gtd;
+            }
+            for (const key of GTD_SYNCED_APP_SETTINGS_FIELD_KEYS) {
+                applyTopLevelField(key, snapshot[key]);
+            }
+            const currentFeatures = isObjectRecord(currentSettings().features)
+                ? { ...currentSettings().features }
+                : {};
+            let featuresChanged = false;
+            for (const key of GTD_SYNCED_FEATURE_FIELD_KEYS) {
+                const value = snapshot.features?.[key];
+                if (!isDeepJsonEqual(currentFeatures[key], value)) {
+                    featuresChanged = true;
+                    if (value === undefined) delete currentFeatures[key];
+                    else currentFeatures[key] = cloneSettingValue(value);
+                }
+            }
+            if (featuresChanged) {
+                const target = ensureSettings();
+                if (Object.keys(currentFeatures).length > 0) target.features = currentFeatures;
+                else delete target.features;
+            }
+        } else if (group === 'externalCalendars') {
+            applyTopLevelField('externalCalendars', source.externalCalendars);
+        } else if (group === 'savedFilters') {
+            applyTopLevelField('savedFilters', source.savedFilters);
+        } else if (group === 'ai') {
+            applyTopLevelField('ai', source.ai);
+        }
+
+        const localStamp = source.syncPreferencesUpdatedAt?.[group];
+        const currentStamp = currentSettings().syncPreferencesUpdatedAt?.[group];
+        if (localStamp !== currentStamp) {
+            const target = ensureSettings();
+            const nextUpdatedAt = { ...(target.syncPreferencesUpdatedAt ?? {}) };
+            if (localStamp === undefined) {
+                delete nextUpdatedAt[group];
+            } else {
+                nextUpdatedAt[group] = localStamp;
+            }
+            if (Object.keys(nextUpdatedAt).length > 0) {
+                target.syncPreferencesUpdatedAt = nextUpdatedAt;
+            } else {
+                delete target.syncPreferencesUpdatedAt;
+            }
+        }
+    }
+
+    if (!nextSettings) return merged;
+    logInfo('Device-local and opted-out settings restored after merge', {
+        scope: 'sync',
+        category: 'sync',
+        context: {
+            releaseCheck: 'v1.4.0/sync-opted-out-settings-restored',
+            restored,
+            groups: [...restoredGroups].join(','),
+        },
+    });
+    return { ...merged, settings: nextSettings };
+};
+
+export const restoreDeviceLocalSettings = (merged: AppData, deviceLocal: AppData): AppData =>
+    restoreDeviceLocalSecurity(
+        restoreDeviceLocalAiSettings(
+            restoreOptedOutAndLocalSettings(merged, deviceLocal),
+            deviceLocal,
+        ),
+        deviceLocal,
+    );
 
 const SETTINGS_SYNC_GROUP_KEYS: SettingsSyncGroup[] = ['appearance', 'language', 'gtd', 'externalCalendars', 'ai', 'savedFilters'];
 const SETTINGS_SYNC_UPDATED_AT_KEYS: Array<SettingsSyncGroup | 'preferences'> = ['preferences', ...SETTINGS_SYNC_GROUP_KEYS];
@@ -1057,12 +1243,12 @@ export const mergeSettingsForSync = (
         const incomingAt = incomingSettings.syncPreferencesUpdatedAt?.[key];
         const localOptedOut = localSettings.syncPreferences?.[key] === false;
         const effectiveIncomingValue = localOptedOut ? localValue : incomingValue;
-        const resolve = (incomingWins: boolean): T => (mergeValues
-            ? mergeValues(localValue, effectiveIncomingValue, incomingWins, isIncomingNewer(incomingAt, localAt))
-            : (incomingWins ? effectiveIncomingValue : localValue));
         const tied = !localOptedOut && TIE_BROKEN_SETTINGS_GROUPS.has(key)
             && isValidTimestamp(localAt) && isValidTimestamp(incomingAt)
             && parseSyncTimestamp(localAt) === parseSyncTimestamp(incomingAt);
+        const resolve = (incomingWins: boolean): T => (mergeValues
+            ? mergeValues(localValue, effectiveIncomingValue, incomingWins, tied ? !incomingWins : isIncomingNewer(incomingAt, localAt))
+            : (incomingWins ? effectiveIncomingValue : localValue));
         const tiedResults = tied ? { incoming: resolve(true), local: resolve(false) } : null;
         const tieDecidesValue = tiedResults !== null && !isSameValue(tiedResults.incoming, tiedResults.local);
         const tiedIncomingWins = tieDecidesValue && chooseDeterministicWinner(localValue, incomingValue) === incomingValue;

@@ -127,6 +127,21 @@ describe('native host contract', () => {
         return host;
     };
 
+    it('returns the Unicode parity fixture ids and title highlights from the native search read', async () => {
+        freezeClock();
+        const { tasks, queries } = JSON.parse(readFileSync(
+            new URL('./global-search-model-parity.fixtures.json', import.meta.url), 'utf8',
+        )).extendedCases.unicode as { tasks: Task[]; queries: { query: string; ids: string[]; highlights: unknown[] }[] };
+        const host = await activateWith(tasks);
+        for (const { query, ids, highlights } of queries) {
+            const found = await host.searchTasks({ query, filters: DEFAULT_GLOBAL_SEARCH_FILTERS, limit: 10 });
+            expect(found.ok).toBe(true);
+            if (!found.ok) return;
+            expect({ query, ids: found.value.tasks.map(({ id }) => `task:${id}`),
+                highlights: found.value.tasks.map(({ titleSegments }) => titleSegments) }).toEqual({ query, ids, highlights });
+        }
+    });
+
     it('returns the core search order, options and row meta with changing task and settings revisions', async () => {
         freezeClock();
         const tasks = [
@@ -1575,6 +1590,7 @@ describe('native host contract', () => {
                 canSkipOccurrence: true,
                 canPreserveChecklistOnRepeat: true,
                 cancelLabel: 'Cancel recurring series',
+                captured: { label: expect.stringMatching(/^Captured .+ ago$/), exactLabel: expect.any(String) },
                 draft,
                 backdatedCompletionStart: { initialValue: null, initialTimeSpentMinutes: null },
                 focusStar: expect.objectContaining({ isFocused: false, canToggle: false, queued: false, blockedReason: 'deferred' }),
@@ -1589,13 +1605,13 @@ describe('native host contract', () => {
 
             const { layout, options } = result.value;
             expect(layout.sections.map(({ id, fields }) => [id, fields])).toEqual([
-                ['basic', ['status', 'project', 'area', 'contexts', 'dueDate', 'section']],
+                ['basic', ['description', 'status', 'project', 'area', 'section', 'dueDate', 'contexts']],
                 ['scheduling', ['startTime', 'reviewAt', 'recurrence']],
-                ['organization', ['tags']],
-                ['details', ['description', 'attachments', 'checklist']],
+                ['organization', ['tags', 'priority']],
+                ['details', ['attachments', 'checklist']],
             ]);
             expect(layout.sections.map(({ titleKey, open, filledCount }) => [titleKey, open, filledCount])).toEqual([
-                [null, true, 1], ['taskEdit.scheduling', true, 1], ['taskEdit.organization', true, 1], ['taskEdit.details', false, 0],
+                [null, true, 4], ['taskEdit.scheduling', true, 1], ['taskEdit.organization', true, 1], ['taskEdit.details', false, 0],
             ]);
             expect(layout.recurrence).toEqual({ dailyInterval: 2, monthlyPattern: 'date' });
             expect(options.projects).toEqual([
@@ -2691,7 +2707,7 @@ describe('native host contract', () => {
                 }
             });
 
-            it('lays out the editor for the host\'s edited checklist, as React Native does before a save', async () => {
+            it('lays out the editor for the host\'s edited checklist and keeps a cleared saved checklist, as React Native does before a save', async () => {
                 freezeClock();
                 const saved = [{ id: 'c-saved', title: 'Saved', isCompleted: false }];
                 const host = await activateEditor([
@@ -2713,7 +2729,7 @@ describe('native host contract', () => {
                 expect(layout('edit', unsaved)).toMatchObject({ fields: expect.arrayContaining(['checklist']), filledCount: 1, open: true });
 
                 expect(layout('listed')?.fields).toContain('checklist');
-                expect(layout('listed', [])?.fields).not.toContain('checklist');
+                expect(layout('listed', [])?.fields).toContain('checklist');
 
                 expect(layout('reference')?.fields ?? []).not.toContain('checklist');
                 expect(layout('reference', unsaved)?.fields).toContain('checklist');
@@ -2780,7 +2796,7 @@ describe('native host contract', () => {
             { key: 'schedule', title: 'Today' },
             { key: 'reviewDue', title: 'Review Due' },
             { key: 'next', title: 'Next Actions' },
-            { key: 'upcoming', title: 'Upcoming' },
+            { key: 'upcoming', title: 'Upcoming · Next 7 Days' },
         ]);
         const visibleIds = result.value.sections.flatMap(({ rows }) => rows.map(({ id }) => id));
         for (const id of ['seq-second', 'parked-someday', 'parked-archived', 'done', 'deleted']) expect(visibleIds).not.toContain(id);
@@ -2799,6 +2815,36 @@ describe('native host contract', () => {
             .toEqual([true, true, true, true]);
         expect(result.value.sections.filter(({ key }) => key !== 'upcoming').flatMap(({ rows }) => rows.map(({ revealDate }) => revealDate)))
             .toEqual(Array(visibleIds.length - 1).fill(null));
+    });
+
+    it('marks the Focus sections that hold overdue or due-today work so the Focus-only fold keeps them open', async () => {
+        const now = new Date(2026, 8, 23, 10);
+        const host = await activateWith([
+            task('starred', '2026-09-01T00:00:00.000Z', { status: 'next', isFocusedToday: true, dueDate: formatLocalDate(new Date(2026, 8, 20)) }),
+            task('overdue', '2026-09-02T00:00:00.000Z', { status: 'next', dueDate: formatLocalDate(new Date(2026, 8, 20)) }),
+            task('review-overdue', '2026-09-03T00:00:00.000Z', { status: 'waiting', reviewAt: new Date(2026, 8, 22).toISOString(), dueDate: formatLocalDate(now) }),
+            task('plain', '2026-09-04T00:00:00.000Z', { status: 'next' }),
+            task('upcoming', '2026-09-05T00:00:00.000Z', { status: 'next', startTime: formatLocalDate(new Date(2026, 8, 24)) }),
+        ]);
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(now);
+        const result = host.getFocus({ limit: 20 });
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.value.sections.map(({ key, keepsOpen }) => [key, keepsOpen])).toEqual([
+            ['focus', undefined], ['schedule', true], ['reviewDue', true], ['next', false], ['upcoming', false],
+        ]);
+    });
+
+    it('lets the Focus-only fold close Today when it only holds tasks that start today', async () => {
+        const now = new Date(2026, 8, 23, 10);
+        const host = await activateWith([
+            task('later-today', '2026-09-01T00:00:00.000Z', { status: 'next', startTime: new Date(2026, 8, 23, 17).toISOString() }),
+        ]);
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(now);
+        const result = host.getFocus({ limit: 20 });
+        expect(result.ok && result.value.sections.find(({ key }) => key === 'schedule')?.keepsOpen).toBe(false);
     });
 
     it('translates Focus titles and invalidates the English revision after a language change', async () => {
@@ -2820,7 +2866,7 @@ describe('native host contract', () => {
             { key: 'schedule', title: zhHans['focus.schedule'] },
             { key: 'reviewDue', title: zhHans['agenda.reviewDue'] },
             { key: 'next', title: zhHans['focus.nextActions'] },
-            { key: 'upcoming', title: zhHans['agenda.upcoming'] },
+            { key: 'upcoming', title: `${zhHans['agenda.upcoming']} · ${zhHans['review.upcoming14']}` },
         ]);
         expect(chinese.value.revision).not.toBe(english.value.revision);
         expect(host.getFocusSectionWindow({ key: 'next', offset: 0, limit: 1, revision: english.value.revision }))
@@ -2855,7 +2901,7 @@ describe('native host contract', () => {
         if (!plain.ok) throw new Error(plain.error.message);
         expect(plain.value.sections.find(({ key }) => key === 'schedule')!.groups).toBeNull();
         for (const section of plain.value.sections) {
-            expect(Object.keys(section).every((name) => ['key', 'title', 'total', 'countLabel', 'hiddenByAreaLabel', 'rows', 'rowTotal', 'groups'].includes(name)), section.key).toBe(true);
+            expect(Object.keys(section).every((name) => ['key', 'title', 'total', 'countLabel', 'hiddenByAreaLabel', 'keepsOpen', 'rows', 'rowTotal', 'groups'].includes(name)), section.key).toBe(true);
         }
         expect(Object.keys(plain.value.sections.find(({ key }) => key === 'next')!.groups![0]).sort())
             .toEqual(['axis', 'collapsed', 'count', 'dotColor', 'id', 'muted', 'start', 'title']);

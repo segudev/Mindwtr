@@ -8,7 +8,7 @@ const SomedayIcon = TASK_STATUS_ICONS.someday;
 const ReferenceIcon = TASK_STATUS_ICONS.reference;
 const NextIcon = TASK_STATUS_ICONS.next;
 import { getProjectAccentColor, DEFAULT_PROJECT_COLOR, filterProjectsBySelectedArea, formatTaskTokenInput, formatTimeEstimateLabel, safeFormatDate, safeParseDate, setTaskViewSectionId, tFallback, type AppData, type Area, type Project, type Task, type TaskDraft, type TaskDraftSetter, type TaskPriority, type TimeEstimate,
-    numericTextCollator,
+    numericTextCollator, isProcessInboxModeStep, type ProcessInboxStep,
 } from '@mindwtr/core';
 
 import { cn } from '../lib/utils';
@@ -30,6 +30,7 @@ import {
 import { TaskEditorAiPanels } from './Task/TaskEditorAiPanels';
 import { useTaskItemAi } from './Task/useTaskItemAi';
 import { useLanguage } from '../contexts/language-context';
+import { TaskCapturedLine } from './Task/TaskCapturedLine';
 import { TokenAutocompleteInput } from './Task/TokenAutocompleteInput';
 import { TokenPicker } from './Task/TokenPicker';
 import { AutocompleteTextInput } from './ui/AutocompleteTextInput';
@@ -44,6 +45,19 @@ import { InboxSimilarTasks } from './InboxSimilarTasks';
 import { InboxProcessingLinks, type InboxProcessingLinksProps } from './InboxProcessingLinks';
 
 export type ProcessingStep = 'refine' | 'actionable' | 'projectcheck' | 'twomin' | 'decide' | 'context' | 'reference' | 'someday' | 'project' | 'delegate';
+
+const CORE_PROCESS_INBOX_STEP: Record<ProcessingStep, ProcessInboxStep> = {
+    refine: 'actionable',
+    actionable: 'actionable',
+    projectcheck: 'oneAction',
+    twomin: 'twoMinute',
+    decide: 'execution',
+    context: 'file',
+    reference: 'file',
+    someday: 'someday',
+    project: 'file',
+    delegate: 'waiting',
+};
 
 export type InboxProcessingWizardProps = {
     t: (key: string) => string;
@@ -429,7 +443,7 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
     };
 
     return (
-        <div ref={panelRef} className="bg-card border border-border rounded-xl animate-in fade-in overflow-visible">
+        <div ref={panelRef} className="bg-card border border-border rounded-xl overflow-visible">
             {            }
             <div className="flex items-center justify-between px-5 py-3.5">
                 <div className="flex items-center gap-2.5">
@@ -452,32 +466,34 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                     </span>
                 </div>
                 <div className="flex items-center gap-3">
-                    <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
-                        <button
-                            type="button"
-                            onClick={() => onModeChange('guided')}
-                            className={cn(
-                                'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
-                                processingMode === 'guided'
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'text-muted-foreground hover:text-foreground'
-                            )}
-                        >
-                            {t('process.modeGuided')}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => onModeChange('quick')}
-                            className={cn(
-                                'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
-                                processingMode === 'quick'
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'text-muted-foreground hover:text-foreground'
-                            )}
-                        >
-                            {t('process.modeQuick')}
-                        </button>
-                    </div>
+                    {isProcessInboxModeStep(CORE_PROCESS_INBOX_STEP[processingStep]) && (
+                        <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
+                            <button
+                                type="button"
+                                onClick={() => onModeChange('guided')}
+                                className={cn(
+                                    'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                                    processingMode === 'guided'
+                                        ? 'bg-primary text-primary-foreground'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                )}
+                            >
+                                {t('process.modeGuided')}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onModeChange('quick')}
+                                className={cn(
+                                    'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                                    processingMode === 'quick'
+                                        ? 'bg-primary text-primary-foreground'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                )}
+                            >
+                                {t('process.modeQuick')}
+                            </button>
+                        </div>
+                    )}
                     <button
                         type="button"
                         onClick={handleSkip}
@@ -516,9 +532,12 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                 )}
 
                 {                }
-                <p className="text-center font-medium text-base leading-snug">
-                    {processingTitle || processingTask.title}
-                </p>
+                <div className="space-y-1">
+                    <p className="text-center font-medium text-base leading-snug">
+                        {processingTitle || processingTask.title}
+                    </p>
+                    <TaskCapturedLine createdAt={processingTask.createdAt} language={language} t={t} className="text-center" />
+                </div>
 
             {processingStep === 'refine' ? (
                 <div className="space-y-3">

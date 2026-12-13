@@ -3,6 +3,7 @@ import { safeParseDate, safeParseDueDate } from './date';
 import { matchesHierarchicalToken, normalizePrefixedToken } from './hierarchy-utils';
 import { normalizeTaskStatus, TASK_STATUS_SET } from './task-status';
 import { taskMatchesPerson } from './people';
+import { NFKC_STABLE_TEXT } from './search-nfkc-gate';
 import { SEARCH_RESULT_LIMIT, type SearchResults } from './storage';
 import type { Project, Task } from './types';
 
@@ -85,19 +86,22 @@ function parseComparator(value: string): { comparator: SearchComparator | null; 
     return { comparator: match[1] as SearchComparator, rest: match[2].trim() };
 }
 
-function parseRelativeDate(expr: string, now: Date): Date | null {
+function parseRelativeDate(expr: string, now: Date, defaultPast = false): Date | null {
     const raw = expr.trim().toLowerCase();
     if (raw === 'today') return startOfDay(now);
     if (raw === 'tomorrow') return startOfDay(addDays(now, 1));
+    if (raw === 'yesterday') return startOfDay(addDays(now, -1));
 
-    const relMatch = raw.match(/^(\d+)\s*(d|day|days|w|week|weeks|m|month|months|y|year|years)$/);
+    const relMatch = raw.match(/^([+-])?(\d+)\s*(d|day|days|w|week|weeks|m|month|months|y|year|years)$/);
     if (relMatch) {
-        const amount = Number(relMatch[1]);
-        const unit = relMatch[2];
-        if (unit.startsWith('d')) return addDays(now, amount);
-        if (unit.startsWith('w')) return addWeeks(now, amount);
-        if (unit.startsWith('m')) return addMonths(now, amount);
-        if (unit.startsWith('y')) return addYears(now, amount);
+        const sign = relMatch[1];
+        const amount = Number(relMatch[2]);
+        const unit = relMatch[3];
+        const signedAmount = sign === '-' ? -amount : sign === '+' ? amount : (defaultPast ? -amount : amount);
+        if (unit.startsWith('d')) return addDays(now, signedAmount);
+        if (unit.startsWith('w')) return addWeeks(now, signedAmount);
+        if (unit.startsWith('m')) return addMonths(now, signedAmount);
+        if (unit.startsWith('y')) return addYears(now, signedAmount);
     }
 
     if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
@@ -192,15 +196,42 @@ export function parseSearchQuery(query: string): SearchQuery {
     return { clauses };
 }
 
-function matchesText(haystack: unknown, needle: string): boolean {
+export const normalizeSearchText = (value: string): string =>
+    (NFKC_STABLE_TEXT.test(value) ? value : value.normalize('NFKC')).toLowerCase();
 
+const normalizedFieldCache = new WeakMap<object, Record<string, readonly [string, string]>>();
+let lastNeedle = '';
+let lastNormalizedNeedle = '';
 
+function normalizedNeedle(needle: string): string {
+    if (needle !== lastNeedle) {
+        lastNeedle = needle;
+        lastNormalizedNeedle = normalizeSearchText(needle);
+    }
+    return lastNormalizedNeedle;
+}
+
+function normalizedField(owner: object, field: string, raw: string): string {
+    let fields = normalizedFieldCache.get(owner);
+    if (!fields) {
+        fields = {};
+        normalizedFieldCache.set(owner, fields);
+    }
+    const cached = fields[field];
+    if (cached && cached[0] === raw) return cached[1];
+    const normalized = normalizeSearchText(raw);
+    fields[field] = [raw, normalized];
+    return normalized;
+}
+
+function matchesText<T extends object>(owner: T, field: keyof T & string, needle: string): boolean {
+    const haystack: unknown = owner[field];
     if (typeof haystack !== 'string' || !haystack) return false;
-    return haystack.toLowerCase().includes(needle.toLowerCase());
+    return normalizedField(owner, field, haystack).includes(normalizedNeedle(needle));
 }
 
 function matchesChecklist(checklist: Task['checklist'], needle: string): boolean {
-    return (checklist || []).some((item) => matchesText(item.title, needle));
+    return (checklist || []).some((item) => matchesText(item, 'title', needle));
 }
 
 function normalizeTag(value: string): string {
@@ -211,14 +242,36 @@ function normalizeContext(value: string): string {
     return normalizePrefixedToken(value, '@');
 }
 
-function matchDateField(dateStr: string | undefined, comparator: SearchComparator | null, value: string, now: Date): boolean {
+function hasValidDate(dateStr: string | undefined): boolean {
+    return Boolean(dateStr && safeParseDate(dateStr));
+}
+
+function hasValidDueDate(dateStr: string | undefined): boolean {
+    return Boolean(dateStr && safeParseDueDate(dateStr));
+}
+
+function isNoneTerm(term: SearchTerm): boolean {
+    return !term.comparator && term.value.trim().toLowerCase() === 'none';
+}
+
+function matchDateField(
+    dateStr: string | undefined,
+    comparator: SearchComparator | null,
+    value: string,
+    now: Date,
+    defaultPast = false,
+): boolean {
+    const normalized = value.trim().toLowerCase();
+    if (!comparator && normalized === 'none') {
+        return !hasValidDate(dateStr);
+    }
     if (!dateStr) return false;
     const date = safeParseDate(dateStr);
     if (!date) return false;
 
     const { comparator: cmp, rest } = parseComparator(value);
     const effectiveComparator = comparator || cmp || '=';
-    const target = parseRelativeDate(rest, now);
+    const target = parseRelativeDate(rest, now, defaultPast);
     if (!target) return false;
 
     if (effectiveComparator === '=') {
@@ -232,6 +285,10 @@ function matchDateField(dateStr: string | undefined, comparator: SearchComparato
 }
 
 function matchDueDateField(dateStr: string | undefined, comparator: SearchComparator | null, value: string, now: Date): boolean {
+    const normalized = value.trim().toLowerCase();
+    if (!comparator && normalized === 'none') {
+        return !hasValidDueDate(dateStr);
+    }
     if (!dateStr) return false;
     const date = safeParseDueDate(dateStr);
     if (!date) return false;
@@ -259,15 +316,15 @@ export function matchesTask(term: SearchTerm, task: Task, projectById: Map<strin
     let result = false;
 
     if (!field) {
-        result = matchesText(task.title, value)
-            || matchesText(task.description, value)
+        result = matchesText(task, 'title', value)
+            || matchesText(task, 'description', value)
             || matchesChecklist(task.checklist, value)
-            || matchesText(task.location, value)
-            || matchesText(task.assignedTo, value);
+            || matchesText(task, 'location', value)
+            || matchesText(task, 'assignedTo', value);
     } else if (field === 'checklist') {
         result = value.trim().length > 0 && matchesChecklist(task.checklist, value);
     } else if (field === 'id') {
-        result = value.trim().length > 0 && matchesText(task.id, value);
+        result = value.trim().length > 0 && matchesText(task, 'id', value);
     } else if (field === 'status') {
         const normalized = normalizeTaskStatus(value);
         result = TASK_STATUS_SET.has(normalized) ? task.status === normalized : false;
@@ -278,26 +335,40 @@ export function matchesTask(term: SearchTerm, task: Task, projectById: Map<strin
         const tag = normalizeTag(value);
         result = (task.tags || []).some((existing) => matchesHierarchicalToken(tag, existing));
     } else if (field === 'project') {
-        if (!task.projectId) result = false;
-        else {
+        if (isNoneTerm(term)) {
+            result = !task.projectId;
+        } else if (!task.projectId) {
+            result = false;
+        } else {
             const project = projectById?.get(task.projectId);
-            result = task.projectId === value || (project ? matchesText(project.title, value) : false);
+            result = task.projectId === value || (project ? matchesText(project, 'title', value) : false);
         }
     } else if (ASSIGNEE_FIELDS.has(field)) {
-        result = value.trim().length > 0 && matchesText(task.assignedTo, value);
+        result = value.trim().length > 0 && matchesText(task, 'assignedTo', value);
     } else if (field === 'person') {
         result = taskMatchesPerson(task, value);
     } else if (LOCATION_FIELDS.has(field)) {
-        result = value.trim().length > 0 && matchesText(task.location, value);
+        result = value.trim().length > 0 && matchesText(task, 'location', value);
+    } else if (field === 'date' || field === 'dates') {
+        const normalized = value.trim().toLowerCase();
+        if (!term.comparator && normalized === 'none') {
+            result = !hasValidDueDate(task.dueDate)
+                && !hasValidDate(task.startTime)
+                && !hasValidDate(task.reviewAt);
+        } else {
+            result = matchDueDateField(task.dueDate, term.comparator, value, now)
+                || matchDateField(task.startTime, term.comparator, value, now)
+                || matchDateField(task.reviewAt, term.comparator, value, now);
+        }
     } else if (DATE_FIELDS.has(field)) {
         if (field === 'due') result = matchDueDateField(task.dueDate, term.comparator, value, now);
         else if (field === 'start') result = matchDateField(task.startTime, term.comparator, value, now);
         else if (field === 'review') result = matchDateField(task.reviewAt, term.comparator, value, now);
-        else if (field === 'created') result = matchDateField(task.createdAt, term.comparator, value, now);
+        else if (field === 'created') result = matchDateField(task.createdAt, term.comparator, value, now, true);
     } else {
 
-        result = matchesText(task.title, `${field}:${value}`)
-            || matchesText(task.description, `${field}:${value}`)
+        result = matchesText(task, 'title', `${field}:${value}`)
+            || matchesText(task, 'description', `${field}:${value}`)
             || matchesChecklist(task.checklist, `${field}:${value}`);
     }
 
@@ -309,19 +380,19 @@ export function matchesProject(term: SearchTerm, project: Project, now: Date): b
 
     const field = term.field;
     const value = term.value;
-    if (field === 'person') return false;
+    if (field === 'person' || field === 'date' || field === 'dates' || (field === 'project' && isNoneTerm(term))) return false;
     let result = false;
 
     if (!field) {
-        result = matchesText(project.title, value) || matchesText(project.supportNotes, value);
+        result = matchesText(project, 'title', value) || matchesText(project, 'supportNotes', value);
     } else if (field === 'status') {
         result = project.status === value;
     } else if (field === 'review') {
         result = matchDateField(project.reviewAt, term.comparator, value, now);
     } else if (field === 'created') {
-        result = matchDateField(project.createdAt, term.comparator, value, now);
+        result = matchDateField(project.createdAt, term.comparator, value, now, true);
     } else {
-        result = matchesText(project.title, `${field}:${value}`) || matchesText(project.supportNotes, `${field}:${value}`);
+        result = matchesText(project, 'title', `${field}:${value}`) || matchesText(project, 'supportNotes', `${field}:${value}`);
     }
 
     return term.negated ? !result : result;
@@ -336,7 +407,7 @@ export function filterTasksBySearch(tasks: Task[], projects: Project[], query: s
         return tasks.filter((task) => !task.deletedAt && !task.purgedAt);
     }
     const requiresProjectLookup = ast.clauses.some((clause) =>
-        clause.terms.some((term) => term.field === 'project')
+        clause.terms.some((term) => term.field === 'project' && !isNoneTerm(term))
     );
     const projectById = requiresProjectLookup
         ? new Map(projects.map((project) => [project.id, project]))

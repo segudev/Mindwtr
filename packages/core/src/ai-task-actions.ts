@@ -12,6 +12,7 @@ import type {
     CopilotResponse,
     ReviewAnalysisResponse,
     ReviewSnapshotItem,
+    ReviewSuggestion,
 } from './ai/types';
 import {
     formatCaptureModalCopilotApplied,
@@ -48,6 +49,22 @@ export function redactAIError(error: unknown, apiKey: string, settings: AppSetti
     return redacted;
 }
 
+
+export function formatRedactedAIFailure(
+    error: unknown,
+    apiKey: string,
+    settings: AppSettings | undefined,
+    fallbackMessage = '',
+): { message: string; error: Error } {
+    const redacted = redactAIError(error, apiKey, settings);
+    const message = redacted.message || fallbackMessage;
+    if (message !== redacted.message) {
+        const fallbackError = new Error(message);
+        fallbackError.name = redacted.name;
+        return { message, error: fallbackError };
+    }
+    return { message, error: redacted };
+}
 
 export const getAIErrorAlert = (error: unknown, t: Translate, apiKey: string, settings: AppSettings | undefined): { title: string; message: string } => ({
     title: t('ai.errorTitle'),
@@ -188,10 +205,11 @@ export function getAIClarifyDialog(response: ClarifyResponse, t: Translate): { t
 
 export function getTaskClarifySuggestionEdit(
     draftContexts: string | undefined,
-    suggested: Pick<ClarifySuggestion, 'title' | 'context' | 'timeEstimate'>,
+    suggested: Partial<Pick<ClarifySuggestion, 'title' | 'context' | 'timeEstimate'>>,
+    options?: { timeEstimatesEnabled?: boolean },
 ): { title?: string; patch: Partial<Pick<TaskDraft, 'timeEstimate' | 'contexts'>> } {
     const patch: Partial<Pick<TaskDraft, 'timeEstimate' | 'contexts'>> = {};
-    if (suggested.timeEstimate) patch.timeEstimate = suggested.timeEstimate;
+    if (suggested.timeEstimate && options?.timeEstimatesEnabled !== false) patch.timeEstimate = suggested.timeEstimate;
     if (suggested.context) patch.contexts = formatTaskTokenInput([...new Set([...splitDraftTokens(draftContexts), suggested.context])]);
     return { ...(suggested.title ? { title: suggested.title } : {}), patch };
 }
@@ -233,11 +251,25 @@ export const appendTaskBreakdownSteps = (checklist: readonly ChecklistItem[], st
 
 
 export const getWeeklyReviewAnalysisError = (error: unknown, t: Translate, apiKey: string, settings: AppSettings | undefined): string => (
-    redactAIError(error, apiKey, settings).message || t('ai.errorBody')
+    formatRedactedAIFailure(error, apiKey, settings, t('ai.errorBody')).message
 );
 
 
-export function readWeeklyReviewAnalysis(response: ReviewAnalysisResponse, staleItems: readonly ReviewSnapshotItem[]): {
+export const isActionableWeeklyReviewSuggestion = (
+    suggestion: Pick<ReviewSuggestion, 'id' | 'action'>,
+    options?: { includeProjects?: boolean },
+): boolean => (
+    options?.includeProjects
+        ? suggestion.action === 'someday' || suggestion.action === 'archive'
+        : isActionableReviewSuggestion(suggestion)
+);
+
+
+export function readWeeklyReviewAnalysis(
+    response: ReviewAnalysisResponse,
+    staleItems: readonly ReviewSnapshotItem[],
+    options?: { includeProjects?: boolean },
+): {
     suggestions: TitledReviewSuggestion[];
     selectedIds: string[];
 } {
@@ -245,6 +277,8 @@ export function readWeeklyReviewAnalysis(response: ReviewAnalysisResponse, stale
     const suggestions = filterReviewSuggestions(response.suggestions || [], staleItems);
     return {
         suggestions,
-        selectedIds: suggestions.filter(isActionableReviewSuggestion).map((suggestion) => suggestion.id),
+        selectedIds: suggestions
+            .filter((suggestion) => isActionableWeeklyReviewSuggestion(suggestion, options))
+            .map((suggestion) => suggestion.id),
     };
 }

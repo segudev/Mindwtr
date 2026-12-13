@@ -68,7 +68,7 @@ describe('Focus bulk selection', () => {
         expect(view.getByText('2 selected - 2 tasks')).toBeInTheDocument();
         expect(view.getByRole('button', { name: 'Select All' })).toBeDisabled();
         fireEvent.change(view.getByRole('searchbox', { name: 'Search task titles' }), { target: { value: 'Match one' } });
-        await waitFor(() => expect(view.getByText('1 selected - 1 tasks')).toBeInTheDocument());
+        await waitFor(() => expect(view.getByText('1 selected - 1 task')).toBeInTheDocument());
         fireEvent.change(view.getByRole('combobox', { name: 'Move to' }), { target: { value: 'someday' } });
         await waitFor(() => expect(useTaskStore.getState()._tasksById.get('one')?.status).toBe('someday'));
         expect(useTaskStore.getState()._tasksById.get('two')?.status).toBe('next');
@@ -83,11 +83,11 @@ describe('Focus bulk selection', () => {
         fireEvent.click(view.getByRole('button', { name: /@closed\s*1/i }));
         fireEvent.click(view.getByRole('button', { name: 'Select' }));
         fireEvent.click(view.getByRole('button', { name: 'Select All' }));
-        expect(view.getByText('1 selected - 1 tasks')).toBeInTheDocument();
+        expect(view.getByText('1 selected - 1 task')).toBeInTheDocument();
         expect(view.getAllByRole('checkbox', { name: 'Select task' }).every((checkbox) => checkbox instanceof HTMLInputElement && checkbox.checked)).toBe(true);
         expect(view.getByRole('button', { name: 'Select All' })).toBeDisabled();
         fireEvent.click(view.getByRole('button', { name: /@work\s*1/i }));
-        expect(view.getByText('1 selected - 1 tasks')).toBeInTheDocument();
+        expect(view.getByText('1 selected - 1 task')).toBeInTheDocument();
         fireEvent.click(view.getByRole('button', { name: /@home\s*1/i }));
         expect(view.getByText('0 selected - 0 tasks')).toBeInTheDocument();
     });
@@ -106,7 +106,7 @@ describe('Focus bulk selection', () => {
         const view = renderAgenda();
         fireEvent.click(view.getByRole('button', { name: /Today's Focus/ }));
         fireEvent.click(view.getByRole('button', { name: /^Today\(1\)$/ }));
-        fireEvent.click(view.getByRole('button', { name: /^Upcoming\(1\)$/ }));
+        fireEvent.click(view.getByRole('button', { name: /^Upcoming · Next 7 Days\(1\)$/ }));
         fireEvent.click(view.getByRole('button', { name: 'Select' }));
         fireEvent.click(view.getByRole('button', { name: 'Select All' }));
         expect(view.getByText('2 selected - 2 tasks')).toBeInTheDocument();
@@ -201,5 +201,111 @@ describe('Focus bulk selection', () => {
         fireEvent.click(view.getByRole('button', { name: 'Done' }));
         expect(view.queryByRole('checkbox')).not.toBeInTheDocument();
         expect(view.getAllByRole('button', { name: 'Reorder' })).toHaveLength(3);
+    });
+});
+
+describe('Focus reveals the highlighted task (#1668)', () => {
+    const targetRow = (view: ReturnType<typeof renderAgenda>) => view.container.querySelector('[data-task-id="target"]');
+    const highlightTarget = () => act(() => { useTaskStore.getState().setHighlightTask('target'); });
+    const seedFocusViewState = (state: Record<string, unknown>) => {
+        window.localStorage.setItem('mindwtr:view:focus:v1', JSON.stringify(state));
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: new Date(nowIso), toFake: ['Date'] });
+        window.localStorage.removeItem('mindwtr:view:focus:v1');
+        useTaskStore.setState(initialTaskState, true);
+        useUiStore.setState(initialUiState, true);
+        useTaskStore.setState({
+            tasks: [], _allTasks: [], projects: [], _allProjects: [],
+            sections: [], _allSections: [], areas: [], _allAreas: [], settings: { language: 'en', keybindingStyle: 'standard' },
+            error: null, highlightTaskId: null,
+        });
+        setTasks([makeTask('other', { title: 'Other task' }), makeTask('target', { title: 'Searched task', contexts: ['@closed'] })]);
+    });
+    afterEach(() => {
+        window.localStorage.removeItem('mindwtr:view:focus:v1');
+        vi.useRealTimers();
+    });
+
+    it('opens a collapsed Next Actions section and highlights the row', async () => {
+        seedFocusViewState({ expandedSections: { nextActions: false } });
+        const view = renderAgenda();
+        expect(targetRow(view)).toBeNull();
+        highlightTarget();
+        await waitFor(() => expect(targetRow(view)).not.toBeNull());
+        expect(targetRow(view)?.className).toContain('ring-primary/70');
+    });
+
+    it('opens the Next Actions section in focus-only mode', async () => {
+        seedFocusViewState({ focusOnly: true, expandedSections: { nextActions: false } });
+        const view = renderAgenda();
+        expect(targetRow(view)).toBeNull();
+        highlightTarget();
+        await waitFor(() => expect(targetRow(view)).not.toBeNull());
+    });
+
+    it('opens the collapsed group that holds the row', async () => {
+        const view = renderAgenda();
+        selectToolbarOption('Group', 'Context', view);
+        fireEvent.click(view.getByRole('button', { name: /@closed\s*1/i }));
+        expect(targetRow(view)).toBeNull();
+        highlightTarget();
+        await waitFor(() => expect(targetRow(view)).not.toBeNull());
+    });
+
+    it('keeps the saved section fold state, so the section is folded again on the next visit', async () => {
+        seedFocusViewState({ expandedSections: { nextActions: false } });
+        const firstVisit = renderAgenda();
+        highlightTarget();
+        await waitFor(() => expect(targetRow(firstVisit)).not.toBeNull());
+        act(() => { useTaskStore.getState().setHighlightTask(null); });
+        expect(targetRow(firstVisit)).not.toBeNull();
+        expect(JSON.parse(window.localStorage.getItem('mindwtr:view:focus:v1') ?? '{}').expandedSections.nextActions).toBe(false);
+        firstVisit.unmount();
+        const secondVisit = renderAgenda();
+        expect(targetRow(secondVisit)).toBeNull();
+    });
+
+    it('folds a revealed section on a header click and keeps it folded', async () => {
+        seedFocusViewState({ expandedSections: { nextActions: false } });
+        const view = renderAgenda();
+        highlightTarget();
+        await waitFor(() => expect(targetRow(view)).not.toBeNull());
+        fireEvent.click(view.getByRole('button', { name: /^Next Actions\(2\)$/ }));
+        expect(targetRow(view)).toBeNull();
+        expect(JSON.parse(window.localStorage.getItem('mindwtr:view:focus:v1') ?? '{}').expandedSections.nextActions).toBe(false);
+    });
+
+    it('keeps the saved group fold state, so the group is collapsed again on the next visit', async () => {
+        const firstVisit = renderAgenda();
+        selectToolbarOption('Group', 'Context', firstVisit);
+        fireEvent.click(firstVisit.getByRole('button', { name: /@closed\s*1/i }));
+        highlightTarget();
+        await waitFor(() => expect(targetRow(firstVisit)).not.toBeNull());
+        firstVisit.unmount();
+        act(() => { useTaskStore.getState().setHighlightTask(null); });
+        const secondVisit = renderAgenda();
+        expect(targetRow(secondVisit)).toBeNull();
+    });
+
+    it('collapses a revealed group on a header click', async () => {
+        const view = renderAgenda();
+        selectToolbarOption('Group', 'Context', view);
+        fireEvent.click(view.getByRole('button', { name: /@closed\s*1/i }));
+        highlightTarget();
+        await waitFor(() => expect(targetRow(view)).not.toBeNull());
+        fireEvent.click(view.getByRole('button', { name: /@closed\s*1/i }));
+        expect(targetRow(view)).toBeNull();
+    });
+
+    it('clears Focus filters that hide the row', async () => {
+        const view = renderAgenda();
+        fireEvent.click(view.getByRole('button', { name: 'Filters' }));
+        fireEvent.change(view.getByRole('searchbox', { name: 'Search task titles' }), { target: { value: 'Other' } });
+        expect(targetRow(view)).toBeNull();
+        highlightTarget();
+        await waitFor(() => expect(targetRow(view)).not.toBeNull());
+        expect(view.getByRole('searchbox', { name: 'Search task titles' })).toHaveValue('');
     });
 });

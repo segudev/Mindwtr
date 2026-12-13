@@ -1,5 +1,7 @@
 # Mobile feature map (Expo + React Native)
 
+> **Legacy surface.** This page describes the legacy React Native app in `apps/mobile`, which is frozen at 1.3.x (last release 1.3.9) and gets no new work. Current mobile surfaces are in [docs/feature-map/ios-native.md](ios-native.md) (`apps/ios-native`) and [docs/feature-map/android-native.md](android-native.md) (`apps/android-native`).
+
 Source: `apps/mobile`. Routes live in `apps/mobile/app` (expo-router). Labels below come from `packages/core/src/i18n/locales/en.ts`. The URL scheme is `mindwtr` (`apps/mobile/app.json`).
 
 ## Launch for testing
@@ -34,7 +36,7 @@ Source: `apps/mobile`. Routes live in `apps/mobile/app` (expo-router). Labels be
 - Code: `apps/mobile/app/(drawer)/(tabs)/focus.tsx`, `apps/mobile/components/focus/focus-list-layout.ts`
 - Checks: `apps/mobile/lib/focus-screen.test.tsx`, `apps/mobile/lib/focus-controls-parity.test.tsx`, `apps/mobile/tests/focused-count-selector.test.ts`
 - Notes: Long press on Focus rows does not start bulk selection. Starring an inbox task makes it next, and the focus cap can block a new star.
-- Notes: Focus task dates show Today, Tomorrow, or a full localized weekday for the next six days, with explicit times retained. Start uses an arrow and Due a calendar; accessible labels retain the field and exact date. Past dates and dates at least seven days away stay exact. Labels refresh at local midnight and when the app returns to the foreground.
+- Notes: Focus task dates show Today, Tomorrow, or a full localized weekday for the next six days, with explicit times retained. Start uses an arrow and Due a calendar; accessible labels retain the field and exact date. Past dates and dates at least seven days away stay exact. Labels refresh at local midnight and when the app returns to the foreground. Review Due also surfaces Waiting For tasks whose due date is today or earlier (#1658).
 
 ## Pomodoro
 
@@ -181,14 +183,14 @@ Source: `apps/mobile`. Routes live in `apps/mobile/app` (expo-router). Labels be
 - Selectors: `projects-list-controls`, `projects-tag-filter-toggle`, `projects-tag-filter-section`, `project-row-` (+ project id), `project-row-open-` (+ project id), `project-row-duplicate-` (+ project id), `project-row-delete-` (+ project id), `project-area-header-` (+ kind and area id), `project-area-menu-` (+ kind and area id)
 - Code: `apps/mobile/app/(drawer)/projects-screen.tsx`, `apps/mobile/app/(drawer)/(tabs)/projects.tsx`, `apps/mobile/components/projects-screen/ProjectRow.tsx`, `apps/mobile/components/projects-screen/ProjectAreaModals.tsx`
 - Checks: `apps/mobile/lib/projects-screen.test.tsx`, `apps/mobile/lib/projects-screen-sort.test.tsx`, `apps/mobile/components/projects-screen/ProjectRow.test.tsx`, `apps/mobile/components/projects-screen/ProjectAreaModals.test.tsx`
-- Notes: Projects are grouped by area. "Add new project..." creates a project. "Manage areas" renames and reorders areas.
+- Notes: Projects are grouped by area. "Add new project..." creates a project. Manage areas lives in Settings › Manage › Areas (and area heading menus or project Area pickers).
 
 ## Project detail
 
 - Repeat after completion: In project details, enter the count in `project-repeat-after-count`, choose days, weeks, months, or years in `project-repeat-after-unit`, then use `project-repeat-after-save`. Clear the count and save to turn repeating off. Turn off repeats on active tasks in the project before enabling it. Select Complete in project actions to schedule its next run.
 - Reach: Projects › tap a project. Controls cover status, area, tags, dates, sections, flow mode, and the project task list.
 - Shortcuts: Reorder › long press and drag a task handle.
-- Project sections: Tap a section heading to collapse or expand its tasks. Tap `+` beside a section to open Add Task with that project and section selected. Empty sections show their add button when task filters are clear. Reorder shows all eligible tasks and section drop targets.
+- Project sections: Tap a section heading to collapse or expand its tasks. Tap `+` beside a section to open Add Task with that project and section selected. Empty sections show their add button when task filters are clear. Reorder shows all eligible tasks and section drop targets. When Show completed is on in a parallel project with sections, completed tasks appear at the bottom of their own section; unsectioned parallel projects keep them in the collapsed Completed group at the bottom.
 - Selectors: `project-calendar-reference`, `project-calendar-link`, `project-calendar-unlink`, `project-calendar-event-` (+ index), `project-actions-menu-button`, `project-add-task-button`, `project-status-picker`, `project-status-menu-item-` (+ status), `project-area-picker`, `project-tag-picker`, `project-due-date-picker`, `project-start-date-picker`, `project-review-date-picker`, `project-sections-button`, `project-section-add-button`, `project-section-title-input`, `project-section-save-button`, `project-flow-mode-options`, `project-convert-to-section-button`, `project-duplicate-button`, `project-delete-button`, `project-task-reorder-toggle`, `project-task-drag-handle-` (+ task id), `project-task-view-options-button`
 - Section selectors: `project-section-toggle-` and `project-section-add-task-` (+ section id), `capture-project-section-destination`.
 - Code: `apps/mobile/components/projects-screen/ProjectDetailModal.tsx`, `apps/mobile/components/projects-screen/ProjectCalendarReference.tsx`, `apps/mobile/components/projects-screen/ProjectTaskList.tsx`, `apps/mobile/components/projects-screen/ProjectToSectionModal.tsx`
@@ -354,7 +356,7 @@ Source: `apps/mobile`. Routes live in `apps/mobile/app` (expo-router). Labels be
 - Code: `apps/mobile/components/settings/sync-settings-screen.tsx`, `apps/mobile/components/settings/sync-settings-webdav-panel.tsx`, `apps/mobile/components/settings/sync-settings-dropbox-panel.tsx`, `apps/mobile/components/settings/sync-settings-file-panel.tsx`, `apps/mobile/components/settings/sync-settings-selfhosted-panel.tsx`, `apps/mobile/components/settings/sync-settings-cloudkit-panel.tsx`, `apps/mobile/components/settings/sync-settings-encryption-card.tsx`
 - Checks: `apps/mobile/components/settings/sync-settings-screen.parity.test.tsx`, `apps/mobile/components/settings/sync-settings-encryption-card.test.tsx`, `apps/mobile/components/settings/use-sync-settings-transport-actions.test.tsx`
 - Notes: A new backend stays inactive until its probe passes; each sync is one Sync run in core. Use the `sync-device-testing` skill for real backends.
-- Upgrade: Settings › Sync › Encryption › Upgrade sync encryption opens an explicit current-passphrase confirmation. Update every device first; older clients cannot read the result. The service uses a verified durable local copy and refuses mismatches or unavailable storage. Keep the upgrade passphrase for retained encrypted recovery archives, even after changing the active passphrase. An interrupted format upgrade can retry; other unfinished encryption transitions do not expose this action. No upgrade runs automatically during unlock.
+- Upgrade: Settings › Sync › Encryption › Upgrade sync encryption opens an explicit current-passphrase confirmation. Update every device first; older clients cannot read the result. The service uses a verified durable local copy, checks `data.json.enc` before downloading attachments, and stops on mismatches or unavailable storage. When `data.json.enc` differs from the local copy, it reports a count-only difference summary and offers **Upgrade using this local library** to archive the legacy remote files and publish the local library in format 2 so other devices can merge on normal sync; missing/invalid remote files or attachment hash mismatches still refuse. Keep the upgrade passphrase for retained encrypted recovery archives, even after changing the active passphrase. An interrupted format upgrade can retry; other unfinished encryption transitions do not expose this action. No upgrade runs automatically during unlock.
 
 ## Settings › Data (backup, import, export, diagnostics)
 
@@ -380,7 +382,7 @@ Source: `apps/mobile`. Routes live in `apps/mobile/app` (expo-router). Labels be
 
 ## Settings › Advanced › External Calendar
 
-- Reach: Settings › Advanced › External Calendar. Add ICS subscriptions under External calendars. Pick Device calendars to show or push tasks.
+- Reach: Settings › Advanced › External Calendar. Add ICS subscriptions under External calendars. Pick Device calendars to show or push tasks, and use Include start dates under Push tasks to calendar to control whether date-only start dates are pushed. A hint under the push switch says to turn push on for one device only when calendars sync between devices.
 - Selectors: `calendar-guide-link`
 - Code: `apps/mobile/components/settings/calendar-settings-screen.tsx`, `apps/mobile/lib/external-calendar.ts`, `apps/mobile/lib/calendar-push-sync.ts`
 - Checks: `apps/mobile/components/settings/calendar-settings-screen.parity.test.tsx`, `apps/mobile/tests/external-calendar.test.ts`, `apps/mobile/tests/calendar-push-sync.test.ts`
@@ -449,8 +451,8 @@ Source: `apps/mobile`. Routes live in `apps/mobile/app` (expo-router). Labels be
 
 ## Android launcher shortcuts and Quick Settings tile
 
-- Reach: Long press the app icon: Capture, Add task…, Focus, Calendar. Quick Settings › Capture tile. Assistant app actions use `open-feature`.
-- Shortcuts: Add task… opens `mindwtr:///capture-quick?mode=text&entry=details`. Capture opens a floating capture dialog without the main app.
+- Reach: Long press the app icon: Capture, Add task…, Focus, Search, Calendar. Quick Settings › Capture tile. Assistant app actions use `open-feature`.
+- Shortcuts: Add task… opens `mindwtr:///capture-quick?mode=text&entry=details`. Search opens `mindwtr:///global-search` with an empty field and the keyboard up. Capture opens a floating capture dialog without the main app.
 - Code: `apps/mobile/plugins/android-app-shortcuts.js`, `apps/mobile/plugins/android-quick-settings-tile.js`, `apps/mobile/modules/android-widget/android/src/main/java/tech/dongdongbh/mindwtr/androidwidget/QuickCaptureActivity.kt`
 - Checks: `apps/mobile/tests/native-intent.test.ts`
 

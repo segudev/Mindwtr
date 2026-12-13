@@ -3,6 +3,7 @@ import {
     getPerson,
     getProject,
     getTask,
+    listAreas,
     listPeople,
     listProjects,
     listTasks,
@@ -204,19 +205,35 @@ describe('mcp queries', () => {
             { projects: [{ id: 'p-seq', title: 'Sequential', status: 'active', isSequential: 1, createdAt: now, updatedAt: now }] },
         ).db;
 
-        const time = (count: number) => {
-            const db = build(count);
+        const smallDb = build(1000);
+        const largeDb = build(4000);
+
+        const measureOnce = (db: ReturnType<typeof build>) => {
             const started = performance.now();
             listTasks(db, { view: 'blocked', limit: 1000 });
             return performance.now() - started;
         };
 
-        time(500);
-        const small = time(1000);
-        const large = time(2000);
+        const median = (samples: number[]) => {
+            const sorted = [...samples].sort((a, b) => a - b);
+            return sorted[Math.floor(sorted.length / 2)];
+        };
 
+        measureOnce(build(500));
+        measureOnce(smallDb);
+        measureOnce(largeDb);
 
-        expect(large < Math.max(small, 1) * 3).toBe(true);
+        const smallSamples: number[] = [];
+        const largeSamples: number[] = [];
+        for (let sample = 0; sample < 5; sample += 1) {
+            smallSamples.push(measureOnce(smallDb));
+            largeSamples.push(measureOnce(largeDb));
+        }
+
+        const small = median(smallSamples);
+        const large = median(largeSamples);
+
+        expect(large < Math.max(small, 1) * 9).toBe(true);
     });
 
 
@@ -566,5 +583,31 @@ describe('mcp queries', () => {
 
         expect(() => getPerson(db, { id: 'person1' })).toThrow('Person not found: person1');
         expect(listPeople(db)).toEqual([]);
+    });
+
+    test('listAreas omits orderNum from SELECT and ORDER BY on legacy schemas without orderNum', () => {
+        const now = '2026-02-01T00:00:00.000Z';
+        const calls: Array<{ sql: string; params: unknown[] }> = [];
+        const db: DbClient = {
+            prepare: (sql: string) => ({
+                all: <T,>(...params: unknown[]): T[] => {
+                    calls.push({ sql, params });
+                    if (sql.startsWith('PRAGMA table_info(areas)')) {
+                        return [{ name: 'id' }, { name: 'name' }, { name: 'createdAt' }, { name: 'updatedAt' }, { name: 'deletedAt' }] as unknown as T[];
+                    }
+                    return [{ id: 'a1', name: 'Work', createdAt: now, updatedAt: now, deletedAt: null }] as unknown as T[];
+                },
+                get: () => undefined,
+                run: () => ({ changes: 0 }),
+            }),
+            close: () => undefined,
+        };
+
+        const areas = listAreas(db);
+
+        expect(areas.map((area) => area.id)).toEqual(['a1']);
+        const queryCall = calls.find((call) => call.sql.startsWith('SELECT') && call.sql.includes('FROM areas'));
+        expect(queryCall?.sql).not.toContain('orderNum');
+        expect(queryCall?.sql).toContain('ORDER BY updatedAt DESC');
     });
 });

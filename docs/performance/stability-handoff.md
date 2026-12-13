@@ -1,5 +1,127 @@
 # Performance and stability handoff
 
+## Desktop loop stopped at practical closure, December 12
+
+Two fixes landed at 10k tasks on the Linux lab host: the startup data read (`e833de7da`, warm readiness 1069 → 701.5 ms)
+and the full save merge (`3898ecd01`, capture durable 1043 → 777 ms). Together, capture durable went from about 1816 to
+777 ms. **The loop stops here** because every remaining lead either skips safety work or is below the noise of a batch.
+
+**Leads that remain:**
+- **Save re-reads, not pursued.** Each save still reads every row twice more (about 150 ms each) and rewrites `data.json`
+  with fsync (about 140 ms). Each re-read checks what SQLite actually holds after the write. Removing one skips safety
+  work, which the performance loop rules out.
+- **Rest of `get_data`, about 200 ms.** About 85 ms is the floor for moving and parsing 3 MB; about 110 ms of native work
+  is not yet split.
+- **Calendar push subscriber, not pursued.** It diffs every task on each change even with push off, about 10 ms per
+  capture, below batch-to-batch noise.
+- **Windows regional-date wait, skipped, not rejected.** `loadWindowsRegionalDate` in `main.tsx` is a serial wait before
+  the App import on Windows only. This Linux host cannot measure it; it needs a Windows machine.
+
+**Review follow-ups, done in `f6c56257d`:**
+- `query_tasks`, `search_fts` and `append_scoped_task_rows` now reuse one column map per query (`task_rows_mapper`).
+- The `Desktop data read` line now names its `source`: `sqlite`, `data-json` or `data-json-backup`.
+- The shared Task fixture now gives `completedAt`, `archivedAt`, `focusOrder` and `repeatReminderMinutes` values that no
+  other field has, so the mapper test catches a swap of those columns. Two limits remain: `order` and `orderNum` come from
+  one column and must stay equal, and four boolean fields can hold only two values, so two boolean pairs still match.
+
+## Desktop full save at 10k, December 12
+
+[Evidence](desktop-save-2026-12-12.md): Linux host, release Benchmark builds of `b6541ffa4`, 10k fixture, A/B/B/A.
+The save merge ran the full winner rules for every unchanged item, and the final tie-break serialized both copies to JSON.
+The merge step took 338 ms of a ~1,000 ms native save and now takes 62 ms. An item identical to its stored copy is now
+kept as stored; changed items use the same rules. Capture durable **1043 → 777 ms**, save settled **1420 → 1142 ms** (n = 20 per build); startup unchanged; saved data
+equal after masking launch stamps.
+**Skipped, not rejected:** the Windows regional-date wait (`loadWindowsRegionalDate`), because this Linux host cannot
+measure it.
+**Next:** none; the desktop loop stopped here (see above).
+
+## Desktop startup data read at 10k, December 11
+
+[Evidence](desktop-getdata-2026-12-11.md): Linux host, release Benchmark builds of `77768cbe0`, 10k fixture, A/B/B/A.
+Converting task rows looked up each field by name, and rusqlite checks every column name for each lookup: 1,225 checks per
+row, about 455 of the 585 ms `get_data` call. The task read now finds column positions once per query. Warm readiness
+**1069 → 701.5 ms**, `shell_ready` to `local_data_ready` **749.5 → 371 ms**, capture durable **1816 → 1062 ms** and save
+settled **2572 → 1439 ms** (n = 20 per build). Returned tasks hash equal after masking launch stamps.
+**Next:** the save path is the largest lead: each save still reads every task and rewrites `data.json`, and save settled
+is still 1439 ms. About 200 ms of `get_data` remains (about 85 ms is the 3 MB transfer floor). The Windows regional-date
+wait cannot be measured on Linux. The calendar push subscriber diffs every task on each change (about 10 ms per capture).
+
+## Native iOS host start at scene connection, December 11 (rejected; iOS loop stopped)
+
+[Evidence](native-ios-host-at-launch-2026-12-11.md): starting the core host at scene connection instead of from the root
+`.task` gave no gain. In an A/B/B/A at 5k with 18 timed starts per arm, the median to Inbox content was 1055 ms for base and
+1086 ms for the candidate. The patch is in `/home/dd/.cache/mindwtr-performance-tmp/ios-host-at-launch-20261211/`.
+**Two iOS hypotheses in a row were rejected (the array boot read, then this one), so the iOS loop stops here.**
+
+**Measurement lesson.** The xctrace App Launch recording caused the 2 to 3 times slowdown from the third start on, and it
+adds about 1 s to every start. Plain `devicectl` starts, with WebDriverAgent keeping the screen on, stayed at 981 to
+1072 ms. Time cold starts that way with the in-app timer, and use xctrace only to find which phase takes the time.
+
+**Provisional 5k budget, not a gate:** median 1200 ms, p90 1800 ms, first open after install 2000 ms. The budget run
+was charging and reached 34 °C. Repeat it on battery power below 30 °C before any gate uses these numbers.
+
+**Next bounded lead, not run:** a JavaScriptCore bytecode cache for `core-host.js` (`JSScript` with a cache path). The
+bundle parse costs about 140 ms of every cold start. First check that the API is public on iOS 17.
+
+## Native iOS cold start breakdown, December 11
+
+[Evidence](native-ios-cold-start-2026-12-11.md): App Launch and Time Profiler traces of a 5k cold start on the iPhone 12,
+marker build of `869d889d6`. Evaluating the 11.7 MB bundle costs 225 to 290 ms in every start (median 281 ms; parse
+140 and top-level run 80 in a normal start). It starts only after the first frame, because `model.start()` runs from a
+SwiftUI `.task`. Boot activate plus the integrity check cost about 210 ms; the boot SQL reads are 64 ms of it.
+**In two batches, from the third start on, every start was 2 to 3 times slower before the first frame** (first start
+183 / 840 ms, later ones about 1100 / 2200 ms). The cause is unknown, so no budget was set.
+**Next:** first time plain `devicectl` launches without xctrace to see whether the recording causes the slowdown. Then
+start the host and evaluate the bundle at app launch, in parallel with UIKit and SwiftUI setup (up to about 100 to 170 ms).
+
+## Native iOS boot read, December 11 (rejected)
+
+[Evidence](native-ios-boot-read-2026-12-11.md): giving the Swift host Android's `sqlAllArrays` read was tried and
+**rejected by dd**. On the M4 with JavaScriptCore without JIT, a 5k boot read takes 15.8 ms with object replies and 13.7 ms
+with array replies, about 2 ms of an 853 ms cold start. Correctness held (same store both ways, 3 of 3 and 4 of 4 mutants
+caught), but the gain is too small to keep. The patch is in
+`/home/dd/.cache/mindwtr-performance-tmp/ios-bootread-20261211/` with its sha256. The 11-08 "200 ms in the SQL bridge"
+predates the byte writer of 11-10 and no longer holds. The candidate was never measured on the phone. The base
+build's boot SQL reads cost 64 ms there, so the saving scales to about 8 ms. Native iOS still has no startup budget.
+**Next:** see the cold start breakdown above.
+
+## Native Android startup budgets, December 11
+
+[Budgets](budgets.md#native-android-startup): S23, `play` benchmark APKs of `9bfeba023`, 15 samples per cell. Cold first
+content at 5k 462 ms (p90 482), empty 229 ms (p90 236). The gate now allows **580 / 640 ms** at 5k (was 1050 / 1150) and
+**300 / 320 ms** empty (was 360 / 400), about 25% headroom. TTID and warm budgets stay at 160 and 100 ms. Native iOS has no
+startup budget yet; add one with the iOS boot-read work.
+
+## Desktop warm reload at 10k, December 11
+
+[Evidence](desktop-reload-2026-12-11.md): Linux host, release Benchmark builds of `2317159ca`, 10k fixture, A/B/B/A.
+Startup now starts the App chunk import and the app lock state read at the same time; render still waits for both.
+Warm reload to canonical readiness **1123.5 → 1067 ms** (n = 20 per build; September binary 1046 ms). App lock cannot be
+enabled on Linux, so only unit tests cover the locked path.
+**Next:** `shell_ready` to `local_data_ready` is about 740 ms, mostly the `get_data` round trip at 10k. Windows has a second
+serial wait at the same spot (`loadWindowsRegionalDate`).
+
+## Desktop capture at 10k, December 11
+
+[Evidence](desktop-capture-2026-12-11.md): Linux host, release Benchmark builds of `2317159ca`, 10k fixture, idle-save, A/B/B/A.
+The September slow capture tail (about 300 ms Enter-to-row) did not reproduce: 0 of 85 runs. Enter-to-row median 146.5 ms,
+p90 168.5 ms (n = 30). The Inbox processing hook now reuses the store's token statistics instead of scanning every task four
+times on each task change: Enter-to-row **145 → 131 ms** (n = 20 per build; control batch medians spread 143 to 155 ms), and
+suggestion samples per capture 18 → 0. Save and SQLite readback are about twice September's on this host, and the September
+binary is equally slow today, so the cause is the host (97% full disk or kernel 7.2.11, not proven).
+**Next:** the warm WebView reload is about 80 ms slower than the September binary (1125 vs 1046 ms), mostly before
+`local_data_ready`. Smaller: the calendar push subscriber diffs every task on each change even with push off (about 10 ms
+per capture).
+
+## Native iOS task editor open, November 30
+
+[Evidence](native-ios-editor-open-2026-11-30.md): iPhone 12, optimized marker build of `1bcc4815c`, 5k library.
+Editor open takes about 97 ms to the first sheet frame, level with RN's 99 ms. App code is about 8 ms of roughly 62 ms
+of main-thread work; the rest is the SwiftUI sheet and the UIKit transition, which RN's `pageSheet` also pays. Moving the
+root's operation-gate reads into a leaf view (`a1fb2dfbc`) showed no gain in a paired A/B (+1.2 ms, 95% interval
+−0.1 to +3.4, n = 20 per arm) and did not land. Batching the editor's nine core reads was skipped: at most one frame on
+content painted, at medium risk to draft loading.
+
 ## Desktop idle SQLite watcher, November 12
 
 [Evidence](idle-sqlite-watcher-2026-11-12.md): ignore access-only filesystem events before local storage refresh and File Sync reconciliation. Registered-callback regression reproduces redundant reads; real Linux SQLite reads emit access events. Full Linux Mint idle-write reduction remains unconfirmed; preserve WAL/content changes and obtain reporter confirmation.
@@ -97,7 +219,7 @@ large-5000 and 1k fixtures, interleaved A/B on archived APKs in quiet windows.
   **873.5 → 291 ms**, 5k **1538.5 → 943 ms**. The phone's own background compile was byte-identical to the shipped file on all 16
   candidate installs (logged as `v1.3.10/android-shipped-bytecode`); a corrupt or truncated asset falls back to parsing the source
   (checked on the phone). APK +3.66 MB. Starts from the device cache are unchanged (cache-hit A/B at 5k, n = 20 each: 527 vs 527 ms).
-  **Next:** the asset read is 51–64 ms (inflate, copy, checksum); an uncompressed asset would cut most of it for about 5.9 MB more APK.
+  The asset read is 51–64 ms (inflate, copy, checksum). Storing it uncompressed was declined on 2026-12-11: +5.9 MB would take the APK over IzzyOnDroid's 30 MB limit.
 - **Load normalizer at 5k (11-27):** [evidence](native-android-load-normalizer-2026-11-27.md). `normalizeTaskForLoad` (shared core)
   copied every task twice and ran a full key comparison. It now checks field by field whether the task is already normalized and
   returns it, or makes one copy. Output, key order and object identity are unchanged (frozen corpus of 216 digests recorded from the
@@ -119,6 +241,24 @@ large-5000 and 1k fixtures, interleaved A/B on archived APKs in quiet windows.
   tie order (frozen corpus of 111 digests from the old code, mutants caught, work-count test). S23, interleaved A/B: one search
   **153.1 → 19.9 ms** median, p90 164.0 → 24.3 (n = 61 / 80), under the 50 ms typing budget. The bridge adds about 0.4 ms. No cache.
   A negative `limit` now returns nothing (no caller passes one). Desktop and RN not measured (Bun: 1.8 → 1.2 ms).
+- **Interactions after a month of parity passes (11-28):** [evidence](native-android-interactions-2026-11-28.md). **No
+  regression.** The 10-26 head-to-head scenarios on main `0066f898e` vs the archived `0a10ba227` APK, interleaved ABBA, n = 16 per
+  cell at 5k: tab switches, editor open, capture open, keyboard shown, save and scroll are all inside the control's noise. Cold
+  first content 1059 → 460 ms and warm 108 → 62 ms. Tab "settled" is no longer the ripple (items fade like RN since `cf0e0424f`).
+  **Next:** main draws about 35% more frames for the same flings (not traced); 1k and other entry points were not re-measured.
+- **Memory over repeated use at 5k (11-28):** [evidence](native-android-memory-2026-11-28.md). **No app leak.** 200 cycles of normal
+  use (every tab, editor, quick capture, a Menu screen, search, list scroll), sampled every 20 cycles after a forced GC: QuickJS
+  heap 38.5 MB flat, Java heap 7.9–8.3 MB, native heap 77–80 MB, graphics 55 MB, 1 activity. A Benchmark-only broadcast runs the
+  QuickJS and Java GC and logs the QuickJS heap; `measure-memory-soak-device.mjs` runs the soak. Trap: a soak that dumps the UI at
+  every step grows the Java heap by about 20 KB per cycle. Compose's accessibility delegate keeps action maps for every element an
+  accessibility client reads and clears them only when the view leaves the window (also on upstream main). Use `replay` mode.
+  Cold-start PSS at 5k without a GC: native 204 MB, RN 281 MB (n = 3 each). Not attributed: the shared `System` row grows about
+  3 MB per run and levels off.
+- **Fling frames at 5k (11-28):** [evidence](native-android-fling-frames-2026-11-28.md). **Not wasted drawing.** Main draws about
+  35% more frames than `0a10ba227` for the same 5 flings because its Inbox keeps scrolling: the old list stopped at its **More**
+  button (row 50), so the last two flings ended in 355 ms, while main loads the next rows by itself (`7647451e4`, as RN's FlatList
+  scrolls on). Both draw at 120 Hz while moving (117.5 vs 118.0 fps) and no frame after the list stops. Scroll A/Bs must use flings
+  that reach no list end on either build. On flings 1 and 2 only, app-caused misses are 1.0% vs 1.5% (not traced).
 
 September 15 shared-core update: [archive reactivation candidate validation](archive-reactivation-2026-09-15.md) removes repeated full-section projections. This is synthetic core work-count evidence; native desktop and mobile latency remain unmeasured for this change.
 
@@ -505,6 +645,9 @@ mounted-row bounds, offscreen work, GC/allocations, and retained memory after
 returning idle. Measure cold canonical reads/migrations separately from warm
 loading and IPC transfer. Profile native Settings configuration/keyring reads on
 appropriate test profiles; portable Linux mode bypasses the OS keyring.
+
+Native Android at 5k has a retained-memory baseline: no app growth over 200 cycles
+([2026-11-28](native-android-memory-2026-11-28.md)). Desktop, RN and native iOS are not measured.
 
 Acceptance: stable virtualization and selection/edit state, no sustained growth
 across repeated cycles, complete readiness without backup-only/error/locked false

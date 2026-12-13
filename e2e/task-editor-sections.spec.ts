@@ -42,8 +42,9 @@ for (const presentation of ['inline', 'modal']) {
             const editor = page.locator('form').filter({ has: page.getByRole('combobox', { name: 'Title', exact: true }) });
             const scheduling = editor.getByRole('button', { name: /^Scheduling/ });
             const details = editor.getByRole('button', { name: /^Details/ });
+            const detailsDefaultExpanded = presentation === 'modal' ? 'true' : 'false';
             await expect(scheduling).toHaveAttribute('aria-expanded', 'true');
-            await expect(details).toHaveAttribute('aria-expanded', 'false');
+            await expect(details).toHaveAttribute('aria-expanded', detailsDefaultExpanded);
 
 
             await scheduling.click();
@@ -54,6 +55,10 @@ for (const presentation of ['inline', 'modal']) {
 
 
             expect((await sectionGeometry(details)).headerHeight).toBeGreaterThanOrEqual(40);
+            if (presentation === 'modal') {
+                await details.click({ position: { x: 10, y: 3 } });
+                await expect(details).toHaveAttribute('aria-expanded', 'false');
+            }
             await details.click({ position: { x: 10, y: 3 } });
             await expect(details).toHaveAttribute('aria-expanded', 'true');
             await expect.poll(async () => {
@@ -78,7 +83,7 @@ for (const presentation of ['inline', 'modal']) {
             await expect(page.getByText('Plan the spring garden', { exact: true })).toBeVisible();
             await page.getByText('Plan the spring garden', { exact: true }).dblclick();
             await expect(scheduling).toHaveAttribute('aria-expanded', 'true');
-            await expect(details).toHaveAttribute('aria-expanded', 'false');
+            await expect(details).toHaveAttribute('aria-expanded', detailsDefaultExpanded);
             await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
         });
     }
@@ -143,7 +148,9 @@ for (const presentation of ['inline', 'modal']) {
         await expect(page.getByText('Buy train tickets', { exact: true })).toHaveCount(0);
         await source.dblclick();
         const editor = page.locator('form').filter({ has: page.getByRole('combobox', { name: 'Title', exact: true }) });
-        await editor.getByRole('button', { name: /^Details/ }).click();
+        if (presentation === 'inline') {
+            await editor.getByRole('button', { name: /^Details/ }).click();
+        }
         await editor.getByRole('button', { name: 'Add link', exact: true }).click();
         const prompt = page.getByRole('dialog', { name: 'Add link' });
         await prompt.getByRole('textbox').fill('mindwtr://open?task=target%20%2F%3F');
@@ -155,3 +162,130 @@ for (const presentation of ['inline', 'modal']) {
         await expect(page.getByRole('dialog').getByText('Buy train tickets', { exact: true })).toBeVisible();
     });
 }
+
+test('the inline editor scrolls with a virtualized list and keeps Save and Cancel pinned (#1302)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await dismissOnboarding(page);
+    await seedAppData(page, {
+        tasks: [
+            { id: 'a-long-editor', title: 'A long garden plan', status: 'next' },
+            ...Array.from({ length: 40 }, (_, index) => ({ id: `filler-${index}`, title: `Filler ${index + 1}`, status: 'next' as const })),
+        ],
+        settings: { gtd: { taskEditor: { presentation: 'inline' } } },
+    });
+    await page.goto('/?view=next');
+    await page.getByText('A long garden plan', { exact: true }).dblclick();
+    const editor = page.locator('form').filter({ has: page.getByRole('combobox', { name: 'Title', exact: true }) });
+    for (const name of [/^Organization/, /^Details/]) {
+        const section = editor.getByRole('button', { name });
+        if ((await section.getAttribute('aria-expanded')) === 'false') await section.click();
+    }
+    const layout = await editor.evaluate((form) => {
+        const scrollable = (element: Element) => /(auto|scroll)/.test(getComputedStyle(element).overflowY)
+            && element.scrollHeight > element.clientHeight + 1;
+        const ancestors: Element[] = [];
+        for (let node = form.parentElement; node; node = node.parentElement) if (scrollable(node)) ancestors.push(node);
+        form.scrollIntoView({ block: 'start' });
+        const row = form.closest<HTMLElement>('[data-index]')!;
+        const next = document.querySelector(`[data-index="${Number(row.dataset.index) + 1}"]`)!;
+        const bar = form.querySelector('[data-editor-actions]')!;
+        return {
+            scrollers: ancestors.length,
+            innerScrollers: [...form.querySelectorAll('*')].filter(scrollable).length,
+            formBottom: form.getBoundingClientRect().bottom,
+            barBottom: bar.getBoundingClientRect().bottom,
+            scrollerBottom: ancestors[0].getBoundingClientRect().bottom,
+            rowBottom: row.getBoundingClientRect().bottom,
+            nextTop: next.getBoundingClientRect().top,
+        };
+    });
+    expect(layout.scrollers).toBe(1);
+    expect(layout.innerScrollers).toBe(0);
+    expect(layout.formBottom).toBeGreaterThan(layout.scrollerBottom);
+    expect(Math.abs(layout.barBottom - layout.scrollerBottom)).toBeLessThan(2);
+    expect(layout.nextTop).toBeGreaterThanOrEqual(layout.rowBottom - 1);
+    await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeInViewport();
+    await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
+
+test('a short typed due date commits when its row popover closes from an outside click (#1302)', async ({ page }) => {
+    await dismissOnboarding(page);
+    await seedAppData(page, {
+        tasks: [{ id: 'short-date', title: 'Book the plumber', status: 'next' }],
+        settings: { gtd: { taskEditor: { presentation: 'inline' } } },
+    });
+    await page.goto('/?view=next');
+    await page.getByText('Book the plumber', { exact: true }).dblclick();
+    await page.getByRole('button', { name: /^Due Date/ }).click();
+    await page.getByRole('dialog', { name: 'Due Date' }).getByLabel('Due date', { exact: true }).fill('12/25/27');
+    await page.getByText(/^Captured/).click();
+    await expect(page.getByRole('dialog', { name: 'Due Date' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Due Date/ })).toContainText('12/25/2027');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('mindwtr-data') || '{}').tasks
+        ?.find((task: { id: string }) => task.id === 'short-date')?.dueDate)).toContain('2027-12-25');
+});
+
+test('a row click right after focusing the empty notes field opens its popover (#1302)', async ({ page }) => {
+    await dismissOnboarding(page);
+    await seedAppData(page, {
+        tasks: [{ id: 'notes-then-row', title: 'Water the beds', status: 'next' }],
+        settings: { gtd: { taskEditor: { presentation: 'inline' } } },
+    });
+    await page.goto('/?view=next');
+    await page.getByText('Water the beds', { exact: true }).dblclick();
+    await page.getByRole('textbox', { name: 'Task description', exact: true }).click();
+    await page.getByRole('button', { name: /^Due Date/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Due Date' })).toBeVisible();
+});
+
+test('Status shows labeled buttons when the row has room and icon buttons when it is narrower (#1302)', async ({ page }) => {
+    await dismissOnboarding(page);
+    await seedAppData(page, {
+        tasks: [{ id: 'status-buttons', title: 'Water the beds', status: 'waiting' }],
+        settings: { gtd: { taskEditor: { presentation: 'inline' } } },
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/?view=waiting');
+    await page.getByText('Water the beds', { exact: true }).dblclick();
+    const statusButtons = page.getByRole('group', { name: 'Task status' });
+    await statusButtons.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(statusButtons.getByRole('button', { name: 'Next', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Status/ })).toHaveCount(0);
+    await page.keyboard.press('ArrowRight');
+    await expect(statusButtons.getByRole('button', { name: 'Waiting', exact: true })).toBeFocused();
+
+    await page.setViewportSize({ width: 640, height: 900 });
+    await expect(statusButtons.getByRole('button', { name: 'Waiting', exact: true })).toHaveText('');
+    await expect(statusButtons.getByRole('button', { name: 'Next', exact: true })).toHaveText('Next');
+});
+
+test('the Pop-up right column shows Status as icon buttons, and labeled buttons once the divider widens it (#1302)', async ({ page }) => {
+    await dismissOnboarding(page);
+    await seedAppData(page, {
+        tasks: [{ id: 'status-icons', title: 'Water the beds', status: 'waiting' }],
+        settings: { gtd: { taskEditor: { presentation: 'modal' } } },
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/?view=waiting');
+    await page.getByText('Water the beds', { exact: true }).dblclick();
+    const statusButtons = page.getByRole('group', { name: 'Task status' });
+    await expect(statusButtons.getByRole('button', { name: 'Waiting', exact: true })).toHaveText('Waiting');
+    const next = statusButtons.getByRole('button', { name: 'Next', exact: true });
+    await expect(next).toHaveText('');
+    await expect(next).toHaveAttribute('title', 'Next');
+    await next.click();
+    await expect(next).toHaveAttribute('aria-pressed', 'true');
+    await expect(next).toHaveText('Next');
+    await expect(statusButtons.getByRole('button', { name: 'Waiting', exact: true })).toHaveText('');
+
+    const divider = page.getByTestId('task-editor-column-divider');
+    const box = (await divider.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 400, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator('[data-fit-row="status"]')).toHaveAttribute('data-fit-mode', 'labeled-stacked');
+    await expect(statusButtons.getByRole('button', { name: 'Waiting', exact: true })).toHaveText('Waiting');
+    await expect(next).toHaveAttribute('aria-pressed', 'true');
+});

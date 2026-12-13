@@ -167,6 +167,27 @@ describe('TaskItemDisplay', () => {
         }
     });
 
+    it('shows task age with its exact creation time on collapsed rows that show details', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 9, 20, 12, 0, 0));
+        const createdAt = new Date(2026, 9, 7, 13, 0, 0).toISOString();
+        const view = render(<LanguageProvider><TaskItemDisplay
+            task={{ ...baseTask, createdAt }} language="en" selectionMode={false} isViewOpen={false}
+            compactMetaEnabled
+            actions={{ onToggleView: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(),
+                onDuplicate: vi.fn(), onStatusChange: vi.fn(), openAttachment: vi.fn() }}
+            visibleAttachments={[]} recurrenceRule="" recurrenceStrategy="strict"
+            prioritiesEnabled={false} timeEstimatesEnabled={false} isStagnant={false}
+            showQuickDone={false} readOnly={false} showTaskAge t={(key) => key}
+        /></LanguageProvider>);
+        try {
+            const badge = view.getByText(getTaskAgeLabel(createdAt)!);
+            expect(badge.closest('[title]')?.getAttribute('title')).toContain(safeFormatDate(createdAt, 'Pp'));
+        } finally {
+            view.unmount();
+        }
+    });
+
     it('renders task age in Chinese when language is zh', () => {
         const { getByText } = render(
             <LanguageProvider>
@@ -1235,6 +1256,8 @@ describe('TaskItemDisplay', () => {
         expect(container.textContent).toContain('Draft spec');
         expect(container.textContent).not.toContain('**');
         expect(container.textContent).not.toContain('](');
+        const checklistTitle = queryByRole('link', { name: 'spec' })?.closest('span');
+        expect(checklistTitle).toHaveClass('min-w-0', '[overflow-wrap:anywhere]');
     });
 
     it('wraps expanded context and tag metadata groups', () => {
@@ -2082,5 +2105,96 @@ describe('TaskItemDisplay', () => {
             expect(renderStrip({ ...baseTask, status: 'done', priority: 'low' }, true)?.background)
                 .toBe('rgb(59, 130, 246)');
         });
+    });
+
+    it('keeps Someday task age neutral while preserving staleness colors on active lists', () => {
+        const dayMs = 24 * 60 * 60 * 1000;
+        for (const ageDays of [2, 10, 20, 40]) {
+            const createdAt = new Date(Date.now() - (ageDays * dayMs)).toISOString();
+            const label = getTaskAgeLabel(createdAt)!;
+            const view = render(clockRow({ ...baseTask, status: 'someday', createdAt }, true));
+            const badge = view.getByText(label).closest('.metadata-badge');
+            expect(badge).toHaveClass('metadata-badge--info', 'text-muted-foreground');
+            expect(badge).not.toHaveClass(
+                'metadata-badge--age',
+                'metadata-badge--age-fresh',
+                'metadata-badge--age-aging',
+                'metadata-badge--age-stale',
+                'metadata-badge--age-very-stale',
+            );
+            view.unmount();
+        }
+
+        const activeAgeLabel = getTaskAgeLabel(baseTask.createdAt)!;
+        for (const status of ['inbox', 'next', 'waiting'] as const) {
+            const view = render(clockRow({ ...baseTask, status }, true));
+            const badge = view.getByText(activeAgeLabel).closest('.metadata-badge');
+            expect(badge).toHaveClass('metadata-badge--age', 'metadata-badge--age-stale');
+            view.unmount();
+        }
+
+        for (const status of ['reference', 'done', 'archived'] as const) {
+            const view = render(clockRow({
+                ...baseTask,
+                status,
+                completedAt: status === 'reference' ? undefined : '2026-01-02T10:00:00.000Z',
+            }, true));
+            expect(view.queryByText(activeAgeLabel)).not.toBeInTheDocument();
+            view.unmount();
+        }
+    });
+
+    it.each([false, true])('shows checklist progress count once on closed rows when compact metadata is %s', (compactMetaEnabled) => {
+        const checklistTask: Task = {
+            ...baseTask,
+            status: 'next',
+            checklist: [
+                { id: 'item-1', title: 'First item', isCompleted: true },
+                { id: 'item-2', title: 'Second item', isCompleted: false },
+            ],
+        };
+        const renderClosedRow = (task: Task) => render(
+            <LanguageProvider>
+                <TaskItemDisplay
+                    task={task}
+                    language="en"
+                    selectionMode={false}
+                    isViewOpen={false}
+                    actions={{
+                        onToggleView: vi.fn(),
+                        onEdit: vi.fn(),
+                        onDelete: vi.fn(),
+                        onDuplicate: vi.fn(),
+                        onStatusChange: vi.fn(),
+                        openAttachment: vi.fn(),
+                    }}
+                    visibleAttachments={[]}
+                    recurrenceRule=""
+                    recurrenceStrategy="strict"
+                    prioritiesEnabled={false}
+                    compactMetaEnabled={compactMetaEnabled}
+                    timeEstimatesEnabled={false}
+                    isStagnant={false}
+                    showQuickDone={false}
+                    readOnly={false}
+                    t={(key: string) => key}
+                />
+            </LanguageProvider>
+        );
+
+        const withChecklist = renderClosedRow(checklistTask);
+        const badges = withChecklist.getAllByLabelText('checklist.progress: 1/2');
+        expect(badges).toHaveLength(1);
+        expect(badges[0]).toHaveClass('metadata-badge', 'metadata-badge--info');
+        expect(withChecklist.getAllByText('1/2')).toHaveLength(1);
+        withChecklist.unmount();
+
+        const emptyChecklist = renderClosedRow({ ...checklistTask, checklist: [] });
+        expect(emptyChecklist.queryByLabelText(/checklist\.progress/)).not.toBeInTheDocument();
+        emptyChecklist.unmount();
+
+        const referenceChecklist = renderClosedRow({ ...checklistTask, status: 'reference' });
+        expect(referenceChecklist.queryByText('1/2')).not.toBeInTheDocument();
+        referenceChecklist.unmount();
     });
 });

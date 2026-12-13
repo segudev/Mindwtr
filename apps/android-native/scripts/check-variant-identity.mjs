@@ -12,6 +12,8 @@ const require = createRequire(import.meta.url);
 const { parseStringPromise } = require('xml2js');
 const app = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../mobile/app.json'), 'utf8')).expo;
 const rnManifest = require('../../mobile/plugins/android-manifest-fixes.js').__testables;
+export const nativeVersion = Object.fromEntries(readFileSync(resolve(import.meta.dirname, '../version.properties'), 'utf8')
+    .split('\n').filter((line) => line.includes('=')).map((line) => line.split('=').map((part) => part.trim())));
 
 const rnHeartbeatUrl = () => {
     if (['1', 'true'].includes(process.env.ANALYTICS_HEARTBEAT_DISABLED)) return '';
@@ -44,8 +46,13 @@ const GOOGLE_SERVICE_PREFIXES = ['com.google.android.gms.', 'com.google.firebase
     'com.google.android.datatransport.', 'com.google.android.ump.', 'com.android.billingclient.', 'com.android.installreferrer.'];
 const SHARE_CONFIG = app.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-share-intent')[1];
 
-const DEBUG_ONLY = ['tech.dongdongbh.mindwtr.pilot.WidgetHostActivity', 'tech.dongdongbh.mindwtr.pilot.ShareTestProvider',
-    'tech.dongdongbh.mindwtr.pilot.ShareTestSender'];
+const DEBUG_ONLY = [
+    'tech.dongdongbh.mindwtr.pilot.WidgetHostActivity',
+    'tech.dongdongbh.mindwtr.pilot.ShareTestProvider',
+    'tech.dongdongbh.mindwtr.pilot.ShareTestSender',
+    'tech.dongdongbh.mindwtr.pilot.SyncLockProbe',
+    'tech.dongdongbh.mindwtr.pilot.SyncLockHolder',
+];
 const WIDGET_PROVIDERS = ['TasksWidgetProvider', 'CompactWidgetProvider', 'QuickCaptureWidgetProvider'].map((name) => `tech.dongdongbh.mindwtr.androidwidget.${name}`);
 
 const attr = (node, name) => node?.$?.[`android:${name}`];
@@ -93,8 +100,8 @@ export async function identityProblems(type, manifest, shortcuts, buildConfig, l
     expect('the package', pkg, identity.pkg);
     expect('URL_SCHEME', field(buildConfig, 'URL_SCHEME'), identity.scheme);
     if (type === 'release') {
-        expect('the versionCode', attr(root, 'versionCode'), String(app.android.versionCode));
-        expect('the versionName', attr(root, 'versionName'), app.version);
+        expect('the versionCode', attr(root, 'versionCode'), nativeVersion.versionCode);
+        expect('the versionName', attr(root, 'versionName'), nativeVersion.versionName);
         expect('the app label', attr(application, 'label'), app.name);
     }
 

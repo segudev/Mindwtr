@@ -12,6 +12,11 @@ export { taskEditValuesEqual } from './json-value-equality';
 export * from './range-selection';
 export * from './task-metadata-filter-visibility';
 export { buildTaskMovePatch, type TaskMoveDestination } from './task-container-rules';
+export {
+    planAppDataTaskUpdate,
+    type PlanAppDataTaskUpdateInput,
+    type PlanAppDataTaskUpdateResult,
+} from './app-data-task-mutations';
 export * from './resolve-feature-flags';
 export * from './bulk-organize';
 export * from './bulk-organize-create';
@@ -65,6 +70,8 @@ export { buildNewProject, projectAreaSelection, MAX_FOCUSED_PROJECTS } from './s
 export { nameNotifyListener } from './store-notify-profiler';
 export * from './store-types';
 export * from './project-to-section';
+export * from './section-move-to-project';
+export * from './section-to-project';
 export * from './area-rename';
 export * from './store-helpers';
 export * from './sync';
@@ -108,6 +115,7 @@ export * from './mobile-sync-triggers';
 export * from './mobile-reminder-alarms';
 export * from './mobile-notification-open';
 export * from './mobile-attachment-files';
+export * from './attachment-scratch-files';
 export * from './mobile-file-sync-remote';
 export * from './mobile-file-sync';
 export * from './mobile-file-sync-lease';
@@ -148,6 +156,7 @@ export {
     getFrequentTaskTokens,
     getFrequentTaskTokensFromUsage,
     getRecentTaskTokens,
+    getRecentTaskTokensFromUsage,
 } from './task-token-usage';
 export * from './people';
 export * from './bulk-task-tokens';
@@ -169,6 +178,7 @@ export * from './project-task-list-model';
 export * from './project-task-reorder';
 export * from './task-row-meta';
 export * from './task-schedule-display';
+export * from './task-captured-display';
 export * from './task-row-swipe-actions';
 export * from './list-filter-state';
 export * from './list-count';
@@ -240,7 +250,9 @@ export * from './attachment-link-utils';
 export { extractWebPageTitle, fetchWebPageTitle } from './web-page-title';
 export { enrichCapturedTaskLinkTitle, enrichAttachmentLinkTitle } from './link-title-enrichment';
 export * from './cloudkit-attachments';
+export * from './cloudkit-write-baseline';
 export * from './attachment-validation';
+export * from './attachment-upload-refusal';
 export * from './attachment-change-detection';
 export * from './attachment-progress';
 export * from './attachment-transfer';
@@ -262,6 +274,8 @@ export * from './ai/catalog';
 export * from './ai/model-list';
 export * from './ai-config';
 export * from './ai-settings-model';
+export * from './ai-openai-compatible';
+export * from './ai-openai-compatible-migration';
 export * from './ai-task-actions';
 export * from './sqlite-schema';
 export * from './task-sync-schema';

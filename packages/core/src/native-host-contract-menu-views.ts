@@ -37,6 +37,7 @@ import {
     type StatusListKind,
 } from './menu-views-model';
 import { buildMoreMenuModel, type MoreMenuItem, type MoreMenuModel } from './more-menu-model';
+import { themeDescriptor } from './theme-scheme';
 import {
     NATIVE_HOST_CONTRACT_VERSION,
     NATIVE_HOST_MAX_WINDOW,
@@ -445,7 +446,7 @@ export const buildNativeTaskDateFilter = (state: ListFilterState, t: (key: strin
     label: tFallback(t, 'filters.taskDates', 'Task dates'),
     options: [
         { value: '', label: tFallback(t, 'filters.anyTime', 'Any time'), selected: !state.anyDateRange, edit: { type: 'setAnyDateRange', value: null } },
-        ...(['today', 'next_7_days', 'overdue_next_7_days', 'next_14_days', 'next_30_days', 'upcoming'] as const).map((preset) => ({
+        ...(['overdue', 'today', 'next_7_days', 'overdue_next_7_days', 'next_14_days', 'next_30_days', 'upcoming'] as const).map((preset) => ({
             value: preset, label: t(`filters.datePreset.${preset}`),
             selected: state.anyDateRange !== undefined && 'preset' in state.anyDateRange && state.anyDateRange.preset === preset,
             edit: { type: 'setAnyDateRange' as const, value: { preset } },
@@ -558,6 +559,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
             quickAccessView: settings.appearance?.mobileQuickAccessView,
             savedSearches: settings.savedSearches,
             t: deps.t(),
+            themePreset: themeDescriptor(settings.theme)?.statusPreset ?? null,
         });
         return { revision: deps.revision(now), now, data, collections: { savedSearches: data.savedSearches } };
     };

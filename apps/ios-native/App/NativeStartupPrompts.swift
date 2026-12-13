@@ -413,7 +413,7 @@ private struct NativeWelcomeSheet: View {
                     }
                 }
                 .frame(width: 48, height: 48)
-                .background(filled ? Color.white.opacity(0.16) : palette.tint.opacity(24.0 / 255), in: RoundedRectangle(cornerRadius: 10))
+                .background(filled ? palette.captureForeground.opacity(0.16) : palette.tint.opacity(24.0 / 255), in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).rnFont(17, .heavy).foregroundStyle(foreground)
                     Text(description).rnFont(14).foregroundStyle(filled ? palette.captureForeground.opacity(0.84) : palette.secondary)
@@ -433,4 +433,15 @@ private struct NativeWelcomeSheet: View {
         .opacity(busy ? disabledOpacity : 1)
         .accessibilityIdentifier(identifier)
     }
+}
+
+enum NativeStoreReview {
+    static let runningFromTestFlight: Bool = {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+            && Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") == nil
+        #endif
+    }()
 }

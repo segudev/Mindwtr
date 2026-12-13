@@ -25,11 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +74,20 @@ private val PickerCheck = lucide("PickerCheck", "M20 6 9 17l-5-5", stroke = 2.5f
 
 
 private const val TYPING_PAUSE_MS = 500L
+
+
+internal fun aiShownTexts(view: JSONObject): Map<String, String> {
+    val assistant = view.getJSONObject("assistant")
+    val speech = view.getJSONObject("speech")
+    return listOfNotNull(
+        "model" to assistant.getJSONObject("model").getString("value"),
+        "copilotModel" to assistant.getJSONObject("copilotModel").getString("value"),
+        assistant.getJSONObject("panel").optJSONObject("baseUrl")?.let { "baseUrl" to it.getString("value") },
+        "speechModel" to speech.getJSONObject("model").getString("value"),
+        speech.optJSONObject("baseUrl")?.let { "speechBaseUrl" to it.getString("value") },
+        "speechLanguage" to speech.getJSONObject("language").getString("value"),
+    ).toMap()
+}
 
 class AISettingsModel(private val menu: MenuModel) {
     private companion object {
@@ -140,7 +152,7 @@ class AISettingsModel(private val menu: MenuModel) {
 
 
     fun follow(view: JSONObject) {
-        val shown = shownTexts(view)
+        val shown = aiShownTexts(view)
         typed = typed.filter { (field, text) -> shown[field] != text }
         val extra = view.getJSONObject("assistant").getJSONObject("panel").optJSONObject("extraBody")?.getString("value")
         if (extra != extraFollowed) { extraFollowed = extra; extraDraft = null }
@@ -151,20 +163,6 @@ class AISettingsModel(private val menu: MenuModel) {
             asked[list] = request
             main.postDelayed({ loadModels(list, request) }, lists.getLong("delayMs"))
         }
-    }
-
-
-    private fun shownTexts(view: JSONObject): Map<String, String> {
-        val assistant = view.getJSONObject("assistant")
-        val speech = view.getJSONObject("speech")
-        return listOfNotNull(
-            "model" to assistant.getJSONObject("model").getString("value"),
-            "copilotModel" to assistant.getJSONObject("copilotModel").getString("value"),
-            assistant.getJSONObject("panel").optJSONObject("baseUrl")?.let { "baseUrl" to it.getString("value") },
-            "speechModel" to speech.getJSONObject("model").getString("value"),
-            speech.optJSONObject("baseUrl")?.let { "speechBaseUrl" to it.getString("value") },
-            "speechLanguage" to speech.getJSONObject("language").getString("value"),
-        ).toMap()
     }
 
 
@@ -313,13 +311,10 @@ internal fun AISettingsDialogs(model: InboxViewModel, view: JSONObject) {
     val ai = model.menu.settings.ai
     ai.picker?.let { AIPicker(model, view, it) }
     ai.consent?.let { (_, prompt) ->
-        AlertDialog(
-            onDismissRequest = { ai.decline() },
-            title = { Text(prompt.getString("title")) },
-            text = { Text(prompt.getString("message")) },
-            confirmButton = { TextButton(onClick = { ai.agree() }, modifier = Modifier.testTag("ai-consent-agree")) { Text(prompt.getString("agree")) } },
-            dismissButton = { TextButton(onClick = { ai.decline() }, modifier = Modifier.testTag("ai-consent-cancel")) { Text(prompt.getString("cancel")) } },
-        )
+        ThemedAlert(prompt.getString("title"), prompt.getString("message"), listOf(
+            AlertButton(prompt.getString("cancel"), "cancel", "ai-consent-cancel", ai::decline),
+            AlertButton(prompt.getString("agree"), "default", "ai-consent-agree", ai::agree),
+        ), ai::decline)
     }
 }
 
@@ -489,23 +484,24 @@ private fun AssistantCard(model: InboxViewModel, card: JSONObject) {
                 val reasoning = panel.getJSONObject("reasoning")
                 AIRow(reasoning.getString("label"), reasoning.getString("description"))
                 Chips(model, reasoning.menuObjects("options"), "ai-reasoning") { ai.set(JSONObject().put("type", "reasoningEffort").put("value", it.getString("value"))) }
-                UrlField(model, "baseUrl", panel.getJSONObject("baseUrl"), "ai-base-url")
-                val extra = panel.getJSONObject("extraBody")
-                FoldRow(extra.getString("label"), extra.getString("description"), ai.extraOpen, true, "ai-extra-body") { ai.toggleExtra() }
-                if (ai.extraOpen) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                    val error = extra.menuText("error")
-                    AIInput(ai.extraDraft ?: extra.getString("value"), extra.getString("label"), extra.getString("placeholder"), "ai-extra-body-input",
-                        Modifier.fillMaxWidth().heightIn(min = 120.dp), code = true) { ai.typeExtra(it) }
-                    Text(error ?: extra.getString("hint"), style = rnText(13, 400, 18), color = if (error != null) c.danger else c.secondaryText,
-                        modifier = Modifier.padding(top = 6.dp))
-                    val save = extra.getString("save")
-                    val shape = RoundedCornerShape(10.dp)
-                    Box(Modifier.padding(top = 10.dp).fillMaxWidth().clip(shape).rnBorder(1.dp, c.border, shape)
-                        .clearAndSetSemantics { contentDescription = save; role = Role.Button; testTag = "ai-extra-body-save"
-                            if (model.menu.idle) onClick { ai.saveExtra(extra.getString("value")); true } else disabled() }
-                        .clickable(enabled = model.menu.idle) { ai.saveExtra(extra.getString("value")) }.padding(horizontal = 12.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text(save, style = rnText(13, 700), color = c.text)
+                panel.optJSONObject("baseUrl")?.let { UrlField(model, "baseUrl", it, "ai-base-url") }
+                panel.optJSONObject("extraBody")?.let { extra ->
+                    FoldRow(extra.getString("label"), extra.getString("description"), ai.extraOpen, true, "ai-extra-body") { ai.toggleExtra() }
+                    if (ai.extraOpen) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                        val error = extra.menuText("error")
+                        AIInput(ai.extraDraft ?: extra.getString("value"), extra.getString("label"), extra.getString("placeholder"), "ai-extra-body-input",
+                            Modifier.fillMaxWidth().heightIn(min = 120.dp), code = true) { ai.typeExtra(it) }
+                        Text(error ?: extra.getString("hint"), style = rnText(13, 400, 18), color = if (error != null) c.danger else c.secondaryText,
+                            modifier = Modifier.padding(top = 6.dp))
+                        val save = extra.getString("save")
+                        val shape = RoundedCornerShape(10.dp)
+                        Box(Modifier.padding(top = 10.dp).fillMaxWidth().clip(shape).rnBorder(1.dp, c.border, shape)
+                            .clearAndSetSemantics { contentDescription = save; role = Role.Button; testTag = "ai-extra-body-save"
+                                if (model.menu.idle) onClick { ai.saveExtra(extra.getString("value")); true } else disabled() }
+                            .clickable(enabled = model.menu.idle) { ai.saveExtra(extra.getString("value")) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center) {
+                            Text(save, style = rnText(13, 700), color = c.text)
+                        }
                     }
                 }
                 KeyField(model, "assistant", chosen, panel.getJSONObject("apiKey"), 16)

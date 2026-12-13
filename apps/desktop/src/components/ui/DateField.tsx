@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { CalendarDays, CalendarX, ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react';
 import {
     addCalendarMonths,
@@ -26,6 +26,7 @@ import { usePointerPress } from '../../hooks/usePointerPress';
 import { QuickAddTokenBadge, TaskEditorFieldLabel } from '../Task/task-editor-label';
 import { normalizeDateInputValue } from '../Task/task-item-helpers';
 import { QUICK_DATE_LABELS } from '../QuickDateChips';
+import { EditorPopoverContext } from './editor-popover-context';
 
 const DATE_INPUT_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_POPOVER_WIDTH = 418;
@@ -33,6 +34,8 @@ const DATE_POPOVER_APPROX_HEIGHT = 340;
 const DATE_POPOVER_MARGIN = 8;
 
 type DateInputOrder = 'dmy' | 'mdy' | 'ymd';
+
+const DAY_STEP_BY_KEY: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
 function parseDateInputDate(value: string): Date | null {
     if (!DATE_INPUT_PATTERN.test(value)) return safeParseDate(value);
@@ -217,6 +220,10 @@ type DateFieldProps = {
 
     autoFocus?: boolean;
 
+    compact?: boolean;
+
+    menuCard?: boolean;
+
     className?: string;
 };
 
@@ -238,13 +245,18 @@ export function DateField({
     onDateOnly,
     hasValue,
     autoFocus,
+    compact = false,
+    menuCard = false,
     className,
 }: DateFieldProps) {
     const rootRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const calendarRef = useRef<HTMLDivElement | null>(null);
     const { runAfterPointerRelease } = usePointerPress();
-    const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+    const calendarInline = useContext(EditorPopoverContext);
+    const [isCalendarPopupOpen, setIsCalendarOpen] = useState(false);
+    const isCalendarOpen = isCalendarPopupOpen && !calendarInline;
+    const calendarVisible = calendarInline || isCalendarOpen;
     const [calendarPosition, setCalendarPosition] = useState({ top: 0, left: 0 });
     const calendarSystem = isJalaliCalendarLocale(nativeDateInputLocale) ? 'jalali' : 'gregorian';
     const [calendarMonth, setCalendarMonth] = useState(() =>
@@ -266,6 +278,8 @@ export function DateField({
         formatDateInputDisplay(dateValue, dateInputOrder, calendarSystem)
     ));
     const [announceDraftInvalid, setAnnounceDraftInvalid] = useState(false);
+    const [activeDayValue, setActiveDayValue] = useState<string | null>(null);
+    const pendingDayFocusRef = useRef<string | null>(null);
     const weekStartIndex = getWeekStartIndex(nativeDateInputLocale);
     const calendarLocale = getCalendarLocale(nativeDateInputLocale);
     const monthLabel = new Intl.DateTimeFormat(calendarLocale, { month: 'long', year: 'numeric' }).format(calendarMonth);
@@ -279,6 +293,32 @@ export function DateField({
     const days = getCalendarGridDays(calendarMonth, weekStartIndex, calendarSystem);
     const now = new Date();
     const todayValue = safeFormatDate(now, 'yyyy-MM-dd');
+    const visibleMonthDayValues = days
+        .filter((day) => getCalendarMonthIndex(day, calendarSystem) === getCalendarMonthIndex(calendarMonth, calendarSystem))
+        .map((day) => safeFormatDate(day, 'yyyy-MM-dd'));
+    const tabStopDayValue = [activeDayValue, dateValue, todayValue]
+        .find((value) => value && visibleMonthDayValues.includes(value)) ?? visibleMonthDayValues[0];
+
+    useEffect(() => {
+        const value = pendingDayFocusRef.current;
+        if (!value) return;
+        pendingDayFocusRef.current = null;
+        calendarRef.current?.querySelector<HTMLButtonElement>(`[data-calendar-day="${value}"]`)?.focus();
+    }, [activeDayValue, calendarMonth]);
+
+    const moveDayFocus = (event: ReactKeyboardEvent<HTMLButtonElement>, day: Date) => {
+        const step = DAY_STEP_BY_KEY[event.key];
+        if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const isRtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+        const delta = isRtl && Math.abs(step) === 1 ? -step : step;
+        const nextDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() + delta);
+        const nextValue = safeFormatDate(nextDay, 'yyyy-MM-dd');
+        pendingDayFocusRef.current = nextValue;
+        setActiveDayValue(nextValue);
+        setCalendarMonth(startOfCalendarMonth(nextDay, calendarSystem));
+    };
 
     const updateCalendarPosition = useCallback(() => {
         const anchor = inputRef.current?.parentElement ?? inputRef.current;
@@ -320,10 +360,10 @@ export function DateField({
     }, [calendarSystem, dateInputOrder, dateValue]);
 
     useEffect(() => {
-        if (!isCalendarOpen) return;
+        if (!calendarVisible) return;
         const nextDate = selectedDate ?? parseDateInputDate(dateValue) ?? new Date();
         setCalendarMonth(startOfCalendarMonth(nextDate, calendarSystem));
-    }, [calendarSystem, dateValue, isCalendarOpen, selectedDate]);
+    }, [calendarSystem, dateValue, calendarVisible, selectedDate]);
 
     useEffect(() => {
         if (!isCalendarOpen) return;
@@ -397,8 +437,13 @@ export function DateField({
 
     return (
         <div
-            className={cn('relative flex w-full max-w-[min(22rem,100%)] flex-col gap-1', className)}
+            className={cn('relative flex w-full flex-col gap-1', !calendarInline && 'max-w-[min(22rem,100%)]', className)}
             ref={rootRef}
+            onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !isCalendarOpen) return;
+                setIsCalendarOpen(false);
+                event.stopPropagation();
+            }}
             onBlurCapture={() => {
                 runAfterPointerRelease(() => {
                     const activeElement = document.activeElement;
@@ -413,8 +458,12 @@ export function DateField({
                     {labelToken && <QuickAddTokenBadge t={t} token={labelToken} />}
                 </TaskEditorFieldLabel>
             ) : null}
-            <div className={cn('flex w-full items-center gap-2', timeInput && 'flex-wrap')}>
-                <div className={cn('relative min-w-0 flex-1', timeInput && 'basis-36')}>
+            <div className={cn('flex w-full items-center', compact ? 'gap-1.5' : 'gap-2', timeInput && 'flex-wrap')}>
+                <div className={cn(
+                    'relative min-w-0',
+                    menuCard ? 'w-32 shrink-0' : 'flex-1',
+                    !menuCard && timeInput && (compact ? 'basis-28' : 'basis-36'),
+                )}>
                     <input
                         ref={inputRef}
                         autoFocus={autoFocus}
@@ -423,8 +472,8 @@ export function DateField({
                         placeholder={getDateInputPlaceholder(dateInputOrder)}
                         lang={nativeDateInputLocale}
                         aria-label={dateAriaLabel}
-                        aria-haspopup="dialog"
-                        aria-expanded={isCalendarOpen}
+                        aria-haspopup={calendarInline ? undefined : 'dialog'}
+                        aria-expanded={calendarInline ? undefined : isCalendarOpen}
                         value={draftDateValue}
                         aria-invalid={announceInvalid || undefined}
                         onChange={(event) => handleDateInputChange(event.target.value)}
@@ -433,30 +482,30 @@ export function DateField({
 
                         onClick={openCalendar}
                         onKeyDown={(event) => {
-                            if (event.key === 'Escape') {
-                                setIsCalendarOpen(false);
-                                event.stopPropagation();
-                            } else if (event.key === 'ArrowDown') {
+                            if (event.key === 'ArrowDown') {
                                 openCalendar();
                                 event.preventDefault();
                             }
                         }}
                         className={cn(
-                            `${dateInputClassName} w-full pr-8`,
+                            `${dateInputClassName} w-full`,
+                            menuCard ? 'pr-3' : compact ? 'pr-7' : 'pr-8',
                             isDraftInvalid && 'border-warning ring-1 ring-inset ring-warning/50',
                         )}
                     />
-                    <button
-                        type="button"
-                        aria-label={calendarAriaLabel}
-                        aria-haspopup="dialog"
-                        aria-expanded={isCalendarOpen}
-                        onMouseDown={keepFieldFocus}
-                        onClick={openCalendar}
-                        className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                        <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                    {!calendarInline && (
+                        <button
+                            type="button"
+                            aria-label={calendarAriaLabel}
+                            aria-haspopup="dialog"
+                            aria-expanded={isCalendarOpen}
+                            onMouseDown={keepFieldFocus}
+                            onClick={openCalendar}
+                            className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                            <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                    )}
                 </div>
                 {timeInput}
                 {onDateOnly ? (
@@ -489,13 +538,15 @@ export function DateField({
                     <span aria-hidden="true" className="h-7 w-7 shrink-0" />
                 )}
             </div>
-            {isCalendarOpen && (
+            {calendarVisible && (
                 <div
                     ref={calendarRef}
-                    role="dialog"
+                    role={calendarInline ? 'group' : 'dialog'}
                     aria-label={calendarAriaLabel}
-                    className="fixed z-50 flex rounded-lg border border-border bg-popover text-popover-foreground shadow-lg"
-                    style={{ top: calendarPosition.top, left: calendarPosition.left }}
+                    className={calendarInline
+                        ? cn('flex rounded-md border border-border/70', menuCard && 'mt-2')
+                        : 'fixed z-50 flex rounded-lg border border-border bg-popover text-popover-foreground shadow-lg'}
+                    style={calendarInline ? undefined : { top: calendarPosition.top, left: calendarPosition.left }}
                 >
                     <div className="w-72 p-3">
                         <div className="mb-2 flex items-center justify-between gap-2">
@@ -540,6 +591,9 @@ export function DateField({
                                         type="button"
                                         aria-label={fullDateFormatter.format(day)}
                                         aria-pressed={isSelected}
+                                        data-calendar-day={value}
+                                        tabIndex={menuCard ? (value === tabStopDayValue ? 0 : -1) : undefined}
+                                        onKeyDown={menuCard ? (event) => moveDayFocus(event, day) : undefined}
                                         onMouseDown={keepFieldFocus}
                                         onClick={() => applyCalendarDate(day)}
                                         className={[
@@ -549,7 +603,7 @@ export function DateField({
                                                 : isToday
                                                     ? 'border border-primary/60 text-primary hover:bg-primary/10'
                                                     : 'text-foreground hover:bg-muted',
-                                            isOutsideMonth && !isSelected ? 'text-muted-foreground/50' : '',
+                                            isOutsideMonth && !isSelected ? 'text-muted-foreground' : '',
                                         ].filter(Boolean).join(' ')}
                                     >
                                         {getCalendarDayOfMonth(day, calendarSystem)}

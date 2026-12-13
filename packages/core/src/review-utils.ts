@@ -12,7 +12,7 @@ import {
     type AreaVisibilityContext,
 } from './area-filter';
 import { isTaskInActiveProject } from './project-utils';
-import { compareProjectsByOrder, compareTasksByProjectOrder, getSequentialFirstTaskIds, getTaskAreaId, getTaskSequencing, isSequentialChainStatus, isTaskSequenceBlocked, shouldShowTaskForStart, sortTasksBy } from './task-utils';
+import { compareProjectsByOrder, compareTasksByProjectOrder, getSequentialFirstTaskIds, buildTaskFocusEligibilityContext, getTaskAreaId, getTaskFocusEligibility, getTaskSequencing, isSequentialChainStatus, isTaskSequenceBlocked, shouldShowTaskForStart, sortTasksBy } from './task-utils';
 import { isTaskActionable, isTaskCompleted } from './task-status';
 import { normalizeTimeSpentMinutes } from './time-spent';
 import { groupProjectsByViewSection, groupTasksByViewSection, sortViewSectionDefinitions } from './view-sections';
@@ -404,16 +404,6 @@ export function getDailyReviewBuckets(
         && isTaskActionable(task)
     ));
 
-    const sequencing = getTaskSequencing(projects, opts.sections);
-
-
-    const sequentialFirstTaskIds = getSequentialFirstTaskIds(
-        activeTasks.filter((task) => isSequentialChainStatus(task.status)),
-        sequencing.sequentialProjectIds,
-        { sectionScopedProjectIds: sequencing.sectionScopedProjectIds,
-            sequentialSectionKeys: sequencing.sequentialSectionKeys, sections: opts.sections },
-    );
-
     const inbox = activeTasks.filter((task) => task.status === 'inbox');
     const focused = activeTasks.filter((task) => task.isFocusedToday && shouldShowTaskForStart(task, opts));
     const waiting = sortTasksBy(activeTasks.filter((task) => (
@@ -430,33 +420,12 @@ export function getDailyReviewBuckets(
         return due ? due < startOfToday : false;
     }), opts.sortBy);
 
-    const todayStr = now.toDateString();
-    const candidatesById = new Map<string, Task>();
-    const addCandidate = (task: Task) => {
-        if (!candidatesById.has(task.id)) candidatesById.set(task.id, task);
-    };
-    activeTasks.forEach((task) => {
-        if (task.isFocusedToday && shouldShowTaskForStart(task, opts)) addCandidate(task);
-        const due = safeParseDueDate(task.dueDate);
-        if (due && (due < now || due.toDateString() === todayStr)) {
-            addCandidate(task);
-            return;
-        }
-        if (task.status === 'next') {
-
-
-            if (!shouldShowTaskForStart(task, opts)) return;
-
-
-            if (isTaskSequenceBlocked(task, sequencing, sequentialFirstTaskIds)) return;
-            addCandidate(task);
-            return;
-        }
-        if ((task.status === 'waiting' || task.status === 'someday') && isDueForReview(task.reviewAt, now)) {
-            addCandidate(task);
-        }
-    });
-    const focusCandidates = sortTasksBy(Array.from(candidatesById.values()), opts.sortBy);
+    const eligibilityContext = buildTaskFocusEligibilityContext({ tasks, projects, sections: opts.sections, now });
+    const focusCandidates = sortTasksBy(activeTasks.filter((task) => (
+        task.isFocusedToday
+            ? shouldShowTaskForStart(task, opts)
+            : getTaskFocusEligibility(task, { ...eligibilityContext, tasks, sections: opts.sections, now }).eligible
+    )), opts.sortBy);
 
     return { inbox, focused, waiting, dueToday, overdue, focusCandidates };
 }
@@ -511,6 +480,7 @@ function getWeeklyReviewSomedaySections(
 export type WeeklyReviewBuckets = {
     inbox: Task[];
     waitingGroups: ReviewSchedulePartition<Task>;
+    waitingProjects: ReviewSchedulePartition<Project>;
     somedayGroups: ReviewSchedulePartition<Task>;
     somedaySections: WeeklyReviewSomedaySection[];
     projectEntries: WeeklyReviewProjectEntry[];
@@ -545,9 +515,12 @@ export function getWeeklyReviewBuckets(
     const inboxTasks = weekly.inbox;
     const waitingTasks = tasks.filter((task) => task.status === 'waiting' && !task.deletedAt && isTaskInActiveProject(task, projectMap));
     const somedayTasks = tasks.filter((task) => task.status === 'someday' && !task.purgedAt && isReviewable(task));
-    const somedayProjects = projects.filter((project) => project.status === 'someday' && !project.deletedAt && !project.purgedAt)
+    const liveProjectsWithStatus = (status: Project['status']) => projects
+        .filter((project) => project.status === status && !project.deletedAt && !project.purgedAt)
         .sort(compareProjectsByOrder);
+    const somedayProjects = liveProjectsWithStatus('someday');
     const waitingGroups = partitionByReviewDate(waitingTasks, now, getWaitingReviewDate);
+    const waitingProjects = partitionByReviewDate(liveProjectsWithStatus('waiting'), now);
     const somedayGroups = partitionByReviewDate(somedayTasks, now);
     const somedaySections = getWeeklyReviewSomedaySections(somedayTasks, somedayProjects, opts.somedaySections, now);
 
@@ -584,6 +557,7 @@ export function getWeeklyReviewBuckets(
     return {
         inbox: inboxTasks,
         waitingGroups,
+        waitingProjects,
         somedayGroups,
         somedaySections,
         projectEntries: weekly.projectEntries,
@@ -910,7 +884,8 @@ export function buildReviewSteps(
         || Boolean(opts.externalCalendarHasError)
         || Boolean(opts.externalCalendarLoading);
 
-    const waitingHasWork = b.waitingGroups.due.length + b.waitingGroups.unscheduled.length > 0;
+    const waitingHasWork = b.waitingGroups.due.length + b.waitingGroups.unscheduled.length > 0
+        || b.waitingProjects.due.length + b.waitingProjects.unscheduled.length > 0;
     const somedayHasWork = b.somedayGroups.due.length + b.somedayGroups.unscheduled.length > 0
         || b.somedaySections.some(({ projects }) => projects.due.length + projects.scheduled.length + projects.unscheduled.length > 0);
     const steps: ReviewStepFlags[] = [
