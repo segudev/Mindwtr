@@ -475,7 +475,7 @@ export const createOrderingActions = ({
     },
 
     reorderProjectTasks: async (projectId, orderedIds, sectionId, move) => {
-        if (!projectId || orderedIds.length === 0) return;
+        if (!projectId || orderedIds.length === 0) return { success: false };
         const incoming = typeof move === 'object' ? move.moveIntoSection : [];
         const movingIds = new Set(incoming);
         const movedTaskId = typeof move === 'string' ? move : incoming.length === 1 ? incoming[0] : undefined;
@@ -483,23 +483,25 @@ export const createOrderingActions = ({
             movingIds.has(task.id) && sectionId !== undefined && (task.sectionId ?? null) !== sectionId;
         let updates = new Map<string, number>();
         let changedCount = 0;
-        await mutateTasks({ set, debouncedSave }, {
+        let valid = !movingIds.size;
+        const result = await mutateTasks({ set, debouncedSave }, {
             selectTasks: (state) => {
                 if (movingIds.size) {
-                    const project = state._allProjects.find(row => row.id === projectId && !row.deletedAt);
+                    const project = state._allProjects.find(row => row.id === projectId && !row.deletedAt && !row.purgedAt);
                     if (!project || project.status === 'archived' || sectionId === undefined) return [];
                     if (sectionId && !state._allSections.some(row =>
                         row.id === sectionId && row.projectId === projectId && !row.deletedAt)) return [];
                 }
                 const hasSectionFilter = sectionId !== undefined;
                 const isInProject = (task: Task) => {
-                    if (task.projectId !== projectId || task.deletedAt) return false;
+                    if (task.projectId !== projectId || task.deletedAt || task.purgedAt) return false;
                     if (!hasSectionFilter || movingIds.has(task.id)) return true;
                     return sectionId ? task.sectionId === sectionId : !task.sectionId;
                 };
                 const projectTasks = state._allTasks.filter(isInProject);
                 // Reject a stale group drag as a whole if a source moved or disappeared.
                 if (movingIds.size && projectTasks.filter(task => movingIds.has(task.id)).length !== movingIds.size) return [];
+                valid = true;
                 updates = projectTaskOrderUpdates(projectTasks, orderedIds, movedTaskId);
                 const changed = projectTasks.filter((task) => changesSection(task) || updates.has(task.id));
                 changedCount = changed.length;
@@ -517,6 +519,7 @@ export const createOrderingActions = ({
             scope: 'store', category: 'storage',
             context: { releaseCheck: 'v1.3.3/project-filtered-task-order', count: changedCount },
         });
+        return valid ? result : { success: false };
     },
 
     reorderBoardTasks: async (status: TaskStatus, orderedIds: string[], movedTaskId?: string) => {

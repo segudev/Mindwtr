@@ -83,9 +83,11 @@ describe('reorderProjectTasks', () => {
         const original = seedProjectTasks(3);
         const store = useTaskStore.getState();
         const ids = ['task-1', 'task-0'];
-        await store.reorderProjectTasks(project.id, ids, 'missing-section', { moveIntoSection: ids });
+        expect(await store.reorderProjectTasks(project.id, ids, 'missing-section', { moveIntoSection: ids }))
+            .toEqual({ success: false });
         expect(useTaskStore.getState()._allTasks).toEqual(original);
-        await store.reorderProjectTasks(project.id, ids, null, { moveIntoSection: ['task-1', 'missing-task'] });
+        expect(await store.reorderProjectTasks(project.id, ids, null, { moveIntoSection: ['task-1', 'missing-task'] }))
+            .toEqual({ success: false });
         expect(useTaskStore.getState()._allTasks).toEqual(original);
     });
 

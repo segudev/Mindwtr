@@ -996,7 +996,7 @@ export interface TaskStore {
         orderedIds: string[],
         sectionId?: string | null,
         move?: string | { moveIntoSection: readonly string[] },
-    ) => Promise<void>;
+    ) => Promise<StoreActionResult>;
 
     reorderBoardTasks: (status: TaskStatus, orderedIds: string[], movedTaskId?: string) => Promise<void>;
 
