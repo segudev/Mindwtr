@@ -17,7 +17,7 @@ add_library(
   quickjs/quickjs.c
 )
 
-target_include_directories(quickjs-android-wrapper PRIVATE quickjs)
+target_compile_options(quickjs-android-wrapper PRIVATE "-iquote${CMAKE_CURRENT_SOURCE_DIR}/quickjs")
 
 target_compile_definitions(
   quickjs-android-wrapper
