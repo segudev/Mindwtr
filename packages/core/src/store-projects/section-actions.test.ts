@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from '../store';
+import { flushPendingSave, resetForTests, setSaveRetrySleepForTests, setStorageAdapter, useTaskStore } from '../store';
 import type { StorageAdapter } from '../storage';
 import type { AppData, Section, Task } from '../types';
 import { buildNewSection, projectSectionOrderMax, sectionDeleteEffect } from './section-actions';
@@ -43,10 +43,104 @@ describe('section actions', () => {
     });
 
     afterEach(async () => {
+        setSaveRetrySleepForTests(null);
         await flushPendingSave();
         resetForTests();
         vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    async function setupTransfer() {
+        const store = useTaskStore.getState();
+        const source = (await store.addProject('Source', '#3b82f6'))!;
+        const target = (await store.addProject('Target', '#3b82f6'))!;
+        const heading = (await store.addSection(source.id, 'Drafts', { description: 'Keep notes', isSequential: true }))!;
+        for (const title of ['A', 'B']) {
+            const result = await store.addTask(title, { projectId: source.id, sectionId: heading.id, status: 'next' });
+            expect(result.success).toBe(true);
+        }
+        await flushPendingSave();
+        saveData.mockClear();
+        return { store, source, target, heading };
+    }
+
+    it('moves a heading and every linked task in one snapshot', async () => {
+        const { store, source, target, heading } = await setupTransfer();
+        expect(await store.transferSection(source.id, heading.id, { kind: 'move', destination: target.id }))
+            .toEqual({ success: true });
+        expect(saveData).toHaveBeenCalledOnce();
+        const saved = saveData.mock.calls[0][0] as AppData;
+        const moved = saved.sections.find(row => !row.deletedAt)!;
+        expect(moved).toMatchObject({ title: 'Drafts', description: 'Keep notes', isSequential: true, projectId: target.id });
+        expect(saved.sections.find(row => row.id === heading.id)?.deletedAt).toBe(NOW);
+        expect(saved.tasks).toHaveLength(2);
+        for (const task of saved.tasks) expect(task).toMatchObject({ projectId: target.id, sectionId: moved.id });
+    });
+
+    it('refuses a stale destination or conflicting project name without writing', async () => {
+        const { store, source, heading } = await setupTransfer();
+        await store.addProject('Drafts', '#3b82f6');
+        await flushPendingSave();
+        saveData.mockClear();
+        const before = useTaskStore.getState();
+        expect(await store.transferSection(source.id, heading.id, { kind: 'move', destination: 'missing' }))
+            .toEqual({ success: false, reason: 'conflict' });
+        expect(await store.transferSection(source.id, heading.id, { kind: 'convert' }))
+            .toEqual({ success: false, reason: 'duplicate' });
+        await flushPendingSave();
+        expect(useTaskStore.getState()._allTasks).toBe(before._allTasks);
+        expect(useTaskStore.getState()._allSections).toBe(before._allSections);
+        expect(saveData).not.toHaveBeenCalled();
+    });
+
+    it('leaves no empty destination when one task cannot join a repeating project', async () => {
+        const { store, source, target, heading } = await setupTransfer();
+        await store.updateProject(target.id, { repeatAfterCount: 1, repeatAfterUnit: 'week' });
+        await store.updateTask(useTaskStore.getState().tasks[1].id, { recurrence: { rule: 'daily', strategy: 'strict' } });
+        await flushPendingSave();
+        saveData.mockClear();
+        const before = useTaskStore.getState();
+        expect(await store.transferSection(source.id, heading.id, { kind: 'move', destination: target.id }))
+            .toEqual({ success: false, reason: 'conflict' });
+        await flushPendingSave();
+        expect(useTaskStore.getState()._allSections).toBe(before._allSections);
+        expect(useTaskStore.getState()._allTasks).toBe(before._allTasks);
+        expect(saveData).not.toHaveBeenCalled();
+    });
+
+    it('retries the complete conversion after a failed save without duplicating the project', async () => {
+        const { store, source, heading } = await setupTransfer();
+        setSaveRetrySleepForTests(async () => {});
+        saveData.mockRejectedValue(new Error('disk full'));
+        expect(await store.transferSection(source.id, heading.id, { kind: 'convert' }))
+            .toEqual({ success: false, reason: 'save-failed' });
+        expect(useTaskStore.getState().persistenceFailure).toBeTruthy();
+        saveData.mockResolvedValue(undefined);
+        await store.retryPersistence();
+        expect(useTaskStore.getState().persistenceFailure).toBeFalsy();
+        for (const [saved] of saveData.mock.calls as [AppData][]) {
+            const created = saved.projects.filter(row => row.title === heading.title);
+            expect(created).toHaveLength(1);
+            expect(created[0]).toMatchObject({ supportNotes: 'Keep notes', isSequential: true });
+            expect(saved.sections.find(row => row.id === heading.id)?.deletedAt).toBe(NOW);
+            expect(saved.tasks).toHaveLength(2);
+            for (const task of saved.tasks) {
+                expect(task.projectId).toBe(created[0].id);
+                expect(task.sectionId).toBeUndefined();
+            }
+        }
+    });
+
+    it('archives tasks and removes the heading in the same save', async () => {
+        const { store, source, heading } = await setupTransfer();
+        expect(await store.transferSection(source.id, heading.id, { kind: 'archive' })).toEqual({ success: true });
+        expect(saveData).toHaveBeenCalledOnce();
+        const saved = saveData.mock.calls[0][0] as AppData;
+        expect(saved.sections[0].deletedAt).toBe(NOW);
+        for (const task of saved.tasks) {
+            expect(task.status).toBe('archived');
+            expect(task.sectionId).toBeUndefined();
+        }
     });
 
     it('deletes a section while detaching its tasks and persists the full snapshot', async () => {

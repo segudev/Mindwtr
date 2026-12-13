@@ -61,6 +61,7 @@ export type ProjectActions = Pick<
     | 'addSection'
     | 'updateSection'
     | 'deleteSection'
+    | 'transferSection'
     | 'reorderSections'
     | 'addArea'
     | 'updateArea'

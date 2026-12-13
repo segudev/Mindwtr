@@ -2935,6 +2935,10 @@ describe('canonical local reads contract', () => {
             deletePerson: () => call('deletePerson', personId),
             deleteProject: () => call('deleteProject', projectId),
             deleteSection: () => call('deleteSection', sectionId),
+            transferSection: async () => {
+                expect(await call('transferSection', projectId, sectionId, { kind: 'move', destination: otherProjectId }))
+                    .toMatchObject({ success: true });
+            },
             addTag: () => call('addTag', '#contract-unused'),
             deleteTag: () => call('deleteTag', '#admin'),
             deleteTask: () => call('deleteTask', taskId),

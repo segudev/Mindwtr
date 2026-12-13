@@ -972,6 +972,9 @@ export interface TaskStore {
     updateSection: (id: string, updates: Partial<Section>) => Promise<StoreActionResult>;
 
     deleteSection: (id: string) => Promise<StoreActionResult>;
+    transferSection: (projectId: string, sectionId: string,
+        action: { kind: 'move'; destination: string } | { kind: 'convert' } | { kind: 'archive' }
+    ) => Promise<{ success: true } | { success: false; reason: 'conflict' | 'duplicate' | 'save-failed' }>;
 
     reorderSections: (projectId: string, orderedIds: string[]) => Promise<void>;
 
