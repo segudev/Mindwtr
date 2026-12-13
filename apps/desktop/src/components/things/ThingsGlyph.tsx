@@ -31,6 +31,8 @@ const names: Record<string, [string, string]> = {
     newProject: ['New Project', 'Nouveau projet'],
     newArea: ['New Area', 'Nouveau domaine'],
     newHeading: ['New Heading', 'Nouveau titre'],
+    duplicateProject: ['A project with this name already exists in this area. Rename the heading first.', 'Un projet de ce nom existe déjà dans ce domaine. Renommez d’abord le titre.'],
+    headingFailed: ['Could not update this heading. Check the project and try again.', 'Impossible de modifier ce titre. Vérifiez le projet et réessayez.'],
     search: ['Quick Find', 'Recherche rapide'],
     notes: ['Notes', 'Notes'],
     move: ['Move', 'Déplacer'],

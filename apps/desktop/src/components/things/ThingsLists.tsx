@@ -9,7 +9,6 @@ import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from '
 import { ArrowRight, CalendarDays, ChevronDown, Plus, Search, Trash2, MoreHorizontal } from 'lucide-react';
 import {
     safeParseDate,
-    DEFAULT_PROJECT_COLOR,
     useTaskStore,
     compareTasksByProjectOrder,
     getProjectSectionsForView,
@@ -27,7 +26,7 @@ import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { ThingsDatePopover, toDateKey } from '../Task/ThingsDatePopover';
 import { ThingsComposer } from './ThingsComposer';
 import { mainLists, ThingsGlyph, thingsLabel } from './ThingsGlyph';
-import { matchesList, movePatch, scheduleDay, upcomingDay, updateListTasks } from './things-lists';
+import { matchesList, movePatch, saveListChange, scheduleDay, upcomingDay, updateListTasks } from './things-lists';
 import { useTaskListScope } from '../views/list/task-list-scope';
 
 type DropPosition = { id: string; edge: 'before' | 'after' };
@@ -253,7 +252,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         if (from < 0 || to < 0) return;
         ids.splice(from, 1);
         ids.splice(to, 0, source);
-        void useTaskStore.getState().reorderSections(project.id, ids);
+        void saveListChange(() => useTaskStore.getState().reorderSections(project.id, ids), t('projects.sectionReorderFailed'));
     }
     function editSelected() {
         if (selected) useUiStore.getState().setEditingTaskId(selected.id);
@@ -270,24 +269,27 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         const store = useTaskStore.getState();
         const single = moving.length === 1 ? moving[0] : undefined;
         if (project) {
-            void store.reorderProjectTasks(project.id, ids, group.id || null, { moveIntoSection: moving });
+            void saveListChange(() => store.reorderProjectTasks(project.id, ids, group.id || null, {
+                moveIntoSection: moving,
+            }), t('viewSections.moveFailed'));
             return;
         }
         if (target < 0 || peers.length + moving.length !== group.tasks.length) return;
         if (view === 'agenda') {
-            void store.reorderFocusedTasks(ids);
+            void saveListChange(() => store.reorderFocusedTasks(ids), t('bulk.moveFailed'));
         } else {
             const status = peers[target].status;
             const sameStatus = new Set(group.tasks.filter(task => task.status === status).map(task => task.id));
             if (moving.every(id => sameStatus.has(id))) {
-                void store.reorderBoardTasks(status, ids.filter(id => sameStatus.has(id)), single);
+                void saveListChange(() => store.reorderBoardTasks(status, ids.filter(id => sameStatus.has(id)), single),
+                    t('bulk.moveFailed'));
             }
         }
     }
     function changeTask(patch?: Partial<Task>) {
         closeMenu();
         if (!patch || !selection.length) return;
-        void updateListTasks(selectedIds, patch);
+        void updateListTasks(selectedIds, patch, t('bulk.moveFailed'));
     }
     async function deleteSelection() {
         if (selectedIds.length === 1) return deleteTaskWithUndo(selectedIds[0], { t });
@@ -492,45 +494,20 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     ) => {
         if (!project || saving.current) return;
         const store = useTaskStore.getState();
-        const section = store.sections.find((item) => item.id === id && !item.deletedAt);
-        if (!section) return;
         saving.current = true;
         setBusy(true);
         try {
-            const ids = store._allTasks
-                .filter((task) => task.sectionId === id && !task.deletedAt)
-                .map((task) => task.id);
-            if (action === 'archive' && ids.length && !(await store.batchMoveTasks(ids, 'archived')).success)
-                return;
-            if (action === 'move' || action === 'convert') {
-                const targetProject =
-                    action === 'convert'
-                        ? (
-                              await store.addProject(section.title, project.color || DEFAULT_PROJECT_COLOR, {
-                                  areaId: project.areaId,
-                                  supportNotes: section.description,
-                              })
-                          )?.id
-                        : destination;
-                if (!targetProject) return;
-                const targetHeading =
-                    action === 'move'
-                        ? await store.addSection(targetProject, section.title, {
-                              description: section.description,
-                          })
-                        : undefined;
-                if (action === 'move' && !targetHeading) return;
-                const moved = !ids.length
-                    ? { success: true }
-                    : await store.batchUpdateTasks(
-                          ids.map((taskId) => ({
-                              id: taskId,
-                              updates: { projectId: targetProject, sectionId: targetHeading?.id },
-                          })),
-                      );
-                if (!moved.success) return;
-            }
-            if ((await store.deleteSection(id)).success) setHeadingMenu(undefined);
+            const saved = await saveListChange(async () => {
+                if (action === 'delete') return store.deleteSection(id);
+                const result = await store.transferSection(project.id, id, action === 'move'
+                    ? { kind: 'move', destination: destination ?? '' }
+                    : { kind: action });
+                if (result.success) return result;
+                if (result.reason === 'duplicate') return { success: false, error: label('duplicateProject') };
+                if (result.reason === 'save-failed') return { success: false, error: t('persistence.failureMessage') };
+                return result;
+            }, label('headingFailed'));
+            if (saved) setHeadingMenu(undefined);
         } finally {
             setBusy(false);
             saving.current = false;
@@ -758,7 +735,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                     e.preventDefault();
                                     if (view === 'calendar') {
                                         const updates: Partial<Task> = { startTime: g.id, status: 'next', isFocusedToday: false };
-                                        void updateListTasks(moving, updates);
+                                        void updateListTasks(moving, updates, t('calendar.saveFailed'));
                                     } else {
                                         reorder(g, moving, dropPosition(e, g.id));
                                     }

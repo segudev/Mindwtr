@@ -1,4 +1,5 @@
-import { isTaskVisibleInInbox, safeParseDate, useTaskStore, type Project, type Task } from '@mindwtr/core';
+import { flushPendingSave, isTaskVisibleInInbox, safeParseDate, useTaskStore, type Project, type Task, type StoreActionResult } from '@mindwtr/core';
+import { useUiStore } from '../../store/ui-store';
 import { toDateKey } from '../Task/ThingsDatePopover';
 
 export function scheduleDay(value?: string) {
@@ -70,8 +71,25 @@ export function movePatch(view: string, today: string): Partial<Task> | undefine
         return { status: view, startTime: undefined, isFocusedToday: false };
 }
 
-export function updateListTasks(ids: string[], updates: Partial<Task>) {
-    const store = useTaskStore.getState();
-    if (ids.length === 1) return store.updateTask(ids[0], updates);
-    return store.batchUpdateTasks(ids.map(id => ({ id, updates })));
+export async function saveListChange(write: () => Promise<StoreActionResult | void>, failure: string) {
+    try {
+        const result = await write();
+        if (result && !result.success) {
+            useUiStore.getState().showToast(result.error || failure, 'error');
+            return false;
+        }
+        await flushPendingSave();
+        return true;
+    } catch {
+        useUiStore.getState().showToast(failure, 'error');
+        return false;
+    }
+}
+
+export function updateListTasks(ids: string[], updates: Partial<Task>, failure: string) {
+    return saveListChange(() => {
+        const store = useTaskStore.getState();
+        if (ids.length === 1) return store.updateTask(ids[0], updates);
+        return store.batchUpdateTasks(ids.map(id => ({ id, updates })));
+    }, failure);
 }

@@ -203,6 +203,32 @@ test('drags project headings and persists the order', async ({ page }) => {
 
 });
 
+test('a duplicate project name keeps the heading intact and allows a different move', async ({ page }) => {
+    await page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem('mindwtr-data')!);
+        data.sections.push({ id: 'phase', projectId: 'studio', title: 'Studio tasks', order: 0 });
+        data.tasks.find((task: { id: string }) => task.id === 'A').sectionId = 'phase';
+        localStorage.setItem('mindwtr-data', JSON.stringify(data));
+    });
+    await page.reload();
+    await page.locator('[data-view="project:studio"]').click();
+    await page.getByRole('button', { name: 'Reorder Studio tasks' }).click();
+    const menu = page.getByRole('menu');
+    await menu.getByRole('button', { name: 'Convert to Project' }).click();
+    await expect(page.locator('[data-toast-host]')).toContainText('Rename the heading first');
+    await expect(page.locator('[data-heading-id=phase] [data-task-id=A]')).toBeVisible();
+    await menu.getByRole('button', { name: 'Move…' }).click();
+    await menu.getByRole('button', { name: 'Kitchen' }).click();
+    await expect(page.locator('[data-heading-id=phase]')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem('mindwtr-data')!);
+        return data.tasks.find((task: { id: string }) => task.id === 'A').projectId;
+    })).toBe('kitchen');
+    await page.reload();
+    await page.locator('[data-view="project:kitchen"]').click();
+    await expect(page.locator('[data-heading-id] [data-task-id=A]')).toBeVisible();
+});
+
 test('sidebar drag schedules exactly the selected rows and keeps their project', async ({ page }) => {
     const studio = page.locator('[data-view="project:studio"]');
     const today = page.locator('[data-view=agenda]');

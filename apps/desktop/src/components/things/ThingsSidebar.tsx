@@ -14,7 +14,7 @@ import { toDateKey } from '../Task/ThingsDatePopover';
 
 type Props = { view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
 export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
-    const { language } = useLanguage();
+    const { language, t } = useLanguage();
     const label = (id: string) => thingsLabel(id, language);
     const projects = useTaskStore((s) => s.projects);
     const areas = useTaskStore((s) => s.areas);
@@ -114,7 +114,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
         setDrop(null);
         if (!ids.length || !patch) return;
         e.preventDefault();
-        void updateListTasks(ids, patch);
+        void updateListTasks(ids, patch, t('bulk.moveFailed'));
     };
     const item = (id: string, name: string, glyph: string, nested = false, area?: Area) => {
         const active =
