@@ -171,6 +171,10 @@ jobs:
           write('tauri.conf.json', main);
 
           const mas = read('tauri.appstore.conf.json');
+          const qa = read('tauri.qa.conf.json');
+          if (!qa.build?.features?.includes('qa-profile')) throw new Error('Missing isolated QA profile');
+          mas.build = qa.build;
+          mas.app = qa.app;
           const mac = ((mas.bundle ??= {}).macOS ??= {});
           mac.signingIdentity = process.env.APP_IDENTITY;
           mac.bundleVersion = String(process.env.BUILD_NUMBER);
@@ -186,6 +190,8 @@ jobs:
           team = os.environ["APPLE_TEAM_ID"].strip()
           bundle = os.environ["QA_BUNDLE_ID"].strip()
           container = os.environ.get("QA_ICLOUD_CONTAINER", "").strip()
+          if container == "iCloud.tech.dongdongbh.mindwtr":
+              raise SystemExit("Set a separate QA iCloud container or leave it empty.")
 
           path = Path("apps/desktop/src-tauri/Entitlements.mas.plist")
           ent = plistlib.loads(path.read_bytes())

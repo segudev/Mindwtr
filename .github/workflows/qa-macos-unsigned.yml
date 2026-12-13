@@ -76,7 +76,10 @@ jobs:
           PLIST
           node - <<'NODE'
           const fs = require('fs');
+          const qa = require('./apps/desktop/src-tauri/tauri.qa.conf.json');
+          if (!qa.build?.features?.includes('qa-profile')) throw new Error('Missing isolated QA profile');
           const config = {
+            ...qa,
             identifier: process.env.QA_BUNDLE_ID,
             productName: process.env.QA_PRODUCT_NAME,
             bundle: {
@@ -88,7 +91,7 @@ jobs:
               },
             },
           };
-          fs.writeFileSync('apps/desktop/src-tauri/tauri.qa.conf.json', JSON.stringify(config, null, 2) + '\n');
+          fs.writeFileSync('apps/desktop/src-tauri/tauri.qa-ci.conf.json', JSON.stringify(config, null, 2) + '\n');
           console.log(JSON.stringify(config, null, 2));
           NODE
 
@@ -105,7 +108,7 @@ jobs:
           bunx @tauri-apps/cli@2.11.3 build \
             --target universal-apple-darwin \
             --bundles app \
-            --config src-tauri/tauri.qa.conf.json
+            --config src-tauri/tauri.qa-ci.conf.json
 
       - name: Package the app
         run: |
