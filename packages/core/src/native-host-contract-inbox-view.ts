@@ -6,6 +6,7 @@ import { resolveAreaFilterSelection } from './area-filter';
 import { applyListFilterEdit, resolveListFilterState, type ListFilterEdit, type ListFilterState } from './list-filter-state';
 import {
     buildInboxScreenModel,
+    getInboxQuickControls,
     buildStatusListFilterOptions,
     buildStatusListFilterSummary,
     buildStatusListModel,
@@ -119,9 +120,10 @@ export type NativeInboxView = {
         message: string;
         hint: string;
         actionLabel: string | null;
-        action: { filterEdit: ListFilterEdit } | { capture: { autoRecord: boolean } };
+        action: { filterEdit: ListFilterEdit } | { inboxAreaId: '' } | { capture: { autoRecord: boolean } };
     };
 
+    quickControls: ReturnType<typeof getInboxQuickControls>;
     scopeLabel: string;
 
     process: { label: string; accessibilityLabel: string; count: number } | null;
@@ -130,6 +132,7 @@ export type NativeInboxView = {
 };
 
 type InboxViewInput = {
+    inboxAreaId?: string;
     groupBy?: TaskGroupBy;
     filters?: Partial<ListFilterState>;
     filterEdit?: ListFilterEdit;
@@ -142,6 +145,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
     const readParams = (input: Record<string, unknown>) => {
         const filters = readFilterState(input.filters);
         if (!filters
+            || (input.inboxAreaId !== undefined && !isText(input.inboxAreaId))
             || (input.groupBy !== undefined && !(TASK_LIST_GROUP_OPTIONS as readonly string[]).includes(input.groupBy as string))
             || (input.collapsedGroupIds !== undefined && !isTextList(input.collapsedGroupIds, 200))
             || (input.filterEdit !== undefined && !isFilterEdit(input.filterEdit))) {
@@ -154,6 +158,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
             groupBy: (input.groupBy as TaskGroupBy | undefined) ?? 'none',
             collapsedGroupIds: (input.collapsedGroupIds as string[] | undefined) ?? [],
             filters: nextFilters,
+            inboxAreaId: input.inboxAreaId as string | undefined,
         };
     };
 
@@ -165,7 +170,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
         const areas = sortAreasForDisplay(state.areas);
 
         const tasks = selectStatusListTasks({
-            kind: 'inbox', tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
+            kind: 'inbox', inboxAreaId: params.inboxAreaId, tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
             resolvedAreaFilter: resolveAreaFilterSelection(state.settings.filters, areas),
             areaById: new Map(areas.map((area) => [area.id, area])),
         });
@@ -178,11 +183,12 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
         });
         const summary = buildStatusListFilterSummary({
             kind: 'inbox', chips: resolved.chips, activeCount: resolved.activeCount, hasActive: resolved.hasActive,
-            includeArchivedProjects: false, settings: state.settings, t,
+            includeArchivedProjects: false, inboxAreaName: params.inboxAreaId ? areas.find(area => area.id === params.inboxAreaId)?.name : undefined, settings: state.settings, t,
         });
         const allProjects = state._allProjects;
         return {
             model, resolved, options, summary,
+            quickControls: getInboxQuickControls(state.areas, state.settings, t),
             screen: buildInboxScreenModel({ count: selectProcessInboxQueue(state.tasks, state.projects, now).length, settings: state.settings, t }),
             header: getTaskListHeaderText({
                 sortByLabel: model.sortByLabel, groupByLabel: model.groupByLabel,
@@ -199,7 +205,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
         if (cache?.key !== key) cache = { key, value: compute(params, now) };
         const data = cache.value;
         return {
-            revision: `${base}:${paramsKey(['inbox', params.groupBy, params.collapsedGroupIds, data.resolved.state])}`,
+            revision: `${base}:${paramsKey(['inbox', params.groupBy, params.collapsedGroupIds, data.resolved.state, ...(params.inboxAreaId ? [params.inboxAreaId] : [])])}`,
             now,
             data,
         };
@@ -270,8 +276,9 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
                     hasActiveFilters: summary.hasActive,
                     empty: {
                         ...summary.empty,
-                        action: resolved.hasActive ? { filterEdit: { type: 'clear' as const } } : { capture: { autoRecord: screen.autoRecord } },
+                        action: resolved.hasActive ? { filterEdit: { type: 'clear' as const } } : params.inboxAreaId ? { inboxAreaId: '' } : { capture: { autoRecord: screen.autoRecord } },
                     },
+                    quickControls: built.data.quickControls,
                     scopeLabel: screen.scopeLabel,
                     process: screen.process,
                     mindSweep: { ...screen.mindSweep, accessibilityLabel: screen.mindSweep.label },

@@ -136,7 +136,8 @@ const readMoveRequest = (input: unknown, source: MoveSource): MoveRequest | null
         && (params.projectsInSections === undefined || typeof params.projectsInSections === 'boolean')
         && readFilterState(params.filters) ? request as MoveRequest : null;
     if (Object.keys(request.params).some((name) =>
-            !(source === 'inbox' ? ['groupBy', 'collapsedGroupIds', 'filters'] : ['groupBy', 'includeArchivedProjects', 'collapsedGroupIds', 'filters']).includes(name))
+            !(source === 'inbox' ? ['inboxAreaId', 'groupBy', 'collapsedGroupIds', 'filters'] : ['groupBy', 'includeArchivedProjects', 'collapsedGroupIds', 'filters']).includes(name))
+        || (request.params.inboxAreaId !== undefined && !isText(request.params.inboxAreaId))
         || (request.params.groupBy !== undefined && !(TASK_LIST_GROUP_OPTIONS as readonly string[]).includes(request.params.groupBy as string))
         || (request.params.includeArchivedProjects !== undefined && typeof request.params.includeArchivedProjects !== 'boolean')
         || (request.params.collapsedGroupIds !== undefined && !isFoldIdList(request.params.collapsedGroupIds))
@@ -311,6 +312,7 @@ const selectable = (request: MoveRequest, scope: NativeReferenceTasksMoveScope, 
     const projects = allProjects.filter((row) => !row.deletedAt && !row.purgedAt && row.status !== 'archived');
     const areas = scope.areas.filter((row) => !row.deletedAt);
     const selected = selectStatusListTasks({ kind, tasks, projects, allProjects,
+        inboxAreaId: 'inboxAreaId' in request.params ? request.params.inboxAreaId : undefined,
         resolvedAreaFilter: resolveAreaFilterSelection(scope.settings.filters, areas),
         areaById: buildEntityMap(areas), includeArchivedProjects: 'includeArchivedProjects' in request.params ? request.params.includeArchivedProjects : undefined });
     const options = buildStatusListFilterOptions({ kind, tasks: selected, allProjects, settings: scope.settings, t });

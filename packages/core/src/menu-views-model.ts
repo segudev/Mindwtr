@@ -1,3 +1,4 @@
+import { sortAreasForOrderDisplay } from './area-ordering';
 import { getProjectAccentColor } from './task-accent-color';
 
 
@@ -491,6 +492,14 @@ export function getStatusListScreenText(kind: StatusListKind, t: Translate, sett
 }
 
 
+export function getInboxQuickControls(areas: readonly Area[], settings: AppSettings | undefined, t: Translate) {
+    return {
+        areas: [{ id: '', label: t('projects.allAreas') }, ...sortAreasForOrderDisplay(areas).map(area => ({ id: area.id, label: area.name }))],
+        sorts: getVisibleTaskSortOptions(['created-desc', 'created', 'priority'] as const, settings)
+            .map(value => ({ value, label: getTaskSortByLabel(value, t) })),
+    };
+}
+
 export function selectStatusListTasks(input: {
     kind: StatusListKind;
 
@@ -503,10 +512,13 @@ export function selectStatusListTasks(input: {
     areaById: Map<string, Area>;
 
     includeArchivedProjects?: boolean;
+    inboxAreaId?: string;
 }): Task[] {
     const projectById = new Map(input.projects.map((project) => [project.id, project]));
     if (input.kind === 'inbox') {
-        return input.tasks.filter((task) => task.status === 'inbox' && isTaskVisibleInInbox(task, { projectById }));
+        const area = input.inboxAreaId ? { included: [input.inboxAreaId], excluded: [] } : null;
+        return input.tasks.filter((task) => task.status === 'inbox' && isTaskVisibleInInbox(task, { projectById })
+            && (!area || taskMatchesAreaFilterSelection(task, area, projectById, input.areaById)));
     }
     const allProjectById = new Map(input.allProjects.map((project) => [project.id, project]));
     const areaProjectLookup = input.kind === 'reference' ? allProjectById : projectById;
@@ -651,6 +663,7 @@ export type StatusListChip = { id: string; label: string; excluded: boolean };
 export function buildStatusListFilterSummary(input: {
     kind: StatusListKind | 'someday';
     chips: readonly StatusListChip[];
+    inboxAreaName?: string;
     activeCount: number;
     hasActive: boolean;
     includeArchivedProjects: boolean;
@@ -681,7 +694,9 @@ export function buildStatusListFilterSummary(input: {
                 hint: chips.slice(0, 3).map((chip) => chip.label).join(', '),
                 actionLabel: tFallback(t, 'filters.clear', 'Clear'),
             }
-            : { message: text.emptyText || t('list.noTasks'), hint: text.emptyHint, actionLabel: text.emptyActionLabel },
+            : input.inboxAreaName
+                ? { message: t('filters.noMatch'), hint: input.inboxAreaName, actionLabel: t('projects.allAreas') }
+                : { message: text.emptyText || t('list.noTasks'), hint: text.emptyHint, actionLabel: text.emptyActionLabel },
     };
 }
 

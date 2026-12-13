@@ -72,6 +72,26 @@ describe('native host contract: the Inbox view', () => {
         }
     });
 
+    it('filters Inbox and bulk selection by direct or inherited area, keeping the processing queue global', async () => {
+        freezeClock();
+        const { host } = await openHost(scenario('features'));
+        const window = { offset: 0, limit: 100 };
+        const before = value(host.getInboxView(window));
+        const filters = useTaskStore.getState().settings.filters;
+        const params = { inboxAreaId: 'a-home' };
+        const home = value(host.getInboxView({ ...window, ...params }));
+        const ids = home.items.flatMap(item => item.type === 'task' ? [item.row.id] : []);
+        expect(ids.sort()).toEqual(['i-article', 'i-gutter']);
+        expect(home.quickControls.areas.map(area => area.label)).toEqual(['All areas', 'Work', 'Home']);
+        expect(home.process).toEqual(before.process);
+        expect(home.revision).not.toBe(before.revision);
+        expect(value(host.getBulkActions({ list: 'inbox', params, selectAll: { except: [] } }))).toMatchObject({
+            selectableCount: ids.length, selectedCount: ids.length,
+        });
+        expect(value(host.getBulkActions({ list: 'inbox', params, taskIds: [...ids, 'i-party'] })).selectedIds.sort()).toEqual(ids);
+        expect(useTaskStore.getState().settings.filters).toEqual(filters);
+    });
+
     it('counts the processing queue independently of Inbox rows, filters and bulk scope', async () => {
         freezeClock();
         const { host } = await openHost(scenario('features'));

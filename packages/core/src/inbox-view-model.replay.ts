@@ -355,7 +355,8 @@ export async function replayInboxScenario(options: {
                     return resolved.hasActive ? { filterEdit: { type: 'clear' } as ListFilterEdit } : { capture: { autoRecord: screen.autoRecord } };
                 })();
             if ('filterEdit' in action) applyFilterEdit(action.filterEdit);
-            else capture = [action.capture];
+            else if ('capture' in action) capture = [action.capture];
+            else throw new Error('The frozen Inbox scenarios always start in All areas');
         } else {
             throw new Error(`Unknown action ${kind}`);
         }

@@ -8,7 +8,7 @@ import type { TaskSortBy, TaskStatus } from './types';
 import { referenceBatchModules } from './store-reference-batch-modules';
 
 export type NativeInboxTasksMoveStatus = 'next' | 'waiting' | 'someday' | 'done' | 'reference';
-export type NativeInboxTasksMoveParams = { groupBy?: TaskGroupBy; collapsedGroupIds?: string[]; filters?: Partial<ListFilterState> };
+export type NativeInboxTasksMoveParams = { inboxAreaId?: string; groupBy?: TaskGroupBy; collapsedGroupIds?: string[]; filters?: Partial<ListFilterState> };
 export type NativeInboxTasksMoveRequest = { requestId: string; taskIds: string[]; taskRevisions: Record<string, string>;
     source: 'inbox'; status: NativeInboxTasksMoveStatus; params: NativeInboxTasksMoveParams };
 export type NativeInboxTasksMoveResult = { count: number; status: NativeInboxTasksMoveStatus };
