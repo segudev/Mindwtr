@@ -1,3 +1,4 @@
+import { thingsDesktop } from '../lib/things-desktop';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ClipboardEvent, SyntheticEvent } from 'react';
 import {
@@ -1326,6 +1327,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
 
             panelClassName={cn(
                 'overflow-visible max-h-[none]',
+                thingsDesktop && 'things-quick-add',
                 standaloneWindow ? 'max-w-none rounded-none border-0 shadow-none' : 'max-w-lg',
             )}
             panelRef={modalRef}
@@ -1342,7 +1344,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                         Esc
                     </button>
                 </div>
-                <div className="px-4 pt-3 space-y-1">
+                <div className="px-4 pt-3 space-y-1" data-quick-destination>
                     <span className="text-xs text-muted-foreground">{t('task.destination')}</span>
                     <DestinationSelector projects={projects} areas={areas} value={effectiveDestination}
                         onChange={setDestinationOverride} disabled={isSubmitting || recordingBusy}
@@ -1354,7 +1356,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                     {selectedSection ? <p className="text-xs text-muted-foreground">{selectedSection.title}</p> : null}
                     {!resolvedDestination.available ? <p role="alert" className="text-xs text-destructive">{tFallback(t, 'quickAdd.destinationUnavailable', 'Destination unavailable. Choose another destination.')}</p> : null}
                 </div>
-                <div className="px-4 pt-4">
+                <div className="px-4 pt-4" data-quick-mode>
                     <div className="inline-flex rounded-lg border border-border bg-muted/40 p-1">
                         <button
                             type="button"
@@ -1497,11 +1499,12 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                         {bulkQuickAddError && !bulkQuickAddLines ? (
                             <p className="text-xs text-destructive">{bulkQuickAddError}</p>
                         ) : null}
-                        <p className="text-xs text-muted-foreground">{t('quickAdd.example')}</p>
+                        {!thingsDesktop && <p className="text-xs text-muted-foreground">{t('quickAdd.example')}</p>}
                         <details className="text-xs text-muted-foreground" onToggle={handleSyntaxHelpToggle}>
                             <summary className="w-fit cursor-pointer whitespace-nowrap rounded-sm font-medium text-foreground/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
                                 {t('quickAdd.syntaxHelp')}
                             </summary>
+                            {thingsDesktop && <p className="mt-2">{t('quickAdd.example')}</p>}
                             <p className="mt-2 leading-5">
                                 <QuickAddSyntaxHint text={t('quickAdd.help')} />
                             </p>
@@ -1516,7 +1519,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                                 {t('calendar.scheduleAction')}: {scheduledLabel}
                             </p>
                         )}
-                        <div className="flex justify-end gap-2 pt-1">
+                        <div data-quick-actions className="flex justify-end gap-2 pt-1">
                             <input
                                 ref={fileInputRef}
                                 aria-label={tFallback(t, 'quickAdd.bulkImportTextFileLabel', 'Import text file')}

@@ -1,3 +1,4 @@
+import { ThingsRow } from './things/ThingsRow';
 import { useUiStore } from '../store/ui-store';
 import { taskDraftToUpdatePatch } from '@mindwtr/core/task-draft';
 import { TaskProjectConversionDialog } from './TaskProjectConversionDialog';
@@ -15,6 +16,9 @@ import {
     Project,
     type RangeSelectionOptions,
     normalizeClockTimeInput,
+    formatTaskRelativeDate,
+    getDateFormattingConfig,
+    safeParseDate,
     normalizeFocusTaskLimit,
     resolveFeatureFlags,
     tFallback,
@@ -92,6 +96,10 @@ interface TaskItemProps {
     selectionMode?: boolean;
     isMultiSelected?: boolean;
     onToggleSelect?: (options?: RangeSelectionOptions) => void;
+    thingsRow?: boolean;
+    onThingsMenu?: (event: React.MouseEvent<HTMLDivElement>) => void;
+    thingsDropTarget?: 'before' | 'after';
+    dragSelectionIds?: readonly string[];
     showQuickDone?: boolean;
     showStatusSelect?: boolean;
     showProjectBadgeInActions?: boolean;
@@ -135,6 +143,10 @@ export const TaskItem = memo(function TaskItem({
     selectionMode = false,
     isMultiSelected = false,
     onToggleSelect,
+    thingsRow = false,
+    onThingsMenu,
+    thingsDropTarget,
+    dragSelectionIds,
     showQuickDone = true,
     showStatusSelect = true,
     showProjectBadgeInActions = true,
@@ -1403,7 +1415,7 @@ export const TaskItem = memo(function TaskItem({
             ? taskEditorPresentationSetting
             : 'card');
     const isCardEditor = resolvedEditorPresentation === 'card' && !fullEditorRequested;
-    const isModalEditor = resolvedEditorPresentation === 'modal' || fullEditorRequested;
+    const isModalEditor = resolvedEditorPresentation === 'modal' || (fullEditorRequested && !thingsRow);
     const requestEditorExit = useCallback((action: () => void) => {
         if (pendingExitActionRef.current) return;
         if (isCardEditor && hasPendingEdits() && saveAndExitEditorRef.current) {
@@ -1489,7 +1501,7 @@ export const TaskItem = memo(function TaskItem({
             if (taskRootRef.current?.contains(target)) return;
 
 
-            if (target instanceof Element && target.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return;
+            if (target instanceof Element && target.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-things-edit-toolbar]')) return;
             if (hasPendingEdits()) {
                 if (isCardEditor) void saveAndExitEditor();
                 return;
@@ -1503,6 +1515,7 @@ export const TaskItem = memo(function TaskItem({
         if (selectionMode || isEditing) return;
         event.preventDefault();
         event.stopPropagation();
+        if (onThingsMenu) return onThingsMenu(event);
         onSelect?.();
         quickActionReturnFocusRef.current = event.currentTarget.querySelector<HTMLElement>('[data-task-quick-actions-trigger]')
             ?? event.currentTarget;
@@ -1510,7 +1523,7 @@ export const TaskItem = memo(function TaskItem({
             x: event.clientX,
             y: event.clientY,
         });
-    }, [isEditing, onSelect, selectionMode]);
+    }, [isEditing, onSelect, onThingsMenu, selectionMode]);
     const handleOpenQuickActionButton = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
         if (selectionMode || isEditing) return;
         event.preventDefault();
@@ -1859,14 +1872,16 @@ export const TaskItem = memo(function TaskItem({
             event.preventDefault();
             return;
         }
-        setCalendarTaskDragData(event.dataTransfer, task.id);
-    }, [canCalendarDrag, task.id]);
+        setCalendarTaskDragData(event.dataTransfer, task.id, { selectedTaskIds: dragSelectionIds });
+    }, [canCalendarDrag, task.id, dragSelectionIds]);
     const showConfiguredStatusSelect = showStatusSelect && basicFields.includes('status');
 
     return (
         <>
             <div
                 ref={taskRootRef}
+                data-things-drop={thingsDropTarget || undefined}
+                data-things-selected={thingsRow && isSelected || undefined}
                 data-task-id={task.id}
                 draggable={canCalendarDrag}
                 tabIndex={-1}
@@ -1934,7 +1949,20 @@ export const TaskItem = memo(function TaskItem({
                         isModalEditor={isModalEditor}
                         modalEditorRef={modalEditorRef}
                         onCancel={handleEditorCancel}
-                        renderDisplay={() => (
+                        renderDisplay={() => thingsRow ? (
+                            <ThingsRow task={task} projectName={showProjectBadgeInMetadata ? project?.title : undefined}
+                                completeLabel={t(task.status === 'done' || task.status === 'archived' ? 'trash.restore' : 'review.markDone')}
+                                finished={task.status === 'done' || task.status === 'archived'} pending={completionPending}
+                                due={formatTaskRelativeDate({value: task.dueDate, kind: 'due', now: new Date(), dateFormatting: {...getDateFormattingConfig(), language}})?.label}
+                                today={task.isFocusedToday || safeParseDate(task.startTime)?.toDateString() === new Date().toDateString()}
+                                onComplete={cancel => {
+                                    if (task.status === 'done' || task.status === 'archived') displayActions.onStatusChange('next');
+                                    else if (cancel) void useTaskStore.getState().cancelTask(task.id);
+                                    else displayActions.onStatusChange('done');
+                                }}
+                                onEdit={startEditing} onToggleSelect={onToggleSelect}
+                            />
+                        ) : (
                             <TaskItemDisplay
                                 task={task}
                                 language={language}

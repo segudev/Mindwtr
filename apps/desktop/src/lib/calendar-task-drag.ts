@@ -1,6 +1,7 @@
 export const CALENDAR_TASK_DRAG_MIME = 'application/x-mindwtr-task-id';
 export const CALENDAR_TASK_DRAG_KIND_MIME = 'application/x-mindwtr-calendar-item-kind';
 
+const TASK_SELECTION_MIME = 'application/x-mindwtr-task-ids';
 const CALENDAR_TASK_DRAG_TEXT_PREFIX = 'mindwtr-task:';
 const CALENDAR_TASK_DRAG_PREVIEW_CLASS = 'mindwtr-calendar-drag-preview';
 
@@ -12,6 +13,7 @@ type CalendarTaskDragDataTransfer = Pick<DataTransfer, 'getData' | 'setData'> & 
 };
 
 type CalendarTaskDragOptions = {
+    selectedTaskIds?: readonly string[];
     itemKind?: 'scheduled' | 'deadline';
     variant?: 'calendar-block' | 'compact';
 };
@@ -31,6 +33,11 @@ export const setCalendarTaskDragData = (
 
     dataTransfer.effectAllowed = 'move';
     dataTransfer.setData(CALENDAR_TASK_DRAG_MIME, normalizedTaskId);
+    const selection = options.selectedTaskIds;
+    const draggingSelection = selection && selection.length > 1 && selection.includes(normalizedTaskId);
+    if (draggingSelection) {
+        dataTransfer.setData(TASK_SELECTION_MIME, JSON.stringify(selection));
+    }
     if (options.itemKind) {
         dataTransfer.setData(CALENDAR_TASK_DRAG_KIND_MIME, options.itemKind);
     }
@@ -60,7 +67,12 @@ export const setCalendarTaskDragData = (
     preview.style.pointerEvents = 'none';
     preview.style.zIndex = '2147483647';
 
-    if (isCalendarBlock) {
+    if (draggingSelection) {
+        preview.textContent = String(selection.length);
+        preview.style.color = 'hsl(var(--primary-foreground))';
+        preview.style.textAlign = 'center';
+        preview.style.lineHeight = '22px';
+    } else if (isCalendarBlock) {
         const titleLine = document.createElement('div');
         titleLine.style.width = '64px';
         titleLine.style.height = '5px';
@@ -96,6 +108,22 @@ export const getCalendarTaskDragTaskId = (
 
     return normalizeTaskId(textValue.slice(CALENDAR_TASK_DRAG_TEXT_PREFIX.length));
 };
+
+export function getDraggedTaskIds(dataTransfer: Pick<DataTransfer, 'getData'>): string[] {
+    const grabbed = getCalendarTaskDragTaskId(dataTransfer);
+    if (!grabbed) return [];
+    const payload = dataTransfer.getData(TASK_SELECTION_MIME);
+    if (!payload) return [grabbed];
+    try {
+        const ids: unknown = JSON.parse(payload);
+        if (Array.isArray(ids) && ids.includes(grabbed) && ids.every(id => typeof id === 'string' && id.trim())) {
+            return [...new Set<string>(ids)];
+        }
+    } catch {
+        // The single-task format is also used by older drag sources.
+    }
+    return [grabbed];
+}
 
 export const getCalendarTaskDragItemKind = (
     dataTransfer: Pick<DataTransfer, 'getData'> | null,

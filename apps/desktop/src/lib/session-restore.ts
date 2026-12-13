@@ -1,3 +1,4 @@
+import { thingsDesktop } from './things-desktop';
 import { shouldRestoreLastView } from '@mindwtr/core';
 
 
@@ -29,7 +30,7 @@ export type LastViewSnapshot = {
 };
 
 const isRestorableView = (view: string): boolean =>
-    RESTORABLE_VIEWS.has(view) || view.startsWith('savedSearch:');
+    RESTORABLE_VIEWS.has(view) || view.startsWith('savedSearch:') || (thingsDesktop && view.startsWith('area:') && view.length > 5);
 
 export function persistLastView(view: string, projectId?: string | null): void {
     try {

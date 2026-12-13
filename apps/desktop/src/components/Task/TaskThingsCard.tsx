@@ -1,3 +1,6 @@
+import { ThingsTags } from '../things/ThingsTags';
+import { thingsDesktop } from '../../lib/things-desktop';
+import { thingsLabel } from '../things/ThingsGlyph';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Star, Tag, X } from 'lucide-react';
 import {
@@ -39,6 +42,7 @@ type TaskThingsCardProps = {
     draft: TaskDraft;
     setField: TaskDraftSetter;
     hasChecklist: boolean;
+    creating?: boolean;
     renderField: (fieldId: TaskEditorFieldId) => ReactNode;
     isCompleted: boolean;
     language: string;
@@ -64,6 +68,7 @@ export function TaskThingsCard({
     draft,
     setField,
     hasChecklist,
+    creating = false,
     renderField,
     isCompleted,
     language,
@@ -84,6 +89,7 @@ export function TaskThingsCard({
     const titleRef = useRef<HTMLInputElement | null>(null);
     const notesRef = useRef<HTMLTextAreaElement | null>(null);
     const [opening, setOpening] = useState(true);
+    const [requestedField, setRequestedField] = useState<CardFieldId>();
     const [openedFields, setOpenedFields] = useState<Set<CardFieldId>>(() => {
         const initial = new Set<CardFieldId>();
         if (draft.tags.trim()) initial.add('tags');
@@ -94,7 +100,7 @@ export function TaskThingsCard({
     useEffect(() => {
         const input = titleRef.current;
         if (!input) return;
-        input.focus();
+        input.focus({preventScroll: thingsDesktop});
         const end = input.value.length;
         input.setSelectionRange(end, end);
     }, []);
@@ -120,6 +126,7 @@ export function TaskThingsCard({
     };
 
     const openField = (fieldId: CardFieldId) => {
+        setRequestedField(fieldId);
         setOpenedFields((current) => {
             if (current.has(fieldId)) return current;
             const next = new Set(current);
@@ -130,6 +137,22 @@ export function TaskThingsCard({
 
     const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (isImeComposing(event) || event.defaultPrevented) return;
+        if (thingsDesktop && event.metaKey && !event.altKey && !event.ctrlKey) {
+            const key = event.code;
+            const field = event.shiftKey && key === 'KeyC' ? 'checklist' : event.shiftKey && key === 'KeyT' ? 'tags' : null;
+            if (field) {
+                event.preventDefault();
+                openField(field);
+                const card = event.currentTarget;
+                requestAnimationFrame(() => card.querySelector<HTMLElement>('[data-task-card-field="' + field + '"] input')?.focus({preventScroll:true}));
+                return;
+            }
+            if ((!event.shiftKey && key === 'KeyS') || (event.shiftKey && key === 'KeyD')) {
+                event.preventDefault();
+                setDatePopover(event.shiftKey ? 'deadline' : 'when');
+                return;
+            }
+        }
         if (event.key === 'Escape' || (event.key === 'Enter' && (event.metaKey || event.ctrlKey))) {
             event.preventDefault();
             event.stopPropagation();
@@ -143,7 +166,7 @@ export function TaskThingsCard({
             event.preventDefault();
             const notes = notesRef.current;
             if (!notes) return;
-            notes.focus();
+            notes.focus({preventScroll:thingsDesktop});
             notes.setSelectionRange(0, 0);
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
@@ -208,16 +231,45 @@ export function TaskThingsCard({
         setField('dueDate', '');
         setDatePopover(null);
     };
-    const whenTitle = tFallback(t, 'taskEdit.startDateLabel', 'When');
-    const deadlineTitle = tFallback(t, 'taskEdit.dueDateLabel', 'Deadline');
+    const whenTitle = thingsDesktop ? thingsLabel('when',language) : tFallback(t, 'taskEdit.startDateLabel', 'When');
+    const deadlineTitle = thingsDesktop ? thingsLabel('deadline',language) : tFallback(t, 'taskEdit.dueDateLabel', 'Deadline');
 
-    const visibleFields = CARD_FIELDS.filter((field) => openedFields.has(field.id));
+    const visibleFields = CARD_FIELDS.filter((field) => openedFields.has(field.id) && (!thingsDesktop || field.id !== 'tags'));
     const hiddenFields = CARD_FIELDS.filter((field) => !openedFields.has(field.id));
-    const notesLabel = tFallback(t, 'taskEdit.descriptionPlaceholder', 'Notes');
+    const notesLabel = thingsDesktop ? thingsLabel('notes',language) : tFallback(t, 'taskEdit.descriptionPlaceholder', 'Notes');
+
+    const deadlineDetails = draft.dueDate && (
+            <div data-task-card-deadline className="group/deadline mt-1 flex items-center gap-2 pl-8 text-sm">
+                <button
+                    ref={deadlineButtonRef}
+                    type="button"
+                    onClick={() => setDatePopover('deadline')}
+                    className="flex items-center gap-2 rounded-md py-0.5 text-foreground hover:text-foreground/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                >
+                    <Flag className={cn('h-4 w-4', dueIsPressing ? 'fill-destructive text-destructive' : 'fill-foreground text-foreground')} strokeWidth={1.6} />
+                    <span className="font-medium">{deadlineTitle}: {formatShortDate(draft.dueDate)}</span>
+                    {dueRelative && (
+                        <span className={cn('font-normal', dueIsPressing ? 'text-destructive' : 'text-muted-foreground')}>
+                            {dueRelative.label.toLocaleLowerCase(locale)}
+                        </span>
+                    )}
+                </button>
+                <button
+                    type="button"
+                    data-task-card-clear-deadline
+                    onClick={clearDeadline}
+                    aria-label={tFallback(t, 'quickDate.noDate', 'No date')}
+                    className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus:opacity-100 group-hover/deadline:opacity-100"
+                >
+                    <X className="h-3.5 w-3.5" />
+                </button>
+            </div>
+        );
 
     return (
         <div
             data-task-things-card
+            data-creating={creating || undefined}
             onKeyDown={handleCardKeyDown}
             className="things-task-card flex-1 min-w-0 rounded-xl border border-border/70 bg-card px-3 pb-2 pt-2 shadow-[0_6px_24px_-6px_rgb(0_0_0/0.14),0_1px_3px_rgb(0_0_0/0.06)] dark:border-white/10 dark:shadow-[0_8px_28px_-6px_rgb(0_0_0/0.6)]"
         >
@@ -246,7 +298,7 @@ export function TaskThingsCard({
                     onCreateProject={onCreateProject}
                     onAcceptSuggestion={handleTitleSuggestion}
                     ariaLabel={tFallback(t, 'taskEdit.titleLabel', 'Title')}
-                    placeholder={tFallback(t, 'taskEdit.titleLabel', 'Title')}
+                    placeholder={thingsDesktop ? thingsLabel('newTask',language) : tFallback(t, 'taskEdit.titleLabel', 'Title')}
                     containerClassName="min-w-0 flex-1"
                     className="w-full bg-transparent py-0.5 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                 />
@@ -267,33 +319,7 @@ export function TaskThingsCard({
                         placeholder={notesLabel}
                         className="mt-1 block min-h-[3.25rem] w-full resize-none overflow-hidden bg-transparent pl-8 text-sm leading-6 text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                     />
-                    {draft.dueDate && (
-                        <div data-task-card-deadline className="group/deadline mt-1 flex items-center gap-2 pl-8 text-sm">
-                            <button
-                                ref={deadlineButtonRef}
-                                type="button"
-                                onClick={() => setDatePopover('deadline')}
-                                className="flex items-center gap-2 rounded-md py-0.5 text-foreground hover:text-foreground/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                            >
-                                <Flag className={cn('h-4 w-4', dueIsPressing ? 'fill-destructive text-destructive' : 'fill-foreground text-foreground')} strokeWidth={1.6} />
-                                <span className="font-medium">{deadlineTitle} : {formatShortDate(draft.dueDate)}</span>
-                                {dueRelative && (
-                                    <span className={cn('font-normal', dueIsPressing ? 'text-destructive' : 'text-muted-foreground')}>
-                                        {dueRelative.label.toLocaleLowerCase(locale)}
-                                    </span>
-                                )}
-                            </button>
-                            <button
-                                type="button"
-                                data-task-card-clear-deadline
-                                onClick={clearDeadline}
-                                aria-label={tFallback(t, 'quickDate.noDate', 'No date')}
-                                className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus:opacity-100 group-hover/deadline:opacity-100"
-                            >
-                                <X className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-                    )}
+                    {!thingsDesktop && deadlineDetails}
                     {visibleFields.length > 0 && (
                         <div className="mt-2 flex flex-col gap-3 pl-8 pr-1">
                             {visibleFields.map((field) => (
@@ -303,7 +329,12 @@ export function TaskThingsCard({
                             ))}
                         </div>
                     )}
-                    <div className="mt-2 flex items-center justify-end gap-0.5">
+                    <div className="things-card-actions mt-2 flex items-center justify-end gap-0.5">
+                        {thingsDesktop && openedFields.has('tags') && <div data-task-card-field="tags" className="things-tag-footer">
+                            <ThingsTags value={draft.tags} onChange={value => setField('tags', value)}
+                                label={t('taskEdit.tagsLabel')} removeLabel={tFallback(t, 'common.remove', language === 'fr' ? 'Retirer' : 'Remove')}
+                                newTagLabel={language === 'fr' ? 'Nouveau mot-clé' : 'New tag'} autoFocus={requestedField === 'tags'}/>
+                        </div>}
                         {whenLabel ? (
                             <span data-task-card-when className="group/when mr-auto inline-flex items-center rounded-md bg-muted/70 text-[13px] text-foreground">
                                 <button
@@ -342,6 +373,7 @@ export function TaskThingsCard({
                                 <CalendarDays className="h-[17px] w-[17px]" strokeWidth={1.6} />
                             </button>
                         )}
+                        {thingsDesktop && deadlineDetails}
                         {hiddenFields.map(({ id, icon: Icon, labelKey, fallback }) => {
                             const label = tFallback(t, labelKey, fallback);
                             return (
@@ -371,6 +403,11 @@ export function TaskThingsCard({
                                 <Flag className="h-[17px] w-[17px]" strokeWidth={1.6} />
                             </button>
                         )}
+                        {thingsDesktop ? <>
+                            {creating && <button type="button" className="things-card-save" onClick={onClose} disabled={!draft.title.trim()}>
+                                {t('common.add')}
+                            </button>}
+                        </> : <>
                         <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
                         <button
                             type="button"
@@ -382,6 +419,8 @@ export function TaskThingsCard({
                         >
                             <Maximize2 className="h-[15px] w-[15px]" strokeWidth={1.6} />
                         </button>
+                        </>}
+
                     </div>
                 </div>
             </div>
@@ -393,6 +432,11 @@ export function TaskThingsCard({
                     language={language}
                     t={t}
                     onSelectDate={selectWhen}
+                    onEvening={thingsDesktop ? () => {
+                        restoreStatusFromSomeday();
+                        setField('startTime', todayKey + 'T18:00');
+                        setDatePopover(null);
+                    } : undefined}
                     onSomeday={selectSomeday}
                     onClear={clearWhen}
                     onClose={() => setDatePopover(null)}

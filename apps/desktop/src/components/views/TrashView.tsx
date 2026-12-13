@@ -1,3 +1,5 @@
+import { thingsDesktop } from '../../lib/things-desktop';
+import { ThingsGlyph } from '../things/ThingsGlyph';
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary';
 import {
@@ -308,11 +310,11 @@ export function TrashView() {
 
     return (
         <ErrorBoundary>
-            <div className={`space-y-6 ${LIST_END_GAP}`} data-list-end>
+            <div className={thingsDesktop ? "things-trash things-sheet" : `space-y-6 ${LIST_END_GAP}`} data-list-end>
             <header className="flex items-center justify-between">
-                <h2 className="text-3xl font-bold tracking-tight">{t('trash.title')}</h2>
-                <div className="flex items-center gap-3">
-                    <div className="text-sm text-muted-foreground">
+                <h2 className={thingsDesktop ? "things-title" : "text-3xl font-bold tracking-tight"}>{thingsDesktop && <ThingsGlyph view="trash" size={24}/>} {t('trash.title')}</h2>
+                <div className="trash-actions flex items-center gap-3">
+                    <div className="trash-count text-sm text-muted-foreground">
                         {trashedTasks.length} {t('common.tasks')} · {trashedProjects.length} {t('projects.title')}
                     </div>
                     {trashedItemCount > 0 && (
@@ -373,7 +375,7 @@ export function TrashView() {
                 </div>
             )}
 
-            <div className="relative">
+            {(!thingsDesktop || trashedItemCount > 0 || searchQuery) && <div className="relative">
                 <input
                     type="text"
 
@@ -384,16 +386,17 @@ export function TrashView() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className={VIEW_FILTER_INPUT}
                 />
-            </div>
+            </div>}
 
             <div className="space-y-6">
                 {trashedItemCount === 0 ? (
+                    thingsDesktop && !searchQuery ? <div className="things-empty" role="status" aria-label={t('trash.noTasksFound')}><ThingsGlyph size={58} view="trash"/></div> :
                     <div className="px-1 py-8 text-left text-sm text-muted-foreground">
                         <p>{t('trash.noTasksFound')}</p>
                         <p className="text-xs mt-2">{t('trash.emptyHintWithProjects')}</p>
                     </div>
                 ) : (
-                    <div className="divide-y divide-border/30">
+                    <div className="trash-items divide-y divide-border/30">
                         {trashItems.map((item) => {
                             if (item.type === 'project') {
                                 const { project } = item;

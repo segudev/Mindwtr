@@ -1,3 +1,7 @@
+import { thingsDesktop } from './lib/things-desktop';
+import { thingsLabel } from './components/things/ThingsGlyph';
+import { ThingsLists } from './components/things/ThingsLists';
+import { ThingsFind } from './components/things/ThingsFind';
 import { useTaskDeepLink } from './hooks/use-task-deep-link';
 import { CalendarOpenTaskModal } from './components/views/calendar/CalendarModals';
 import { useEffect, useLayoutEffect, useState, useRef, useTransition, useCallback, useMemo, Suspense, lazy } from 'react';
@@ -358,7 +362,7 @@ function App() {
     const appLockEnabled = useAppLockStore((state) => state.enabled);
 
     const trayTooltip = useMemo(() => buildTrayTooltip({
-        appName: translateWithFallback(t, 'app.name', 'Mindwtr'),
+        appName: thingsDesktop ? 'Mindwtr QA' : translateWithFallback(t, 'app.name', 'Mindwtr'),
         focusLabel: translateWithFallback(t, 'agenda.todaysFocus', "Today's Focus"),
         titles: focusTaskTitles && !appLocked ? focusTaskTitles.split(FOCUS_TITLE_SEPARATOR) : [],
     }), [appLocked, focusTaskTitles, t]);
@@ -1236,7 +1240,9 @@ function App() {
     useDesktopShellSync({
         enabled: !sandboxMode, showTray, trayTooltip, closeBehavior,
         trayLabels: {
-            quickAdd: t('tray.quickAdd'), show: t('tray.show'), quit: t('tray.quit'),
+            quickAdd: t('tray.quickAdd'),
+            show: thingsDesktop ? t('tray.show').replace('Mindwtr', 'Mindwtr QA') : t('tray.show'),
+            quit: t('tray.quit'),
             lock: appLockEnabled ? t('appLock.lockNow') : null,
         },
     });
@@ -1267,7 +1273,11 @@ function App() {
     const fallbackView = resolveDesktopStartupView(null, undefined, hiddenSidebarViews);
     const renderedView = activeView === 'timeline' && !timelineEnabled ? fallbackView : activeView;
 
+    const selectedThingsProject = useUiStore(state => thingsDesktop ? state.projectView.selectedProjectId : null);
     const renderView = () => {
+        if (thingsDesktop && (['inbox','agenda','calendar','next','someday','history','done','archived','projects','waiting','reference'].includes(renderedView) || renderedView.startsWith('area:'))) {
+            return <ThingsLists key={renderedView === 'projects' ? 'project-' + selectedThingsProject : renderedView} view={renderedView} onNavigate={handleViewChange}/>;
+        }
         if (renderedView.startsWith('savedSearch:')) {
             const savedSearchId = renderedView.replace('savedSearch:', '');
             return <SearchView savedSearchId={savedSearchId} />;
@@ -1787,12 +1797,18 @@ function App() {
         };
     }, [sandboxMode]);
 
+    const closeLabel = (label: string, key: string, fallback: string) =>
+        thingsDesktop && (language === 'fr' || language === 'en')
+            ? thingsLabel(label, language)
+            : translateOrFallback(key, fallback);
+
     const LoadingFallback = ({ view }: { view: string }) => {
         useEffect(() => {
             if (view !== 'settings') return;
             markSettingsOpenTrace('app-suspense-fallback-mounted');
         }, [view]);
 
+        if (thingsDesktop) return <div className="things-loading" role="status">{t('common.loading')}</div>;
         return (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                 <div className="w-full max-w-md space-y-3">
@@ -1842,22 +1858,22 @@ function App() {
                             </>
                         )}
                     </Suspense>
-                    <GlobalSearch
+                    {thingsDesktop ? <ThingsFind onNavigate={handleSearchNavigate} /> : <GlobalSearch
                         onNavigate={handleSearchNavigate}
                     defaultIncludeCompleted={currentView === 'history' || currentView === 'done' || currentView === 'archived'}
-                    />
+                    />}
                     <QuickAddModal />
                     {confirmModal}
                     <CloseBehaviorModal
                         isOpen={closePromptOpen}
-                        title={translateOrFallback('settings.closeBehaviorPromptTitle', 'Close Mindwtr?')}
-                        description={translateOrFallback(
+                        title={closeLabel('closeTitle', 'settings.closeBehaviorPromptTitle', 'Close Mindwtr?')}
+                        description={closeLabel('closeDetail',
                             'settings.closeBehaviorPromptBody',
                             'Do you want Mindwtr to stay running in the tray or quit completely?'
                         )}
                         rememberLabel={translateOrFallback('settings.closeBehaviorRemember', "Don't ask again")}
-                        stayLabel={translateOrFallback('settings.closeBehaviorTray', 'Keep running in tray')}
-                        quitLabel={translateOrFallback('settings.closeBehaviorQuit', 'Quit the app')}
+                        stayLabel={closeLabel('hide', 'settings.closeBehaviorTray', 'Keep running in tray')}
+                        quitLabel={closeLabel('quit', 'settings.closeBehaviorQuit', 'Quit the app')}
                         cancelLabel={translateOrFallback('common.cancel', 'Cancel')}
                         remember={closePromptRemember}
                         onRememberChange={setClosePromptRememberValue}

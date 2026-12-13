@@ -43,6 +43,8 @@ type ChecklistFieldProps = {
     checklist: Task['checklist'];
 
     isReference?: boolean;
+    compact?: boolean;
+    onDraftChange?: (items: NonNullable<Task['checklist']>) => void;
     resetTaskChecklist: (taskId: string) => void;
 };
 
@@ -106,11 +108,13 @@ function SortableChecklistRow({
     children,
     dragLabel,
     itemId,
+    onMove,
 }: {
     canReorder: boolean;
     children: (props: { handle: ReactNode; isDragging: boolean }) => ReactNode;
     dragLabel: string;
     itemId: string;
+    onMove?: (direction: number) => void;
 }) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
         id: itemId,
@@ -129,6 +133,14 @@ function SortableChecklistRow({
             aria-label={dragLabel}
             title={dragLabel}
             onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+                if (onMove && event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onMove(event.key === 'ArrowUp' ? -1 : 1);
+                } else listeners?.onKeyDown?.(event);
+            }}
+            data-checklist-grip={onMove ? true : undefined}
             className={cn(
                 'flex h-5 w-5 shrink-0 items-center justify-center rounded-md',
                 'border border-transparent text-muted-foreground opacity-100 transition-colors',
@@ -137,7 +149,7 @@ function SortableChecklistRow({
                 'focus-visible:opacity-100 cursor-grab active:cursor-grabbing touch-none',
             )}
         >
-            <GripVertical className="h-4 w-4" aria-hidden="true" />
+            {!onMove && <GripVertical className="h-4 w-4" aria-hidden="true" />}
         </button>
     ) : null;
 
@@ -154,6 +166,8 @@ export function ChecklistField({
     checklist,
     isReference = false,
     resetTaskChecklist,
+    compact = false,
+    onDraftChange,
 }: ChecklistFieldProps) {
     const markdownEditorAssist = useTaskStore((state) => isMarkdownEditorAssistEnabled(state.settings));
     const [checklistDraft, setChecklistDraft] = useState<Task['checklist']>(checklist || []);
@@ -190,15 +204,20 @@ export function ChecklistField({
         setChecklistDraft(next);
         checklistDraftRef.current = next;
         checklistDirtyRef.current = true;
-    }, []);
+        onDraftChange?.(next ?? []);
+    }, [onDraftChange]);
 
     const commitChecklistUpdate = useCallback((nextChecklist: Task['checklist']) => {
 
 
+        if (onDraftChange) {
+            onDraftChange(nextChecklist ?? []);
+            return;
+        }
         const base = persistedChecklistRef.current;
         persistedChecklistRef.current = nextChecklist;
         void updateTaskFromDraft(taskId, { checklist: base } as Task, { checklist: nextChecklist });
-    }, [taskId]);
+    }, [taskId, onDraftChange]);
 
     const commitChecklistDraft = useCallback((next?: Task['checklist']) => {
         const payload = next ?? checklistDraftRef.current;
@@ -258,6 +277,12 @@ export function ChecklistField({
             restoreScrollSnapshotSoon(scrollSnapshot);
         });
     }, []);
+
+    useEffect(() => {
+        if (!compact || checklistDraftRef.current?.length) return;
+        updateChecklistDraft([{ id: generateUUID(), title: '', isCompleted: false }]);
+        focusChecklistIndex(0);
+    }, [compact, updateChecklistDraft, focusChecklistIndex]);
 
     const getInputSelection = useCallback((input: HTMLInputElement): MarkdownSelection => ({
         start: input.selectionStart ?? input.value.length,
@@ -358,7 +383,7 @@ export function ChecklistField({
 
     return (
         <div
-            className="flex flex-col gap-2 w-full pt-2 border-t border-border/50"
+            className={cn("flex flex-col gap-2 w-full pt-2 border-t border-border/50", compact && "things-checklist")}
             onBlur={(event) => {
 
 
@@ -368,9 +393,9 @@ export function ChecklistField({
                 }
             }}
         >
-            <TaskEditorFieldLabel icon={ListChecks}>
+            {!compact && <TaskEditorFieldLabel icon={ListChecks}>
                 {fieldLabel}
-            </TaskEditorFieldLabel>
+            </TaskEditorFieldLabel>}
             <div className="space-y-2 pr-3">
                 {                                                                                   }
                 <div className="space-y-2">
@@ -382,6 +407,13 @@ export function ChecklistField({
                                     itemId={item.id}
                                     canReorder={canReorderChecklist}
                                     dragLabel="Drag checklist item"
+                                    onMove={compact ? direction => {
+                                        const target = checklistItems[index + direction];
+                                        if (!target) return;
+                                        const next = reorderChecklistItems(checklistItems, item.id, target.id);
+                                        updateChecklistDraft(next);
+                                        commitChecklistDraft(next);
+                                    } : undefined}
                                 >
                                     {({ handle }) => (
                                         <>
@@ -478,7 +510,7 @@ export function ChecklistField({
                                                         return;
                                                     }
                                                     lastChecklistPairSelectionRefs.current[index] = null;
-                                                    if (event.key === 'Enter') {
+                                                    if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) {
                                                         event.preventDefault();
                                                         event.stopPropagation();
                                                         const newItem = {
@@ -492,9 +524,10 @@ export function ChecklistField({
                                                         focusChecklistIndex(index + 1, event.currentTarget);
                                                         return;
                                                     }
-                                                    if (event.key === 'Backspace' && item.title.length === 0) {
+                                                    if ((event.key === 'Backspace' && item.title.length === 0) || (compact && event.key === 'Delete' && !event.metaKey && !event.ctrlKey && !event.altKey)) {
                                                         event.preventDefault();
                                                         const nextList = checklistItems.filter((_, i) => i !== index);
+                                                        if (compact && !nextList.length) nextList.push({id:generateUUID(),title:'',isCompleted:false});
                                                         setChecklistDraft(nextList);
                                                         checklistDraftRef.current = nextList;
                                                         checklistDirtyRef.current = false;
@@ -518,9 +551,10 @@ export function ChecklistField({
                                                     'flex-1 bg-transparent text-sm focus:outline-none border-b border-transparent focus:border-primary/50 px-1',
                                                     item.isCompleted && 'text-muted-foreground line-through'
                                                 )}
+                                                aria-label={compact ? `${fieldLabel} ${index + 1}` : undefined}
                                                 placeholder={t('taskEdit.itemNamePlaceholder')}
                                             />
-                                            <button
+                                            {!compact && <button
                                                 type="button"
                                                 onClick={() => {
                                                     const newList = checklistItems.filter((_, i) => i !== index);
@@ -533,7 +567,7 @@ export function ChecklistField({
                                                 className="p-1 text-muted-foreground opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100 hover:text-destructive [@media(hover:none)]:opacity-100"
                                             >
                                                 <Trash2 className="w-3 h-3" />
-                                            </button>
+                                            </button>}
                                         </>
                                     )}
                                 </SortableChecklistRow>
@@ -541,7 +575,7 @@ export function ChecklistField({
                         </SortableContext>
                     </DndContext>
                 </div>
-                <button
+                {!compact && <button
                     type="button"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
@@ -575,8 +609,8 @@ export function ChecklistField({
                 >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                     {t('taskEdit.addItem')}
-                </button>
-                {(checklistDraft || []).length > 0 && (
+                </button>}
+                {!compact && (checklistDraft || []).length > 0 && (
                     <div className="flex items-center gap-2">
                         <button
                             type="button"

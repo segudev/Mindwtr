@@ -1,6 +1,8 @@
+import { thingsDesktop } from '../../lib/things-desktop';
+import { thingsLabel } from '../things/ThingsGlyph';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, ChevronLeft, ChevronRight, Star, X } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, Moon, Star, X } from 'lucide-react';
 import { getLocaleTagForLanguage, tFallback } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 
@@ -13,6 +15,7 @@ type ThingsDatePopoverProps = {
     language: string;
     t: (key: string) => string;
     onSelectDate: (dateKey: string) => void;
+    onEvening?: () => void;
     onSomeday?: () => void;
     onClear: () => void;
     onClose: () => void;
@@ -48,6 +51,7 @@ export function ThingsDatePopover({
     t,
     onSelectDate,
     onSomeday,
+    onEvening,
     onClear,
     onClose,
 }: ThingsDatePopoverProps) {
@@ -67,8 +71,9 @@ export function ThingsDatePopover({
 
     const firstDay = addDays(mondayOf(today), page * WEEKS_PER_PAGE * 7);
     const days = Array.from({ length: WEEKS_PER_PAGE * 7 }, (_, index) => addDays(firstDay, index));
+    const headerDate = addDays(firstDay, 7);
     const monthFormatter = new Intl.DateTimeFormat(locale, { month: 'short' });
-    const rangeLabel = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(addDays(firstDay, 7));
+    const rangeLabel = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(headerDate);
 
     useLayoutEffect(() => {
         const anchor = anchorRef.current;
@@ -106,7 +111,7 @@ export function ThingsDatePopover({
 
     const dateLabel = (date: Date) => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
     const rowClass = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] font-medium text-white/95 hover:bg-white/10 focus:outline-none focus-visible:bg-white/15';
-    const title = mode === 'when'
+    const title = thingsDesktop ? thingsLabel(mode, language) : mode === 'when'
         ? tFallback(t, 'taskEdit.startDateLabel', 'When')
         : tFallback(t, 'taskEdit.dueDateLabel', 'Deadline');
 
@@ -130,6 +135,11 @@ export function ThingsDatePopover({
                 >
                     <Star className="h-4 w-4 fill-[#f5c518] text-[#f5c518]" />
                     {tFallback(t, 'quickDate.today', 'Today')}
+                </button>
+            )}
+            {mode === 'when' && onEvening && (
+                <button type="button" className={rowClass} onClick={onEvening}>
+                    <Moon className="h-4 w-4 fill-[#8a8ecc] text-[#8a8ecc]"/>{thingsLabel('evening', language)}
                 </button>
             )}
             <div className="px-1 pb-1 pt-1.5">
@@ -165,7 +175,7 @@ export function ThingsDatePopover({
                         const isToday = key === todayKey;
                         const isSelected = key === selectedKey;
                         if (isPast) return <span key={key} aria-hidden="true" className="h-8" />;
-                        const showMonth = date.getDate() === 1;
+                        const showMonth = date.getDate() === 1 && date.getMonth() !== headerDate.getMonth();
                         return (
                             <button
                                 key={key}

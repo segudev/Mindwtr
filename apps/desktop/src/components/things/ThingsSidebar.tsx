@@ -1,0 +1,262 @@
+import type { Area } from '@mindwtr/core';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { DEFAULT_PROJECT_COLOR, useTaskStore } from '@mindwtr/core';
+import { ChevronRight, Plus, SlidersHorizontal, RefreshCw, Settings } from 'lucide-react';
+import { useLanguage } from '../../contexts/language-context';
+import { useUiStore } from '../../store/ui-store';
+import { getDraggedTaskIds, hasCalendarTaskDragData } from '../../lib/calendar-task-drag';
+import { useLocalDayKey } from '../../hooks/useLocalDayKey';
+import { runAfterTaskEditExit } from '../Task/task-edit-session';
+import { InlineEdit } from './InlineEdit';
+import { ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
+import { matchesList, movePatch, updateListTasks } from './things-lists';
+import { toDateKey } from '../Task/ThingsDatePopover';
+
+type Props = { view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
+export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
+    const { language } = useLanguage();
+    const label = (id: string) => thingsLabel(id, language);
+    const projects = useTaskStore((s) => s.projects);
+    const areas = useTaskStore((s) => s.areas);
+    const tasks = useTaskStore((s) => s.tasks);
+    const selectedProject = useUiStore((s) => s.projectView.selectedProjectId);
+    const [closed, setClosed] = useState<Set<string>>(new Set());
+    const [menu, setMenu] = useState<'new' | 'settings' | null>(null);
+    const [prompt, setPrompt] = useState<'newProject' | 'newArea' | null>(null);
+    const [busy, setBusy] = useState(false);
+    const pending = useRef(false);
+    const footer = useRef<HTMLElement>(null);
+    const [drop, setDrop] = useState<string | null>(null);
+    useLocalDayKey();
+    const today = toDateKey(new Date());
+    const activeProjects = useMemo(
+        () =>
+            projects.filter((p) => !p.deletedAt && p.status !== 'archived').sort((a, b) => a.order - b.order),
+        [projects],
+    );
+    const counts = useMemo(() => {
+        const map = new Map(projects.map((p) => [p.id, p]));
+        return Object.fromEntries(
+            ['inbox', 'agenda'].map((id) => [
+                id,
+                tasks.filter((task) => matchesList(task, id, today, map)).length,
+            ]),
+        );
+    }, [projects, tasks, today]);
+    useEffect(() => {
+        if (!menu) return;
+        const outside = (e: PointerEvent) => {
+            if (!footer.current?.contains(e.target as Node)) setMenu(null);
+        };
+        const escape = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setMenu(null);
+        };
+        document.addEventListener('pointerdown', outside);
+        window.addEventListener('keydown', escape);
+        return () => {
+            document.removeEventListener('pointerdown', outside);
+            window.removeEventListener('keydown', escape);
+        };
+    }, [menu]);
+    useEffect(() => {
+        const newProject = (event: KeyboardEvent) => {
+            if (
+                event.metaKey &&
+                event.altKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                event.code === 'KeyN' &&
+                !document.querySelector('[aria-modal="true"]')
+            ) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                runAfterTaskEditExit(() => setPrompt('newProject'));
+            }
+        };
+        window.addEventListener('keydown', newProject, true);
+        return () => window.removeEventListener('keydown', newProject, true);
+    }, []);
+    const open = (id: string) =>
+        runAfterTaskEditExit(() => {
+            if (id.startsWith('project:')) {
+                useUiStore.getState().setProjectView({ selectedProjectId: id.slice(8) });
+                onNavigate('projects');
+            } else onNavigate(id);
+        });
+    const create = async (value: string) => {
+        const name = value.trim();
+        if (!name || pending.current || !prompt) return;
+        pending.current = true;
+        setBusy(true);
+        try {
+            const store = useTaskStore.getState();
+            const parentArea = view.startsWith('area:')
+                ? view.slice(5)
+                : view === 'projects'
+                  ? projects.find((p) => p.id === selectedProject)?.areaId
+                  : undefined;
+            const item =
+                prompt === 'newArea'
+                    ? await store.addArea(name)
+                    : await store.addProject(name, DEFAULT_PROJECT_COLOR, { areaId: parentArea });
+            if (item) {
+                open((prompt === 'newArea' ? 'area:' : 'project:') + item.id);
+                setPrompt(null);
+            }
+        } finally {
+            pending.current = false;
+            setBusy(false);
+        }
+    };
+    const onDrop = (e: DragEvent, id: string) => {
+        const ids = getDraggedTaskIds(e.dataTransfer);
+        const patch = movePatch(id, today);
+        setDrop(null);
+        if (!ids.length || !patch) return;
+        e.preventDefault();
+        void updateListTasks(ids, patch);
+    };
+    const item = (id: string, name: string, glyph: string, nested = false, area?: Area) => {
+        const active =
+            view === id ||
+            (view === 'projects' && id === 'project:' + selectedProject) ||
+            (id === 'history' && ['archived', 'done'].includes(view));
+        return (
+            <button
+                key={id}
+                type="button"
+                className={'things-nav-row' + (nested ? ' nested' : '')}
+                data-sidebar-item
+                data-view={id}
+                aria-current={active ? 'page' : undefined}
+                data-drop={drop === id || undefined}
+                title={name}
+                onClick={() => open(id)}
+                onDragOver={(e) => {
+                    if (hasCalendarTaskDragData(e.dataTransfer) && movePatch(id, today)) {
+                        e.preventDefault();
+                        setDrop(id);
+                    }
+                }}
+                onDragLeave={() => setDrop(null)}
+                onDrop={(e) => onDrop(e, id)}
+            >
+                {area?.icon ? (
+                    <span className="things-area-icon" aria-hidden="true">
+                        {area.icon}
+                    </span>
+                ) : (
+                    <ThingsGlyph view={glyph} color={area?.color} />
+                )}
+                <span>{name}</span>
+                {counts[id] > 0 && <small>{counts[id]}</small>}
+            </button>
+        );
+    };
+    const orderedAreas = [...areas].filter((a) => !a.deletedAt).sort((a, b) => a.order - b.order);
+    return (
+        <aside className="things-sidebar">
+            <nav data-sidebar-nav>
+                {[[mainLists[0]], mainLists.slice(1, 5), mainLists.slice(5)].map((group) => (
+                    <div className="things-nav-group" key={group[0]}>
+                        {group.map((id) => item(id, label(id), id))}
+                    </div>
+                ))}
+                <div className="things-nav-group">
+                    {prompt && (
+                        <InlineEdit
+                            label={label(prompt)}
+                            busy={busy}
+                            onSave={(value) => void create(value)}
+                            onCancel={() => setPrompt(null)}
+                        />
+                    )}
+                    {activeProjects
+                        .filter((p) => !orderedAreas.some((a) => a.id === p.areaId))
+                        .map((p) => item('project:' + p.id, p.title, 'projects'))}
+                    {orderedAreas.map((area) => (
+                        <div key={area.id} className="things-area">
+                            <div className="things-area-row">
+                                {item('area:' + area.id, area.name, 'area', false, area)}
+                                {activeProjects.some((p) => p.areaId === area.id) && (
+                                    <button
+                                        className="things-disclosure"
+                                        aria-label={area.name}
+                                        aria-expanded={!closed.has(area.id)}
+                                        onClick={() =>
+                                            setClosed((prev) => {
+                                                const next = new Set(prev);
+                                                if (next.has(area.id)) next.delete(area.id);
+                                                else next.add(area.id);
+                                                return next;
+                                            })
+                                        }
+                                    >
+                                        <ChevronRight size={12} />
+                                    </button>
+                                )}
+                            </div>
+                            {!closed.has(area.id) &&
+                                activeProjects
+                                    .filter((p) => p.areaId === area.id)
+                                    .map((p) => item('project:' + p.id, p.title, 'projects', true))}
+                        </div>
+                    ))}
+                </div>
+            </nav>
+            <footer ref={footer} className="things-side-footer">
+                <button aria-expanded={menu === 'new'} onClick={() => setMenu(menu === 'new' ? null : 'new')}>
+                    <Plus size={14} />
+                    {label('newList')}
+                </button>
+                <button
+                    aria-label={label('settings')}
+                    title={label('settings')}
+                    aria-expanded={menu === 'settings'}
+                    onClick={() => setMenu(menu === 'settings' ? null : 'settings')}
+                >
+                    <SlidersHorizontal size={16} />
+                </button>
+                {menu && (
+                    <div className="things-menu" role="menu">
+                        {menu === 'new' ? (
+                            (['newProject', 'newArea'] as const).map((id) => (
+                                <button
+                                    key={id}
+                                    onClick={() => {
+                                        setMenu(null);
+                                        setPrompt(id);
+                                    }}
+                                >
+                                    <ThingsGlyph view={id === 'newArea' ? 'area' : 'projects'} />
+                                    {label(id)}
+                                </button>
+                            ))
+                        ) : (
+                            <>
+                                <button
+                                    onClick={() => {
+                                        setMenu(null);
+                                        onNavigate('settings');
+                                    }}
+                                >
+                                    <Settings size={15} />
+                                    {label('settings')}…
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setMenu(null);
+                                        onOpenSync();
+                                    }}
+                                >
+                                    <RefreshCw size={15} />
+                                    {label('sync')}…
+                                </button>
+                            </>
+                        )}
+                    </div>
+                )}
+            </footer>
+        </aside>
+    );
+}

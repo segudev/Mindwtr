@@ -1,3 +1,6 @@
+import { isWindowsRuntime } from '../../../lib/runtime';
+import { thingsLabel } from '../../things/ThingsGlyph';
+import { thingsDesktop } from '../../../lib/things-desktop';
 import { Select } from '../../ui/Select';
 import type { Language } from '../../../contexts/language-context';
 import {
@@ -123,7 +126,7 @@ type Labels = {
 
 type LanguageOption = { id: Language; native: string };
 
-export type SettingsMainPageProps = {
+export type SettingsMainPageProps = Pick<SettingsKeyboardWindowProps, 'showCloseBehavior' | 'closeBehavior' | 'onCloseBehaviorChange'> & {
     t: Labels;
     translate: TranslateFn;
     themeMode: ThemeMode;
@@ -208,10 +211,15 @@ export function SettingsMainPage({
     undoNotificationsEnabled,
     onUndoNotificationsChange,
     languages,
+    showCloseBehavior,
+    closeBehavior,
+    onCloseBehaviorChange,
 }: SettingsMainPageProps) {
+    const closeLabel = (key: string, fallback: string) =>
+        language === 'fr' || language === 'en' ? thingsLabel(key, language) : fallback;
     const languageLabel = (code: string) => languages.find((l) => l.id === code)?.native ?? code;
     const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
-    const isWindows = typeof navigator !== 'undefined' && /win/i.test(navigator.userAgent);
+    const isWindows = isWindowsRuntime();
     const globalQuickAddOptions = getGlobalQuickAddShortcutOptions(translate, {
         isFlatpak,
         isMac,
@@ -262,18 +270,19 @@ export function SettingsMainPage({
                 <SettingRow padded
                     settingsKey="appearance"
                     title={t.appearance}
-                    description={`${t.system} / ${t.system} (${t.light} / OLED ${t.dark}) / ${t.light} / ${t.dark} / ${t.eink} / ${t.nord} / ${t.catppuccinMacchiato} / ${t.dracula} / ${t.gruvboxLight} / ${t.gruvboxDark} / ${t.sepia} / ${t.oled}`}
+                    description={thingsDesktop ? undefined : `${t.system} / ${t.system} (${t.light} / OLED ${t.dark}) / ${t.light} / ${t.dark} / ${t.eink} / ${t.nord} / ${t.catppuccinMacchiato} / ${t.dracula} / ${t.gruvboxLight} / ${t.gruvboxDark} / ${t.sepia} / ${t.oled}`}
                 >
                     <Select
                         aria-label={t.appearance}
-                        value={themeMode}
+                        value={thingsDesktop && !['system', 'light', 'dark'].includes(themeMode) ? (themeMode === 'system-oled' ? 'system' : document.documentElement.classList.contains('dark') ? 'dark' : 'light') : themeMode}
                         onChange={(e) => onThemeChange(e.target.value as ThemeMode)}
                         className={selectCls}
                     >
                         <option value="system">{t.system}</option>
-                        <option value="system-oled">{t.system} ({t.light} / OLED {t.dark})</option>
                         <option value="light">{t.light}</option>
                         <option value="dark">{t.dark}</option>
+                        {!thingsDesktop && <>
+                            <option value="system-oled">{t.system} ({t.light} / OLED {t.dark})</option>
                         <option value="eink">{t.eink}</option>
                         <option value="nord">{t.nord}</option>
                         <option value="catppuccin-macchiato">{t.catppuccinMacchiato}</option>
@@ -282,8 +291,24 @@ export function SettingsMainPage({
                         <option value="gruvbox-dark">{t.gruvboxDark}</option>
                         <option value="sepia">{t.sepia}</option>
                         <option value="oled">{t.oled}</option>
+                        </>}
                     </Select>
                 </SettingRow>
+                {thingsDesktop && showCloseBehavior && onCloseBehaviorChange && (
+                    <SettingRow padded settingsKey="closeBehavior" title={closeLabel('closeWindow', t.closeBehavior)}>
+                        <Select
+                            aria-label={closeLabel('closeWindow', t.closeBehavior)}
+                            value={closeBehavior}
+                            onChange={(event) => onCloseBehaviorChange(event.target.value as 'ask' | 'tray' | 'quit')}
+                            className={selectCls}
+                        >
+                            <option value="ask">{closeLabel('ask', t.closeBehaviorAsk)}</option>
+                            <option value="tray">{closeLabel('hide', t.closeBehaviorTray)}</option>
+                            <option value="quit">{closeLabel('quit', t.closeBehaviorQuit)}</option>
+                        </Select>
+                    </SettingRow>
+                )}
+                {!thingsDesktop && <>
                 <SettingRow padded settingsKey="density" title={t.density} description={t.densityDesc}>
                     <Select
                         aria-label={t.density}
@@ -363,6 +388,7 @@ export function SettingsMainPage({
                         </div>
                     )}
                 </div>
+                </>}
             </SettingsCard>
 
             {                  }

@@ -113,6 +113,7 @@ export function Dialog({
 
     const dialog = (
         <div
+            data-dialog-overlay
             role="presentation"
             className={cn(
                 'fixed inset-0 z-50 flex justify-center bg-black/50',
@@ -132,6 +133,7 @@ export function Dialog({
         >
             <div
                 ref={panel}
+                data-dialog-panel
                 role="dialog"
                 aria-modal="true"
 
@@ -162,15 +164,15 @@ type DialogSectionProps = {
 
 
 export function DialogHeader({ className, children }: DialogSectionProps) {
-    return <div className={cn('shrink-0', className)}>{children}</div>;
+    return <div data-dialog-header className={cn('shrink-0', className)}>{children}</div>;
 }
 
 
 export function DialogBody({ className, children }: DialogSectionProps) {
-    return <div className={cn('min-h-0 overflow-y-auto', className)}>{children}</div>;
+    return <div data-dialog-body className={cn('min-h-0 overflow-y-auto', className)}>{children}</div>;
 }
 
 
 export function DialogFooter({ className, children }: DialogSectionProps) {
-    return <div className={cn('shrink-0', className)}>{children}</div>;
+    return <div data-dialog-footer className={cn('shrink-0', className)}>{children}</div>;
 }

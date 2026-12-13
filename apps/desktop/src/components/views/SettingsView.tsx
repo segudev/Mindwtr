@@ -1,3 +1,4 @@
+import { thingsDesktop } from "../../lib/things-desktop";
 import {
   Suspense,
   lazy,
@@ -167,7 +168,10 @@ type SettingsViewProps = {
   onResumeOnboarding?: () => void;
 };
 
+const QA_SETTINGS_PAGES = new Set<SettingsPage>(["main", "notifications", "sync", "data"]);
+
 export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboarding }: SettingsViewProps = {}) {
+  if (thingsDesktop && initialPage && !QA_SETTINGS_PAGES.has(initialPage)) initialPage = "main";
   const perf = usePerformanceMonitor("SettingsView");
   const [page, setPage] = useState<SettingsPage>(initialPage ?? "main");
   const [isPagePending, startPageTransition] = useTransition();
@@ -682,8 +686,16 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
     <ErrorBoundary>
       <div className="h-full overflow-y-auto">
         <div className="h-full px-4 pt-3">
-          <div className="mx-auto flex h-full w-full max-w-[calc(12rem+920px+1.5rem)] flex-col gap-6 lg:flex-row">
-            <SettingsSidebar
+          <div className="settings-layout mx-auto flex h-full w-full max-w-[calc(12rem+920px+1.5rem)] flex-col gap-6 lg:flex-row">
+            {thingsDesktop ? (
+              <nav className="things-settings-nav" aria-label={t.title}>
+                {navItems.filter(item => QA_SETTINGS_PAGES.has(item.id)).map(item =>
+                  <button key={item.id} aria-current={page === item.id ? "page" : undefined} onClick={() => selectPage(item.id)}>
+                    <item.icon className="h-4 w-4"/>{item.label}
+                  </button>
+                )}
+              </nav>
+            ) : <SettingsSidebar
               title={t.title}
               subtitle={t.subtitle}
               searchPlaceholder={t.searchPlaceholder}
@@ -693,7 +705,7 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
               searchResults={searchResults}
               onSelectSearchResult={handleSelectSearchResult}
               noResultsLabel={translateWithFallback(translate, "common.noMatches", "No matches")}
-            />
+            />}
 
             <main className="min-w-0 flex-1 lg:max-w-[920px]" aria-busy={isPagePending}>
               <div className={`space-y-6 ${LIST_END_GAP}`} data-list-end>

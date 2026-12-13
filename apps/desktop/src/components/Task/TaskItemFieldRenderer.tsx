@@ -1,3 +1,4 @@
+import { thingsDesktop } from '../../lib/things-desktop';
 import { Select } from '../ui/Select';
 import { getClipboardImageFiles, getImageExtension, isEmptyPasteEvent, readAsyncClipboardImageFiles } from '../../lib/clipboard-images';
 import { Calendar, CalendarClock, CalendarDays, Navigation, type LucideIcon } from 'lucide-react';
@@ -1276,6 +1277,7 @@ export function TaskItemFieldRenderer({
                     <ChecklistField
                         t={t}
                         taskId={taskId}
+                        compact={thingsDesktop}
                         checklist={task.checklist}
                         isReference={editStatus === 'reference'}
                         resetTaskChecklist={resetTaskChecklist}

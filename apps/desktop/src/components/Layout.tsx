@@ -1,3 +1,7 @@
+import { thingsDesktop } from '../lib/things-desktop';
+import { ThingsSidebar } from './things/ThingsSidebar';
+import { mainLists } from './things/ThingsGlyph';
+import './things/things.css';
 import { isSidebarViewHidden } from '../lib/sidebar-views';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
@@ -734,11 +738,46 @@ export function Layout({
     };
 
 
+    const [qaToolbarHidden, setQaToolbarHidden] = useState(false);
+    const [qaSidebarHidden, setQaSidebarHidden] = useState(false);
+    useEffect(() => {
+        if (!thingsDesktop) return;
+        const key = (event: KeyboardEvent) => {
+            if (!event.metaKey || event.ctrlKey || event.shiftKey || document.querySelector('[aria-modal="true"]')) return;
+            if (event.altKey && event.code === 'KeyT') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                setQaToolbarHidden(hidden => !hidden);
+                return;
+            }
+            if (event.altKey) return;
+            const index = Number(event.code.replace('Digit', '')) - 1;
+            if (index >= 0 && index < 6 && event.code.startsWith('Digit')) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                onViewChange(mainLists[index]);
+            } else if (event.key === '/') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                setQaSidebarHidden(hidden => !hidden);
+            }
+        };
+        window.addEventListener('keydown', key, true);
+        return () => window.removeEventListener('keydown', key, true);
+    }, [onViewChange]);
+
     return (
         <div className={cn(
+            thingsDesktop && 'things-shell',
+            thingsDesktop && qaToolbarHidden && 'things-hide-toolbar',
             "flex h-screen overflow-hidden bg-background text-foreground",
             sandboxMode && "pt-10",
-        )}>
+        )} onContextMenu={thingsDesktop ? (event) => {
+            if (!(event.target instanceof Element)) return;
+            if (event.target.closest('input, textarea, select, [contenteditable], a[href], img')) return;
+            if (!window.getSelection()?.toString()) event.preventDefault();
+        } : undefined}>
+            {thingsDesktop && <div className="things-drag" data-tauri-drag-region />}
             <SandboxBanner />
             <a
                 href="#main-content"
@@ -747,7 +786,8 @@ export function Layout({
                 {tFallback(t, 'accessibility.skipToContent', 'Skip to content')}
             </a>
             {             }
-            {!isFocusMode && (
+            {thingsDesktop && !qaSidebarHidden && <ThingsSidebar view={currentView} onNavigate={onViewChange} onOpenSync={onOpenSyncSettings ?? (() => onViewChange('settings'))}/>}
+            {!thingsDesktop && !isFocusMode && (
                 <aside className={cn(
                     "border-r border-border/70 bg-muted/40 flex flex-col",
                     isCollapsed ? "w-16 shrink-0 p-2" : "w-[232px] shrink-0 px-2.5 pt-4 pb-2"
@@ -1004,6 +1044,7 @@ export function Layout({
 
 
                 className="flex-1 overflow-auto focus:outline-none"
+                data-things-view={thingsDesktop ? contentView : undefined}
                 data-main-content
                 tabIndex={-1}
                 role="main"

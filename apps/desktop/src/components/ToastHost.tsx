@@ -38,6 +38,7 @@ export function ToastHost() {
 
     return (
         <div
+            data-toast-host
             ref={hostRef}
             className="fixed bottom-4 right-4 z-50 flex flex-col gap-2"
             onPointerEnter={() => {

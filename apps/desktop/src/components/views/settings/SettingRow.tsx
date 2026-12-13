@@ -68,7 +68,7 @@ export function SettingField({
 
 export function SettingsCard({ children }: { children: ReactNode }) {
     return (
-        <div className="bg-card border border-border rounded-lg divide-y divide-border/50">
+        <div className="settings-card bg-card border border-border rounded-lg divide-y divide-border/50">
             {children}
         </div>
     );
@@ -101,7 +101,7 @@ export function SettingsDisclosureCard({
     children,
 }: SettingsDisclosureCardProps) {
     return (
-        <div className="bg-card border border-border rounded-lg">
+        <div className="settings-card bg-card border border-border rounded-lg">
             <button
                 type="button"
                 onClick={onToggle}
@@ -128,7 +128,7 @@ export function SettingsDisclosureCard({
 
 export function SettingsSectionHeader({ children }: { children: ReactNode }) {
     return (
-        <h3 className="text-[11px] font-semibold tracking-widest text-muted-foreground uppercase">
+        <h3 className="settings-section-title text-[11px] font-semibold tracking-widest text-muted-foreground uppercase">
             {children}
         </h3>
     );
