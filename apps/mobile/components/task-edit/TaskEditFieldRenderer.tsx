@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 
 import { TaskEditContentField } from './TaskEditContentField';
 import type { TaskEditFieldRendererProps } from './TaskEditFieldRenderer.types';
@@ -31,7 +32,7 @@ export function TaskEditFieldRenderer(props: TaskEditFieldRendererProps) {
         case 'startTime':
         case 'dueDate':
         case 'reviewAt':
-            return <TaskEditScheduleField {...props} fieldId={props.fieldId} />;
+            return <TaskEditScheduleField key={props.task?.id} compactSchedule={Platform.OS === 'android'} {...props} fieldId={props.fieldId} />;
         case 'description':
         case 'location':
         case 'attachments':

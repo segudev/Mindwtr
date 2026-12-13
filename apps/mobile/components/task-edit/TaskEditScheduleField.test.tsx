@@ -1,5 +1,5 @@
 import React, { type ComponentProps } from 'react';
-import { Platform, Text, TextInput, TouchableOpacity } from 'react-native';
+import { Platform, Pressable, Text, TextInput, TouchableOpacity } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureDateFormatting, useTaskStore, type Task } from '@mindwtr/core';
@@ -52,6 +52,8 @@ const tc = {
 
 const t = (key: string) => ({
     'common.clear': 'Clear',
+    'taskEdit.when': 'When',
+    'calendar.deadline': 'Deadline',
     'common.notSet': 'Not set',
     'common.done': 'Done',
     'taskEdit.dueDateLabel': 'Due Date',
@@ -96,6 +98,38 @@ afterEach(() => {
 });
 
 describe('TaskEditScheduleField', () => {
+    it.each([
+        ['startTime', 'When', 'start'], ['dueDate', 'Deadline', 'due'],
+    ] as const)('expands %s to its exact localized date and native picker', (fieldId, label, picker) => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(new Date(2026, 11, 9, 12));
+            configureDateFormatting({ language: 'en', dateFormat: 'dmy', timeFormat: '24h', systemLocale: 'en-GB' });
+            const props = {
+                compactSchedule: true, draft: makeDraft({ [fieldId]: '2026-12-10' }), fieldId,
+                task: null, styles, t, tc, setShowDatePicker: vi.fn(), setDraftField: vi.fn(),
+                dailyInterval: 1, customWeekdays: [], recurrenceWeekdayButtons: [],
+                formatDate: String, formatDueDate: String,
+            } as unknown as ComponentProps<typeof TaskEditScheduleField>;
+            let tree!: renderer.ReactTestRenderer;
+            act(() => { tree = renderer.create(<TaskEditScheduleField {...props} />); });
+            const summary = tree.root.findByType(Pressable);
+            expect(summary.props.accessibilityLabel).toBe(`${label}: 10/12/2026`);
+            expect(summary.props.accessibilityState.expanded).toBe(false);
+            expect(summary.findAllByType(Text).some(node => node.props.children === 'Tomorrow')).toBe(true);
+            act(() => summary.props.onPress());
+            const pickerLabel = fieldId === 'startTime' ? 'Start Date' : 'Due Date';
+            const exact = tree.root.findAllByType(TouchableOpacity).find(node => node.props.accessibilityLabel === `${pickerLabel}: 10/12/2026`)!;
+            act(() => exact.props.onPress());
+            expect(props.setShowDatePicker).toHaveBeenCalledWith(picker);
+            act(() => tree.root.findByProps({ accessibilityLabel: `Clear ${label}` }).props.onPress());
+            expect(props.setDraftField).toHaveBeenCalledWith(fieldId, '');
+            act(() => tree.unmount());
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('renders an unset due date as a field heading above a Not set box, like Start date (#1451)', () => {
         const setShowDatePicker = vi.fn();
 

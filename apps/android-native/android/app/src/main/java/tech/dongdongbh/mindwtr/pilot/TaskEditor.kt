@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
@@ -214,6 +215,8 @@ data class QuickDate(val label: String, val selected: Boolean, val value: String
 class DatePart(json: JSONObject) {
     val value: String = json.getString("value")
     val label: String = json.getString("label")
+    val summary: String = json.optJSONObject("display")?.getString("label") ?: label
+    val exact: String = json.optJSONObject("display")?.getString("exactLabel") ?: label
     val hasTime = json.getBoolean("hasTime")
     val dateOnly: String = json.getString("dateOnly")
     val pickerDate: String = json.getJSONObject("picker").getString("date")
@@ -912,12 +915,35 @@ private fun EditorField(model: InboxViewModel, editor: TaskEditor, id: String, l
         }
         "dueDate", "startTime", "reviewAt" -> FormGroup {
             val part = editor.view.fields.dates.getValue(id)
-            val label = t(when (id) { "dueDate" -> "taskEdit.dueDateLabel"; "startTime" -> "taskEdit.startDateLabel"; else -> "taskEdit.reviewDateLabel" })
+            val label = t(when (id) { "dueDate" -> "calendar.deadline"; "startTime" -> "taskEdit.when"; else -> "taskEdit.reviewDateLabel" })
             val icon = when (id) { "dueDate" -> Lucide.CalendarDays; "startTime" -> Lucide.Calendar; else -> Lucide.CalendarClock }
-            FieldHeading(icon, label)
+            if (id == "reviewAt") FieldHeading(icon, label) else {
+                var expanded by rememberSaveable(editor.id, id) { mutableStateOf(false) }
+                val state = t(if (expanded) "markdown.collapse" else "markdown.expand")
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClickLabel = state) { expanded = !expanded }
+                    .semantics { contentDescription = "$label: ${part.exact}" },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(icon, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
+                    Text(label, style = rnText(16, 600), color = c.text, modifier = Modifier.weight(1f).clearAndSetSemantics { })
+                    Text(part.summary, style = rnText(14, 400), color = if (part.value.isEmpty()) c.secondaryText else c.tint,
+                        textAlign = TextAlign.End, modifier = Modifier.weight(1f).clearAndSetSemantics { })
+                    Icon(if (expanded) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
+                }
+                if (!expanded) {
+                    if (id == "dueDate" && editor.view.fields.dateIssue.isNotEmpty())
+                        Text(editor.view.fields.dateIssue, style = rnText(12, 600), color = c.warning)
+                    return@FormGroup
+                }
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DateButton(part.label, label, !locked, Modifier.weight(1f)) { pickDate(id) }
+                val pickerLabel = when (id) {
+                    "dueDate" -> t("taskEdit.dueDateLabel")
+                    "startTime" -> t("taskEdit.startDateLabel")
+                    else -> label
+                }
+                DateButton(part.exact, pickerLabel, !locked, Modifier.weight(1f)) { pickDate(id) }
                 if (part.value.isNotEmpty()) {
                     SmallButton(Lucide.Clock, "${t("calendar.changeTime")} $label", !locked) { pickTime(id) }
                     if (part.hasTime) SmallTextButton(t("taskEdit.dateOnly"), "${t("taskEdit.dateOnly")} $label", !locked) { setDate(id, part.dateOnly) }

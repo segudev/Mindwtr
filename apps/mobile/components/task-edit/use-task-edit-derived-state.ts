@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { useCallback, useMemo } from 'react';
 import {
     filterProjectsBySelectedArea,
@@ -111,6 +112,7 @@ export function useTaskEditDerivedState({
     );
     const hasProjectSections = projectSections.length > 0;
     const layout = useMemo(() => getTaskEditorFieldLayout({
+        compactSchedule: Platform.OS === 'android',
         task,
         draft,
         checklist,

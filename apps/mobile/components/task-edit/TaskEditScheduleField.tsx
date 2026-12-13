@@ -4,6 +4,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import {
     editTaskDraftRecurrence,
     formatTaskEditorDate,
+    formatTaskScheduleDisplay,
+    getDateFormattingConfig,
     getTaskDraftDateOnly,
     getTaskDraftRelativeStartEdit,
     getTaskEditorDateIssueLabel,
@@ -25,6 +27,8 @@ import {
     CalendarClock,
     CalendarDays,
     CalendarX,
+    ChevronDown,
+    ChevronRight,
     Clock,
     Repeat,
 } from 'lucide-react-native';
@@ -41,10 +45,12 @@ type ScheduleFieldId = 'recurrence' | 'startTime' | 'dueDate' | 'reviewAt';
 
 type TaskEditScheduleFieldProps = TaskEditFieldRendererProps & {
     fieldId: ScheduleFieldId;
+    compactSchedule?: boolean;
 };
 
 export function TaskEditScheduleField({
     applyQuickDate,
+    compactSchedule = false,
     customWeekdays,
     dailyInterval,
     draft,
@@ -71,6 +77,7 @@ export function TaskEditScheduleField({
     tc,
     task,
 }: TaskEditScheduleFieldProps) {
+    const [scheduleExpanded, setScheduleExpanded] = React.useState(false);
     const [advanceReminderOptionsExpanded, setAdvanceReminderOptionsExpanded] = React.useState(false);
     const [repeatReminderOptionsExpanded, setRepeatReminderOptionsExpanded] = React.useState(false);
     const reminderSettings = useTaskStore((state) => state.settings);
@@ -163,6 +170,33 @@ export function TaskEditScheduleField({
         );
     };
     const formatStartDateTime = (dateStr?: string) => formatTaskEditorDate(dateStr, safeFormatDate, t('common.notSet'));
+    const dateField = fieldId === 'startTime' || fieldId === 'dueDate' ? fieldId : null;
+    const scheduleDisplay = compactSchedule && dateField ? formatTaskScheduleDisplay({
+        value: draft[dateField], kind: dateField === 'startTime' ? 'start' : 'due',
+        relative: true, now: new Date(), dateFormatting: getDateFormattingConfig(), t,
+    }) : null;
+    const dateLabel = fieldId === 'startTime'
+        ? t(compactSchedule ? 'taskEdit.when' : 'taskEdit.startDateLabel')
+        : t(compactSchedule ? 'calendar.deadline' : 'taskEdit.dueDateLabel');
+    const exactDate = scheduleDisplay?.exactLabel ?? t('common.notSet');
+    const renderScheduleHeading = () => {
+        const Icon = fieldId === 'startTime' ? Calendar : CalendarDays;
+        if (!compactSchedule) return (
+            <FieldHeading icon={Icon} label={dateLabel} iconColor={tc.secondaryText} labelStyle={[styles.label, { color: tc.secondaryText }]} />
+        );
+        const Chevron = scheduleExpanded ? ChevronDown : ChevronRight;
+        return (
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: scheduleExpanded }}
+                accessibilityLabel={`${dateLabel}: ${exactDate}`}
+                onPress={() => { Keyboard.dismiss(); setScheduleExpanded(open => !open); }}
+                style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 10 }}>
+                <Icon size={18} color={tc.secondaryText} />
+                <Text style={{ flex: 1, color: tc.text, fontSize: 16, fontWeight: '600' }}>{dateLabel}</Text>
+                <Text style={{ flexShrink: 1, color: scheduleDisplay ? tc.tint : tc.secondaryText }}>{scheduleDisplay?.label ?? exactDate}</Text>
+                <Chevron size={16} color={tc.secondaryText} />
+            </Pressable>
+        );
+    };
     const dateOnlyLabel = t('taskEdit.dateOnly');
     const dateIssueLabel = getTaskEditorDateIssueLabel(draft, t);
     const renderDateIssue = () => (
@@ -551,19 +585,16 @@ export function TaskEditScheduleField({
             const timeOnly = hasTime && parsed ? safeFormatDate(parsed, 'HH:mm') : '';
             return (
                 <View style={styles.formGroup}>
-                    <FieldHeading
-                        icon={Calendar}
-                        label={t('taskEdit.startDateLabel')}
-                        iconColor={tc.secondaryText}
-                        labelStyle={[styles.label, { color: tc.secondaryText }]}
-                    />
-                    <View>
+                    {renderScheduleHeading()}
+                    {(!compactSchedule || scheduleExpanded) && <View>
                         <View style={styles.dateRow}>
                             <TouchableOpacity
                                 style={[styles.dateBtn, styles.flex1, { backgroundColor: tc.inputBg, borderColor: tc.border }]}
                                 onPress={() => openDatePicker('start')}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${t('taskEdit.startDateLabel')}: ${compactSchedule ? exactDate : formatStartDateTime(draft.startTime)}`}
                             >
-                                <Text style={{ color: tc.text }}>{formatStartDateTime(draft.startTime)}</Text>
+                                <Text style={{ color: tc.text }}>{compactSchedule ? exactDate : formatStartDateTime(draft.startTime)}</Text>
                             </TouchableOpacity>
                             {!!draft.startTime && (
                                 <TouchableOpacity
@@ -596,7 +627,7 @@ export function TaskEditScheduleField({
                                         setDraftField('relativeStartOffset', undefined);
                                     }}
                                     accessibilityRole="button"
-                                    accessibilityLabel={`${t('common.clear')} ${t('taskEdit.startDateLabel')}`}
+                                    accessibilityLabel={`${t('common.clear')} ${dateLabel}`}
                                 >
                                     <CalendarX size={14} color={tc.secondaryText} aria-hidden accessible={false} pointerEvents="none" />
                                 </TouchableOpacity>
@@ -670,7 +701,7 @@ export function TaskEditScheduleField({
                             );
                         })()}
                         {renderInlineIOSDatePicker(['start', 'start-time'])}
-                    </View>
+                    </View>}
                 </View>
             );
         }
@@ -680,21 +711,17 @@ export function TaskEditScheduleField({
             const timeOnly = hasTime && parsed ? safeFormatDate(parsed, 'HH:mm') : '';
             return (
                 <View style={styles.formGroup}>
-                    <FieldHeading
-                        icon={CalendarDays}
-                        label={t('taskEdit.dueDateLabel')}
-                        iconColor={tc.secondaryText}
-                        labelStyle={[styles.label, { color: tc.secondaryText }]}
-                    />
-                    <View>
+                    {renderScheduleHeading()}
+                    {compactSchedule && !scheduleExpanded && renderDateIssue()}
+                    {(!compactSchedule || scheduleExpanded) && <View>
                         <View style={styles.dateRow}>
                             <TouchableOpacity
                                 style={[styles.dateBtn, styles.flex1, { backgroundColor: tc.inputBg, borderColor: tc.border }]}
                                 onPress={() => openDatePicker('due')}
                                 accessibilityRole="button"
-                                accessibilityLabel={`${t('taskEdit.dueDateLabel')}: ${formatDueDate(draft.dueDate)}`}
+                                accessibilityLabel={`${t('taskEdit.dueDateLabel')}: ${compactSchedule ? exactDate : formatDueDate(draft.dueDate)}`}
                             >
-                                <Text style={{ color: tc.text }}>{formatDueDate(draft.dueDate)}</Text>
+                                <Text style={{ color: tc.text }}>{compactSchedule ? exactDate : formatDueDate(draft.dueDate)}</Text>
                             </TouchableOpacity>
                             {!!draft.dueDate && (
                                 <TouchableOpacity
@@ -721,7 +748,7 @@ export function TaskEditScheduleField({
                                     style={[styles.clearDateBtn, { borderColor: tc.border, backgroundColor: tc.filterBg }]}
                                     onPress={() => updateDueDate(undefined)}
                                     accessibilityRole="button"
-                                    accessibilityLabel={`${t('common.clear')} ${t('taskEdit.dueDateLabel')}`}
+                                    accessibilityLabel={`${t('common.clear')} ${dateLabel}`}
                                 >
                                     <CalendarX size={14} color={tc.secondaryText} aria-hidden accessible={false} pointerEvents="none" />
                                 </TouchableOpacity>
@@ -733,7 +760,7 @@ export function TaskEditScheduleField({
                         {renderReminderHandoffControl()}
                         {renderAdvanceReminderControl()}
                         {renderRepeatReminderControl()}
-                    </View>
+                    </View>}
                 </View>
             );
         }

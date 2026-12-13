@@ -846,6 +846,7 @@ const contract = createNativeHostContract({
         } };
     },
     projectPickerGroups: true,
+    compactTaskEditor: globalThis.__mindwtrHostPlatform === 'android',
     ...(globalThis.__mindwtrHostPlatform === 'android' ? { repeatingProjectCompletion: true } : {}),
     ...(nativeAbout ? { about: nativeAbout } : {}),
     ...(iosAnalyticsAbout ? { analyticsAbout: iosAnalyticsAbout } : {}),
