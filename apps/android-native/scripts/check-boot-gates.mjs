@@ -972,14 +972,14 @@ for (const [file, opener] of [['TaskRowView.kt', /private fun DatesSheet[\s\S]{0
     for (const file of ['SettingsScreen.kt', 'GmailCapture.kt', 'AISettings.kt']) {
         assert.doesNotMatch(source(file), /windowScrim\(theme\.settingsScrim\)[\s\S]{0,300}?screenHeightDp \* 0\.7f/, `${file}: a settings picker caps at 70% of the padded overlay, as RN's pickerCard does`);
     }
-    assert.match(source('CaptureScreen.kt'), /val sheetMax = max\(260\.dp, maxHeight - max\(statusTop, 12\.dp\) - 8\.dp\)/, 'quick capture caps its sheet like RN: window height minus the status bar and 8 dp');
+    assert.match(source('CaptureScreen.kt'), /val sheetMax = max\(160\.dp, maxHeight - ime - max\(statusTop, 12\.dp\) - 24\.dp\)\s+val sheetMin = minOf\(560\.dp, maxHeight \* 0\.68f, sheetMax\)/, 'quick capture caps its sheet below the status bar, keyboard included, so the open keyboard never pushes the title under the clock');
 }
 {
     const capture = source('CaptureScreen.kt');
     assert.match(capture, /if \(kind == "destination"\) return CaptureDestinationPicker\(draft, picker, locked\)/, 'quick capture opens RN\'s Destination picker, not the generic capture picker card');
     assert.match(capture, /fun InboxViewModel\.CaptureDestinationPicker[\s\S]{0,300}?PickerDialog\(picker\.getString\("title"\), this::closeCapturePicker,\s+clear = \{ pick\(none.getJSONObject\("edit"\)\) \}, [^\n]*search = \{[\s\S]{0,900}?listOf\("area" to areaLabel, "project" to projectsLabel, "deferred" to t\("projects\.deferredSection"\)\)[\s\S]{0,200}?PickerHeading\(heading\)/,
         'the capture Destination picker groups Area, Projects and Someday / Waiting under the original headings with a clear action');
-    assert.match(capture, /val sheetMin = minOf\(560\.dp, maxHeight \* 0\.68f\)/);
+    assert.match(capture, /val sheetMin = minOf\(560\.dp, maxHeight \* 0\.68f, sheetMax\)/);
     assert.match(capture, /heightIn\(min = sheetMin, max = sheetMax\)/);
     assert.match(capture, /Box\(Modifier\.size\(48\.dp\)\.clip\(CircleShape\)\.clickable[^\n]*closeCapture\(\)/);
     assert.match(capture, /TitleField\(draft\.text, copy\.getString\("inputLabel"\), !locked, Modifier\.weight\(1f\)\.focusRequester\(titleFocus\)/);
@@ -987,7 +987,7 @@ for (const [file, opener] of [['TaskRowView.kt', /private fun DatesSheet[\s\S]{0
     assert.match(rnTitleInput, /const Input = onSelectToken \? TextInput : CompactTextInput/);
     assert.match(rnTitleInput, /<View style=\{onSelectToken \? undefined : \{ flex: 1, minWidth: 0 \}\}>\s+<Input [^\n]*style=\{onSelectToken \? style : \[style, \{ flex: 0 \}\]\}/);
     assert.match(capture, /heightIn\(min = 48\.dp\)\s+\.testTag\("capture-title"\)/);
-    assert.match(capture, /heightIn\(min = 48\.dp, max = 176\.dp\)/);
+    assert.match(capture, /padding\(start = 44\.dp\)\.heightIn\(min = if \(large\) 180\.dp else 48\.dp\)/, 'the capture note lines up with the checklist text and grows into the checklist space when the checklist is unused');
     assert.match(capture, /TaskBadges\(draft\.dateLabel\(true\), draft\.dateLabel\(false\), status, project, area,[\s\S]{0,160}openCapturePicker\(id\)/);
     const focus = source('FocusControls.kt');
     const viewOptions = focus.slice(focus.indexOf('private fun ViewOptionsSheet('), focus.indexOf('private fun FocusFilterSheet('));

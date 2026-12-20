@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import tech.dongdongbh.mindwtr.pilot.core.debugProperty
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -51,6 +53,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -214,6 +218,12 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
     val lineFocus = remember { FocusRequester() }
     var badge by rememberSaveable(draft.captureId) { mutableStateOf<String?>(null) }
     var notes by rememberSaveable(draft.captureId) { mutableStateOf(false) }
+    val noteFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    val noteShown = notes || draft.options.optString("note").isNotBlank()
+    // An untouched checklist gives its place to the note, so the sheet reads as one writing area.
+    val checklistShown = !noteShown || draft.canvas.lines.isNotEmpty() || draft.canvas.input.isNotBlank()
+    val bodyFocus = if (checklistShown) lineFocus else noteFocus
     var helpOpen by rememberSaveable(draft.captureId) { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
 
@@ -255,8 +265,10 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigation = windowNavigationBottom()
     BoxWithConstraints(Modifier.fillMaxSize().windowScrim(theme.scrim).testTag("quick-capture")) {
-        val sheetMax = max(260.dp, maxHeight - max(statusTop, 12.dp) - 8.dp)
-        val sheetMin = minOf(560.dp, maxHeight * 0.68f)
+        // The keyboard eats into the height too, or the sheet's minimum pushes the title up under the status bar.
+        val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        val sheetMax = max(160.dp, maxHeight - ime - max(statusTop, 12.dp) - 24.dp)
+        val sheetMin = minOf(560.dp, maxHeight * 0.68f, sheetMax)
         Box(Modifier.fillMaxSize().pointerInput(closable) { detectTapGestures { finish() } })
         Column(Modifier.align(Alignment.BottomCenter).windowImePadding().widthIn(max = 860.dp).fillMaxWidth().heightIn(min = sheetMin, max = sheetMax)
             .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }
@@ -264,7 +276,7 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
             verticalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("capture-scroll")) {
                 Row(verticalAlignment = Alignment.Top) {
-                    TitleField(draft.text, copy.getString("inputLabel"), !locked, Modifier.weight(1f).focusRequester(titleFocus), lineFocus) { typeCapture(it) }
+                    TitleField(draft.text, copy.getString("inputLabel"), !locked, Modifier.weight(1f).focusRequester(titleFocus), bodyFocus) { typeCapture(it) }
                     val focus = view.getJSONObject("focus")
                     val starred = focus.getBoolean("selected")
                     Box(Modifier.size(48.dp).clip(CircleShape)
@@ -322,21 +334,24 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                     }
                     if (helpOpen) Text(copy.getString("syntaxHelpText"), style = rnText(11, 500, 15), color = c.secondaryText, modifier = Modifier.padding(top = 4.dp))
                 }
-                CaptureChecklist(model, draft.canvas, !locked, lineFocus)
-                if (notes || draft.options.optString("note").isNotBlank()) {
-                    NoteField(draft, copy.getString("notePlaceholder"), copy.getString("noteLabel"), !locked) { note ->
+                if (checklistShown) CaptureChecklist(model, draft.canvas, !locked, lineFocus)
+                if (noteShown) {
+                    NoteField(draft, copy.getString("notePlaceholder"), copy.getString("noteLabel"), !locked, noteFocus, !checklistShown) { note ->
                         editCapture(JSONObject().put("type", "setNote").put("value", note))
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().heightIn(min = 60.dp).pointerInput(locked) {
-                    detectTapGestures { if (!locked) { lineFocus.requestFocus(); keyboard?.show() } }
+                    detectTapGestures { if (!locked) { bodyFocus.requestFocus(); keyboard?.show() } }
                 })
             }
 
             // Keep Add within reach while the keyboard is open.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 MicButton(voice.state) { voice.toggle(draft.text, draft.submissionOptions()) }
-                CaptureAction(Lucide.AlignLeft, copy.getString("noteLabel"), !locked, notes) { notes = !notes }
+                CaptureAction(Lucide.AlignLeft, copy.getString("noteLabel"), !locked, notes) {
+                    notes = !notes
+                    if (notes) scope.launch { withFrameNanos { }; noteFocus.requestFocus(); keyboard?.show() }
+                }
                 CaptureAction(Lucide.MoreHorizontal, copy.getString(if (draft.expanded) "hideOptions" else "more"), !locked, draft.expanded) {
                     setCaptureExpanded(!draft.expanded)
                 }
@@ -490,19 +505,23 @@ internal fun InboxViewModel.TitleSuggestions(field: TextFieldValue, active: Bool
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NoteField(draft: CaptureDraft, placeholder: String, label: String, enabled: Boolean, send: (String) -> Unit) {
+private fun NoteField(draft: CaptureDraft, placeholder: String, label: String, enabled: Boolean, focus: FocusRequester, large: Boolean, send: (String) -> Unit) {
     val c = LocalTheme.current.colors
     val coreValue = draft.options.optString("note")
     val pending = draft.requests.isNotEmpty()
     var field by remember(draft.session) { mutableStateOf(TextFieldValue(coreValue, TextRange(coreValue.length))) }
-    LaunchedEffect(draft.session, coreValue) { if (!pending && field.text != coreValue) field = TextFieldValue(coreValue, TextRange(coreValue.length)) }
+    var typing by remember { mutableStateOf(false) }
+    // While the field has focus it owns the text: a late core echo of an older keystroke would drop letters typed since.
+    LaunchedEffect(draft.session, coreValue) { if (!typing && !pending && field.text != coreValue) field = TextFieldValue(coreValue, TextRange(coreValue.length)) }
     BasicTextField(field, { typed -> val changed = typed.text != field.text; field = typed; if (changed) send(typed.text) }, enabled = enabled,
-        textStyle = rnText(15, 400).copy(color = if (enabled) c.text else c.secondaryText), cursorBrush = SolidColor(c.tint),
+        textStyle = rnText(16, 400, 24).copy(color = if (enabled) c.text else c.secondaryText), cursorBrush = SolidColor(c.tint),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 176.dp).semantics { contentDescription = label }.testTag("capture-note"),
+        // Indented by the checkbox column so the note text lines up with the checklist text above it.
+        modifier = Modifier.fillMaxWidth().padding(start = 44.dp).heightIn(min = if (large) 180.dp else 48.dp)
+            .focusRequester(focus).onFocusChanged { typing = it.isFocused }.semantics { contentDescription = label }.testTag("capture-note"),
         decorationBox = { inner ->
-            Box(Modifier.padding(vertical = 8.dp)) {
-                if (field.text.isEmpty()) Text(placeholder, style = rnText(15, 400), color = c.secondaryText)
+            Box(Modifier.padding(top = 11.dp, bottom = 8.dp)) {
+                if (field.text.isEmpty()) Text(placeholder, style = rnText(16, 400, 24), color = c.secondaryText)
                 inner()
             }
         })
