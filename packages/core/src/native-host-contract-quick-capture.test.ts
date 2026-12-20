@@ -75,6 +75,16 @@ describe('native host contract: the capture popup', () => {
         expect(recorder.log).toEqual([]);
     });
 
+    it('moves editor tokens into fields and accepts only bounded local history', async () => {
+        const { host, recorder } = await openHost();
+        const input = { text: 'Call @ after', caret: 6, recent: ['@phone'] };
+        const items = value(host.getQuickCaptureAutocomplete({ ...input, editor: true })).items;
+        expect(items[0]).toEqual({ label: '@phone', tokenInput: '@phone', text: 'Call after', caret: 5 });
+        expect(value(host.getQuickCaptureAutocomplete(input)).items[0].text).toBe('Call @phone after');
+        expect(host.getQuickCaptureAutocomplete({ ...input, recent: Array(21).fill('@phone') })).toMatchObject({ ok: false });
+        expect(recorder.log).toEqual([]);
+    });
+
     it('keeps contextual sections without making them explicit inline overrides', async () => {
         const { host } = await openHost();
         const section = await useTaskStore.getState().addSection('p-home', 'Planning');
@@ -324,6 +334,35 @@ describe('native host contract: the capture popup', () => {
         });
     });
 
+    it('suggests three frequent contexts and the last usable destination without assigning it', async () => {
+        const { host } = await openHost('base');
+        const base = useTaskStore.getState()._allTasks[0]!;
+        const row = (n: number, contexts: string[], projectId?: string) => ({
+            ...base, id: 'rank-' + n, createdAt: new Date(2026, 8, n).toISOString(),
+            updatedAt: new Date(2026, 8, n).toISOString(), status: 'next' as const, contexts, projectId, areaId: undefined,
+        });
+        const tasks = [
+            row(1, ['@desk', '@rare', '@call']), row(2, ['@DESK', '@call']), row(3, ['@desk', '@errands'], 'p-home'),
+            row(4, ['@other', '@other'], 'missing'),
+            { ...row(5, ['@deleted'], 'p-home'), deletedAt: base.createdAt },
+            { ...row(6, ['@archived']), status: 'archived' as const },
+        ];
+        useTaskStore.setState({ _allTasks: tasks });
+        const opened = value(host.openQuickCapture());
+        expect(opened.frequentContexts).toEqual(['@desk', '@call', '@other']);
+        expect(opened.options.contexts).toEqual([]);
+        expect(opened.options.projectId).toBeNull();
+        expect(opened.recentDestination?.label).toBe('Home Repairs');
+        const picked = value(host.editQuickCapture({ text: '', options: opened.options, edit: opened.recentDestination!.edit })).view;
+        expect(picked.options.projectId).toBe('p-home');
+        expect(picked.recentDestination).toBeNull();
+        useTaskStore.setState({ _allTasks: [...tasks, { ...row(7, ['@errands']), areaId: 'a-home' }] });
+        const next = value(host.openQuickCapture());
+        expect(next.frequentContexts).toEqual(['@desk', '@errands', '@call']);
+        expect(next.recentDestination?.edit.destination).toEqual({ kind: 'area', id: 'a-home' });
+        expect(value(host.openQuickCapture({ initialProps: { projectId: 'p-home' } })).recentDestination).toBeNull();
+    });
+
     it('keeps archived contexts out of blank capture choices but finds them when typed', async () => {
         const { host } = await openHost();
         const state = useTaskStore.getState();
@@ -350,6 +389,25 @@ describe('native host contract: the capture popup', () => {
         expect(edited.view.due.label).toBe('2026-10-01');
         expect(chip(edited.view, 'due')).toBe('2026-10-01');
         expect(chip(edited.view, 'start')).toBe('2026-09-25');
+    });
+
+    it('keeps the planned day, deadline and note independent through quick capture', async () => {
+        const { host } = await openHost('base');
+        const text = 'Order samples';
+        const initial = value(host.openQuickCapture());
+        const planned = value(host.editQuickCapture({ text, options: initial.options, edit: initial.start.quickDates[1].edit })).view;
+        expect(planned.start.quickDates[1].selected).toBe(true);
+        expect(planned.options.startTime).toBe('2026-09-24');
+        expect(planned.options.dueDate).toBeNull();
+        const both = value(host.editQuickCapture({ text, options: planned.options, edit: planned.due.quickDates[2].edit })).view;
+        const cleared = value(host.editQuickCapture({ text, options: both.options, edit: both.start.clear })).view;
+        expect(cleared.options.startTime).toBeNull();
+        expect(cleared.options.dueDate).toBe(both.options.dueDate);
+        const saved = value(await host.submitQuickCapture({ text, options: { ...both.options, note: 'Brass' }, captureId: generateUUID() }));
+        if (saved.kind !== 'saved') throw new Error(JSON.stringify(saved));
+        expect(useTaskStore.getState()._tasksById.get(saved.taskId)).toMatchObject({
+            startTime: planned.options.startTime, dueDate: '2026-09-28', description: 'Brass',
+        });
     });
 
     it('reads typed dates with the date format and language settings, including a synced change (#1006, #1059)', async () => {

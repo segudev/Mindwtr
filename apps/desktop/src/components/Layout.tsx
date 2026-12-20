@@ -1,3 +1,5 @@
+import { isTauriRuntime } from '../lib/runtime';
+import { runAfterTaskEditExit } from './Task/task-edit-session';
 import { thingsDesktop } from '../lib/things-desktop';
 import { ThingsSidebar } from './things/ThingsSidebar';
 import { mainLists } from './things/ThingsGlyph';
@@ -809,28 +811,38 @@ export function Layout({
     const [qaSidebarHidden, setQaSidebarHidden] = useState(false);
     useEffect(() => {
         if (!thingsDesktop) return;
+        const execute = (command: string) => {
+            if (document.querySelector('[aria-modal="true"]')) return;
+            if (command === 'toolbar') setQaToolbarHidden(hidden => !hidden);
+            else if (command === 'sidebar') setQaSidebarHidden(hidden => !hidden);
+            else if (mainLists.some(view => view === command)) runAfterTaskEditExit(() => onViewChange(command));
+        };
         const key = (event: KeyboardEvent) => {
-            if (!event.metaKey || event.ctrlKey || event.shiftKey || document.querySelector('[aria-modal="true"]')) return;
-            if (event.altKey && event.code === 'KeyT') {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                setQaToolbarHidden(hidden => !hidden);
-                return;
-            }
-            if (event.altKey) return;
-            const index = Number(event.code.replace('Digit', '')) - 1;
-            if (index >= 0 && index < 6 && event.code.startsWith('Digit')) {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                onViewChange(mainLists[index]);
-            } else if (event.key === '/') {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                setQaSidebarHidden(hidden => !hidden);
-            }
+            if (!event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented) return;
+            const digit = /^Digit([1-7])$/.exec(event.code);
+            const command = event.altKey ? (event.code === 'KeyT' ? 'toolbar' : null)
+                : event.key === '/' ? 'sidebar' : digit ? mainLists[Number(digit[1]) - 1] : null;
+            if (!command || document.querySelector('[aria-modal="true"]')) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            execute(command);
         };
         window.addEventListener('keydown', key, true);
-        return () => window.removeEventListener('keydown', key, true);
+        let disposed = false;
+        let unlisten: (() => void) | undefined;
+        if (isTauriRuntime()) {
+            void import('@tauri-apps/api/event')
+                .then(({ listen }) => listen<string>('qa-navigation', event => {
+                    if (!disposed) execute(event.payload);
+                }, { target: 'main' }))
+                .then(stop => { if (disposed) stop(); else unlisten = stop; })
+                .catch(error => console.error('Could not register QA navigation', error));
+        }
+        return () => {
+            disposed = true;
+            unlisten?.();
+            window.removeEventListener('keydown', key, true);
+        };
     }, [onViewChange]);
 
     return (

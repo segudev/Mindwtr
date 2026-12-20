@@ -79,7 +79,8 @@ describe('ThemedAlertProvider', () => {
     expect(rendered.root.findAllByProps({ children: 'Move this task to Trash?' }).length).toBeGreaterThan(0);
 
     const buttons = rendered.root.findAllByType(TouchableOpacity);
-    expect(buttons).toHaveLength(2);
+    expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(['Cancel', 'Delete']);
+    expect(findOverlays(rendered.root, 'Tes')[0].props.accessible).toBe(false);
 
     act(() => {
       buttons[1].props.onPress();

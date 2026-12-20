@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -150,16 +150,8 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
                     Row(Modifier.fillMaxWidth().padding(top = if (pomodoro) 0.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 
-                        Text(view.dateLabel.uppercase(), style = rnText(12, 600, letterSpacing = 0.6f), color = c.secondaryText,
-                            modifier = Modifier.weight(1f).align(Alignment.Top).padding(end = 4.dp))
-                        view.controls?.let { FocusHeaderButtons(model, it) }
-                        val label = t(if (othersOpen) "agenda.collapseOtherSections" else "agenda.expandOtherSections")
-                        Box(Modifier.size(44.dp).clip(CircleShape).fade(if (others > 0) 1f else 0.4f)
-                            .clickable(enabled = others > 0, role = Role.Button) { toggleFocusOnly() }
-                            .semantics { contentDescription = label; selected = !othersOpen }, contentAlignment = Alignment.Center) {
-                            Icon(if (othersOpen) Lucide.ChevronsUp else Lucide.ChevronsDown, null,
-                                tint = if (othersOpen) c.secondaryText else c.tint, modifier = Modifier.size(20.dp))
-                        }
+                        FocusDateLabel(view.dateLabel, Modifier.weight(1f).padding(start = 4.dp, end = 4.dp))
+                        view.controls?.let { FocusToolbar(model, it, others, othersOpen) { toggleFocusOnly() } }
                     }
                 }
 
@@ -174,16 +166,26 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
                     }
                 }
                 var first = true
+                var focusShown = false
+                // A hairline under Today's Focus keeps the sections after it from reading as part of today.
+                fun separateFromFocus() {
+                    if (!focusShown) return
+                    focusShown = false
+                    item(key = "focus-separator") {
+                        Box(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 2.dp).height(1.dp).background(c.border))
+                    }
+                }
                 for (section in focus?.sections.orEmpty()) {
                     if (section.total == 0) continue
+                    if (section.key == "focus") focusShown = true else separateFromFocus()
                     val open = focusView.shows(section.key, section.keepsOpen)
 
                     val reorderable = controls?.optJSONObject("reorder")?.takeIf { section.key == "focus" }
-                    val top = if (first) 8.dp else 18.dp
+                    val top = if (first) 4.dp else 20.dp
                     item(key = "title:${section.key}") {
 
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FocusSectionTitle(section.title, section.total, open, section.countLabel, Modifier.padding(top = top, bottom = 10.dp)) {
+                            FocusSectionTitle(section.key, section.title, section.total, open, section.countLabel, Modifier.padding(top = top, bottom = 4.dp)) {
                                 toggleFocusSection(section.key, openSections)
                             }
                             reorderable?.let { ReorderToggle(model, it.getString("label"), it.getString("screenHint")) }
@@ -213,11 +215,12 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
                         val grouped = group != null
 
                         item(key = "${section.key}:${group}:${task.id}") {
-                            Box(Modifier.padding(bottom = 8.dp)) { GroupedRow(grouped) {
+                            GroupedRow(grouped) {
                                 TaskRowItem(model, task, status = if (section.key == "reviewDue") RowStatus.Icon else RowStatus.Hidden,
-                                    star = RowStar.Shown, starBlocked = task.focusBlockedLabel, focusHighlight = true,
+                                    // Rows under Today's Focus are starred by definition, so the star there is noise.
+                                    star = if (section.key == "focus") RowStar.Hidden else RowStar.Shown, starBlocked = task.focusBlockedLabel, inboxRow = true,
                                     details = focusView.showDetails, actions = focusRowActions(rowMenus, task, section.key == "reviewDue") { rowMenu = it })
-                            } }
+                            }
                         }
                     }
 
@@ -230,11 +233,12 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
                     }
                 }
                 if (reviewCount > 0) {
+                    separateFromFocus()
                     val open = focusView.isOpen("reviewProjects")
-                    val top = if (first) 8.dp else 18.dp
+                    val top = if (first) 4.dp else 20.dp
                     item(key = "title:reviewProjects") {
-                        Row(Modifier.fillMaxWidth().padding(top = top, bottom = 10.dp)) {
-                            FocusSectionTitle(t("agenda.reviewDueProjects"), reviewCount, open) { toggleFocusSection("reviewProjects", openSections) }
+                        Row(Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp)) {
+                            FocusSectionTitle("reviewProjects", t("agenda.reviewDueProjects"), reviewCount, open) { toggleFocusSection("reviewProjects", openSections) }
                         }
                     }
                     if (open) for (project in view!!.reviewProjects) item(key = "review:${project.id}") { ReviewProjectCard(model, project) }
@@ -247,7 +251,7 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
 
 
 @Composable
-private fun RowScope.FocusSectionTitle(title: String, count: Int, open: Boolean, countLabel: String = count.toString(), margin: Modifier = Modifier,
+private fun RowScope.FocusSectionTitle(key: String, title: String, count: Int, open: Boolean, countLabel: String = count.toString(), margin: Modifier = Modifier,
                                        onToggle: () -> Unit) {
     val c = LocalTheme.current.colors
     val state = t(if (open) "markdown.collapse" else "markdown.expand")
@@ -258,13 +262,15 @@ private fun RowScope.FocusSectionTitle(title: String, count: Int, open: Boolean,
                 text = AnnotatedString(spoken); heading()
                 onClick(label = state) { onToggle(); true }
             }
-            .clickable(onClick = onToggle).padding(start = 4.dp),
+            .clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle).heightIn(min = 44.dp).padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (open) "▾" else "▸", style = rnText(12, 400), color = c.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
-        Text(title.uppercase(), style = rnText(12, 700, letterSpacing = 1f), color = c.secondaryText, maxLines = 2,
+        FocusSectionIcon(key)
+        Text(title, style = rnText(17, 700), color = c.text, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f, fill = false))
-        Text("($countLabel)", style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.padding(start = 10.dp))
+        Text(countLabel, style = rnText(14, 500), color = c.secondaryText, modifier = Modifier.padding(start = 8.dp))
+        Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText,
+            modifier = Modifier.padding(start = 6.dp).size(14.dp))
     }
 }
 

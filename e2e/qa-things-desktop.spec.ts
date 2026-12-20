@@ -226,7 +226,9 @@ test('a duplicate project name keeps the heading intact and allows a different m
     await expect(page.locator('[data-toast-host]')).toContainText('Rename the heading first');
     await expect(page.locator('[data-heading-id=phase] [data-task-id=A]')).toBeVisible();
     await menu.getByRole('button', { name: 'Move…' }).click();
-    await menu.getByRole('button', { name: 'Kitchen' }).click();
+    const query = menu.getByRole('textbox', { name: 'Move' });
+    await query.fill('kit');
+    await query.press('Enter');
     await expect(page.locator('[data-heading-id=phase]')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => {
         const data = JSON.parse(localStorage.getItem('mindwtr-data')!);
@@ -386,4 +388,208 @@ test('opening an archived project stays in the compact layout and protects the f
     await expect(project.locator('[data-task-things-card]')).toHaveCount(0);
     await project.getByRole('button', { name: 'Reactivate' }).click();
     await expect(project.locator('[data-task-id=B] [data-task-complete]')).toBeVisible();
+});
+
+test('Move filters destinations from the keyboard and leaves unmatched input harmless', async ({ page }) => {
+    const row = page.locator('[data-task-id=samples]');
+    await row.click();
+    await page.keyboard.press('Meta+Shift+m');
+    const input = page.getByRole('textbox', { name: 'Move' });
+    await expect(input).toBeFocused();
+    await input.press('ArrowDown');
+    await expect(page.locator('.things-destination-list [data-current]')).toHaveText('Today');
+    await input.fill('zzz');
+    await input.press('Enter');
+    await expect(page.getByRole('menu')).toContainText('No results');
+    await input.press('Escape');
+    await expect(row).toBeVisible();
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Move…' }).click();
+    await expect(input).toBeFocused();
+    await input.fill('KITCH');
+    await input.press('Enter');
+    await expect(row).toHaveCount(0);
+    await page.locator('[data-view="project:kitchen"]').click();
+    await expect(row).toBeVisible();
+});
+
+test('Upcoming waits for a valid date and schedules only the dragged selection', async ({ page }) => {
+    await seedStudioHeading(page, 'Finishes');
+    const studio = page.locator('[data-view="project:studio"]');
+    await studio.click();
+    const row = (id: string) => page.locator('[data-task-id="' + id + '"]');
+    const upcoming = page.locator('[data-view=calendar]');
+    await row('A').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Deadline…' }).click();
+    const deadline = page.getByRole('textbox', { name: 'Type a date' });
+    await deadline.fill(localDateKey(5));
+    await deadline.press('Enter');
+    await expect(row('A').locator('.things-row-due')).toBeVisible();
+    await row('A').dragTo(upcoming);
+    const input = page.getByRole('textbox', { name: 'Type a date' });
+    await expect(input).toBeFocused();
+    await input.fill('2028-02-31');
+    await input.press('Enter');
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await input.press('Escape');
+    await expect(row('A')).toBeVisible();
+    await row('A').click();
+    await row('C').locator('[data-task-view-toggle]').click({ modifiers: ['ControlOrMeta'] });
+    await row('C').dragTo(upcoming);
+    await input.fill('tomorrow');
+    await input.press('Enter');
+    const future = page.getByRole('button', { name: /Future tasks/ });
+    await expect(future).toContainText('2');
+    await expect(row('B')).toBeVisible();
+    await expect(row('A')).toHaveCount(0);
+    await upcoming.click();
+    const tomorrow = page.locator('[data-calendar-day="' + localDateKey(1) + '"]');
+    await expect(tomorrow.locator('[data-task-id]')).toHaveCount(2);
+    await page.reload();
+    await studio.click();
+    await future.click();
+    await expect(page.locator('[data-heading-id=phase] [data-task-id=A]')).toBeVisible();
+    await expect(row('C')).toBeVisible();
+    await expect(row('A').locator('.things-row-due')).toBeVisible();
+    await future.click();
+    await expect(row('C')).toHaveCount(0);
+});
+
+test('completed project tasks can be disclosed without entering bulk selection', async ({ page }) => {
+    await page.locator('[data-view="project:studio"]').click();
+    await page.locator('[data-task-id=A] [data-task-complete]').click();
+    const completed = page.getByRole('button', { name: /Completed tasks/ });
+    await expect(completed).toHaveAttribute('aria-expanded', 'false');
+    await completed.click();
+    await expect(page.locator('.things-completed [data-task-id=A]')).toBeVisible();
+    await page.keyboard.press('Meta+a');
+    await expect(page.locator('[data-things-selected=true]')).toHaveCount(2);
+    await completed.click();
+    await expect(page.locator('[data-task-id=A]')).toHaveCount(0);
+});
+
+test('sidebar actions target the clicked area and project without changing the open list', async ({ page }) => {
+    const nav = page.locator('.things-sidebar');
+    const area = nav.locator('[data-view="area:home"]');
+    const studio = nav.locator('[data-view="project:studio"]');
+    const menu = page.getByRole('menu');
+    await nav.locator('[data-view=inbox]').click();
+    await area.click({ button: 'right' });
+    await menu.getByRole('button', { name: 'Rename' }).click();
+    await menu.getByRole('textbox').fill('House');
+    await menu.getByRole('textbox').press('Enter');
+    await expect(area).toHaveText('House');
+    await studio.click({ button: 'right' });
+    await menu.getByRole('button', { name: 'Move to Area' }).click();
+    await menu.getByRole('button', { name: 'House' }).click();
+    await expect(nav.locator('.things-area [data-view="project:studio"]')).toBeVisible();
+    await expect(page.locator('[data-things-list=inbox]')).toBeVisible();
+    await area.click({ button: 'right' });
+    await menu.getByRole('button', { name: 'New Project' }).click();
+    await menu.getByRole('textbox').fill('Bookshelf');
+    await menu.getByRole('textbox').press('Enter');
+    await expect(page.getByRole('heading', { name: 'Bookshelf' })).toBeVisible();
+    await expect(nav.locator('.things-area').getByText('Bookshelf')).toBeVisible();
+    await studio.click();
+    await expect(page.locator('[data-task-id=A]')).toBeVisible();
+    await page.locator('.things-header-menu').click();
+    await menu.getByRole('button', { name: 'Move to Area' }).click();
+    await menu.getByRole('button').first().click();
+    await expect(studio).not.toHaveClass(/nested/);
+    await expect(page.locator('[data-task-id=A]')).toBeVisible();
+});
+
+test('project archive requires confirmation and reactivation restores its tasks', async ({ page }) => {
+    const studio = page.locator('[data-view="project:studio"]');
+    const menu = page.getByRole('menu');
+    await studio.click({ button: 'right' });
+    await menu.getByRole('button', { name: 'Archive Project' }).click();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await studio.click();
+    await page.locator('.things-header-menu').click();
+    await menu.getByRole('button', { name: 'Archive Project' }).click();
+    await menu.getByRole('button', { name: 'Archive Project' }).click();
+    await expect(studio).toHaveCount(0);
+    await expect(page.locator('[data-task-complete]')).toHaveCount(0);
+    await page.keyboard.press('Meta+6');
+    await page.locator('.things-project-link').filter({ hasText: 'Studio tasks' }).click();
+    await page.getByRole('button', { name: 'Reactivate' }).click();
+    await expect(studio).toBeVisible();
+    await expect(page.locator('[data-task-id=A] [data-task-complete]')).toBeVisible();
+});
+
+test('QA navigation shortcuts reach Trash and toggle the sidebar and toolbar', async ({ page }) => {
+    await page.keyboard.press('Meta+7');
+    await expect(page.locator('[data-things-view=trash]')).toBeVisible();
+    await page.keyboard.press('Meta+1');
+    await expect(page.locator('[data-things-list=inbox]')).toBeVisible();
+    await page.keyboard.press('Meta+/');
+    await expect(page.locator('.things-sidebar')).toHaveCount(0);
+    await page.keyboard.press('Meta+/');
+    await expect(page.locator('.things-sidebar')).toBeVisible();
+    await page.keyboard.press('Meta+Alt+t');
+    await expect(page.locator('.things-shell')).toHaveClass(/things-hide-toolbar/);
+    await page.keyboard.press('Meta+Alt+t');
+    await expect(page.locator('.things-shell')).not.toHaveClass(/things-hide-toolbar/);
+});
+
+test('sidebar width follows dragging, survives reload and resets from the keyboard', async ({ page }) => {
+    const divider = page.getByRole('separator', { name: 'Sidebar width' });
+    await expect(divider).toHaveAttribute('aria-valuenow', '189');
+    const box = (await divider.boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 54, box.y + 20);
+    await page.mouse.up();
+    await expect(divider).toHaveAttribute('aria-valuenow', '239');
+    await page.reload();
+    await expect(divider).toHaveAttribute('aria-valuenow', '239');
+    await divider.press('ArrowLeft');
+    await expect(divider).toHaveAttribute('aria-valuenow', '229');
+    await page.setViewportSize({ width: 490, height: 438 });
+    await expect(divider).toHaveAttribute('aria-valuenow', '143');
+    await page.setViewportSize({ width: 640, height: 438 });
+    await expect(divider).toHaveAttribute('aria-valuenow', '229');
+    await divider.press('Enter');
+    await expect(divider).toHaveAttribute('aria-valuenow', '189');
+});
+
+test('compact filters keep the selected tag visible and long notes expand on demand', async ({ page }) => {
+    await page.addInitScript(() => {
+        const data = JSON.parse(localStorage.getItem('mindwtr-data')!);
+        data.tasks.find((task: { id: string }) => task.id === 'samples').tags = ['#one', '#two', '#three', '#four', '#five'];
+        data.projects.find((project: { id: string }) => project.id === 'studio').supportNotes =
+            'First line\nSecond line\nThird line\nFourth line\nLast line';
+        data.projects.find((project: { id: string }) => project.id === 'kitchen').supportNotes = 'Short note';
+        localStorage.setItem('mindwtr-data', JSON.stringify(data));
+    });
+    await page.reload();
+    const filters = page.getByRole('group', { name: 'Tags' });
+    const five = filters.getByRole('button', { name: 'five', exact: true });
+    await expect(five).toHaveCount(0);
+    await filters.getByRole('button', { name: 'Show all tags' }).click();
+    await five.click();
+    await filters.getByRole('button', { name: 'Show fewer tags' }).click();
+    await expect(five).toHaveAttribute('aria-pressed', 'true');
+    await expect(filters.getByRole('button', { name: 'Show all tags' })).toHaveText('+2');
+    await page.locator('[data-view="project:studio"]').click();
+    const notes = page.locator('.things-project-notes p');
+    await expect(page.getByRole('button', { name: 'Show full notes' })).toBeVisible();
+    expect(await notes.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+    await page.getByRole('button', { name: 'Show full notes' }).click();
+    expect(await notes.evaluate(node => node.scrollHeight <= node.clientHeight)).toBe(true);
+    await page.getByRole('button', { name: 'Collapse notes' }).click();
+    await expect(notes).toHaveAttribute('data-expanded', 'false');
+    await page.locator('[data-view="project:kitchen"]').click();
+    await expect(notes).toHaveText('Short note');
+    await expect(page.getByRole('button', { name: 'Show full notes' })).toHaveCount(0);
+});
+
+test('Reduce Motion disables the menu reveal and disclosure rotation transitions', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const disclosure = page.locator('.things-disclosure svg').first();
+    await expect(disclosure).toHaveCSS('transition-property', 'all');
+    await page.locator('[data-view="project:studio"]').click({ button: 'right' });
+    await expect(page.getByRole('menu')).toHaveCSS('animation-name', 'none');
 });

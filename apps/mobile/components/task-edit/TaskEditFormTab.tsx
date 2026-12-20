@@ -1,4 +1,5 @@
 import React from 'react';
+import { QuickCaptureTitleInput, type TitleChoices } from '../quick-capture-sheet/QuickCaptureTitleInput';
 import {
     Alert,
     View,
@@ -14,6 +15,7 @@ import {
     UIManager,
     findNodeHandle,
     type ScrollViewProps,
+    type TextInputProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Type } from 'lucide-react-native';
@@ -65,6 +67,7 @@ type TaskEditFormTabProps = {
     onDateChange: (event: DateTimePickerEvent, selectedDate?: Date) => void;
     containerWidth: number;
     textDirectionStyle: Record<string, any>;
+    titleChoices?: TitleChoices;
     titleDraft: string;
     focusStar?: { focused: boolean; disabled: boolean; label: string; onToggle: () => void };
     titleInputRef?: React.RefObject<TextInput | null>;
@@ -119,6 +122,7 @@ function TaskEditFormTabComponent({
     onDateChange,
     containerWidth,
     textDirectionStyle,
+    titleChoices,
     titleDraft,
     focusStar,
     titleInputRef,
@@ -132,6 +136,7 @@ function TaskEditFormTabComponent({
     suspendKeyboardHandling = false,
     accessibilityHidden = false,
 }: TaskEditFormTabProps) {
+    const localTitleRef = React.useRef<TextInput>(null);
     const [titleFocused, setTitleFocused] = React.useState(false);
     const formScrollRef = React.useRef<ScrollView | null>(null);
     const formScrollOffsetRef = React.useRef(0);
@@ -341,6 +346,26 @@ function TaskEditFormTabComponent({
     const detailsFilledCount = countFilledFields(detailsFields);
     const sectionResetKey = `${formResetKey ?? 'task'}:${draft ? 'loaded' : 'pending'}`;
 
+    const titleProps: TextInputProps = {
+        style: [styles.input, inputStyle, textDirectionStyle, styles.titleInput],
+        accessibilityLabel: t('taskEdit.titleLabel'),
+        value: titleDraft,
+        onChangeText: text => onTitleDraftChange(text.replace(/[\r\n]+/g, ' ')),
+        placeholderTextColor: tc.secondaryText,
+        multiline: true,
+        onFocus: () => {
+            onInputFocusTracked?.(undefined);
+            setTitleFocused(true);
+            onTitleInputFocusChange?.(true);
+        },
+        onBlur: () => {
+            setTitleFocused(false);
+            onTitleInputFocusChange?.(false);
+        },
+        onSelectionChange: event => onTitleSelectionChange?.(event.nativeEvent.selection),
+        selection: titleFocused ? undefined : { start: 0, end: 0 },
+    };
+
     return (
         <View
             accessibilityElementsHidden={accessibilityHidden}
@@ -416,25 +441,11 @@ function TaskEditFormTabComponent({
                                 </TouchableOpacity>
                                 </View>
                             </View>
-                            <TextInput
-                            ref={titleInputRef}
-                            style={[styles.input, inputStyle, textDirectionStyle, styles.titleInput]}
-                            value={titleDraft}
-                            onChangeText={(text) => onTitleDraftChange(text.replace(/[\r\n]+/g, ' '))}
-                            placeholderTextColor={tc.secondaryText}
-                            multiline
-                            onFocus={() => {
-                                onInputFocusTracked?.(undefined);
-                                setTitleFocused(true);
-                                onTitleInputFocusChange?.(true);
-                            }}
-                            onBlur={() => {
-                                setTitleFocused(false);
-                                onTitleInputFocusChange?.(false);
-                            }}
-                            onSelectionChange={(event) => onTitleSelectionChange?.(event.nativeEvent.selection)}
-                            selection={titleFocused ? undefined : { start: 0, end: 0 }}
-                        />
+                        {titleChoices ? (
+                            <QuickCaptureTitleInput {...titleProps} {...titleChoices} inputRef={titleInputRef ?? localTitleRef} tc={tc} />
+                        ) : (
+                            <TextInput {...titleProps} ref={titleInputRef} />
+                        )}
                     </View>
                     {aiEnabled && (
                         <View style={styles.aiRow}>

@@ -24,7 +24,6 @@ private const val NOTE_NAME = "com.google.android.gms.actions.extra.NAME"
 private const val NOTE_TEXT = "com.google.android.gms.actions.extra.TEXT"
 
 
-private const val IMPORT_BYTES = 400_004
 
 
 private val TILE_ROUTES = setOf("review", "calendar", "contexts", "board", "trash", "history", "settings")
@@ -54,23 +53,25 @@ fun Intent.entryInput(): JSONObject? = runCatching {
     getStringExtra(CoreNotifications.EXTRA_OPEN)?.let { data -> return@runCatching JSONObject().put("kind", "notification").put("data", JSONObject(data)) }
     when (action) {
         Intent.ACTION_VIEW -> dataString?.let { JSONObject().put("kind", "link").put("url", it).put("scheme", BuildConfig.URL_SCHEME) }
-        Intent.ACTION_SEND -> when {
-            type == null -> null
-            type!!.startsWith("text/plain") -> JSONObject().put("kind", "share")
-                .extra("text", getStringExtra(Intent.EXTRA_TEXT)).extra("title", getCharSequenceExtra(Intent.EXTRA_TITLE)?.toString())
-                .extra("subject", getStringExtra(Intent.EXTRA_SUBJECT))
-            else -> fileShare(listOfNotNull(IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java)))
+        Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
+            val streams = if (action == Intent.ACTION_SEND_MULTIPLE)
+                IntentCompat.getParcelableArrayListExtra(this, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else listOfNotNull(IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java))
+            val items = clipData?.let { clip -> List(minOf(clip.itemCount, SharedFileStager.MAX_FILES)) { clip.getItemAt(it) } }.orEmpty()
+            val uris = (streams + items.mapNotNull { it.uri }).distinct()
+            val links = uris.filter { it.scheme == "https" || it.scheme == "http" }
+            val body = getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+                ?: items.mapNotNull { it.text }.joinToString("\n").ifBlank { null }
+                ?: getStringExtra(Intent.EXTRA_HTML_TEXT)?.let { androidx.core.text.HtmlCompat.fromHtml(it, 0).toString() }
+            val text = (listOfNotNull(body) + links.map { it.toString() }.filterNot { body?.contains(it) == true }).joinToString("\n")
+            shareInput((uris - links.toSet()).map { it.toString() }, text,
+                getCharSequenceExtra(Intent.EXTRA_TITLE)?.toString(), getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString())
         }
-        Intent.ACTION_SEND_MULTIPLE -> fileShare(IntentCompat.getParcelableArrayListExtra(this, Intent.EXTRA_STREAM, Uri::class.java).orEmpty())
         CREATE_NOTE -> JSONObject().put("kind", "createNote").extra("name", getStringExtra(NOTE_NAME))
             .extra("text", getStringExtra(NOTE_TEXT)).extra("extraText", getStringExtra(Intent.EXTRA_TEXT))
         else -> null
     }
 }.getOrNull()
-
-private fun fileShare(uris: List<Uri>): JSONObject = JSONObject().put("kind", "files")
-    .put("uris", JSONArray(uris.take(SharedFileStager.MAX_FILES).map { it.toString() }))
-
 
 class ContentSharedFileSource(private val context: Context) : SharedFileStager.Source {
     override fun open(uri: String): InputStream? = context.contentResolver.openInputStream(Uri.parse(uri))
@@ -87,20 +88,6 @@ class ContentSharedFileSource(private val context: Context) : SharedFileStager.S
         if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) cursor.getString(index) else null
     }
 }
-
-
-fun Context.readPickedText(uri: Uri): String? = runCatching {
-    contentResolver.openInputStream(uri)?.use { input ->
-        val bytes = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8_192)
-        while (bytes.size() < IMPORT_BYTES) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            bytes.write(buffer, 0, read)
-        }
-        if (bytes.size() >= IMPORT_BYTES) null else bytes.toString(Charsets.UTF_8.name())
-    }
-}.getOrNull()
 
 
 class EntryRouter(private val shell: InboxViewModel, dir: File, private val stager: SharedFileStager) {
@@ -195,7 +182,8 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
             val (reply, view) = try {
                 val reply = if (staged == null) runtime.menuRead("entryPoint", entry.input) else runtime.attachmentRequest("prepareSharedFiles",
 
-                    JSONObject().put("requestId", entry.id).put("files", staged).put("text", JSONObject.NULL).put("subject", JSONObject.NULL).toString())
+                    JSONObject().put("requestId", entry.id).put("files", staged).put("text", input.opt("text") ?: JSONObject.NULL)
+                        .put("subject", input.opt("subject") ?: JSONObject.NULL).toString())
                 check(reply.getInt("version") == 1) { "Unsupported core contract" }
 
 
@@ -259,7 +247,8 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
             lifecycle.deferred(entry)
             return
         }
-        open(reply, view, runCatching { JSONObject(entry.input).optString("url").ifEmpty { null } }.getOrNull())
+        val input = JSONObject(entry.input)
+        open(reply, view, input.optString("url").ifEmpty { null }, input.optString("kind") in setOf("share", "files"))
         lifecycle.opened(entry)
 
         stager.discard(entry.id)
@@ -267,7 +256,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
     }
 
 
-    private fun open(reply: JSONObject, view: JSONObject?, url: String? = null): Unit = with(shell) {
+    private fun open(reply: JSONObject, view: JSONObject?, url: String? = null, shared: Boolean = false): Unit = with(shell) {
 
         reply.optJSONObject("contextAutomation")?.let { trigger ->
             val outcome = queueTrigger(trigger.getString("action"), trigger.getString("context")) { CoreWork.enqueue(getApplication(), CoreJob.CONTEXT, it) }
@@ -285,7 +274,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
             closeEditor()
         }
         reply.menuText("route")?.let { go(it, reply, url) }
-        reply.optJSONObject("captureModal")?.let { captureModal.opened(it.getJSONObject("params"), view ?: return) }
+        reply.optJSONObject("captureModal")?.let { captureModal.opened(it.getJSONObject("params"), view ?: return, shared) }
         val capture = reply.optJSONObject("capture") ?: return
 
         closeSearch()

@@ -1,6 +1,5 @@
 package tech.dongdongbh.mindwtr.pilot
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -25,7 +24,6 @@ import tech.dongdongbh.mindwtr.pilot.core.CoreHost
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -35,12 +33,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -60,6 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -75,7 +76,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.testTag
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -100,33 +101,6 @@ import androidx.compose.ui.zIndex
 import org.json.JSONObject
 
 
-@Composable
-fun EditorTabs(model: InboxViewModel, editor: TaskEditor) {
-    val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border)) {
-        BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)) {
-            val indicatorWidth = maxWidth / 2
-            val indicatorOffset by animateDpAsState(if (editor.tab == "view") indicatorWidth else 0.dp, label = "editorTabIndicator")
-            Box(Modifier.matchParentSize().wrapContentWidth(Alignment.Start).offset(x = indicatorOffset).width(indicatorWidth).clip(shape).background(c.tint))
-            Row(Modifier.fillMaxWidth()) {
-                for ((tab, icon, key) in listOf(Triple("task", SettingsLucide.Pencil, "markdown.edit"), Triple("view", Lucide.Eye, "markdown.preview"))) {
-                    val open = editor.tab == tab
-                    val label = t(key)
-                    Row(Modifier.weight(1f)
-                        .clearAndSetSemantics { contentDescription = label; role = Role.Tab; selected = open; onClick { model.editorTab(tab); true } }
-                        .clickable { model.editorTab(tab) }.padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, null, tint = if (open) c.onTint else c.text, modifier = Modifier.size(16.dp))
-                        Text(label, style = rnText(14, 600), color = if (open) c.onTint else c.text, modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pickStatus: () -> Unit, follow: (JSONObject) -> Unit, modifier: Modifier) = with(model) {
@@ -139,7 +113,8 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
         view.menuText("readOnlyHint")?.let { Text(it, style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(bottom = 16.dp)) }
         val labels = view.getJSONObject("markdownLabels")
         for (row in view.menuObjects("rows")) when (row.getString("type")) {
-            "title" -> ViewCard(row.getString("label")) { Text(row.getString("value"), style = rnText(17, 700, 23), color = c.text) }
+            "title" -> Text(row.getString("value"), style = rnText(24, 600, 30, -0.4f), color = c.text,
+                modifier = Modifier.padding(bottom = 16.dp).semantics { heading() })
             "status" -> ViewCard {
                 val editable = row.getBoolean("editable") && !locked
                 val status = row.menuText("status")
@@ -239,14 +214,14 @@ internal fun CapturedLine(captured: JSONObject?) {
 
 @Composable
 private fun ViewLabel(label: String) =
-    Text(label.uppercase(), style = rnText(12, 700, letterSpacing = 0.4f), color = LocalTheme.current.colors.secondaryText)
+    Text(label, style = rnText(13, 500), color = LocalTheme.current.colors.secondaryText)
 
 
 @Composable
 private fun ViewCard(label: String? = null, spoken: String? = null, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val c = LocalTheme.current.colors
     val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)
+    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape).background(c.cardBg)
         .then(if (onClick != null) Modifier.clearAndSetSemantics { contentDescription = spoken ?: label.orEmpty(); role = Role.Button; onClick { onClick(); true } }
             .clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -387,13 +362,13 @@ internal fun inline(runs: List<JSONObject>, labels: JSONObject, tint: androidx.c
 
 
 @Composable
-fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean) = with(model) {
+fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, details: Boolean = false, composerFocus: FocusRequester = remember { FocusRequester() }) = with(model) {
     val field = editor.view.checklistField ?: return
     val theme = LocalTheme.current
     val c = theme.colors
     val labels = field.getJSONObject("labels")
     var ordering by rememberSaveable(editor.id) { mutableStateOf(false) }
-    val reorder = field.getBoolean("canReorder")
+    val reorder = details && field.getBoolean("canReorder")
     val session = remember(editor.session) { ChecklistRowSession(editor.session) }
     if (!editsPending) session.settle(field.menuObjects("items"), error == null)
     val rows = session.sync(field.menuObjects("items"))
@@ -445,7 +420,7 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean) =
     }
     DisposableEffect(editor.session) { onDispose { scroll?.dragging?.invoke(false) } }
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (reorder) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Lucide.ListChecks, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
             Text(field.getString("label").uppercase(), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(start = 6.dp).weight(1f))
             if (reorder) {
@@ -457,15 +432,14 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean) =
                     contentAlignment = Alignment.Center) { Text(label, style = rnText(12, 700), color = c.tint) }
             }
         }
-        if (editor.view.canPreserveChecklistOnRepeat && field.menuObjects("items").isNotEmpty()) {
+        if (details && editor.view.canPreserveChecklistOnRepeat && field.menuObjects("items").isNotEmpty()) {
             SwitchRow(t("taskEdit.resetChecklistOnRepeat"), t("taskEdit.resetChecklistOnRepeatHint"), !editor.flag("preserveChecklistOnRepeat"), !locked) {
                 editFields(mapOf("preserveChecklistOnRepeat" to !editor.flag("preserveChecklistOnRepeat")))
             }
         }
-        val shape = RoundedCornerShape(10.dp)
         val dragFrom = rows.indexOfFirst { it.identity == previewRow }
         val dragTo = rows.indexOfFirst { it.identity == dragTarget }
-        Column(Modifier.fillMaxWidth().background(c.cardBg, shape).rnBorder(1.dp, c.border, shape).padding(8.dp)) {
+        Column(Modifier.fillMaxWidth()) {
             for ((position, row) in rows.withIndex()) key(row.identity) {
                 val item = row.item
                 val index = item.getInt("index")
@@ -481,8 +455,8 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean) =
                         }
                     }
                     .then(if (dragged) Modifier.background(c.cardBg) else Modifier)) {
-                    Row(Modifier.fillMaxWidth().then(if (ordering && reorder) Modifier else Modifier.rnBorderBottom(c.border)), verticalAlignment = Alignment.CenterVertically) {
-                        Box {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (details) Box {
                             var handleTop by remember(row.identity) { mutableFloatStateOf(0f) }
                             Box(Modifier.size(44.dp).onGloballyPositioned { handleTop = it.positionInWindow().y }
                                 .semantics { contentDescription = labels.getString("drag"); role = Role.Button }
@@ -536,17 +510,11 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean) =
                 }
             }
             if (!ordering || !reorder) {
-                val addLabel = labels.getString("add")
-                val addItem = { editChecklist(JSONObject().put("kind", "add")) }
-                val add = RoundedCornerShape(8.dp)
-                Row(Modifier.padding(top = 6.dp).fillMaxWidth().clip(add).background(c.cardBg).rnBorder(1.dp, c.border, add)
-                    .clearAndSetSemantics { contentDescription = addLabel; role = Role.Button; testTag = "checklist-add-item"; if (structuralEnabled) onClick { addItem(); true } else disabled() }
-                    .clickable(enabled = structuralEnabled) { addItem() }
-                    .padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Lucide.PlusPlain, null, tint = c.tint, modifier = Modifier.size(14.dp))
-                    Text(addLabel, style = rnText(12, 700), color = c.tint, modifier = Modifier.padding(start = 5.dp))
+                // Keep one stable input mounted while core appends each submitted line.
+                key(editor.session, CHECKLIST_ADD) {
+                    ChecklistComposer(editor.checklistAdd, !locked, composerFocus, model::typeChecklistAdd, model::submitChecklistAdd)
                 }
-                if (field.getBoolean("canReset")) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp)) {
+                if (details && field.getBoolean("canReset")) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp)) {
                     val reset = labels.getString("reset")
                     val box = RoundedCornerShape(12.dp)
                     val canReset = !locked && writable && failedAction == null
@@ -581,8 +549,13 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
     val text = input.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(checklistFocus) { if (checklistFocus == id) { runCatching { focus.requestFocus() }; checklistFocused() } }
+    fun insertNext() {
+        if (input.text.isNotBlank() && model.editor?.checklistStructurePending != true) {
+            editChecklist(JSONObject().put("kind", "insertAfter").put("index", index).put("text", input.text), typed)
+        }
+    }
     val struck = item.getBoolean("struck")
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         val done = item.getBoolean("completed")
         val label = item.getString("checkboxLabel")
         Box(Modifier.size(44.dp).clearAndSetSemantics {
@@ -590,7 +563,7 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
             if (!structuralLocked) onClick { editChecklist(JSONObject().put("kind", "toggle").put("index", index)); true } else disabled()
         }.clickable(enabled = !structuralLocked) { editChecklist(JSONObject().put("kind", "toggle").put("index", index)) }, contentAlignment = Alignment.Center) {
             val box = RoundedCornerShape(6.dp)
-            Box(Modifier.size(28.dp).clip(box).rnBorder(2.dp, c.tint, box).background(if (done) c.tint else c.cardBg), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(20.dp).clip(box).rnBorder(1.5.dp, if (done) c.tint else c.secondaryText, box).background(if (done) c.tint else c.bg), contentAlignment = Alignment.Center) {
                 if (done) Icon(Lucide.CheckBold, null, tint = c.onTint, modifier = Modifier.size(12.dp))
             }
         }
@@ -605,10 +578,12 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
         }, enabled = !locked && !editor.checklistStructurePending, singleLine = true, cursorBrush = SolidColor(c.tint),
             textStyle = rnText(16, 400).copy(color = if (struck) c.secondaryText else c.text, textDecoration = if (struck) TextDecoration.LineThrough else null),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = {
-                if (model.editor?.checklistStructurePending != true) editChecklist(JSONObject().put("kind", "insertAfter").put("index", index).put("text", text), typed)
-            }),
-            modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { typing = it.isFocused }.semantics { contentDescription = inputLabel }.testTag("checklist-item-input"),
+            keyboardActions = KeyboardActions(onNext = { insertNext() }),
+            modifier = Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
+                if (input.composition != null || (event.key != Key.Enter && event.key != Key.NumPadEnter)) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyDown) insertNext()
+                true
+            }.onFocusChanged { typing = it.isFocused }.semantics { contentDescription = inputLabel }.testTag("checklist-item-input"),
             decorationBox = { inner -> Box { if (text.isEmpty()) Text(placeholder, style = rnText(16, 400), color = c.secondaryText); inner() } })
         val remove = "${t("common.delete")}: ${item.getString("orderTitle")}"
         val drop = { beforeRemove(); editChecklist(JSONObject().put("kind", "remove").put("index", index)) }
@@ -616,5 +591,34 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
             .clickable(enabled = !structuralLocked) { drop() }, contentAlignment = Alignment.Center) {
             Text("×", style = rnText(20, 300), color = c.secondaryText)
         }
+    }
+}
+
+@Composable
+internal fun ChecklistComposer(text: String, enabled: Boolean, focus: FocusRequester, change: (String) -> Unit, submit: () -> Unit) {
+    val c = LocalTheme.current.colors
+    val label = t("taskEdit.tapToAdd")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(44.dp).clickable(enabled = enabled) { focus.requestFocus() },
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.size(20.dp).rnBorder(1.5.dp, c.secondaryText, RoundedCornerShape(6.dp)))
+        }
+        BasicTextField(text, change, enabled = enabled, singleLine = true,
+            textStyle = rnText(16, 400, 22).copy(color = c.text), cursorBrush = SolidColor(c.tint),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { submit() }),
+            modifier = Modifier.weight(1f).focusRequester(focus).testTag("checklist-add-item")
+                .semantics { contentDescription = label }
+                .onPreviewKeyEvent { event ->
+                    if (event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                    if (event.type == KeyEventType.KeyDown) submit()
+                    true
+                },
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 11.dp)) {
+                    if (text.isEmpty()) Text(label, style = rnText(16, 400, 22), color = c.secondaryText)
+                    inner()
+                }
+            })
     }
 }

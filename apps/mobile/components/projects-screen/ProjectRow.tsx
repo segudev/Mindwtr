@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { getProjectRowStatus, isFocusedProjectMissingNextAction, tFallback, type Project } from '@mindwtr/core';
 import * as Haptics from 'expo-haptics';
-import { Copy, Trash2, AlertTriangle, MoreHorizontal } from 'lucide-react-native';
+import { projectIcon } from './project-icons';
+import { Pin, Copy, Trash2, AlertTriangle, MoreHorizontal } from 'lucide-react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
 import { FocusStarIcon } from '@/components/FocusStarIcon';
@@ -22,6 +23,9 @@ type StatusPalette = Record<Project['status'], { text: string; bg: string; borde
 
 type ProjectRowProps = {
     project: Project;
+    accent?: string;
+    icon?: string;
+    pinned?: boolean;
     taskSummary?: ProjectTaskSummary;
     tc: ThemeColors;
     focusedCount: number;
@@ -44,6 +48,9 @@ const PROJECT_SWIPE_DRAG_OFFSET = 28;
 
 export function ProjectRow({
     project,
+    accent,
+    icon,
+    pinned,
     taskSummary,
     tc,
     focusedCount,
@@ -57,6 +64,7 @@ export function ProjectRow({
     onMoveDown,
     onMoveToArea,
 }: ProjectRowProps) {
+    const ProjectIcon = Platform.OS === 'android' ? projectIcon(icon) : null;
     const nextAction = taskSummary?.nextAction;
     const taskCount = taskSummary?.activeTaskCount ?? 0;
     const taskCountLabel = `${taskCount} ${t('common.tasks')}`;
@@ -156,7 +164,9 @@ export function ProjectRow({
                 <View style={styles.projectContent}>
                     <View style={styles.projectTitleRow}>
                         <View style={styles.projectTitleContent}>
-                            <Text style={[styles.projectTitle, { color: tc.text }]} numberOfLines={1}>
+                            {ProjectIcon && <ProjectIcon size={18} color={accent ?? tc.secondaryText} accessible={false} />}
+                            {ProjectIcon && pinned && <Pin size={15} color={accent ?? tc.secondaryText} accessibilityLabel={t('nav.pinnedProjects')} />}
+                            <Text style={[styles.projectTitle, { color: tc.text, flexShrink: 1 }]} numberOfLines={ProjectIcon ? 2 : 1}>
                                 {project.title}
                             </Text>
                         </View>

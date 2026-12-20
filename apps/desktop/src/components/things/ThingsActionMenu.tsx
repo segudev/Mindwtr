@@ -22,9 +22,14 @@ export function ThingsActionMenu({ anchor, label, onClose, children }: Props) {
             panel.style.top = Math.max(margin, top) + 'px';
         };
         position();
-        panel.querySelector('button')?.focus({ preventScroll: true });
+        panel.querySelector<HTMLElement>('input,button')?.focus({ preventScroll: true });
+        const observer = new ResizeObserver(position);
+        observer.observe(panel);
         window.addEventListener('resize', position);
-        return () => window.removeEventListener('resize', position);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', position);
+        };
     }, [anchor]);
 
     useLayoutEffect(() => {
@@ -52,6 +57,7 @@ export function ThingsActionMenu({ anchor, label, onClose, children }: Props) {
             aria-label={label}
             onContextMenu={(event) => event.preventDefault()}
             onKeyDown={(event) => {
+                if (event.target instanceof HTMLInputElement && event.key !== 'Escape') return;
                 const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Tab'];
                 if (!keys.includes(event.key)) return;
                 event.preventDefault();

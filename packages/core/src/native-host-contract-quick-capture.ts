@@ -1,3 +1,5 @@
+import { createTaskTokenUsageAccumulator, getFrequentTaskTokensFromUsage } from './task-token-usage';
+import { formatTaskTokenInput } from './task-token-input';
 import { acceptCaptureSuggestion, captureAutocompleteSuggestions, captureAutocompleteTrigger } from './capture-autocomplete';
 import { isCaptureDestinationAvailable, readCaptureDestination, readCaptureDestinationSnapshot } from './capture-destination';
 import { freezeQuickCaptureAudioDestination } from './quick-capture-model';
@@ -21,6 +23,7 @@ import {
     createQuickCaptureOptions,
     getQuickCaptureBulkConfirm,
     getQuickCaptureContextChoices,
+    normalizeQuickCaptureContext,
     getQuickCaptureInvalidDateNotice,
     planQuickCaptureSave,
     planQuickCaptureTask,
@@ -87,7 +90,45 @@ export type NativeQuickCapturePicker =
     | ({ kind: 'context'; query: string } & Windowed<ContextPicker>)
     | ({ kind: 'priority' } & PriorityPicker);
 
-export type NativeQuickCaptureView = QuickCaptureView & {
+type CaptureShortcuts = {
+    frequentContexts: string[];
+    recentDestination: { label: string; edit: Extract<QuickCaptureEdit, { type: 'selectDestination' }> } | null;
+};
+
+function captureShortcuts(tasks: readonly Task[], ctx: QuickCaptureContext): CaptureShortcuts {
+    const usage = createTaskTokenUsageAccumulator();
+    const names = new Map<string, string>();
+    const projects = new Map(ctx.projects.filter(isSelectableProjectForTaskAssignment).map(p => [p.id, p.title]));
+    const areas = new Map(ctx.areas.filter(a => !a.deletedAt).map(a => [a.id, a.name]));
+    let recentDestination: CaptureShortcuts['recentDestination'] = null;
+    let latest = '';
+    for (const task of tasks) {
+        if (task.deletedAt || task.purgedAt || task.status === 'archived') continue;
+        usage.add(task, row => row.contexts?.map(raw => {
+            const name = normalizeQuickCaptureContext(raw);
+            const key = name.toLowerCase();
+            if (!name || name.length > 500) return null;
+            if (!names.has(key)) names.set(key, name);
+            return key;
+        }));
+        // Completing an old task must not make its project the last capture location.
+        if (task.createdAt <= latest) continue;
+        const destination = task.projectId ? { kind: 'project' as const, id: task.projectId }
+            : task.areaId ? { kind: 'area' as const, id: task.areaId } : null;
+        if (!destination) continue;
+        const label = (destination.kind === 'project' ? projects : areas).get(destination.id);
+        if (!label) continue;
+        latest = task.createdAt;
+        recentDestination = { label, edit: { type: 'selectDestination', destination } };
+    }
+    const frequentContexts = getFrequentTaskTokensFromUsage(usage.toUsage(), 3).map(key => names.get(key)!);
+    return { frequentContexts, recentDestination };
+}
+
+export type NativeQuickCaptureView = QuickCaptureView & CaptureShortcuts & {
+    reminderDefault: boolean;
+    projectAreaLabel: string;
+    startClock: string | null;
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
 
     revision: string;
@@ -176,7 +217,20 @@ const readOptionDate = (value: unknown): string | null | undefined => {
 };
 const isId = (value: unknown) => value === null || (isText(value) && value.length > 0);
 
-const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | 'sectionId' | 'audioDestination' | 'status'>, (value: unknown) => boolean> = {
+const validChecklist = (value: unknown) => Array.isArray(value) && value.length > 0 && value.length <= 1000
+    && value.every(item => isObjectRecord(item) && hasKeys(item, ['id', 'title', 'isCompleted'])
+        && isText(item.id, 36) && UUID_PATTERN.test(item.id) && isNonemptyText(item.title) && typeof item.isCompleted === 'boolean')
+    && new Set(value.map(item => item.id)).size === value.length;
+
+const validCanvas = (value: unknown) => value === undefined || (isObjectRecord(value)
+    && hasKeys(value, [], ['status', 'tags', 'checklist', 'reminderPolicy', 'repeat'])
+    && (value.status === undefined || ['inbox', 'next', 'waiting', 'someday', 'reference', 'done'].some(s => s === value.status))
+    && (value.tags === undefined || isStrings(value.tags))
+    && (value.checklist === undefined || validChecklist(value.checklist))
+    && (value.reminderPolicy === undefined || value.reminderPolicy === 'send' || value.reminderPolicy === 'skip')
+    && (value.repeat === undefined || ['daily', 'weekly', 'monthly', 'yearly'].some(rule => rule === value.repeat)));
+
+const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | 'sectionId' | 'audioDestination' | 'status' | 'canvas'>, (value: unknown) => boolean> = {
     note: (value) => isText(value, NOTE_LIMIT),
     dueDate: (value) => readOptionDate(value) !== undefined,
     dueDateHasTime: (value) => typeof value === 'boolean',
@@ -193,7 +247,7 @@ const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | '
 const readOptions = (value: unknown): QuickCaptureOptions | null => {
     if (!isObjectRecord(value)) return null;
     const keys = Object.keys(OPTION_CHECKS) as (keyof typeof OPTION_CHECKS)[];
-    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status']) || !keys.every((key) => key in value && OPTION_CHECKS[key](value[key]))
+    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status', 'canvas']) || !validCanvas(value.canvas) || !keys.every((key) => key in value && OPTION_CHECKS[key](value[key]))
         || (value.status !== undefined && value.status !== 'next')
         || (value.destination !== undefined && !readCaptureDestination(value.destination))
         || (value.audioDestination !== undefined && !readCaptureDestinationSnapshot(value.audioDestination))) return null;
@@ -202,7 +256,8 @@ const readOptions = (value: unknown): QuickCaptureOptions | null => {
     const options = {
         ...value,
         dueDate: readOptionDate(value.dueDate),
-        startTime: readOptionDate(value.startTime),
+        // An explicit calendar day must stay date-only through later edits and submission.
+        startTime: value.startTime,
         contexts: [...(value.contexts as string[])],
     } as QuickCaptureOptions;
     return resolveFeatureFlags(useTaskStore.getState().settings).priorities ? options : { ...options, priority: null };
@@ -226,7 +281,7 @@ const isNonemptyText = (value: unknown): value is string => isText(value, TEXT_L
 const readOriginalOptions = (value: unknown): QuickCaptureOptions | null => {
     if (!isObjectRecord(value)) return null;
     const keys = Object.keys(OPTION_CHECKS) as (keyof typeof OPTION_CHECKS)[];
-    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status'])
+    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status', 'canvas']) || !validCanvas(value.canvas)
         || (value.status !== undefined && value.status !== 'next')
         || (value.destination !== undefined && !readCaptureDestination(value.destination))
         || (value.audioDestination !== undefined && !readCaptureDestinationSnapshot(value.audioDestination)) || !keys.every((key) => key === 'dueDate' || key === 'startTime'
@@ -237,6 +292,7 @@ const readOriginalOptions = (value: unknown): QuickCaptureOptions | null => {
         ...(value.destination !== undefined ? { destination: readCaptureDestination(value.destination)! } : {}),
         ...(value.audioDestination !== undefined ? { audioDestination: readCaptureDestinationSnapshot(value.audioDestination)! } : {}),
         ...(typeof value.sectionId === 'string' ? { sectionId: value.sectionId } : {}),
+        ...(value.canvas !== undefined ? { canvas: value.canvas } : {}),
         ...(value.status === 'next' ? { status: 'next' } : {}) } as QuickCaptureOptions;
 };
 
@@ -277,7 +333,8 @@ const CAPTURE_TASK_CHECKS: Partial<Record<keyof Task, (value: unknown) => boolea
     pushCount: (v) => v === 0, rev: (v) => v === 1, revBy: isNonemptyText,
     createdAt: isInstant, updatedAt: isInstant, completedAt: isInstant,
     isFocusedToday: (v) => typeof v === 'boolean', suppressMindwtrReminders: (v) => typeof v === 'boolean',
-    reminderPolicy: (v) => v === 'inherit',
+    reminderPolicy: (v) => v === 'inherit' || v === 'send' || v === 'skip',
+    checklist: validChecklist,
     priority: (v) => QUICK_CAPTURE_PRIORITY_OPTIONS.includes(v as TaskPriority),
     energyLevel: (v) => ['low', 'medium', 'high'].includes(v as string),
     assignedTo: isNonemptyText, description: (v) => isText(v, NOTE_LIMIT + TEXT_LIMIT),
@@ -291,13 +348,15 @@ const CAPTURE_TASK_CHECKS: Partial<Record<keyof Task, (value: unknown) => boolea
         && (v.until === undefined || isCaptureDate(v.until)),
     attachments: (v) => Array.isArray(v) && v.length <= 1000 && v.every(isLinkAttachment),
 };
-const readPreparedTask = (value: unknown, version: 1 | 2 = 1): Task | null => {
+const readPreparedTask = (value: unknown, version: 1 | 2 = 1, canvas?: QuickCaptureOptions['canvas']): Task | null => {
     if (!isObjectRecord(value) || !canonicalMetadata(value)
         || !['id', 'title', 'status', 'taskMode', 'tags', 'contexts', 'pushCount', 'isFocusedToday'].every((key) => key in value)
         || !Object.keys(value).every((key) => TASK_SYNC_FIELD_SCHEMA.some((field) => field.name === key)
             && (value[key] === undefined || CAPTURE_TASK_CHECKS[key as keyof Task]?.(value[key]) === true
                 || version === 2 && key === 'timeEstimate' && isNativeCaptureCopilotEstimate(value[key])))) return null;
     const task = value as unknown as Task;
+    if (!sameJson(task.checklist ?? [], canvas?.checklist ?? [])
+        || (task.reminderPolicy ?? 'inherit') !== (canvas?.reminderPolicy ?? 'inherit')) return null;
     if (task.order !== task.orderNum || (task.projectId && task.areaId) || (task.sectionId && !task.projectId)) return null;
     if (task.projectId ? !Number.isFinite(task.order) : task.order !== undefined) return null;
     if (!sameJson(taskToSqliteRow(task), taskToSqliteRow(normalizeTaskLifecycleFields(task)))) return null;
@@ -339,7 +398,7 @@ const readPreparedCapture = (value: unknown): AnyPreparedQuickCapture | null => 
             || !isNativeJsonWithinBytes(value))) return null;
     const copilot = value.version === 2 ? readCopilotCaptureRequest(value.request) : null;
     const request = value.version === 2 ? copilot?.capture : readCaptureRequest(value.request);
-    const task = readPreparedTask(value.task, value.version);
+    const task = readPreparedTask(value.task, value.version, request?.options.canvas);
     const project = value.project === null ? null : readPreparedProject(value.project);
     if (!request || !task || (value.project !== null && !project) || request.captureId !== task.id
         || (project && (task.projectId !== project.id || project.createdAt !== task.createdAt || project.revBy !== task.revBy))
@@ -450,7 +509,7 @@ const readPreparedLines = (value: unknown): NativePreparedQuickCaptureLines | nu
     for (const [index, row] of value.tasks.entries()) {
         bytes += jsonBytes(row);
         if (bytes > NATIVE_PREPARED_CAPTURE_LINES_MAX_BYTES) return null;
-        const task = readPreparedTask(row);
+        const task = readPreparedTask(row, 1, request.options.canvas);
         if (!task || task.id !== request.captureIds[index]
             || index > 0 && (task.createdAt !== tasks[0].createdAt || task.revBy !== tasks[0].revBy)) return null;
         tasks.push(task);
@@ -558,13 +617,16 @@ const isEdit = (edit: unknown): edit is QuickCaptureEdit => {
                 && (edit.priority === null || QUICK_CAPTURE_PRIORITY_OPTIONS.includes(edit.priority as TaskPriority));
         case 'setAddAnother':
             return typeof edit.value === 'boolean';
+        case 'setStartDay':
         case 'setDueDay':
             return isText(edit.day, 10);
+        case 'setStartTime':
         case 'setDueTime':
             return isText(edit.time, 5);
         case 'resetProject':
         case 'clearContexts':
         case 'toggleFocus':
+        case 'clearStartDay':
         case 'clearDueDate':
         case 'clearDueTime':
             return true;
@@ -695,9 +757,19 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         });
     };
 
+    // A view is built on every keystroke. Re-rank only on a store change.
+    let shortcuts: (Pick<QuickCaptureContext, 'projects' | 'areas'> & { tasks: Task[]; data: CaptureShortcuts }) | undefined;
     const view = (text: string, options: QuickCaptureOptions, picker: NativeQuickCapturePickerInput | null): NativeHostResult<NativeQuickCaptureView> => {
         const ctx = context();
         const built = buildQuickCaptureView(text, options, ctx);
+        const destination = built.destination.value;
+        const projectArea = destination.kind === 'project' ? ctx.projects.find(p => p.id === destination.id)?.areaId : null;
+        const tasks = useTaskStore.getState()._allTasks;
+        if (!shortcuts || shortcuts.tasks !== tasks || shortcuts.projects !== ctx.projects || shortcuts.areas !== ctx.areas) {
+            shortcuts = { tasks, projects: ctx.projects, areas: ctx.areas, data: captureShortcuts(tasks, ctx) };
+        }
+        const { frequentContexts, recentDestination } = shortcuts.data;
+        const suggestDestination = built.destination.value.kind === 'none' && !built.destination.pendingProjectTitle;
         let shown: NativeQuickCapturePicker | null = null;
         if (picker?.kind === 'destination') shown = { kind: 'destination', query: picker.query ?? '', ...windowed(buildQuickCaptureDestinationPicker(text, options, ctx, picker.query ?? '')) };
         if (picker?.kind === 'project') shown = { kind: 'project', query: picker.query ?? '', ...windowed(buildQuickCaptureProjectPicker(options, ctx, picker.query ?? '')) };
@@ -711,7 +783,12 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         }
         return {
             ok: true,
-            value: { ...built, version: NATIVE_HOST_CONTRACT_VERSION, revision: deps.revision(ctx.now), picker: shown },
+            value: { ...built, frequentContexts,
+                reminderDefault: ctx.settings.taskReminderDefault !== 'skip',
+                projectAreaLabel: projectArea ? ctx.areas.find(a => a.id === projectArea)?.name ?? '' : '',
+                startClock: options.startTime && isInstant(options.startTime) ? ctx.formatDate(new Date(options.startTime), 'HH:mm') : null,
+                recentDestination: suggestDestination ? recentDestination : null,
+                version: NATIVE_HOST_CONTRACT_VERSION, revision: deps.revision(ctx.now), picker: shown },
         };
     };
 
@@ -795,23 +872,29 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             return { ok: true, value: { options } };
         },
 
-        getQuickCaptureAutocomplete(input: { text: string; caret: number; selectionEnd?: number }) {
+        getQuickCaptureAutocomplete(input: { text: string; caret: number; selectionEnd?: number; recent?: string[]; editor?: boolean }) {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || !hasKeys(input, ['text', 'caret'], ['selectionEnd']) || !isText(input.text, TEXT_LIMIT)
+            if (!isObjectRecord(input) || !hasKeys(input, ['text', 'caret'], ['selectionEnd', 'recent', 'editor'])
+                || (input.editor !== undefined && typeof input.editor !== 'boolean')
+                || (input.recent !== undefined && (!Array.isArray(input.recent) || input.recent.length > 20
+                    || !input.recent.every(value => isText(value, 512)))) || !isText(input.text, TEXT_LIMIT)
                 || !Number.isInteger(input.caret) || input.caret < 0 || input.caret > input.text.length
                 || (input.selectionEnd !== undefined && (!Number.isInteger(input.selectionEnd)
                     || input.selectionEnd < input.caret || input.selectionEnd > input.text.length)))
                 return fail('INVALID_INPUT', 'A valid capture caret is required');
             const state = useTaskStore.getState();
             const trigger = input.selectionEnd !== undefined && input.selectionEnd !== input.caret ? null : captureAutocompleteTrigger(input.text, input.caret);
-            const tags = [...getSavedTaxonomyTokens(state.settings, 'tag'), ...state._allTasks.filter(task => !task.deletedAt).flatMap(task => task.tags ?? [])];
-            const suggestions = captureAutocompleteSuggestions(trigger, state.projects, contextHistory(), tags);
-            const items = trigger ? suggestions.map(suggestion => ({ label: suggestion.label,
-                ...acceptCaptureSuggestion(input.text, trigger, suggestion),
+            if (!trigger) return { ok: true as const, value: { originalText: input.text, caret: input.caret, items: [] } };
+            const tags = trigger.marker !== '#' ? [] : [...getSavedTaxonomyTokens(state.settings, 'tag'), ...state._allTasks.filter(task => !task.deletedAt).flatMap(task => task.tags ?? [])];
+            const suggestions = captureAutocompleteSuggestions(trigger, state.projects, trigger.marker === '@' ? contextHistory() : [], tags,
+                { tasks: state._allTasks, recent: input.recent });
+            const items = suggestions.map(suggestion => ({ label: suggestion.label,
+                ...acceptCaptureSuggestion(input.text, trigger, suggestion, input.editor),
+                ...(input.editor && suggestion.kind === 'token' ? { tokenInput: formatTaskTokenInput([suggestion.label]) } : {}),
                 ...(suggestion.kind === 'project' ? { edit: { type: 'selectDestination' as const,
                     destination: { kind: 'project' as const, id: suggestion.id } } } : {}),
-            })) : [];
+            }));
             return { ok: true as const, value: { originalText: input.text, caret: input.caret, items } };
         },
         getCaptureCopilotOptions(input: NativeCaptureCopilotOptionsInput) {

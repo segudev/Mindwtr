@@ -279,7 +279,7 @@ export interface FocusTaskSection {
 
 
 export function getFocusUpcomingSectionTitle(translate: (key: string) => string | undefined): string {
-    return `${translate('agenda.upcoming') ?? 'Upcoming'} · ${translate('review.upcoming14') ?? 'Next 7 Days'}`;
+    return translate('agenda.upcoming') ?? 'Upcoming';
 }
 
 export function buildFocusTaskSections(

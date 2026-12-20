@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.runtime.getValue
 import android.content.Intent
 import android.content.IntentSender
@@ -230,7 +236,7 @@ class MainActivity : FragmentActivity() {
                         else if (listed != null && writable) MenuScreenHost(model, listed)
                         else Column(
 
-                            Modifier.fillMaxSize().background(c.cardBg).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                            Modifier.fillMaxSize().background(if (screen == Screen.Projects && openProjectId != null) c.cardBg else c.bg).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                                 .semantics { testTagsAsResourceId = true },
                         ) {
                             if (loading) {
@@ -250,7 +256,8 @@ class MainActivity : FragmentActivity() {
                                     Row(Modifier.fillMaxSize()) {
                                         if (railed && !projectOpen) TabRail(model, adaptive)
                                         Column(Modifier.weight(1f)) {
-                                            if (!projectOpen) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
+                                            // Inbox and Focus fold search into their own title rows, so they need no bar above them.
+                                            if (!projectOpen && screen != Screen.Inbox && screen != Screen.Focus) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
 
                                             error?.let { message ->
                                                 FailureBanner(message) {
@@ -368,16 +375,29 @@ fun Modifier.bottomBorder(color: Color) = drawBehind {
 @Composable
 private fun TopBar(model: InboxViewModel, title: String) {
     val c = LocalTheme.current.colors
-    Box(Modifier.fillMaxWidth().height(64.dp).background(c.cardBg).hairline(c.border, top = false)
-        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.Center) {
-        if (model.screen != Screen.Inbox) Text(title, style = rnText(17, 700), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 72.dp).semantics { heading() })
-        AreaTrigger(model, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
-        val label = t("search.title")
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).size(44.dp)
-            .clickable(enabled = model.failedAction == null, role = Role.Button) { model.openSearch() }
-            .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-            Icon(Lucide.Search, null, tint = c.text, modifier = Modifier.size(22.dp))
+    Row(Modifier.fillMaxWidth().height(56.dp).background(c.bg)
+        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(start = 20.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        // Inbox and Focus carry their own large heading, so the bar stays a quiet utility strip there.
+        val titled = model.screen != Screen.Inbox && model.screen != Screen.Focus
+        Box(Modifier.weight(1f)) {
+            if (titled) Text(title, style = rnText(22, 800, 28, -0.3f), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() })
+        }
+        // Inbox stays global and has its own area chips, so the area lens lives on the other tabs.
+        if (model.screen != Screen.Inbox) AreaTrigger(model)
+        HeaderCircleButton(Lucide.Search, t("search.title"), enabled = model.failedAction == null) { model.openSearch() }
+    }
+}
+
+
+@Composable
+fun HeaderCircleButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = LocalTheme.current.colors
+    Box(Modifier.size(48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(c.filterBg), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c.text, modifier = Modifier.size(19.dp))
         }
     }
 }
@@ -481,13 +501,50 @@ private fun TabBar(model: InboxViewModel) {
 
     val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val inset = if (navigation >= 20.dp) navigation - 12.dp else 0.dp
-    Row(Modifier.fillMaxWidth().height(66.dp + inset).background(c.cardBg).hairline(c.border, top = true).padding(bottom = inset),
-        verticalAlignment = Alignment.CenterVertically) {
-        TabItem(model, Screen.Focus, Lucide.Target)
-        TabItem(model, Screen.Inbox, Lucide.Inbox)
-        CaptureButton(model)
-        TabItem(model, Screen.Projects, quickIcon(quick), model.menu.quickLabel)
-        MenuTab(model)
+    // A floating dock on the page color: one capsule, icon-only tabs, and the open tab widening into a labelled pill.
+    Box(Modifier.fillMaxWidth().height(66.dp + inset).background(c.bg).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = inset + 6.dp)) {
+        CompositionLocalProvider(LocalDock provides true) {
+            Row(Modifier.fillMaxSize().shadow(8.dp, CircleShape, ambientColor = c.text.copy(alpha = 0.10f), spotColor = c.text.copy(alpha = 0.16f))
+                .clip(CircleShape).background(c.cardBg).rnBorder(1.dp, c.border, CircleShape).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                // Two equal halves keep capture centred while the open tab's pill grows.
+                Row(Modifier.weight(2f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                    TabItem(model, Screen.Focus, Lucide.Target)
+                    TabItem(model, Screen.Inbox, Lucide.Inbox)
+                }
+                CaptureButton(model)
+                Row(Modifier.weight(2f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                    TabItem(model, Screen.Projects, quickIcon(quick), model.menu.quickLabel)
+                    MenuTab(model)
+                }
+            }
+        }
+    }
+}
+
+
+internal val LocalDock = staticCompositionLocalOf { false }
+
+
+/** One dock slot: an icon alone, or icon and label in a tinted pill when its tab is open. */
+@Composable
+internal fun RowScope.DockSlot(active: Boolean, label: String, onClick: () -> Unit, icon: @Composable (Color) -> Unit) {
+    val theme = LocalTheme.current
+    val c = theme.colors
+    val color = if (active) c.tabIconSelected else c.tabIconDefault
+    val weight by animateFloatAsState(if (active) 1.8f else 1f, label = "dock-weight")
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    Box(Modifier.weight(weight).fillMaxHeight().fade(if (pressed) 0.4f else 1f).selectable(active, press, null, role = Role.Tab, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Row(Modifier.height(40.dp).clip(CircleShape).background(if (active) theme.tintWash else Color.Transparent).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            icon(color)
+            AnimatedVisibility(active, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                Text(label, style = rnText(13, 700, 16), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp).clearAndSetSemantics { })
+            }
+        }
     }
 }
 
@@ -524,8 +581,14 @@ private fun Modifier.railEdge(color: Color) = drawBehind {
 @Composable
 private fun RowScope.TabItem(model: InboxViewModel, tab: Screen, icon: ImageVector, label: String = tab.label) = with(model) {
     val c = LocalTheme.current.colors
-    val active = screen == tab
+    val active = screen == tab && !menu.sheet
     val color = if (active) c.tabIconSelected else c.tabIconDefault
+    if (LocalDock.current) {
+        DockSlot(active, t(label), { menu.closeSheet(); if (tab == Screen.Focus) menu.focusControls.openMainFocus(); show(tab) }) {
+            Icon(icon, null, tint = it, modifier = Modifier.size(22.dp))
+        }
+        return@with
+    }
     Column(
         Modifier.weight(1f).fillMaxHeight().rnTabPress(active) { menu.closeSheet(); if (tab == Screen.Focus) menu.focusControls.openMainFocus(); show(tab) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -553,7 +616,8 @@ internal const val RN_TAB_ICON_IDLE = 0.64f
 @Composable
 private fun RowScope.CaptureButton(model: InboxViewModel) {
     val theme = LocalTheme.current
-    val shape = RoundedCornerShape(theme.captureRadius)
+    val dock = LocalDock.current
+    val shape = if (dock) CircleShape else RoundedCornerShape(theme.captureRadius)
 
     val label = t(if (model.voice.defaultAudio) "quickAdd.audioCaptureLabel" else "nav.addTask")
     Box(
@@ -563,7 +627,7 @@ private fun RowScope.CaptureButton(model: InboxViewModel) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.offset(y = (-6).dp).size(48.dp, 38.dp).shadow(3.dp, shape).clip(shape).background(theme.colors.tint),
+        Box(Modifier.offset(y = if (dock) 0.dp else (-6).dp).size(if (dock) 44.dp else 48.dp, if (dock) 44.dp else 38.dp).shadow(if (dock) 0.dp else 3.dp, shape).clip(shape).background(theme.colors.tint),
             contentAlignment = Alignment.Center) {
             Icon(Lucide.Plus, null, tint = theme.colors.onTint, modifier = Modifier.size(28.dp))
         }

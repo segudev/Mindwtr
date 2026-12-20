@@ -233,6 +233,17 @@ describe('ChecklistField', () => {
         });
     });
 
+    it('does not pull focus back from a reorder handle after Enter', async () => {
+        const { getAllByRole } = render(<ChecklistHarness />);
+        const input = getAllByRole('textbox')[0];
+        act(() => input.focus());
+        fireEvent.keyDown(input, { key: 'Enter' });
+        const handle = getAllByRole('button', { name: 'Drag checklist item' })[0];
+        act(() => handle.focus());
+        await act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+        expect(document.activeElement).toBe(handle);
+    });
+
     it('keeps Tab and Shift+Tab navigation working after inserting with Enter', async () => {
         const { getAllByRole } = render(<ChecklistHarness />);
 

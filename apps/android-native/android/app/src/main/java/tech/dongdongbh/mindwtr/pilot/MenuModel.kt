@@ -25,7 +25,7 @@ private const val WINDOW = 100
 
 val MENU_KINDS = setOf("activateProject", "somedayMove", "somedayProjectMove", "taskDestinationMove", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo", "somedayUndo", "somedayTask", "somedaySection", "taskListSort", "archiveAction",
     "contextsAction", "trashAction", "reviewAction", "reviewTask", "calendarAction", "calendarCreate", "boardAction", "boardCreate",
-    "bulkAction", "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder", "bulkCreate", "mindSweepAdd", "taskCompletedAt", "areaOrder", "areaColor", "areaRename", "projectNextAction", "savedSearchDelete", "savedSearchSort") + SETTINGS_KINDS
+    "bulkAction", "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder", "bulkCreate", "mindSweepAdd", "taskCompletedAt", "areaOrder", "areaColor", "areaRename", "itemIcon", "projectNextAction", "savedSearchDelete", "savedSearchSort") + SETTINGS_KINDS
 
 
 internal fun staleMoveLine(kind: String, message: String?): String? =
@@ -1497,7 +1497,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         "notificationsSetting" -> JSONObject(action.title).put("requestId", action.id)
         "somedayRename", "somedayReorder", "somedayDelete" -> JSONObject(action.title)
 
-        "areaOrder", "areaColor", "areaRename" -> JSONObject(action.title).put("requestId", action.id)
+        "areaOrder", "areaColor", "areaRename", "itemIcon" -> JSONObject(action.title).put("requestId", action.id)
         else -> JSONObject().put("requestId", action.id).put("action", JSONObject(action.title))
     }.toString()
 

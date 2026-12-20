@@ -279,6 +279,7 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
             const copies = new Map<string, Attachment>();
             const result = await buildShareIntentFileCaptureParams({
                 files: input.files.map((file) => ({ path: file.path, fileName: file.name, mimeType: file.mimeType, size: file.size })),
+                screenshotTitle: tFallback(deps.t(), 'quickAdd.pastedImageTitle', 'Screenshot'),
                 shareSubject: input.subject,
                 shareText: input.text,
             }, {

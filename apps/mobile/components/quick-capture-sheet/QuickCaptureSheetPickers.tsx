@@ -42,6 +42,7 @@ interface QuickCaptureSheetPickersProps {
   priorityOptions: TaskPriority[];
   projectQuery: string;
   selectedAreaId: string | null;
+  selectedProjectId?: string | null;
   selectedPriority: TaskPriority | null;
   showAreaPicker: boolean;
   showContextPicker: boolean;
@@ -94,6 +95,7 @@ export function QuickCaptureSheetPickers({
   priorityOptions,
   projectQuery,
   selectedAreaId,
+  selectedProjectId,
   selectedPriority,
   showAreaPicker,
   showContextPicker,
@@ -351,9 +353,11 @@ export function QuickCaptureSheetPickers({
                   onPress={() => onSelectProject(null)}
                   style={styles.pickerRow}
                   accessibilityRole="button"
+                  accessibilityState={{ selected: !selectedProjectId }}
                   accessibilityLabel={t('taskEdit.noProjectOption')}
                 >
                   <Text style={[styles.pickerRowText, { color: tc.text }]}>{t('taskEdit.noProjectOption')}</Text>
+                  {!selectedProjectId && <Check size={16} color={tc.tint} accessible={false} />}
                 </Pressable>
               )}
               renderItem={({ item: project }) => (
@@ -361,9 +365,11 @@ export function QuickCaptureSheetPickers({
                   onPress={() => onSelectProject(project.id)}
                   style={styles.pickerRow}
                   accessibilityRole="button"
+                  accessibilityState={{ selected: selectedProjectId === project.id }}
                   accessibilityLabel={project.title}
                 >
                   <Text style={[styles.pickerRowText, { color: tc.text }]}>{project.title}</Text>
+                  {selectedProjectId === project.id && <Check size={16} color={tc.tint} accessible={false} />}
                 </Pressable>
               )}
               removeClippedSubviews={false}

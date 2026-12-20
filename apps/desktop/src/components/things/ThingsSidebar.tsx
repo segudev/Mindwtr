@@ -1,3 +1,6 @@
+import { ThingsSidebarFrame } from './ThingsSidebarFrame';
+import { ThingsListActions } from './ThingsListActions';
+import { ThingsActionMenu, type MenuAnchor } from './ThingsActionMenu';
 import type { Area } from '@mindwtr/core';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { DEFAULT_PROJECT_COLOR, useTaskStore } from '@mindwtr/core';
@@ -10,7 +13,7 @@ import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { InlineEdit } from './InlineEdit';
 import { ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
 import { matchesList, movePatch, updateListTasks } from './things-lists';
-import { toDateKey } from '../Task/ThingsDatePopover';
+import { ThingsDatePopover, toDateKey } from '../Task/ThingsDatePopover';
 
 type Props = { view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
 export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
@@ -20,12 +23,15 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
     const areas = useTaskStore((s) => s.areas);
     const tasks = useTaskStore((s) => s.tasks);
     const selectedProject = useUiStore((s) => s.projectView.selectedProjectId);
+    const [context, setContext] = useState<{ id: string; anchor: MenuAnchor } | null>(null);
     const [closed, setClosed] = useState<Set<string>>(new Set());
     const [menu, setMenu] = useState<'new' | 'settings' | null>(null);
     const [prompt, setPrompt] = useState<'newProject' | 'newArea' | null>(null);
     const [busy, setBusy] = useState(false);
     const pending = useRef(false);
     const footer = useRef<HTMLElement>(null);
+    const upcoming = useRef<HTMLButtonElement>(null);
+    const [scheduleIds, setScheduleIds] = useState<string[]>([]);
     const [drop, setDrop] = useState<string | null>(null);
     useLocalDayKey();
     const today = toDateKey(new Date());
@@ -34,6 +40,9 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
             projects.filter((p) => !p.deletedAt && p.status !== 'archived').sort((a, b) => a.order - b.order),
         [projects],
     );
+    const target = context?.id.startsWith('project:')
+        ? activeProjects.find(p => p.id === context.id.slice(8))
+        : areas.find(a => !a.deletedAt && context?.id === 'area:' + a.id);
     const counts = useMemo(() => {
         const map = new Map(projects.map((p) => [p.id, p]));
         return Object.fromEntries(
@@ -112,6 +121,11 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
         const ids = getDraggedTaskIds(e.dataTransfer);
         const patch = movePatch(id, today);
         setDrop(null);
+        if (id === 'calendar' && ids.length) {
+            e.preventDefault();
+            runAfterTaskEditExit(() => setScheduleIds(ids));
+            return;
+        }
         if (!ids.length || !patch) return;
         e.preventDefault();
         void updateListTasks(ids, patch, t('bulk.moveFailed'));
@@ -124,6 +138,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
         return (
             <button
                 key={id}
+                ref={id === 'calendar' ? upcoming : undefined}
                 type="button"
                 className={'things-nav-row' + (nested ? ' nested' : '')}
                 data-sidebar-item
@@ -132,8 +147,15 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
                 data-drop={drop === id || undefined}
                 title={name}
                 onClick={() => open(id)}
+                onContextMenu={area || id.startsWith('project:') ? event => {
+                    event.preventDefault();
+                    const trigger = event.currentTarget;
+                    const rect = trigger.getBoundingClientRect();
+                    const anchor = { trigger, x: event.clientX || rect.left, y: event.clientY || rect.bottom };
+                    runAfterTaskEditExit(() => setContext({ id, anchor }));
+                } : undefined}
                 onDragOver={(e) => {
-                    if (hasCalendarTaskDragData(e.dataTransfer) && movePatch(id, today)) {
+                    if (hasCalendarTaskDragData(e.dataTransfer) && (id === 'calendar' || movePatch(id, today))) {
                         e.preventDefault();
                         setDrop(id);
                     }
@@ -155,7 +177,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
     };
     const orderedAreas = [...areas].filter((a) => !a.deletedAt).sort((a, b) => a.order - b.order);
     return (
-        <aside className="things-sidebar">
+        <ThingsSidebarFrame>
             <nav data-sidebar-nav>
                 {[[mainLists[0]], mainLists.slice(1, 5), mainLists.slice(5)].map((group) => (
                     <div className="things-nav-group" key={group[0]}>
@@ -257,6 +279,26 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
                     </div>
                 )}
             </footer>
-        </aside>
+            {context && target && (
+                <ThingsActionMenu anchor={context.anchor} label={'title' in target ? target.title : target.name}
+                    onClose={() => setContext(null)}>
+                    <ThingsListActions key={context.id} target={target} onClose={() => setContext(null)}
+                        onCreated={id => {
+                            setClosed(prev => { const next = new Set(prev); next.delete(target.id); return next; });
+                            open('project:' + id);
+                        }} />
+                </ThingsActionMenu>
+            )}
+            {scheduleIds.length > 0 && (
+                <ThingsDatePopover mode="when" anchorRef={upcoming} value="" language={language} t={t}
+                    onClose={() => setScheduleIds([])} onClear={() => setScheduleIds([])}
+                    onSelectDate={day => {
+                        setScheduleIds([]);
+                        void updateListTasks(scheduleIds, {
+                            status: 'next', startTime: day, isFocusedToday: day === toDateKey(new Date()),
+                        }, t('calendar.saveFailed'));
+                    }} />
+            )}
+        </ThingsSidebarFrame>
     );
 }

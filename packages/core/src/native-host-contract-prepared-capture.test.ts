@@ -49,6 +49,20 @@ afterEach(async () => {
 });
 
 describe('prepared native quick capture', () => {
+    it('saves checklist and badges with the original capture and replays them once', async () => {
+        const { host, options } = await open();
+        const checklist = [{ id: generateUUID(), title: 'Notebook', isCompleted: false }];
+        const command = prepare(host, { text: 'Pack', captureId: generateUUID(), options: { ...options,
+            canvas: { status: 'waiting', tags: ['#trip'], checklist, reminderPolicy: 'skip', repeat: 'weekly' } } });
+        expect(command.prepared.task).toMatchObject({ status: 'waiting', tags: ['#trip'], checklist,
+            reminderPolicy: 'skip', recurrence: { rule: 'weekly' } });
+        const forged = structuredClone(command);
+        forged.prepared.task.checklist![0].title = 'Changed';
+        expect((await host.commitPreparedQuickCapture(forged)).ok).toBe(false);
+        expect(value(await host.commitPreparedQuickCapture(command))).toEqual(command.prepared.result);
+        expect(value(await (await activate(true)).commitPreparedQuickCapture(command))).toEqual(command.prepared.result);
+    });
+
     it('round-trips an explicit destination through a prepared journal and rejects malformed snapshot shapes', async () => {
         const { host, options } = await open();
         const command = prepare(host, { text: 'Capture +Never create', options: { ...options, destination: { kind: 'none' } }, captureId: generateUUID() });

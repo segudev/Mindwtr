@@ -5,7 +5,10 @@ import androidx.compose.ui.unit.max
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
 
-data class AreaOption(val id: String, val label: String, val color: String?, val state: String, val next: String)
+data class AreaOption(val id: String, val label: String, val color: String?, val state: String, val next: String, val icon: String? = null)
 
 
 data class AreaFilter(val label: String, val summary: String, val options: List<AreaOption>) {
@@ -54,7 +57,8 @@ data class AreaFilter(val label: String, val summary: String, val options: List<
             return AreaFilter(json.getString("label"), json.getString("summary"), List(items.length()) { index ->
                 items.getJSONObject(index).let {
                     AreaOption(it.getString("id"), it.getString("label"), if (it.isNull("color")) null else it.getString("color"),
-                        it.getString("state"), it.getJSONObject("next").toString())
+                        it.getString("state"), it.getJSONObject("next").toString(),
+                        if (it.isNull("icon")) null else it.optString("icon").ifBlank { null })
                 }
             })
         }
@@ -63,19 +67,51 @@ data class AreaFilter(val label: String, val summary: String, val options: List<
 
 
 @Composable
-fun AreaTrigger(model: InboxViewModel, modifier: Modifier = Modifier) {
+fun AreaTrigger(model: InboxViewModel, modifier: Modifier = Modifier, compact: Boolean = false) {
     val filter = model.areaFilter ?: return
-    val c = LocalTheme.current.colors
-    val color = if (filter.isDefault) c.secondaryText else c.tint
+    val theme = LocalTheme.current
+    val c = theme.colors
     val spoken = "${t("projects.areaFilter")}: ${filter.summary}"
+    val sole = filter.soleArea?.let { id -> filter.options.firstOrNull { it.id == id } }
+    val soleColor = sole?.let { theme.identityColorOrNull(it.color) }
+    val shape = CircleShape
+    val fill = when {
+        sole != null -> (soleColor ?: c.tint).copy(alpha = 0.14f)
+        filter.isDefault -> c.filterBg
+        else -> theme.tintWash
+    }
     Row(
-        modifier.widthIn(max = 160.dp).heightIn(min = 48.dp).clickable(role = Role.Button) { model.showAreaSheet(true) }
-            .semantics { contentDescription = spoken }.padding(horizontal = 6.dp, vertical = 8.dp),
+        modifier.widthIn(max = 180.dp).heightIn(min = 48.dp).clickable(role = Role.Button) { model.showAreaSheet(true) }
+            .semantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(filter.label, style = rnText(13, 600, 18), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false))
-        Icon(Lucide.ChevronDown, null, tint = color, modifier = Modifier.padding(start = 4.dp).size(13.dp))
+        Row(Modifier.height(if (compact) 40.dp else 34.dp).clip(shape).background(fill).padding(start = if (compact) 9.dp else 6.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(22.dp).clip(shape).background(c.cardBg), contentAlignment = Alignment.Center) {
+                if (sole != null) ItemIcon(sole.icon, soleColor ?: c.text, 15.dp) { AreaDots(listOf(soleColor ?: c.secondaryText)) }
+                else AreaDots(filter.areas.filter { filter.isDefault || it.state == "included" }
+                    .map { theme.identityColorOrNull(it.color) ?: c.secondaryText }.ifEmpty { listOf(c.secondaryText) })
+            }
+            if (!compact) Text(if (filter.isDefault) t("projects.allAreas") else filter.label, style = rnText(14, 600, 18),
+                color = if (filter.isDefault) c.secondaryText else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false))
+            Icon(Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+
+/** Up to four area colors as a small 2x2 cluster: the signature of the area lens. */
+@Composable
+private fun AreaDots(colors: List<androidx.compose.ui.graphics.Color>) {
+    val shown = colors.take(4)
+    if (shown.size == 1) { Box(Modifier.size(9.dp).clip(CircleShape).background(shown[0])); return }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        shown.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                row.forEach { Box(Modifier.size(6.dp).clip(CircleShape).background(it)) }
+            }
+        }
     }
 }
 

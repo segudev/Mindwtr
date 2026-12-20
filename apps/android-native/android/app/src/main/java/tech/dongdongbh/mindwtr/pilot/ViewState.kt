@@ -19,9 +19,12 @@ const val PROJECTS_VIEW_KEY = "mindwtr:view:projects:v1"
 
 val FOCUS_SECTION_KEYS = listOf("focus", "schedule", "next", "upcoming", "reviewDue", "reviewProjects")
 
+val FOCUS_FOLDED_BY_DEFAULT = setOf("next", "upcoming")
+
 
 class FocusViewState(private val raw: JSONObject, val expanded: Map<String, Boolean>) {
-    fun isOpen(key: String) = expanded[key] ?: true
+    // Next Actions and Upcoming are not part of today's focus, so they start folded until opened.
+    fun isOpen(key: String) = expanded[key] ?: (key !in FOCUS_FOLDED_BY_DEFAULT)
 
 
     val showDetails: Boolean get() = raw.optBoolean("showDetails", false)
@@ -55,7 +58,8 @@ class FocusViewState(private val raw: JSONObject, val expanded: Map<String, Bool
             val raw = runCatching { JSONObject(prefs.getString(FOCUS_VIEW_KEY, null) ?: "{}") }.getOrDefault(JSONObject())
             val stored = raw.optJSONObject("expandedSections") ?: JSONObject()
             val expanded = HashMap<String, Boolean>()
-            for (key in FOCUS_SECTION_KEYS) {
+            // Sections folded by default open again only within a session, so each launch starts them folded.
+            for (key in FOCUS_SECTION_KEYS - FOCUS_FOLDED_BY_DEFAULT) {
 
                 val value = stored.opt(key).takeIf { it is Boolean } ?: if (key == "next") stored.opt("nextActions") else null
                 if (value is Boolean) expanded[key] = value

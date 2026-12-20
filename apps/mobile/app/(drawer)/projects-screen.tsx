@@ -4,7 +4,7 @@ import { workspaceSessionStorage as AsyncStorage } from '@/lib/workspace-session
 import { View, Text, TextInput, TouchableOpacity, FlatList, Platform, useWindowDimensions } from 'react-native';
 import type { GettingStartedAction } from '@/components/GettingStartedActions';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { AREA_PRESET_COLORS, areaOrderIdsForIntent, Attachment, collectProjectTaskLinks, DEFAULT_PROJECT_COLOR, getProjectSectionsForView, planProjectMove, Project, type ProjectAreaGroup, projectTagsForIntent, shallow, Task, type Section, type TaskSortBy, undoProjectDelete, updateProjectFromDraft, useTaskStore } from '@mindwtr/core';
+import { getProjectAccentColor, AREA_PRESET_COLORS, areaOrderIdsForIntent, Attachment, collectProjectTaskLinks, DEFAULT_PROJECT_COLOR, getProjectSectionsForView, planProjectMove, Project, type ProjectAreaGroup, projectTagsForIntent, shallow, Task, type Section, type TaskSortBy, undoProjectDelete, updateProjectFromDraft, useTaskStore } from '@mindwtr/core';
 import { useFocusEffect, useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { runAfterCaptureRouteGone, SHEET_DISMISS_SETTLE_MS } from '@/lib/capture-route-presence';
 import { ChevronDown, ChevronRight, MoreHorizontal, Plus } from 'lucide-react-native';
@@ -52,7 +52,7 @@ import { useQuickCapture } from '../../contexts/quick-capture-context';
 import { useLanguage } from '../../contexts/language-context';
 import { useToast } from '../../contexts/toast-context';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { useEinkSafeColor } from '@/hooks/use-eink-safe-color';
+import { useEinkSafeColor, useThemePreset } from '@/hooks/use-eink-safe-color';
 import { useFilledButtonColors } from '@/hooks/use-filled-button-colors';
 import { ListSectionHeader, defaultListContentStyle } from '@/components/list-layout';
 import { logError, logWarn } from '../../lib/app-log';
@@ -122,6 +122,7 @@ export default function ProjectsScreen() {
   const { showToast } = useToast();
   const { openQuickCapture } = useQuickCapture();
   const tc = useThemeColors();
+  const themePreset = useThemePreset();
   const einkSafe = useEinkSafeColor();
   const filledButton = useFilledButtonColors();
   const focusedProjectCount = useMemo(
@@ -579,6 +580,9 @@ export default function ProjectsScreen() {
     return (
       <ProjectRow
         project={project}
+        pinned={Array.isArray(settings.appearance?.pinnedProjectIds) && settings.appearance.pinnedProjectIds.includes(project.id)}
+        icon={settings.appearance?.projectIcons?.[project.id]}
+        accent={getProjectAccentColor(project, areaById, themePreset)}
         taskSummary={projectTaskSummaryById.get(project.id)}
         tc={tc}
         focusedCount={focusedCount}

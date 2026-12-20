@@ -3,7 +3,24 @@ import { getTaskDateCoherenceIssues } from './task-date-coherence';
 import { mergeParsedProcessInboxFields } from './process-inbox-workflow';
 import { configureDateFormatting } from './date';
 import type { Area, Person, Project, Task } from './types';
-import { buildQuickAddParseOptions, getQuickAddProjectInitialProps, parseProcessInboxTitleInput, parseProjectNextActionInput, parseQuickAdd, parseQuickAddDateCommands, splitQuickAddBulkLines } from './quick-add';
+import { parseCalendarDay, buildQuickAddParseOptions, getQuickAddProjectInitialProps, parseProcessInboxTitleInput, parseProjectNextActionInput, parseQuickAdd, parseQuickAddDateCommands, splitQuickAddBulkLines } from './quick-add';
+
+describe('typed calendar days', () => {
+    const now = new Date(2026, 11, 31, 23, 45);
+    afterEach(() => configureDateFormatting({}));
+
+    it('resolves a whole local day in the active language', () => {
+        expect(parseCalendarDay('tomorrow', now)).toBe('2027-01-01');
+        expect(parseCalendarDay('2028-02-29', now)).toBe('2028-02-29');
+        configureDateFormatting({ language: 'fr' });
+        expect(parseCalendarDay('demain', now)).toBe('2027-01-01');
+    });
+
+    it.each(['', '2027-02-29', 'tomorrow at noon', 'next Monday to Friday', 'email Sam tomorrow'])(
+        'rejects invalid, partial or ambiguous day input %s',
+        text => expect(parseCalendarDay(text, now)).toBeNull(),
+    );
+});
 
 describe('quick-add', () => {
     it('splits bulk quick-add text into trimmed nonblank lines', () => {

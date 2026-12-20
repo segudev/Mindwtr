@@ -742,10 +742,12 @@ assert.match(processUi, /\.verticalScroll\(scroll\)/);
 const captureUi = source('CaptureScreen.kt');
 
 const captureTitleField = captureUi.match(/private fun InboxViewModel\.TitleField\([\s\S]*?\n\}/)?.[0] ?? '';
-assert.match(captureTitleField, /keyboardOptions = KeyboardOptions\(capitalization = KeyboardCapitalization\.Sentences, imeAction = ImeAction\.Done\)/);
-assert.match(captureTitleField, /suggestions = captureAutocomplete\(field\.text, field\.selection\.start, field\.selection\.end\)/);
+assert.match(captureTitleField, /keyboardOptions = KeyboardOptions\(capitalization = KeyboardCapitalization\.Sentences, imeAction = ImeAction\.Next\)/);
+assert.match(captureTitleField, /TitleSuggestions\(field, enabled && focused, editing = false\)/);
+assert.match(captureUi, /!field\.selection\.collapsed/);
+assert.match(captureUi, /offered = captureAutocomplete\(field\.text, field\.selection\.start, editing\)/);
 assert.doesNotMatch(captureTitleField, /\bcoreHost\(/);
-assert.match(model, /internal suspend fun captureAutocomplete\(text: String, caret: Int, selectionEnd: Int\): JSONObject\? \{\s+val runtime = host \?: return null\s+val input = JSONObject\(\)\.put\("text", text\)\.put\("caret", caret\)\.put\("selectionEnd", selectionEnd\)\.toString\(\)\s+delay\(120\)\s+return runCatching \{ withContext\(Dispatchers\.IO\) \{ runtime\.quickCaptureAutocomplete\(input\) \} \}\.getOrNull\(\)/);
+assert.match(model, /internal suspend fun captureAutocomplete\(text: String, caret: Int, editing: Boolean\): JSONObject\? \{\s+val runtime = host \?: return null\s+delay\(120\)\s+val input = JSONObject\(\)\.put\("text", text\)\.put\("caret", caret\)\s*\.put\("editor", editing\)\.put\("recent", JSONArray\(titleRecents\(\)\)\)\.toString\(\)\s+return runCatching \{ withContext\(Dispatchers\.IO\) \{ runtime\.quickCaptureAutocomplete\(input\) \} \}\.getOrNull\(\)/);
 assert.match(captureUi, /private fun NoteField\([\s\S]{0,1200}keyboardOptions = KeyboardOptions\(capitalization = KeyboardCapitalization\.Sentences\)/);
 const captureModalUi = source('CaptureModal.kt');
 const captureModalModel = source('CaptureModalModel.kt');
@@ -904,9 +906,9 @@ assert.match(rowUi, /val all = trayActions\.map \{ action -> CustomAccessibility
 assert.match(rowUi, /\.combinedClickable\(enabled = enabled, role = Role\.Button, onLongClick = long,/);
 assert.match(rowUi, /val long = onLongDone\?\.takeIf \{ action\.id == "done" && enabled \}/);
 assert.match(rowUi, /onDragStopped = \{ velocity -> settle\(releaseTray\(start, dragged, velocity, dragOffset, threshold, left, right\)\) \}/, 'a drag only opens or closes the row');
-assert.match(rowUi, /LaunchedEffect\(tray\) \{\s+val kept = trayOffsetAfterChange\(offset\.targetValue, shownTray, tray\)\s+shownTray = tray\s+if \(kept != offset\.targetValue\) offset\.snapTo\(kept\)/, 'an open tray shuts when its buttons change');
+assert.match(rowUi, /LaunchedEffect\(enabled, tray\)[\s\S]{0,100}shownTray\?\.buttonIds\(\) != tray\?\.buttonIds\(\)[\s\S]{0,100}motion\?\.cancel\(\)\s+offset = 0f/, 'an open tray shuts when its buttons change');
 assert.doesNotMatch(code(rowUi), /LocalViewConfiguration provides/, 'the row keeps the system touch slop: a larger one let the list take the drag');
-assert.match(rowUi, /if \(offset\.targetValue != 0f\) Box\(Modifier\.matchParentSize\(\)\.pointerInput\(Unit\) \{ detectTapGestures\(onLongPress = \{ \}\) \{ settle\(0f\) \} \}\)/, 'a tap on an open row shuts the tray and reaches nothing under it, as RN\'s Swipeable does');
+assert.match(rowUi, /if \(side != 0\) Box\(Modifier\.matchParentSize\(\)\.pointerInput\(Unit\) \{ detectTapGestures\(onLongPress = \{ \}\) \{ settle\(0f\) \} \}\)/, 'a tap on an open row shuts the tray and reaches nothing under it, as RN\'s Swipeable does');
 assert.match(rowUi, /internal const val TRAY_FRICTION = 1\.25f\s+internal const val TRAY_OPEN_THRESHOLD_DP = 72f\s+internal const val TRAY_DRAG_OFFSET_DP = 28f/);
 assert.match(menuModel, /kind in setOf\("taskDestinationMove", "somedayProjectMove", "taskDatesSave", "taskSwipeFocus", "taskChecklistMove", "taskChecklistMoveUndo"\) && it\.startsWith\("STALE_REVISION"\)/);
 assert.match(rowUi, /if \(checklistMoveEligible == task\.id\) StatusMenuAction\(t\("task\.addToChecklist"\), idle\) \{ openChecklistTargets\(task\) \}/, 'the status menu offers Add to checklist… only for a title-only Inbox task, as RN does');
@@ -932,7 +934,6 @@ assert.doesNotMatch(rowUi, /split\(' '\)\.joinToString/, 'no capitalized words i
 
 for (const [file, opener] of [['TaskRowView.kt', /private fun DatesSheet[\s\S]{0,400}?Box\(Modifier\.fillMaxSize\(\)\.windowScrim\(theme\.menuScrim\)/],
     ['TaskRowView.kt', /fun StatusMenu[\s\S]{0,600}?Box\(Modifier\.fillMaxSize\(\)\.windowScrim\(theme\.menuScrim\)/],
-    ['TaskEditor.kt', /internal fun PickerDialog[\s\S]{0,300}?Box\(Modifier\.fillMaxSize\(\)\.windowScrim\(theme\.pickerScrim\)/],
     ['MenuWidgets.kt', /fun ChoiceModal[\s\S]{0,300}?Box\(Modifier\.fillMaxSize\(\)\.windowScrim\(theme\.pickerScrim\)/],
     ['WeeklyReviewScreen.kt', /fun WeeklyProjectCompletePrompt[\s\S]{0,400}?Box\(Modifier\.fillMaxSize\(\)\.windowScrim\(theme\.promptScrim\)/],
     ['BulkBar.kt', /fun OrganizeDialog[\s\S]{0,400}?BoxWithConstraints\(Modifier\.fillMaxSize\(\)\.windowScrim\(theme\.pickerScrim\)/],
@@ -976,19 +977,18 @@ for (const [file, opener] of [['TaskRowView.kt', /private fun DatesSheet[\s\S]{0
 {
     const capture = source('CaptureScreen.kt');
     assert.match(capture, /if \(kind == "destination"\) return CaptureDestinationPicker\(draft, picker, locked\)/, 'quick capture opens RN\'s Destination picker, not the generic capture picker card');
-    assert.match(capture, /fun InboxViewModel\.CaptureDestinationPicker[\s\S]{0,300}?PickerDialog\(picker\.getString\("title"\), this::closeCapturePicker, search = \{[\s\S]{0,900}?listOf\("area" to areaLabel, "project" to projectsLabel, "deferred" to t\("projects\.deferredSection"\)\)[\s\S]{0,200}?PickerHeading\(heading\)/,
-        'the capture Destination picker groups Area, Projects and Someday / Waiting under RN\'s headings, with RN\'s Cancel button');
-    assert.match(capture, /Row\(Modifier\.fillMaxWidth\(\)\.padding\(bottom = 10\.dp\)[^\n]*\n[^\n]*copy\.getString\("title"\)[^\n]*\n[^\n]*\n\s+Box\(Modifier\.height\(36\.dp\)\.requiredSize\(48\.dp\)\.clip\(CircleShape\)/,
-        'the capture header is RN\'s: the 48 dp close button takes 36 dp of height (marginVertical -6)');
-    assert.match(capture, /TitleField\(draft\.text, copy\.getString\("inputLabel"\), !locked, Modifier\.weight\(1f\)\.overhangVertically\(2\.dp\)/,
-        'the 44 dp title field takes 40 dp of row height and overhangs 2 dp above and below, as RN\'s inputRow measures on the phone');
-    assert.match(capture, /private fun Modifier\.overhangVertically\(overhang: Dp\) = layout \{[\s\S]{0,200}?placeable\.height - 2 \* overhang\.roundToPx\(\)[\s\S]{0,120}?placeable\.place\(0, \(height - placeable\.height\) \/ 2\)/);
+    assert.match(capture, /fun InboxViewModel\.CaptureDestinationPicker[\s\S]{0,300}?PickerDialog\(picker\.getString\("title"\), this::closeCapturePicker,\s+clear = \{ pick\(none.getJSONObject\("edit"\)\) \}, [^\n]*search = \{[\s\S]{0,900}?listOf\("area" to areaLabel, "project" to projectsLabel, "deferred" to t\("projects\.deferredSection"\)\)[\s\S]{0,200}?PickerHeading\(heading\)/,
+        'the capture Destination picker groups Area, Projects and Someday / Waiting under the original headings with a clear action');
+    assert.match(capture, /val sheetMin = minOf\(560\.dp, maxHeight \* 0\.68f\)/);
+    assert.match(capture, /heightIn\(min = sheetMin, max = sheetMax\)/);
+    assert.match(capture, /Box\(Modifier\.size\(48\.dp\)\.clip\(CircleShape\)\.clickable[^\n]*closeCapture\(\)/);
+    assert.match(capture, /TitleField\(draft\.text, copy\.getString\("inputLabel"\), !locked, Modifier\.weight\(1f\)\.focusRequester\(titleFocus\)/);
     const rnTitleInput = readFileSync(resolve(app, '../mobile/components/quick-capture-sheet/QuickCaptureTitleInput.tsx'), 'utf8');
-    assert.match(rnTitleInput, /<View style=\{\{ flex: 1, minWidth: 0 \}\}>\s+<CompactTextInput \{\.\.\.props\} ref=\{inputRef\} value=\{value\} style=\{style\}/,
-        'RN wraps its flex: 1 title input in a column, so Yoga keeps it at its 44 dp minHeight and the text scrolls inside');
-    assert.match(capture, /\}\.fillMaxWidth\(\)\.height\(44\.dp\)\.clip\(shape\)\.background\(c\.inputBg\)/, 'the capture title field stays 44 dp and scrolls a long title, as RN\'s does on the phone');
-    assert.doesNotMatch(capture, /heightIn\(min = 44\.dp, max = 120\.dp\)/, 'the capture title field does not grow with its text');
-    assert.match(capture, /Row\(Modifier\.padding\(top = 8\.dp\)\) \{\s+OptionChip\(Lucide\.Folder,[^\n]*\n[^\n]*fill = false,/, 'the Destination chip fits its text, as RN\'s destinationChip (alignSelf flex-start) does');
+    assert.match(rnTitleInput, /const Input = onSelectToken \? TextInput : CompactTextInput/);
+    assert.match(rnTitleInput, /<View style=\{onSelectToken \? undefined : \{ flex: 1, minWidth: 0 \}\}>\s+<Input [^\n]*style=\{onSelectToken \? style : \[style, \{ flex: 0 \}\]\}/);
+    assert.match(capture, /heightIn\(min = 48\.dp\)\s+\.testTag\("capture-title"\)/);
+    assert.match(capture, /heightIn\(min = 48\.dp, max = 176\.dp\)/);
+    assert.match(capture, /TaskBadges\(draft\.dateLabel\(true\), draft\.dateLabel\(false\), status, project, area,[\s\S]{0,160}openCapturePicker\(id\)/);
     const focus = source('FocusControls.kt');
     const viewOptions = focus.slice(focus.indexOf('private fun ViewOptionsSheet('), focus.indexOf('private fun FocusFilterSheet('));
     assert.equal(viewOptions.match(/GrowingChipRows\(/g)?.length, 3, 'Focus View options lays out its Sort, Group and Details chips as RN\'s growing FilterChips');
@@ -1034,7 +1034,7 @@ for (const [file, opener] of [['TaskRowView.kt', /private fun DatesSheet[\s\S]{0
     assert.match(source('MenuModel.kt'), /put\("kind", "contextsSave"\)\.put\("text", own\("contexts"\)\.optJSONArray\("tokens"\)\.ids\(\)\.joinToString\(" \+ "\)\)/,
         'the Contexts save name starts as the selected contexts joined by " + ", as RN\'s does');
 }
-assert.match(rowUi, /Box\(if \(offset\.value != 0f\) Modifier\.clipToBounds\(\) else Modifier\) \{/, 'an open tray clips the moved row at the row bounds, as RN\'s Swipeable does');
+assert.match(rowUi, /Box\(if \(side != 0\) Modifier\.clipToBounds\(\) else Modifier\) \{/, 'an open tray clips the moved row at the row bounds, as RN\'s Swipeable does');
 assert.match(rowUi, /background\(theme\.einkSafe\(coreColorOrNull\(part\.dotColor\) \?: c\.tint\)\)/, 'a row\'s project and area dot goes through einkSafe, as RN\'s row does');
 assert.match(rowUi, /if \(details\) meta\.description\?\.let \{ json ->[\s\S]{0,700}?maxLines = if \(task\.status == "reference"\) 3 else 1/, 'a row with details shows RN\'s one-line description preview');
 for (const file of ['ContextsScreen.kt', 'DailyReviewScreen.kt', 'ReviewScreen.kt', 'SavedSearchScreen.kt', 'WeeklyReviewScreen.kt', 'WidgetListScreen.kt']) {
@@ -1043,26 +1043,26 @@ for (const file of ['ContextsScreen.kt', 'DailyReviewScreen.kt', 'ReviewScreen.k
 assert.match(reviewUi, /text\.uppercase\(\), style = rnText\(12, 600, letterSpacing = 0\.5f\)/, 'the Weekly Review\'s Later in sequence toggle reads as RN\'s uppercase heading');
 assert.match(weeklyUi, /if \(entry\.type == "later"\) \{\s+val inOpen = id != null && entry\.json\.menuText\("projectId"\) == id/, 'the Weekly Review keeps the open project\'s left rule through Later in sequence');
 assert.match(weeklyUi, /private fun PromptButton[\s\S]{0,800}?\.padding\(horizontal = 12\.dp, vertical = 8\.dp\)\)/, 'the completion prompt\'s buttons have RN\'s 8 dp vertical padding');
-assert.match(menuUi, /drawBehind \{ if \(headerStrip\) drawRect\(c\.cardBg, size = Size\(size\.width, statusBar\.toFloat\(\)\)\) \}\.systemBarsPadding\(\)/, 'a menu screen paints its status-bar strip in the header color, as RN does');
-assert.match(editorUi, /"destination" -> PickerDialog\(t\("task\.destination"\), \{ picker = null \}, search = \{/, 'the editor\'s Destination picker has RN\'s search field');
+assert.match(menuUi, /drawBehind \{ if \(headerStrip\) drawRect\(c\.bg, size = Size\(size\.width, statusBar\.toFloat\(\)\)\) \}\.systemBarsPadding\(\)/, 'a menu screen paints its status-bar strip in the header color, as RN does');
+assert.match(editorUi, /"project", "area", "destination" -> PickerDialog\([\s\S]{0,700}clear = \{[\s\S]{0,250}search = \{\s+ModalInput\(destinationQuery/, 'Project and Area pickers retain destination search');
 assert.match(editorUi, /internal fun PickerHeading\(text: String\) \{\s+Text\(text, style = rnText\(16, 700\), color = LocalTheme\.current\.colors\.secondaryText, modifier = Modifier\.padding\(horizontal = 14\.dp, vertical = 10\.dp\)\)/, 'picker headings match PickerItem padding so they do not touch the list border');
 assert.match(activity, /if \(capture == null && !railed\) ToastCard\(model, Modifier\.align\(Alignment\.BottomCenter\)\.padding\(bottom = tabToastBottomAboveNavigationBar\(projectOpen\)\)\)/, 'a tab toast sits 12 dp above the tab bar from the screen bottom, as RN\'s overlay does, and above the navigation bar in a full-screen project');
 assert.match(activity, /if \(menu\.sheet && railed\) CompositionLocalProvider\(LocalMoreSheetFrame provides sheetFrame\) \{ MoreSheet\(model\) \}\s+if \(capture == null && railed\) Box\(Modifier\.fillMaxSize\(\)\.navigationBarsPadding\(\)\) \{\s+ToastCard\(model, Modifier\.align\(Alignment\.BottomCenter\)\.padding\(bottom = tabToastBottomAboveNavigationBar\(railed\)\)\)/, 'beside the rail the toast draws above the More card, as RN\'s does');
-assert.match(activity, /if \(!projectOpen\) TopBar\(/, 'the tab screens keep the top bar in landscape, as RN always shows its header');
+assert.match(activity, /if \(!projectOpen && screen != Screen\.Inbox && screen != Screen\.Focus\) TopBar\(/, 'the tab screens keep the top bar in landscape, as RN always shows its header');
 assert.doesNotMatch(activity, /ORIENTATION_LANDSCAPE/, 'no tab screen hides its header in landscape');
-assert.match(activity, /private fun TopBar\(model: InboxViewModel, title: String\) \{\s+val c = LocalTheme\.current\.colors\s+Box\(Modifier\.fillMaxWidth\(\)\.height\(64\.dp\)\.background\(c\.cardBg\)\.hairline\(c\.border, top = false\)\s+\.windowInsetsPadding\(WindowInsets\.displayCutout\.only\(WindowInsetsSides\.Horizontal\)\)/,
+assert.match(activity, /private fun TopBar\(model: InboxViewModel, title: String\) \{\s+val c = LocalTheme\.current\.colors\s+Row\(Modifier\.fillMaxWidth\(\)\.height\(56\.dp\)\.background\(c\.bg\)\s+\.windowInsetsPadding\(WindowInsets\.displayCutout\.only\(WindowInsetsSides\.Horizontal\)\)/,
     'the tab top bar moves its area switcher, title and Search clear of a side camera cutout, as RN\'s header pads by the safe-area insets; the list rows do not');
 assert.match(activity, /return \(if \(noTabBar\) rnToastBottom\(navigation\) else rnTabToastBottom\(navigation\)\) - navigation/, 'beside the rail a tab toast sits where RN\'s overlay puts it with no tab bar');
-assert.match(activity, /internal fun tabBarHeight\(navigation: Dp\): Dp = 66\.dp \+ if \(navigation >= 20\.dp\) navigation - 12\.dp else 0\.dp[\s\S]{0,2000}?val inset = if \(navigation >= 20\.dp\) navigation - 12\.dp else 0\.dp\s+Row\(Modifier\.fillMaxWidth\(\)\.height\(66\.dp \+ inset\)/, 'the toast reads the tab bar\'s own height rule');
+assert.match(activity, /internal fun tabBarHeight\(navigation: Dp\): Dp = 66\.dp \+ if \(navigation >= 20\.dp\) navigation - 12\.dp else 0\.dp[\s\S]{0,2000}?val inset = if \(navigation >= 20\.dp\) navigation - 12\.dp else 0\.dp\s+(?:\/\/[^\n]*\s+)?Box\(Modifier\.fillMaxWidth\(\)\.height\(66\.dp \+ inset\)/, 'the toast reads the tab bar\'s own height rule');
 assert.match(menuUi, /ToastCard\(model, Modifier\.align\(Alignment\.BottomCenter\)\.padding\(bottom = toastBottomAboveNavigationBar\(\)\)\)/, 'a menu screen toast sits where RN\'s overlay puts it');
-assert.match(editorUi, /internal fun PickerDialog[\s\S]{0,400}?windowScrim\(theme\.pickerScrim\)[^\n]*\.padding\(WindowInsets\.ime\.asPaddingValues\(\)\)/, 'a centered picker pads by the whole keyboard height, so its card never sits under the keyboard on 3-button navigation');
+assert.match(editorUi, /internal fun PickerDialog[\s\S]{0,300}?PickerSheet\(title, dismiss, clear, canClear\)/, 'every picker is the shared bottom sheet, which the keyboard pushes up');
 assert.match(rowUi, /if \(!details && meta\.parts\.any \{ it\.kind == "recurrence" \}\)/, 'a row with details shows its repeat only as a meta part, as RN does');
 assert.match(rowUi, /description\.getJSONObject\("labels"\), c\.tint, c\.secondaryText, c\.cardBg\) \{ target -> followMarkdownLink\(context, target\) \}/, 'a description-line link opens its project, task or URL, as RN\'s does');
 assert.match(editorUi, /destinationMatches\(destinationQuery, it\.title\)/, 'the editor Destination search filters with the shared rule');
 assert.match(source('DailyReviewScreen.kt'), /Modifier\.size\(48\.dp\)\.fade\(rnLucideStyleAlpha\(0\.9f\)\)/, 'the Daily Review empty icon is as faint as RN\'s lucide icon with style opacity 0.9, which renders at 0.9 cubed');
 assert.match(source('MenuWidgets.kt'), /onLongClick = moveLabel\?\.let \{ \{ if \(enabled\) menu\.openProjectMove\(id, revision\) \} \}/);
 assert.match(source('SomedayScreen.kt'), /ParkedProject\(model, item\.json\.getJSONObject\("project"\), item\.json\.getString\("activateLabel"\), view\.getJSONObject\("text"\)\.getString\("moveToSection"\)\)/);
-assert.match(rowUi, /Box\(Modifier\.padding\(bottom = TaskRowGap\)\) \{\n\s*SwipeTray\(/, 'task rows keep the shared row gap');
+assert.match(rowUi, /Box\(Modifier\.padding\(bottom = if \(inboxRow\) 0\.dp else TaskRowGap\)\) \{\n\s*SwipeTray\(/, 'task rows keep the shared row gap');
 assert.match(weeklyUi, /"waitingProject"\) Box\(Modifier\.padding\(bottom = TaskRowGap\)\) \{ ParkedProject\(/, 'a weekly review project row keeps the task-row gap below it, so it never touches the next row (#1581)');
 assert.doesNotMatch(code(rowUi + activity), /IconButton\(onClick = \{ complete\(/, 'no visible Done button: RN has none');
 
@@ -1154,7 +1154,7 @@ assert.match(editorUi, /val dirty get\(\) = patch\.isNotEmpty\(\) \|\| waiting \
 
 assert.match(editorUi, /listOf\(it\.getString\("id"\), it\.optString\("uri"\), it\.optString\("title"\), it\.optString\("deletedAt"\)\)/);
 assert.match(readFileSync(resolve(app, '../../packages/core/src/task-draft.ts'), 'utf8'), /`\$\{attachment\.id\}\\0\$\{attachment\.uri \?\? ''\}\\0\$\{attachment\.title \?\? ''\}\\0\$\{attachment\.deletedAt \?\? ''\}`/);
-assert.match(editorUi, /val leave = \{ if \(editor\.readOnly \|\| \(!editor\.dirty && !editsPending\)\) closeEditor\(\) else confirmLeave = true \}/);
+assert.match(editorUi, /val leave = \{\s+if \(editor\.readOnly \|\| \(!editor\.dirty && !editsPending\)\) closeEditor\(\)\s+else saveEditor\(\)/);
 assert.match(model, /if \(current\.waiting \|\| editsPending\) \{ saveQueued = true; return \}/);
 assert.match(model, /if \(saveQueued && !resolved\.waiting && !editsPending\) \{ saveQueued = false; saveEditor\(\) \}/);
 
@@ -1164,7 +1164,7 @@ assert.match(editorUi, /if \(field\.text != value\) field = TextFieldValue\(valu
 assert.match(editorUi, /LaunchedEffect\(focused, viewport\) \{\s+if \(focused && viewport > 0\) reveal\.bringIntoView\(Rect\(0f, 0f, size\.width\.toFloat\(\), focusRevealBottom\(size\.height, viewport\)\)\)/);
 assert.match(editorUi, /modifier = Modifier\.bringIntoViewRequester\(reveal\)\.onSizeChanged \{ size = it \}\.onFocusChanged \{ if \(focused && !it\.isFocused\) commit\?\.invoke\(\); focused = it\.isFocused \}/);
 assert.match(editorUi, /val checklistFormScroll = rememberScrollState\(\)/);
-assert.match(editorUi, /\.imePadding\(\)\.onSizeChanged \{ formViewport = it\.height \}\s+\.onGloballyPositioned \{ checklistFormBounds = it\.boundsInWindow\(\) \}\s+\.verticalScroll\(checklistFormScroll, enabled = !checklistDragging\)\.onFocusChanged \{ formFocused = it\.hasFocus \}/);
+assert.match(editorUi, /\.imePadding\(\)\.onSizeChanged \{ formViewport = it\.height \}\s+\.onGloballyPositioned \{ checklistFormBounds = it\.boundsInWindow\(\) \}\s+\.verticalScroll\(checklistFormScroll, enabled = !checklistDragging\)\s*\.heightIn\(min = with\(LocalDensity\.current\) \{ formViewport\.toDp\(\) \}\)\.padding\(horizontal = 20\.dp\)/);
 
 
 assert.match(editorUi, /keyboardOptions = KeyboardOptions\(keyboardType = if \(number\) KeyboardType\.Number else KeyboardType\.Unspecified,\s+imeAction = if \(commit != null\) ImeAction\.Done else ImeAction\.Unspecified\),\s+keyboardActions = KeyboardActions\(onDone = \{ focusManager\.clearFocus\(\) \}\)/);
@@ -2014,7 +2014,7 @@ assert.match(editorUi, /fun draftJson\(values: Map<String, String\?>\): String =
 
 assert.match(editorUi, /if \(field !in inputs \|\| input\(field\) != text\) this\s+else withEdits\(mapOf\(field to draftLiteral\(draftValue\)\)\)\.copy\(resolved = resolved \+ \(field to text\)\)/);
 assert.match(model, /val resolved = current\.resolve\(field, text, found\.draftValue\)\s+keepEditor\(resolved\)/);
-assert.match(editorUi, /val saveEnabled = if \(editor\.readOnly\) true else writable && !busy &&\s*\(failedAction == null \|\| failedAction == saveDraftAction\(editor\)\)/);
+assert.match(model, /if \(busy \|\| \(failedAction != null && failedAction != saveDraftAction\(current\)\)\) return/);
 
 assert.match(model, /background\(listOf\(Part\.Editor\), \{ runtime -> EditorSuggestions\.parse\(text, runtime\.editorSuggestions\(id, coreField, text, SUGGESTIONS\)\) \}\)/);
 
@@ -2062,7 +2062,7 @@ assert.match(editorUi, /if \(\(current\[field\] \?: "null"\) != \(sent\[field\] 
 
 assert.match(editorUi, /DateButton\(part\.label, label, !locked, Modifier\.weight\(1f\)\) \{ pickDate\(id\) \}/);
 assert.match(editorUi, /JSONObject\(\)\.put\("type", "pickDate"\)\.put\("field", target\)\.put\("date", day\)/);
-assert.match(editorUi, /ClockPickerDialog\(hour, minute, \{ pickTime = null \}\) \{ time -> editDraft\(JSONObject\(\)\.put\("type", "pickTime"\)\.put\("field", target\)\.put\("time", time\)\) \}/);
+assert.match(editorUi, /ScheduleClock\(editor\.view\.fields\.dates\.getValue\(target\)\.pickerTime, \{ pickTime = null \}\) \{ time ->\s+pickTime = null\s+editDraft\(JSONObject\(\)\.put\("type", "pickTime"\)\.put\("field", target\)\.put\("time", time\)\)\s+\}/);
 assert.doesNotMatch(code(editorUi), /relativeStartOffset" to null\)(?!\))/, 'the relative start cascade is core\'s');
 assert.equal(code(editorUi).match(/"relativeStartOffset"/g).length, 1, 'only the Absolute chip names the relative start');
 assert.match(editorUi, /sectionContent\(section\.fields\)/);
@@ -2088,7 +2088,10 @@ assert.match(editorUi, /^import android\.app\.DatePickerDialog$/m);
 
 assert.match(editorUi, /internal fun systemDialogContext\(context: Context, dark: Boolean\): Context =\s+ContextThemeWrapper\(context, if \(dark\) android\.R\.style\.Theme_Material_NoActionBar else android\.R\.style\.Theme_Material_Light_NoActionBar\)/);
 assert.match(source('NotificationsSettings.kt'), /TimePickerDialog\(systemDialogContext\(context, dark\), \{ _, hour, minute -> picked\(coreTime\(hour, minute\)\) \}/);
-assert.match(editorUi, /val \(hour, minute\) = pickerClock\(editor\.view\.fields\.dates\.getValue\(target\)\.pickerTime\)/);
+assert.match(source('SchedulePicker.kt'), /val \(h, m\) = pickerClock\(clock \?: "09:00"\)/);
+for (const sheet of [editorUi, source('CaptureCanvas.kt')]) {
+    assert.match(sheet, /PickerHeader\(t\("calendar.date"\)[\s\S]{0,1600}?SchedulePicker\(/);
+}
 assert.doesNotMatch([editorUi.replace(PICKER_START, ''), model, activity, focusUi, projectsUi, rowUi, areaUi, viewStateKt, menuModel, ...Object.values(menuScreens)].join('\n'),
     /java\.time|LocalDate|Instant|DateTimeFormatter|java\.util\.Calendar|GregorianCalendar|Calendar\.getInstance|(?<!InboxPage|FocusView|ProjectsView|ProjectDetail|AreaFilter|EditorSuggestions|SearchView)\.parse\(|DateFormat\.get|SimpleDateFormat\(\)/);
 assert.equal([model, activity, focusUi, projectsUi, rowUi, areaUi, viewStateKt, menuModel, ...Object.values(menuScreens)].join('\n').match(/SimpleDateFormat|\.format\(/g), null);
@@ -2127,7 +2130,7 @@ assert.doesNotMatch(code(editorUi), /\b(due|value)\.(substring|split|take|drop|c
 
 assert.match(editorUi, /val locked = busy \|\| failed \|\| editor\.readOnly \|\| editor\.previewCompletionSeq != null/);
 assert.match(editorUi, /BackHandler\(enabled = !failed\) \{ if \(!busy && editor\.previewCompletionSeq == null\) leave\(\) \}/);
-assert.match(editorUi, /clickable\(enabled = !busy && !failed && editor\.previewCompletionSeq == null, role = Role\.Button, onClick = leave\)/);
+assert.match(editorUi, /clickable\(enabled = !busy && !failed && editor\.previewCompletionSeq == null,\s+role = Role\.Button, onClick = leave\)/);
 
 
 assert.match(coreHost, /fun focus\(limit: Int, controls: String = "", controlEdit: String = "", folds: String = ""\): JSONObject =\s*callAsync\("focus", limit, controls, controlEdit, folds\)/);
@@ -2171,12 +2174,12 @@ assert.match(activity, /Screen\.Focus -> FocusList\(model, Modifier\.fillMaxSize
 
 assert.match(rowUi, /fun TaskRowItem\(\s*model: InboxViewModel, task: TaskRow, status: RowStatus = RowStatus\.Hidden, star: RowStar = RowStar\.Hidden,/);
 
-assert.match(focusUi, /item\(key = "\$\{section\.key\}:\$\{group\}:\$\{task\.id\}"\) \{\s*Box\(Modifier\.padding\(bottom = 8\.dp\)\) \{ GroupedRow\(grouped\) \{\s*TaskRowItem\(model, task,/);
+assert.match(focusUi, /item\(key = "\$\{section\.key\}:\$\{group\}:\$\{task\.id\}"\) \{\s*GroupedRow\(grouped\) \{\s*TaskRowItem\(model, task,/);
 
 assert.match(focusUi, /if \(section\.total == 0\) continue/);
 assert.match(focusUi, /if \(reviewCount > 0\) \{/);
 assert.match(focusUi, /if \(!open\) continue/);
-assert.match(focusUi, /view\.dateLabel\.uppercase\(\)/, 'the Focus date line is core\'s text');
+assert.match(focusUi, /FocusDateLabel\(view\.dateLabel, /, 'the Focus date line is core\'s text');
 
 assert.match(viewStateKt, /const val FOCUS_VIEW_KEY = "mindwtr:view:focus:v1"/);
 assert.match(viewStateKt, /const val PROJECTS_VIEW_KEY = "mindwtr:view:projects:v1"/);
@@ -2795,13 +2798,13 @@ assert.match(snapshotsKt, /name = fileName\.removeSuffix\(SUFFIX\) \+ "\.\$clash
 assert.match(snapshotsKt, /FileOutputStream\(pending\)\.use \{ out -> out\.write\(contents\.toByteArray\(\)\); out\.fd\.sync\(\) \}\s+beforePublish\(\)\s+check\(pending\.renameTo\(File\(dir, name\)\)\)/);
 assert.match(snapshotsKt, /beforePublish: \(\) -> Unit = \{\}\): String = synchronized\(this\) \{/);
 
-assert.deepEqual([...new Set([...code(captureUi).matchAll(/put\("type", "(\w+)"\)/g)].map(([, type]) => type))].sort(), ['setDueDay', 'setDueTime', 'setNote']);
+assert.deepEqual([...new Set([...code(captureUi).matchAll(/put\("type", "(\w+)"\)/g)].map(([, type]) => type))].sort(), ['setDueTime', 'setNote', 'toggleContext']);
 
-assert.match(captureUi, /DayPickerDialog\(due\.getJSONObject\("custom"\)\.getString\("startDay"\), \{ pickDay = false \}\) \{ day ->\s+editCapture\(JSONObject\(\)\.put\("type", "setDueDay"\)\.put\("day", day\)\)\s+\}/);
-assert.match(captureUi, /due\.child\("time"\)\?\.getString\("start"\)/);
+assert.match(source('CaptureCanvas.kt'), /DayPickerDialog\(custom\.getString\("startDay"\)[\s\S]{0,160}if \(start\) "setStartDay" else "setDueDay"/);
+assert.match(source('CaptureCanvas.kt'), /ClockPickerDialog\(h, m,[\s\S]{0,160}if \(start\) "setStartTime" else "setDueTime"/);
 
-assert.match(captureUi, /if \(landscape\) Modifier\.weight\(1f, fill = false\)\.verticalScroll\(rememberScrollState\(\)\)\.testTag\("capture-scroll"\)/);
-assert.match(captureUi, /if \(landscape\) footer\(\)\s+\}\s+if \(!landscape\) footer\(\)/);
+assert.match(captureUi, /Modifier\.weight\(1f\)\.verticalScroll\(rememberScrollState\(\)\)\.testTag\("capture-scroll"\)/);
+assert.match(code(captureUi), /ContextShortcuts\(view, !locked,[\s\S]*?\n            \}\s+Row\([\s\S]{0,800}val another = view\.getJSONObject\("addAnother"\)/, 'the footer stays outside the scrolling fields');
 
 
 assert.match(model, /storedCapture\?\.takeIf \{ saved\.get<Boolean>\("capturing"\) == true \|\| it\.pending != null \}/);
@@ -2813,7 +2816,7 @@ assert.match(model, /\.put\("snapshotFileName", name \?: JSONObject\.NULL\)/);
 assert.match(model, /if \(!taken\) fresh\(\) else try \{ submit\(name\) \} catch \(failure: Exception\) \{\s+if \(failure\.message\?\.startsWith\("STALE_REVISION"\) != true\) throw failure\s+fresh\(\)/,
     'a replay sends the persisted snapshot name first; a stale one takes, persists and sends a new one with the same IDs');
 
-assert.match(captureUi, /LaunchedEffect\(draft\.session, locked\) \{ if \(!draft\.expanded && !locked\) \{ delay\(120\); runCatching \{ titleFocus\.requestFocus\(\) \} \} \}/);
+assert.match(captureUi, /LaunchedEffect\(draft\.session, locked\) \{\s+if \(!locked && draft\.picker == null && draft\.confirm == null\) titleFocus\.requestFocus\(\)/);
 assert.match(captureUi, /const val ADD_ANOTHER_KEY = "mindwtr:quickCapture:addAnother"/);
 
 
@@ -2993,8 +2996,8 @@ for (const [name, text] of Object.entries({ menuModel, ...menuScreens })) {
 }
 
 
-assert.equal(moreUi.match(/\.clearAndSetSemantics \{\s+contentDescription = label; role = Role\.Button\s+if \(enabled\) onClick \{ model\.menu\.openTile\(id\); true \} else disabled\(\)\s+\}\s+\.clickable\(enabled = enabled\) \{ model\.menu\.openTile\(id\) \}/g)?.length, 2, "an unbuilt tile is disabled and dimmed on its labelled node; a built one is dimmed only while a command runs or a retry is owed");
-assert.equal(moreUi.match(/\.fade\(if \(enabled\) 1f else 0\.45f\)/g)?.length, 2, 'both tile kinds dim at 45% while disabled');
+assert.match(moreUi, /model\.menu\.opens\(id\) && model\.menu\.idle\) \{ model\.menu\.openTile\(id\) \}/, 'Home disables unavailable destinations');
+assert.match(moreUi, /\.fade\(if \(enabled\) 1f else 0\.45f\)\s+\.clickable\(enabled = enabled, role = Role\.Button, onClick = open\)/, 'Home rows expose button semantics and dim disabled destinations');
 assert.match(menuModel, /fun opens\(id: String\) = id in setOf\("waiting", "someday", "reference", "history", "projects", "review", "contexts", "trash", "calendar", "board", "settings"\)/);
 assert.match(activity, /if \(menu\.sheet && !railed\) CompositionLocalProvider\(LocalMoreSheetFrame provides sheetFrame\) \{ MoreSheet\(model\) \}/);
 assert.match(activity, /else if \(listed != null && writable\) MenuScreenHost\(model, listed\)/);
@@ -3515,15 +3518,15 @@ assert.match(model, /val sheet = runCatching \{ menu\.readSheet\(runtime\) \}\.g
     assert.match(model, /\.put\("offset", items\.length\(\)\)\.put\("limit", VIEW_WINDOW\)\s*\.put\("revision", first\.getString\("revision"\)\)/);
 
 
-    assert.match(model, /val automatic = routeTab \?: if \(menu\.screen == null && screen == Screen\.Inbox && search == null\) "task" else "view"/);
-    assert.match(model, /val tab = if \(opened\.readOnly\) "view" else if \(routeTab == "task"\) "task" else if \(mode == "preview"\) "view" else if \(mode == "edit"\) "task" else automatic/);
+    assert.match(model, /val tab = initialTaskPage\(opened\.readOnly, mode, routeTab\)/);
+    assert.match(editorUi, /if \(readOnly \|\| \(preference == "preview" && route != "task"\)\) "view" else "task"/);
 
     assert.match(model, /menu\.whenIdle \{ openEditor\(taskId, "task"\) \}/);
     assert.match(source('BoardModel.kt'), /shell\.openEditor\(open\.getString\("taskId"\), "task"\)/);
     assert.match(menuModel, /shell\.openEditor\(id, "task"\)/);
     assert.match(editorUi, /val viewPage = @Composable \{ page: Modifier -> TaskViewTab\(model, editor, locked, \{ picker = "status" \}, follow, page\) \}/);
-    assert.match(editorUi, /if \(editor\.readOnly\) viewPage\(Modifier\.weight\(1f\)\)\s+else \{\s+val pages = rememberPagerState\(editorPage\(editor\.tab\)\) \{ 2 \}/);
-    assert.match(editorUi, /HorizontalPager\(pages, Modifier\.weight\(1f\)\.testTag\("task-editor-pages"\), userScrollEnabled = !formFocused && !checklistDragging,/, 'the form and View pages swipe as RN\'s paged ScrollView, never while typing or dragging a checklist row');
+    assert.match(editorUi, /if \(editor\.readOnly \|\| editor\.tab == "view"\) viewPage\(Modifier\.weight\(1f\)\)\s+else formPage\(Modifier\.weight\(1f\)\)/);
+    assert.doesNotMatch(editorUi, /HorizontalPager|EditorTabs/);
     assert.match(editorUi, /\.put\("checklist", checklist \?: JSONObject\.NULL\)\.put\("tab", tab\)/, 'the open tab and the checklist ride the draft file');
 
     const checklistKinds = [...(/export type TaskChecklistEdit =([\s\S]*?);\n\n/.exec(coreFile('task-checklist-model.ts'))?.[1] ?? '').matchAll(/kind: '(\w+)'/g)].map(([, kind]) => kind);
@@ -3816,12 +3819,11 @@ assert.match(model, /val sheet = runCatching \{ menu\.readSheet\(runtime\) \}\.g
     assert.match(filter('android.intent.action.MAIN'), /android\.intent\.category\.LAUNCHER/);
     assert.match(filter('android.intent.action.VIEW'), /category\.DEFAULT[\s\S]*category\.BROWSABLE[\s\S]*<data android:scheme="\$\{urlScheme\}" \/>/);
 
-    const shareConfig = JSON.parse(readFileSync(resolve(app, '../mobile/app.json'), 'utf8')).expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-share-intent')[1];
     const mimeTypes = (entry) => [...entry.matchAll(/<data android:mimeType="([^"]+)" \/>/g)].map((m) => m[1]);
-    assert.match(filter('android.intent.action.SEND'), /category\.DEFAULT/);
-    assert.deepEqual(mimeTypes(filter('android.intent.action.SEND')), shareConfig.androidIntentFilters, 'SEND takes RN\'s types');
-    assert.match(filter('android.intent.action.SEND_MULTIPLE'), /category\.DEFAULT/);
-    assert.deepEqual(mimeTypes(filter('android.intent.action.SEND_MULTIPLE')), shareConfig.androidMultiIntentFilters, 'SEND_MULTIPLE takes RN\'s types');
+    for (const action of ['android.intent.action.SEND', 'android.intent.action.SEND_MULTIPLE']) {
+        assert.match(filter(action), /category\.DEFAULT/);
+        assert.deepEqual(mimeTypes(filter(action)), ['*/*'], 'accept mixed shares and validate each staged file');
+    }
     assert.match(filter('com.google.android.gms.actions.CREATE_NOTE'), /category\.DEFAULT[\s\S]*category\.VOICE[\s\S]*mimeType="text\/plain"[\s\S]*mimeType="\*\/\*"/);
     assert.match(alias[0], /android:name="android\.app\.shortcuts"\s+android:resource="@xml\/mindwtr_shortcuts"/);
     assert.equal(manifest.match(/category\.LAUNCHER/g).length, 1, 'one launcher entry: the alias');
@@ -3977,21 +3979,21 @@ assert.match(model, /val sheet = runCatching \{ menu\.readSheet\(runtime\) \}\.g
     assert.match(startupTrace, /if \(rawText\.isNotBlank\(\) && rawText != title\) \{\s+builder\.appendQueryParameter\("note", rawText\)/);
 
 
-    const intentRead = code(entryKt.slice(entryKt.indexOf('fun Intent.entryInput()'), entryKt.indexOf('fun Context.readPickedText')));
+    const intentRead = code(entryKt.slice(entryKt.indexOf('fun Intent.entryInput()'), entryKt.indexOf('class EntryRouter(')));
     assert.match(intentRead, /= runCatching \{/);
     assert.match(intentRead, /Intent\.ACTION_VIEW -> dataString\?\.let \{ JSONObject\(\)\.put\("kind", "link"\)\.put\("url", it\)\.put\("scheme", BuildConfig\.URL_SCHEME\) \}/);
-    assert.match(intentRead, /Intent\.ACTION_SEND -> when \{\s+type == null -> null\s+type!!\.startsWith\("text\/plain"\) -> JSONObject\(\)\.put\("kind", "share"\)/);
-    assert.match(intentRead, /\.extra\("text", getStringExtra\(Intent\.EXTRA_TEXT\)\)\.extra\("title", getCharSequenceExtra\(Intent\.EXTRA_TITLE\)\?\.toString\(\)\)\s+\.extra\("subject", getStringExtra\(Intent\.EXTRA_SUBJECT\)\)/);
+    assert.match(intentRead, /Intent\.ACTION_SEND, Intent\.ACTION_SEND_MULTIPLE -> \{/);
+    for (const extra of ['EXTRA_TEXT', 'EXTRA_TITLE', 'EXTRA_SUBJECT']) assert(intentRead.includes('getCharSequenceExtra(Intent.' + extra + ')'));
     assert.match(intentRead, /\.extra\("text", getStringExtra\(NOTE_TEXT\)\)\.extra\("extraText", getStringExtra\(Intent\.EXTRA_TEXT\)\)/);
     assert.match(entryKt, /private const val NOTE_NAME = "com\.google\.android\.gms\.actions\.extra\.NAME"\s+private const val NOTE_TEXT = "com\.google\.android\.gms\.actions\.extra\.TEXT"/);
 
-    assert.match(intentRead, /else -> fileShare\(listOfNotNull\(IntentCompat\.getParcelableExtra\(this, Intent\.EXTRA_STREAM, Uri::class\.java\)\)\)/);
-    assert.match(intentRead, /Intent\.ACTION_SEND_MULTIPLE -> fileShare\(IntentCompat\.getParcelableArrayListExtra\(this, Intent\.EXTRA_STREAM, Uri::class\.java\)\.orEmpty\(\)\)/);
-    assert.match(code(entryKt), /\.put\("uris", JSONArray\(uris\.take\(SharedFileStager\.MAX_FILES\)\.map \{ it\.toString\(\) \}\)\)/);
+    assert.match(intentRead, /listOfNotNull\(IntentCompat\.getParcelableExtra\(this, Intent\.EXTRA_STREAM, Uri::class\.java\)\)/);
+    assert.match(intentRead, /IntentCompat\.getParcelableArrayListExtra\(this, Intent\.EXTRA_STREAM, Uri::class\.java\)\.orEmpty\(\)/);
+    assert.match(source('ShareDraft.kt'), /uris\.distinct\(\)\.take\(SharedFileStager\.MAX_FILES\)/);
     assert.equal(code(entryKt).match(/getParcelable/g).length, 2, 'only the two EXTRA_STREAM reads');
 
-    assert.match(code(entryKt), /private fun fileShare\(uris: List<Uri>\): JSONObject = JSONObject\(\)\.put\("kind", "files"\)\s+\.put\("uris", [^\n]*\n(?!\s+\.put)/);
-    assert.match(entryKt, /\.put\("files", staged\)\.put\("text", JSONObject\.NULL\)\.put\("subject", JSONObject\.NULL\)/);
+    assert.match(intentRead, /streams \+ items\.mapNotNull \{ it\.uri \}/);
+    assert.match(entryKt, /\.put\("files", staged\)\.put\("text", input\.opt\("text"\) \?: JSONObject\.NULL\)\s+\.put\("subject", input\.opt\("subject"\) \?: JSONObject\.NULL\)/);
     assert.doesNotMatch(code(entryKt), /getSerializable|getBundleExtra/);
 
 
@@ -4080,10 +4082,10 @@ assert.match(model, /val sheet = runCatching \{ menu\.readSheet\(runtime\) \}\.g
     assert.doesNotMatch(readFileSync(resolve(app, '../../packages/core/src/native-host-contract-entry-points.ts'), 'utf8'), /returnToPreviousApp/);
 
 
-    assert.match(captureUi, /rememberLauncherForActivityResult\(ActivityResultContracts\.OpenDocument\(\)\) \{ uri -> uri\?\.let\(::importCaptureText\) \}/);
-    assert.match(captureUi, /ImportTextButton\(!locked\) \{ importText\.launch\(arrayOf\("text\/plain"\)\) \}/);
-    assert.match(captureUi, /\.clearAndSetSemantics \{ contentDescription = label; role = Role\.Button; testTag = "capture-import-text"; if \(enabled\) onClick \{ pick\(\); true \} else disabled\(\) \}/);
-    assert.match(model, /perform \{ runtime ->\s+val text = getApplication<Application>\(\)\.readPickedText\(uri\)\s+val plan = runtime\.menuRead\("captureImport"/);
+    assert.doesNotMatch(captureUi, /ImportTextButton|capture-import-text|importCaptureText|saveAndEdit|openAfterSave = true|openCapturePicker\("(project|area)"\)/);
+    assert.doesNotMatch(model, /fun importCaptureText/);
+    assert.match(captureUi, /openCapturePicker\("destination"\)/);
+    for (const tag of ['capture-focus', 'capture-recent-destination', 'frequentContexts']) assert(captureUi.includes(tag));
     assert.match(model, /FailedAction\("captureLines", current\.lineIds\.first\(\), current\.linesText \?: current\.text,/);
     for (const key of ['quickAdd.bulkImportTextFile', 'quickAdd.bulkImportTextFileLabel']) assert(labelKeys.includes(key), `LABEL_KEYS lacks ${key}`);
 
@@ -4248,7 +4250,8 @@ assert.match(model, /val sheet = runCatching \{ menu\.readSheet\(runtime\) \}\.g
     const settingsUiKt = code(source('SettingsScreen.kt'));
     assert.equal(settingsUiKt.match(/theme\.generalSwitch/g)?.length, 5, 'General\'s four switches and the Sandbox page\'s Show task age, which is General\'s own setting');
     assert.match(settingsUiKt, /props: RnSwitchProps = LocalTheme\.current\.settingsSwitch/);
-    assert.match(code(captureUi), /RnSwitch\(on, enabled = !locked, label = label, props = theme\.captureSwitch\)/);
+    assert.match(code(captureUi), /RnSwitchGraphic\(another\.getBoolean\("value"\), !locked, theme\.captureSwitch\)/);
+    assert.match(code(captureUi), /\.toggleable\(another\.getBoolean\("value"\), enabled = !locked, role = Role\.Switch\)/);
     assert.match(code(menuUi), /RnSwitchGraphic\(on, true, LocalTheme\.current\.referenceSwitch\)/);
     assert.doesNotMatch(code(menuUi), /fun RnSwitch\(/, 'one switch drawing');
 }
@@ -4260,8 +4263,8 @@ assert.match(model, /val sheet = runCatching \{ menu\.readSheet\(runtime\) \}\.g
     assert.equal(rnSheet.match(/opacity: canSave \? 1 : 0\.5/g)?.length, 2);
     assert.equal(rnSheet.match(/disabled=\{!canSave\}/g)?.length, 2);
     assert.equal(rnSheet.match(/accessibilityState=\{\{ busy: saving, disabled: !canSave \}\}/g)?.length, 2);
-    const buttons = code(captureUi).match(/Box\(Modifier\.fade\(if \(canSave\) 1f else 0\.5f\)\.widthIn\(min = 1(12|04)\.dp\)[^\n]*/g) ?? [];
-    assert.equal(buttons.length, 2, 'Save and edit and Save fade as a whole');
+    const buttons = code(captureUi).match(/Box\(Modifier\.fade\(if \(canSave\) 1f else 0\.5f\)\.widthIn\(min = 96\.dp\)[^\n]*/g) ?? [];
+    assert.equal(buttons.length, 1, 'Add fades as a whole');
     assert.doesNotMatch(code(captureUi), /\.clickable\(enabled = canSave[^\n]*\n[^\n]*\.fade\(/, 'no fade after a pill\'s background');
     assert.match(readFileSync(resolve(app, '../../packages/core/src/quick-capture-model.ts'), 'utf8'), /canSave: Boolean\(text\.trim\(\)\)/);
 }
@@ -10394,8 +10397,9 @@ console.log('Runner: CoreWork on the one host after the app\'s boot order, the q
 
     assert.match(editor, /\.clickable\(role = Role\.Button\) \{ helpOpen = !helpOpen \}\s+\.semantics \{ contentDescription = help\.getString\("label"\); stateDescription = /);
 
-    assert.match(editor, /FieldHeading\(Lucide\.Type, t\("taskEdit\.titleLabel"\)[\s\S]{0,1500}testTag\("task-edit-focus-star"\)[\s\S]{0,400}FocusStar\(focused, !starEnabled, 18, Modifier\)[\s\S]{0,300}val helpLabel = t\("taskEdit\.editorLayoutHelpLabel"\)/);
-    assert.doesNotMatch(editor, /FocusStar\(focused, !starEnabled, 22/);
+    assert.match(editor, /EditorInput\(editor\.text\("title"\)[\s\S]{0,1900}testTag\("task-edit-focus-star"\)[\s\S]{0,400}FocusStar\(focused, !starEnabled, 22, Modifier\)/);
+    assert.match(editor, /SmallButton\(Lucide\.CircleHelp, t\("taskEdit\.editorLayoutHelpLabel"\), true\) \{ help = true \}/);
+    assert.match(editor, /size\(48\.dp\)[\s\S]{0,150}clickable\(enabled = starEnabled/, 'the focus star has a full touch target');
 
     assert.match(source('TaskRowView.kt'), /Box\(Modifier\.padding\(start = 8\.dp\)\.size\(44\.dp\)\.then\(tap\), contentAlignment = Alignment\.Center\) \{\s+Icon\(Lucide\.CircleDot, null, tint = colors\.text, modifier = Modifier\.size\(20\.dp\)\)/, 'every row\'s status control is the colored 20 dp icon in a 44 dp target, as iOS draws it (#1302)');
 
@@ -10511,16 +10515,14 @@ console.log('Runner: CoreWork on the one host after the app\'s boot order, the q
     assert.doesNotMatch(editorUi, /CompactRow/, 'RN draws no compact date row: every date field is its heading over its box');
     assert.match(editorUi, /"dueDate", "startTime", "reviewAt" -> FormGroup \{[\s\S]{0,600}FieldHeading\(icon, label\)\s+Row\(verticalAlignment = Alignment\.CenterVertically\) \{\s+DateButton\(part\.label, label, !locked, Modifier\.weight\(1f\)\) \{ pickDate\(id\) \}/);
 
-    assert.match(editorUi, /Row\(Modifier\.fillMaxWidth\(\)\.heightIn\(min = 60\.dp\)\.background\(c\.cardBg\)\.rnBorderBottom\(c\.border\)\.padding\(start = 16\.dp, end = 16\.dp, top = 12\.dp, bottom = 12\.dp\)/);
+    assert.match(editorUi, /Row\(Modifier\.fillMaxWidth\(\)\.heightIn\(min = 56\.dp\)\.padding\(horizontal = 16\.dp\)/);
 
 
-    assert.match(editorUi, /val previewLabel = t\(if \(previewing\) "markdown\.edit" else "markdown\.preview"\)/);
-    assert.match(editorUi, /Icon\(if \(previewing\) Lucide\.Pencil else Lucide\.Eye, null, tint = c\.tint, modifier = Modifier\.size\(18\.dp\)\)/);
-    assert.match(editorUi, /val expandLabel = t\("markdown\.expand"\)[\s\S]{0,300}Icon\(Ionicons\.ExpandOutline, null, tint = c\.tint, modifier = Modifier\.size\(20\.dp\)\)/);
+    assert.doesNotMatch(editorUi, /Lucide\.Eye|Ionicons\.ExpandOutline/, 'notes edit as live Markdown: no preview eye, no expand button');
+    assert.match(editorUi, /visualTransformation = markdown \?: VisualTransformation\.None/, 'the notes canvas styles Markdown in place');
     assert.match(editorUi, /testTag\("task-description-fullscreen"\)/);
 
 
-    assert.match(editorUi, /Box\(Modifier\.offset\(x = 10\.dp\)\.size\(66\.dp, 38\.dp\)\) \{/);
     assert.match(editorUi, /val pickerOpen = picker != null \|\| pickDate != null \|\| pickTime != null \|\| descriptionExpanded/);
 }
 
@@ -10579,7 +10581,8 @@ console.log('Runner: CoreWork on the one host after the app\'s boot order, the q
     assert.match(toolbarKt, /if \(!gate\.lands\(current\(\), typed\)\) return@background/, 'a typing-help rewrite lands only on the open editor and the edit it was computed for');
     assert.match(toolbarKt, /DisposableEffect\(assist\) \{ onDispose \{ assist\.close\(\) \} \}/, 'a closed editor drops late typing-help results');
     assert.match(toolbarKt, /if \(searching\) return run \{ searchAgain = true \}/, 'one [[ search in flight; the newest text runs next');
-    assert.match(editorUi, /LaunchedEffect\(editor\.tab\) \{\s+if \(dragged\) return@LaunchedEffect\s+paging = true\s+pages\.animateScrollToPage\(editorPage\(editor\.tab\)\)/, 'every tab tap animates to its page, so two quick taps end snapped on the second');
+    assert.match(editorUi, /EditorMoreButton\(model, editor\) \{ confirmLeave = true \}/);
+    assert.match(source('EditorMenu.kt'), /editorTab\("view"\)/);
     assert.match(editorUi, /description = t\("taskEdit\.descriptionLabel"\), assist = rememberMarkdownAssist\(model, pairs = true, editor\.id\)\)/);
     assert.match(source('ProjectDetails.kt'), /val assist = rememberMarkdownAssist\(model, pairs = false, null\)/, 'inline project notes only continue lists, as RN\'s do');
     assert.match(hostEntry, /markdownTextChange: \(input\) => contract\.applyMarkdownTextChange\(input\),\s+markdownReferences: \(input\) => readMarkdownReferences\(input, /);

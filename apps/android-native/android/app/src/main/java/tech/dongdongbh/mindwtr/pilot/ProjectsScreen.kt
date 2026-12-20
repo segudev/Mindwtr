@@ -90,6 +90,9 @@ data class ProjectRow(
     val focusedWithoutNextAction: Boolean,
 
     val projectRevision: String,
+    val color: String? = null,
+    val icon: String? = null,
+    val pinned: Boolean = false,
 )
 data class ProjectGroup(val areaId: String?, val areaName: String?, val areaColor: String?, val areaIcon: String?, val projects: List<ProjectRow>)
 
@@ -123,7 +126,8 @@ data class ProjectsView(val buckets: Map<String, List<ProjectGroup>>, val moves:
                                 rows.getJSONObject(row).let {
                                     ProjectRow(it.getString("id"), it.getString("title"), it.getString("status"), it.getString("statusLabel"), it.getBoolean("isFocused"),
                                         it.getBoolean("focusDisabled"), it.getInt("activeTaskCount"), it.text("nextActionTitle"),
-                                        it.getBoolean("focusedWithoutNextAction"), it.optString("projectRevision"))
+                                        it.getBoolean("focusedWithoutNextAction"), it.optString("projectRevision"),
+                                        it.text("color"), it.text("icon"), it.optBoolean("pinned"))
                                 }
                             })
                         }
@@ -376,8 +380,17 @@ private fun AreaHeader(model: InboxViewModel, group: ProjectGroup, areaKey: Stri
     ) {
         val icon = group.areaIcon
         val dot = LocalTheme.current.identityColorOrNull(group.areaColor)
-        if (icon != null) Text(icon, style = rnText(14, 400, 18), color = c.secondaryText, modifier = Modifier.padding(end = 8.dp))
-        else if (dot != null) Box(Modifier.padding(end = 8.dp).size(8.dp).clip(CircleShape).background(dot).rnBorder(1.dp, c.border, CircleShape))
+        var picking by remember { mutableStateOf(false) }
+        val areaId = group.areaId
+        if (areaId != null || icon != null || dot != null) Box(Modifier.padding(end = 6.dp).size(32.dp).clip(CircleShape)
+            .then(if (areaId != null) Modifier.clickable(enabled = model.writable && !model.busy, role = Role.Button) { picking = true }
+                .semantics { contentDescription = t("areas.iconPickerTitle") }.testTag("area-icon-$areaId") else Modifier),
+            contentAlignment = Alignment.Center) {
+            ItemIcon(icon, dot ?: c.secondaryText, 18.dp) {
+                if (dot != null) Box(Modifier.size(8.dp).clip(CircleShape).background(dot).rnBorder(1.dp, c.border, CircleShape))
+            }
+        }
+        if (picking && areaId != null) IconPickerSheet(t("areas.iconPickerTitle"), icon, { picking = false }) { model.setItemIcon("area", areaId, it) }
         Text(area.uppercase(), style = rnText(12, 700, letterSpacing = 0.4f), color = c.secondaryText, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
         Icon(if (folded) Lucide.ChevronRight else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
@@ -467,8 +480,13 @@ private fun ProjectRowItem(model: InboxViewModel, row: ProjectRow, order: List<S
             .semantics { customActions = moves.map { (direction, label) -> CustomAccessibilityAction(label) { if (canAct) move(direction); canAct } } +
                 listOfNotNull(CustomAccessibilityAction(areaLabel) { if (canAct) openAreaMove(row.id); canAct }.takeIf { movable }) }
             .testTag("project-row-open-${row.id}")) {
-            Text(row.title, style = rnText(16, 500), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 4.dp))
+            Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val accent = theme.identityColorOrNull(row.color) ?: c.secondaryText
+                ItemIcon(row.icon ?: "folder", accent, 18.dp)
+                Text(row.title, style = rnText(16, 500), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false))
+                if (row.pinned) Icon(remember { projectIcon("pinned") }, t("nav.pinnedProjects"), tint = accent, modifier = Modifier.size(15.dp))
+            }
             if (row.nextActionTitle != null) {
                 Text("↳ ${row.nextActionTitle}", style = rnText(12, 400), color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else if (row.focusedWithoutNextAction) {

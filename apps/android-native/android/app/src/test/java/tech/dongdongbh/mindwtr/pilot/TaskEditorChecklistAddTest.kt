@@ -53,6 +53,17 @@ class TaskEditorChecklistAddTest {
     }
 
 
+    @Test fun consecutiveReturnsKeepLineOrderAndAnUnsubmittedLastLine() {
+        val first = TaskEditor.open(model, "task").copy(checklistAdd = "One").checklistAddQueued()
+        val second = first.copy(checklistAdd = "Two").checklistAddQueued()
+        assertSame(second, second.checklistAddQueued())
+        val restored = TaskEditor.restore(model, second.copy(checklistAdd = "Three").state())
+        assertEquals("Three", restored.checklistAdd)
+        assertEquals(listOf("One", "Two", "Three"), restored.checklistAddQueued().pending.map {
+            JSONObject(it.edit).getJSONObject("checklist").getString("title")
+        })
+    }
+
     @Test fun aRefusedAppendPutsTheTypedTextBack() {
         val queued = TaskEditor.open(model, "view").copy(checklistAdd = "Buy milk").checklistAddQueued()
         val refused = queued.refused(queued.pending.first())

@@ -55,6 +55,8 @@ class WriteJournal(
 
             "areaRename" to "{requestId,areaId}",
 
+            "itemIcon" to "{requestId,id}",
+
             "gettingStarted" to "{requestId,language}",
 
             "supportPromptShown" to "{requestId,shownAt}",

@@ -19,12 +19,10 @@ vi.mock('expo-haptics', () => ({
   notificationAsync: hapticsMocks.notificationAsync,
 }));
 
-vi.mock('lucide-react-native', () => ({
-  AlertTriangle: (props: any) => React.createElement('AlertTriangle', props),
-  Copy: (props: any) => React.createElement('Copy', props),
-  MoreHorizontal: (props: any) => React.createElement('MoreHorizontal', props),
-  Star: (props: any) => React.createElement('Star', props),
-  Trash2: (props: any) => React.createElement('Trash2', props),
+// Keep the real project icon lookup and expose each Lucide glyph by name.
+vi.mock('lucide-react-native', () => new Proxy({ __esModule: true }, {
+  has: (_, key) => typeof key === 'string' && key !== 'then',
+  get: (_, key) => typeof key === 'string' && key !== 'then' ? key : undefined,
 }));
 
 vi.mock('react-native-gesture-handler', () => ({
@@ -71,6 +69,27 @@ const flattenStyle = (value: unknown): Record<string, unknown> => Object.assign(
 describe('ProjectRow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each([['plane', 'Plane'], ['unknown', 'Folder']])('renders the Android project icon %s with the synced color and pin', (icon, glyph) => {
+    const previous = Platform.OS;
+    Platform.OS = 'android';
+    let tree!: renderer.ReactTestRenderer;
+    try {
+      renderer.act(() => {
+        tree = renderer.create(
+          <ProjectRow project={project} tc={tc} focusedCount={0} icon={icon} pinned accent="#f43f5e"
+            statusPalette={statusPalette as any} t={(key) => key}
+            onDeleteProject={vi.fn()} onDuplicateProject={vi.fn()}
+            onOpenProject={vi.fn()} onToggleProjectFocus={vi.fn()} />,
+        );
+      });
+      expect(tree.root.find(node => (node.type as unknown) === glyph).props.color).toBe('#f43f5e');
+      expect(tree.root.find(node => (node.type as unknown) === 'Pin').props).toMatchObject({ color: '#f43f5e', accessibilityLabel: 'nav.pinnedProjects' });
+    } finally {
+      renderer.act(() => tree.unmount());
+      Platform.OS = previous;
+    }
   });
 
   it.each([

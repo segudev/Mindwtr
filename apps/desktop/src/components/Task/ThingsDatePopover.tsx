@@ -3,7 +3,8 @@ import { thingsLabel } from '../things/ThingsGlyph';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Archive, ChevronLeft, ChevronRight, Moon, Star, X } from 'lucide-react';
-import { getLocaleTagForLanguage, tFallback } from '@mindwtr/core';
+import { isImeComposing } from '../../lib/ime';
+import { getLocaleTagForLanguage, parseCalendarDay, tFallback } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 
 export type ThingsDatePopoverMode = 'when' | 'deadline';
@@ -61,6 +62,9 @@ export function ThingsDatePopover({
     const locale = getLocaleTagForLanguage(language as Parameters<typeof getLocaleTagForLanguage>[0]);
     const today = startOfDay(new Date());
     const todayKey = toDateKey(today);
+    const [typed, setTyped] = useState('');
+    const parsed = useMemo(() => parseCalendarDay(typed), [typed]);
+    const hasInput = Boolean(typed.trim());
     const selectedKey = value ? value.slice(0, 10) : '';
 
     const weekdayLabels = useMemo(() => {
@@ -84,7 +88,7 @@ export function ThingsDatePopover({
         const below = rect.bottom + 6;
         const top = below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below;
         setPosition({ top, left });
-    }, [anchorRef, page]);
+    }, [anchorRef, page, hasInput, parsed]);
 
     useEffect(() => {
         popoverRef.current?.querySelector<HTMLElement>('[data-things-date-autofocus]')?.focus();
@@ -125,6 +129,26 @@ export function ThingsDatePopover({
             style={{ top: position?.top ?? -9999, left: position?.left ?? -9999, width: POPOVER_WIDTH }}
             className="things-date-popover fixed z-[80] rounded-xl border border-white/10 bg-[#2b2e35]/95 p-1.5 text-white shadow-[0_12px_40px_-8px_rgb(0_0_0/0.55)] backdrop-blur-md"
         >
+            {thingsDesktop && (
+                <div className="things-typed-date">
+                    <input data-things-date-autofocus aria-label={thingsLabel('typeDate', language)}
+                        placeholder={thingsLabel('tomorrow', language) + ' · YYYY-MM-DD'}
+                        value={typed} onChange={event => setTyped(event.target.value)}
+                        aria-invalid={hasInput && !parsed}
+                        onKeyDown={event => {
+                            if (isImeComposing(event)) { event.stopPropagation(); return; }
+                            if (event.key !== 'Enter') return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            if (parsed) onSelectDate(parsed);
+                        }} />
+                    {hasInput && (parsed
+                        ? <button type="button" className={rowClass} onClick={() => onSelectDate(parsed)}>
+                            {dateLabel(new Date(parsed + 'T12:00:00'))}
+                        </button>
+                        : <span role="status">{t('quickAdd.invalidDateCommand')}</span>)}
+                </div>
+            )}
             {mode === 'when' && (
                 <button
                     type="button"

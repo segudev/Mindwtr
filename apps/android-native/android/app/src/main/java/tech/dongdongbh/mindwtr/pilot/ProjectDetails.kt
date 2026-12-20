@@ -1009,7 +1009,7 @@ internal fun projectColorValue(options: JSONObject?, projectId: String, useAreaC
 
 @Composable
 private fun MetadataRow(label: String, value: String, enabled: Boolean, tag: String, divider: Boolean, clear: (() -> Unit)? = null, swatch: Color? = null,
-                        onClick: () -> Unit) {
+                        glyph: String? = null, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val shape = RoundedCornerShape(8.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().then(if (divider) Modifier.padding(top = 8.dp).hairline(c.border, top = true).padding(top = 8.dp) else Modifier)) {
@@ -1024,7 +1024,8 @@ private fun MetadataRow(label: String, value: String, enabled: Boolean, tag: Str
                 contentAlignment = Alignment.CenterStart) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (swatch != null) Box(Modifier.padding(end = 6.dp).size(12.dp).clip(CircleShape).background(swatch).rnBorder(1.dp, c.border, CircleShape))
-                    Text(value, style = rnText(13, 600), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (glyph != null) ItemIcon(glyph, c.text, 18.dp, Modifier.padding(end = if (value.isEmpty()) 0.dp else 6.dp))
+                    if (value.isNotEmpty() || glyph == null) Text(value, style = rnText(13, 600), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (clear != null) {
@@ -1188,6 +1189,10 @@ private fun DetailsArea(model: InboxViewModel, detail: ProjectDetail, metadata: 
     DetailsBlock(tag = "project-details-area") {
         MetadataRow(t("projects.color"), projectColorValue(colorStored, detail.projectId, t("projects.useAreaColor")) ?: "", enabled, "project-color-picker",
             divider = false, swatch = override?.let(::coreColorOrNull)) { openAreas() }
+        val icon = model.projects?.row(detail.projectId)?.first?.icon
+        var picking by remember { mutableStateOf(false) }
+        MetadataRow(t("projects.icon"), "", enabled, "project-icon-picker", divider = true, glyph = icon ?: "folder") { picking = true }
+        if (picking) IconPickerSheet(t("projects.iconPickerTitle"), icon, { picking = false }) { model.setItemIcon("project", detail.projectId, it) }
         MetadataRow(t("projects.areaLabel"), metadata.getString("areaLabel"), enabled, "project-area-picker", divider = true) { openAreas() }
         MetadataRow(t("taskEdit.tagsLabel"), metadata.getString("tagsLabel"), enabled, "project-tag-picker", divider = true) { openTags() }
     }
@@ -1495,18 +1500,8 @@ private fun Overlay(dismiss: () -> Unit, outsideCloses: Boolean, content: @Compo
 
 
 @Composable
-internal fun PickerCard(title: String, dismiss: () -> Unit, tag: String, content: @Composable () -> Unit) {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    Overlay(dismiss, outsideCloses = true) {
-        val shape = RoundedCornerShape(12.dp)
-        Column(Modifier.widthIn(min = 280.dp, max = 360.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
-            .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp).testTag(tag)) {
-            Text(title, style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
-            content()
-        }
-    }
-}
+internal fun PickerCard(title: String, dismiss: () -> Unit, tag: String, content: @Composable () -> Unit) =
+    PickerSheet(title, dismiss, modifier = Modifier.testTag(tag)) { content() }
 
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1592,7 +1587,7 @@ fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
     if (sortOpen) sort?.let { options ->
         BackHandler { sortOpen = false }
         ChoiceModal(model, options.getString("label"), options.menuObjects("choices").map { choice ->
-            Choice(choice.getString("label"), choice.getBoolean("selected")) { chooseSort(choice.getString("id")) }
+            Choice(choice.getString("label"), choice.getBoolean("selected"), sortIcon(choice.getString("id"))) { chooseSort(choice.getString("id")) }
         }, dismiss = { sortOpen = false })
     }
     convert?.let { options -> ConvertSheet(model, options) }

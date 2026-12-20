@@ -261,7 +261,7 @@ describe('buildFocusTaskSections', () => {
             focusedTasks: [task('f')], schedule: [task('s')], reviewDue: [], nextActions: [task('n')], upcoming: [task('u')],
         }, translate);
         expect(full.map((section) => [section.key, section.title, section.items.length])).toEqual([
-            ['focus', 'Starred', 1], ['schedule', 'Today', 1], ['reviewDue', 'Review', 0], ['next', 'Next', 1], ['upcoming', 'Soon · This week', 1],
+            ['focus', 'Starred', 1], ['schedule', 'Today', 1], ['reviewDue', 'Review', 0], ['next', 'Next', 1], ['upcoming', 'Soon', 1],
         ]);
 
         const sparse = buildFocusTaskSections({ focusedTasks: [], schedule: [], reviewDue: [], nextActions: [], upcoming: [] }, () => undefined);
@@ -271,7 +271,7 @@ describe('buildFocusTaskSections', () => {
 
     it('names the Upcoming window so tasks starting later are not mistaken for missing', () => {
         expect(UPCOMING_DEFERRED_WINDOW_DAYS).toBe(7);
-        expect(getFocusUpcomingSectionTitle(() => undefined)).toBe('Upcoming · Next 7 Days');
+        expect(getFocusUpcomingSectionTitle(() => undefined)).toBe('Upcoming');
     });
 });
 

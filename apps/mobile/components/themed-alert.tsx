@@ -89,15 +89,16 @@ function ThemedAlertOverlay({
     <Pressable
       style={embedded ? [styles.overlay, styles.embeddedOverlay] : styles.overlay}
       onPress={handleDismiss}
-      accessibilityRole="button"
+      accessible={false}
       accessibilityLabel={request.title}
       accessibilityViewIsModal={embedded || undefined}
     >
       <Pressable
         style={[styles.card, { backgroundColor: tc.cardBg, borderColor: tc.border }]}
+        accessible={false}
         onPress={() => {}}
       >
-        <Text style={[styles.title, { color: tc.text }]}>{request.title}</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: tc.text }]}>{request.title}</Text>
         {request.message ? (
           <ScrollView style={styles.messageContainer} contentContainerStyle={styles.messageContent}>
             <Text style={[styles.message, { color: tc.secondaryText }]}>{request.message}</Text>
@@ -127,6 +128,7 @@ function ThemedAlertOverlay({
                   },
                 ]}
                 accessibilityRole="button"
+                accessibilityLabel={button.text ?? defaultButtonText}
                 onPress={() => onButtonPress(button)}
               >
                 <Text style={[styles.actionText, { color }]}>{button.text ?? defaultButtonText}</Text>

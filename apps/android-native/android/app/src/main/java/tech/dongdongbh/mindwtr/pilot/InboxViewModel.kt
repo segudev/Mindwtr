@@ -360,11 +360,37 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     internal fun coreHost(): CoreHost? = host
 
-    internal suspend fun captureAutocomplete(text: String, caret: Int, selectionEnd: Int): JSONObject? {
+    private fun titleRecents(): List<String> = runCatching {
+        val values = JSONArray(prefs.getString("title-recents-v1", "[]"))
+        List(minOf(20, values.length())) { values.getString(it) }.filter { it.length <= 512 }
+    }.getOrDefault(emptyList())
+
+    internal suspend fun captureAutocomplete(text: String, caret: Int, editing: Boolean): JSONObject? {
         val runtime = host ?: return null
-        val input = JSONObject().put("text", text).put("caret", caret).put("selectionEnd", selectionEnd).toString()
         delay(120)
+        val input = JSONObject().put("text", text).put("caret", caret)
+            .put("editor", editing).put("recent", JSONArray(titleRecents())).toString()
         return runCatching { withContext(Dispatchers.IO) { runtime.quickCaptureAutocomplete(input) } }.getOrNull()
+    }
+
+    internal fun acceptTitleChoice(item: JSONObject, editing: Boolean) {
+        val edit = item.optJSONObject("edit")
+        val project = edit?.getJSONObject("destination")?.getString("id")
+        val key = project ?: item.getString("label")
+        val recent = listOf(key) + titleRecents().filterNot { it.equals(key, ignoreCase = true) }
+        prefs.edit().putString("title-recents-v1", JSONArray(recent.take(20)).toString()).apply()
+        if (!editing) {
+            edit?.let(::editCapture)
+        } else if (project != null) {
+            editFields(mapOf("projectId" to project))
+        } else {
+            val name = if (key.startsWith("@")) "contexts" else "tags"
+            val typed = editor?.input(name) ?: return
+            val token = item.getString("tokenInput")
+            val known = suggestions[name]?.takeIf { it.text == typed }?.draftTokens
+            if (typed.trim() == token || known?.contains(key) == true) return
+            editInput(name, listOf(typed.trim().trimEnd(','), token).filter { it.isNotBlank() }.joinToString(", "))
+        }
     }
 
 
@@ -788,10 +814,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun openEditor(id: String, routeTab: String? = null) {
         val mode = prefs.getString(TASK_OPEN_MODE_KEY, null)
-        val automatic = routeTab ?: if (menu.screen == null && screen == Screen.Inbox && search == null) "task" else "view"
         perform { runtime ->
             val opened = readEditor(runtime, id)
-            val tab = if (opened.readOnly) "view" else if (routeTab == "task") "task" else if (mode == "preview") "view" else if (mode == "edit") "task" else automatic
+            val tab = initialTaskPage(opened.readOnly, mode, routeTab)
             ui { suggestions = emptyMap(); taskView = null; taskViewDepth = VIEW_WINDOW; keepEditor(TaskEditor.open(opened, tab)) }
         }
     }
@@ -1251,6 +1276,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         projectDetails.moveToArea(projectId, area)
     }
     fun closeNewArea() { newArea = null; newAreaDraft = NewAreaDraft() }
+    fun setItemIcon(kind: String, id: String, icon: String?) =
+        menu.command("itemIcon", JSONObject().put("kind", kind).put("id", id).put("icon", icon ?: JSONObject.NULL))
+
     fun pickNewAreaColor(color: String) { newAreaDraft = newAreaDraft.copy(color = color) }
 
     fun editNewAreaName(name: String) {
@@ -1686,11 +1714,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun openProjectCapture(projectId: String, sectionId: String? = null) {
         if (capture != null || captureModal.open != null) return
         val initialProps = JSONObject().put("projectId", projectId).put("status", "next").put("sectionId", sectionId)
-        val params = JSONObject().put("initialProps", initialProps.toString())
-            .put("returnTo", "/projects-screen?projectId=${android.net.Uri.encode(projectId)}")
         perform { runtime ->
-            val reply = runtime.menuRead("captureModalOpen", JSONObject().put("params", params).toString())
-            ui { captureModal.opened(params, reply) }
+            val view = runtime.openQuickCapture(initialProps)
+            ui { openedCapture(view, "") }
         }
     }
 
@@ -1742,6 +1768,12 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         val on = addAnother.getJSONObject("edit").getBoolean("value")
         prefs.edit().apply { if (on) putString(ADD_ANOTHER_KEY, "true") else remove(ADD_ANOTHER_KEY) }.apply()
         editCapture(addAnother.getJSONObject("edit"))
+    }
+
+    fun updateCaptureCanvas(change: (CaptureCanvas) -> CaptureCanvas) {
+        capture?.takeIf { it.pending == null }?.let { current ->
+            keepCapture(current.copy(canvas = change(current.canvas)))
+        }
     }
 
     fun setCaptureExpanded(open: Boolean) { capture?.let { keepCapture(it.copy(expanded = open)) } }
@@ -1811,7 +1843,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     fun captureAction(current: CaptureDraft, openAfterSave: Boolean) = current.pending?.takeIf { it.kind == "capture" }
-        ?: FailedAction("capture", current.captureId, current.text, patch = mapOf("options" to current.options.toString(), "openAfterSave" to "$openAfterSave"))
+        ?: FailedAction("capture", current.captureId, current.text, patch = mapOf("options" to current.submissionOptions().toString(), "openAfterSave" to "$openAfterSave"))
 
 
     fun saveCapture(openAfterSave: Boolean) {
@@ -1826,7 +1858,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
         if (voice.state.held && !busy) {
             keepCapture(current.copy(queuedSave = null), persist = false)
-            if (voice.saveHeld(current.text, current.options, openAfterSave)) return
+            if (voice.saveHeld(current.text, current.submissionOptions(), openAfterSave)) return
         }
         val action = captureAction(current, openAfterSave)
         if (busy || (failedAction != null && failedAction != action)) return
@@ -1867,7 +1899,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 }
                 "addAnother" -> {
                     val reset = reply.getJSONObject("reset")
-                    keepCapture(fresh.copy(text = reset.getString("text"), options = reset.getJSONObject("options"), picker = null, confirm = null).reading())
+                    keepCapture(fresh.copy(canvas = CaptureCanvas(), text = reset.getString("text"), options = reset.getJSONObject("options"), picker = null, confirm = null).reading())
                     pumpCapture()
                 }
                 else -> keepCapture(null)
@@ -1886,27 +1918,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun cancelCaptureLines() { capture?.let { keepCapture(it.copy(confirm = null, lineIds = emptyList(), linesText = null)) } }
 
 
-    fun importCaptureText(uri: android.net.Uri) {
-        if (capture == null) return
-        perform { runtime ->
-            val text = getApplication<Application>().readPickedText(uri)
-            val plan = runtime.menuRead("captureImport", JSONObject().put("text", text ?: JSONObject.NULL).toString())
-            ui {
-                val current = capture ?: return@ui
-                when (plan.getString("kind")) {
-                    "confirmLines" -> keepCapture(current.copy(confirm = plan.getJSONObject("confirm"), linesText = plan.getString("text"),
-                        lineIds = List(plan.getInt("lineCount")) { UUID.randomUUID().toString() }))
-                    "setText" -> typeCapture(plan.getString("text"))
-                    "refused" -> plan.getJSONObject("notice").let { showToast(it) }
-                }
-            }
-        }
-    }
-
-
     fun linesAction(current: CaptureDraft) = current.pending?.takeIf { it.kind == "captureLines" }
         ?: FailedAction("captureLines", current.lineIds.first(), current.linesText ?: current.text,
-            patch = mapOf("options" to current.options.toString(), "captureIds" to current.lineIds.joinToString(",")))
+            patch = mapOf("options" to current.submissionOptions().toString(), "captureIds" to current.lineIds.joinToString(",")))
 
 
     fun createCaptureLines() {

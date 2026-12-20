@@ -7,6 +7,22 @@ const project: Project = { id: 'existing', title: '東京 launch', status: 'acti
     order: 0, tagIds: [], createdAt: '', updatedAt: '' };
 
 describe('capture caret autocomplete', () => {
+    it('ranks matches before limiting, with exact and prefix matches ahead of recent substrings', () => {
+        const choices = captureAutocompleteSuggestions(captureAutocompleteTrigger('@or', 3), [],
+            ['@office north', '@order', '@oral', '@orange', '@other', '@ordinary', '@origin', '@work', '@or', '@ORE', '@ore'],
+            [], { recent: ['@work', '@ore', '@order'] });
+        expect(choices.map(choice => choice.label)).toEqual(['@or', '@ORE', '@order', '@oral', '@orange', '@ordinary']);
+    });
+
+    it('uses the last project choice before timestamp history without exposing archived projects', () => {
+        const projects = ['a', 'b', 'c', 'd'].map((id, i) => ({
+            ...project, id, title: id, updatedAt: `2026-10-0${i + 1}T00:00:00Z`,
+        }));
+        projects[3].status = 'archived';
+        const choices = captureAutocompleteSuggestions(captureAutocompleteTrigger('+', 1), projects, [], [], { recent: ['d', 'a'] });
+        expect(choices.map(choice => choice.label)).toEqual(['a', 'c', 'b']);
+    });
+
     it('replaces the whole token at a middle caret and keeps surrounding title text', () => {
         const text = 'Before @offce after';
         const trigger = captureAutocompleteTrigger(text, 11);

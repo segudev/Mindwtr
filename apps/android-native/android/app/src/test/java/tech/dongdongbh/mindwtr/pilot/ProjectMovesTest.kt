@@ -33,9 +33,13 @@ class ProjectMovesTest {
     @Test fun aRowMenuFindsItsProjectAndTheGroupItMovesIn() {
         val json = JSONObject("""{"version":1,"deferred":[],"archived":[],"active":[{"areaId":"w","areaName":"Work","areaColor":null,"areaIcon":null,"projects":[
             {"id":"p1","title":"One","status":"active","statusLabel":"Active","isFocused":false,"focusDisabled":false,"activeTaskCount":0,"nextActionTitle":null,"focusedWithoutNextAction":false},
-            {"id":"p2","title":"Two","status":"active","statusLabel":"Active","isFocused":false,"focusDisabled":false,"activeTaskCount":0,"nextActionTitle":null,"focusedWithoutNextAction":false}]}]}""")
+            {"id":"p2","title":"Two","color":"#f43f5e","icon":"plane","pinned":true,"status":"active","statusLabel":"Active","isFocused":false,"focusDisabled":false,"activeTaskCount":0,"nextActionTitle":null,"focusedWithoutNextAction":false}]}]}""")
         val (row, group) = ProjectsView.parse(json).row("p2")!!
         assertEquals("Two", row.title)
+        assertEquals("#f43f5e", row.color)
+        assertEquals("plane", row.icon)
+        assertTrue(row.pinned)
+        assertFalse(group.projects.first().pinned)
         assertEquals(listOf("p1", "p2"), group.projects.map { it.id })
         assertEquals(null, ProjectsView.parse(json).row("gone"))
     }

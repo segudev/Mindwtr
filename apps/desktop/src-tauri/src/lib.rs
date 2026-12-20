@@ -1812,6 +1812,30 @@ pub fn run() {
                     MenuItem::with_id(handle, MENU_SETTINGS_ID, "Settings…", true, Some("Cmd+,"))?;
                 app_submenu.insert(&settings_item, 2)?;
             }
+            #[cfg(feature = "qa-profile")]
+            {
+                use tauri::menu::{PredefinedMenuItem, Submenu};
+                let go = Submenu::new(handle, "Go", true)?;
+                for (id, label, shortcut) in [
+                    ("qa:inbox", "Inbox", "Cmd+1"),
+                    ("qa:agenda", "Today", "Cmd+2"),
+                    ("qa:calendar", "Upcoming", "Cmd+3"),
+                    ("qa:next", "Anytime", "Cmd+4"),
+                    ("qa:someday", "Someday", "Cmd+5"),
+                    ("qa:history", "Logbook", "Cmd+6"),
+                    ("qa:trash", "Trash", "Cmd+7"),
+                ] {
+                    go.append(&MenuItem::with_id(handle, id, label, true, Some(shortcut))?)?;
+                }
+                go.append(&PredefinedMenuItem::separator(handle)?)?;
+                for (id, label, shortcut) in [
+                    ("qa:sidebar", "Toggle Sidebar", "Cmd+/"),
+                    ("qa:toolbar", "Toggle Toolbar", "Cmd+Alt+T"),
+                ] {
+                    go.append(&MenuItem::with_id(handle, id, label, true, Some(shortcut))?)?;
+                }
+                menu.insert(&go, 4)?;
+            }
             if let Some(help_submenu) = menu
                 .get(HELP_SUBMENU_ID)
                 .and_then(|item| item.as_submenu().cloned())
@@ -1836,6 +1860,11 @@ pub fn run() {
             Ok(menu)
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
+            #[cfg(feature = "qa-profile")]
+            id if id.starts_with("qa:") => {
+                show_main(app);
+                let _ = app.emit_to("main", "qa-navigation", &id[3..]);
+            }
             MENU_SETTINGS_ID => {
                 show_main(app);
                 let _ = app.emit_to("main", "open-settings", ());

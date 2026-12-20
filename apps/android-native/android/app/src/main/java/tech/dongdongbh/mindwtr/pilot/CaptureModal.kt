@@ -96,7 +96,15 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
     LaunchedEffect(modal.session, copilotRequest?.toString()) { model.ai.captureCopilot(modal.session, copilotRequest) }
     BackHandler {
         if (model.busy) return@BackHandler
-        if (modal.confirm != null) cancelLines() else if (modal.destinationQuery != null) closeDestination() else cancel(leave = false)
+        when {
+            modal.confirm != null -> cancelLines()
+            modal.destinationQuery != null -> closeDestination()
+            !modal.shared -> cancel(leave = false)
+            canSave && modal.draft.getString("text").isNotBlank() -> save(openAfterSave = false)
+            !locked && modal.draft.getString("text").isBlank() && modal.draft.getString("description").isBlank()
+                && view.optJSONObject("attachments") == null -> cancel(leave = false)
+            else -> titleFocus.requestFocus()
+        }
     }
 
 
@@ -159,10 +167,11 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
                             }
                         }
 
-                        view.optJSONObject("description")?.let { description ->
+                        val description = view.optJSONObject("description")
+                        if (modal.shared || description != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(description.getString("label"), style = rnText(12, 600, 16), color = c.secondaryText)
-                                ModalField(modal.draft.getString("description"), description.getString("placeholder"), "capture-modal-description", !locked, 15, 70.dp,
+                                Text(description?.getString("label") ?: t("taskEdit.descriptionLabel"), style = rnText(12, 600, 16), color = c.secondaryText)
+                                ModalField(modal.draft.getString("description"), description?.getString("placeholder") ?: t("taskEdit.descriptionPlaceholder"), "capture-modal-description", !locked, 15, 70.dp,
                                     Modifier) { describe(it) }
                             }
                         }
@@ -180,15 +189,16 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
                                 .padding(horizontal = 14.dp, vertical = 11.dp)) {
                                 Text(actions.getString("cancel"), style = rnText(14, 400, 19), color = c.text)
                             }
-                            Box(Modifier.clip(button).rnBorder(1.dp, c.border, button)
+                            if (!modal.shared) Box(Modifier.clip(button).rnBorder(1.dp, c.border, button)
                                 .control(actions.getString("saveAndEdit"), "capture-modal-save-edit", canSave) { keyboard?.hide(); save(openAfterSave = true) }
                                 .padding(horizontal = 15.dp, vertical = 11.dp)) {
                                 Text(actions.getString("saveAndEdit"), style = rnText(14, 400, 19), color = c.text)
                             }
+                            val add = if (modal.shared) t("common.add") else actions.getString("save")
                             Box(Modifier.clip(button).background(theme.captureSave)
-                                .control(actions.getString("save"), "capture-modal-save", canSave) { save(openAfterSave = false) }
+                                .control(add, "capture-modal-save", canSave && (!modal.shared || modal.draft.getString("text").isNotBlank())) { save(openAfterSave = false) }
                                 .padding(horizontal = 14.dp, vertical = 11.dp)) {
-                                Text(actions.getString("save"), style = rnText(14, 600, 19), color = theme.onAction)
+                                Text(add, style = rnText(14, 600, 19), color = theme.onAction)
                             }
                         }
                     }
@@ -199,11 +209,13 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
 
         modal.destinationQuery?.let { query ->
             val picker = view.optJSONObject("destinationPicker")
-            PickerCard(t("task.destination"), { if (!locked) closeDestination() }) {
+            PickerCard(t("task.destination"), { if (!locked) closeDestination() },
+                clear = { picker?.let { chooseDestination(it.getJSONObject("none").getJSONObject("edit")) } },
+                canClear = !locked && modal.edits.isEmpty() && picker?.getJSONObject("none")?.optBoolean("selected") == false) {
                 ModalField(query, t("common.search"), "capture-modal-destination-query", !locked, 14, 44.dp, Modifier, ::searchDestination)
                 if (modal.edits.isEmpty() && picker != null) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                        for (item in listOf(picker.getJSONObject("none")) + picker.items("items")) {
+                        for (item in picker.items("items")) {
                             val id = item.optString("id").ifEmpty { "none" }
                             Text(item.getString("label"), style = rnText(14, 400), color = c.text,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
@@ -216,7 +228,7 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
         }
 
         modal.confirm?.let { confirm ->
-            PickerCard(confirm.getString("title"), { if (!locked) cancelLines() }) {
+            PickerCard(confirm.getString("title"), { if (!locked) cancelLines() }, sheet = false) {
                 Text(confirm.getString("message"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(bottom = 12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     DialogAction(confirm.getString("cancelLabel"), c.secondaryText, !locked) { cancelLines() }

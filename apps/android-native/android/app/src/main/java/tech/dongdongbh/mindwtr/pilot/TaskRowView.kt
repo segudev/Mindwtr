@@ -27,7 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import kotlin.math.abs
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.derivedStateOf
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -175,11 +178,15 @@ fun TaskRowItem(
                     }
                     .drawBehind {
 
-                        if (inboxRow) drawLine(c.border, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                        if (inboxRow && !highlighted && !selecting && !starred && !available) {
+                            val inset = if (completable) 52.dp else 16.dp
+                            drawLine(c.border, Offset(inset.toPx(), size.height - 0.5f), Offset(size.width - 16.dp.toPx(), size.height - 0.5f), 1f)
+                        }
                         if (strip != null) drawRoundRect(strip, Offset(6.dp.toPx(), 8.dp.toPx()),
                             Size(3.dp.toPx(), size.height - 16.dp.toPx()), CornerRadius(2.dp.toPx()))
                     }
-                    .padding(start = if (inboxRow) 4.dp else 16.dp, top = if (inboxRow) 5.dp else 10.dp, bottom = if (inboxRow) 5.dp else 10.dp, end = if (showStatus || showStar) 4.dp else 16.dp),
+                    .heightIn(min = 56.dp)
+                    .padding(start = if (inboxRow && completable && !selecting) 4.dp else 16.dp, top = if (inboxRow) 6.dp else 10.dp, bottom = if (inboxRow) 6.dp else 10.dp, end = if (showStatus || showStar) 4.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
 
@@ -189,7 +196,7 @@ fun TaskRowItem(
                         .clickable(enabled = canComplete, role = Role.Checkbox) { complete(task.id, task.taskRevision, askNext = true, inboxFeedback = true) }
                         .semantics { contentDescription = label; toggleableState = ToggleableState.Off },
                         contentAlignment = Alignment.Center) {
-                        Icon(Lucide.Square, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
+                        Box(Modifier.size(20.dp).rnBorder(1.5.dp, c.secondaryText, RoundedCornerShape(7.dp)))
                     }
                 }
                 if (selecting) Box(Modifier.padding(end = 12.dp).size(22.dp).clip(CircleShape).rnBorder(1.5.dp, c.tint, CircleShape)
@@ -199,7 +206,7 @@ fun TaskRowItem(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
 
-                        Text(task.title, style = rnText(if (inboxRow) 16 else 15, if (inboxRow) 600 else 500, 20).copy(textDirection = if (meta.rtl) TextDirection.Rtl else TextDirection.Ltr),
+                        Text(task.title, style = (if (inboxRow) rnText(16, 500, 22) else rnText(15, 500, 20)).copy(textDirection = if (meta.rtl) TextDirection.Rtl else TextDirection.Ltr),
                             color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             textAlign = if (meta.rtl) TextAlign.Right else TextAlign.Left,
                             modifier = Modifier.weight(1f).testTag("task-row")
@@ -500,7 +507,10 @@ private fun DestinationPicker(model: InboxViewModel) = with(model) {
     destinationFor ?: return
     val picker = destinationPicker
     val c = LocalTheme.current.colors
-    PickerDialog(picker?.getString("title") ?: t("task.destination"), { closeDestination() }, search = {
+    val none = picker?.getJSONObject("none")
+    PickerDialog(picker?.getString("title") ?: t("task.destination"), { closeDestination() },
+        clear = { if (none != null) moveToDestination(none.getJSONObject("destination")) },
+        canClear = writable && !busy && failedAction == null && none?.getBoolean("selected") == false, search = {
         ModalInput(destinationQuery, t("common.search"), picker?.getString("title") ?: t("task.destination"), Modifier.testTag("destination-search")) { searchDestination(it) }
     }) {
         picker ?: return@PickerDialog
@@ -510,7 +520,6 @@ private fun DestinationPicker(model: InboxViewModel) = with(model) {
                 if (enabled) moveToDestination(choice.getJSONObject("destination"))
             }
         }
-        row(picker.getJSONObject("none"), null)
         val areas = picker.getJSONObject("areas")
         PickerHeading(areas.getString("title"))
         for (area in areas.menuObjects("rows")) row(area, area.getString("accessibilityLabel"))
@@ -678,11 +687,17 @@ private fun SwipeTray(tray: Tray?, enabled: Boolean, shape: RoundedCornerShape, 
     val threshold = with(density) { TRAY_OPEN_THRESHOLD_DP.dp.toPx() }
     val dragOffset = with(density) { TRAY_DRAG_OFFSET_DP.dp.toPx() }
     val labels = density.fontScale <= TRAY_LABEL_MAX_FONT_SCALE
-    val offset = remember { Animatable(0f) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    var motion by remember { mutableStateOf<Job?>(null) }
+    // Only recompose when the exposed side changes. Translation runs in layout.
+    val side by remember { derivedStateOf { offset.compareTo(0f) } }
     val scope = rememberCoroutineScope()
     var start by remember { mutableFloatStateOf(0f) }
     var dragged by remember { mutableFloatStateOf(0f) }
-    val settle = { to: Float -> scope.launch { offset.animateTo(to) }; Unit }
+    fun settle(to: Float) {
+        motion?.cancel()
+        motion = scope.launch { animate(offset, to, animationSpec = tween(180)) { value, _ -> offset = value } }
+    }
     val view = LocalView.current
     val press = { action: TrayAction ->
         settle(0f)
@@ -690,29 +705,29 @@ private fun SwipeTray(tray: Tray?, enabled: Boolean, shape: RoundedCornerShape, 
         if (action.id == "delete" && Build.VERSION.SDK_INT >= 30) view.performHapticFeedback(HapticFeedbackConstants.REJECT)
         run(action)
     }
-    LaunchedEffect(enabled) { if (!enabled) offset.snapTo(0f) }
     var shownTray by remember { mutableStateOf(tray) }
-    LaunchedEffect(tray) {
-        val kept = trayOffsetAfterChange(offset.targetValue, shownTray, tray)
+    LaunchedEffect(enabled, tray) {
+        if (!enabled || shownTray?.buttonIds() != tray?.buttonIds()) {
+            motion?.cancel()
+            offset = 0f
+        }
         shownTray = tray
-        if (kept != offset.targetValue) offset.snapTo(kept)
     }
-    Box(if (offset.value != 0f) Modifier.clipToBounds() else Modifier) {
-        if (tray != null && offset.value > 0f) TrayButtons(tray.swipeRight, Alignment.Start, shape, labels, isEnabled, press,
+    Box(if (side != 0) Modifier.clipToBounds() else Modifier) {
+        if (tray != null && side > 0) TrayButtons(tray.swipeRight, Alignment.Start, shape, labels, isEnabled, press,
             onLongDone?.let { long -> { settle(0f); view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); long() } })
-        if (tray != null && offset.value < 0f) TrayButtons(tray.swipeLeft, Alignment.End, shape, labels, isEnabled, press, null)
-        Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }.draggable(
+        if (tray != null && side < 0) TrayButtons(tray.swipeLeft, Alignment.End, shape, labels, isEnabled, press, null)
+        Box(Modifier.offset { IntOffset(offset.roundToInt(), 0) }.draggable(
             state = rememberDraggableState { delta ->
                 dragged += delta
-                val to = trayDragOffset(start, dragged, dragOffset, left, right)
-                scope.launch { offset.snapTo(to) }
+                offset = trayDragOffset(start, dragged, dragOffset, left, right)
             },
             orientation = Orientation.Horizontal, enabled = enabled,
-            onDragStarted = { start = offset.targetValue; dragged = 0f },
+            onDragStarted = { motion?.cancel(); start = offset; dragged = 0f },
             onDragStopped = { velocity -> settle(releaseTray(start, dragged, velocity, dragOffset, threshold, left, right)) },
         )) {
             content()
-            if (offset.targetValue != 0f) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onLongPress = { }) { settle(0f) } })
+            if (side != 0) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures(onLongPress = { }) { settle(0f) } })
         }
     }
 }

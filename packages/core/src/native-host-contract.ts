@@ -385,6 +385,7 @@ import { buildNativeGeneralSettingsModel } from './native-host-contract-settings
 import { createPersonDeleteMethods } from './native-host-contract-person-delete';
 import { createAreaColorMethods } from './native-host-contract-area-color';
 import { createAreaRenameMethods } from './native-host-contract-area-rename';
+import { createItemIconMethods } from './native-host-contract-item-icon';
 import { createAreaOrderMethods } from './native-host-contract-area-order';
 import { createAreaDeleteMethods } from './native-host-contract-area-delete';
 import { createEntryPointMethods } from './native-host-contract-entry-points';
@@ -599,6 +600,8 @@ export type NativeFocusView = {
     controls: NativeFocusControls;
 };
 export type NativeProjectRow = Pick<Project, 'id' | 'title' | 'status'> & {
+    icon?: string;
+    pinned?: boolean;
 
     projectRevision: string;
     cancelled: boolean;
@@ -1252,6 +1255,8 @@ export function createNativeHostContract(options: {
             pinFocused: true,
         });
         const activeThemePreset = settingsThemePreset();
+        const appearance = state.settings.appearance;
+        const pinned = new Set(Array.isArray(appearance?.pinnedProjectIds) ? appearance.pinnedProjectIds : []);
         const toNativeGroup = (group: ProjectAreaGroup): NativeProjectGroup => {
             const area = group.areaId ? areaById.get(group.areaId) : undefined;
             return {
@@ -1259,7 +1264,11 @@ export function createNativeHostContract(options: {
                 areaName: area?.name ?? null,
                 areaColor: area?.color ? themeAccentDisplayColor(area.color, activeThemePreset) : null,
                 areaIcon: area?.icon ?? null,
-                projects: group.projects.map((project) => toNativeProjectRow(project, summaries, focusedProjectCount, translate, areaById, activeThemePreset)),
+                projects: group.projects.map((project) => ({
+                    ...toNativeProjectRow(project, summaries, focusedProjectCount, translate, areaById, activeThemePreset),
+                    ...(pinned.has(project.id) ? { pinned: true } : {}),
+                    ...(appearance?.projectIcons?.[project.id] ? { icon: appearance.projectIcons[project.id] } : {}),
+                })),
             };
         };
         const view: NativeProjectsView = {
@@ -2197,6 +2206,8 @@ export function createNativeHostContract(options: {
 
         ...createAreaRenameMethods({ readiness, save }),
 
+        ...createItemIconMethods({ readiness, save }),
+
         ...createAreaOrderMethods({ readiness, save,
             revision: () => `${revision()}:${settingsRevision()}:${language}`,
             sortedAreas: () => sortAreasForDisplay(useTaskStore.getState().areas) }),
@@ -2205,7 +2216,7 @@ export function createNativeHostContract(options: {
             revision: () => `${revision()}:${settingsRevision()}:${language}`,
             sortedAreas: () => sortAreasForDisplay(useTaskStore.getState().areas) }),
 
-        getAreaFilter(): NativeHostResult<{ revision: string; label: string; summary: string; options: { id: string; label: string; color: string | null; state: 'included' | 'excluded' | 'none'; next: AreaFilterSelection }[] }> {
+        getAreaFilter(): NativeHostResult<{ revision: string; label: string; summary: string; options: { id: string; label: string; color: string | null; icon: string | null; state: 'included' | 'excluded' | 'none'; next: AreaFilterSelection }[] }> {
             const ready = readiness();
             if (!ready.ok) return ready;
             const state = useTaskStore.getState();
@@ -2230,12 +2241,12 @@ export function createNativeHostContract(options: {
                 revision: `${revision()}:${settingsRevision()}:${language}`,
                 label, summary,
                 options: [
-                    { id: AREA_FILTER_ALL, label: translate('projects.allAreas'), color: null, state: isDefault ? 'included' as const : 'none' as const, next: { included: [], excluded: [] } },
-                    ...areas.map((area) => ({ id: area.id, label: area.name, color: area.color ?? null,
+                    { id: AREA_FILTER_ALL, label: translate('projects.allAreas'), color: null, icon: null, state: isDefault ? 'included' as const : 'none' as const, next: { included: [], excluded: [] } },
+                    ...areas.map((area) => ({ id: area.id, label: area.name, color: area.color ?? null, icon: area.icon?.trim() || null,
                         state: selection.included.includes(area.id) ? 'included' as const : selection.excluded.includes(area.id) ? 'excluded' as const : 'none' as const,
                         next: cycleAreaFilterSelection(selection, area.id),
                     })),
-                    { id: AREA_FILTER_NONE, label: translate('projects.noArea'), color: null,
+                    { id: AREA_FILTER_NONE, label: translate('projects.noArea'), color: null, icon: null,
                         state: selection.included.includes(AREA_FILTER_NONE) ? 'included' as const : selection.excluded.includes(AREA_FILTER_NONE) ? 'excluded' as const : 'none' as const,
                         next: cycleAreaFilterSelection(selection, AREA_FILTER_NONE),
                     },

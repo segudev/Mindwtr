@@ -1,3 +1,5 @@
+import { ThingsProjectNotes } from './ThingsProjectNotes';
+import { ThingsListActions } from './ThingsListActions';
 import { deleteTaskWithUndo, duplicateTaskAndReveal } from '../Task/useTaskQuickActionMenuProps';
 import { Archive, Copy, Flag, FolderInput, Link, ListPlus, Pencil, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { ThingsCheckbox } from '../Task/ThingsCheckbox';
@@ -25,7 +27,8 @@ import { InlineEdit } from './InlineEdit';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { ThingsDatePopover, toDateKey } from '../Task/ThingsDatePopover';
 import { ThingsComposer } from './ThingsComposer';
-import { mainLists, ThingsGlyph, thingsLabel } from './ThingsGlyph';
+import { ThingsMove } from './ThingsMove';
+import { ThingsGlyph, thingsLabel } from './ThingsGlyph';
 import { matchesList, movePatch, saveListChange, scheduleDay, upcomingDay, updateListTasks } from './things-lists';
 import { useTaskListScope } from '../views/list/task-list-scope';
 
@@ -95,6 +98,9 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     }, [headingMenu]);
     const [headingToRename, setHeadingToRename] = useState<string>();
     const [prompt, setPrompt] = useState<'newHeading' | 'title' | 'notes' | null>(null);
+    const [showFuture, setShowFuture] = useState(false);
+    const [showCompleted, setShowCompleted] = useState(false);
+    const [showAllTags, setShowAllTags] = useState(false);
     const [tag, setTag] = useState('');
     const [busy, setBusy] = useState(false);
     const saving = useRef(false);
@@ -110,8 +116,23 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         if (view === 'agenda') return sortTasksByFocusOrder(matching);
         return view === 'projects' ? matching : sortTasksByBoardOrder(matching);
     }, [tasks, view, today, projectMap, selectedProjectId]);
+    const projectHistory = useTaskStore(s => project && !archivedProject ? s._allTasks : undefined);
+    const completed = useMemo(() => (projectHistory ?? [])
+        .filter(task => task.projectId === project?.id && !task.deletedAt && !task.purgedAt &&
+            (task.status === 'done' || task.status === 'archived') && (!tag || task.tags.includes(tag)))
+        .sort((a, b) => (b.completedAt || b.archivedAt || b.updatedAt).localeCompare(a.completedAt || a.archivedAt || a.updatedAt)),
+    [projectHistory, project, tag]);
+    const future = useMemo(() => new Set(project && !archivedProject ? visible
+        .filter(task => (!tag || task.tags.includes(tag)) && scheduleDay(task.startTime) > today &&
+            !matchesList(task, 'agenda', today, projectMap))
+        .map(task => task.id) : []), [project, archivedProject, visible, tag, today, projectMap]);
     const quickTagFilters = ['inbox', 'agenda', 'calendar', 'next', 'someday'].includes(view);
     const tags = useMemo(() => [...new Set(visible.flatMap((task) => task.tags))], [visible]);
+    // Keep an active filter removable even when its last matching task leaves the list.
+    const options = tag && !tags.includes(tag) ? [...tags, tag] : tags;
+    const compactTags = options.slice(0, 3);
+    if (tag && !compactTags.includes(tag)) compactTags.splice(2, 1, tag);
+    const filterTags = showAllTags ? options : compactTags;
     const groups = useMemo(() => {
         const rows = new Map<string, Group>();
         function group(id: string, name?: string) {
@@ -136,6 +157,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                 .forEach((s) => group(s.id, s.title));
         for (const task of visible) {
             if (tag && !task.tags.includes(tag)) continue;
+            if (!showFuture && future.has(task.id)) continue;
             if (view === 'calendar') {
                 const key = upcomingDay(task, today);
                 if (key) group(key, formattedDay(key)).tasks.push(task);
@@ -162,7 +184,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         if (view === 'calendar') all.sort((a, b) => a.id.localeCompare(b.id));
         if (['history', 'done', 'archived'].includes(view)) all.sort((a, b) => b.id.localeCompare(a.id));
         return all.filter((g) => g.name || g.tasks.length || (project && all.length > 1));
-    }, [visible, language, tag, project, sections, view, today, projectMap]);
+    }, [visible, language, tag, project, sections, view, today, projectMap, showFuture, future]);
     const ordered = useMemo(() => groups.flatMap((g) => g.tasks), [groups]);
     const selected = ordered.find((task) => task.id === selectedId);
     const selection = ordered.filter((task) => task.id === selectedId || extraIds.has(task.id));
@@ -327,12 +349,13 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     });
     useEffect(() => {
         if (highlight && visible.some((x) => x.id === highlight)) {
+            if (future.has(highlight)) setShowFuture(true);
             selectOne(highlight);
             setTag('');
         }
-    }, [highlight, visible]);
+    }, [highlight, visible, future]);
     useEffect(() => {
-        if (popover !== 'project' && !(popover === 'move' && !anchor)) return;
+        if (popover !== 'move' || anchor) return;
         const outside = (e: PointerEvent) => {
             if (
                 e.target instanceof Element &&
@@ -514,38 +537,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         }
     };
     const destinations = popover === 'move' && (
-        <>
-            {mainLists
-                .filter((id) => movePatch(id, today))
-                .map((id) => (
-                    <button key={id} onClick={() => changeTask(movePatch(id, today))}>
-                        <ThingsGlyph view={id} />
-                        {label(id)}
-                    </button>
-                ))}
-            {areas
-                .filter((a) => !a.deletedAt)
-                .map((a) => (
-                    <button
-                        key={a.id}
-                        onClick={() => changeTask(movePatch('area:' + a.id, today))}
-                    >
-                        <ThingsGlyph view="area" />
-                        {a.name}
-                    </button>
-                ))}
-            {projects
-                .filter((p) => !p.deletedAt && p.status !== 'archived')
-                .map((p) => (
-                    <button
-                        key={p.id}
-                        onClick={() => changeTask(movePatch('project:' + p.id, today))}
-                    >
-                        <ThingsGlyph view="projects" />
-                        {p.title}
-                    </button>
-                ))}
-        </>
+        <ThingsMove today={today} onMove={id => changeTask(movePatch(id, today))} />
     );
     const renderComposer = () =>
         composer && (
@@ -596,52 +588,55 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                     data-menu-trigger
                                     aria-label={t('taskEdit.moreOptions')}
                                     aria-expanded={popover === 'project'}
-                                    onClick={() => setPopover(popover === 'project' ? null : 'project')}
+                                    aria-haspopup="menu"
+                                    onClick={event => {
+                                        if (popover === 'project') return closeMenu();
+                                        const trigger = event.currentTarget;
+                                        const rect = trigger.getBoundingClientRect();
+                                        setAnchor({ trigger, x: rect.left, y: rect.bottom + 4 });
+                                        setPopover('project');
+                                    }}
                                 >
                                     <ChevronDown size={16} />
                                 </button>
                             )}
                         </div>
-                        {popover === 'project' && (
-                            <div ref={menu} className="things-menu" role="menu">
+                        {popover === 'project' && anchor && (
+                            <ThingsActionMenu anchor={anchor} label={title} onClose={closeMenu}>
                                 {(project || area) && (
-                                    <button
-                                        onClick={() => {
-                                            setPopover(null);
-                                            setPrompt('title');
-                                        }}
-                                    >
-                                        {t('common.edit')}
-                                    </button>
+                                    <ThingsListActions target={(project || area)!} onCreated={openProject}
+                                        onClose={closeMenu}
+                                        onRename={() => { closeMenu(); setPrompt('title'); }}>
+                                        {project &&
+                                            (['notes', 'newHeading'] as const).map((id) => (
+                                                <button
+                                                    key={id}
+                                                    onClick={() => {
+                                                        closeMenu();
+                                                        setPrompt(id);
+                                                    }}
+                                                >
+                                                    {label(id)}
+                                                </button>
+                                            ))}
+                                    </ThingsListActions>
                                 )}
-                                {project &&
-                                    (['notes', 'newHeading'] as const).map((id) => (
-                                        <button
-                                            key={id}
-                                            onClick={() => {
-                                                setPopover(null);
-                                                setPrompt(id);
-                                            }}
-                                        >
-                                            {label(id)}
-                                        </button>
-                                    ))}
                                 {!quickTagFilters &&
                                     tags.map((name) => (
                                         <button
                                             key={name}
                                             onClick={() => {
                                                 setTag(tag === name ? '' : name);
-                                                setPopover(null);
+                                                closeMenu();
                                             }}
                                         >
                                             {tag === name ? '✓ ' : ''}
                                             {name}
                                         </button>
                                     ))}
-                            </div>
+                            </ThingsActionMenu>
                         )}
-                        {quickTagFilters && tags.length > 0 && (
+                        {quickTagFilters && options.length > 0 && (
                             <div
                                 className="things-tag-filters"
                                 aria-label={t('taskEdit.tagsLabel')}
@@ -650,7 +645,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 <button type="button" aria-pressed={!tag} onClick={() => setTag('')}>
                                     {language === 'fr' ? 'Tout' : 'All'}
                                 </button>
-                                {tags.map((name) => (
+                                {filterTags.map((name) => (
                                     <button
                                         key={name}
                                         type="button"
@@ -660,6 +655,13 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                         {name.replace(/^#/, '')}
                                     </button>
                                 ))}
+                                {options.length > compactTags.length && (
+                                    <button type="button" aria-expanded={showAllTags}
+                                        aria-label={label(showAllTags ? 'lessTags' : 'moreTags')}
+                                        onClick={() => setShowAllTags(!showAllTags)}>
+                                        {showAllTags ? label('lessTags') : '+' + (options.length - compactTags.length)}
+                                    </button>
+                                )}
                             </div>
                         )}
                     </header>
@@ -679,10 +681,21 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                         />
                     ) : (
                         project?.supportNotes && (
-                            <p className="things-project-notes" onDoubleClick={archivedProject ? undefined : () => setPrompt('notes')}>
-                                {project.supportNotes}
-                            </p>
+                            <ThingsProjectNotes notes={project.supportNotes}
+                                onEdit={archivedProject ? undefined : () => setPrompt('notes')} />
                         )
+                    )}
+                    {future.size > 0 && (
+                        <button className="things-project-disclosure" aria-expanded={showFuture}
+                            onClick={() => runAfterTaskEditExit(() => {
+                                if (showFuture) {
+                                    if (selectedId && future.has(selectedId)) setSelected(undefined);
+                                    setExtraIds(prev => new Set([...prev].filter(id => !future.has(id))));
+                                }
+                                setShowFuture(!showFuture);
+                            })}>
+                            <ChevronDown />{label('future')}<small>{future.size}</small>
+                        </button>
                     )}
                     {(!composerPosition || !ordered.some((task) => task.id === composerPosition.after)) &&
                         renderComposer()}
@@ -882,28 +895,8 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                         )}
                                                         {headingMenu.mode === 'move' && (
                                                             <>
-                                                                {projects
-                                                                    .filter(
-                                                                        (item) =>
-                                                                            item.id !== project.id &&
-                                                                            !item.deletedAt &&
-                                                                            item.status !== 'archived',
-                                                                    )
-                                                                    .map((item) => (
-                                                                        <button
-                                                                            disabled={busy}
-                                                                            key={item.id}
-                                                                            onClick={() =>
-                                                                                void runHeadingAction(
-                                                                                    g.id,
-                                                                                    'move',
-                                                                                    item.id,
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            {item.title}
-                                                                        </button>
-                                                                    ))}
+                                                                <ThingsMove today={today} sourceProject={project.id} disabled={busy}
+                                                                    onMove={id => void runHeadingAction(g.id, 'move', id)} />
                                                                 <button
                                                                     onClick={() =>
                                                                         setHeadingMenu({
@@ -1006,7 +999,21 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             </div>
                         )}
                     </Fragment>
-                    {!groups.length && !childProjects.length && !composer && prompt !== 'newHeading' && (
+                    {completed.length > 0 && (
+                        <section className="things-completed">
+                            <button className="things-project-disclosure" aria-expanded={showCompleted}
+                                onClick={() => setShowCompleted(!showCompleted)}>
+                                <ChevronDown />{label('completed')}<small>{completed.length}</small>
+                            </button>
+                            {showCompleted && completed.map(task => (
+                                <div key={task.id} className="things-row" data-finished data-task-id={task.id}>
+                                    <ThingsCheckbox checked />
+                                    <span className="things-row-text"><span>{task.title}</span></span>
+                                </div>
+                            ))}
+                        </section>
+                    )}
+                    {!future.size && !completed.length && !groups.length && !childProjects.length && !composer && prompt !== 'newHeading' && (
                         <div className="things-empty" role="status" aria-label={label('empty')}>
                             <ThingsGlyph size={58} view={area ? 'area' : view} />
                         </div>

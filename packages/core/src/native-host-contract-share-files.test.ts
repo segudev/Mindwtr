@@ -54,6 +54,17 @@ describe('native host contract: prepareSharedFiles', () => {
         expect(named(again)).toEqual(named(answer));
     });
 
+    it('opens a Pixel screenshot with a readable title and keeps the original attachment', async () => {
+        const host = await open(fileHost().host);
+        const name = 'Screenshot_20261214-130523.png';
+        const answer = value(await host.prepareSharedFiles({
+            requestId: requestId(), files: [staged(name, { mimeType: 'image/png' })], text: null, subject: null,
+        }));
+        const params = answer.captureModal!.params;
+        expect(decodeURIComponent(params.initialValue!)).toBe('Screenshot');
+        expect(props(params).attachments[0].title).toBe(name);
+    });
+
     it('takes the subject as the title and the text as the description, as React Native does for an email', async () => {
         const host = await open(fileHost().host);
         const answer = value(await host.prepareSharedFiles({ requestId: requestId(), files: [staged('a.pdf')], text: 'Body', subject: 'Invoice' }));

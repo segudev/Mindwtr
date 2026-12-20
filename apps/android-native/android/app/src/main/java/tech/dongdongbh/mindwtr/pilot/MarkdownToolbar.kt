@@ -326,7 +326,7 @@ internal fun MarkdownInput(draft: MarkdownDraft, store: (String) -> Unit, enable
         val before = draft.field
         draft.change(typed, store)
         assist?.changed(before, typed, { draft.field }) { next -> draft.rewrite(next, store) }
-    }, enabled = enabled, textStyle = style, cursorBrush = SolidColor(c.tint), onTextLayout = { assist?.textLayout?.invoke(it) },
+    }, enabled = enabled, textStyle = style, cursorBrush = SolidColor(c.tint), visualTransformation = rememberMarkdownLive(), onTextLayout = { assist?.textLayout?.invoke(it) },
         modifier = modifier.focusRequester(draft.focus).semantics { contentDescription = description }.onFocusChanged {
             if (draft.focused && !it.isFocused) onBlur()
             draft.focused = it.isFocused

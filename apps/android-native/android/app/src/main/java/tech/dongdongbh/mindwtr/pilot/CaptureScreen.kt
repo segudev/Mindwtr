@@ -1,12 +1,9 @@
 package tech.dongdongbh.mindwtr.pilot
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.unit.max
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import tech.dongdongbh.mindwtr.pilot.core.debugProperty
@@ -29,13 +26,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.shadow
@@ -72,22 +67,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -95,10 +83,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -131,15 +117,22 @@ data class CaptureDraft(
     val snapshot: String? = null,
     val snapshotTaken: Boolean = false,
     val linesText: String? = null,
+    val canvas: CaptureCanvas = CaptureCanvas(),
 ) {
+
+    fun submissionOptions(): JSONObject = JSONObject(options.toString()).apply {
+        val fields = canvas.fields()
+        if (fields.length() > 0) put("canvas", fields)
+    }
 
     fun reading(): CaptureDraft = if (requests.lastOrNull() === READ) this else copy(requests = requests + READ)
 
     fun state(): JSONObject = JSONObject().put("session", session).put("text", text).put("options", options).put("view", view)
         .put("picker", picker ?: JSONObject.NULL).put("expanded", expanded).put("captureId", captureId).put("pickerRequestId", pickerRequestId)
         .put("confirm", confirm ?: JSONObject.NULL).put("lineIds", lineIds.joinToString(","))
-        .put("edits", org.json.JSONArray().apply { requests.forEach { request -> request.optJSONObject("edit")?.let(::put) } })
+        .put("edits", JSONArray().apply { requests.forEach { request -> request.optJSONObject("edit")?.let(::put) } })
         .put("snapshot", snapshot ?: JSONObject.NULL).put("snapshotTaken", snapshotTaken)
+        .put("canvas", canvas.state())
         .put("linesText", linesText ?: JSONObject.NULL)
         .put("pending", pending?.let { JSONObject().put("kind", it.kind).put("id", it.id).put("title", it.title).put("patch", JSONObject(it.patch)) } ?: JSONObject.NULL)
 
@@ -158,6 +151,7 @@ data class CaptureDraft(
 
             requests = saved.optJSONArray("edits")?.let { edits -> List(edits.length()) { JSONObject().put("edit", edits.getJSONObject(it)) } }.orEmpty(),
             snapshot = if (saved.isNull("snapshot")) null else saved.optString("snapshot"), snapshotTaken = saved.optBoolean("snapshotTaken"),
+            canvas = CaptureCanvas.restore(saved.optJSONObject("canvas")),
             linesText = if (saved.isNull("linesText")) null else saved.optString("linesText").ifEmpty { null },
         )
     }
@@ -215,26 +209,20 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
     val voiceBusy = voice.state.busy
     val locked = busy || failed || voiceBusy
     val canSave = view.getBoolean("canSave") && writable && !busy && !voiceBusy && (failedAction == null || failedAction == draft.pending && draft.pending?.kind == "capture")
-    val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val titleFocus = remember { FocusRequester() }
-    var pickDay by rememberSaveable { mutableStateOf(false) }
-    var pickTime by rememberSaveable { mutableStateOf(false) }
-    var helpOpen by rememberSaveable(draft.session) { mutableStateOf(false) }
-
-    var expandPending by remember { mutableStateOf(false) }
+    val lineFocus = remember { FocusRequester() }
+    var badge by rememberSaveable(draft.captureId) { mutableStateOf<String?>(null) }
+    var notes by rememberSaveable(draft.captureId) { mutableStateOf(false) }
+    var helpOpen by rememberSaveable(draft.captureId) { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(expandPending, imeVisible) {
-        if (!expandPending) return@LaunchedEffect
-        if (imeVisible) delay(500)
-        expandPending = false
-        setCaptureExpanded(true)
-    }
 
     DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
 
 
-    LaunchedEffect(draft.session, locked) { if (!draft.expanded && !locked) { delay(120); runCatching { titleFocus.requestFocus() } } }
+    LaunchedEffect(draft.captureId, locked) {
+        if (!locked && draft.picker == null && draft.confirm == null) titleFocus.requestFocus()
+    }
 
 
     val clipboard = LocalClipboardManager.current
@@ -245,124 +233,81 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
     LaunchedEffect(busy, failed) { if (!busy && !failed) pumpCapture() }
     val closable = !busy && !failed && !voiceBusy
 
-    val importText = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importCaptureText) }
+    fun finish() {
+        val current = model.capture
+        if (current != null && closable) {
+            when {
+                current.text.isNotBlank() || voice.state.held -> saveCapture(openAfterSave = false)
+                current.canvas != CaptureCanvas() || current.options.optString("note").isNotBlank() || current.requests.isNotEmpty() -> titleFocus.requestFocus()
+                else -> closeCapture()
+            }
+        }
+    }
+
     BackHandler(enabled = !failed) {
         if (busy || voiceBusy) return@BackHandler
         when {
             draft.confirm != null -> cancelCaptureLines()
             draft.picker != null -> closeCapturePicker()
-            else -> closeCapture()
+            else -> finish()
         }
     }
-    val toggleMore = {
-        if (draft.expanded) setCaptureExpanded(false) else {
-            focusManager.clearFocus()
-            keyboard?.hide()
-            expandPending = true
-        }
-    }
-
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigation = windowNavigationBottom()
     BoxWithConstraints(Modifier.fillMaxSize().windowScrim(theme.scrim).testTag("quick-capture")) {
         val sheetMax = max(260.dp, maxHeight - max(statusTop, 12.dp) - 8.dp)
-        Box(Modifier.fillMaxSize().pointerInput(closable) { detectTapGestures { if (closable) closeCapture() } })
-        Column(Modifier.align(Alignment.BottomCenter).windowImePadding().widthIn(max = 860.dp).fillMaxWidth().heightIn(max = sheetMax)
-            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (draft.expanded) max(20.dp, navigation + 12.dp) else max(12.dp, navigation + 6.dp))) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(copy.getString("title"), style = rnText(16, 700), color = c.text, maxLines = 2, modifier = Modifier.weight(1f).semantics { heading() })
-                val close = copy.getString("close")
-                Box(Modifier.height(36.dp).requiredSize(48.dp).clip(CircleShape).clickable(enabled = closable, role = Role.Button) { closeCapture() }
-                    .semantics { contentDescription = close }, contentAlignment = Alignment.Center) {
-                    Icon(Lucide.X, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
-                }
-            }
-            val footer = @Composable {
-
-                Column(Modifier.padding(top = if (draft.expanded) 10.dp else 8.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val addAnother = view.getJSONObject("addAnother")
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val on = addAnother.getBoolean("value")
-                        val label = addAnother.getString("label")
-                        RnSwitch(on, enabled = !locked, label = label, props = theme.captureSwitch) { setCaptureAddAnother(addAnother) }
-                        Text(label, style = rnText(12, 600), color = c.text, maxLines = 2, modifier = Modifier.padding(start = 8.dp))
+        val sheetMin = minOf(560.dp, maxHeight * 0.68f)
+        Box(Modifier.fillMaxSize().pointerInput(closable) { detectTapGestures { finish() } })
+        Column(Modifier.align(Alignment.BottomCenter).windowImePadding().widthIn(max = 860.dp).fillMaxWidth().heightIn(min = sheetMin, max = sheetMax)
+            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }
+            .padding(horizontal = 20.dp).padding(top = 16.dp, bottom = if (imeVisible) 6.dp else navigation + 6.dp),
+            verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("capture-scroll")) {
+                Row(verticalAlignment = Alignment.Top) {
+                    TitleField(draft.text, copy.getString("inputLabel"), !locked, Modifier.weight(1f).focusRequester(titleFocus), lineFocus) { typeCapture(it) }
+                    val focus = view.getJSONObject("focus")
+                    val starred = focus.getBoolean("selected")
+                    Box(Modifier.size(48.dp).clip(CircleShape)
+                        .toggleable(starred, enabled = !locked, role = Role.Checkbox) {
+                            if (!starred && focus.getBoolean("enabled") && draft.canvas.status != null) {
+                                updateCaptureCanvas { it.copy(status = "next") }
+                            }
+                            editCapture(focus.getJSONObject("edit"))
+                        }
+                        .semantics { contentDescription = focus.getString("accessibilityLabel") }.testTag("capture-focus"),
+                        contentAlignment = Alignment.Center) {
+                        FocusStar(starred, !focus.getBoolean("enabled"), 22, Modifier)
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                        val pill = RoundedCornerShape(999.dp)
-                        val saveAndEdit = copy.getString("saveAndEdit")
-
-                        Box(Modifier.fade(if (canSave) 1f else 0.5f).widthIn(min = 112.dp).heightIn(min = 48.dp).clip(pill).rnBorder(1.dp, c.border, pill)
-                            .clickable(enabled = canSave, role = Role.Button) { focusManager.clearFocus(); saveCapture(openAfterSave = true) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            Text(saveAndEdit, style = rnText(13, 700), color = c.text, maxLines = 1)
-                        }
-                        Box(Modifier.fade(if (canSave) 1f else 0.5f).widthIn(min = 104.dp).heightIn(min = 48.dp).clip(pill).background(theme.filledBg)
-                            .clickable(enabled = canSave, role = Role.Button) { saveCapture(openAfterSave = false) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            Text(copy.getString("save"), style = rnText(13, 700), color = theme.filledText, maxLines = 1)
-                        }
+                    val close = t("common.cancel")
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = closable, role = Role.Button) { closeCapture() }
+                        .semantics { contentDescription = close }, contentAlignment = Alignment.Center) {
+                        Icon(Lucide.X, null, tint = c.secondaryText, modifier = Modifier.size(19.dp))
                     }
                 }
-            }
-
-
-            Column(if (landscape) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).testTag("capture-scroll")
-                else Modifier.weight(1f, fill = false)) {
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TitleField(draft.text, copy.getString("inputLabel"), !locked, Modifier.weight(1f).overhangVertically(2.dp).focusRequester(titleFocus)) { typed -> typeCapture(typed) }
-                    MicButton(voice.state) { voice.toggle(draft.text, draft.options) }
-                }
-
-                NoteField(draft, copy.getString("notePlaceholder"), copy.getString("noteLabel"), !locked) { note ->
-                    editCapture(JSONObject().put("type", "setNote").put("value", note))
+                val destination = view.getJSONObject("destination")
+                val kind = destination.getJSONObject("value").getString("kind")
+                val project = if (kind == "project" || destination.has("pendingProjectTitle")) destination.getString("label") else ""
+                val area = if (kind == "area") destination.getString("label") else view.optString("projectAreaLabel")
+                val status = draft.displayStatus()
+                TaskBadges(draft.dateLabel(true), draft.dateLabel(false), status, project, area,
+                    draft.canvas.tags.trim(), locked, false, "capture") { id ->
+                    if (id == "project" || id == "area") openCapturePicker(id) else badge = id
                 }
                 val preview = view.items("preview")
-                if (preview.isNotEmpty()) PreviewStrip(preview, Modifier.padding(top = 8.dp))
+                if (preview.isNotEmpty()) PreviewStrip(preview, Modifier.padding(bottom = 8.dp))
                 RecordingRows(voice.state)
-                view.optJSONObject("destination")?.let { destination -> Row(Modifier.padding(top = 8.dp)) {
-                    OptionChip(Lucide.Folder, t("task.destination") + ": " + destination.getString("label"),
-                        t("task.destination") + ": " + destination.getString("accessibilityLabel"), !locked, fill = false,
-                        iconTint = if (destination.getBoolean("available")) null else c.warning,
-                        modifier = Modifier.testTag("capture-destination"),
-                        onLongClick = { openCapturePicker("destination") }) { openCapturePicker("destination") }
-                } }
-                FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically) {
-                    if (!draft.expanded) {
-                        val contexts = view.getJSONObject("contexts")
-                        OptionChip(Lucide.AtSign, contexts.getString("label"), contexts.getString("accessibilityLabel"), !locked, collapsed = true,
-                            onLongClick = { editCapture(contexts.getJSONObject("reset")) }) { openCapturePicker("context") }
-                        FocusChip(model, view, collapsed = true, locked = locked)
-                    }
-                    val moreLabel = copy.getString(if (draft.expanded) "hideOptions" else "more")
-                    val pill = RoundedCornerShape(999.dp)
-                    Row(Modifier.heightIn(min = 40.dp).widthIn(min = 96.dp).clip(pill).background(c.filterBg).rnBorder(1.dp, c.border, pill)
-                        .clickable(role = Role.Button) { toggleMore() }.semantics { contentDescription = moreLabel }.padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Lucide.SlidersHorizontal, null, tint = c.text, modifier = Modifier.size(16.dp))
-                        Text(moreLabel, style = rnText(12, 700), color = c.text, maxLines = 1)
-                        Icon(if (draft.expanded) Lucide.ChevronUp else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
-                    }
-                }
-                if (draft.expanded) Column(if (landscape) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    FlowRow(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FocusChip(model, view, collapsed = false, locked = locked)
-                        view.getJSONObject("due").child("time")?.let { time ->
-                            OptionChip(Lucide.Clock, null, time.getString("accessibilityLabel"), !locked, iconOnly = true,
-                                onLongClick = { editCapture(time.getJSONObject("clear")) }) { focusManager.clearFocus(); pickTime = true }
+                if (draft.expanded) {
+                    view.child("recentDestination")?.let { recent ->
+                        Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                            .background(c.filterBg).clickable(enabled = !locked, role = Role.Button) { editCapture(recent.getJSONObject("edit")) }
+                            .padding(horizontal = 10.dp).testTag("capture-recent-destination"),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Lucide.Clock, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
+                            Text(recent.getString("label"), style = rnText(13, 500), color = c.tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        val contexts = view.getJSONObject("contexts")
-                        OptionChip(Lucide.AtSign, contexts.getString("label"), contexts.getString("accessibilityLabel"), !locked,
-                            onLongClick = { editCapture(contexts.getJSONObject("reset")) }) { openCapturePicker("context") }
-                        val area = view.getJSONObject("area")
-                        OptionChip(Lucide.Layers, area.getString("label"), area.getString("accessibilityLabel"), !locked,
-                            onLongClick = { editCapture(area.getJSONObject("reset")) }) { openCapturePicker("area") }
-                        val project = view.getJSONObject("project")
-                        OptionChip(Lucide.Folder, project.getString("label"), project.getString("accessibilityLabel"), !locked,
-                            onLongClick = { editCapture(project.getJSONObject("reset")) }) { openCapturePicker("project") }
+                    }
+                    ContextShortcuts(view, !locked, { openCapturePicker("context") }) { editCapture(it) }
+                    FlowRow(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         view.child("priority")?.let { priority ->
                             OptionChip(Lucide.Flag, priority.getString("label"), priority.getString("accessibilityLabel"), !locked,
                                 iconTint = theme.priority(priority.text("value")),
@@ -376,13 +321,40 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                         Text(help, style = rnText(11, 600), color = c.secondaryText, modifier = Modifier.padding(start = 4.dp))
                     }
                     if (helpOpen) Text(copy.getString("syntaxHelpText"), style = rnText(11, 500, 15), color = c.secondaryText, modifier = Modifier.padding(top = 4.dp))
-                    ImportTextButton(!locked) { importText.launch(arrayOf("text/plain")) }
-                    DueDates(view.getJSONObject("due"), !locked, { editCapture(it) }) { focusManager.clearFocus(); pickDay = true }
                 }
-
-                if (landscape) footer()
+                CaptureChecklist(model, draft.canvas, !locked, lineFocus)
+                if (notes || draft.options.optString("note").isNotBlank()) {
+                    NoteField(draft, copy.getString("notePlaceholder"), copy.getString("noteLabel"), !locked) { note ->
+                        editCapture(JSONObject().put("type", "setNote").put("value", note))
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().heightIn(min = 60.dp).pointerInput(locked) {
+                    detectTapGestures { if (!locked) { lineFocus.requestFocus(); keyboard?.show() } }
+                })
             }
-            if (!landscape) footer()
+
+            // Keep Add within reach while the keyboard is open.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                MicButton(voice.state) { voice.toggle(draft.text, draft.submissionOptions()) }
+                CaptureAction(Lucide.AlignLeft, copy.getString("noteLabel"), !locked, notes) { notes = !notes }
+                CaptureAction(Lucide.MoreHorizontal, copy.getString(if (draft.expanded) "hideOptions" else "more"), !locked, draft.expanded) {
+                    setCaptureExpanded(!draft.expanded)
+                }
+                val another = view.getJSONObject("addAnother")
+                val label = another.getString("label")
+                Row(Modifier.weight(1f).heightIn(min = 48.dp)
+                    .toggleable(another.getBoolean("value"), enabled = !locked, role = Role.Switch) { setCaptureAddAnother(another) },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RnSwitchGraphic(another.getBoolean("value"), !locked, theme.captureSwitch)
+                    Text(label, modifier = Modifier.padding(start = 8.dp), style = rnText(13, 500), color = c.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Box(Modifier.fade(if (canSave) 1f else 0.5f).widthIn(min = 96.dp).heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(24.dp)).background(theme.filledBg)
+                    .clickable(enabled = canSave, role = Role.Button) { saveCapture(openAfterSave = false) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(t("common.add"), style = rnText(14, 700), color = theme.filledText, maxLines = 1)
+                }
+            }
         }
 
         ToastCard(model, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = 16.dp))
@@ -394,13 +366,30 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
         ThemedAlert(title, message, okTag = "voice-alert-ok", onDismiss = ::dismissVoiceAlert)
     }
 
-    val due = view.getJSONObject("due")
-    if (pickDay) DayPickerDialog(due.getJSONObject("custom").getString("startDay"), { pickDay = false }) { day ->
-        editCapture(JSONObject().put("type", "setDueDay").put("day", day))
-    }
-    if (pickTime) {
-        val (hour, minute) = due.child("time")?.getString("start")?.split(":")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] } ?: (0 to 0)
-        ClockPickerDialog(hour, minute, { pickTime = false }) { time -> editCapture(JSONObject().put("type", "setDueTime").put("time", time)) }
+    when (badge) {
+        "schedule" -> CaptureSchedule(model, draft, !locked) { badge = null }
+        "status" -> PickerDialog(t("taskEdit.statusLabel"), { badge = null },
+            clear = { updateCaptureCanvas { it.copy(status = null) } }, canClear = !locked && draft.canvas.status != null) {
+            val current = draft.displayStatus()
+            for (status in listOf("inbox", "next", "waiting", "someday", "done", "reference")) {
+                PickerItem(t("status.$status"), selected = current == status) {
+                    if (status != "next" && draft.options.optBoolean("focus")) editCapture(view.getJSONObject("focus").getJSONObject("edit"))
+                    updateCaptureCanvas { it.copy(status = status) }
+                    badge = null
+                }
+            }
+        }
+        "tags" -> {
+            var tags by rememberSaveable(draft.captureId) { mutableStateOf(draft.canvas.tags) }
+            val applyTags = {
+                updateCaptureCanvas { it.copy(tags = tags) }
+                badge = null
+            }
+            PickerDialog(t("taskEdit.tagsLabel"), applyTags, clear = { tags = "" }, canClear = !locked && tags.isNotBlank()) {
+                ModalInput(tags, t("taskEdit.tagsPlaceholder"), t("taskEdit.tagsLabel"), Modifier.testTag("capture-tags"),
+                    enabled = !locked, onDone = applyTags) { tags = it }
+            }
+        }
     }
 }
 
@@ -432,64 +421,74 @@ private fun RecordingRows(state: VoiceUi) {
 }
 
 
-private fun Modifier.overhangVertically(overhang: Dp) = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val height = (placeable.height - 2 * overhang.roundToPx()).coerceAtLeast(0)
-    layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
+@Composable
+private fun CaptureAction(icon: ImageVector, label: String, enabled: Boolean, active: Boolean, action: () -> Unit) {
+    val c = LocalTheme.current.colors
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = action)
+        .semantics { contentDescription = label; selected = active }, contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = if (active) c.tint else c.secondaryText, modifier = Modifier.size(20.dp))
+    }
 }
 
-
 @Composable
-private fun InboxViewModel.TitleField(value: String, label: String, enabled: Boolean, modifier: Modifier, onChange: (String) -> Unit) {
+private fun InboxViewModel.TitleField(value: String, label: String, enabled: Boolean, modifier: Modifier, lineFocus: FocusRequester, onChange: (String) -> Unit) {
     val c = LocalTheme.current.colors
     var field by remember(capture?.session) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    var suggestions by remember(capture?.session) { mutableStateOf<JSONObject?>(null) }
     var focused by remember { mutableStateOf(false) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
-    LaunchedEffect(field.text, field.selection, field.composition, enabled, focused) {
-        suggestions = null
-        if (!enabled || !focused || field.composition != null || !field.selection.collapsed) return@LaunchedEffect
-        suggestions = captureAutocomplete(field.text, field.selection.start, field.selection.end)
-    }
-    val shape = RoundedCornerShape(12.dp)
     Column(modifier) {
         BasicTextField(field, { typed -> field = typed; if (typed.text != value) onChange(typed.text) }, enabled = enabled,
-            textStyle = rnText(15, 400).copy(color = if (enabled) c.text else c.secondaryText), cursorBrush = SolidColor(c.tint),
+            maxLines = 3, textStyle = rnText(24, 600, 30, -0.4f).copy(color = if (enabled) c.text else c.secondaryText), cursorBrush = SolidColor(c.tint),
 
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { saveCapture(openAfterSave = false) }),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { lineFocus.requestFocus() }),
 
 
             modifier = Modifier.onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
                 if (field.composition != null) return@onPreviewKeyEvent false
                 val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
-                if (enter && event.type == KeyEventType.KeyDown) saveCapture(openAfterSave = false)
+                if (enter && event.type == KeyEventType.KeyDown) lineFocus.requestFocus()
                 enter
-            }.fillMaxWidth().height(44.dp).clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)
+            }.fillMaxWidth().heightIn(min = 48.dp)
                 .testTag("capture-title").semantics { contentDescription = label },
             decorationBox = { inner ->
-                Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(label, style = rnText(15, 400), color = c.secondaryText)
+                Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(label, style = rnText(24, 600, 30, -0.4f), color = c.secondaryText)
                     inner()
                 }
             })
-        val current = suggestions?.takeIf { it.optString("originalText") == field.text && it.optInt("caret") == field.selection.start
-            && field.selection.collapsed && field.composition == null && enabled && focused }
-        for (item in current?.items("items").orEmpty()) {
-            PickerRow(item.getString("label"), item.getString("label"), enabled = enabled) {
-                if (current?.optString("originalText") == field.text && current.optInt("caret") == field.selection.start
-                    && field.selection.collapsed && field.composition == null) {
-                    field = TextFieldValue(item.getString("text"), TextRange(item.getInt("caret")))
-                    suggestions = null
-                    onChange(field.text)
-                    item.optJSONObject("edit")?.let(::editCapture)
+        TitleSuggestions(field, enabled && focused, editing = false) { next ->
+            field = next
+            onChange(next.text)
+        }
+    }
+}
+
+@Composable
+internal fun InboxViewModel.TitleSuggestions(field: TextFieldValue, active: Boolean, editing: Boolean, replace: (TextFieldValue) -> Unit) {
+    if (!active || !field.selection.collapsed || field.text.none { it in "@#+" }) return
+    var offered by remember(field.text, field.selection, editing) { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(field.text, field.selection, editing) {
+        offered = captureAutocomplete(field.text, field.selection.start, editing)
+    }
+    val current = offered?.takeIf { it.optString("originalText") == field.text && it.optInt("caret") == field.selection.start } ?: return
+    val items = current.items("items")
+    if (items.isEmpty()) return
+    Column(Modifier.fillMaxWidth().heightIn(max = 192.dp).verticalScroll(rememberScrollState())) {
+        for (item in items) {
+            val label = item.getString("label")
+            PickerRow(label, label, enabled = true) {
+                if (offered === current) {
+                    offered = null
+                    replace(TextFieldValue(item.getString("text"), TextRange(item.getInt("caret"))))
+                    acceptTitleChoice(item, editing)
                 }
             }
         }
     }
 }
 
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoteField(draft: CaptureDraft, placeholder: String, label: String, enabled: Boolean, send: (String) -> Unit) {
     val c = LocalTheme.current.colors
@@ -497,14 +496,12 @@ private fun NoteField(draft: CaptureDraft, placeholder: String, label: String, e
     val pending = draft.requests.isNotEmpty()
     var field by remember(draft.session) { mutableStateOf(TextFieldValue(coreValue, TextRange(coreValue.length))) }
     LaunchedEffect(draft.session, coreValue) { if (!pending && field.text != coreValue) field = TextFieldValue(coreValue, TextRange(coreValue.length)) }
-    val shape = RoundedCornerShape(12.dp)
     BasicTextField(field, { typed -> val changed = typed.text != field.text; field = typed; if (changed) send(typed.text) }, enabled = enabled,
         textStyle = rnText(15, 400).copy(color = if (enabled) c.text else c.secondaryText), cursorBrush = SolidColor(c.tint),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 44.dp, max = 96.dp).clip(shape).background(c.inputBg)
-            .rnBorder(1.dp, c.border, shape).semantics { contentDescription = label }.testTag("capture-note"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 176.dp).semantics { contentDescription = label }.testTag("capture-note"),
         decorationBox = { inner ->
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Box(Modifier.padding(vertical = 8.dp)) {
                 if (field.text.isEmpty()) Text(placeholder, style = rnText(15, 400), color = c.secondaryText)
                 inner()
             }
@@ -512,20 +509,34 @@ private fun NoteField(draft: CaptureDraft, placeholder: String, label: String, e
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ImportTextButton(enabled: Boolean, pick: () -> Unit) {
+private fun ContextShortcuts(view: JSONObject, enabled: Boolean, browse: () -> Unit, send: (JSONObject) -> Unit) {
     val c = LocalTheme.current.colors
-    val pill = RoundedCornerShape(999.dp)
-    val label = t("quickAdd.bulkImportTextFileLabel")
-    Row(Modifier.padding(top = 8.dp).heightIn(min = 38.dp).clip(pill).background(c.filterBg).rnBorder(1.dp, c.border, pill)
-        .clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = "capture-import-text"; if (enabled) onClick { pick(); true } else disabled() }
-        .clickable(enabled = enabled, onClick = pick).padding(horizontal = 10.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Lucide.FileText, null, tint = c.text, modifier = Modifier.size(16.dp))
-        Text(t("quickAdd.bulkImportTextFile"), style = rnText(12, 700), color = c.text, maxLines = 2)
+    fun strings(array: JSONArray?) = if (array == null) emptyList() else List(array.length()) { array.getString(it) }
+    val chosen = strings(view.getJSONObject("options").optJSONArray("contexts"))
+    val shortcuts = (strings(view.optJSONArray("frequentContexts")) + chosen).distinctBy { it.lowercase() }
+    FlowRow(Modifier.fillMaxWidth().rnBorderTop(c.border).padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        for (token in shortcuts) {
+            val selected = chosen.any { it.equals(token, ignoreCase = true) }
+            Text(token, style = rnText(14, 500), color = if (selected) c.onTint else c.text,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) c.tint else c.filterBg)
+                    .toggleable(selected, enabled = enabled, role = Role.Checkbox) {
+                        send(JSONObject().put("type", "toggleContext").put("value", token))
+                    }.padding(horizontal = 12.dp, vertical = 12.dp))
+        }
+        val label = t("taskEdit.contextsLabel")
+        Row(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = browse).semantics { contentDescription = label },
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (shortcuts.isEmpty()) Lucide.AtSign else Lucide.PlusMedium, null, tint = c.tint, modifier = Modifier.size(18.dp))
+            if (shortcuts.isEmpty()) Text(label, style = rnText(14, 500), color = c.tint)
+        }
     }
 }
-
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -553,71 +564,27 @@ internal fun PreviewStrip(entries: List<JSONObject>, modifier: Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RowScope.OptionChip(icon: ImageVector, label: String?, description: String, enabled: Boolean, collapsed: Boolean = false,
-                                iconOnly: Boolean = false, fill: Boolean = !collapsed && !iconOnly, iconTint: Color? = null, modifier: Modifier = Modifier,
+private fun RowScope.OptionChip(icon: ImageVector, label: String, description: String, enabled: Boolean,
+                                iconTint: Color? = null,
                                 onLongClick: () -> Unit, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val pill = RoundedCornerShape(999.dp)
-    Row(modifier.then(if (fill) Modifier.weight(1f).widthIn(min = 120.dp) else Modifier)
-        .heightIn(min = if (collapsed) 40.dp else 44.dp).clip(pill).background(c.filterBg).rnBorder(1.dp, c.border, pill)
+    Row(Modifier.weight(1f).widthIn(min = 120.dp)
+        .heightIn(min = 48.dp).clip(pill).background(c.filterBg).rnBorder(1.dp, c.border, pill)
         .combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
-        .semantics { contentDescription = description }.padding(horizontal = if (collapsed) 12.dp else 10.dp, vertical = 8.dp),
+        .semantics { contentDescription = description }.padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = iconTint ?: c.text, modifier = Modifier.size(16.dp))
-        if (label != null) Text(label, style = rnText(12, if (collapsed) 700 else 600), color = c.text, textAlign = TextAlign.Center,
-            maxLines = if (collapsed) 1 else 2, overflow = TextOverflow.Ellipsis)
+        Text(label, style = rnText(12, 600), color = c.text, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
 
 @Composable
-private fun RowScope.FocusChip(model: InboxViewModel, view: JSONObject, collapsed: Boolean, locked: Boolean) = with(model) {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    val focus = view.getJSONObject("focus")
-    val on = focus.getBoolean("selected")
-    val label = focus.getString("accessibilityLabel")
-    val pill = RoundedCornerShape(999.dp)
-    Row(Modifier.then(if (collapsed) Modifier else Modifier.weight(1f).widthIn(min = 120.dp)).heightIn(min = if (collapsed) 40.dp else 44.dp)
-        .clip(pill).background(if (on) theme.starWash else c.filterBg).rnBorder(1.dp, if (on) theme.star else c.border, pill)
-        .clickable(enabled = !locked, role = Role.Button) { editCapture(focus.getJSONObject("edit")) }
-        .semantics { contentDescription = label; selected = on }.padding(horizontal = if (collapsed) 12.dp else 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        FocusStar(on, !focus.getBoolean("enabled"), 16, Modifier)
-        Text(focus.getString("label"), style = rnText(12, 600), color = if (on) theme.star else c.text, maxLines = 1)
-    }
-}
-
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable
-private fun DueDates(due: JSONObject, enabled: Boolean, send: (JSONObject) -> Unit, pick: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val pill = RoundedCornerShape(999.dp)
-    FlowRow(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (chip in due.items("quickDates")) {
-            val on = chip.getBoolean("selected")
-            val label = chip.getString("label")
-            Box(Modifier.weight(1f).widthIn(min = 92.dp).heightIn(min = 34.dp).clip(pill).background(if (on) c.tint else c.filterBg)
-                .rnBorder(1.dp, if (on) c.tint else c.border, pill).clickable(enabled = enabled, role = Role.Button) { send(chip.getJSONObject("edit")) }
-                .semantics { contentDescription = label; selected = on }.padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
-                Text(label, style = rnText(12, 600), color = if (on) c.onTint else c.secondaryText, textAlign = TextAlign.Center, maxLines = 2)
-            }
-        }
-        val custom = due.getJSONObject("custom")
-        Row(Modifier.weight(1f).widthIn(min = 120.dp).heightIn(min = 34.dp).clip(pill).rnBorder(1.dp, c.border, pill)
-            .combinedClickable(enabled = enabled, role = Role.Button, onLongClick = { send(due.getJSONObject("clear")) }, onClick = pick)
-            .semantics { contentDescription = custom.getString("accessibilityLabel") }.padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Lucide.CalendarDays, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
-            Text(custom.getString("label"), style = rnText(12, 600), color = c.secondaryText, maxLines = 2, textAlign = TextAlign.Center)
-        }
-    }
-}
-
-
-@Composable
-internal fun PickerCard(title: String, dismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun PickerCard(title: String, dismiss: () -> Unit, clear: (() -> Unit)? = null, canClear: Boolean = true, sheet: Boolean = true,
+                        content: @Composable () -> Unit) {
+    if (sheet) return PickerSheet(title, dismiss, clear, canClear) { content() }
     val theme = LocalTheme.current
     val c = theme.colors
     Box(Modifier.fillMaxSize().windowScrim(theme.scrim).windowImePadding().pointerInput(Unit) { detectTapGestures { dismiss() } }.padding(horizontal = 20.dp),
@@ -635,7 +602,7 @@ internal fun PickerCard(title: String, dismiss: () -> Unit, content: @Composable
 private fun PickerRow(label: String, description: String, selected: Boolean = false, color: Color? = null, leading: ImageVector? = null,
                       leadingTint: Color? = null, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).then(if (selected) Modifier.background(c.filterBg) else Modifier)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).then(if (selected) Modifier.background(c.filterBg) else Modifier)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = description; this.selected = selected }
         .padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         leading?.let { Icon(it, null, tint = leadingTint ?: color ?: c.text, modifier = Modifier.size(16.dp)) }
@@ -657,7 +624,15 @@ private fun InboxViewModel.CapturePicker(model: InboxViewModel, draft: CaptureDr
             .verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) { rows() }
     }
     if (kind == "destination") return CaptureDestinationPicker(draft, picker, locked)
-    PickerCard(picker.getString("title"), this::closeCapturePicker) {
+    val destination = draft.view.getJSONObject("destination").getJSONObject("value")
+    val destinationKind = destination.getString("kind")
+    val clear: (() -> Unit)? = if (kind == "area" || kind == "project") {
+        { pickCapture(picker.getJSONObject("none").getJSONObject("edit"), close = true, clearQuery = true) }
+    } else null
+    PickerCard(picker.getString("title"), this::closeCapturePicker, clear, !locked && kind == destinationKind) {
+        if (kind == "area" && draft.view.getJSONObject("destination").getJSONObject("value").getString("kind") == "project") {
+            Text(t("taskEdit.areaReplacesProject"), color = c.secondaryText, style = rnText(14, 400))
+        }
         if (kind != "priority") {
             val query = draft.picker?.optString("query").orEmpty()
             val submit = {
@@ -713,10 +688,9 @@ private fun InboxViewModel.CapturePicker(model: InboxViewModel, draft: CaptureDr
                 }
             }
             else -> list {
-                val none = picker.getJSONObject("none")
-                PickerRow(none.getString("label"), none.getString("label"), selected = none.optBoolean("selected"), enabled = !locked) { pickCapture(none.getJSONObject("edit"), close = true, clearQuery = true) }
                 for (row in picker.items("items")) {
-                    PickerRow(row.getString("label"), row.getString("label"), selected = row.optBoolean("selected"), enabled = !locked) {
+                    val selected = destinationKind == kind && destination.optString("id") == row.getString("id")
+                    PickerRow(row.getString("label"), row.getString("label"), selected = selected, enabled = !locked) {
                         pickCapture(row.getJSONObject("edit"), close = true, clearQuery = true)
                     }
                 }
@@ -729,12 +703,12 @@ private fun InboxViewModel.CapturePicker(model: InboxViewModel, draft: CaptureDr
 @Composable
 private fun InboxViewModel.CaptureDestinationPicker(draft: CaptureDraft, picker: JSONObject, locked: Boolean) {
     val pick = { edit: JSONObject -> if (!locked) pickCapture(edit, close = true, clearQuery = true) }
-    PickerDialog(picker.getString("title"), this::closeCapturePicker, search = {
+    val none = picker.getJSONObject("none")
+    PickerDialog(picker.getString("title"), this::closeCapturePicker,
+        clear = { pick(none.getJSONObject("edit")) }, canClear = !locked && !none.getBoolean("selected"), search = {
         ModalInput(draft.picker?.optString("query").orEmpty(), picker.getString("placeholder"), picker.getString("title"),
             Modifier.testTag("capture-destination-search"), enabled = !locked) { captureQuery(it) }
     }) {
-        val none = picker.getJSONObject("none")
-        PickerItem(none.getString("label"), selected = none.getBoolean("selected")) { pick(none.getJSONObject("edit")) }
         val items = picker.items("items")
         val areaLabel = t("taskEdit.areaLabel")
         val projectsLabel = t("nav.projects")
@@ -757,7 +731,7 @@ private fun InboxViewModel.CaptureDestinationPicker(draft: CaptureDraft, picker:
 @Composable
 private fun InboxViewModel.LinesConfirm(model: InboxViewModel, confirm: JSONObject, locked: Boolean) {
     val c = LocalTheme.current.colors
-    PickerCard(confirm.getString("title"), this::cancelCaptureLines) {
+    PickerCard(confirm.getString("title"), this::cancelCaptureLines, sheet = false) {
         Text(confirm.getString("message"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(bottom = 12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
 

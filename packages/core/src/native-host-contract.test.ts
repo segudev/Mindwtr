@@ -9,6 +9,9 @@ import {
     type NativeTaskDraftRecurrenceEdit,
     type NativeTaskEditorModel,
 } from './native-host-contract';
+import { mergeAppData } from './sync';
+import { toRemoteSyncDocument } from './sync-document';
+import { restoreDeviceLocalSettings } from './sync-merge-settings';
 import { computeGlobalSearchResults } from './global-search-filter';
 import { clearGlobalSearchActiveChip, DEFAULT_GLOBAL_SEARCH_FILTERS, getGlobalSearchFilterOptions } from './global-search-model';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
@@ -518,6 +521,36 @@ describe('native host contract', () => {
         expect(edited.value.revision).not.toBe(renamed.value.revision);
         expect(edited.value.active[0].projects[1].nextActionTitle).toBe('Edited step');
         expect(groupCalls).toHaveBeenCalledTimes(3);
+    });
+
+    it('honors appearance sync when showing a desktop project on Android', async () => {
+        const mobile = { tasks: [], projects: [], sections: [], areas: [], people: [], settings: {} };
+        const desktop = {
+            ...mobile, projects: [project('trip', 'active', 0, { title: 'Trip to Japan', colorOverride: '#f43f5e' })],
+            settings: {
+                syncPreferences: { appearance: true },
+                appearance: { pinnedProjectIds: ['trip'], projectIcons: { trip: 'plane' } },
+                syncPreferencesUpdatedAt: { appearance: '2026-10-01T12:00:00.000Z' },
+            },
+        };
+        const remote = toRemoteSyncDocument(desktop);
+        const sync = (appearance: boolean) => {
+            const local = { ...mobile, settings: { syncPreferences: { appearance } } };
+            return restoreDeviceLocalSettings(mergeAppData(local, remote), local);
+        };
+        expect(sync(false).settings.appearance?.pinnedProjectIds).toBeUndefined();
+        const synced = sync(true);
+        getData.mockResolvedValue(synced);
+        const host = createNativeHostContract();
+        expect(await host.activate({ writeSafetyReady: true })).toEqual({ ok: true, value: null });
+        const result = host.getProjects();
+        if (!result.ok) throw new Error('Projects query failed');
+        expect(result.value.active[0].projects[0]).toMatchObject({ id: 'trip', icon: 'plane', color: '#f43f5e', pinned: true });
+        useTaskStore.setState({ settings: { ...synced.settings, appearance: {} } });
+        const cleared = host.getProjects();
+        if (!cleared.ok) throw new Error('Projects query failed');
+        expect(cleared.value.active[0].projects[0]).not.toHaveProperty('pinned');
+        expect(cleared.value.active[0].projects[0]).not.toHaveProperty('icon');
     });
 
     it('exposes the captured React Native project status lines and cancelled flag', async () => {
@@ -2796,7 +2829,7 @@ describe('native host contract', () => {
             { key: 'schedule', title: 'Today' },
             { key: 'reviewDue', title: 'Review Due' },
             { key: 'next', title: 'Next Actions' },
-            { key: 'upcoming', title: 'Upcoming · Next 7 Days' },
+            { key: 'upcoming', title: 'Upcoming' },
         ]);
         const visibleIds = result.value.sections.flatMap(({ rows }) => rows.map(({ id }) => id));
         for (const id of ['seq-second', 'parked-someday', 'parked-archived', 'done', 'deleted']) expect(visibleIds).not.toContain(id);
@@ -2866,7 +2899,7 @@ describe('native host contract', () => {
             { key: 'schedule', title: zhHans['focus.schedule'] },
             { key: 'reviewDue', title: zhHans['agenda.reviewDue'] },
             { key: 'next', title: zhHans['focus.nextActions'] },
-            { key: 'upcoming', title: `${zhHans['agenda.upcoming']} · ${zhHans['review.upcoming14']}` },
+            { key: 'upcoming', title: zhHans['agenda.upcoming'] },
         ]);
         expect(chinese.value.revision).not.toBe(english.value.revision);
         expect(host.getFocusSectionWindow({ key: 'next', offset: 0, limit: 1, revision: english.value.revision }))
@@ -3492,10 +3525,10 @@ describe('native host contract', () => {
         if (!all.ok) throw new Error('Area filter query failed');
         expect(all.value).toMatchObject({ label: getTranslator('en')('common.all'), summary: getTranslator('en')('projects.allAreas') });
         expect(all.value.options).toEqual([
-            { id: AREA_FILTER_ALL, label: getTranslator('en')('projects.allAreas'), color: null, state: 'included', next: { included: [], excluded: [] } },
-            { id: 'a', label: 'Alpha', color: '#222222', state: 'none', next: cycleAreaFilterSelection({ included: [], excluded: [] }, 'a') },
-            { id: 'z', label: 'Zeta', color: '#111111', state: 'none', next: cycleAreaFilterSelection({ included: [], excluded: [] }, 'z') },
-            { id: AREA_FILTER_NONE, label: getTranslator('en')('projects.noArea'), color: null, state: 'none', next: cycleAreaFilterSelection({ included: [], excluded: [] }, AREA_FILTER_NONE) },
+            { id: AREA_FILTER_ALL, label: getTranslator('en')('projects.allAreas'), color: null, icon: null, state: 'included', next: { included: [], excluded: [] } },
+            { id: 'a', label: 'Alpha', color: '#222222', icon: 'home', state: 'none', next: cycleAreaFilterSelection({ included: [], excluded: [] }, 'a') },
+            { id: 'z', label: 'Zeta', color: '#111111', icon: 'home', state: 'none', next: cycleAreaFilterSelection({ included: [], excluded: [] }, 'z') },
+            { id: AREA_FILTER_NONE, label: getTranslator('en')('projects.noArea'), color: null, icon: null, state: 'none', next: cycleAreaFilterSelection({ included: [], excluded: [] }, AREA_FILTER_NONE) },
         ]);
         const inbox = host.getInboxWindow({ offset: 0, limit: 10 });
         const focus = host.getFocus({ limit: 10 });

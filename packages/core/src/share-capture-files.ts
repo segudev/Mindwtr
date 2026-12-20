@@ -42,10 +42,12 @@ export async function buildShareIntentFileCaptureParams({
     files,
     shareSubject,
     shareText,
+    screenshotTitle,
 }: {
     files?: SharedIntentFile[] | null;
     shareSubject?: string | null;
     shareText?: string | null;
+    screenshotTitle?: string;
 }, host: ShareIntentFileCaptureHost): Promise<ShareIntentFileCaptureResult> {
     const candidates = (files ?? [])
         .filter((file): file is SharedIntentFile & { path: string } => (
@@ -115,7 +117,10 @@ export async function buildShareIntentFileCaptureParams({
 
     const subject = trimSharedValue(shareSubject);
     const text = trimSharedValue(shareText);
-    const title = subject || text || stripFileExtension(attachments[0].title);
+    const fileTitle = stripFileExtension(attachments[0].title);
+    const screenshot = screenshotTitle && /^screenshot[\s_-]*\d/i.test(fileTitle)
+        && attachments[0].mimeType?.startsWith('image/');
+    const title = subject || text || (screenshot ? screenshotTitle : fileTitle);
     const props: Partial<Task> = { attachments };
 
 

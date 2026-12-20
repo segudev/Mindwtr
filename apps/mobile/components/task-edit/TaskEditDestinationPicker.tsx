@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     Modal,
+    Platform,
     Pressable,
     ScrollView,
     Text,
@@ -20,6 +21,7 @@ import {
     type TaskMoveDestination,
 } from '@mindwtr/core';
 
+import { Check } from 'lucide-react-native';
 import type { ThemeColors } from '@/hooks/use-theme-colors';
 import { useAndroidKeyboardInset } from '@/lib/use-android-keyboard-inset';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -181,6 +183,12 @@ export function TaskEditDestinationPicker({
     const deferredLabel = tFallback(t, 'projects.deferredSection', 'Someday / Waiting');
     const areasLabel = t('taskEdit.areaLabel');
     const noneLabel = t('common.none');
+    const optionLabel = (label: string, selected: boolean) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={[styles.pickerItemText, { flex: 1, color: tc.text }]}>{label}</Text>
+            {Platform.OS === 'android' && selected && <Check size={16} color={tc.tint} accessible={false} />}
+        </View>
+    );
 
     return (
         <Modal
@@ -279,7 +287,7 @@ export function TaskEditDestinationPicker({
                                 disabled: Boolean(creating),
                             }}
                         >
-                            <Text style={[styles.pickerItemText, { color: tc.text }]}>{noneLabel}</Text>
+                            {optionLabel(noneLabel, !selectedProjectId && !selectedAreaId)}
                         </Pressable>
 
                         {allowAreas ? (
@@ -297,7 +305,7 @@ export function TaskEditDestinationPicker({
                                         accessibilityLabel={`${areasLabel}: ${area.name}`}
                                         accessibilityState={{ selected: selectedAreaId === area.id, disabled: Boolean(creating) }}
                                     >
-                                        <Text style={[styles.pickerItemText, { color: tc.text }]}>{area.name}</Text>
+                                        {optionLabel(area.name, selectedAreaId === area.id)}
                                     </Pressable>
                                 ))}
                             </>
@@ -319,7 +327,7 @@ export function TaskEditDestinationPicker({
                                         accessibilityLabel={`${projectsLabel}: ${project.title}`}
                                         accessibilityState={{ selected: selectedProjectId === project.id, disabled: Boolean(creating) }}
                                     >
-                                        <Text style={[styles.pickerItemText, { color: tc.text }]}>{project.title}</Text>
+                                        {optionLabel(project.title, selectedProjectId === project.id)}
                                     </Pressable>
                                 ))}
                             </React.Fragment>

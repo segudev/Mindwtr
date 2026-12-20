@@ -265,6 +265,7 @@ export type TaskEditorReminders = {
     advanceHint: string | null;
     advanceOptions: Array<{ value: number; label: string; selected: boolean }>;
 
+    policyEnabled: boolean;
     showSkip: boolean;
 
     showRepeat: boolean;
@@ -345,6 +346,7 @@ export function getTaskEditorReminders(
             ? tFallback(t, 'taskEdit.advanceReminderNeedsReminderTime', 'Add a due time or choose a date-only due reminder time in Notifications settings.')
             : !showAdvance ? tFallback(t, 'taskEdit.advanceReminderSkipped', 'Enable start/due reminders for this task to use an advance reminder.') : null,
         advanceOptions: advanceValues.map((value) => ({ value, label: advanceLabel(value), selected: value === advanceCurrent })),
+        policyEnabled: shouldSendTaskReminders(draft, settings),
         showSkip: !!startReminder || !!dueReminder,
         showRepeat: !isSingleTaskReminder(draft) && !!dueReminder && shouldSendTaskReminders(draft, settings),
         policyLabel: tFallback(t, 'taskEdit.reminders', 'Start/due reminders'),

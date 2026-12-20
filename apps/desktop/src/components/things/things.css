@@ -60,7 +60,7 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     user-select: none;
 }
 .things-sidebar {
-    width: clamp(189px, 22vw, 247px);
+    position: relative;
     min-width: 0;
     flex-shrink: 0;
     display: flex;
@@ -471,9 +471,6 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     padding: 10px;
 }
 @media (max-width: 530px) {
-    .things-sidebar {
-        width: 143px;
-    }
     .things-sidebar nav {
         padding-inline: 6px;
     }
@@ -1282,4 +1279,160 @@ body:has(.things-shell) .things-close [data-dialog-footer] {
 body:has([data-things-quick-window]) [data-dialog-overlay] {
     padding: 0;
     background: var(--things-editor);
+}
+
+.things-destinations {
+    width: min(250px, 72vw);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.things-destinations label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--things-muted);
+    border-bottom: 1px solid var(--things-line);
+    margin-bottom: 4px;
+    padding: 0 7px;
+}
+.things-destinations input,
+.things-typed-date input {
+    width: 100%;
+    min-width: 0;
+    padding: 7px 0;
+    font-size: 13px;
+    background: transparent;
+    color: var(--things-ink);
+    outline: none;
+}
+.things-typed-date {
+    padding: 0 7px 3px;
+    border-bottom: 1px solid var(--things-line);
+    margin-bottom: 3px;
+}
+.things-typed-date [role='status'],
+.things-destinations [role='status'] {
+    font-size: 12px;
+    padding: 5px 7px;
+    color: var(--things-muted);
+}
+.things-destination-list {
+    max-height: min(245px, 48vh);
+    overflow-y: auto;
+}
+.things-destination-list button[data-current] {
+    background: var(--things-row-selection);
+}
+.things-project-disclosure {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    margin: 6px 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--things-muted);
+}
+.things-project-disclosure:hover {
+    color: var(--things-ink);
+}
+.things-project-disclosure svg {
+    width: 14px;
+    height: 14px;
+}
+.things-project-disclosure[aria-expanded=false] svg {
+    transform: rotate(-90deg);
+}
+.things-completed {
+    margin-top: 18px;
+    border-top: 1px solid var(--things-line);
+}
+
+.things-list-actions {
+    max-width: min(250px, 75vw);
+    overflow-wrap: anywhere;
+}
+.things-list-actions p {
+    padding: 6px 8px;
+    font-size: 13px;
+}
+.things-list-actions form {
+    padding: 4px;
+}
+.things-list-actions button:disabled {
+    opacity: .5;
+}
+
+.things-sidebar-divider {
+    position: absolute;
+    inset: 38px -4px 0 auto;
+    width: 8px;
+    z-index: 3;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+}
+.things-sidebar-divider::after {
+    content: '';
+    position: absolute;
+    inset: 0 3px;
+    background: var(--things-accent);
+    opacity: 0;
+    transition: opacity 120ms;
+}
+.things-sidebar-divider:is(:hover, :focus-visible, :active)::after {
+    opacity: .7;
+}
+
+.things-project-notes p {
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.things-project-notes p[data-expanded='false'] {
+    max-height: 4.5em;
+    overflow: hidden;
+}
+.things-project-notes button {
+    color: var(--things-accent);
+    font-size: 13px;
+    margin-top: 3px;
+}
+.things-tag-filters button {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+@media (hover: hover) and (pointer: fine) {
+    .things-project-heading:not(:hover, :focus-within) .things-heading-grip[aria-expanded='false'] {
+        opacity: 0;
+    }
+}
+@media (hover: none) {
+    .things-header-menu {
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .things-disclosure svg,
+    .things-project-disclosure svg {
+        transition: transform 140ms ease-out;
+    }
+    .things-heading-grip,
+    .things-header-menu {
+        transition: opacity 120ms ease-out;
+    }
+    .things-nav-row,
+    .things-tag-filters button,
+    .things-toolbar button {
+        transition: background-color 100ms ease-out, color 100ms ease-out;
+    }
+    .things-menu,
+    .things-find,
+    .things-completed .things-row {
+        animation: things-reveal 120ms ease-out;
+    }
+}
+@keyframes things-reveal {
+    from { opacity: 0; }
 }

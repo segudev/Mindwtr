@@ -48,6 +48,13 @@ class FocusOnlyFoldTest {
         assertTrue(closed.shows("focus", keepsOpen = false))
     }
 
+    @Test fun nextActionsStartsFoldedWhileTheOtherSectionsStartOpen() {
+        assertFalse(open.shows("next", keepsOpen = false)); assertFalse(open.shows("upcoming", keepsOpen = false))
+        for (key in FOCUS_SECTION_KEYS - FOCUS_FOLDED_BY_DEFAULT) assertTrue(key, open.shows(key, keepsOpen = false))
+        val view = view(section("focus"), section("next"))
+        assertTrue(open.toggledSection("next", view.shown(open)).shows("next", keepsOpen = false))
+    }
+
     @Test fun parsesKeepsOpenFromTheCoreRead() {
         val json = JSONObject("""{"version":1,"revision":"r","dateLabel":"Tuesday","reviewProjects":[],"sections":[
             {"key":"focus","title":"Focus","total":0,"rows":[]},

@@ -267,10 +267,13 @@ export function ChecklistField({
 
     const focusChecklistIndex = useCallback((index: number, source?: HTMLElement) => {
         const scrollSnapshot = captureScrollSnapshot(source);
+        const originalFocus = document.activeElement;
         const scheduleFocus = typeof window.requestAnimationFrame === 'function'
             ? window.requestAnimationFrame.bind(window)
             : (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0);
         scheduleFocus(() => {
+            // A user may already have tabbed or clicked onto another control.
+            if (document.activeElement !== originalFocus && document.activeElement !== document.body) return;
             const input = checklistInputRefs.current[index];
             if (!input) return;
             focusElementWithoutScroll(input, scrollSnapshot);

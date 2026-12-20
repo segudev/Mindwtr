@@ -113,7 +113,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
     BackHandler(enabled = failedAction == null) { if (menu.dialog != null) menu.backInDialog() else if (menu.page?.bulk != null) menu.list?.let(menu::endBulk) else menu.closeScreen() }
     val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
     val headerStrip = screen !in setOf(MenuScreen.Weekly, MenuScreen.Daily, MenuScreen.MindSweep)
-    Box(Modifier.fillMaxSize().background(c.bg).drawBehind { if (headerStrip) drawRect(c.cardBg, size = Size(size.width, statusBar.toFloat())) }.systemBarsPadding()
+    Box(Modifier.fillMaxSize().background(c.bg).drawBehind { if (headerStrip) drawRect(c.bg, size = Size(size.width, statusBar.toFloat())) }.systemBarsPadding()
         .semantics { testTagsAsResourceId = true }.testTag("menu-screen")) {
         when (screen) {
             MenuScreen.Weekly -> WeeklyReview(model)
@@ -190,17 +190,13 @@ fun QuickList(model: InboxViewModel, modifier: Modifier) = with(model) {
 @Composable
 fun MenuHeader(title: String, enabled: Boolean, onBack: () -> Unit, area: InboxViewModel? = null, right: (@Composable () -> Unit)? = null) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().height(52.dp).background(c.cardBg).hairline(c.border, top = false).padding(horizontal = 8.dp),
+    Row(Modifier.fillMaxWidth().height(60.dp).background(c.bg).padding(start = 4.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        val back = t("common.back")
-        Box(Modifier.size(40.dp).clickable(enabled = enabled, role = Role.Button, onClick = onBack)
-            .semantics { contentDescription = back }, contentAlignment = Alignment.Center) {
-            Icon(Ionicons.ChevronBack, null, tint = c.text, modifier = Modifier.size(24.dp))
-        }
-        Text(title, style = rnText(17, 700), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() })
+        HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), enabled, onBack)
+        Text(title, style = rnText(20, 800, 26, -0.3f), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 6.dp, end = 4.dp).semantics { heading() })
         area?.let { AreaTrigger(it) }
-        if (right != null || area == null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { right?.invoke() }
+        right?.let { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { it() } }
     }
 }
 
@@ -266,7 +262,36 @@ fun OverflowSheet(model: InboxViewModel, title: String, actions: List<OverflowAc
 }
 
 
-class Choice(val label: String, val selected: Boolean, val onClick: () -> Unit)
+class Choice(val label: String, val selected: Boolean, val icon: ImageVector? = null, val onClick: () -> Unit)
+
+
+// One glyph per sort and group value, shared by every picker so the same option always looks the same.
+internal fun sortIcon(value: String?): ImageVector = when (value) {
+    "due" -> Lucide.CalendarClock
+    "start" -> Lucide.Calendar
+    "review" -> Lucide.ClipboardCheck
+    "priority" -> Lucide.Flag
+    "timeEstimate" -> Lucide.Hourglass
+    "title" -> Lucide.Type
+    "created" -> Lucide.ArrowUp
+    "created-desc" -> Lucide.ArrowDown
+    "completed" -> Lucide.CheckCircle2
+    else -> Lucide.LayoutList
+}
+
+internal fun groupIcon(value: String?): ImageVector = when (value) {
+    "none" -> Lucide.CircleSlash
+    "context" -> Lucide.AtSign
+    "area" -> Lucide.Layers
+    "project" -> Lucide.Folder
+    "tag" -> Lucide.Tag
+    "completedDate" -> Lucide.CalendarDays
+    "energy" -> Lucide.BatteryMedium
+    "priority" -> Lucide.Flag
+    "person" -> Lucide.UserRound
+    "status" -> Lucide.CircleDot
+    else -> Lucide.LayoutList
+}
 
 
 @Composable
@@ -280,10 +305,15 @@ fun ChoiceModal(model: InboxViewModel, title: String, choices: List<Choice>, dis
             Text(title, style = rnText(16, 700), color = c.text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().semantics { heading() })
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (choice in choices) {
-                    Text(choice.label, style = rnText(14, 400), color = c.text, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .then(if (choice.selected) Modifier.background(c.filterBg) else Modifier)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                        .then(if (choice.selected) Modifier.background(theme.tintWash) else Modifier)
                         .selectable(selected = choice.selected, enabled = idle, role = Role.Button) { dismiss(); choice.onClick() }
-                        .padding(horizontal = 10.dp, vertical = 8.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        choice.icon?.let { Icon(it, null, tint = if (choice.selected) c.tint else c.secondaryText, modifier = Modifier.size(18.dp)) }
+                        Text(choice.label, style = rnText(14, if (choice.selected) 600 else 400), color = if (choice.selected) c.tint else c.text, modifier = Modifier.weight(1f))
+                        if (choice.selected) Icon(Lucide.Check, null, tint = c.tint, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }
@@ -477,18 +507,20 @@ fun MenuDialogs(model: InboxViewModel) = with(model.menu) {
             onSave = if (list == "contexts" && it.optBoolean("canSave")) ({ openContextsSave() }) else null) }
         "sort" -> controls?.getJSONObject("sort")?.let { modal ->
             ChoiceModal(model, modal.getString("title"), modal.menuObjects("options").map { option ->
-                Choice(option.getString("label"), option.getBoolean("selected")) { sort(option.optJSONObject("edit")?.getString("sortBy") ?: option.getString("value")) }
+                val value = option.optJSONObject("edit")?.getString("sortBy") ?: option.getString("value")
+                Choice(option.getString("label"), option.getBoolean("selected"), sortIcon(value)) { sort(value) }
             })
         }
         "group" -> controls?.getJSONObject("group")?.let { modal ->
             ChoiceModal(model, modal.getString("title"), modal.menuObjects("options").map { option ->
-                Choice(option.getString("label"), option.getBoolean("selected")) { group(option.optJSONObject("edit")?.getString("groupBy") ?: option.getString("value")) }
+                val value = option.optJSONObject("edit")?.getString("groupBy") ?: option.getString("value")
+                Choice(option.getString("label"), option.getBoolean("selected"), groupIcon(value)) { group(value) }
             })
         }
 
         "savedSearchSort" -> view?.optJSONObject("sort")?.let { modal ->
             ChoiceModal(model, modal.getString("title"), modal.menuObjects("options").map { option ->
-                Choice(option.getString("label"), option.getBoolean("selected")) { savedSearchSort(option.getJSONObject("edit")) }
+                Choice(option.getString("label"), option.getBoolean("selected"), sortIcon(option.getJSONObject("edit").menuText("sortBy"))) { savedSearchSort(option.getJSONObject("edit")) }
             })
         }
         "completedAt" -> CompletedAtPicker(model, open)
@@ -520,7 +552,7 @@ private fun OverflowFor(model: InboxViewModel, view: JSONObject, open: JSONObjec
             val sub = when (pageId) { "sort" -> sortMenu; "group" -> groupMenu; else -> null }
             if (sub != null) {
                 OverflowSheet(model, sub.getString("label"), sub.menuObjects("options").map { option ->
-                    OverflowAction(option.getString("label"), if (pageId == "sort") Lucide.ArrowUpDown else Lucide.Folder, option.getString("accessibilityLabel"),
+                    OverflowAction(option.getString("label"), if (pageId == "sort") sortIcon(option.getString("value")) else groupIcon(option.getString("value")), option.getString("accessibilityLabel"),
                         selected = option.getBoolean("selected")) { if (pageId == "sort") sort(option.getString("value")) else group(option.getString("value")) }
                 })
             } else {
@@ -541,7 +573,7 @@ private fun OverflowFor(model: InboxViewModel, view: JSONObject, open: JSONObjec
             val sub = when (pageId) { "sort" -> sortMenu; "group" -> groupMenu; else -> null }
             if (sub != null) {
                 OverflowSheet(model, sub.getString("label"), sub.menuObjects("options").map { option ->
-                    OverflowAction(option.getString("label"), if (pageId == "sort") Lucide.ArrowUpDown else Lucide.Folder, "${sub.getString("label")}: ${option.getString("label")}",
+                    OverflowAction(option.getString("label"), if (pageId == "sort") sortIcon(option.getString("id")) else groupIcon(option.getString("id")), "${sub.getString("label")}: ${option.getString("label")}",
                         selected = option.getBoolean("selected")) { if (pageId == "sort") sort(option.getString("id")) else group(option.getString("id")) }
                 })
             } else {
@@ -829,7 +861,7 @@ internal fun MatchModeRow(label: String, options: List<JSONObject>, enabled: Boo
 
 
 @Composable
-internal fun SheetChip(label: String, selected: Boolean, excluded: Boolean, remove: String? = null, enabled: Boolean, onClick: () -> Unit) {
+internal fun SheetChip(label: String, selected: Boolean, excluded: Boolean, remove: String? = null, enabled: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val shape = RoundedCornerShape(22.dp)
     val color = if (excluded) c.danger else if (selected) c.onTint else c.text
@@ -839,6 +871,7 @@ internal fun SheetChip(label: String, selected: Boolean, excluded: Boolean, remo
             .semantics { contentDescription = if (excluded) "$label (${t("filters.excluded")})" else label } else Modifier)
         .padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { Icon(it, null, tint = color, modifier = Modifier.size(15.dp)) }
         Text(label, style = rnText(12, 600).copy(textDecoration = if (excluded) TextDecoration.LineThrough else null), color = color,
             textAlign = TextAlign.Center, maxLines = 2)
         remove?.let { spoken ->

@@ -31,6 +31,7 @@ data class CaptureModal(
     val pending: FailedAction? = null,
     val queuedSave: Boolean? = null,
     val destinationQuery: String? = null,
+    val shared: Boolean = false,
 ) {
     val failed: Boolean get() = draft.optBoolean("failed")
 
@@ -40,7 +41,7 @@ data class CaptureModal(
     fun state(): JSONObject = JSONObject().put("session", session).put("params", params).put("draft", draft).put("view", view)
         .put("edits", JSONArray(edits)).put("captureId", captureId).put("confirm", confirm ?: JSONObject.NULL).put("lineIds", JSONArray(lineIds))
         .put("pending", pending?.let { JSONObject().put("kind", it.kind).put("id", it.id).put("request", it.patch["request"]) } ?: JSONObject.NULL)
-        .put("destinationQuery", destinationQuery ?: JSONObject.NULL)
+        .put("destinationQuery", destinationQuery ?: JSONObject.NULL).put("shared", shared)
 
     companion object {
         fun restore(saved: JSONObject): CaptureModal {
@@ -50,6 +51,7 @@ data class CaptureModal(
                 List(edits.length()) { edits.getJSONObject(it) }, saved.getString("captureId"), saved.optJSONObject("confirm"),
                 List(ids.length()) { ids.getString(it) },
                 saved.optJSONObject("pending")?.let { FailedAction(it.getString("kind"), it.getString("id"), patch = mapOf("request" to it.getString("request"))) },
+                shared = saved.optBoolean("shared"),
                 destinationQuery = if (saved.isNull("destinationQuery")) null else saved.optString("destinationQuery"))
         }
     }
@@ -79,9 +81,9 @@ class CaptureModalModel(private val shell: InboxViewModel, private val saved: Sa
     private fun stored(): CaptureModal? = runCatching { CaptureModal.restore(JSONObject(file.readText())) }.getOrNull()
 
 
-    fun opened(params: JSONObject, reply: JSONObject) {
+    fun opened(params: JSONObject, reply: JSONObject, shared: Boolean = false) {
         inFlight = null
-        keep(CaptureModal(UUID.randomUUID().toString(), params, reply.getJSONObject("draft"), reply.getJSONObject("view")))
+        keep(CaptureModal(UUID.randomUUID().toString(), params, reply.getJSONObject("draft"), reply.getJSONObject("view"), shared = shared))
     }
 
 

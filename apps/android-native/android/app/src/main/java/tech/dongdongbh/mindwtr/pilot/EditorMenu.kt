@@ -265,14 +265,14 @@ internal fun editorActionSave(editor: TaskEditor): JSONObject = JSONObject().put
 
 
 @Composable
-fun EditorMoreButton(model: InboxViewModel, editor: TaskEditor) = with(model) {
+fun EditorMoreButton(model: InboxViewModel, editor: TaskEditor, discard: () -> Unit) = with(model) {
     val c = LocalTheme.current.colors
     val label = t("common.more")
     Box(Modifier.size(44.dp).clickable(enabled = !busy, role = Role.Button) { editorMenu.open = true }
         .semantics { contentDescription = label }.testTag("editor-more"), contentAlignment = Alignment.Center) {
         Icon(Lucide.MoreHorizontal, null, tint = c.tint, modifier = Modifier.size(24.dp))
     }
-    EditorMenuCard(model, editor)
+    EditorMenuCard(model, editor, discard)
     PromoteDialog(model)
 }
 
@@ -288,7 +288,7 @@ private fun MenuOverlay(dismiss: () -> Unit, content: @Composable () -> Unit) {
 
 
 @Composable
-private fun EditorMenuCard(model: InboxViewModel, editor: TaskEditor) = with(model) {
+private fun EditorMenuCard(model: InboxViewModel, editor: TaskEditor, discard: () -> Unit) = with(model) {
     if (!editorMenu.open) return
     val c = LocalTheme.current.colors
     val context = LocalContext.current
@@ -299,6 +299,20 @@ private fun EditorMenuCard(model: InboxViewModel, editor: TaskEditor) = with(mod
         val shape = RoundedCornerShape(12.dp)
         Column(Modifier.width(220.dp).heightIn(max = maxHeight).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .clickable(enabled = false) {}.verticalScroll(rememberScrollState()).padding(vertical = 8.dp).testTag("editor-menu")) {
+            if (!editor.readOnly && editor.tab != "view") {
+                Text(t("markdown.preview"), style = rnText(14, 600), color = c.text,
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        editorMenu.open = false
+                        editorTab("view")
+                    }.padding(horizontal = 16.dp, vertical = 13.dp))
+            }
+            if (!editor.readOnly && (editor.dirty || editsPending) && failedAction == null && editor.previewCompletionSeq == null) {
+                Text(t("common.discard"), style = rnText(14, 600), color = c.danger,
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        editorMenu.open = false
+                        discard()
+                    }.padding(horizontal = 16.dp, vertical = 13.dp))
+            }
             for (action in actions) {
                 val label = editorMenu.label(action, editor)
                 Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { editorMenu.choose(action, context) }

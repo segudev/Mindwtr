@@ -82,10 +82,11 @@ class MarkdownAssistTest {
     }
 
     @Test
-    fun theEditorPagesFollowItsTabs() {
-        assertEquals(0, editorPage("task"))
-        assertEquals(1, editorPage("view"))
-        assertEquals("task", editorPageTab(0))
-        assertEquals("view", editorPageTab(1))
+    fun tasksAreEditableImmediatelyUnlessReadOnlyOrExplicitlyConfiguredForPreview() {
+        assertEquals("task", initialTaskPage(false, null, null))
+        assertEquals("task", initialTaskPage(false, null, "view"))
+        assertEquals("view", initialTaskPage(true, "edit", "task"))
+        assertEquals("view", initialTaskPage(false, "preview", null))
+        assertEquals("task", initialTaskPage(false, "preview", "task"))
     }
 }

@@ -7,6 +7,24 @@ import { QuickCaptureTitleInput } from './QuickCaptureTitleInput';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('capture title suggestions', () => {
+  it('routes a tag to the editor without leaving markup in the title', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => callback());
+    const onChangeText = vi.fn();
+    const onSelectToken = vi.fn();
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(<QuickCaptureTitleInput inputRef={createRef<TextInput>()}
+        value="Read #fi" onChangeText={onChangeText} onSelectToken={onSelectToken}
+        projects={[]} contexts={[]} tags={['#finance']} tc={{ cardBg: '#fff', border: '#ccc', text: '#000' }} />);
+    });
+    act(() => tree.root.findByType(TextInput).props.onFocus({}));
+    const option = tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === '#finance')[0];
+    act(() => option.props.onPress());
+    expect(onSelectToken).toHaveBeenCalledExactlyOnceWith('#finance');
+    expect(onChangeText).toHaveBeenCalledExactlyOnceWith('Read ');
+    act(() => tree.unmount());
+  });
+
   it('uses the actual caret to select a project ID and retains surrounding text', () => {
     vi.stubGlobal('requestAnimationFrame', (callback: () => void) => callback());
     const onChangeText = vi.fn();

@@ -630,6 +630,7 @@ describe('task reminder policy controls', () => {
         expect(model.policyOptions.map((option) => option.value)).toEqual(['inherit', 'send', 'skip', 'start', 'due']);
         expect(model.policyOptions.filter((option) => option.selected).map((option) => option.value)).toEqual([reminderPolicy]);
         expect(model.policyOptions[0].label).toBe(`Use default (${taskReminderDefault === 'skip' ? 'Skip' : 'Send'})`);
+        expect(model.policyEnabled).toBe(showRepeat);
         expect(model.showRepeat).toBe(showRepeat);
         expect(model.hint).toContain('explicit time');
         expect(model.disabledHint).toContain('turned off');

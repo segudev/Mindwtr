@@ -447,6 +447,23 @@ function parseWholeTextResult(chronoInstance: chrono.Chrono, text: string, now: 
     return result;
 }
 
+// A day picker must consume the entire expression and never silently discard a time or range.
+export function parseCalendarDay(raw: string, now = new Date()): string | null {
+    const text = raw.trim();
+    if (!text) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+        const date = new Date(text + 'T12:00:00');
+        return isValid(date) && format(date, 'yyyy-MM-dd') === text ? text : null;
+    }
+    for (const parser of orderedChronoInstances(text)) {
+        const result = parseWholeTextResult(parser, text, now);
+        if (!result || result.end) continue;
+        const parsed = resolveChronoDate(result, now, 'startOfDay');
+        if (parsed && !parsed.hasExplicitTime) return format(parsed.date, 'yyyy-MM-dd');
+    }
+    return null;
+}
+
 function parseNaturalDate(raw: string, now: Date, defaultTimeMode: DateDefaultTimeMode = 'now'): ParsedNaturalDate | null {
     const text = raw.trim();
     if (!text) return { date: buildDefaultDate(now, defaultTimeMode), hasExplicitTime: defaultTimeMode === 'now' };

@@ -79,6 +79,38 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 
+// Focus's one toolbar beside the date: the area lens, then filters and search in a single capsule, and the rarer view
+// choices (view options, folding the other sections) behind one More button.
+@Composable
+fun FocusToolbar(model: InboxViewModel, controls: JSONObject, others: Int, othersOpen: Boolean, toggleOthers: () -> Unit) {
+    val c = LocalTheme.current.colors
+    val header = controls.getJSONObject("header")
+    val viewOptions = header.getJSONObject("viewOptions")
+    val filters = header.getJSONObject("filters")
+    val enabled = model.writable && model.failedAction == null
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        AreaTrigger(model, compact = true)
+        Row(Modifier.height(40.dp).clip(CircleShape).background(c.filterBg).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            HeaderButton(Lucide.SlidersHorizontal, filters.getString("label"), filters.getBoolean("active"), filters.menuText("badge"), enabled) {
+                model.menu.focusControls.open("filters")
+            }
+            HeaderButton(Lucide.Search, t("search.title"), false, null, model.failedAction == null) { model.openSearch() }
+            var more by remember { mutableStateOf(false) }
+            Box {
+                HeaderButton(Lucide.MoreHorizontal, t("common.more"), viewOptions.getBoolean("active") || model.focusView.showDetails || !othersOpen, null, true) { more = true }
+                androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(viewOptions.getString("label")) }, enabled = enabled,
+                        leadingIcon = { Icon(Lucide.Settings2, null, modifier = Modifier.size(18.dp)) },
+                        onClick = { more = false; model.menu.focusControls.open("view") })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(t(if (othersOpen) "agenda.collapseOtherSections" else "agenda.expandOtherSections")) },
+                        enabled = others > 0, leadingIcon = { Icon(if (othersOpen) Lucide.ChevronsUp else Lucide.ChevronsDown, null, modifier = Modifier.size(18.dp)) },
+                        onClick = { more = false; toggleOthers() })
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun FocusHeaderButtons(model: InboxViewModel, controls: JSONObject) {
     val header = controls.getJSONObject("header")
@@ -96,10 +128,10 @@ fun FocusHeaderButtons(model: InboxViewModel, controls: JSONObject) {
 @Composable
 private fun HeaderButton(icon: ImageVector, label: String, tinted: Boolean, badge: String?, enabled: Boolean, action: () -> Unit) {
     val c = LocalTheme.current.colors
-    Box(Modifier.size(44.dp).clip(CircleShape)
+    Box(Modifier.size(40.dp).clip(CircleShape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { action(); true } else disabled() }
         .clickable(enabled = enabled, onClick = action), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = if (tinted) c.tint else c.secondaryText, modifier = Modifier.size(20.dp))
+        Icon(icon, null, tint = if (tinted) c.tint else c.secondaryText, modifier = Modifier.size(18.dp))
         badge?.let {
             Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).widthIn(min = 16.dp).height(16.dp).clip(CircleShape).background(c.tint)
                 .padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
@@ -214,12 +246,10 @@ private fun SavedChip(
 fun ReorderToggle(model: InboxViewModel, label: String, hint: String) {
     val c = LocalTheme.current.colors
     val enabled = model.menu.idle
-    Row(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(8.dp))
+    Box(Modifier.size(40.dp).clip(CircleShape)
         .clearAndSetSemantics { contentDescription = "$label, $hint"; role = Role.Button; if (enabled) onClick { model.menu.focusControls.reorder(true); true } else disabled() }
-        .clickable(enabled = enabled) { model.menu.focusControls.reorder(true) }.padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(Lucide.GripVertical, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
-        Text(label, style = rnText(11, 700), color = c.secondaryText, maxLines = 1)
+        .clickable(enabled = enabled) { model.menu.focusControls.reorder(true) }, contentAlignment = Alignment.Center) {
+        Icon(Lucide.GripVertical, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -236,9 +266,9 @@ fun FocusGroupHeading(heading: JSONObject, onToggle: () -> Unit) {
         .clearAndSetSemantics { contentDescription = "$title $count"; role = Role.Button; onClick(label = state) { onToggle(); true } }
         .clickable(onClick = onToggle).padding(top = 4.dp, start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (collapsed) "▸" else "▾", style = rnText(12, 400), color = c.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
+        Icon(if (collapsed) Lucide.ChevronRight else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
         Box(Modifier.size(8.dp).clip(CircleShape).background(if (muted) c.secondaryText else LocalTheme.current.identityColorOrNull(heading.menuText("dotColor")) ?: c.tint))
-        Text(title.uppercase(), style = rnText(13, 700, letterSpacing = 0.6f), color = if (muted) c.secondaryText else c.text, maxLines = 1,
+        Text(title, style = rnText(14, 600), color = if (muted) c.secondaryText else c.text, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Text("$count", style = rnText(12, 700), color = c.secondaryText)
     }
@@ -412,14 +442,14 @@ private fun ViewOptionsSheet(model: InboxViewModel, controls: JSONObject) = with
             val sorts = sort.menuObjects("options")
             GrowingChipRows(sorts.size) { index ->
                 val option = sorts[index]
-                SheetChip(option.getString("label"), option.getBoolean("selected"), false, enabled = idle) { edit(option.getJSONObject("edit")) }
+                SheetChip(option.getString("label"), option.getBoolean("selected"), false, enabled = idle, icon = sortIcon(option.getString("value"))) { edit(option.getJSONObject("edit")) }
             }
             val grouping = view.getJSONObject("group")
             SheetLabel(grouping.getString("label"))
             val groups = grouping.menuObjects("options")
             GrowingChipRows(groups.size) { index ->
                 val option = groups[index]
-                SheetChip(option.getString("label"), option.getBoolean("selected"), false, enabled = idle) { group(option.getString("value")) }
+                SheetChip(option.getString("label"), option.getBoolean("selected"), false, enabled = idle, icon = groupIcon(option.getString("value"))) { group(option.getString("value")) }
             }
             val details = view.getJSONObject("details")
             SheetLabel(details.getString("sectionLabel"))
@@ -598,5 +628,36 @@ private fun SaveFilterDialog(model: InboxViewModel, controls: JSONObject, open: 
                 }
             }
         }
+    }
+}
+
+
+@Composable
+internal fun FocusSectionIcon(key: String) {
+    val theme = LocalTheme.current
+    val c = theme.colors
+    val (icon, tint) = when (key) {
+        "focus" -> Lucide.StarFilled to theme.star
+        "schedule" -> Lucide.CalendarDays to c.tint
+        "next" -> Lucide.ArrowRight to c.success
+        "upcoming" -> Lucide.CalendarClock to c.secondaryText
+        "reviewDue" -> Lucide.Eye to c.secondaryText
+        "reviewProjects" -> Lucide.Folder to c.secondaryText
+        else -> return
+    }
+    Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+}
+
+
+// Core's date line, split at the first comma: the weekday large, the rest of the date below it.
+@Composable
+internal fun FocusDateLabel(label: String, modifier: Modifier = Modifier) {
+    val c = LocalTheme.current.colors
+    val cut = label.indexOf(',')
+    val head = if (cut > 0) label.substring(0, cut) else label
+    val rest = if (cut > 0) label.substring(cut + 1).trim() else ""
+    Column(modifier) {
+        Text(head, style = rnText(28, 800), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (rest.isNotEmpty()) Text(rest, style = rnText(14, 600), color = c.tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

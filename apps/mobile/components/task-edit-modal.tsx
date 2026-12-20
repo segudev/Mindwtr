@@ -53,6 +53,7 @@ import { styles } from './task-edit/task-edit-modal.styles';
 import { TaskEditFieldRenderer } from './task-edit/TaskEditFieldRenderer';
 import { useTaskDescriptionEditor } from './task-edit/use-task-description-editor';
 import { TaskEditViewTab } from './task-edit/TaskEditViewTab';
+import { applyTaskEditDestination } from './task-edit/TaskEditDestinationPicker';
 import { TaskEditFormTab } from './task-edit/TaskEditFormTab';
 import { TaskEditHeader } from './task-edit/TaskEditHeader';
 import { TaskEditModalErrorBoundary } from './task-edit/TaskEditModalErrorBoundary';
@@ -1327,6 +1328,22 @@ function TaskEditModalInner({
                                 accessibilityElementsHidden={editTab !== 'task' || submissionPending || completionRetryPending}
                                 importantForAccessibility={editTab !== 'task' || submissionPending || completionRetryPending ? 'no-hide-descendants' : 'auto'}>
                             <TaskEditFormTab
+                                titleChoices={Platform.OS === 'android' ? {
+                                    projects,
+                                    contexts: contextSuggestionPool,
+                                    tags: tagSuggestionPool,
+                                    onSelectProject: id => applyTaskEditDestination(setDraftField, taskEditDraft?.draft.projectId,
+                                        taskEditDraft?.draft.sectionId, { kind: 'project', id }),
+                                    onSelectToken: token => {
+                                        const isContext = token.startsWith('@');
+                                        const typed = isContext ? contextInputDraft : tagInputDraft;
+                                        const values = parseTokenList(typed, isContext ? '@' : '#');
+                                        if (values.includes(token)) return;
+                                        const next = formatTaskTokenInput([...values, token]);
+                                        if (isContext) updateContextInput(next);
+                                        else updateTagInput(next);
+                                    },
+                                } : undefined}
                                 onChecklistDragChange={setIsChecklistDragging}
                                 focusStar={focusStar}
                                 accessibilityHidden={editTab !== 'task'}

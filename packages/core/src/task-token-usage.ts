@@ -62,7 +62,7 @@ export const createTaskTokenUsageAccumulator = (options?: TaskTokenOptions) => {
 };
 
 export const collectTaskTokenUsage = (
-    tasks: Task[],
+    tasks: readonly Task[],
     selector: TaskTokenSelector,
     options?: TaskTokenOptions
 ): TaskTokenUsage[] => {
@@ -167,7 +167,7 @@ export const getFrequentTaskTokensFromUsage = (
         .map((entry) => entry.token);
 
 export const getRecentTaskTokens = (
-    tasks: Task[],
+    tasks: readonly Task[],
     selector: TaskTokenSelector,
     limit: number,
     options?: TaskTokenOptions

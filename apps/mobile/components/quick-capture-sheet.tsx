@@ -1415,6 +1415,7 @@ export function QuickCaptureSheet({
     priorityOptions: QUICK_CAPTURE_PRIORITY_OPTIONS,
     projectQuery,
     selectedAreaId,
+    selectedProjectId: projectId,
     selectedPriority: priority,
     showAreaPicker,
     showContextPicker,

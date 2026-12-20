@@ -36,6 +36,13 @@ export type QuickCaptureOptions = {
     audioDestination?: CaptureDestinationSnapshot;
     sectionId?: string;
     status?: 'next';
+    canvas?: {
+        status?: 'inbox' | 'next' | 'waiting' | 'someday' | 'reference' | 'done';
+        tags?: string[];
+        checklist?: Task['checklist'];
+        reminderPolicy?: 'send' | 'skip';
+        repeat?: 'daily' | 'weekly' | 'monthly' | 'yearly';
+    };
 
     note: string;
 
@@ -200,6 +207,9 @@ export type QuickCaptureEdit =
     | { type: 'toggleFocus' }
     | { type: 'setAddAnother'; value: boolean }
 
+    | { type: 'setStartDay'; day: string }
+    | { type: 'setStartTime'; time: string }
+    | { type: 'clearStartDay' }
     | { type: 'setDueDay'; day: string }
 
     | { type: 'setDueTime'; time: string }
@@ -287,6 +297,19 @@ export function applyQuickCaptureEdit(
             return done({ ...options, focus: !options.focus });
         case 'setAddAnother':
             return done({ ...options, addAnother: edit.value });
+        case 'setStartDay': {
+            const start = DAY_PATTERN.test(edit.day) && safeParseDate(edit.day);
+            return start ? done({ ...options, startTime: edit.day }) : null;
+        }
+        case 'setStartTime': {
+            const match = TIME_PATTERN.exec(edit.time);
+            const date = options.startTime && safeParseDate(options.startTime);
+            if (!match || !date) return null;
+            date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+            return done({ ...options, startTime: date.toISOString() });
+        }
+        case 'clearStartDay':
+            return done({ ...options, startTime: null });
         case 'setDueDay':
             return DAY_PATTERN.test(edit.day) && safeParseDate(edit.day) ? done(withDueDay(options, edit.day)) : null;
         case 'setDueTime': {
@@ -530,7 +553,7 @@ export function buildQuickCaptureRequest(
             fallbackTitle: input.fallbackTitle,
             projects,
             initialProps: options.status ? { ...preset, status: options.status } : preset,
-            extraProps: input.extraProps,
+            extraProps: options.canvas?.status ? { ...input.extraProps, status: options.canvas.status } : input.extraProps,
             selectedAreaId: options.audioDestination ? (options.audioDestination.destination.kind === 'area' ? options.audioDestination.destination.id : null) : options.areaId,
             destination: resolvedDestination.projectToCreate && resolvedDestination.available ? undefined : resolvedDestination.destination,
             areas: context.areas,
@@ -556,6 +579,11 @@ export function buildQuickCaptureRequest(
                 if (prioritiesEnabled && options.priority) taskProps.priority = options.priority;
                 if (pickedDueDate) taskProps.dueDate = pickedDueDate;
                 if (options.startTime) taskProps.startTime = options.startTime;
+                const canvas = options.canvas;
+                if (canvas?.tags?.length) taskProps.tags = [...new Set([...(taskProps.tags ?? []), ...canvas.tags])];
+                if (canvas?.checklist?.length) taskProps.checklist = canvas.checklist;
+                if (canvas?.reminderPolicy) taskProps.reminderPolicy = canvas.reminderPolicy;
+                if (canvas?.repeat) taskProps.recurrence = { rule: canvas.repeat };
                 return taskProps;
             },
         },
@@ -690,6 +718,12 @@ export type QuickCaptureView = {
 
     priority: { label: string; accessibilityLabel: string; value: TaskPriority | null; reset: QuickCaptureEdit } | null;
     focus: { selected: boolean; enabled: boolean; label: string; accessibilityLabel: string; edit: QuickCaptureEdit };
+    start: {
+        label: string;
+        custom: { label: string; accessibilityLabel: string; startDay: string };
+        clear: QuickCaptureEdit;
+        quickDates: (Choice & { preset: QuickCaptureDatePreset })[];
+    };
     due: {
         label: string;
 
@@ -710,6 +744,16 @@ export function buildQuickCaptureView(text: string, options: QuickCaptureOptions
     const labels = getQuickCaptureLabels(options, context);
     const copy = getQuickCaptureText(t, { priorities: labels.prioritiesEnabled, timeEstimates: resolveFeatureFlags(context.settings).timeEstimates });
     const dueDate = options.dueDate ? new Date(options.dueDate) : null;
+    const start = options.startTime ? safeParseDate(options.startTime) ?? null : null;
+    const startLabel = start ? context.formatDate(start, 'P') : t('taskEdit.when');
+    const choices = (date: Date | null, kind: 'start' | 'due') => QUICK_CAPTURE_DATE_PRESETS.map((preset) => {
+        const selected = isQuickDatePresetSelected(preset, date, context.now, QUICK_CAPTURE_DATE_PRESETS);
+        const day = context.formatDate(getQuickDate(preset, context.now)!, 'yyyy-MM-dd');
+        const edit: QuickCaptureEdit = selected
+            ? { type: kind === 'start' ? 'clearStartDay' : 'clearDueDate' }
+            : { type: kind === 'start' ? 'setStartDay' : 'setDueDay', day };
+        return { preset, label: getQuickDateLabel(preset, t), selected, edit };
+    });
     const resolved = resolveQuickCaptureDestination(text, options, context);
     const destination = resolved.destination;
     let destinationLabel = resolved.projectToCreate?.title ?? (destination.kind === 'project'
@@ -751,6 +795,16 @@ export function buildQuickCaptureView(text: string, options: QuickCaptureOptions
             accessibilityLabel: getQuickCaptureFocusLabel(t, { on: options.focus, canFocus: labels.canFocus, disabledReason: labels.focusDisabledReason }),
             edit: { type: 'toggleFocus' },
         },
+        start: {
+            label: startLabel,
+            custom: {
+                label: copy.customDate,
+                accessibilityLabel: start ? t('taskEdit.when') + ': ' + startLabel : startLabel,
+                startDay: context.formatDate(start ?? context.now, 'yyyy-MM-dd'),
+            },
+            clear: { type: 'clearStartDay' },
+            quickDates: choices(start, 'start'),
+        },
         due: {
             label: labels.due,
             custom: {
@@ -759,17 +813,7 @@ export function buildQuickCaptureView(text: string, options: QuickCaptureOptions
                 startDay: context.formatDate(dueDate ?? context.now, 'yyyy-MM-dd'),
             },
             clear: { type: 'clearDueDate' },
-            quickDates: QUICK_CAPTURE_DATE_PRESETS.map((preset) => {
-                const selected = isQuickDatePresetSelected(preset, dueDate, context.now, QUICK_CAPTURE_DATE_PRESETS);
-
-                const day = getQuickDate(preset, context.now)!;
-                return {
-                    preset,
-                    label: getQuickDateLabel(preset, t),
-                    selected,
-                    edit: selected ? { type: 'clearDueDate' } : { type: 'setDueDay', day: context.formatDate(day, 'yyyy-MM-dd') },
-                };
-            }),
+            quickDates: choices(dueDate, 'due'),
             time: dueDate
                 ? {
                     label: labels.dueTime,
