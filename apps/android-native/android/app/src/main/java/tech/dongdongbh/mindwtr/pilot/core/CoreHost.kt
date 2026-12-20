@@ -69,6 +69,7 @@ class CoreHost(
 
     private val voice: ((String, (Result<Any?>) -> Unit) -> Unit)? = null,
 
+    private val localeAsset: (String) -> String,
     private val dropbox: DropboxAuthorization? = null,
 ) {
 
@@ -360,7 +361,7 @@ class CoreHost(
 
     fun cacheBytecode() {
         val writer = synchronized(lifecycleLock) {
-            if (bundleOutcome == "hit" || cacheWriter != null || shutdown != null) return
+            if (!needsBytecodeCompile(bundleOutcome) || cacheWriter != null || shutdown != null) return
             val bundle = bundleSource ?: return
             val cache = bundle.cache ?: return
             Thread({
@@ -390,6 +391,7 @@ class CoreHost(
 
     private fun install(engine: QuickJSContext, database: () -> SqliteBridge) {
         val bridge = engine.createNewJSObject()
+        bridge.setProperty("localeAsset", guarded { args -> localeAsset(args[0] as String) })
         bridge.setProperty("sqlRun", guarded { args -> traced("sql:run") { database().run(args[0] as String, args[1] as String) }; null })
         bridge.setProperty("sqlAll", guarded { args -> traced("sql:all") { database().all(args[0] as String, args[1] as String) } })
         bridge.setProperty("sqlAllArrays", guarded { args -> traced("sql:all") { database().allArrays(args[0] as String, args[1] as String) } })
@@ -1450,6 +1452,10 @@ internal inline fun <T> traced(name: String, work: () -> T): T {
     try { return work() } finally { Trace.endSection() }
 }
 
+
+// A successful shipped load already checked the engine, bundle key and payload digest.
+// If execution failed, load() changed the outcome before falling back to source.
+internal fun needsBytecodeCompile(load: String) = load != "hit" && load != "shipped"
 
 fun engineCacheOutcome(load: String): String = when {
     load == "hit" -> "hit"

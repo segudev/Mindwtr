@@ -60,12 +60,13 @@ class BytecodeCache(
 
     companion object {
         private val MAGIC = "MWQJSBC1".toByteArray(Charsets.US_ASCII)
+        private const val MAX_SHIPPED_BYTES = 32 * 1024 * 1024
         private const val ABANDONED_AFTER_MS = 10 * 60_000L
 
         private val HEADER_FIXED = MAGIC.size + 32L + 4 + 32
         private fun utfLength(text: String) = 2L + text.toByteArray(Charsets.UTF_8).size
 
-        fun decode(engineVersion: String, bundleHash: String, size: Long, open: () -> InputStream): Read = try {
+        fun decode(engineVersion: String, bundleHash: String, size: Long?, open: () -> InputStream): Read = try {
             DataInputStream(open().buffered()).use { input ->
                 val magic = ByteArray(MAGIC.size).also(input::readFully)
                 val sameBundle = magic.contentEquals(MAGIC) && ByteArray(32).also(input::readFully).contentEquals(hex(bundleHash))
@@ -76,14 +77,20 @@ class BytecodeCache(
                     else -> {
                         val length = input.readInt()
                         val digest = ByteArray(32).also(input::readFully)
-                        if (length < 0 || length.toLong() != size - HEADER_FIXED - utfLength(engineVersion)) Read(null, "truncated")
+                        // APK assets can be compressed. Bound the allocation and check EOF
+                        // instead of first materializing a second copy of the whole file.
+                        if (length < 0 || (size == null && length > MAX_SHIPPED_BYTES) ||
+                            (size != null && length.toLong() != size - HEADER_FIXED - utfLength(engineVersion))) Read(null, "truncated")
                         else {
                             val bytecode = ByteArray(length).also(input::readFully)
-                            if (sha256(bytecode).contentEquals(digest)) Read(bytecode, "hit", digest) else Read(null, "corrupt")
+                            if (size == null && input.read() != -1) Read(null, "truncated")
+                            else if (sha256(bytecode).contentEquals(digest)) Read(bytecode, "hit", digest) else Read(null, "corrupt")
                         }
                     }
                 }
             }
+        } catch (missing: FileNotFoundException) {
+            Read(null, if (size == null) "absent" else "error:FileNotFoundException")
         } catch (short: EOFException) {
             Read(null, "truncated")
         } catch (error: Exception) {
@@ -91,14 +98,8 @@ class BytecodeCache(
         }
 
 
-        fun readShipped(engineVersion: String, bundleHash: String, open: () -> InputStream): Read = try {
-            val bytes = open().use { it.readBytes() }
-            decode(engineVersion, bundleHash, bytes.size.toLong(), bytes::inputStream)
-        } catch (missing: FileNotFoundException) {
-            Read(null, "absent")
-        } catch (error: Exception) {
-            Read(null, "error:${error.javaClass.simpleName}")
-        }
+        fun readShipped(engineVersion: String, bundleHash: String, open: () -> InputStream): Read =
+            decode(engineVersion, bundleHash, null, open)
 
         fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
 

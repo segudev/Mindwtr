@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { androidHostEntry } from './android-host-table.mjs';
+import { localeAssets } from './locale-assets.mjs';
 import { lazyChrono } from './lazy-chrono.mjs';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,7 +69,11 @@ const result = await build({
     banner: { js: readFileSync(resolve(app, 'bundle/host-polyfills.js'), 'utf8') + (traceModules ? traceBanner : '') },
 
     define: { 'globalThis.__mindwtrHostPlatform': '"android"' },
-    plugins: [lazyChrono, traceModules ? moduleTrace : androidHostTable],
+    plugins: [
+        lazyChrono,
+        localeAssets(traceModules ? null : resolve(dirname(outfile), 'mindwtr-locales')),
+        traceModules ? moduleTrace : androidHostTable,
+    ],
     metafile: true,
 });
 

@@ -210,8 +210,8 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     var moveChoices by mutableStateOf<JSONObject?>(null); private set
 
-    val calendar = CalendarModel(this, saved)
-    val board = BoardModel(this, saved)
+    val calendar by lazy { CalendarModel(this, saved) }
+    val board by lazy { BoardModel(this, saved) }
 
     val focusControls = FocusModel(this, saved)
 
@@ -236,7 +236,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     val settings = SettingsModel(this, saved)
 
-    val sweep = MindSweepModel(this, File(dir, "mind-sweep"))
+    val sweep by lazy { MindSweepModel(this, File(dir, "mind-sweep")) }
 
 
     val list: String? get() = when (screen) {
@@ -297,6 +297,8 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     private fun openSheet() {
         sheet = true
         saved["menuSheet"] = true
+        // Home displays pinned projects even when the Projects tab has never opened.
+        shell.refreshProjects()
         readMore()
     }
 
@@ -548,7 +550,8 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
 
     private fun read(runtime: CoreHost, list: String, params: JSONObject, depth: Int, deep: Map<String, Int>, edit: JSONObject? = null, bulk: JSONObject? = null): MenuPage {
-        val first = runtime.menuRead(list, JSONObject(params.toString()).put("offset", 0).put("limit", PAGE)
+        val limit = if (list == "inbox" && depth == FIRST_PAGE) FIRST_PAGE else PAGE
+        val first = runtime.menuRead(list, JSONObject(params.toString()).put("offset", 0).put("limit", limit)
             .apply { edit?.let { put(if (list == "review") "expansionEdit" else "filterEdit", it) } }.toString())
         check(first.optInt("version", 1) == 1) { "Unsupported core contract" }
         val sent = accepted(list, params, first)
@@ -691,7 +694,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         val params = params(list)
         val bulk = bulkInput(list)
         val shown = page
-        val depth = readDepth(shown)
+        val depth = if (list == "inbox" && shown == null && bulk == null) FIRST_PAGE else readDepth(shown)
         val deep = shown?.deep.orEmpty()
         shell.background(listOf(Part.Menu), { runtime -> read(runtime, list, params, depth, deep, bulk = bulk) }, done) { next, mine ->
             if (shell.fresh(mine, Part.Menu)) show(list, next)
@@ -1695,14 +1698,32 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
-    fun start(sheet: MenuPage?) {
+    // start() already schedules the restored Inbox. On later resumes always
+    // read again, including after returning from an editor or another tab.
+    private var initialInbox = false
+
+    fun resumeInbox() {
+        if (!initialInbox) refresh()
+        initialInbox = false
+    }
+
+    fun readInitialInbox(runtime: CoreHost) = read(runtime, "inbox", params("inbox"), FIRST_PAGE, emptyMap())
+
+    fun start(sheet: MenuPage?, firstInbox: MenuPage?) {
         sheet?.let(::keepMore)
-        store.read()?.let { pending ->
+        val stored = store.read()
+        initialInbox = list == "inbox" && !shell.busy && stored == null
+        if (this.sheet) shell.refreshProjects()
+        stored?.let { pending ->
             if (shell.failedAction == null) {
                 shell.owe(pending)
                 send(pending)
             }
         }
-        refresh()
+        if (initialInbox && firstInbox != null) {
+            show("inbox", firstInbox)
+            return
+        }
+        refresh { initialInbox = false }
     }
 }

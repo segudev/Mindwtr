@@ -51,7 +51,7 @@ import org.json.JSONObject
 @Composable
 fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { refresh() } }
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { resumeInbox() } }
 
     ReadAgainAt(page?.let { shown -> clockReadAt(shown.items.map { it.row }, shown.view) }) { refresh() }
 

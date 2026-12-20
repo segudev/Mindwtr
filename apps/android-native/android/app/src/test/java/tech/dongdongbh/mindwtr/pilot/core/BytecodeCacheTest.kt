@@ -52,6 +52,13 @@ class BytecodeCacheTest {
         assertMiss("other-engine", cache(engine = "quickjs-2026-06-04").read(bundle))
     }
 
+    @Test fun onlySourceFallbacksNeedADeviceCompile() {
+        for (loaded in listOf("hit", "shipped")) assertEquals(false, needsBytecodeCompile(loaded))
+        for (fallback in listOf("absent", "corrupt", "other-engine", "stale-bundle", "failed:QuickJSException")) {
+            assertEquals(true, needsBytecodeCompile(fallback))
+        }
+    }
+
     @Test fun theEngineLineNamesWhyTheCacheMissed() {
         assertEquals(listOf("hit", "miss-version", "miss-new", "miss-new", "failed", "miss-corrupt", "miss-off"),
             listOf("hit", "other-engine", "absent", "stale-bundle", "failed:QuickJSException", "corrupt", "off").map(::engineCacheOutcome))
@@ -82,6 +89,9 @@ class BytecodeCacheTest {
         assertMiss("corrupt", shipped(golden.copyOf().also { it[0] = 'X'.code.toByte() }))
         assertMiss("truncated", shipped(golden.copyOf(golden.size - 1)))
         assertMiss("truncated", shipped(golden + byteArrayOf(0)))
+        val oversized = golden.copyOf()
+        java.nio.ByteBuffer.wrap(oversized).putInt(golden.size - goldenBytecode.size - 32 - 4, Int.MAX_VALUE)
+        assertMiss("truncated", shipped(oversized))
         assertMiss("truncated", shipped(golden.copyOf(20)))
     }
 

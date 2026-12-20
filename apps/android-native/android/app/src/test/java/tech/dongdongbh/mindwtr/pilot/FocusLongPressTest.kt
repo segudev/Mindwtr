@@ -39,5 +39,8 @@ class FocusLongPressTest {
         ), emptyList())
         assertEquals(FocusMenuIds(listOf("a", "b", "d"), listOf("c")), focusMenuIds(view))
         assertEquals(FocusMenuIds(emptyList(), emptyList()), focusMenuIds(null))
+        val folded = FocusViewState(JSONObject(), mapOf("next" to false, "reviewDue" to false))
+        assertEquals(FocusMenuIds(listOf("a", "b"), emptyList()), focusMenuIds(view, folded))
+        assertEquals(FocusMenuIds(listOf("a", "b", "d"), emptyList()), focusMenuIds(view, folded.with(mapOf("next" to true))))
     }
 }

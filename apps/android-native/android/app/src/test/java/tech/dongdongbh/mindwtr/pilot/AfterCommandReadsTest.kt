@@ -6,6 +6,22 @@ import tech.dongdongbh.mindwtr.pilot.AfterCommandReads.Read
 
 
 class AfterCommandReadsTest {
+    @Test fun ordinaryTaskEditsReadOnlyTheActiveTab() {
+        for (kind in listOf("saveDraft", "complete", "completeUndo", "taskFocus", "update", "capture", "captureLines")) {
+            for (tab in Screen.entries) {
+                assertEquals(tab, AfterCommandReads.taskTarget(kind, tab, needsFullRead = false, projectsTab = true))
+                assertEquals(null, AfterCommandReads.taskTarget(kind, tab, needsFullRead = true, projectsTab = true))
+            }
+        }
+    }
+
+    @Test fun quickAccessAndCrossListWritesKeepTheFullRefresh() {
+        assertEquals(null, AfterCommandReads.taskTarget("complete", Screen.Projects, false, false))
+        for (kind in listOf("areaFilter", "createProject", "settings", "journal", "unknown")) {
+            assertEquals(null, AfterCommandReads.taskTarget(kind, Screen.Focus, false, true))
+        }
+    }
+
     private class Recorder {
         val started = mutableListOf<Read>()
         val pending = mutableListOf<Pair<Read, () -> Unit>>()
