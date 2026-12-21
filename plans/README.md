@@ -1,12 +1,10 @@
 # Plans index
 
-## Fork planning — December 21, 2026
+## Fork
 
-[137. Simplify task capture and organization](137-universal-tags.md) proposes one Tags picker, a simpler editor, inheritance and optional nesting.
+**[Roadmap](ROADMAP.md)** is the fork's single source for goals, decisions and order of work. [138. Test pruning](138-test-pruning.md) is done except its optional phase 4. The [desktop interaction register](../docs/testing/things-mac-interaction-register.md) records the macOS comparisons.
 
-## Fork baseline — December 13, 2026
-
-[136. Bring the desktop redesign to Android](136-desktop-ux-to-android.md) tracks the Inbox, task editor and remaining Android milestones. The [desktop interaction register](../docs/testing/things-mac-interaction-register.md) records the macOS comparisons.
+Everything below is inherited from upstream and kept for reference.
 
 ## Review from v1.3.6 — November 25, 2026
 
