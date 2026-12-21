@@ -288,7 +288,7 @@ const withDotDates = (instance: chrono.Chrono): chrono.Chrono => {
     return instance;
 };
 
-const getQuickAddChrono = (): chrono.Chrono => (isActiveDateFormatDayFirst()
+const getQuickAddChrono = (dayFirst = isActiveDateFormatDayFirst()): chrono.Chrono => (dayFirst
     ? quickAddChronoDayFirst ??= withDotDates(chronoLocale.en().GB.clone())
     : quickAddChrono ??= withDotDates(chronoLocale.en().casual.clone()));
 
@@ -463,6 +463,19 @@ export function parseCalendarDay(raw: string, now = new Date()): string | null {
         if (parsed && !parsed.hasExplicitTime) return format(parsed.date, 'yyyy-MM-dd');
     }
     return null;
+}
+
+export function parseEnglishCalendarValue(raw: string, now: Date, dayFirst = false): string | null {
+    const text = raw.trim();
+    if (!text || isBareMonthName(text, 'en')) return null;
+    const isoDay = /^\d{4}-\d{2}-\d{2}(?=$|[t\s])/i.exec(text)?.[0];
+    if (isoDay && !parseCalendarDay(isoDay, now)) return null;
+    const result = parseWholeTextResult(getQuickAddChrono(dayFirst), text, now);
+    if (!result || result.end) return null;
+    const parsed = resolveChronoDate(result, now, 'startOfDay');
+    if (!parsed) return null;
+    if (parsed.hasExplicitTime && result.start.isCertain('second')) return result.start.date().toISOString();
+    return formatDueDateValue(parsed);
 }
 
 function parseNaturalDate(raw: string, now: Date, defaultTimeMode: DateDefaultTimeMode = 'now'): ParsedNaturalDate | null {
