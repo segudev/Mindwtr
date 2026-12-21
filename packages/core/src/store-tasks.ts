@@ -61,6 +61,7 @@ import { generateUUID as uuidv4 } from './uuid';
 import { buildNextRecurringTask, canSkipRecurringTaskOccurrence, createNextRecurringTask,
     normalizeRecurrenceForLoad, type RecurrenceProjection } from './recurrence';
 import { normalizeFocusTaskLimit } from './focus-utils';
+import { buildThingsListContent } from './things-lists-model';
 import { resolveProcessInboxPlan } from './process-inbox-plan';
 import { boardOrderForDuplicate, countFocusedTasksBeforeBoundary, isTaskFutureFocusCandidate, sortTasksByFocusOrder,
     type FocusDateLookup } from './task-utils';
@@ -148,6 +149,7 @@ type TaskActions = Pick<
     | 'batchMoveTasks'
     | 'batchDeleteTasks'
     | 'reorderFocusedTasks'
+    | 'reorderThingsToday'
     | 'queryTasks'
     | 'getFocusStarAction'
 >;
@@ -337,6 +339,13 @@ const changedFocusOrder = (task: Task, targets: ReadonlyMap<string, number>): nu
     return target !== undefined && task.focusOrder !== target ? target : undefined;
 };
 
+const saveFocusOrder = (context: Parameters<typeof mutateTasks>[0], currentIds: readonly string[], orderedIds: readonly string[]) => {
+    const targetOrderById = focusOrderTargets(mergeFocusReorderIds(currentIds, orderedIds));
+    return mutateTasks(context, {
+        selectTasks: (state) => state._allTasks.filter((task) => !task.deletedAt && changedFocusOrder(task, targetOrderById) !== undefined),
+        buildUpdates: (task) => ({ focusOrder: targetOrderById.get(task.id) as number }),
+    });
+};
 
 export const focusOrderEffect = (scope: PreparedFocusOrder['scope'], ids: readonly string[],
     deviceId: string, preparedAt: string, preserveHidden = false): PreparedFocusOrder['effect'] => {
@@ -3248,14 +3257,15 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         if (orderedIds.length === 0) return actionOk();
         const now = new Date();
         const current = sortTasksByFocusOrder(get().tasks.filter((task) => isTaskCountedAsFocused(task, now)));
-        const targetOrderById = focusOrderTargets(mergeFocusReorderIds(current.map((task) => task.id), orderedIds));
-        return mutateTasks({ set, debouncedSave }, {
-            selectTasks: (state) => state._allTasks.filter((task) => {
-                if (task.deletedAt) return false;
-                return changedFocusOrder(task, targetOrderById) !== undefined;
-            }),
-            buildUpdates: (task) => ({ focusOrder: targetOrderById.get(task.id) as number }),
-        });
+        return saveFocusOrder({ set, debouncedSave }, current.map((task) => task.id), orderedIds);
+    },
+
+    reorderThingsToday: async (orderedIds: string[]) => {
+        if (orderedIds.length === 0) return actionOk();
+        const { _allTasks: tasks, _allProjects: projects } = get();
+        const current = buildThingsListContent({ list: 'today', now: new Date(), tasks, projects }).groups
+            .flatMap((group) => group.tasks.map((task) => task.id));
+        return saveFocusOrder({ set, debouncedSave }, current, orderedIds);
     },
 
     getFocusStarAction: (task: Task, options?: { allowUnclarified?: boolean; promoteInbox?: boolean }): FocusStarAction => {

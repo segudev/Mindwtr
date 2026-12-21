@@ -481,7 +481,7 @@ export function stripMarkdown(markdown: string): string {
     return text.trim();
 }
 
-const PASTED_CHECKLIST_LINE_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[( |x|X)\]\s*)?/;
+const PASTED_CHECKLIST_LINE_RE = /^\s*(?:(?:[-*+\u2010-\u2015]|\d+[.)])\s+|[\u00b7\u2022\u2023\u2043\u2219\u25aa\u25ab\u25b6-\u25bb\u25cb\u25cf\u25e6]\ufe0f?\s*)?(?:\[( |x|X)\]\s*|([\u2610-\u2612])\ufe0f?\s*)?/;
 
 
 export function parsePastedChecklistItems(text: string): MarkdownChecklistItem[] {
@@ -491,7 +491,7 @@ export function parsePastedChecklistItems(text: string): MarkdownChecklistItem[]
         const match = PASTED_CHECKLIST_LINE_RE.exec(line);
         const title = line.slice(match?.[0].length ?? 0).trim();
         if (!title) continue;
-        items.push({ title, isCompleted: match?.[1]?.toLowerCase() === 'x' });
+        items.push({ title, isCompleted: match?.[1]?.toLowerCase() === 'x' || match?.[2] === '\u2611' || match?.[2] === '\u2612' });
     }
     return items;
 }

@@ -1,6 +1,10 @@
 import { addDays, format } from 'date-fns';
+import { normalizeStartReminderLeadMinutes } from './due-reminder-lead';
 import { en } from './i18n/locales/en';
 import { parseEnglishCalendarValue } from './quick-add';
+import { shouldSendTaskReminderKind } from './task-reminder-policy';
+import { getThingsDay, getThingsMovePatch, type ThingsMoveTask } from './things-lists';
+import type { NotificationSettings, Task } from './types';
 
 export type ThingsWhen =
     | { kind: 'day'; day: string }
@@ -20,8 +24,23 @@ export function parseThingsWhen(raw: string, now: Date, dayFirst = false): Thing
     const value = parseEnglishCalendarValue(text, now, dayFirst);
     if (!value) return null;
     return value.includes('T')
-        ? { kind: 'reminder', day: format(new Date(value), 'yyyy-MM-dd'), reminderAt: value }
+        ? { kind: 'reminder', day: getThingsDay(value), reminderAt: value }
         : { kind: 'day', day: value };
+}
+
+export function getThingsWhenPatch(
+    value: ThingsWhen,
+    task: ThingsMoveTask,
+    now: Date,
+    settings: Pick<NotificationSettings, 'taskReminderDefault'> = {},
+): Partial<Task> | undefined {
+    if (value.kind !== 'day' && value.kind !== 'reminder') return getThingsMovePatch(value.kind, task, now);
+    const patch = getThingsMovePatch(`day:${value.day}`, task, now);
+    if (!patch || value.kind === 'day') return patch;
+    const startTime = value.reminderAt;
+    if (shouldSendTaskReminderKind(task, 'due', settings)) return { ...patch, startTime, reminderPolicy: 'send' };
+    const dropsLead = normalizeStartReminderLeadMinutes(task.startReminderLeadMinutes) ? { startReminderLeadMinutes: 0 } : {};
+    return { ...patch, startTime, reminderPolicy: 'start', ...dropsLead };
 }
 
 export function suggestThingsWhen(raw: string, now: Date): { title: string; value: ThingsWhen }[] {

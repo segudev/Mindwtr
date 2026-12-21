@@ -1,11 +1,11 @@
-import { endOfDay } from 'date-fns';
-import { safeParseDate } from './date';
 import { universalTagChoices } from './hierarchy-utils';
 import { en } from './i18n/locales/en';
 import { matchesProject, matchesTask, normalizeSearchText, parseSearchQuery } from './search';
 import { tagResolver } from './tag-rules';
 import { foldLatinDiacritics } from './task-similarity';
 import { normalizeTaxonomyToken } from './taxonomy-catalog';
+import { createThingsListContext, isTaskInThingsList, type ThingsList, type ThingsListContext } from './things-lists';
+import { isTaskFinished } from './task-status';
 import type { AppSettings, Area, Project, Task } from './types';
 
 export type ThingsFindEntry = {
@@ -25,23 +25,21 @@ export type ThingsFindInput = {
 };
 
 const lists = {
-    inbox: en['nav.inbox'], agenda: en['quickDate.today'], calendar: en['agenda.upcoming'],
-    next: en['things.anytime'], someday: en['status.someday'], history: en['things.logbook'],
-    trash: en['nav.trash'], projects: en['nav.projects'], waiting: en['status.waiting'],
-    reference: en['nav.reference'], settings: en['nav.settings'],
+    inbox: en['nav.inbox'], today: en['quickDate.today'], upcoming: en['agenda.upcoming'],
+    anytime: en['things.anytime'], someday: en['status.someday'], logbook: en['things.logbook'],
+    waiting: en['nav.waiting'], reference: en['nav.reference'],
+    trash: en['nav.trash'], projects: en['nav.projects'], settings: en['nav.settings'],
 };
+
+const TASK_LISTS = ['logbook', 'today', 'inbox', 'someday', 'waiting', 'upcoming', 'anytime', 'reference'] as const satisfies ThingsList[];
 
 const searchable = (text: string) => /[\u0080-\uffff]/.test(text) ? foldLatinDiacritics(text) : normalizeSearchText(text);
 
-function taskSubtitle(task: Task, projects: Map<string, Project>, todayEnd: Date): string {
-    const project = task.projectId && projects.get(task.projectId);
-    if (project) return project.title;
-    if (task.status === 'done' || task.status === 'archived') return lists.history;
-    if (task.status === 'next' && task.startTime) {
-        const start = safeParseDate(task.startTime);
-        if (start && start > todayEnd) return lists.calendar;
-    }
-    return lists[task.status];
+function taskSubtitle(task: Task, context: ThingsListContext): string {
+    const project = task.projectId && context.projectById.get(task.projectId);
+    if (project && !project.deletedAt) return project.title;
+    const list = TASK_LISTS.find((candidate) => isTaskInThingsList(task, candidate, context));
+    return list ? lists[list] : '';
 }
 
 export function thingsQuickFind(input: ThingsFindInput, now: Date): ThingsFindEntry[] {
@@ -53,12 +51,13 @@ export function thingsQuickFind(input: ThingsFindInput, now: Date): ThingsFindEn
 
     const needle = searchable(query);
     const buckets: ThingsFindEntry[][] = [[], [], [], []];
-    const add = (kind: ThingsFindEntry['kind'], id: string, title: string, subtitle: string) => {
+    const add = (kind: ThingsFindEntry['kind'], id: string, title: string, subtitle: string | (() => string)) => {
         let name = searchable(title);
         if (kind === 'tag') name = needle.startsWith('@') ? '@' + name.slice(1) : needle.startsWith('#') ? name : name.slice(1);
         const rank = name === needle ? 0 : name.startsWith(needle) ? 1 : name.includes(needle) ? 2 : 3;
         if (rank === 3 && kind !== 'project' && kind !== 'task') return;
-        if (buckets[rank].length < limit - 1) buckets[rank].push({ kind, id, title, subtitle });
+        if (buckets[rank].length >= limit - 1) return;
+        buckets[rank].push({ kind, id, title, subtitle: typeof subtitle === 'string' ? subtitle : subtitle() });
     };
     for (const list of defaults) add(list.kind, list.id, list.title, list.subtitle);
     const areas = input.areas.filter(area => !area.deletedAt);
@@ -80,7 +79,9 @@ export function thingsQuickFind(input: ThingsFindInput, now: Date): ThingsFindEn
         add('project', project.id, project.title, area || en['taskEdit.projectLabel']);
     }
 
-    const tasks = input.tasks.filter(task => !task.deletedAt && !task.purgedAt);
+    const deletedProjectIds = new Set(input.projects.filter(project => project.deletedAt || project.purgedAt).map(project => project.id));
+    const tasks = input.tasks.filter(task => !task.deletedAt && !task.purgedAt
+        && (isTaskFinished(task) || !task.projectId || !deletedProjectIds.has(task.projectId)));
     const settings = input.settings ?? {};
     const tags = new Set<string>();
     for (const token of universalTagChoices(tasks, projects, settings)) {
@@ -94,8 +95,9 @@ export function thingsQuickFind(input: ThingsFindInput, now: Date): ThingsFindEn
         field === 'tag' || field === 'tags' || field === 'context' || field === 'contexts'));
     const inherited = settings.tagRules?.length || projects.some(project => project.tagIds?.length);
     const resolve = tokenQuery && inherited ? tagResolver(projects, areas, settings) : null;
-    const todayEnd = endOfDay(now);
-    for (const task of tasks) {
+    const context = createThingsListContext(input.projects, now);
+    const openFirst = [...tasks.filter(task => !isTaskFinished(task)), ...tasks.filter(task => isTaskFinished(task))];
+    for (const task of openFirst) {
         if (buckets[3].length === limit - 1 && !searchable(task.title).includes(needle)) continue;
         const candidate = resolve ? { ...task, tags: resolve(task).tags } : task;
         const matched = clauses.some(terms => terms.every(term => {
@@ -106,7 +108,7 @@ export function thingsQuickFind(input: ThingsFindInput, now: Date): ThingsFindEn
                 || task.contexts?.some(tag => searchable(tag).includes(term.folded));
             return Boolean(extra) !== term.negated;
         }));
-        if (matched) add('task', task.id, task.title, taskSubtitle(task, byId, todayEnd));
+        if (matched) add('task', task.id, task.title, () => taskSubtitle(task, context));
     }
     const results = buckets.flat().slice(0, limit - 1);
     results.push({ kind: 'search', id: query, title: en['things.fullSearch'], subtitle: query });

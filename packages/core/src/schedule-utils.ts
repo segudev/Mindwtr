@@ -5,6 +5,7 @@ import { hasTimeComponent, safeParseDate } from './date';
 import { isTaskActionable } from './task-status';
 import { stripMarkdown } from './markdown';
 import { getTaskReminderPolicy, isSingleTaskReminder, shouldSendTaskReminderKind, shouldSendTaskReminders } from './task-reminder-policy';
+import { isThingsEveningPlaceholder } from './things-evening';
 import type { NotificationSettings, Project, Task } from './types';
 
 export type ScheduleOptions = {
@@ -135,6 +136,7 @@ function getNextTaskReminderIntent(
         'start',
         task.startTime,
         shouldSendTaskReminderKind(task, 'start', options) && options.includeStartTime !== false
+            && !isThingsEveningPlaceholder(task)
             && !(isSingleTaskReminder(task) && normalizeStartReminderLeadMinutes(task.startReminderLeadMinutes)),
         options.dateOnlyStartReminderTime,
     );

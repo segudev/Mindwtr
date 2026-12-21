@@ -171,11 +171,13 @@ export function getThingsRepeatProjections(
         endIso: getThingsDay(new Date(now.getFullYear(), now.getMonth() + PROJECTION_HORIZON_MONTHS, now.getDate())),
     };
     return tasks
-        .filter((task) => Boolean(task.recurrence) && task.showFutureRecurrence === true && repeatsOnFixedSchedule(task))
+        .filter((task) => Boolean(task.recurrence) && repeatsOnFixedSchedule(task))
         .flatMap((task) => (
-            expandCalendarRecurringTasksInRange(task, range, now.toISOString(), days.length + 1)
+            expandCalendarRecurringTasksInRange({ ...task, showFutureRecurrence: true }, range, now.toISOString(), days.length + 1)
                 .filter(isProjectedRecurringTask)
-                .filter((occurrence) => isTaskInThingsList(occurrence, 'upcoming', context))
+                .filter((occurrence) => isTaskInThingsList(
+                    { ...occurrence, startTime: getThingsUpcomingDay(occurrence, today), dueDate: undefined }, 'upcoming', context,
+                ))
                 .filter((occurrence, index) => index === 0 || getThingsUpcomingDay(occurrence, today)! <= lastDay)
         ));
 }
@@ -320,7 +322,7 @@ export function getThingsListTitle(
         case 'today': return tFallback(t, 'quickDate.today', 'Today');
         case 'upcoming': return tFallback(t, 'agenda.upcoming', 'Upcoming');
         case 'anytime': return tFallback(t, 'things.anytime', 'Anytime');
-        case 'someday': return tFallback(t, 'things.someday', 'Someday');
+        case 'someday': return tFallback(t, 'status.someday', 'Someday');
         case 'logbook': return tFallback(t, 'things.logbook', 'Logbook');
         case 'waiting': return tFallback(t, 'nav.waiting', 'Waiting');
         default: return tFallback(t, 'nav.reference', 'Reference');

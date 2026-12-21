@@ -434,6 +434,7 @@ export const normalizeTaskUpdate = (
         : task.isFocusedToday;
     if (
         ((task.isFocusedToday === true && resolvedIsFocusedToday !== true)
+        || (starTurningOn && task.focusOrder !== undefined)
         || (resolvedIsFocusedToday === true && futureFocusCandidate({ ...task, ...adjustedUpdates })))
         && !hasOwnField(updates, 'focusOrder')
     ) {

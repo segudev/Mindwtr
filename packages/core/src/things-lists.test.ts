@@ -59,14 +59,18 @@ describe('membership', () => {
         ['starts at next midnight', { startTime: '2026-10-22T00:00' }, ['upcoming']],
         ['UTC instant that is tomorrow locally', { startTime: '2026-10-21T22:30:00.000Z' }, ['upcoming']],
         ['due today', { dueDate: '2026-10-21' }, ['today', 'anytime']],
-        ['overdue but deferred', { startTime: '2026-10-25', dueDate: '2026-10-20' }, ['today', 'upcoming']],
+        ['overdue but deferred', { startTime: '2026-10-25', dueDate: '2026-10-20' }, ['today']],
         ['due later', { dueDate: '2026-10-25' }, ['upcoming', 'anytime']],
-        ['starred and deferred', { startTime: '2026-10-25', isFocusedToday: true }, ['today', 'upcoming']],
+        ['starred and deferred', { startTime: '2026-10-25', isFocusedToday: true }, ['today']],
         ['inbox', { status: 'inbox' }, ['inbox']],
         ['inbox due today', { status: 'inbox', dueDate: '2026-10-21' }, ['inbox', 'today']],
         ['someday with a past start', { status: 'someday', startTime: '2026-10-20' }, ['someday']],
         ['someday due today', { status: 'someday', dueDate: '2026-10-21' }, ['today', 'someday']],
-        ['waiting', { status: 'waiting' }, ['anytime', 'waiting']],
+        ['started, due later', { startTime: '2026-10-20', dueDate: '2026-10-25' }, ['today', 'anytime']],
+        ['waiting', { status: 'waiting' }, ['waiting']],
+        ['waiting, due today', { status: 'waiting', dueDate: '2026-10-21' }, ['today', 'waiting']],
+        ['waiting, starts later', { status: 'waiting', startTime: '2026-10-25' }, ['upcoming', 'waiting']],
+        ['someday, starts later', { status: 'someday', startTime: '2026-10-25' }, ['upcoming', 'someday']],
         ['reference', { status: 'reference', dueDate: '2026-10-21' }, ['reference']],
         ['done', { status: 'done', dueDate: '2026-10-21', isFocusedToday: true }, ['logbook']],
         ['deleted', { deletedAt: stamp, dueDate: '2026-10-21' }, []],
@@ -77,7 +81,9 @@ describe('membership', () => {
 
     it('follows the state of the project', () => {
         const due = { projectId: 'p', dueDate: '2026-10-21' };
-        expect(listsOf(task('a', due), [project('p', { status: 'someday' })])).toEqual(['today', 'anytime']);
+        expect(listsOf(task('a', due), [project('p', { status: 'someday' })])).toEqual(['today']);
+        expect(listsOf(task('a', { projectId: 'p', dueDate: '2026-10-25' }), [project('p', { status: 'someday' })])).toEqual(['upcoming']);
+        expect(listsOf(task('a', { projectId: 'p' }), [project('p', { status: 'someday' })])).toEqual([]);
         expect(listsOf(task('a', due), [project('p', { status: 'archived' })])).toEqual([]);
         expect(listsOf(task('a', due), [project('p', { deletedAt: stamp })])).toEqual([]);
         expect(listsOf(task('a', { status: 'inbox', projectId: 'p' }), [project('p', { status: 'someday' })])).toEqual([]);
@@ -132,37 +138,63 @@ describe('patches', () => {
         'day:2026-10-21', 'day:2026-10-25', 'project:p', 'area:a',
     ];
 
-    it('never writes a deadline', () => {
+    it('never writes a deadline or sets a star', () => {
         for (const destination of destinations) {
-            expect(getThingsMovePatch(destination, now) ?? {}).not.toHaveProperty('dueDate');
-            expect(getThingsCreateDefaults(destination, now) ?? {}).not.toHaveProperty('dueDate');
+            for (const patch of [getThingsMovePatch(destination, task('a'), now), getThingsCreateDefaults(destination, now)]) {
+                expect(patch ?? {}).not.toHaveProperty('dueDate');
+                expect(patch?.isFocusedToday).not.toBe(true);
+            }
         }
     });
 
     it('lands the task in the list it was moved to', () => {
         const dated = task('a', { status: 'waiting', startTime: '2026-10-25T09:00', dueDate: '2026-11-02', projectId: 'q', sectionId: 's' });
         const projects = [project('p'), project('q')];
-        const moved = (destination: ThingsDestination, canStar = true) => (
-            { ...dated, ...getThingsMovePatch(destination, now, { canStar }) }
-        );
+        const moved = (destination: ThingsDestination) => ({ ...dated, ...getThingsMovePatch(destination, dated, now) });
         const context = createThingsListContext(projects, now);
         for (const list of ['inbox', 'today', 'anytime', 'someday', 'project:p', 'area:a'] as const) {
             expect(isTaskInThingsList(moved(list), list, context)).toBe(true);
         }
-        expect(isTaskInThingsList(moved('today', false), 'today', context)).toBe(true);
-        expect(moved('today', false)).not.toHaveProperty('isFocusedToday');
-        expect(layout({ list: 'today', projects, tasks: [moved('evening', false)] })).toEqual({ evening: ['a'] });
+        expect(layout({ list: 'today', projects, tasks: [moved('evening')] })).toEqual({ evening: ['a'] });
         expect(layout({ list: 'upcoming', projects, tasks: [moved('day:2026-10-26')] })['day:2026-10-26']).toEqual(['a']);
         expect(moved('project:p')).toMatchObject({ projectId: 'p', sectionId: undefined, startTime: '2026-10-25T09:00' });
+        for (const destination of ['upcoming', 'logbook', 'waiting', 'reference', 'day:2026-02-30', 'project:', 'area:'] as const) {
+            expect(getThingsMovePatch(destination, dated, now)).toBeUndefined();
+        }
     });
 
-    it('writes local dates and refuses destinations without a move', () => {
-        expect(getThingsMovePatch('evening', now)).toEqual({ status: 'next', startTime: '2026-10-21T18:00', isFocusedToday: true });
-        expect(getThingsMovePatch('day:2026-10-21', now)).toEqual(getThingsMovePatch('today', now));
-        expect(getThingsMovePatch('day:2026-10-25', now)).toEqual({ status: 'next', startTime: '2026-10-25', isFocusedToday: false });
-        for (const destination of ['upcoming', 'logbook', 'waiting', 'reference', 'day:2026-02-30', 'project:', 'area:'] as const) {
-            expect(getThingsMovePatch(destination, now)).toBeUndefined();
+    it('keeps a star in Today, clears it elsewhere and drops one that only waits for its date', () => {
+        const starred = task('a', { isFocusedToday: true, startTime: '2026-10-21' });
+        for (const destination of ['today', 'evening', 'day:2026-10-21'] as const) {
+            expect(getThingsMovePatch(destination, starred, now)).not.toHaveProperty('isFocusedToday');
+            expect(getThingsMovePatch(destination, { ...starred, startTime: '2026-10-25' }, now)).toHaveProperty('isFocusedToday', false);
         }
+        for (const destination of ['inbox', 'anytime', 'someday', 'day:2026-10-25'] as const) {
+            expect(getThingsMovePatch(destination, starred, now)).toHaveProperty('isFocusedToday', false);
+        }
+    });
+
+    it('promotes only inbox tasks when filing them', () => {
+        for (const destination of ['project:p', 'area:a'] as const) {
+            expect(getThingsMovePatch(destination, task('a', { status: 'inbox' }), now)).toHaveProperty('status', 'next');
+            for (const status of ['waiting', 'someday', 'reference'] as const) {
+                expect(getThingsMovePatch(destination, task('a', { status }), now)).not.toHaveProperty('status');
+            }
+        }
+    });
+
+    it.each<[string, Partial<Task>, ThingsDestination, string]>([
+        ['date only', { startTime: '2026-10-20' }, 'day:2026-10-25', '2026-10-25'],
+        ['local time', { startTime: '2026-10-20T09:30' }, 'day:2026-10-26', '2026-10-26T09:30'],
+        ['instant across the clock change', { startTime: '2026-10-20T07:30:00.000Z' }, 'day:2026-10-26', '2026-10-26T08:30:00.000Z'],
+        ['this evening', { startTime: '2026-10-21T18:00', reminderPolicy: 'inherit' }, 'day:2026-10-25', '2026-10-25'],
+        ['this evening back to today', { startTime: '2026-10-21T18:00' }, 'today', '2026-10-21'],
+        ['reminder at 18:00', { startTime: '2026-10-21T18:00', reminderPolicy: 'send' }, 'day:2026-10-25', '2026-10-25T18:00'],
+        ['advance reminder at 18:00', { startTime: '2026-10-21T18:00', startReminderLeadMinutes: 15 }, 'day:2026-10-25', '2026-10-25T18:00'],
+        ['later evening time', { startTime: '2026-10-25T20:00' }, 'evening', '2026-10-21T20:00'],
+        ['morning time to the evening', { startTime: '2026-10-25T09:00' }, 'evening', '2026-10-21T18:00'],
+    ])('moves the start: %s', (_name, fields, destination, expected) => {
+        expect(getThingsMovePatch(destination, task('a', fields), now)?.startTime).toBe(expected);
     });
 
     it('creates a task inside the open list', () => {
@@ -248,12 +280,12 @@ describe('groups', () => {
 
 describe('repeat projections', () => {
     it('shows bounded read-only copies for fixed schedules only', () => {
-        const repeating = (id: string, fields: Partial<Task>) => task(id, { showFutureRecurrence: true, startTime: '2026-10-21', ...fields });
+        const repeating = (id: string, fields: Partial<Task>) => task(id, { startTime: '2026-10-21', ...fields });
         const tasks = [
             repeating('daily', { recurrence: { rule: 'daily', strategy: 'strict' } }),
             repeating('monthly', { recurrence: { rule: 'monthly', strategy: 'strict' } }),
             repeating('after-completion', { recurrence: { rule: 'daily', strategy: 'fluid' } }),
-            repeating('switched-off', { recurrence: { rule: 'daily', strategy: 'strict' }, showFutureRecurrence: false }),
+            repeating('started-early', { recurrence: { rule: 'monthly', strategy: 'strict' }, showFutureRecurrence: false, startTime: '2026-09-10', dueDate: '2026-10-24' }),
             repeating('paused', { recurrence: { rule: 'daily', strategy: 'strict' }, projectId: 'archived' }),
         ];
         const model = buildThingsListViewModel({
@@ -263,6 +295,7 @@ describe('repeat projections', () => {
         expect(rows).toEqual([
             ...getThingsUpcomingDays(now).map((day) => [`day:${day}`, 'daily', true]),
             ['month:2026-11', 'monthly', true],
+            ['month:2026-11', 'started-early', true],
         ]);
         expect(new Set(model.groups.flatMap((group) => group.items.map((item) => item.id))).size).toBe(rows.length);
     });

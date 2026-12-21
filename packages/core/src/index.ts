@@ -315,6 +315,7 @@ export * from './saved-search-view-model';
 export * from './focus-star';
 export * from './focus-grouping';
 export * from './focus-sections';
+export * from './things-evening';
 export * from './things-lists';
 export * from './things-lists-model';
 export * from './focus-controls';

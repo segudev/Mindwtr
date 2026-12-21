@@ -3,11 +3,21 @@ import { parseCalendarDay } from './quick-add';
 import { thingsQuickFind } from './things-find';
 import { thingsProjectProgress } from './things-progress';
 import { planThingsReorder } from './things-reorder';
-import { parseThingsWhen, suggestThingsWhen } from './things-when';
-import type { Task } from './types';
+import { parsePastedChecklistItems } from './markdown';
+import { getTaskReminderPlan } from './schedule-utils';
+import { getThingsMovePatch, THINGS_NEW_TASK } from './things-lists';
+import { getThingsWhenPatch, parseThingsWhen, suggestThingsWhen } from './things-when';
+import type { NotificationSettings, Task } from './types';
 
 const now = new Date(2026, 11, 22, 23, 59);
 const at = now.toISOString();
+const task = (id: string, title: string, extra?: Partial<Task>): Task =>
+    ({ id, title, createdAt: at, updatedAt: at, status: 'next', contexts: [], tags: [], ...extra });
+const alerts = (item: Task, settings: NotificationSettings = {}) => {
+    const plan = getTaskReminderPlan(item, now, settings);
+    const { next: _next, ...rest } = getTaskReminderPlan({ ...item, startTime: undefined }, now, settings);
+    return { next: plan.next?.scheduledAt, start: plan.next?.kind === 'start', deadline: { next: _next?.scheduledAt, ...rest } };
+};
 
 it('keeps local days separate from exact reminder instants across midnight and year boundaries', () => {
     expect(parseThingsWhen('today', now)).toEqual({ kind: 'day', day: '2026-12-22' });
@@ -63,10 +73,8 @@ it('moves noncontiguous rows in display order and rejects stale or self drops', 
 });
 
 it('ranks late exact matches before prefixes and respects operators, tombstones and the total cap', () => {
-    const task = (id: string, title: string, extra?: Partial<Task>): Task =>
-        ({ id, title, createdAt: at, updatedAt: at, status: 'next', contexts: [], tags: [], ...extra });
     const tasks = [
-        task('1', 'Cafe opening'), task('2', 'Café', { tags: ['#work'], dueDate: '2026-12-23' }),
+        task('0', 'Cafe closed', { status: 'done' }), task('1', 'Cafe opening'), task('2', 'Café', { tags: ['#work'], dueDate: '2026-12-23' }),
         task('3', 'Cafe', { purgedAt: at }), task('4', 'Cafe', { deletedAt: at }),
         task('5', 'Other', { tags: ['#work'], status: 'done' }),
     ];
@@ -74,5 +82,43 @@ it('ranks late exact matches before prefixes and respects operators, tombstones 
     expect(find('cafe', 3).map(row => row.id)).toEqual(['2', '1', 'cafe']);
     expect(find('#work -status:done due:tomorrow').filter(row => row.kind === 'task').map(row => row.id)).toEqual(['2']);
     expect(find('#work').some(row => row.kind === 'tag')).toBe(true);
+    expect(find('cafe').map(row => [row.id, row.subtitle])).toEqual([['2', 'Upcoming'], ['1', 'Anytime'], ['0', 'Logbook'], ['cafe', 'cafe']]);
     expect(find('missing').map(row => row.kind)).toEqual(['search']);
+});
+
+it('plans no start alert for This Evening unless a reminder is explicit', () => {
+    const evening = task('a', 'A', getThingsMovePatch('evening', THINGS_NEW_TASK, new Date(2026, 11, 23, 9)));
+    const deadline = { dueDate: '2026-12-23T20:00' };
+    expect(alerts(evening).next).toBeUndefined();
+    expect(alerts({ ...evening, reminderPolicy: 'inherit', startReminderLeadMinutes: 0 }).next).toBeUndefined();
+    expect(alerts({ ...evening, ...deadline }).next).toEqual(new Date(2026, 11, 23, 20));
+    for (const explicit of [{ reminderPolicy: 'send' }, { reminderPolicy: 'start' }, { startReminderLeadMinutes: 15 }, { startTime: '2026-12-23T18:01' }] as const) {
+        expect(alerts({ ...evening, ...explicit }).start).toBe(true);
+    }
+    expect(alerts({ ...evening, startTime: '2026-12-23' }, { dateOnlyStartReminderTime: '18:00' } as NotificationSettings).start).toBe(true);
+});
+
+it('alerts at a typed time without changing the deadline reminders', () => {
+    const typed = parseThingsWhen('wed 18:00', now)!;
+    const due = { dueDate: '2026-12-26T12:00', dueReminderLeadMinutes: 60, repeatReminderMinutes: 15 };
+    for (const taskReminderDefault of ['send', 'skip'] as const) {
+        for (const reminderPolicy of [undefined, 'inherit', 'send', 'skip', 'start'] as const) {
+            const before = task('a', 'A', { ...due, reminderPolicy, startReminderLeadMinutes: 30 });
+            const after = { ...before, ...getThingsWhenPatch(typed, before, now, { taskReminderDefault }) };
+            const result = alerts(after, { taskReminderDefault });
+            expect(getTaskReminderPlan({ ...after, startReminderLeadMinutes: 0 }, now, { taskReminderDefault }).next)
+                .toMatchObject({ kind: 'start', scheduledAt: new Date(2026, 11, 23, 18) });
+            expect(result.start).toBe(true);
+            expect(result.deadline).toEqual(alerts(before, { taskReminderDefault }).deadline);
+        }
+    }
+    expect(getThingsWhenPatch(parseThingsWhen('today', now)!, THINGS_NEW_TASK, now)).toEqual({ status: 'next', startTime: '2026-12-22' });
+});
+
+it('strips pasted bullets and reads ballot boxes', () => {
+    const lines = ['\u2022 One', '\u25b8Two', '\u2013 Three', '\u2610 Four', '\u2611 Five', '\u2022 \u2612 Six', '[x] Seven', '-5 degrees', '\u2014quoted'];
+    expect(parsePastedChecklistItems(lines.join('\n')).map(item => [item.title, item.isCompleted])).toEqual([
+        ['One', false], ['Two', false], ['Three', false], ['Four', false], ['Five', true], ['Six', true], ['Seven', true],
+        ['-5 degrees', false], ['\u2014quoted', false],
+    ]);
 });

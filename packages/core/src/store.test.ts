@@ -18,6 +18,8 @@ import { mergeAppData } from './sync';
 import { markSavedFilterDeleted } from './saved-filters';
 import { mockAppData } from './sync-test-utils';
 import { shouldShowTaskForStart, sortTasksByBoardOrder } from './task-utils';
+import { getThingsDay, getThingsMovePatch } from './things-lists';
+import { buildThingsListContent } from './things-lists-model';
 import { generateUUID } from './uuid';
 import type { StorageAdapter } from './storage';
 import type { AppData, Area, Project, Section, Task } from './types';
@@ -2586,6 +2588,32 @@ describe('TaskStore', () => {
         expect(state._tasksById.get(b.id!)?.focusOrder).toBe(1);
         expect(state._tasksById.get(c.id!)?.focusOrder).toBe(2);
         expect(state._tasksById.get(b.id!)?.rev).toBe(revBefore);
+    });
+
+    it('orders unstarred tasks in the Things Today list and leaves Focus alone', async () => {
+        const { addTask, updateTask, reorderThingsToday } = useTaskStore.getState();
+        const [starred, first, second, evening, other] = await Promise.all([
+            addTask('Starred', { status: 'next', isFocusedToday: true }),
+            ...[getThingsDay(new Date()), '2020-01-01', `${getThingsDay(new Date())}T18:00`].map((startTime, index) => (
+                addTask(`Started ${index}`, { status: 'next', startTime }))),
+            addTask('Other', { status: 'next' }),
+        ]).then((results) => results.map((result) => result.id!));
+        const today = () => buildThingsListContent({
+            list: 'today', now: new Date(), tasks: useTaskStore.getState()._allTasks, projects: [],
+        }).groups.map((group) => group.tasks.map((task) => task.id));
+        const order = (id: string) => useTaskStore.getState()._tasksById.get(id)?.focusOrder;
+
+        await reorderThingsToday([second, first, starred, evening, other]);
+        expect(today()).toEqual([[second, first, starred], [evening]]);
+        expect(order(other)).toBeUndefined();
+
+        await reorderThingsToday([first, second]);
+        expect(today()).toEqual([[first, second, starred], [evening]]);
+
+        await updateTask(first, { isFocusedToday: true });
+        expect(order(first)).toBeUndefined();
+        await updateTask(second, getThingsMovePatch('anytime', useTaskStore.getState()._tasksById.get(second)!, new Date())!);
+        expect(order(second)).toBeUndefined();
     });
 
     it('skips fetch while edits are in progress', async () => {

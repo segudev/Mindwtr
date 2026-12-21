@@ -1,9 +1,9 @@
 import { format } from 'date-fns';
 import { isTaskVisibleInInbox } from './area-filter';
-import { safeParseDate } from './date';
+import { hasTimeComponent, safeParseDate } from './date';
+import { isThingsEveningPlaceholder, THINGS_EVENING_HOUR } from './things-evening';
 import type { Project, Task } from './types';
 
-export const THINGS_EVENING_HOUR = 18;
 export const THINGS_UPCOMING_DAYS = 7;
 
 export type ThingsList =
@@ -20,6 +20,11 @@ export type ThingsList =
 
 export type ThingsDestination = ThingsList | 'evening' | `day:${string}`;
 
+export type ThingsMoveTask = Pick<Task, 'status'>
+    & Partial<Pick<Task, 'startTime' | 'isFocusedToday' | 'reminderPolicy' | 'suppressMindwtrReminders' | 'startReminderLeadMinutes'>>;
+
+export const THINGS_NEW_TASK: ThingsMoveTask = { status: 'inbox', reminderPolicy: 'inherit' };
+
 export type ThingsListContext = {
     now: Date;
     today: string;
@@ -34,6 +39,7 @@ export type ThingsCounts = {
 };
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const ZONED_TIME_PATTERN = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 const addLocalDays = (now: Date, days: number): Date => (
     new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
@@ -86,17 +92,16 @@ export function isTaskInThingsList(task: Task, list: ThingsList, context: Things
     if (list === 'waiting' || list === 'reference' || list === 'someday') return task.status === list;
     if (list === 'inbox') return task.status === 'inbox' && isTaskVisibleInInbox(task, { projectById });
     if (task.status === 'reference') return false;
-    if (list === 'upcoming') return getThingsUpcomingDay(task, today) !== undefined;
     const start = getThingsDay(task.startTime);
+    const due = getThingsDay(task.dueDate);
     const hasStarted = Boolean(start) && start <= today;
-    if (list === 'today') {
-        const due = getThingsDay(task.dueDate);
-        return Boolean(task.isFocusedToday || (due && due <= today) || (hasStarted && task.status !== 'someday'));
-    }
-    return task.status !== 'inbox' && task.status !== 'someday' && (!start || hasStarted);
+    const isInToday = Boolean(task.isFocusedToday || (due && due <= today) || (hasStarted && task.status !== 'someday'));
+    if (list === 'today') return isInToday;
+    if (list === 'upcoming') return !isInToday && getThingsUpcomingDay(task, today) !== undefined;
+    return task.status === 'next' && project?.status !== 'someday' && (!start || hasStarted);
 }
 
-export function isTaskThisEvening(task: Task, today: string): boolean {
+export function isTaskThisEvening(task: Pick<Task, 'startTime'>, today: string): boolean {
     const start = safeParseDate(task.startTime);
     return start !== null && getThingsDay(start) === today && start.getHours() >= THINGS_EVENING_HOUR;
 }
@@ -110,21 +115,30 @@ export function isTaskDeadlineOverdue(task: Task, today: string): boolean {
     return due !== '' && due < today;
 }
 
+function getStartOnDay(task: ThingsMoveTask, day: string): string {
+    const start = hasTimeComponent(task.startTime) ? safeParseDate(task.startTime) : null;
+    if (!start || !task.startTime || isThingsEveningPlaceholder(task)) return day;
+    const moved = `${day}T${format(start, 'HH:mm')}`;
+    return ZONED_TIME_PATTERN.test(task.startTime) ? new Date(moved).toISOString() : moved;
+}
+
 export function getThingsMovePatch(
     destination: ThingsDestination,
+    task: ThingsMoveTask,
     now: Date,
-    options: { canStar?: boolean } = {},
 ): Partial<Task> | undefined {
     const today = getThingsDay(now);
-    const star = options.canStar === false ? {} : { isFocusedToday: true };
+    const leaveToday = { isFocusedToday: false, focusOrder: undefined };
+    const clarify: Partial<Task> = task.status === 'inbox' ? { status: 'next' } : {};
     const projectId = getThingsProjectId(destination);
-    if (projectId) return { projectId, sectionId: undefined, areaId: undefined, status: 'next' };
+    if (projectId) return { projectId, sectionId: undefined, areaId: undefined, ...clarify };
     const areaId = getThingsAreaId(destination);
-    if (areaId) return { projectId: undefined, sectionId: undefined, areaId, status: 'next' };
-    if (destination.startsWith('day:')) {
-        const day = destination.slice('day:'.length);
-        if (!DAY_KEY_PATTERN.test(day) || !safeParseDate(day)) return undefined;
-        return { status: 'next', startTime: day, ...(day === today ? star : { isFocusedToday: false }) };
+    if (areaId) return { projectId: undefined, sectionId: undefined, areaId, ...clarify };
+    const queuedStar = task.isFocusedToday && getThingsDay(task.startTime) > today ? { isFocusedToday: false } : {};
+    const day = destination.startsWith('day:') ? destination.slice('day:'.length) : today;
+    if (!DAY_KEY_PATTERN.test(day) || !safeParseDate(day)) return undefined;
+    if (destination === 'today' || destination.startsWith('day:')) {
+        return { status: 'next', startTime: getStartOnDay(task, day), ...(day > today ? leaveToday : queuedStar) };
     }
     switch (destination) {
         case 'inbox':
@@ -134,16 +148,17 @@ export function getThingsMovePatch(
                 areaId: undefined,
                 sectionId: undefined,
                 startTime: undefined,
-                isFocusedToday: false,
+                ...leaveToday,
             };
-        case 'today':
-            return { status: 'next', startTime: today, ...star };
-        case 'evening':
-            return { status: 'next', startTime: `${today}T${THINGS_EVENING_HOUR}:00`, ...star };
+        case 'evening': {
+            const kept = getStartOnDay(task, today);
+            const startTime = isTaskThisEvening({ startTime: kept }, today) ? kept : `${today}T${THINGS_EVENING_HOUR}:00`;
+            return { status: 'next', startTime, ...queuedStar };
+        }
         case 'anytime':
-            return { status: 'next', startTime: undefined, isFocusedToday: false };
+            return { status: 'next', startTime: undefined, ...leaveToday };
         case 'someday':
-            return { status: 'someday', startTime: undefined, isFocusedToday: false };
+            return { status: 'someday', startTime: undefined, ...leaveToday };
         default:
             return undefined;
     }
@@ -169,8 +184,8 @@ export function getThingsCreateDefaults(
     const areaId = getThingsAreaId(destination);
     if (areaId !== undefined) return areaId ? { status: 'next', areaId, ...tags } : undefined;
     if (destination === 'today' || destination === 'evening' || destination.startsWith('day:')) {
-        const patch = getThingsMovePatch(destination, now);
-        return patch && { ...patch, ...tags };
+        const patch = getThingsMovePatch(destination, THINGS_NEW_TASK, now);
+        return patch && { status: patch.status, startTime: patch.startTime, ...tags };
     }
     if (destination === 'upcoming') return { status: 'next', startTime: getThingsUpcomingDays(now)[0], ...tags };
     if (destination === 'anytime') return { status: 'next', ...tags };
