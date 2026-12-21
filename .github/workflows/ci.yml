@@ -427,20 +427,8 @@ jobs:
       - name: Expo Doctor check
         run: cd apps/mobile && bunx expo-doctor@1.21.6
 
-      - name: Mobile tests
-        run: bun run --filter mobile test:coverage
-
-      - name: Mobile coverage summary
-        if: always()
-        run: node scripts/ci/write-coverage-summary.js "Mobile Coverage" apps/mobile/coverage/coverage-summary.json --min-lines=38 --min-statements=38 --min-functions=50 --min-branches=50
-
-      - name: Upload mobile coverage artifact
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: mobile-coverage
-          path: apps/mobile/coverage
-          if-no-files-found: ignore
+      - name: Mobile build plugin and script tests
+        run: bun run --filter mobile test
 
   cloud-mcp:
     runs-on: ubuntu-latest

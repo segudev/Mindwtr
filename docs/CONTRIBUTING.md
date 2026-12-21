@@ -228,7 +228,7 @@ python3 apps/mobile/modules/whisper-engine/scripts/prepare_vendor.py node_module
 bash apps/ios-native/scripts/validate.sh
 ```
 
-Legacy React Native tests (kept while `apps/mobile` remains in the repo):
+Build plugin and script tests in `apps/mobile` (the React Native app itself is no longer tested):
 
 ```bash
 bun run --filter mobile test

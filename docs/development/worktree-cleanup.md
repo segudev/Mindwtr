@@ -55,7 +55,7 @@ The generated allowlist is below. Each entry is written by a build or test comma
 | Path | Producer |
 | --- | --- |
 | `node_modules`, `apps/<name>/node_modules`, `packages/<name>/node_modules` | `bun install` |
-| `coverage`, `apps/<name>/coverage`, `packages/<name>/coverage` | `vitest run --coverage` (for example `bun run --filter mobile test:coverage`) |
+| `coverage`, `apps/<name>/coverage`, `packages/<name>/coverage` | `vitest run --coverage` (for example `bun run --filter mindwtr-cloud test:coverage`) |
 | `__pycache__` at any depth, where Git ignores it: today `scripts/ci`, `scripts/maintenance`, anywhere under `apps/ios-native`, and `apps/mobile/modules/whisper-engine/scripts` | Python bytecode from running repository scripts and their tests |
 | `.venv-comments` | `python3 -m venv .venv-comments` from `docs/development/code-style.md` and CI; the venv's own `.gitignore` ignores it |
 | root `.build-task<number>` | task-scoped native builds |

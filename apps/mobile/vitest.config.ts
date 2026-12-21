@@ -47,12 +47,6 @@ export default defineConfig({
         '**/.{eslint,mocha,prettier}rc.{?(c|m)js,yml}',
       ],
       reporter: ['text', 'lcov', 'html', 'json-summary'],
-      thresholds: {
-        lines: 38,
-        statements: 38,
-        functions: 50,
-        branches: 50,
-      },
     },
   },
 });

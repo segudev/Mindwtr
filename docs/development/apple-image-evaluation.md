@@ -86,7 +86,6 @@ Estimated remaining evaluation effort is 1–2 engineer-days once a supported iO
 From the repository root:
 
 ```bash
-rtk bun test apps/mobile/lib/apple-image-evaluation.test.ts apps/mobile/lib/apple-image-native-source.test.ts
 rtk bun run typecheck:mobile
 ```
 
