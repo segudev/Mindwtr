@@ -157,6 +157,7 @@ object Lucide {
     val Eye = lucide("Eye", "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0", circle(12, 12, 3))
 
     val PlusPlain = lucide("PlusPlain", "M5 12h14", "M12 5v14")
+    val ListPlus = lucide("ListPlus", "M16 5H3", "M11 12H3", "M16 19H3", "M18 9v6", "M21 12h-6")
 
     val Menu = lucide("Menu", "M4 5h16", "M4 12h16", "M4 19h16")
 

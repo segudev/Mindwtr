@@ -112,7 +112,7 @@ describe('native checked Someday section creation', () => {
         failSave = false;
         expect(value(await host.createSomedaySectionChecked(input))).toEqual({ id: input.requestId, existing: false });
         expect(focusControlsWrites()).toHaveLength(1);
-        await useTaskStore.getState().updateSettings({ gtd: { ...useTaskStore.getState().settings.gtd, focusGroupBy: 'context' } });
+        await useTaskStore.getState().updateSettings({ gtd: { ...useTaskStore.getState().settings.gtd, focusGroupBy: 'area' } });
         await flushPendingSave();
         const restarted = createNativeHostContract();
         await restarted.setLanguage({ storedLanguage: 'en', systemLocale: 'en-US' });
@@ -120,7 +120,7 @@ describe('native checked Someday section creation', () => {
         focusControlsWrites().length = 0;
         expect(value(await restarted.createSomedaySectionChecked(input))).toEqual({ id: input.requestId, existing: false });
         expect(restarted.probeSomedaySectionCreateOutcome(input)).toMatchObject({ ok: true });
-        expect(useTaskStore.getState().settings.gtd?.focusGroupBy).toBe('context');
+        expect(useTaskStore.getState().settings.gtd?.focusGroupBy).toBe('area');
         expect(focusControlsWrites()).toEqual([]);
     });
 

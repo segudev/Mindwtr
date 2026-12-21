@@ -20,7 +20,7 @@ const attachment = (id: string, cloudKey = id): Attachment => ({ id, kind: 'file
     uri: `file:///local/${id}`, cloudKey, createdAt: DELETED, updatedAt: DELETED });
 
 const task = (id: string, overrides: Partial<Task> = {}): Task => ({ id, title: id, status: 'next',
-    tags: ['#Trashed'], contexts: ['@Trashed'], createdAt: DELETED, updatedAt: DELETED, deletedAt: DELETED,
+    tags: ['#Trashed'], contexts: [], createdAt: DELETED, updatedAt: DELETED, deletedAt: DELETED,
     rev: 3, revBy: 'device-a', ...overrides });
 const project = (id: string, overrides: Partial<Project> = {}): Project => ({ id, title: id,
     status: 'active', color: '#94a3b8', order: 0, tagIds: ['#TrashedProject'], createdAt: DELETED, updatedAt: DELETED,

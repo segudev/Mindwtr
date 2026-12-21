@@ -86,8 +86,8 @@ internal fun TokenBrowsePanel(
 ) {
     val colors = LocalTheme.current.colors
     val visible = options.filter { it.token.contains(query.trim(), ignoreCase = true) }
-    val shape = RoundedCornerShape(10.dp)
-    val searchShape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
+    val searchShape = Corners.controlShape
     Column(Modifier.fillMaxWidth().clip(shape).background(colors.cardBg).rnBorder(1.dp, colors.border, shape).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         BasicTextField(query, onQueryChange, singleLine = true, textStyle = rnText(14, 400).copy(color = colors.text), cursorBrush = SolidColor(colors.tint),
@@ -105,7 +105,7 @@ internal fun TokenBrowsePanel(
                 modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite })
         } else {
-            val optionShape = RoundedCornerShape(6.dp)
+            val optionShape = Corners.controlShape
             LazyColumn(Modifier.heightIn(max = 220.dp)) {
                 items(visible, key = { it.token }) { option ->
                     Row(

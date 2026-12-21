@@ -1,5 +1,9 @@
 # Plans index
 
+## Fork planning — December 21, 2026
+
+[137. Simplify task capture and organization](137-universal-tags.md) proposes one Tags picker, a simpler editor, inheritance and optional nesting.
+
 ## Fork baseline — December 13, 2026
 
 [136. Bring the desktop redesign to Android](136-desktop-ux-to-android.md) tracks the Inbox, task editor and remaining Android milestones. The [desktop interaction register](../docs/testing/things-mac-interaction-register.md) records the macOS comparisons.

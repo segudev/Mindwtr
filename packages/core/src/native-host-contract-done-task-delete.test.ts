@@ -20,7 +20,7 @@ const task = (overrides: Partial<Task> = {}): Task => ({
     id: TASK_ID, title: 'Done source', status: 'done',
     createdAt: '2026-09-01T12:00:00.000Z', updatedAt: '2026-09-30T12:00:00.000Z',
     completedAt: '2026-09-30T12:00:00.000Z', rev: 3, revBy: 'device-a',
-    tags: ['tag'], contexts: ['home'], projectId: 'done-project', sectionId: 'done-section',
+    tags: ['tag'], contexts: [], projectId: 'done-project', sectionId: 'done-section',
     description: 'Keep every byte of this note',
     checklist: [{ id: 'check-1', title: 'Keep this checklist item', isCompleted: true }],
     attachments: [{ id: 'attach-1', kind: 'file', title: 'proof.txt', uri: 'file:///owned/proof.txt',

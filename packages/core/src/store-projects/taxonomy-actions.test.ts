@@ -75,7 +75,7 @@ describe('taxonomy actions', () => {
         expect(latestSavedData().tasks.find((item) => item.id === task.id)?.tags).toEqual(['#keep']);
     });
 
-    it('deletes a context case-insensitively and persists the task revision', async () => {
+    it('deletes a context case-insensitively as the tag it became and persists the task revision', async () => {
         const { addTask, deleteContext } = useTaskStore.getState();
         const task = await addTask('Call supplier', { contexts: ['Home', 'Office'] });
         expect(task.success).toBe(true);
@@ -85,10 +85,11 @@ describe('taxonomy actions', () => {
         await flushPendingSave();
 
         expect(useTaskStore.getState()._allTasks.find((item) => item.id === task.id)).toMatchObject({
-            contexts: ['Office'],
+            contexts: [],
+            tags: ['#Office'],
             rev: 2,
             updatedAt: NOW,
         });
-        expect(latestSavedData().tasks.find((item) => item.id === task.id)?.contexts).toEqual(['Office']);
+        expect(latestSavedData().tasks.find((item) => item.id === task.id)?.tags).toEqual(['#Office']);
     });
 });

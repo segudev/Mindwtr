@@ -18,6 +18,7 @@ type ThingsDatePopoverProps = {
     onSelectDate: (dateKey: string) => void;
     onEvening?: () => void;
     onSomeday?: () => void;
+    onAnytime?: () => void;
     onClear: () => void;
     onClose: () => void;
 };
@@ -51,6 +52,7 @@ export function ThingsDatePopover({
     language,
     t,
     onSelectDate,
+    onAnytime,
     onSomeday,
     onEvening,
     onClear,
@@ -227,13 +229,18 @@ export function ThingsDatePopover({
                     })}
                 </div>
             </div>
+            {mode === 'when' && onAnytime && (
+                <button type="button" className={rowClass} onClick={onAnytime}>
+                    {tFallback(t, 'filters.anyTime', 'Anytime')}
+                </button>
+            )}
             {mode === 'when' && onSomeday && (
                 <button type="button" data-things-date-someday className={rowClass} onClick={onSomeday}>
                     <Archive className="h-4 w-4 text-[#d9c08a]" />
                     {tFallback(t, 'status.someday', 'Someday')}
                 </button>
             )}
-            {value && (
+            {value && !onAnytime && (
                 <button
                     type="button"
                     data-things-date-clear

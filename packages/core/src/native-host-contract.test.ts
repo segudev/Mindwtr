@@ -1592,7 +1592,7 @@ describe('native host contract', () => {
             expect(host.getTaskEditorModel({ id: 'edit' })).toMatchObject({ ok: false, error: { code: 'NOT_READY' } });
             getData.mockResolvedValue(editorData([
                 editTask({
-                    projectId: 'p-work', sectionId: 's-plan', dueDate: '2026-09-25', contexts: ['@office'], tags: ['#launch'],
+                    projectId: 'p-work', sectionId: 's-plan', dueDate: '2026-09-25', tags: ['#launch', '#office'],
                     recurrence: { rule: 'daily', strategy: 'strict', rrule: 'FREQ=DAILY;INTERVAL=2' },
                 }),
                 task('waiting', '2026-09-01T00:00:00.000Z', { status: 'waiting', assignedTo: 'Sam', areaId: 'a-home' }),
@@ -1644,7 +1644,7 @@ describe('native host contract', () => {
                 ['details', ['attachments', 'checklist']],
             ]);
             expect(layout.sections.map(({ titleKey, open, filledCount }) => [titleKey, open, filledCount])).toEqual([
-                [null, true, 4], ['taskEdit.scheduling', true, 1], ['taskEdit.organization', true, 1], ['taskEdit.details', false, 0],
+                [null, true, 3], ['taskEdit.scheduling', true, 1], ['taskEdit.organization', true, 1], ['taskEdit.details', false, 0],
             ]);
             expect(layout.recurrence).toEqual({ dailyInterval: 2, monthlyPattern: 'date' });
             expect(options.projects).toEqual([
@@ -1654,7 +1654,7 @@ describe('native host contract', () => {
             expect(options.sections).toEqual([{ id: 's-ship', title: 'Ship' }, { id: 's-plan', title: 'Plan' }]);
             expect(options.areas.map(({ id }) => id)).toEqual(['a-work', 'a-home']);
             expect(options.people).toEqual(['Alex', 'Sam']);
-            expect(options.contexts).toContain('@office');
+            expect(options.tags).toContain('#office'); // contexts are tags in this fork
             expect(options.statuses).toEqual(['inbox', 'next', 'waiting', 'someday', 'done', 'reference']);
             expect(options.timeEstimates[0]).toEqual({ value: '', label: 'None' });
             expect(layout.showSomedaySection).toBe(false);
@@ -2083,61 +2083,51 @@ describe('native host contract', () => {
         });
 
         it('suggests tokens and people like the mobile fields', async () => {
+            // Contexts are tags in this fork: the token suggestions are checked on the tags field.
             const host = createNativeHostContract();
-            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'contexts', query: '@o', limit: 4 }))
+            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: '#o', limit: 4 }))
                 .toMatchObject({ ok: false, error: { code: 'NOT_READY' } });
             getData.mockResolvedValue(editorData([
-                editTask({ contexts: ['@office'] }),
-                task('home', '2026-09-01T00:00:00.000Z', { contexts: ['@home'], tags: ['#launch'], assignedTo: 'Sam' }),
-                task('archived', '2026-09-01T00:00:00.000Z', { status: 'archived', contexts: ['@offsite'] }),
+                editTask({ tags: ['#office'] }),
+                task('home', '2026-09-01T00:00:00.000Z', { tags: ['#home', '#launch'], assignedTo: 'Sam' }),
+                task('archived', '2026-09-01T00:00:00.000Z', { status: 'archived', tags: ['#offsite'] }),
                 task('bare', '2026-09-01T00:00:00.000Z', { status: 'archived', contexts: ['Seasonal Planning'] }),
-                task('deleted', '2026-09-01T00:00:00.000Z', { deletedAt: '2026-09-02T00:00:00.000Z', contexts: ['@offer'] }),
+                task('deleted', '2026-09-01T00:00:00.000Z', { deletedAt: '2026-09-02T00:00:00.000Z', tags: ['#offer'] }),
             ]));
             expect(await host.activate({ writeSafetyReady: true })).toEqual({ ok: true, value: null });
 
             const state = useTaskStore.getState();
             const derived = state.getDerivedState();
-            const contexts = host.getTaskEditorSuggestions({ id: 'edit', field: 'contexts', query: '@o', limit: 4 });
-            expect(contexts).toEqual({ ok: true, value: getTaskEditorSuggestions({
-                field: 'contexts', text: '@o', limit: 4, knownTokens: ['@home', '@office', '@offsite', '@Seasonal Planning'], usage: derived.contextTokenUsage,
+            const tags = host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: '#o', limit: 4 });
+            expect(tags).toEqual({ ok: true, value: getTaskEditorSuggestions({
+                field: 'tags', text: '#o', limit: 4, knownTokens: ['#home', '#launch', '#office', '#offsite', '#Seasonal Planning'], usage: derived.tagTokenUsage,
                 people: state.people, tasks: state.tasks,
             }) });
 
-            expect(contexts.ok && contexts.value.matches).toEqual([
-                { value: '@office', text: '@office, ' },
-                { value: '@offsite', text: '@offsite, ' },
-                { value: '@home', text: '@home, ' },
-                { value: '@Seasonal Planning', text: '@Seasonal Planning, ' },
-            ]);
-            expect(contexts.ok && contexts.value.quick.map((item) => item.value)).not.toContain('@offsite');
-            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'contexts', query: '@offer', limit: 4 }))
+            expect(tags.ok && tags.value.matches.map(({ value }) => value).sort()).toEqual(['#Seasonal Planning', '#home', '#office', '#offsite']);
+            expect(tags.ok && tags.value.quick.map((item) => item.value)).not.toContain('#offsite');
+            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: '#offer', limit: 4 }))
                 .toMatchObject({ ok: true, value: { matches: [] } });
-            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'contexts', query: 'Seas', limit: 4 }))
-                .toMatchObject({ ok: true, value: { matches: [{ value: '@Seasonal Planning', text: '@Seasonal Planning, ' }] } });
+            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: 'Seas', limit: 4 }))
+                .toMatchObject({ ok: true, value: { matches: [{ value: '#Seasonal Planning', text: '#Seasonal Planning, ' }] } });
             const retainedTasks = useTaskStore.getState()._allTasks;
             await useTaskStore.getState().addContext('saved unused');
-            await useTaskStore.getState().addTag('saved unused');
             expect(useTaskStore.getState()._allTasks).toBe(retainedTasks);
-            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'contexts', query: 'saved', limit: 4 }))
-                .toMatchObject({ ok: true, value: { matches: [{ value: '@saved unused', text: '@saved unused, ' }] } });
             expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: 'saved', limit: 4 }))
                 .toMatchObject({ ok: true, value: { matches: [{ value: '#saved unused', text: '#saved unused, ' }] } });
-            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'contexts', query: '@OFFICE', limit: 1 }))
+            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: '#OFFICE', limit: 1 }))
                 .toMatchObject({ ok: true, value: { browse: expect.arrayContaining([
-                    expect.objectContaining({ token: '@OFFICE', selected: true }),
-                    expect.objectContaining({ token: '@office', selected: false }),
-                    expect.objectContaining({ token: '@home', selected: false }),
-                    expect.objectContaining({ token: '@offsite', selected: false }),
-                    expect.objectContaining({ token: '@saved unused', selected: false }),
-                    expect.objectContaining({ token: '@Seasonal Planning', selected: false }),
+                    expect.objectContaining({ token: '#OFFICE', selected: true }),
+                    expect.objectContaining({ token: '#office', selected: false }),
+                    expect.objectContaining({ token: '#home', selected: false }),
+                    expect.objectContaining({ token: '#offsite', selected: false }),
+                    expect.objectContaining({ token: '#saved unused', selected: false }),
+                    expect.objectContaining({ token: '#Seasonal Planning', selected: false }),
                 ]) } });
-            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: '', limit: 1 }))
-                .toMatchObject({ ok: true, value: { browse: [
-                    { token: '#launch', selected: false }, { token: '#saved unused', selected: false },
-                ] } });
-            expect(contexts.ok && contexts.value.draftValue).toBe('@o');
-            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: '', limit: 4 }))
-                .toMatchObject({ ok: true, value: { matches: [], quick: [{ value: '#launch', selected: false, text: '#launch' }] } });
+            expect(tags.ok && tags.value.draftValue).toBe('#o');
+            expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'tags', query: '', limit: 4 })).toMatchObject({ ok: true, value: { matches: [], quick: [
+                { value: '#home', selected: false, text: '#home' }, { value: '#launch', selected: false, text: '#launch' }, { value: '#office', selected: false, text: '#office' },
+            ] } });
 
             expect(host.getTaskEditorSuggestions({ id: 'edit', field: 'assignedTo', query: 'a', limit: 4 }))
                 .toMatchObject({ ok: true, value: { draftValue: 'a', matches: [{ value: 'Sam', text: 'Sam' }, { value: 'Alex', text: 'Alex' }], quick: [] } });
@@ -2912,12 +2902,13 @@ describe('native host contract', () => {
         const host = await activateWith([
             task('due-today', '2026-09-02T00:00:00.000Z', { status: 'next', dueDate: formatLocalDate(now) }),
             task('later-today', '2026-09-03T00:00:00.000Z', { status: 'next', startTime: new Date(2026, 8, 23, 17).toISOString() }),
-            task('home', '2026-09-04T00:00:00.000Z', { status: 'next', contexts: ['@home'] }),
-            task('phone', '2026-09-05T00:00:00.000Z', { status: 'next', contexts: ['@phone'] }),
+            task('home', '2026-09-04T00:00:00.000Z', { status: 'next', tags: ['#home'] }),
+            task('phone', '2026-09-05T00:00:00.000Z', { status: 'next', tags: ['#phone'] }),
         ]);
+        // Contexts are tags in this fork, so Next action groups fold by tag.
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(now);
-        useTaskStore.setState((state) => ({ settings: { ...state.settings, gtd: { ...state.settings.gtd, focusGroupBy: 'context' } } }));
+        useTaskStore.setState((state) => ({ settings: { ...state.settings, gtd: { ...state.settings.gtd, focusGroupBy: 'tag' } } }));
         const read = (collapsedGroupIds?: string[]) => {
             const result = host.getFocus({ limit: 20, controls: DEFAULT_FOCUS_CONTROL_STATE, ...(collapsedGroupIds ? { collapsedGroupIds } : {}) });
             if (!result.ok) throw new Error(result.error.message);
@@ -2942,25 +2933,25 @@ describe('native host contract', () => {
         expect(shape(open, 'schedule')).toEqual({ total: 2, rowTotal: 2, rows: ['due-today', 'later-today'],
             groups: [{ id: 'focus:schedule:later-today', count: 1, collapsed: false, axis: 'schedule', start: 1 }] });
         expect(shape(open, 'next').groups?.map(({ id, collapsed }) => ({ id, collapsed })))
-            .toEqual([{ id: 'context:@home', collapsed: false }, { id: 'context:@phone', collapsed: false }]);
-        const folded = read(['focus:schedule:later-today', 'context:@home', 'project:elsewhere']);
+            .toEqual([{ id: 'tag:#home', collapsed: false }, { id: 'tag:#phone', collapsed: false }]);
+        const folded = read(['focus:schedule:later-today', 'tag:#home', 'project:elsewhere']);
         expect(shape(folded, 'schedule')).toEqual({ total: 2, rowTotal: 1, rows: ['due-today'],
             groups: [{ id: 'focus:schedule:later-today', count: 1, collapsed: true, axis: 'schedule', start: 1 }] });
         expect(shape(folded, 'next')).toEqual({ total: 2, rowTotal: 1, rows: ['phone'], groups: [
-            { id: 'context:@home', count: 1, collapsed: true, axis: 'context', start: 0 },
-            { id: 'context:@phone', count: 1, collapsed: false, axis: 'context', start: 0 },
+            { id: 'tag:#home', count: 1, collapsed: true, axis: 'tag', start: 0 },
+            { id: 'tag:#phone', count: 1, collapsed: false, axis: 'tag', start: 0 },
         ] });
 
-        const trailing = host.getFocus({ limit: 1, controls: DEFAULT_FOCUS_CONTROL_STATE, collapsedGroupIds: ['context:@phone'] });
+        const trailing = host.getFocus({ limit: 1, controls: DEFAULT_FOCUS_CONTROL_STATE, collapsedGroupIds: ['tag:#phone'] });
         expect(trailing.ok && shape(trailing.value, 'next')).toEqual({ total: 2, rowTotal: 1, rows: ['home'], groups: [
-            { id: 'context:@home', count: 1, collapsed: false, axis: 'context', start: 0 },
-            { id: 'context:@phone', count: 1, collapsed: true, axis: 'context', start: 1 },
+            { id: 'tag:#home', count: 1, collapsed: false, axis: 'tag', start: 0 },
+            { id: 'tag:#phone', count: 1, collapsed: true, axis: 'tag', start: 1 },
         ] });
 
         expect(host.getFocusSectionWindow({ key: 'next', offset: 0, limit: 1, revision: folded.revision, controls: DEFAULT_FOCUS_CONTROL_STATE }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         expect(host.getFocusSectionWindow({ key: 'next', offset: 0, limit: 1, revision: folded.revision, controls: DEFAULT_FOCUS_CONTROL_STATE,
-            collapsedGroupIds: ['focus:schedule:later-today', 'context:@home', 'project:elsewhere'] })).toMatchObject({ ok: true, value: { rows: [{ id: 'phone' }] } });
+            collapsedGroupIds: ['focus:schedule:later-today', 'tag:#home', 'project:elsewhere'] })).toMatchObject({ ok: true, value: { rows: [{ id: 'phone' }] } });
 
 
         expect(host.getFocusControlsList({ list: 'tokens', offset: 0, limit: 2, revision: folded.revision, controls: DEFAULT_FOCUS_CONTROL_STATE }))
@@ -3168,7 +3159,8 @@ describe('native host contract', () => {
             return host;
         };
 
-        const mobileMeta = (id: string, settings: AppSettings, language: Language, systemLocale: string | null, options = {}) => {
+        const mobileMeta = (id: string, settings: AppSettings, language: Language, systemLocale: string | null, rowOptions = {}) => {
+            const options = { relativeScheduleDates: true, ...rowOptions };
             const state = useTaskStore.getState();
             const rowTask = state._allTasks.find((candidate) => candidate.id === id)!;
 
@@ -3208,7 +3200,7 @@ describe('native host contract', () => {
             expect(inboxMeta.parts).toEqual([
                 { kind: 'context', text: '@home', overflowCount: 1, detail: false },
                 { kind: 'tag', text: '#bills', overflowCount: 0, detail: true },
-                { kind: 'due', text: '21.09.2026', tone: 'overdue', detail: false },
+                { kind: 'due', text: 'Vor 2 Tagen', tone: 'overdue', detail: false, accessibilityLabel: 'Überfällig, Fälligkeitsdatum: 21.09.2026' },
             ]);
             expect(inboxMeta).toMatchObject({ ageLabel: '3 weeks old', statusLabel: 'Eingang', canFocus: true });
 
@@ -3220,7 +3212,8 @@ describe('native host contract', () => {
                 hideProjectMeta: true, sequenceCue: 'available', sequenceLabel: getTranslator('de')('projects.availableNextAction'),
             }));
             expect(firstRow.row.meta.parts.map(({ kind }) => kind)).toEqual(['start']);
-            expect(firstRow.row.meta.parts[0].text).toBe(`${getTranslator('de')('taskEdit.startDateLabel')}: 22.09.2026 09:00`);
+            // A past start reads as a short date; the start arrow replaces the field name.
+            expect(firstRow.row.meta.parts[0].text).toBe('22 Sep. · 09:00');
             expect(firstRow.row.meta.accessibilityLabel).toContain(getTranslator('de')('projects.availableNextAction'));
 
             const focus = host.getFocus({ limit: 10 });
@@ -3256,7 +3249,8 @@ describe('native host contract', () => {
                 if (!result.ok) throw new Error('Focus query failed');
                 return result.value;
             };
-            const dueText = () => inbox().rows[0].meta.parts.find(({ kind }) => kind === 'due')?.text;
+            // The row reads "2 days ago"; its spoken label keeps the exact date in the user's format.
+            const dueText = () => inbox().rows[0].meta.parts.find(({ kind }) => kind === 'due')?.accessibilityLabel?.split(': ').pop();
             const first = { inbox: inbox(), project: project(), focus: focus() };
             expect(dueText()).toBe('09/21/2026');
             expect(inbox().revision).toBe(first.inbox.revision);

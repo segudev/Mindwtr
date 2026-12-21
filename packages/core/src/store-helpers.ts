@@ -1,3 +1,4 @@
+import { foldContextsIntoTags } from './tag-rules';
 import { toSyncedAIProvider } from './ai-openai-compatible';
 import { normalizeDueReminderLeadMinutes, normalizeStartReminderLeadMinutes } from './schedule-utils';
 import { normalizeTaskReminderPolicy, suppressLegacyTaskReminders } from './task-reminder-policy';
@@ -296,6 +297,10 @@ export const normalizeTaskUpdate = (
         futureDates?: import('./task-utils').FocusDateLookup },
 ): Partial<Task> => {
     let adjustedUpdates = updates;
+    if (hasOwnField(updates, 'contexts') && (updates.contexts?.length || task.contexts?.length)) {
+        adjustedUpdates = { ...adjustedUpdates, contexts: [],
+            tags: foldContextsIntoTags(updates.tags ?? task.tags, updates.contexts ?? []) };
+    }
     if (hasOwnField(updates, 'dueReminderLeadMinutes')) {
         adjustedUpdates = { ...adjustedUpdates, dueReminderLeadMinutes: updates.dueReminderLeadMinutes === undefined
             && task.dueReminderLeadMinutes === undefined ? undefined

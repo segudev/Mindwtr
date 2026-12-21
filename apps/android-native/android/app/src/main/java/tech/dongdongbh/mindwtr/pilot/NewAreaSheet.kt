@@ -55,11 +55,11 @@ fun NewAreaSheet(model: InboxViewModel, sheet: JSONObject) = with(model) {
     val colors = sheet.optJSONArray("colors")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
     Box(Modifier.fillMaxSize().background(theme.pickerScrim).pointerInput(Unit) { detectTapGestures { closeNewArea() } }
         .imePadding().padding(20.dp).semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(min = 280.dp, max = 360.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp).verticalScroll(rememberScrollState()).testTag("project-area-new-sheet")) {
             Text(t("areas.new"), style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
-            val inputShape = RoundedCornerShape(10.dp)
+            val inputShape = Corners.controlShape
             val placeholder = t("projects.areaLabel")
             BasicTextField(draft.name, ::editNewAreaName, singleLine = true, enabled = enabled, textStyle = rnText(16, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }.testTag("project-area-new-name"),
@@ -93,7 +93,7 @@ fun NewAreaSheet(model: InboxViewModel, sheet: JSONObject) = with(model) {
 
 @Composable
 private fun SheetButton(text: String, color: Color, on: Boolean, tag: String, onClick: () -> Unit) =
-    Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).fade(if (on) 1f else 0.5f).clip(RoundedCornerShape(10.dp))
+    Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).fade(if (on) 1f else 0.5f).clip(Corners.controlShape)
         .clickable(enabled = on, role = Role.Button, onClick = onClick).semantics { contentDescription = text }.testTag(tag).padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center) {
         Text(text, style = rnText(14, 700), color = color)

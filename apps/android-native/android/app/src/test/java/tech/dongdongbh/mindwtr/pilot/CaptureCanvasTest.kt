@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CaptureCanvasTest {
+    @Test fun universalTagsRoundTripWithoutMixingKinds() {
+        val canvas = CaptureCanvas(selections = listOf("@home", "#home", "#Home", "#two words"))
+        val restored = CaptureCanvas.restore(JSONObject(canvas.state().toString()))
+        assertEquals(canvas, restored)
+        assertEquals(listOf("@home"), restored.fields().getJSONArray("contexts").let { a -> List(a.length()) { a.getString(it) } })
+        assertEquals(listOf("#home", "#two words"), restored.fields().getJSONArray("tags").let { a -> List(a.length()) { a.getString(it) } })
+    }
+
     @Test fun draftRestoresAndSubmitsLastLineWithoutAnExtraReturn() {
         val canvas = CaptureCanvas(input = "First", tags = "travel, #trip #travel", reminder = false, repeat = "weekly")
             .append().copy(input = "Second")

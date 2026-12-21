@@ -1924,9 +1924,11 @@ describe('CaptureScreen', () => {
         await findTouchableByText(tree, 'Save').props.onPress();
       });
 
+      // Contexts are tags in this fork: the applied @phone lands as #phone.
       expect(storeState.addTask).toHaveBeenCalledWith('Shared text', {
+        areaId: undefined,
         status: 'inbox',
-        contexts: ['@phone'],
+        tags: ['#phone'],
       });
     });
 
@@ -1945,9 +1947,9 @@ describe('CaptureScreen', () => {
       });
 
       expect(storeState.addTask).toHaveBeenCalledWith('Shared text', {
+        areaId: undefined,
         status: 'inbox',
-        contexts: ['@phone'],
-        tags: ['#health'],
+        tags: ['#health', '#phone'],
         timeEstimate: '15min',
       });
     });

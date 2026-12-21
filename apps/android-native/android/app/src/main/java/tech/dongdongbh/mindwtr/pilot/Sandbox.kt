@@ -157,7 +157,7 @@ fun SandboxBanner(model: InboxViewModel) {
 
 @Composable
 private fun BannerButton(text: String, label: String, tag: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
-    Row(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
+    Row(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(Corners.controlShape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = tag; onClick { onClick(); true } }
         .clickable(onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -172,7 +172,7 @@ private fun BannerButton(text: String, label: String, tag: String, icon: android
 fun SandboxSwitchingOverlay(model: InboxViewModel) {
     if (!model.sandbox.switching) return
     Box(Modifier.fillMaxSize().background(Color(0x6B0F172A)).clickable(enabled = false) {}.semantics { testTagsAsResourceId = true }.testTag("sandbox-switching"), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(min = 210.dp).clip(RoundedCornerShape(14.dp)).background(SANDBOX_BG).padding(horizontal = 20.dp, vertical = 18.dp),
+        Column(Modifier.widthIn(min = 210.dp).clip(Corners.controlShape).background(SANDBOX_BG).padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CircularProgressIndicator(Modifier.size(20.dp), color = SANDBOX_TEXT, strokeWidth = 2.dp)
             if (Workspace.sandbox) Text(t("sandbox.title"), style = rnText(12, 700, 16), color = SANDBOX_TEXT, textAlign = TextAlign.Center)

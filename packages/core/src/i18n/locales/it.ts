@@ -606,6 +606,8 @@ export const itOverrides: Record<string, string> = {
         'task.cancel': 'Annulla attività',
         'task.cancelRecurringSeries': 'Annulla serie ricorrente',
         'task.capturedAgo': 'Annotato {{time}}',
+        'task.dueYesterday': 'Ieri',
+        'task.dueDaysAgo': '{{count}} giorni fa',
         'task.cancelled': 'Annullata',
     "task.cancelledWithRestore": "Attività annullata. Puoi ripristinarla dall’Archivio.",
     "task.completionOutcomeUnknown": "Impossibile confermare se l’attività è stata completata. Riavvia Mindwtr per ricaricare i dati salvati.",

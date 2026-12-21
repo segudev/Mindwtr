@@ -1011,7 +1011,9 @@ describe('TaskItem', () => {
         await waitFor(() => {
             const updatedTask = useTaskStore.getState()._allTasks.find((task) => task.id === 'editor-title-token-task');
             expect(updatedTask?.title).toBe('Email today');
-            expect(updatedTask?.contexts).toEqual(['@work']);
+            // Contexts are tags in this fork: the accepted @work lands as #work.
+            expect(updatedTask?.contexts ?? []).toEqual([]);
+            expect(updatedTask?.tags).toEqual(['#work']);
         });
     });
 
@@ -2244,7 +2246,9 @@ describe('TaskItem', () => {
 
         await waitFor(() => {
             const updatedTask = useTaskStore.getState()._allTasks.find((task) => task.id === 'quick-context-task');
-            expect(updatedTask?.contexts).toEqual(['@office', '@errands']);
+            // Contexts are tags in this fork: the saved contexts land as tags.
+            expect(updatedTask?.contexts ?? []).toEqual([]);
+            expect(updatedTask?.tags).toEqual(['#office', '#errands']);
         });
     });
 

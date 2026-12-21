@@ -18,7 +18,7 @@ const project = (id: string, areaId: string, areaTitle: string, overrides: Parti
     areaId, areaTitle, rev: 5, revBy: 'old-device', createdAt: NOW, updatedAt: NOW, ...overrides,
 });
 const task = (id: string, areaId: string, overrides: Partial<Task> = {}): Task => ({
-    id, title: id, status: 'next', tags: ['#keep'], contexts: ['@home'], areaId,
+    id, title: id, status: 'next', tags: ['#keep', '#home'], contexts: [], areaId,
     rev: 7, revBy: 'old-device', createdAt: NOW, updatedAt: NOW, ...overrides,
 });
 

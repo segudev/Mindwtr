@@ -9,6 +9,7 @@ type Settings = AppData['settings'];
 
 const SYNCED_TOP_LEVEL_KEYS = [
     'taxonomy',
+    'tagRules',
     'syncPreferences',
     'syncPreferencesUpdatedAt',
     'analyticsProfileId',
@@ -96,6 +97,7 @@ const stampAll = (settings: Settings, at: string): Settings => ({
 
 const fullSettings = (): Settings => ({
     taxonomy: { contexts: [{ token: '@Shared', rev: 1, revBy: 'scope-device', updatedAt: OLDER }] },
+    tagRules: [{ kind: 'parent', key: '#editing', tags: ['#Writing'], rev: 1 }],
 
     syncPreferences: {
         appearance: true, language: true, gtd: true, externalCalendars: true, ai: true, savedFilters: true,

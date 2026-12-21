@@ -174,7 +174,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
             resolvedAreaFilter: resolveAreaFilterSelection(state.settings.filters, areas),
             areaById: new Map(areas.map((area) => [area.id, area])),
         });
-        const options = buildStatusListFilterOptions({ kind: 'inbox', tasks, allProjects: state._allProjects, settings: state.settings, t });
+        const options = buildStatusListFilterOptions({ kind: 'inbox', tasks, allProjects: state._allProjects, areas: state.areas, settings: state.settings, t });
         const resolved = resolveListFilterState(params.filters, { visibility: options.visibility, t });
         const model = buildStatusListModel({
             kind: 'inbox', tasks, projects: state.projects, areas: state.areas, settings: state.settings,

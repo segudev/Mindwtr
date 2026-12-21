@@ -400,7 +400,7 @@ export async function performProcessInboxAction(backend: ReplayBackend, action: 
                 case 'context':
                     return backend.edit(pick(view.contexts?.selectedContexts, (option) => option.label === `${value} x`, `${value} x`));
                 case 'tag':
-                    return backend.edit(pick(view.moreOptions?.tags?.selectedTags, (option) => option.label === `${value} x`, `${value} x`));
+                    return backend.edit(pick(tokenRows.flatMap((row) => row!.selectedTags), (option) => option.label === `${value} x`, `${value} x`));
                 case 'suggestion':
                     return backend.edit(pick(
                         tokenRows.flatMap((row) => [...row!.suggestions, ...row!.contextSuggestions, ...row!.tagSuggestions]),
@@ -449,7 +449,8 @@ export async function performProcessInboxAction(backend: ReplayBackend, action: 
             return submit ? backend.edit(submit) : undefined;
         }
         case 'addToken': {
-            const row = action[1] === 'context' ? view.contexts : view.moreOptions?.tags;
+            // The main token row holds tags in this fork.
+            const row = action[1] === 'context' ? view.contexts : view.moreOptions?.tags ?? view.contexts;
             if (!row) throw new Error(`No ${action[1]} input on ${view.step}`);
             return backend.edit(row.add.edit);
         }

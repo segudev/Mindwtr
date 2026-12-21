@@ -33,16 +33,16 @@ export const DEFAULT_GLOBAL_SEARCH_FILTERS: GlobalSearchFilterState = {
     scope: 'all',
 };
 
-export const getGlobalSearchTokens = (tasks: Task[]): string[] => {
+export const getGlobalSearchTokens = (tasks: Task[], resolve?: (task: Task) => { tags: string[] }): string[] => {
     const tokens = new Set<string>([...PRESET_CONTEXTS, ...PRESET_TAGS]);
     tasks.forEach((task) => {
         task.contexts?.forEach((context) => tokens.add(context));
-        task.tags?.forEach((tag) => tokens.add(tag));
+        (resolve?.(task).tags ?? task.tags)?.forEach((tag) => tokens.add(tag));
     });
     return Array.from(tokens).filter(Boolean).sort();
 };
 
-export const getGlobalSearchFilterOptions = (tasks: Task[], areas: Pick<Area, 'id' | 'name'>[], t: (key: string) => string) => {
+export const getGlobalSearchFilterOptions = (tasks: Task[], areas: Pick<Area, 'id' | 'name'>[], t: (key: string) => string, resolve?: (task: Task) => { tags: string[] }) => {
     const presentation = getGlobalSearchFilterPresentation(t);
     return {
         presentation,
@@ -54,7 +54,7 @@ export const getGlobalSearchFilterOptions = (tasks: Task[], areas: Pick<Area, 'i
             { value: 'none', label: tFallback(t, 'taskEdit.noAreaOption', 'No Area') },
             ...areas.map((area) => ({ value: area.id, label: area.name })),
         ],
-        tokens: getGlobalSearchTokens(tasks),
+        tokens: getGlobalSearchTokens(tasks, resolve),
         include: {
             label: tFallback(t, 'search.include.label', 'Include'),
             completed: t('search.includeCompleted'),

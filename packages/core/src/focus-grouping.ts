@@ -18,6 +18,7 @@ export type FocusTaskGroup = {
 };
 
 export type BuildFocusTaskGroupsParams = {
+    resolveTags?: (task: Task) => { tags: string[]; groupTags?: string[] };
     groupBy: FocusGroupBy;
     tasks: Task[];
     projects: Project[];
@@ -127,6 +128,7 @@ function buildTokenGroups(
 
 
 export function buildFocusTaskGroups({
+    resolveTags,
     groupBy,
     tasks,
     projects,
@@ -148,7 +150,7 @@ export function buildFocusTaskGroups({
         case 'tag':
             return buildTokenGroups(
                 tasks,
-                (task) => task.tags,
+                (task) => (resolveTags ? ((r) => r.groupTags ?? r.tags)(resolveTags(task)) : task.tags),
                 'tag',
                 resolveText('projects.noTags', 'No tags'),
                 theme,

@@ -202,10 +202,10 @@ describe('guarded Inbox bulk Trash and public Undo', () => {
         } finally { fault = false; await sqlite.close(); }
     }, 15_000);
 
-    it.each(['tag', 'context'] as const)('uses complete cross-page Inbox range and deduplicates/prunes %s groups without writes', async groupBy => {
+    it.each(['tag'] as const)('uses complete cross-page Inbox range and deduplicates/prunes %s groups without writes', async groupBy => {
         clock(); const tasks = Array.from({ length: 140 }, (_, index) => source(`inbox-${String(index).padStart(3, '0')}`, {
             title: `Inbox ${String(index).padStart(3, '0')}${index >= 130 ? ' tail' : ''}`,
-            tags: index < 70 ? ['#first', '#duplicate'] : ['#second'], contexts: index < 70 ? ['@first', '@duplicate'] : ['@second'] }));
+            tags: index < 70 ? ['#first', '#duplicate'] : ['#second'] }));
         const sqlite = await openSqliteHost({ ...seed(), tasks, settings: { ...seed().settings, taskSortBy: 'title' } });
         try {
             const host = sqlite.host; const before = await raw(sqlite); const params = { groupBy: 'none' as const, sortBy: 'title' as const };
@@ -219,7 +219,7 @@ describe('guarded Inbox bulk Trash and public Undo', () => {
             expect(Object.keys(range.taskRevisions)).toEqual(range.selectedIds); expect(range.selectAll).toBeNull();
             const filtered = value(host.getBulkActions({ list: 'inbox', params: { ...params, filters: { searchQuery: 'tail' } }, taskIds: range.selectedIds }));
             expect(filtered.selectedIds).toEqual(['inbox-130']);
-            const prefix = groupBy === 'tag' ? 'tag:#' : 'context:@';
+            const prefix = 'tag:#';
             const folded = value(host.getBulkActions({ list: 'inbox', params: { ...params, groupBy, collapsedGroupIds: [prefix + 'first', prefix + 'duplicate'] }, taskIds: range.selectedIds }));
             expect(folded.selectedIds).toEqual(Array.from({ length: 61 }, (_, index) => `inbox-${String(index + 70).padStart(3, '0')}`));
             const duplicate = value(host.getBulkActions({ list: 'inbox', params: { ...params, groupBy }, taskIds: ['inbox-005'] }));

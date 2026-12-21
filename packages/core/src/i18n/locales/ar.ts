@@ -384,6 +384,8 @@ export const arOverrides: Record<string, string> = {
         'task.cancel': 'إلغاء المهمة',
         'task.cancelRecurringSeries': 'إلغاء السلسلة المتكررة',
         'task.capturedAgo': 'سُجّلت {{time}}',
+        'task.dueYesterday': 'أمس',
+        'task.dueDaysAgo': 'منذ {{count}} يوم',
         'task.cancelled': 'تم الإلغاء',
         'task.cancelFailed': 'تعذر إلغاء المهمة',
         'projects.cancel': 'إلغاء المشروع',

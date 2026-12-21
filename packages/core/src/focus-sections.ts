@@ -83,6 +83,7 @@ export interface FocusPools {
 }
 
 export interface BuildFocusPoolsInput {
+    resolveTags?: (task: Task) => { tags: string[] };
 
 
     tasks: Task[];
@@ -98,6 +99,7 @@ export interface BuildFocusPoolsInput {
 }
 
 export function buildFocusPools({
+    resolveTags,
     tasks,
     visibleTasks,
     projects,
@@ -106,11 +108,19 @@ export function buildFocusPools({
     keep,
     isAreaVisible,
 }: BuildFocusPoolsInput): FocusPools & { selection: FocusSelection } {
-    const narrow = (pool: Task[]) => applyFilter(
+    const narrow = (pool: Task[]) => {
+        if (resolveTags && (criteria?.tags?.length || criteria?.excludedTags?.length)) {
+            const filtered = keep ? pool.filter(keep) : pool;
+            const projected = filtered.map(task => ({ ...task, tags: resolveTags(task).tags }));
+            const ids = new Set(applyFilter(projected, criteria, { projects, now, tokenMatchMode: 'all' }).map(t => t.id));
+            return filtered.filter(task => ids.has(task.id));
+        }
+        return applyFilter(
         keep ? pool.filter(keep) : pool,
         criteria,
         { projects, now, tokenMatchMode: 'all' },
-    );
+        );
+    };
     return {
         selection: getFocusSelection(tasks, visibleTasks, now, isAreaVisible),
         focused: narrow((isAreaVisible ? tasks.filter(isAreaVisible) : visibleTasks)

@@ -588,6 +588,23 @@ describe('native host contract: Settings', () => {
         expect(manage.tags.rows.items.map((row) => row.value)).toEqual(state.getDerivedState().allTags);
     });
 
+    it('sets parent tags from Manage and rejects stale edits and cycles', async () => {
+        await seed({ data: 'none', settings: 'base' });
+        const host = await openHost();
+        for (const name of ['Writing', 'Drafting']) {
+            value(await host.saveManageEditor({ requestId: generateUUID(), target: { type: 'newTag' }, name }));
+        }
+        const setParent = (child: string, tags: string[]) => host.saveManageEditor({
+            requestId: generateUUID(), target: value(host.getManageSettings()).tags.rows.items.find(row => row.value === child)!.edit.target,
+            tagRule: { rev: 0, tags },
+        });
+        expect(value(await setParent('#Drafting', ['#Writing'])).changed).toBe(true);
+        await useTaskStore.getState().fetchData({ throwOnError: true });
+        expect(value(host.getManageSettings()).tagRules[0].tags).toEqual(['#Writing']);
+        expect(await setParent('#Writing', ['#Drafting'])).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+        expect(await setParent('#Drafting', [])).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+    });
+
     it.each(['context', 'tag'] as const)('creates an unused %s from Manage, keeps it durable, and rejects forged create targets', async (kind) => {
         await seed({ data: 'none', settings: 'base' });
         const host = await openHost();
@@ -603,29 +620,32 @@ describe('native host contract: Settings', () => {
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
         const requestId = generateUUID();
         expect(value(await host.saveManageEditor({ requestId, target: create.edit.target, name: 'unused' })).changed).toBe(true);
-        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, kind)).toEqual([kind === 'context' ? '@unused' : '#unused']);
-        expect(value(host.getManageSettings())[list].rows.items.map(row => row.value)).toEqual([kind === 'context' ? '@unused' : '#unused']);
+        // Contexts are tags in this fork: a new context is saved as the tag it would become.
+        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, 'tag')).toEqual(['#unused']);
+        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, 'context')).toEqual([]);
+        expect(value(host.getManageSettings()).tags.rows.items.map(row => row.value)).toEqual(['#unused']);
+        expect(value(host.getManageSettings()).contexts.rows.items).toEqual([]);
         await useTaskStore.getState().fetchData({ throwOnError: true });
         const restarted = await openHost();
         expect(value(await restarted.saveManageEditor({ requestId, target: create.edit.target, name: 'unused' })).changed).toBe(false);
-        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, kind)).toHaveLength(1);
+        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, 'tag')).toHaveLength(1);
     });
 
     it.each(['context', 'tag'] as const)('renames and deletes saved unused %s with a catalogue revision guard', async (kind) => {
         await seed({ data: 'none', settings: 'base' });
         const host = await openHost();
-        const list = kind === 'context' ? 'contexts' : 'tags';
+        const list = 'tags';
         value(await host.saveManageEditor({ requestId: generateUUID(), target: { type: kind === 'context' ? 'newContext' : 'newTag' }, name: 'unused' }));
         const row = value(host.getManageSettings())[list].rows.items[0];
         expect(value(await host.saveManageEditor({ requestId: generateUUID(), target: row.edit.target, name: 'renamed' })).changed).toBe(true);
         const renamed = value(host.getManageSettings())[list].rows.items[0];
-        expect(renamed.value).toBe(kind === 'context' ? '@renamed' : '#renamed');
+        expect(renamed.value).toBe('#renamed');
         expect(value(await host.saveManageEditor({ requestId: generateUUID(), target: row.edit.target, name: 'stale' })).changed).toBe(false);
         expect(value(await host.saveManageEditor({ requestId: generateUUID(), target: renamed.edit.target, name: 'Renamed' })).changed).toBe(true);
         expect(await host.deleteManageItem({ requestId: generateUUID(), target: renamed.delete }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         expect(value(await host.deleteManageItem({ requestId: generateUUID(), target: value(host.getManageSettings())[list].rows.items[0].delete })).changed).toBe(true);
-        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, kind)).toEqual([]);
+        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, 'tag')).toEqual([]);
     });
 
     it('pages Manage lists under one revision and refuses a stale page', async () => {
@@ -633,13 +653,13 @@ describe('native host contract: Settings', () => {
         await seed({ data: 'manage', settings: 'manage' });
         const host = await openHost();
         const first = value(host.getManageSettings());
-        const page = value(host.getManageSettingsList({ list: 'contexts', offset: 2, limit: 2, revision: first.revision }));
-        expect(page).toMatchObject({ total: 5, items: [{ value: '@office' }, { value: '@phone' }] });
+        const page = value(host.getManageSettingsList({ list: 'tags', offset: 2, limit: 2, revision: first.revision }));
+        expect(page).toMatchObject({ total: 8, items: [{ value: '#home' }, { value: '#office' }] });
         expect(value(host.getManageSettings()).revision).toBe(first.revision);
-        value(await host.saveManageEditor({ requestId: generateUUID(), target: shown(host, 'context', '@town').edit, name: '@city' }));
+        value(await host.saveManageEditor({ requestId: generateUUID(), target: shown(host, 'tag', '#town').edit, name: '#city' }));
         const after = value(host.getManageSettings());
         expect(after.revision).not.toBe(first.revision);
-        expect(host.getManageSettingsList({ list: 'contexts', offset: 0, limit: 2, revision: first.revision })).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+        expect(host.getManageSettingsList({ list: 'tags', offset: 0, limit: 2, revision: first.revision })).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
 
         const general = value(host.getGeneralSettings()).revision;
         value(await host.setGeneralSetting({ requestId: generateUUID(), edit: { type: 'timeFormat', value: '12h' } }));
@@ -719,7 +739,7 @@ describe('native host contract: Settings', () => {
 
         const targets = [
             { type: 'newArea' }, shown(host, 'area', 'a-work').edit, { type: 'area', id: 'a-work' }, { type: 'unassignedArea' }, { type: 'newPerson' }, { type: 'newContext' }, { type: 'newTag' },
-            shown(host, 'person', 'pe-alex').edit, shown(host, 'context', '@home').edit, { type: 'tag', name: '#web' }, shown(host, 'tag', '#web').edit,
+            shown(host, 'person', 'pe-alex').edit, shown(host, 'tag', '#home').edit, { type: 'tag', name: '#web' }, shown(host, 'tag', '#web').edit,
         ] as NativeManageEditorTarget[];
         for (const target of targets) {
             for (const name of ['', '   ', 'Garden', ' home ', 'WORK', 'gone']) {
@@ -760,11 +780,11 @@ describe('native host contract: Settings', () => {
             value(await target.saveManageEditor({
                 requestId: generateUUID(), target: at(target, 'person', 'pe-cy') as NativeManageEditorTarget, name: 'Cy', note: 'Contractor', referenceLink: 'javascript:alert(1)',
             }));
-            value(await target.saveManageEditor({ requestId: generateUUID(), target: at(target, 'context', '@phone') as NativeManageEditorTarget, name: '@Phone' }));
+            value(await target.saveManageEditor({ requestId: generateUUID(), target: at(target, 'tag', '#phone') as NativeManageEditorTarget, name: '#mobile' }));
             value(await target.saveManageEditor({ requestId: generateUUID(), target: at(target, 'tag', '#urgent') as NativeManageEditorTarget, name: 'later' }));
             value(await target.deleteManageItem({ requestId: generateUUID(), target: at(target, 'area', 'a-errands', 'delete') as NativeManageDeleteTarget }));
             value(await target.deleteManageItem({ requestId: generateUUID(), target: at(target, 'person', 'pe-dee', 'delete') as NativeManageDeleteTarget }));
-            value(await target.deleteManageItem({ requestId: generateUUID(), target: at(target, 'context', '@town', 'delete') as NativeManageDeleteTarget }));
+            value(await target.deleteManageItem({ requestId: generateUUID(), target: at(target, 'tag', '#town', 'delete') as NativeManageDeleteTarget }));
             value(await target.deleteManageItem({ requestId: generateUUID(), target: at(target, 'tag', '#web', 'delete') as NativeManageDeleteTarget }));
         };
         await run(host);
@@ -836,8 +856,8 @@ describe('native host contract: Settings', () => {
         });
 
         it.each([
-            ['saveManageEditor: new context', { target: { type: 'newContext' }, name: 'unused' },
-                (saved: { settings: AppSettings }) => expect(getSavedTaxonomyTokens(saved.settings, 'context')).toContain('@unused')],
+            ['saveManageEditor: new context (saved as a tag)', { target: { type: 'newContext' }, name: 'unused' },
+                (saved: { settings: AppSettings }) => expect(getSavedTaxonomyTokens(saved.settings, 'tag')).toContain('#unused')],
             ['saveManageEditor: new tag', { target: { type: 'newTag' }, name: 'unused' },
                 (saved: { settings: AppSettings }) => expect(getSavedTaxonomyTokens(saved.settings, 'tag')).toContain('#unused')],
             ['saveManageEditor: unassigned color', { target: { type: 'unassignedArea' }, color: '#f97316' },
@@ -853,11 +873,11 @@ describe('native host contract: Settings', () => {
                     expect(saved.people.find((person) => person.id === 'pe-alex')).toMatchObject({ name: 'Alexis', note: 'QA' });
                     expect(saved.tasks.find((task) => task.id === 't-site')?.assignedTo).toBe('Alexis');
                 }],
-            ['saveManageEditor: context rename', { target: { type: 'context', name: '@phone' }, name: '@office' },
-                (saved: { tasks: Task[] }) => expect(saved.tasks.find((task) => task.id === 't-call')?.contexts).toEqual(['@office'])],
+            ['saveManageEditor: folded context tag rename', { target: { type: 'tag', name: '#phone' }, name: '#office' },
+                (saved: { tasks: Task[] }) => expect(saved.tasks.find((task) => task.id === 't-call')?.tags).toEqual(['#urgent', '#office'])],
             ['saveManageEditor: tag rename', { target: { type: 'tag', name: '#web' }, name: 'site' },
                 (saved: { tasks: Task[]; projects: Project[] }) => {
-                    expect(saved.tasks.find((task) => task.id === 't-site')?.tags).toEqual(['#site']);
+                    expect(saved.tasks.find((task) => task.id === 't-site')?.tags).toEqual(['#site', '#office', '#Alex']);
                     expect(saved.projects.find((project) => project.id === 'p-site')?.tagIds).toEqual(['#site']);
                 }],
         ] as const)('%s', async (_name, input, check) => {
@@ -874,11 +894,11 @@ describe('native host contract: Settings', () => {
                 }],
             ['deleteManageItem: person', { type: 'person', id: 'pe-dee' },
                 (saved: { people: Person[] }) => expect(saved.people.find((person) => person.id === 'pe-dee')?.deletedAt).toBe(fixture.now)],
-            ['deleteManageItem: context', { type: 'context', name: '@office' },
-                (saved: { tasks: Task[] }) => expect(saved.tasks.find((task) => task.id === 't-plant')?.contexts).toEqual(['@home'])],
+            ['deleteManageItem: folded context tag', { type: 'tag', name: '#office' },
+                (saved: { tasks: Task[] }) => expect(saved.tasks.find((task) => task.id === 't-plant')?.tags).toEqual(['#garden', '#home'])],
             ['deleteManageItem: tag', { type: 'tag', name: '#web' },
                 (saved: { tasks: Task[]; projects: Project[] }) => {
-                    expect(saved.tasks.find((task) => task.id === 't-site')?.tags).toEqual([]);
+                    expect(saved.tasks.find((task) => task.id === 't-site')?.tags).toEqual(['#office', '#Alex']);
                     expect(saved.projects.find((project) => project.id === 'p-site')?.tagIds).toEqual([]);
                 }],
         ] as const)('%s', async (_name, target, check) => {
@@ -893,7 +913,7 @@ describe('native host contract: Settings', () => {
         const host = await openHost();
         const before = new Map(useTaskStore.getState()._allTasks.map((task) => [task.id, task]));
         const projectsBefore = new Map(useTaskStore.getState()._allProjects.map((project) => [project.id, project]));
-        value(await host.saveManageEditor({ requestId: generateUUID(), target: shown(host, 'context', '@phone').edit, name: '@office' }));
+        value(await host.saveManageEditor({ requestId: generateUUID(), target: shown(host, 'tag', '#phone').edit, name: '#office' }));
         value(await host.saveManageEditor({ requestId: generateUUID(), target: shown(host, 'tag', '#urgent').edit, name: 'Later' }));
         value(await host.deleteManageItem({ requestId: generateUUID(), target: shown(host, 'area', 'a-errands').delete }));
         const changed = useTaskStore.getState()._allTasks.filter((task) => before.get(task.id) !== task).map((task) => task.id);
@@ -1000,15 +1020,15 @@ describe('native host contract: Settings', () => {
             expect(person('pe-alex')?.note).toBe('Release manager');
         });
 
-        it('saveManageEditor, context: never renames the context of a task that took it since', async () => {
+        it('saveManageEditor, folded context tag: never renames the tag of a task that took it since', async () => {
             const host = await open();
-            const input = { requestId: generateUUID(), target: shown(host, 'context', '@phone').edit, name: '@office' };
+            const input = { requestId: generateUUID(), target: shown(host, 'tag', '#phone').edit, name: '#office' };
             expect(value(await host.saveManageEditor(input))).toEqual({ changed: true });
-            await useTaskStore.getState().updateTask('t-errand', { contexts: ['@town', '@phone'] });
+            await useTaskStore.getState().updateTask('t-errand', { tags: ['#town', '#phone'] });
             const { result, wrote } = await replayAfterRestart((restarted) => restarted.saveManageEditor(input));
             expect(result).toMatchObject(stale);
             expect(wrote).toBe(false);
-            expect(taskOf('t-errand').contexts).toEqual(['@town', '@phone']);
+            expect(taskOf('t-errand').tags).toEqual(['#town', '#phone']);
         });
 
         it('saveManageEditor, tag: never renames the tag of a task that took it since', async () => {
@@ -1044,17 +1064,17 @@ describe('native host contract: Settings', () => {
             expect(person('pe-dee')?.deletedAt).toBeUndefined();
         });
 
-        it('deleteManageItem, context: never removes a context a task took since', async () => {
+        it('deleteManageItem, folded context tag: never removes a tag a task took since', async () => {
             const host = await open();
-            const input = { requestId: generateUUID(), target: shown(host, 'context', '@town').delete };
+            const input = { requestId: generateUUID(), target: shown(host, 'tag', '#town').delete };
             expect(value(await host.deleteManageItem(input))).toEqual({ changed: true });
 
             expect(await replayAfterRestart((restarted) => restarted.deleteManageItem(input))).toEqual({ result: unchanged, wrote: false });
-            await useTaskStore.getState().updateTask('t-call', { contexts: ['@phone', '@town'] });
+            await useTaskStore.getState().updateTask('t-call', { tags: ['#urgent', '#phone', '#town'] });
             const { result, wrote } = await replayAfterRestart((restarted) => restarted.deleteManageItem(input));
             expect(result).toMatchObject(stale);
             expect(wrote).toBe(false);
-            expect(taskOf('t-call').contexts).toEqual(['@phone', '@town']);
+            expect(taskOf('t-call').tags).toEqual(['#urgent', '#phone', '#town']);
         });
 
         it('deleteManageItem, tag: never removes a tag a project took since', async () => {
@@ -1082,17 +1102,17 @@ describe('native host contract: Settings', () => {
 
             sync(second);
             expect(await host.saveManageEditor(input)).toMatchObject(stale);
-            expect(taskOf('t-call').tags).toEqual(['#urgent']);
+            expect(taskOf('t-call').tags).toEqual(['#urgent', '#phone']);
         });
 
         it('checks a row\'s target as the view sent it, and refuses a write from a view read before a change', async () => {
             const host = await open();
-            const target = shown(host, 'context', '@phone').edit;
-            expect(target).toMatchObject({ type: 'context', name: '@phone', revision: expect.any(String) });
-            expect(value(host.checkManageEditor({ target, name: '@office' }))).toEqual({ nameTaken: false, saveDisabled: false, message: null });
+            const target = shown(host, 'tag', '#phone').edit;
+            expect(target).toMatchObject({ type: 'tag', name: '#phone', revision: expect.any(String) });
+            expect(value(host.checkManageEditor({ target, name: '#office' }))).toEqual({ nameTaken: false, saveDisabled: false, message: null });
             await useTaskStore.getState().updateTask('t-call', { title: 'Call the bank' });
-            expect(await host.saveManageEditor({ requestId: generateUUID(), target, name: '@office' })).toMatchObject(stale);
-            expect(taskOf('t-call').contexts).toEqual(['@phone']);
+            expect(await host.saveManageEditor({ requestId: generateUUID(), target, name: '#office' })).toMatchObject(stale);
+            expect(taskOf('t-call').tags).toEqual(['#urgent', '#phone']);
         });
     });
 

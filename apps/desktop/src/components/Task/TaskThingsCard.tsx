@@ -92,7 +92,7 @@ export function TaskThingsCard({
     const [requestedField, setRequestedField] = useState<CardFieldId>();
     const [openedFields, setOpenedFields] = useState<Set<CardFieldId>>(() => {
         const initial = new Set<CardFieldId>();
-        if (draft.tags.trim()) initial.add('tags');
+        if (draft.tags.trim() || draft.contexts.trim()) initial.add('tags');
         if (hasChecklist) initial.add('checklist');
         return initial;
     });
@@ -109,7 +109,7 @@ export function TaskThingsCard({
         resizeToContent(notesRef.current);
     }, [draft.description]);
 
-    const hasTags = Boolean(draft.tags.trim());
+    const hasTags = Boolean(draft.tags.trim() || draft.contexts.trim());
     useEffect(() => {
         if (!hasTags) return;
         setOpenedFields((current) => {
@@ -209,17 +209,22 @@ export function TaskThingsCard({
         setField('status', initialStatusRef.current === 'someday' ? 'next' : initialStatusRef.current);
     };
     const selectWhen = (dateKey: string) => {
-        restoreStatusFromSomeday();
+        if (['next', 'inbox', 'someday'].includes(draft.status)) {
+            setField('status', 'next');
+            setField('focusedToday', dateKey === todayKey);
+        }
         setField('startTime', withDate(draft.startTime, dateKey));
         setDatePopover(null);
     };
     const clearWhen = () => {
         restoreStatusFromSomeday();
+        setField('focusedToday', false);
         setField('startTime', '');
         setDatePopover(null);
     };
     const selectSomeday = () => {
         setField('startTime', '');
+        setField('focusedToday', false);
         setField('status', 'someday');
         setDatePopover(null);
     };
@@ -331,7 +336,8 @@ export function TaskThingsCard({
                     )}
                     <div className="things-card-actions mt-2 flex items-center justify-end gap-0.5">
                         {thingsDesktop && openedFields.has('tags') && <div data-task-card-field="tags" className="things-tag-footer">
-                            <ThingsTags value={draft.tags} onChange={value => setField('tags', value)}
+                            <ThingsTags contexts={draft.contexts} projectId={draft.projectId} areaId={draft.areaId}
+                                onContexts={value => setField('contexts', value)} value={draft.tags} onChange={value => setField('tags', value)}
                                 label={t('taskEdit.tagsLabel')} removeLabel={tFallback(t, 'common.remove', language === 'fr' ? 'Retirer' : 'Remove')}
                                 newTagLabel={language === 'fr' ? 'Nouveau mot-clé' : 'New tag'} autoFocus={requestedField === 'tags'}/>
                         </div>}
@@ -437,7 +443,13 @@ export function TaskThingsCard({
                         setField('startTime', todayKey + 'T18:00');
                         setDatePopover(null);
                     } : undefined}
-                    onSomeday={selectSomeday}
+                    onAnytime={['next', 'inbox', 'someday'].includes(draft.status) ? () => {
+                        setField('status', 'next');
+                        setField('focusedToday', false);
+                        setField('startTime', '');
+                        setDatePopover(null);
+                    } : undefined}
+                    onSomeday={['next', 'inbox', 'someday'].includes(draft.status) ? selectSomeday : undefined}
                     onClear={clearWhen}
                     onClose={() => setDatePopover(null)}
                 />

@@ -55,7 +55,7 @@ describe('Android Project task selection writes (RN #1415, #1477)', () => {
             value(await run({ type: 'editTaskTokens', field: 'tags', mode: 'remove', values: ['#keep'], taskIds: ['two'], taskRevisions: revisions(['two']) }));
             expect(stored('two')?.tags).toEqual([]);
             value(await run({ type: 'organize', draft: { contexts: '@desk' }, taskIds: ['three'], taskRevisions: revisions(['three']) }));
-            expect(stored('three')?.contexts).toEqual(['@desk']);
+            expect(stored('three')).toMatchObject({ contexts: [], tags: expect.arrayContaining(['#desk']) });
         } finally { await s.close(); }
     });
 

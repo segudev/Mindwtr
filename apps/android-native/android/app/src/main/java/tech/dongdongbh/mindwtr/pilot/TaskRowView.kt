@@ -108,7 +108,7 @@ enum class RowStatus { Hidden, Icon }
 enum class RowStar { Hidden, Shown }
 
 
-internal val TaskRowGap = 6.dp
+internal val TaskRowGap = 0.dp
 
 
 private val MENU_STATUSES = listOf("inbox", "next", "waiting", "someday", "done", "reference")
@@ -170,15 +170,15 @@ fun TaskRowItem(
             Row(
                 Modifier.fillMaxWidth().clip(shape).background(c.bg)
                     .background(if (starred) theme.focusRowBg else if (available && !selecting) theme.availableBg else if (inboxRow && picked) c.filterBg else if (inboxRow) c.bg else c.taskItemBg)
-                    .then(if (inboxRow && !highlighted && !selecting && !starred) Modifier else Modifier.rnBorder(if (highlighted || selecting) 2.dp else if (starred) theme.focusRowBorderWidth else 1.dp,
-                        if (highlighted || picked || starred) c.tint else if (available && !selecting) theme.availableBorder else c.border, shape))
+                    // Flat rows: no box. Only a highlighted or selectable row draws an outline; starred rows get the wash alone.
+                    .then(if (!highlighted && !selecting) Modifier else Modifier.rnBorder(if (highlighted) 2.dp else 1.dp, if (highlighted || picked) c.tint else c.border, shape))
 
                     .pointerInput(canEdit, selecting, longPress != null) {
                         detectTapGestures(onLongPress = longPress?.let { { _: Offset -> if (canEdit) currentLongPress?.invoke() } }) { if (canEdit) onTap() }
                     }
                     .drawBehind {
 
-                        if (inboxRow && !highlighted && !selecting && !starred && !available) {
+                        if (!highlighted && !selecting && !starred && !available) {
                             val inset = if (completable) 52.dp else 16.dp
                             drawLine(c.border, Offset(inset.toPx(), size.height - 0.5f), Offset(size.width - 16.dp.toPx(), size.height - 0.5f), 1f)
                         }
@@ -186,7 +186,7 @@ fun TaskRowItem(
                             Size(3.dp.toPx(), size.height - 16.dp.toPx()), CornerRadius(2.dp.toPx()))
                     }
                     .heightIn(min = 56.dp)
-                    .padding(start = if (inboxRow && completable && !selecting) 4.dp else 16.dp, top = if (inboxRow) 6.dp else 10.dp, bottom = if (inboxRow) 6.dp else 10.dp, end = if (showStatus || showStar) 4.dp else 16.dp),
+                    .padding(start = if (inboxRow && completable && !selecting) 4.dp else 16.dp, top = if (inboxRow) 6.dp else 8.dp, bottom = if (inboxRow) 6.dp else 8.dp, end = if (showStatus || showStar) 4.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
 
@@ -196,7 +196,7 @@ fun TaskRowItem(
                         .clickable(enabled = canComplete, role = Role.Checkbox) { complete(task.id, task.taskRevision, askNext = true, inboxFeedback = true) }
                         .semantics { contentDescription = label; toggleableState = ToggleableState.Off },
                         contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(20.dp).rnBorder(1.5.dp, c.secondaryText, RoundedCornerShape(7.dp)))
+                        Box(Modifier.size(20.dp).rnBorder(1.5.dp, if (theme.isEink) c.text else c.secondaryText.copy(alpha = 0.78f), CircleShape))
                     }
                 }
                 if (selecting) Box(Modifier.padding(end = 12.dp).size(22.dp).clip(CircleShape).rnBorder(1.5.dp, c.tint, CircleShape)
@@ -206,10 +206,11 @@ fun TaskRowItem(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
 
-                        Text(task.title, style = (if (inboxRow) rnText(16, 500, 22) else rnText(15, 500, 20)).copy(textDirection = if (meta.rtl) TextDirection.Rtl else TextDirection.Ltr),
+                        Text(task.title, style = taskTitleStyle.copy(textDirection = if (meta.rtl) TextDirection.Rtl else TextDirection.Ltr),
                             color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             textAlign = if (meta.rtl) TextAlign.Right else TextAlign.Left,
-                            modifier = Modifier.weight(1f).testTag("task-row")
+                            // Hugs its text so the repeat and notes glyphs trail the title on every row, not the star or the row edge.
+                            modifier = Modifier.weight(1f, fill = false).testTag("task-row")
                                 .combinedClickable(enabled = canEdit, onClickLabel = t(if (!selecting) "common.edit" else if (picked) "task.deselect" else "task.select"),
                                     onLongClickLabel = actions?.longPressLabel, onLongClick = longPress) { onTap() }
                                 .semantics {
@@ -222,14 +223,13 @@ fun TaskRowItem(
                                 })
                         if (!details && meta.parts.any { it.kind == "recurrence" }) {
                             Icon(Lucide.Repeat, null, tint = c.secondaryText,
-                                modifier = Modifier.padding(start = 4.dp).size(12.dp))
+                                modifier = Modifier.padding(start = 6.dp).size(14.dp))
                         }
 
                         if (!details && meta.hasDescription) {
                             Icon(Lucide.AlignLeft, null, tint = c.secondaryText,
-                                modifier = Modifier.padding(start = 4.dp).size(12.dp))
+                                modifier = Modifier.padding(start = 6.dp).size(14.dp))
                         }
-                        if (showStar) StarButton(model, task, starBlocked?.takeIf { !task.isFocusedToday })
                     }
                     if (details) meta.description?.let { json ->
                         val description = remember(json) { JSONObject(json) }
@@ -241,7 +241,7 @@ fun TaskRowItem(
 
                     val parts = if (details) meta.parts else meta.parts.filter { !it.detail }
                     if (parts.isNotEmpty()) {
-                        FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                             for (part in parts) {
                                 if (part.kind == "checklist") ChecklistBadge(part) { toggleRowChecklist(task.id) }
@@ -263,6 +263,8 @@ fun TaskRowItem(
                         }
                     }
                 }
+                // The star is its own column, centred on the row: inside the title line its 44dp target pushed the metadata down.
+                if (showStar) StarButton(model, task, starBlocked?.takeIf { !task.isFocusedToday })
                 if (showStatus) StatusControl(model, task, completable && !selecting)
             }
         }
@@ -284,19 +286,19 @@ private fun MetaPartView(part: MetaPart, onClick: (() -> Unit)? = null, relative
     when (part.kind) {
         "project", "area" -> Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(theme.einkSafe(coreColorOrNull(part.dotColor) ?: c.tint)))
-            MetaText(part.text, c.secondaryText, 500, Modifier.padding(start = 4.dp))
+            MetaText(part.text, c.secondaryText, 400, Modifier.padding(start = 4.dp))
         }
         "projectDeadline", "dateIssue" -> MetaText(part.text, theme.metaAmber, 600, maxLines = if (part.kind == "dateIssue") 1 else 2)
         "context", "tag" -> Row(verticalAlignment = Alignment.CenterVertically) {
-            MetaText(part.text, if (part.kind == "context") theme.context else theme.tag, 500)
+            MetaText(part.text, if (part.kind == "context") theme.context else theme.tag, 400)
             if (part.overflow > 0) MetaText("+${part.overflow}", c.secondaryText, 500, Modifier.padding(start = 4.dp))
         }
         "due", "start" -> {
             val color = if (part.kind == "due") when (part.tone) { "overdue" -> c.danger; "dueSoon" -> c.warning; else -> c.secondaryText } else c.secondaryText
             if (relativeScheduleDates) Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (part.kind == "start") Lucide.ArrowRight else Lucide.Calendar, null, tint = color, modifier = Modifier.size(12.dp))
-                MetaText(part.text, color, if (part.kind == "due") 600 else 500, Modifier.padding(start = 4.dp))
-            } else MetaText(part.text, color, if (part.kind == "due") 600 else 500)
+                MetaText(part.text, color, if (part.kind == "due") 500 else 400, Modifier.padding(start = 4.dp))
+            } else MetaText(part.text, color, if (part.kind == "due") 500 else 400)
         }
         "checklist" -> MetaIcon(Lucide.ListChecks, "${part.done}/${part.of}", 13)
 
@@ -426,7 +428,7 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
     BackHandler { showStatusMenu(null) }
     Box(Modifier.fillMaxSize().windowScrim(theme.menuScrim).pointerInput(Unit) { detectTapGestures { showStatusMenu(null) } }
         .padding(20.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, Corners.floatingShape).clip(Corners.floatingShape)
             .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.padding(20.dp)) {
             Text(t("taskStatus.changeStatus"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() })
@@ -440,8 +442,8 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
 
                     val backdate = if (status == "done" && task.status != "done" && failedAction == null) { { showStatusMenu(null); completedAt.open(task, "complete") } } else null
                     Row(
-                        Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth(0.42f).clip(RoundedCornerShape(20.dp)).then(if (current) Modifier.background(colors.bg) else Modifier)
-                            .rnBorder(1.dp, colors.text, RoundedCornerShape(20.dp))
+                        Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth(0.42f).clip(Corners.floatingShape).then(if (current) Modifier.background(colors.bg) else Modifier)
+                            .rnBorder(1.dp, colors.text, Corners.floatingShape)
                             .combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = backdate?.let { t("task.completeBackdateHintMobile") },
                                 onLongClick = backdate) { chooseStatus(task, status) }
                             .semantics { selected = current }
@@ -541,7 +543,7 @@ private fun DatesSheet(model: InboxViewModel) = with(model) {
     BackHandler { closeDates() }
     Box(Modifier.fillMaxSize().windowScrim(theme.menuScrim).pointerInput(Unit) { detectTapGestures { closeDates() } }
         .padding(20.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, Corners.floatingShape).clip(Corners.floatingShape)
             .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.padding(20.dp).testTag("dates-sheet")) {
             Text(sheet.getString("title"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() })
@@ -551,7 +553,7 @@ private fun DatesSheet(model: InboxViewModel) = with(model) {
                     val label = part.getString("label")
                     val value = part.getString("value")
                     Text(label.replaceFirstChar { it.uppercase() }, style = rnText(14, 500), color = c.secondaryText, modifier = Modifier.padding(top = 12.dp))
-                    val pill = RoundedCornerShape(20.dp)
+                    val pill = Corners.floatingShape
                     Box(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 48.dp).clip(pill).rnBorder(1.dp, c.border, pill)
                         .clickable(role = Role.Button) { datesPicker = field }.semantics { contentDescription = "$label, $value" }
                         .testTag("dates-$field").padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -565,7 +567,7 @@ private fun DatesSheet(model: InboxViewModel) = with(model) {
             }
             val canSave = writable && !busy && failedAction == null
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val pill = RoundedCornerShape(20.dp)
+                val pill = Corners.floatingShape
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(pill).rnBorder(1.dp, c.border, pill).clickable(role = Role.Button) { closeDates() }
                     .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Text(sheet.getString("cancel"), style = rnText(14, 500), color = c.text)
@@ -583,7 +585,7 @@ private fun DatesSheet(model: InboxViewModel) = with(model) {
 @Composable
 private fun StatusMenuAction(label: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(20.dp)
+    val shape = Corners.floatingShape
     Box(Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth().heightIn(min = 44.dp).clip(shape).rnBorder(1.dp, c.border, shape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
         .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -609,7 +611,7 @@ fun ToastCard(model: InboxViewModel, modifier: Modifier) {
     val (title, message, tone, action, onAction) = model.toast ?: return
     val theme = LocalTheme.current
     val c = theme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = Corners.floatingShape
     Row(
         modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp).fillMaxWidth().heightIn(min = 56.dp)
             .shadow(10.dp, shape).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)

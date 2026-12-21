@@ -1,3 +1,4 @@
+import { foldContextsIntoTags } from './tag-rules';
 
 
 
@@ -208,10 +209,11 @@ export const getCaptureModalCopilotTokens = (settings: AppSettings, tasks: Task[
 
 export function applyCaptureModalCopilotProps(props: Partial<Task>, applied: CaptureModalCopilotApplied,
     timeEstimatesEnabled: boolean): Partial<Task> {
+    // A suggested context lands in tags: contexts are tags in this fork.
     return { ...props,
-        ...(applied.context ? { contexts: Array.from(new Set([...(props.contexts ?? []), applied.context])) } : {}),
         ...(timeEstimatesEnabled && applied.timeEstimate && !props.timeEstimate ? { timeEstimate: applied.timeEstimate } : {}),
-        ...(applied.tags.length ? { tags: Array.from(new Set([...(props.tags ?? []), ...applied.tags])) } : {}),
+        ...(applied.context || applied.tags.length ? { tags: foldContextsIntoTags(Array.from(new Set([...(props.tags ?? []), ...applied.tags])),
+            applied.context ? [applied.context] : []) } : {}),
     };
 }
 

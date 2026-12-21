@@ -18,7 +18,7 @@ const DatabaseSync = (require('node:sqlite') as { DatabaseSync: new (path: strin
 const ID = '00000000-0000-4000-8000-000000000590', AT = '2026-10-11T00:00:00.000Z';
 const future = '2090-10-11T00:00:00.000Z';
 const sentinel = 'PRIVATE_SENTINEL_590';
-const seedData = (): AppData => ({ tasks: [{ id: 'raw', title: 'Raw', status: 'done', tags: ['keep'], contexts: ['@raw'],
+const seedData = (): AppData => ({ tasks: [{ id: 'raw', title: 'Raw', status: 'done', tags: ['keep', '#raw'], contexts: [],
     focusOrder: 9, deletedAt: AT, createdAt: AT, updatedAt: AT, rev: 7 }], projects: [], sections: [], areas: [], people: [],
     settings: { deviceId: 'device', ai: { provider: 'openai-compatible', model: 'custom-assistant', copilotModel: 'custom-copilot', baseUrl: sentinel,
         openAIExtraBodyParams: { nested: sentinel }, speechToText: { enabled: true, provider: 'gemini', offlineModelPath: sentinel, baseUrl: sentinel, unknown: sentinel },
@@ -57,7 +57,7 @@ async function open(path: string, seed = false, data = seedData()) {
     await useTaskStore.getState().fetchData({ throwOnError: true }); await flushPendingSave();
     expect(await createNativeHostContract().activate({ writeSafetyReady: true })).toMatchObject({ ok: true });
     await flushPendingSave();
-    if (seed) db.prepare('UPDATE tasks SET contexts = ?, tags = ?, focusOrder = ? WHERE id = ?').run('[ "@raw" ]', '[ "keep" ]', 9, 'raw');
+    if (seed) db.prepare('UPDATE tasks SET contexts = ?, tags = ?, focusOrder = ? WHERE id = ?').run('[ ]', '[ "keep", "#raw" ]', 9, 'raw');
     const create = () => createNativeVoiceMethods({ revision: () => "voice-fixture", formatDate: () => () => "fixture date", requestIdPattern: /^[0-9a-f-]{36}$/, readiness: () => ({ ok: true, value: null }),
         t: () => getTranslator('en'), save: async () => {
             try { await flushPendingSave(); if (useTaskStore.getState().persistenceFailure) throw new Error(); return { ok: true, value: null }; }
@@ -117,7 +117,7 @@ describe('native voice real SQLite metadata ownership', () => {
         const speech = await preparedResult(env, audio.request, { transcript: 'Buy milk tomorrow', title: 'Buy milk', tags: ['errand'], contexts: ['shop'], projectTitle: 'Errands', dueDate: '2026-10-30' });
         expect(command(await env.methods.commitResult(speech))).toEqual({ taskId: ID, outcome: 'applied' });
         const data = await env.adapter.getData({ rawTasks: true }), task = data.tasks.find(row => row.id === ID)!;
-        expect(task).toMatchObject({ title: 'Buy milk', tags: ['#errand'], contexts: ['@shop'], dueDate: '2026-10-30' });
+        expect(task).toMatchObject({ title: 'Buy milk', tags: ['#errand', '#shop'], contexts: [], dueDate: '2026-10-30' });
         expect(data.projects).toHaveLength(1); expect(task.projectId).toBe(data.projects[0].id);
         expect(receipts(env.db)).toHaveLength(2); expect(JSON.stringify(receipts(env.db))).not.toContain(sentinel);
         expect(JSON.stringify(settings(env.db))).toContain(sentinel); expect(settings(env.db)).not.toEqual(beforeSettings);
@@ -137,7 +137,7 @@ describe('native voice real SQLite metadata ownership', () => {
         const cold = await open(path);
         expect(command(await cold.methods.recoverCapture(audio))).toEqual({ kind: 'authorized' });
         const saved = command(await cold.methods.commitCapture(audio));
-        expect(saved).toMatchObject({ generated: false, taskAtSave: { tags: ['#accepted'], contexts: ['@accepted'], timeEstimate: '30min' } });
+        expect(saved).toMatchObject({ generated: false, taskAtSave: { tags: ['#accepted'], contexts: [], timeEstimate: '30min' } });
         const before = rows(cold.db);
         expect(command(await cold.methods.commitCapture(audio))).toEqual(saved);
         expect(rows(cold.db)).toEqual(before);
@@ -145,7 +145,7 @@ describe('native voice real SQLite metadata ownership', () => {
             result: { transcript: '' }, at: AT };
         expect(command(await cold.methods.prepareResult(empty))).toEqual({ kind: 'noop', result: { taskId: ID, outcome: 'empty' } });
         expect((await cold.adapter.getData({ rawTasks: true })).tasks.find(task => task.id === ID))
-            .toMatchObject({ tags: ['#accepted'], contexts: ['@accepted'], timeEstimate: '30min' });
+            .toMatchObject({ tags: ['#accepted'], contexts: [], timeEstimate: '30min' });
         expect(rows(cold.db)).toEqual(before);
     });
 

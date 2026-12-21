@@ -169,10 +169,10 @@ describe('useCalendarComposer', () => {
         await act(async () => { await result.current.saveTaskComposer(); });
 
         expect(addTask).toHaveBeenCalledWith('Draft launch note', expect.objectContaining({
-            contexts: ['@computer'],
             projectId: 'project-1',
             startTime: new Date(2026, 3, 4, 8, 0).toISOString(),
-            tags: ['#deep'],
+            // Contexts are tags in this fork: typed @computer lands as #computer.
+            tags: ['#deep', '#computer'],
         }));
         expect(addProject).not.toHaveBeenCalled();
         expect(result.current.taskComposer).toBeNull();

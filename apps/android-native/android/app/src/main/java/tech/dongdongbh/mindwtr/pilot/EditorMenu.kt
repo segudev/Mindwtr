@@ -296,7 +296,7 @@ private fun EditorMenuCard(model: InboxViewModel, editor: TaskEditor, discard: (
         editor.model.canSkipOccurrence, editor.model.canCancel)
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
     MenuOverlay({ editorMenu.open = false }) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.controlShape
         Column(Modifier.width(220.dp).heightIn(max = maxHeight).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .clickable(enabled = false) {}.verticalScroll(rememberScrollState()).padding(vertical = 8.dp).testTag("editor-menu")) {
             if (!editor.readOnly && editor.tab != "view") {
@@ -331,14 +331,14 @@ private fun PromoteDialog(model: InboxViewModel) = with(model) {
     val theme = LocalTheme.current
     val c = theme.colors
     MenuOverlay({ editorMenu.promoteTitle = null }) {
-        val shape = RoundedCornerShape(12.dp)
-        Column(Modifier.padding(20.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).clickable(enabled = false) {}
+        val shape = Corners.controlShape
+        Column(Modifier.padding(20.dp).fillMaxWidth().clip(Corners.floatingShape).background(c.cardBg).rnBorder(1.dp, c.border, Corners.floatingShape).clickable(enabled = false) {}
             .padding(16.dp).testTag("promote-dialog")) {
 
 
             Text(t("task.createProjectFromTask"), style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
             Text(t("projects.projectName"), style = rnText(14, 400), color = c.text)
-            val inputShape = RoundedCornerShape(10.dp)
+            val inputShape = Corners.controlShape
             val name = t("projects.projectName")
             BasicTextField(title, { editorMenu.promoteTitle = it }, enabled = !busy, singleLine = true, textStyle = rnText(16, 400).copy(color = c.text),
                 cursorBrush = SolidColor(c.tint), modifier = Modifier.fillMaxWidth().clip(inputShape).background(c.inputBg)

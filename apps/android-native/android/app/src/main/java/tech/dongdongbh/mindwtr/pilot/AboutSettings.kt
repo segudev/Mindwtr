@@ -311,7 +311,7 @@ internal fun AboutSettings(model: InboxViewModel, view: JSONObject) {
         Column(Modifier.fillMaxWidth().heightIn(min = 196.dp).rnBorderBottom(c.border).padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Image(painterResource(R.drawable.about_app_icon), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.padding(bottom = 16.dp).size(84.dp).clip(RoundedCornerShape(20.dp)))
+                modifier = Modifier.padding(bottom = 16.dp).size(84.dp).clip(Corners.floatingShape))
             Text(view.getString("appName"), style = rnText(24, 700), color = c.text, maxLines = 2, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(bottom = 6.dp))
             Text(view.getString("versionText"), style = rnText(15, 500), color = c.secondaryText, maxLines = 2, textAlign = TextAlign.Center,
@@ -386,7 +386,7 @@ private fun FeedbackModal(model: InboxViewModel, view: JSONObject) {
         SideEffect { window?.setDimAmount(0f) }
         BoxWithConstraints(Modifier.fillMaxSize().background(theme.feedbackScrim).semantics { testTagsAsResourceId = true }
             .pointerInput(Unit) { detectTapGestures { about.closeFeedback() } }.imePadding().padding(18.dp), contentAlignment = Alignment.Center) {
-            val shape = RoundedCornerShape(18.dp)
+            val shape = Corners.floatingShape
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.88f).clip(shape).background(c.cardBg)
                 .rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }.testTag("feedback-modal")) {
 
@@ -426,7 +426,7 @@ private fun FeedbackModal(model: InboxViewModel, view: JSONObject) {
                             val on = category == draft.category
                             val label = text.getJSONObject("categories").getString(category)
                             val tone = if (on) c.tint else c.secondaryText
-                            val buttonShape = RoundedCornerShape(12.dp)
+                            val buttonShape = Corners.controlShape
                             Row(Modifier.weight(1f).heightIn(min = 42.dp).clip(buttonShape).background(if (on) c.tint.copy(alpha = 0x18 / 255f) else c.bg)
                                 .rnBorder(1.dp, if (on) c.tint else c.border, buttonShape)
                                 .clearAndSetSemantics { contentDescription = label; role = Role.Button; selected = on; testTag = "feedback-category-$category"; onClick { about.edit { copy(category = category) }; true } }
@@ -443,7 +443,7 @@ private fun FeedbackModal(model: InboxViewModel, view: JSONObject) {
                             for (place in view.getJSONArray("locations").let { list -> List(list.length()) { list.getString(it) } }) {
                                 val on = place == draft.location
                                 val label = text.getJSONObject("locations").getString(place)
-                                val chip = RoundedCornerShape(18.dp)
+                                val chip = Corners.floatingShape
                                 Box(Modifier.heightIn(min = 36.dp).clip(chip).background(if (on) c.tint.copy(alpha = 0x18 / 255f) else c.bg).rnBorder(1.dp, if (on) c.tint else c.border, chip)
                                     .clearAndSetSemantics { contentDescription = label; role = Role.Button; selected = on; testTag = "feedback-place-$place"
                                         onClick { about.edit { copy(location = if (on) "" else place) }; true } }
@@ -463,7 +463,7 @@ private fun FeedbackModal(model: InboxViewModel, view: JSONObject) {
                         about.edit { copy(email = typed) }
                     }
                     if (draft.category == "bug") {
-                        val rowShape = RoundedCornerShape(12.dp)
+                        val rowShape = Corners.controlShape
                         Row(Modifier.fillMaxWidth().clip(rowShape).background(c.bg).rnBorder(1.dp, c.border, rowShape).padding(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -480,7 +480,7 @@ private fun FeedbackModal(model: InboxViewModel, view: JSONObject) {
                     check?.menuText("visibleError")?.let { Notice(it, null, c.danger, wash = 0x18) }
                 }
                 Row(Modifier.fillMaxWidth().rnBorderTop(c.border).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                    val secondary = RoundedCornerShape(12.dp)
+                    val secondary = Corners.controlShape
                     val cancel = text.getString("cancel")
                     Box(Modifier.widthIn(min = 92.dp).heightIn(min = 44.dp).clip(secondary).rnBorder(1.dp, c.border, secondary)
                         .clearAndSetSemantics { contentDescription = cancel; role = Role.Button; onClick { about.closeFeedback(); true } }
@@ -507,7 +507,7 @@ private fun FieldLabel(label: String) = Text(label.uppercase(), style = padded(r
 
 @Composable
 private fun Notice(title: String, description: String?, color: Color, wash: Int) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     Column(Modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = wash / 255f)).rnBorder(1.dp, color.copy(alpha = 0x55 / 255f), shape)
         .padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(title, style = rnText(13, 600, 18), color = color)
@@ -519,7 +519,7 @@ private fun Notice(title: String, description: String?, color: Color, wash: Int)
 @Composable
 private fun PrimaryButton(label: String, enabled: Boolean, spinning: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val theme = LocalTheme.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     val alpha = if (enabled) 1f else 0.5f
     Row(modifier.heightIn(min = 44.dp).clip(shape).background(theme.filledBg.copy(alpha = theme.filledBg.alpha * alpha))
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { onClick(); true } else disabled() }
@@ -534,7 +534,7 @@ private fun PrimaryButton(label: String, enabled: Boolean, spinning: Boolean, mo
 @Composable
 private fun FeedbackField(value: String, label: String, placeholder: String, multiline: Boolean, tag: String, modifier: Modifier = Modifier, change: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     BasicTextField(value, change, singleLine = !multiline, cursorBrush = SolidColor(c.tint),
         textStyle = (if (multiline) rnText(14, 400, 20) else rnText(14, 400)).copy(color = c.text),
         keyboardOptions = if (multiline) KeyboardOptions.Default else KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),

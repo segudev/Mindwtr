@@ -233,7 +233,7 @@ describe('buildTaskRowMeta', () => {
         const absolute = buildTaskRowMeta(input);
         const focus = buildTaskRowMeta({ ...input, relativeScheduleDates: true });
         expect(focus.relativeScheduleDates).toBe(true);
-        expect(focus.parts.find((part) => part.kind === 'start')).toMatchObject({ text: 'Start: Today · 09:15' });
+        expect(focus.parts.find((part) => part.kind === 'start')).toMatchObject({ text: 'Today · 09:15' });
         expect(focus.parts.find((part) => part.kind === 'due')).toMatchObject({ text: 'Thursday', accessibilityLabel: 'Due: 2026-11-12' });
         expect(focus.accessibilityLabel).toContain('Start: 2026-11-10');
         expect(focus.accessibilityLabel).toContain('09:15');
@@ -243,6 +243,15 @@ describe('buildTaskRowMeta', () => {
         expect(absolute.parts.find((part) => part.kind === 'start')?.text).toContain('2026-11-10');
         expect(absolute.parts.find((part) => part.kind === 'due')).not.toHaveProperty('accessibilityLabel');
         expect(JSON.stringify(row)).toBe(original);
+    });
+
+    it('reads an overdue date as distance and says Overdue to TalkBack', () => {
+        const row = task({ dueDate: '2026-11-05' });
+        const meta = buildTaskRowMeta({ ...base, task: row, now: new Date(2026, 10, 10, 12), relativeScheduleDates: true,
+            dateFormatting: { language: 'en', dateFormat: 'ymd', timeFormat: '24h' } });
+        expect(meta.parts.find((part) => part.kind === 'due')).toMatchObject({ text: '5 days ago', tone: 'overdue' });
+        expect(meta.parts.find((part) => part.kind === 'due')?.accessibilityLabel).toMatch(/2026-11-05$/);
+        expect(meta.parts.find((part) => part.kind === 'due')?.accessibilityLabel).toMatch(/^(Overdue|agenda\.overdue), /);
     });
 
     it('uses the Project override for its dot while keeping overdue and priority tones', () => {
@@ -337,8 +346,8 @@ describe('getTaskRowMetaValidUntil', () => {
         expect(getTaskRowMetaValidUntil(row, before, withoutAge)).toBeNull();
         expect(getTaskRowMetaValidUntil(row, before, withoutAge, { relativeScheduleDates: true })).toBe(midnight.getTime());
         const input = { task: row, lookup: {}, features: withoutAge, language: 'en' as const, dateFormatting: {}, t, relativeScheduleDates: true };
-        expect(buildTaskRowMeta({ ...input, now: before }).parts.find((part) => part.kind === 'start')?.text).toBe('Start: Tomorrow');
-        expect(buildTaskRowMeta({ ...input, now: midnight }).parts.find((part) => part.kind === 'start')?.text).toBe('Start: Today');
+        expect(buildTaskRowMeta({ ...input, now: before }).parts.find((part) => part.kind === 'start')?.text).toBe('Tomorrow');
+        expect(buildTaskRowMeta({ ...input, now: midnight }).parts.find((part) => part.kind === 'start')?.text).toBe('Today');
     });
 
     it('keeps an earlier due-tone transition ahead of the wording midnight', () => {

@@ -82,7 +82,7 @@ fun BulkBar(model: InboxViewModel, bulk: JSONObject, reorder: (() -> Unit)? = nu
     val labels = bulk.getJSONObject("labels")
 
     val enabled = { control: JSONObject -> idle && control.getBoolean("enabled") }
-    Column(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
+    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(bar.getString("countLabel"), style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.weight(1f))
@@ -140,7 +140,7 @@ internal fun BulkExitButton(label: String, enabled: Boolean, onExit: () -> Unit)
 @Composable
 internal fun BarButton(label: String, enabled: Boolean, background: Color, color: Color, description: String = label, selected: Boolean? = null,
                       weight: Int = 600, icon: ImageVector? = null, tag: String? = null, action: () -> Unit) {
-    Row(Modifier.fade(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(6.dp)).background(background)
+    Row(Modifier.fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape).background(background)
         .clearAndSetSemantics {
             contentDescription = description; role = Role.Button
             selected?.let { this.selected = it }
@@ -180,7 +180,7 @@ private fun ModalCard(model: InboxViewModel, content: @Composable () -> Unit) {
     val close = t("common.close")
     Box(Modifier.fillMaxSize().windowScrim(theme.pickerScrim).clickable(role = Role.Button) { model.menu.keepDialog(null) }
         .semantics { contentDescription = close }.windowImePadding().padding(20.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(theme.colors.cardBg)
+        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(Corners.controlShape).background(theme.colors.cardBg)
             .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
 }
@@ -197,7 +197,7 @@ private fun TextAction(label: String, color: Color, enabled: Boolean, action: ()
 internal fun ModalInput(value: String, placeholder: String, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, onDone: (() -> Unit)? = null,
                        onChange: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     BasicTextField(value, onChange, enabled = enabled, singleLine = true, textStyle = rnText(14, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = onDone?.let { done -> KeyboardActions(onDone = { done() }) } ?: KeyboardActions.Default,
         modifier = modifier.fillMaxWidth().semantics { contentDescription = description },
@@ -220,7 +220,7 @@ fun OrganizeDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
     val close = organize.getString("closeLabel")
     BoxWithConstraints(Modifier.fillMaxSize().windowScrim(theme.pickerScrim).clickable(role = Role.Button) { if (!model.busy) keepDialog(null) }
         .semantics { contentDescription = close }.padding(WindowInsets.ime.asPaddingValues()).padding(20.dp), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.controlShape
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = maxHeight * 0.86f).clip(shape)
             .background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -306,7 +306,7 @@ fun OrganizeDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
                 val apply = organize.getString("applyLabel")
 
                 val canApply = !locked && (bulkView?.let { it.optInt("selectedCount", it.optJSONArray("selectedIds")?.length() ?: 0) } ?: 0) > 0
-                Row(Modifier.fade(if (canApply) 1f else 0.6f).heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp)).background(theme.filledBg)
+                Row(Modifier.fade(if (canApply) 1f else 0.6f).heightIn(min = 40.dp).clip(Corners.controlShape).background(theme.filledBg)
                     .clearAndSetSemantics { contentDescription = apply; role = Role.Button; if (canApply) onClick { organizeApply(); true } else disabled() }
                     .clickable(enabled = canApply) { organizeApply() }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -336,7 +336,7 @@ private fun Section(label: String, content: @Composable () -> Unit) = Column(ver
 @Composable
 private fun OrganizeChip(label: String, selected: Boolean, enabled: Boolean, action: () -> Unit) {
     val c = LocalTheme.current.colors
-    Box(Modifier.fade(if (enabled) 1f else 0.45f).heightIn(min = 34.dp).clip(CircleShape).background(if (selected) c.tint else c.filterBg).rnBorder(1.dp, if (selected) c.tint else c.border, CircleShape)
+    Box(Modifier.fade(if (enabled) 1f else 0.45f).heightIn(min = 34.dp).clip(Corners.controlShape).background(if (selected) c.tint else c.filterBg).rnBorder(1.dp, if (selected) c.tint else c.border, Corners.controlShape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; this.selected = selected; if (enabled) onClick { action(); true } else disabled() }
         .clickable(enabled = enabled, onClick = action).padding(horizontal = 12.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         Text(label, style = rnText(12, 700), color = if (selected) c.onTint else c.text)
@@ -347,7 +347,7 @@ private fun OrganizeChip(label: String, selected: Boolean, enabled: Boolean, act
 @Composable
 private fun PickerRow(description: String, value: String, enabled: Boolean, action: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Row(Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth().heightIn(min = 42.dp).clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)
         .clearAndSetSemantics { contentDescription = description; role = Role.Button; if (enabled) onClick { action(); true } else disabled() }
         .clickable(enabled = enabled, onClick = action).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -370,7 +370,7 @@ private fun DateField(model: InboxViewModel, open: JSONObject, date: JSONObject,
             val shown = open.menuText("typed:$field") ?: date.getString(if (editing) "value" else "displayValue")
             ModalInput(shown, date.getString("placeholder"), label, Modifier.weight(1f).onFocusChanged { editing = it.isFocused }) { organizeType(field, it) }
             val calendar = date.getString("calendarAccessibilityLabel")
-            val shape = RoundedCornerShape(8.dp)
+            val shape = Corners.controlShape
             val openCalendar = { keepDialog(JSONObject(open.toString()).put("datePicker", field)) }
             Box(Modifier.size(44.dp).clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)
                 .clearAndSetSemantics { contentDescription = calendar; role = Role.Button; if (!locked) onClick { openCalendar(); true } else disabled() }
@@ -383,7 +383,7 @@ private fun DateField(model: InboxViewModel, open: JSONObject, date: JSONObject,
                 val on = chip.getBoolean("selected")
                 val spoken = chip.getString("accessibilityLabel")
                 val pick = { organizeDate(field, chip.getJSONObject("edit")) }
-                Box(Modifier.weight(1f).widthIn(min = 44.dp).heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.tint else c.filterBg).rnBorder(1.dp, if (on) c.tint else c.border, CircleShape)
+                Box(Modifier.weight(1f).widthIn(min = 44.dp).heightIn(min = 44.dp).clip(Corners.controlShape).background(if (on) c.tint else c.filterBg).rnBorder(1.dp, if (on) c.tint else c.border, Corners.controlShape)
                     .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; selected = on; if (!locked) onClick { pick(); true } else disabled() }
                     .clickable(enabled = !locked) { pick() }.padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
                     Text(chip.getString("label"), style = rnText(12, 600).compact(), color = if (on) c.onTint else c.secondaryText, textAlign = TextAlign.Center, maxLines = 2)
@@ -403,7 +403,7 @@ private fun OrganizePicker(model: InboxViewModel, open: JSONObject, kind: String
     val title = organize.getJSONObject(kind).getString("label")
     Box(Modifier.fillMaxSize().windowScrim(theme.pickerScrim).clickable(role = Role.Button) { organizePicker(null) }.padding(WindowInsets.ime.asPaddingValues()).padding(20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(14.dp)
+        val shape = Corners.controlShape
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.8f).dp).clip(shape)
             .background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {

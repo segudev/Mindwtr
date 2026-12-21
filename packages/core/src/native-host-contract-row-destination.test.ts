@@ -16,7 +16,7 @@ const value = <T,>(result: { ok: true; value: T } | { ok: false; error: { code: 
 const task = (patch: Partial<Task> = {}): Task => ({
     id: ID, title: '  Reference filing  ', status: 'next', description: 'Retain memo and metadata',
     createdAt: '2026-09-01T12:00:00.000Z', updatedAt: '2026-10-02T12:00:00.000Z', rev: 3, revBy: 'device-a',
-    tags: ['#first', '#second'], contexts: ['@home'], projectId: 'parent', sectionId: 'section',
+    tags: ['#first', '#second'], contexts: [], projectId: 'parent', sectionId: 'section',
     order: 2, orderNum: 2, boardOrder: 7, timeSpentMinutes: 45, isFocusedToday: true, focusOrder: 2,
     recurrence: { rule: 'daily', strategy: 'after-completion', seriesId: ID }, dueDate: '2026-10-01',
     checklist: [{ id: 'duplicate', title: 'Keep', isCompleted: true }, { id: 'duplicate', title: '  ', isCompleted: false }],

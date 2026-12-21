@@ -403,7 +403,7 @@ describe('ProjectsView', () => {
             await actual.flushPendingSave();
             expect(useTaskStore.getState()._tasksById.get(task.id)).toMatchObject({
                 projectId: task.projectId, sectionId: task.sectionId, order: 4, orderNum: 4,
-                title: 'Edited after moving', contexts: ['@new'], status: 'waiting',
+                title: 'Edited after moving', contexts: [], tags: expect.arrayContaining(['#new']), status: 'waiting', // contexts are tags in this fork
             });
         } finally {
             await actual.flushPendingSave();

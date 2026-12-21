@@ -107,7 +107,7 @@ internal fun NotificationsSettings(model: InboxViewModel, view: JSONObject) = wi
             val denied = remember(model.resumes) { ReminderAlarms.exactAlarmsDenied(context) }
             if (denied) SettingRow(notice.getString("label"), notice.getString("description"), true, Modifier.testTag("exact-alarm-notice")) {
                 val action = notice.getString("actionLabel")
-                val shape = RoundedCornerShape(10.dp)
+                val shape = Corners.controlShape
                 val theme = LocalTheme.current
 
                 Box(Modifier.widthIn(min = 92.dp).heightIn(min = 42.dp).clip(shape).background(theme.manageButton).rnBorder(1.dp, theme.manageButton, shape)

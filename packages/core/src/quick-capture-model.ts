@@ -39,6 +39,7 @@ export type QuickCaptureOptions = {
     canvas?: {
         status?: 'inbox' | 'next' | 'waiting' | 'someday' | 'reference' | 'done';
         tags?: string[];
+        contexts?: string[];
         checklist?: Task['checklist'];
         reminderPolicy?: 'send' | 'skip';
         repeat?: 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -580,6 +581,7 @@ export function buildQuickCaptureRequest(
                 if (pickedDueDate) taskProps.dueDate = pickedDueDate;
                 if (options.startTime) taskProps.startTime = options.startTime;
                 const canvas = options.canvas;
+                if (canvas?.contexts?.length) taskProps.contexts = [...new Set([...(taskProps.contexts ?? []), ...canvas.contexts])];
                 if (canvas?.tags?.length) taskProps.tags = [...new Set([...(taskProps.tags ?? []), ...canvas.tags])];
                 if (canvas?.checklist?.length) taskProps.checklist = canvas.checklist;
                 if (canvas?.reminderPolicy) taskProps.reminderPolicy = canvas.reminderPolicy;

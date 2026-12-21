@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,14 +30,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -133,7 +134,7 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
         if (reorder != null) return FocusReorder(model, reorder, modifier)
 
         PullToSync(model, modifier) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp + LocalDockInset.current)) {
                 val view = focus
                 val sections = view?.sections.orEmpty()
                 val reviewCount = view?.reviewProjects?.size ?: 0
@@ -147,7 +148,7 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
                 if (view != null && pomodoro) item(key = "pomodoro") { Box(Modifier.padding(top = 6.dp)) { PomodoroCard(model) } }
                 if (view != null) item(key = "date") {
 
-                    Row(Modifier.fillMaxWidth().padding(top = if (pomodoro) 0.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
+                    Row(Modifier.fillMaxWidth().padding(end = 4.dp, top = if (pomodoro) 0.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 
                         FocusDateLabel(view.dateLabel, Modifier.weight(1f).padding(start = 4.dp, end = 4.dp))
@@ -159,33 +160,23 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
 
                 if (view != null && shown == 0 && reviewCount == 0) item(key = "empty") {
                     val empty = view.controls?.optJSONObject("empty")
-                    Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(empty?.getString("title") ?: t("agenda.allClear"), style = rnText(16, 700), color = c.text, textAlign = TextAlign.Center)
-                        Text(empty?.getString("subtitle") ?: t("agenda.noTasks"), style = rnText(12, 600), color = c.secondaryText, textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 4.dp))
-                    }
+                    IconEmptyState(Lucide.CheckCircle2Thin, empty?.getString("title") ?: t("agenda.allClear"),
+                        empty?.getString("subtitle") ?: t("agenda.noTasks"))
                 }
                 var first = true
-                var focusShown = false
-                // A hairline under Today's Focus keeps the sections after it from reading as part of today.
-                fun separateFromFocus() {
-                    if (!focusShown) return
-                    focusShown = false
-                    item(key = "focus-separator") {
-                        Box(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 2.dp).height(1.dp).background(c.border))
-                    }
-                }
+                // Rhythm: a header after task rows gets room to open a new group; one after a folded header stays close.
+                var afterRows = false
                 for (section in focus?.sections.orEmpty()) {
                     if (section.total == 0) continue
-                    if (section.key == "focus") focusShown = true else separateFromFocus()
                     val open = focusView.shows(section.key, section.keepsOpen)
 
                     val reorderable = controls?.optJSONObject("reorder")?.takeIf { section.key == "focus" }
-                    val top = if (first) 4.dp else 20.dp
+                    val top = if (first) 12.dp else if (afterRows) 20.dp else 4.dp
                     item(key = "title:${section.key}") {
 
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FocusSectionTitle(section.key, section.title, section.total, open, section.countLabel, Modifier.padding(top = top, bottom = 4.dp)) {
+                        // Spacing sits on the row so the reorder grip centres on the title, not on the title plus its gap.
+                        Row(Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FocusSectionTitle(section.key, section.title, section.total, open, section.countLabel) {
                                 toggleFocusSection(section.key, openSections)
                             }
                             reorderable?.let { ReorderToggle(model, it.getString("label"), it.getString("screenHint")) }
@@ -198,6 +189,7 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
                         }
                     }
                     first = false
+                    afterRows = open
                     if (!open) continue
 
 
@@ -233,9 +225,8 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
                     }
                 }
                 if (reviewCount > 0) {
-                    separateFromFocus()
                     val open = focusView.isOpen("reviewProjects")
-                    val top = if (first) 4.dp else 20.dp
+                    val top = if (first) 12.dp else if (afterRows) 20.dp else 4.dp
                     item(key = "title:reviewProjects") {
                         Row(Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp)) {
                             FocusSectionTitle("reviewProjects", t("agenda.reviewDueProjects"), reviewCount, open) { toggleFocusSection("reviewProjects", openSections) }
@@ -259,16 +250,18 @@ private fun RowScope.FocusSectionTitle(key: String, title: String, count: Int, o
     Row(
         Modifier.weight(1f).then(margin)
             .clearAndSetSemantics {
-                text = AnnotatedString(spoken); heading()
+                text = AnnotatedString(spoken); heading(); role = Role.Button
                 onClick(label = state) { onToggle(); true }
+                // TalkBack speaks "expanded" or "collapsed" from these, in the system language.
+                if (open) collapse { onToggle(); true } else expand { onToggle(); true }
             }
-            .clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle).heightIn(min = 44.dp).padding(start = 4.dp),
+            .clip(Corners.controlShape).clickable(onClick = onToggle).heightIn(min = 44.dp).padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FocusSectionIcon(key)
-        Text(title, style = rnText(17, 700), color = c.text, maxLines = 2,
+        Text(title, style = rnText(18, 650, 24, -0.3f), color = c.text, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f, fill = false))
-        Text(countLabel, style = rnText(14, 500), color = c.secondaryText, modifier = Modifier.padding(start = 8.dp))
+        Text(countLabel, style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(start = 8.dp))
         Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText,
             modifier = Modifier.padding(start = 6.dp).size(14.dp))
     }
@@ -278,16 +271,16 @@ private fun RowScope.FocusSectionTitle(key: String, title: String, count: Int, o
 @Composable
 private fun ReviewProjectCard(model: InboxViewModel, project: ReviewProject) = with(model) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Corners.controlShape
     val label = "${t("common.open")} ${project.title}"
     Row(
-        Modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 72.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).rnBorderBottom(c.border)
             .clickable(enabled = writable && !busy && failedAction == null, role = Role.Button) { menu.openProjects(project.id) }
             .clearAndSetSemantics { contentDescription = label }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tile = RoundedCornerShape(10.dp)
+        val tile = Corners.controlShape
         Box(Modifier.size(36.dp).clip(tile).background(c.filterBg).rnBorder(1.dp, LocalTheme.current.identityColorOrNull(project.color) ?: c.border, tile),
             contentAlignment = Alignment.Center) {
             Icon(Lucide.Folder, null, tint = c.text, modifier = Modifier.size(18.dp))

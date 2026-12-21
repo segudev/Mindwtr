@@ -582,6 +582,7 @@ export interface TaxonomyCatalog {
 }
 
 export interface AppSettings extends NotificationSettings {
+    tagRules?: import('./tag-rules').TagRule[];
     taxonomy?: TaxonomyCatalog;
     gtd?: GtdSettings;
     attachments?: AttachmentSettings;

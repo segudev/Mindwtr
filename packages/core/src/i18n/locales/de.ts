@@ -445,6 +445,8 @@ export const deOverrides: Record<string, string> = {
         'task.cancel': 'Aufgabe abbrechen',
         'task.cancelRecurringSeries': 'Wiederholungsserie abbrechen',
         'task.capturedAgo': 'Erfasst {{time}}',
+        'task.dueYesterday': 'Gestern',
+        'task.dueDaysAgo': 'Vor {{count}} Tagen',
         'task.cancelled': 'Abgebrochen',
         'task.cancelFailed': 'Aufgabe konnte nicht abgebrochen werden',
         'projects.cancel': 'Projekt abbrechen',

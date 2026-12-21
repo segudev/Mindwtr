@@ -5,7 +5,7 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Trash2, ChevronDown, ChevronRight, Pencil, Check, X, ExternalLink } from 'lucide-react';
 import { buildPersonSearchQuery, DEFAULT_AREA_COLOR, formatI18nTemplate, getPersonNameKey, getPersonTaskCounts, sortViewSectionDefinitions, translateWithFallback, useTaskStore, type Area, type Person, type ViewSectionDefinition,
-    baseTextCollator, buildSomedaySectionsSettingsUpdate, isManageAreaNameTaken, isSafePersonReferenceLink, orderSomedaySections, removeSomedaySection, renameSomedaySection, updateSettingsFromLatest,
+    mergeTagRules, setTagRule, tagParents, baseTextCollator, buildSomedaySectionsSettingsUpdate, isManageAreaNameTaken, isSafePersonReferenceLink, orderSomedaySections, removeSomedaySection, renameSomedaySection, updateSettingsFromLatest,
 } from '@mindwtr/core';
 import { AreaColorPicker } from '../projects/AreaColorPicker';
 import { sortAreasByColor, sortAreasByName } from '../projects/projects-utils';
@@ -496,7 +496,21 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
 
     const [tokenEditor, setTokenEditor] = useState<TokenEditorState | null>(null);
     const contextRows = tokenEditor?.kind === 'context' ? tokenEditor.values : allContexts;
+    const [showRules, setShowRules] = useState(false);
+    const rules = mergeTagRules(settings.tagRules);
+    const french = settings.language === 'fr';
+    const [ruleError, setRuleError] = useState(false);
+    const saveRule = async (kind: 'area' | 'parent', source: string, values: string[]) => {
+        setRuleError(false);
+        try {
+            await updateSettingsFromLatest(current => setTagRule(current, kind, source, values));
+        } catch {
+            setRuleError(true);
+        }
+    };
     const tagRows = tokenEditor?.kind === 'tag' ? tokenEditor.values : allTags;
+    const ancestry = new Map((showRules ? tagRows : []).map(token =>
+        [token, new Set(tagParents(rules, token).map(t => t.toLowerCase()))]));
     const editToken = (kind: 'context' | 'tag', from: string) => {
         if (tokenEditor?.failed || tokenEditor?.saving) return;
         setTokenEditor({ kind, from, values: kind === 'context' ? contextRows : tagRows,
@@ -876,6 +890,37 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                 title={resolveText('tags.title', 'Tags')}
                 count={tagRows.length}
             >
+                {ruleError && <p role="alert">{translate('common.error')}</p>}
+                {tagRows.length > 0 && <details className="py-2" onToggle={event => setShowRules(event.currentTarget.open)}>
+                    <summary className="cursor-pointer">{french ? 'Héritage et hiérarchie' : 'Inheritance and hierarchy'}</summary>
+                    <p className="my-2 text-sm text-muted-foreground">{french
+                        ? 'Les tâches héritent des mots-clés de leur domaine et de leur projet. Un filtre parent inclut ses enfants.'
+                        : 'Tasks inherit area and project tags. Filtering by a parent includes its children.'}</p>
+                    {showRules && areas.map(area => {
+                        const assigned = rules.find(r => r.kind === 'area' && r.key === area.id)?.tags ?? [];
+                        return <details key={area.id} className="py-1">
+                            <summary className="cursor-pointer">{area.name} · {assigned.join(', ')}</summary>
+                            <div className="flex flex-wrap gap-3 p-2">
+                                {tagRows.map(token => <label key={token} className="flex items-center gap-1">
+                                    <input type="checkbox" checked={assigned.includes(token)}
+                                        onChange={event => void saveRule('area', area.id, event.target.checked
+                                            ? [...assigned, token] : assigned.filter(t => t !== token))} />{token}
+                                </label>)}
+                            </div>
+                        </details>;
+                    })}
+                    <h4 className="mt-3 mb-2">{french ? 'Mot-clé parent' : 'Parent tag'}</h4>
+                    {showRules && tagRows.map(token => <label key={token} className="flex items-center justify-between gap-2 py-1">
+                        {token}
+                        <select className="bg-background border rounded px-2 py-1"
+                            value={rules.find(r => r.kind === 'parent' && r.key === token.toLowerCase())?.tags[0] ?? ''}
+                            onChange={event => void saveRule('parent', token, [event.target.value])}>
+                            <option value="">{french ? 'Aucun' : 'None'}</option>
+                            {tagRows.filter(parent => !ancestry.get(parent)?.has(token.toLowerCase()))
+                                .map(parent => <option key={parent} value={parent}>{parent}</option>)}
+                        </select>
+                    </label>)}
+                </details>}
                 {tagRows.length === 0 && (
                     <div className="text-sm text-muted-foreground py-2">
                         {resolveText('projects.noTags', 'No tags')}

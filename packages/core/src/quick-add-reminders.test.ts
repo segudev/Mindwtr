@@ -66,7 +66,7 @@ describe('capture reminder syntax', () => {
     it('preserves date, note, link, and taxonomy command boundaries in either order', () => {
         const parsed = parseQuickAdd('Call /note:bring papers /remind-due:1d /due:tomorrow 5pm /link:https://example.com /start:tomorrow 9am /remind-start:30m @phone #work', [], now);
         expect(parsed).toMatchObject({ title: 'Call', props: { description: 'bring papers', dueReminderLeadMinutes: 1440,
-            startReminderLeadMinutes: 30, contexts: ['@phone'], tags: ['#work'] } });
+            startReminderLeadMinutes: 30, tags: ['#work', '#phone'] } });
         expect(parsed.props.attachments?.[0].uri).toBe('https://example.com');
         expect(parsed.invalidDateCommands).toBeUndefined();
         const entries = buildQuickAddPreviewEntries(parsed, { t });

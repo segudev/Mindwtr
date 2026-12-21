@@ -532,6 +532,8 @@ export const koOverrides: Record<string, string> = {
         'task.cancel': '할 일 취소',
         'task.cancelRecurringSeries': '반복 시리즈 취소',
         'task.capturedAgo': '{{time}} 기록됨',
+        'task.dueYesterday': '어제',
+        'task.dueDaysAgo': '{{count}}일 전',
         'task.cancelled': '취소됨',
         'task.cancelFailed': '할 일을 취소하지 못했습니다',
         'projects.cancel': '프로젝트 취소',

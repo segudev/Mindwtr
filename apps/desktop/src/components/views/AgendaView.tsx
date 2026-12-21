@@ -1,3 +1,4 @@
+import { tagResolver } from '@mindwtr/core';
 import { getProjectAccentColor } from '@mindwtr/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
@@ -529,12 +530,13 @@ export function AgendaView() {
         void localDayKey;
         void futureStartTick;
         const now = new Date();
+        const resolve = tagResolver(projects, areas, settings);
         const active = baseActiveTasks.filter((task) => shouldShowTaskForStart(task, { now, granularity: 'time' }));
         return {
             activeTasks: active,
-            allTokens: getUsedTaskTokens(active, (task) => [...(task.contexts || []), ...(task.tags || [])], { includeAncestors: true }),
+            allTokens: getUsedTaskTokens(active, (task) => [...(task.contexts || []), ...resolve(task).tags], { includeAncestors: true }),
         };
-    }, [baseActiveTasks, localDayKey, futureStartTick]);
+    }, [baseActiveTasks, localDayKey, futureStartTick, projects, areas, settings]);
     const priorityOptions: TaskPriority[] = ['low', 'medium', 'high', 'urgent'];
     const energyLevelOptions: TaskEnergyLevel[] = ['low', 'medium', 'high'];
     const timeEstimateOptions = TIME_ESTIMATE_FILTER_OPTIONS;
@@ -725,6 +727,7 @@ export function AgendaView() {
         void futureStartTick;
         const now = new Date();
         const pools = buildFocusPools({
+            resolveTags: activeSavedFilter ? undefined : tagResolver(projects, areas, settings),
             tasks: globalFocusedTasks,
             visibleTasks: baseActiveTasks,
             isAreaVisible: (task) => taskMatchesAreaFilterSelection(task, resolvedAreaFilter, projectMap, areaById),
@@ -748,7 +751,7 @@ export function AgendaView() {
                     .map((task) => [task.id, safeFormatDate(task.startTime, 'p')]),
             ),
         };
-    }, [areaById, baseActiveTasks, effectiveFilterCriteria, futureStartTick, globalFocusedTasks, localDayKey, matchesSearchQuery, projectMap, projects, resolvedAreaFilter, t]);
+    }, [areas, settings, activeSavedFilter, areaById, baseActiveTasks, effectiveFilterCriteria, futureStartTick, globalFocusedTasks, localDayKey, matchesSearchQuery, projectMap, projects, resolvedAreaFilter, t]);
 
     const focusHiddenByAreaLabel = getFocusHiddenByAreaLabel(focusPools.selection, t);
     useEffect(() => {
@@ -886,8 +889,8 @@ export function AgendaView() {
     ]);
     const focusedTasks = sections.focusedTasks;
     const nextActionGroups = useMemo(() => (
-        groupTasks(effectiveNextGroupBy, { tasks: sections.nextActions, areas, projectMap, t, theme: settings?.theme })
-    ), [areas, effectiveNextGroupBy, projectMap, sections.nextActions, settings?.theme, t]);
+        groupTasks(effectiveNextGroupBy, { resolveTags: tagResolver(projects, areas, settings), tasks: sections.nextActions, areas, projectMap, t, theme: settings?.theme })
+    ), [areas, effectiveNextGroupBy, projectMap, projects, sections.nextActions, settings, t]);
     const todayTaskGroups = useMemo(() => {
         void futureStartTick;
         void localDayKey;

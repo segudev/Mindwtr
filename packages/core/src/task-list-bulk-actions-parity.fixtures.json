@@ -1296,16 +1296,12 @@
       "i-call",
       {
        "rev": [
-        0,
-        1
+        1,
+        2
        ],
        "status": [
         "inbox",
         "next"
-       ],
-       "updatedAt": [
-        "2026-09-20T12:00:00.000Z",
-        "2026-09-26T14:00:00.000Z"
        ]
       }
      ],
@@ -1798,16 +1794,12 @@
       "i-call",
       {
        "rev": [
-        0,
-        1
+        1,
+        2
        ],
        "status": [
         "inbox",
         "someday"
-       ],
-       "updatedAt": [
-        "2026-09-20T12:00:00.000Z",
-        "2026-09-26T14:00:00.000Z"
        ]
       }
      ],
@@ -2330,6 +2322,7 @@
         "updates": {
          "tags": [
           "#health",
+          "#phone",
           "#urgent"
          ]
         }
@@ -2352,21 +2345,19 @@
       "i-call",
       {
        "rev": [
-        0,
-        1
+        1,
+        2
        ],
        "tags": [
         [
-         "#health"
+         "#health",
+         "#phone"
         ],
         [
          "#health",
+         "#phone",
          "#urgent"
         ]
-       ],
-       "updatedAt": [
-        "2026-09-20T12:00:00.000Z",
-        "2026-09-26T14:00:00.000Z"
        ]
       }
      ],
@@ -3510,7 +3501,8 @@
      "description": "Remove tag",
      "tokens": [
       "#errand",
-      "#health"
+      "#health",
+      "#phone"
      ],
      "placeholder": "#tag",
      "multiSelect": true
@@ -3572,7 +3564,9 @@
        {
         "id": "i-call",
         "updates": {
-         "tags": []
+         "tags": [
+          "#phone"
+         ]
         }
        }
       ]
@@ -3583,18 +3577,17 @@
       "i-call",
       {
        "rev": [
-        0,
-        1
+        1,
+        2
        ],
        "tags": [
         [
-         "#health"
+         "#health",
+         "#phone"
         ],
-        []
-       ],
-       "updatedAt": [
-        "2026-09-20T12:00:00.000Z",
-        "2026-09-26T14:00:00.000Z"
+        [
+         "#phone"
+        ]
        ]
       }
      ],
@@ -7715,12 +7708,12 @@
          "projectId": "p-launch",
          "areaId": "<undefined>",
          "contexts": [
-          "@phone",
           "@desk",
           "@office"
          ],
          "tags": [
           "#health",
+          "#phone",
           "#q4",
           "#plan"
          ],
@@ -7761,16 +7754,6 @@
         "<undefined>",
         "Alice"
        ],
-       "contexts": [
-        [
-         "@phone"
-        ],
-        [
-         "@phone",
-         "@desk",
-         "@office"
-        ]
-       ],
        "dueDate": [
         "<undefined>",
         "2026-10-20"
@@ -7792,8 +7775,8 @@
         "p-launch"
        ],
        "rev": [
-        0,
-        1
+        1,
+        2
        ],
        "reviewAt": [
         "<undefined>",
@@ -7809,17 +7792,17 @@
        ],
        "tags": [
         [
-         "#health"
+         "#health",
+         "#phone"
         ],
         [
          "#health",
+         "#phone",
          "#q4",
-         "#plan"
+         "#plan",
+         "#desk",
+         "#office"
         ]
-       ],
-       "updatedAt": [
-        "2026-09-20T12:00:00.000Z",
-        "2026-09-26T14:00:00.000Z"
        ]
       }
      ],
@@ -7833,13 +7816,6 @@
        "assignedTo": [
         "<undefined>",
         "Alice"
-       ],
-       "contexts": [
-        [],
-        [
-         "@desk",
-         "@office"
-        ]
        ],
        "dueDate": [
         "2026-10-05",
@@ -7885,7 +7861,9 @@
         [],
         [
          "#q4",
-         "#plan"
+         "#plan",
+         "#desk",
+         "#office"
         ]
        ],
        "updatedAt": [
@@ -18267,7 +18245,7 @@
       [
        "Remove tag",
        "Remove tag",
-       true
+       false
       ],
       [
        "Delete",
@@ -19244,6 +19222,7 @@
         "updates": {
          "status": "someday",
          "tags": [
+          "#desk",
           "#later"
          ]
         }
@@ -19266,22 +19245,21 @@
       "n-post",
       {
        "rev": [
-        0,
-        1
+        1,
+        2
        ],
        "status": [
         "next",
         "someday"
        ],
        "tags": [
-        [],
         [
+         "#desk"
+        ],
+        [
+         "#desk",
          "#later"
         ]
-       ],
-       "updatedAt": [
-        "2026-09-19T12:00:00.000Z",
-        "2026-09-26T14:00:00.000Z"
        ]
       }
      ],
@@ -20252,8 +20230,8 @@
         "2026-09-26T14:00:00.000Z"
        ],
        "rev": [
-        1,
-        2
+        2,
+        3
        ]
       }
      ]
@@ -20298,8 +20276,8 @@
         "<undefined>"
        ],
        "rev": [
-        2,
-        3
+        3,
+        4
        ]
       }
      ]

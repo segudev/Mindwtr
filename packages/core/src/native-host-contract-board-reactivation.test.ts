@@ -19,7 +19,7 @@ const task = (patch: Partial<Task> = {}): Task => ({ id: ID, title: 'Reactivate'
     projectId: 'parent', sectionId: 'section', completedAt: '2026-10-12T12:00:00.000Z',
     createdAt: '2026-10-01T12:00:00.000Z', updatedAt: '2026-10-12T12:00:00.000Z',
     rev: 3, revBy: 'device-a', order: 17, orderNum: 17, boardOrder: 42,
-    tags: ['#keep'], contexts: ['@home'], checklist: [{ id: 'first', title: 'Keep order', isCompleted: false }],
+    tags: ['#keep'], contexts: [], checklist: [{ id: 'first', title: 'Keep order', isCompleted: false }],
     attachments: [{ id: 'first', kind: 'file', title: 'first.txt', uri: 'file:///first', createdAt: NOW },
         { id: 'second', kind: 'file', title: 'second.txt', uri: 'file:///second', createdAt: NOW }], ...patch });
 const seed = (source = task()): Partial<AppData> => ({ tasks: [source],

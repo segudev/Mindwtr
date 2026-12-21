@@ -132,7 +132,8 @@ describe('QuickAddModal live preview', () => {
         await openModalWithDraft();
 
         const preview = screen.getByTestId('quick-add-preview');
-        expect(preview).toHaveTextContent('@errands');
+        // Contexts are tags in this fork: the typed @errands previews as #errands.
+        expect(preview).toHaveTextContent('#errands');
         expect(preview).toHaveTextContent('#family');
 
         expect(preview).toHaveTextContent('Due Date');

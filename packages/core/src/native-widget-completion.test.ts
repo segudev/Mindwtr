@@ -17,7 +17,7 @@ const value = <T,>(reply: { ok: true; value: T } | { ok: false; error: { code: s
 };
 const task = (patch: Partial<Task> = {}): Task => ({ id: 'widget-task', title: 'Synthetic widget title', status: 'next',
     createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-26T00:00:00.000Z', rev: 3, revBy: 'device-a',
-    contexts: ['@home'], tags: ['#keep'], checklist: [{ id: 'one', title: 'Synthetic step', isCompleted: false }], ...patch });
+    contexts: [], tags: ['#keep', '#home'], checklist: [{ id: 'one', title: 'Synthetic step', isCompleted: false }], ...patch });
 const seed = (source = task(), extra: Partial<AppData> = {}): Partial<AppData> => ({ tasks: [source], projects: [], sections: [], areas: [], people: [],
     settings: { deviceId: 'device-a', analyticsProfileId: UUID, gtd: { focusTaskLimit: 3, autoArchiveDays: 0 } }, ...extra });
 const source = (original = task(), createdAt = Date.parse(TAP)): NativeWidgetCompletionSource => ({ namespace: NATIVE_WIDGET_NAMESPACE,
@@ -72,7 +72,7 @@ describe('private source-receipted native widget completion', () => {
             } })).toMatchObject({ ok: false });
             expect(value(await sqlite.host.commitPreparedWidgetCompletion(envelope))).toEqual({ actionId: UUID, outcome: 'completed' });
             expect(savedTask()).toMatchObject({ status: 'done', completedAt: TAP, updatedAt: NOW, rev: 4,
-                contexts: ['@home'], tags: ['#keep'], checklist: task().checklist });
+                contexts: [], tags: ['#keep', '#home'], checklist: task().checklist });
             const receipt = await sqlite.sql<{ method: string; reply: string }>('SELECT method,reply FROM native_request_receipts WHERE request_id=?', [UUID]);
             expect(receipt).toEqual([{ method: nativeWidgetCompletionPayload(input), reply: JSON.stringify({ actionId: UUID, outcome: 'completed' }) }]);
         } finally { await sqlite.close(); }

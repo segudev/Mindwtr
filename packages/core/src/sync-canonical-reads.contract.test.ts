@@ -1218,7 +1218,7 @@ describe('canonical local reads contract', () => {
                 const after = new Map(planned.prepared.effect.tasks.map((pair) => [pair.after.id, pair.after]));
                 expect([...after.keys()]).toEqual(taskIds);
                 expect(after.get(taskIds[0])?.tags).toContain('#canonical-organize');
-                expect(after.get(taskIds[0])?.contexts).toContain('@canonical');
+                expect(after.get(taskIds[0])?.tags).toContain('#canonical');
                 control.expectPersisted((written) => {
                     expect(written.tasks).toEqual(before.tasks.map((row) => after.get(row.id) ?? row));
                     expect(written.projects).toEqual(before.projects);
@@ -1917,7 +1917,7 @@ describe('canonical local reads contract', () => {
                 expect([...organized.keys()].sort()).toEqual([...request.taskIds].sort());
                 for (const row of organized.values()) {
                     expect(row.tags).toContain('#canonical-project-organize');
-                    expect(row.contexts).toContain('@canonical-project');
+                    expect(row.tags).toContain('#canonical-project');
                 }
                 control.resetBaseline();
                 expect(await useTaskStore.getState().commitPreparedProjectTasksOrganize(planned.prepared, durable.authority))

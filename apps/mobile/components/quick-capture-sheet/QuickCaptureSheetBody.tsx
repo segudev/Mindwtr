@@ -438,7 +438,7 @@ export function QuickCaptureSheetBody({
                   onPress={onOpenContextPicker}
                   onLongPress={onResetContexts}
                   accessibilityRole="button"
-                  accessibilityLabel={`${t('taskEdit.contextsLabel')}: ${contextLabel}`}
+                  accessibilityLabel={`${t('taskEdit.tagsLabel')}: ${contextLabel}`}
                 >
                   <AtSign size={16} color={tc.text} />
                   <CompactText
@@ -496,7 +496,7 @@ export function QuickCaptureSheetBody({
                     onPress={onOpenContextPicker}
                     onLongPress={onResetContexts}
                     accessibilityRole="button"
-                    accessibilityLabel={`${t('taskEdit.contextsLabel')}: ${contextLabel}`}
+                    accessibilityLabel={`${t('taskEdit.tagsLabel')}: ${contextLabel}`}
                   >
                     <AtSign size={16} color={tc.text} />
                     <CompactText

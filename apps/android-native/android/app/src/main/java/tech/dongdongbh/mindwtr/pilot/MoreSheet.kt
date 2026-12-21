@@ -118,11 +118,7 @@ private fun MenuGlyph(model: InboxViewModel, color: androidx.compose.ui.graphics
 private fun JSONObject.icon(): ImageVector? = Ionicons.bySymbol[getString("icon")]
 
 
-private fun homeLabel() = when (Labels.language?.substringBefore('-')) {
-    "fr" -> "Accueil"
-    "en" -> "Home"
-    else -> t("tab.menu")
-}
+private fun homeLabel() = t("tab.menu")
 
 @Composable
 fun MoreSheet(model: InboxViewModel) = with(model.menu) {
@@ -140,7 +136,7 @@ fun MoreSheet(model: InboxViewModel) = with(model.menu) {
         val close = t("common.close")
         Box(Modifier.fillMaxSize().background(theme.sheetScrim).clickable(role = Role.Button) { dismiss() }.semantics { contentDescription = close })
         val frame = LocalMoreSheetFrame.current
-        val shape = if (frame == null) RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else RoundedCornerShape(24.dp)
+        val shape = if (frame == null) Corners.sheetShape else Corners.floatingShape
         Column(
             (if (frame == null) Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = (height * 0.82f).dp)
             else Modifier.align(AbsoluteAlignment.BottomLeft).absolutePadding(left = frame.left.dp, bottom = frame.bottom.dp).width(frame.width.dp).heightIn(max = frame.maxHeight.dp))
@@ -157,9 +153,9 @@ fun MoreSheet(model: InboxViewModel) = with(model.menu) {
                 .clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }
                 .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 16.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 18.dp).size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(c.border))
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 18.dp).size(44.dp, 5.dp).clip(Corners.controlShape).background(c.border))
             val sheet = more
-            Text(homeLabel(), style = rnText(28, 700), color = c.text,
+            Text(homeLabel(), style = pageTitleStyle, color = c.text,
                 modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() })
             LazyColumn(Modifier.weight(1f, fill = false)) {
                 // Inbox and Focus live in the dock, so Home opens on what the dock can't reach: pinned projects first.
@@ -204,7 +200,7 @@ fun MoreSheet(model: InboxViewModel) = with(model.menu) {
 
 @Composable
 private fun HomeHeading(label: String) {
-    Text(label, style = rnText(14, 600), color = LocalTheme.current.colors.secondaryText,
+    Text(label, style = sectionLabelStyle, color = LocalTheme.current.colors.secondaryText,
         modifier = Modifier.padding(start = 8.dp, top = 18.dp, bottom = 4.dp).semantics { heading() })
 }
 
@@ -220,14 +216,14 @@ private fun HomeDestination(model: InboxViewModel, item: JSONObject) {
 private fun HomeRow(label: String, icon: ImageVector?, tint: androidx.compose.ui.graphics.Color,
                     enabled: Boolean, count: Int? = null, iconName: String? = null, open: () -> Unit) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).fade(if (enabled) 1f else 0.45f)
+    Row(Modifier.fillMaxWidth().clip(Corners.controlShape).fade(if (enabled) 1f else 0.45f)
         .clickable(enabled = enabled, role = Role.Button, onClick = open)
         .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(21.dp), contentAlignment = Alignment.Center) {
-            ItemIcon(iconName, tint, 21.dp) { Icon(icon ?: Lucide.Folder, null, tint = tint, modifier = Modifier.size(21.dp)) }
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).background(tint.copy(alpha = if (LocalTheme.current.isEink) 0f else 0.10f), Corners.controlShape), contentAlignment = Alignment.Center) {
+            ItemIcon(iconName, tint, 20.dp) { Icon(icon ?: Lucide.Folder, null, tint = tint, modifier = Modifier.size(20.dp)) }
         }
-        Text(label, style = rnText(16, 500, 22), color = c.text, modifier = Modifier.weight(1f),
+        Text(label, style = rnText(16, 450, 22), color = c.text, modifier = Modifier.weight(1f),
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (count != null && count > 0) Text(count.toString(), style = rnText(14, 500), color = c.secondaryText)
     }

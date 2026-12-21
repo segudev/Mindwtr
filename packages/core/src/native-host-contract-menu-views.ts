@@ -620,7 +620,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
         const data = cached('someday', `${base}:${paramsKey(params)}`, () => {
             const { state, areaById, resolvedAreaFilter, visibleTasks } = visibleContext();
             const tasks = selectSomedayTasks(visibleTasks);
-            const options = buildSomedayFilterOptions({ tasks, projects: state.projects, settings: state.settings, t });
+            const options = buildSomedayFilterOptions({ tasks, projects: state.projects, areas: state.areas, settings: state.settings, t });
             const resolved = resolveListFilterState(params.filters, {
                 visibility: options.visibility,
                 retainTokens: options.retainTokens,
@@ -702,7 +702,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                 kind, tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
                 resolvedAreaFilter, areaById, includeArchivedProjects: params.includeArchivedProjects,
             });
-            const options = buildStatusListFilterOptions({ kind, tasks, allProjects: state._allProjects, settings: state.settings, t });
+            const options = buildStatusListFilterOptions({ kind, tasks, allProjects: state._allProjects, areas: state.areas, settings: state.settings, t });
             const resolved = resolveListFilterState(params.filters, {
                 visibility: options.visibility,
                 retainProjects: options.retainProjects,

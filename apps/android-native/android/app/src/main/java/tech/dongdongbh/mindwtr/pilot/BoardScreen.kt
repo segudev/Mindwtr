@@ -148,7 +148,7 @@ private fun FilterBar(model: InboxViewModel, shown: BoardPage) = with(model.menu
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val placeholder = bar.getString("searchPlaceholder")
         val value = board.typed ?: bar.getString("searchQuery")
-        val shape = RoundedCornerShape(8.dp)
+        val shape = Corners.controlShape
         Box(Modifier.weight(1f).widthIn(min = 140.dp)) {
             BasicTextField(value, { board.typeSearch(it) }, singleLine = true, textStyle = rnText(14, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -178,7 +178,7 @@ private fun FilterBar(model: InboxViewModel, shown: BoardPage) = with(model.menu
             }
         }
         val label = bar.getString("filterLabel")
-        Row(Modifier.heightIn(min = 44.dp).clip(CircleShape).background(if (active) c.tint else c.filterBg).rnBorder(1.dp, if (active) c.tint else c.border, CircleShape)
+        Row(Modifier.heightIn(min = 44.dp).clip(Corners.controlShape).background(if (active) c.tint else c.filterBg).rnBorder(1.dp, if (active) c.tint else c.border, Corners.controlShape)
             .clearAndSetSemantics { contentDescription = label; role = Role.Button; onClick { board.keepSheet(JSONObject()); true } }
             .clickable { board.keepSheet(JSONObject()) }.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -273,7 +273,7 @@ private fun Columns(model: InboxViewModel, shown: BoardPage, wide: Boolean, hing
             for (each in columns) key(each.getString("status")) { column(each) }
         }
         held?.takeIf { wide }?.let { lifted ->
-            val shape = RoundedCornerShape(8.dp)
+            val shape = Corners.floatingShape
             Column(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset { IntOffset((finger.value.x - lifted.grab.x - viewport.left).roundToInt(), (finger.value.y - lifted.grab.y - viewport.top).roundToInt()) }
                 .width(with(density) { lifted.size.width.toDp() }).zIndex(1000f)
                 .graphicsLayer { scaleX = 1.05f; scaleY = 1.05f }
@@ -292,21 +292,21 @@ private fun BoardColumn(model: InboxViewModel, shown: BoardPage, column: JSONObj
     val c = theme.colors
     val status = column.getString("status")
     val tone = theme.columnTone(column.getString("tone"))
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     val cards = shown.cards[status].orEmpty()
 
     Column((if (wide) Modifier.width(width).fillMaxHeight() else Modifier.fillMaxWidth()).zIndex(if (isSource) 500f else 0f).shadow(2.dp, shape, clip = false)
         .background(c.cardBg, shape).then(if (target) Modifier.border(2.dp, tone, shape) else Modifier).heightIn(min = 100.dp)
         .onGloballyPositioned { layouts.columns[status] = Rect(it.positionInRoot(), it.size.toSize()) }) {
-        Box(Modifier.fillMaxWidth().height(4.dp).background(tone, RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)))
+        Box(Modifier.fillMaxWidth().height(4.dp).background(tone, Corners.sheetShape))
         val label = column.getString("label")
         val count = column.getInt("count")
         Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(12.dp).testTag("board-column")
             .clearAndSetSemantics { contentDescription = "$label · $count"; heading() },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = rnText(15, 600), color = c.text)
-            Text("$count", style = rnText(12, 600), color = c.text, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.filterBg)
-                .rnBorder(1.dp, tone, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+            Text("$count", style = rnText(12, 600), color = c.text, modifier = Modifier.clip(Corners.controlShape).background(c.filterBg)
+                .rnBorder(1.dp, tone, Corners.controlShape).padding(horizontal = 8.dp, vertical = 2.dp))
         }
         Column((if (wide && list != null) Modifier.weight(1f).verticalScroll(list) else Modifier).fillMaxWidth().heightIn(min = 50.dp).padding(10.dp)) {
             cards.forEachIndexed { index, card ->
@@ -382,7 +382,7 @@ private fun BoardCard(model: InboxViewModel, shown: BoardPage, card: JSONObject,
     }
     val spoken = listOfNotNull(title, meta.menuText("projectTitle")).plus(meta.optJSONArray("tags").ids()).plus(meta.optJSONArray("contexts").ids())
         .plus(listOfNotNull(meta.menuText("timeEstimateLabel"))).joinToString(", ")
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Box(Modifier.padding(bottom = 8.dp).zIndex(if (held) 1000f else 1f)
         .onGloballyPositioned { coordinates ->
             left = coordinates.positionInRoot().x
@@ -443,18 +443,18 @@ private fun CardFace(card: JSONObject) {
         FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             meta.menuText("projectTitle")?.let { project ->
                 val color = LocalTheme.current.identityColorOrNull(meta.menuText("projectColor")) ?: c.secondaryText
-                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(c.filterBg).rnBorder(1.dp, color, RoundedCornerShape(10.dp))
+                Row(Modifier.clip(Corners.controlShape).background(c.filterBg).rnBorder(1.dp, color, Corners.controlShape)
                     .padding(horizontal = 8.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Lucide.Folder, null, tint = c.text, modifier = Modifier.size(12.dp))
                     Text(project, style = rnText(11, 700, 14), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             for (token in meta.optJSONArray("tags").ids() + meta.optJSONArray("contexts").ids()) {
-                Text(token, style = rnText(11, 400, 14), color = c.secondaryText, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(c.filterBg)
-                    .rnBorder(1.dp, c.border, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                Text(token, style = rnText(11, 400, 14), color = c.secondaryText, modifier = Modifier.clip(Corners.controlShape).background(c.filterBg)
+                    .rnBorder(1.dp, c.border, Corners.controlShape).padding(horizontal = 6.dp, vertical = 1.dp))
             }
             meta.menuText("timeEstimateLabel")?.let { estimate ->
-                Row(Modifier.clip(RoundedCornerShape(4.dp)).background(c.filterBg).rnBorder(1.dp, c.border, RoundedCornerShape(4.dp))
+                Row(Modifier.clip(Corners.controlShape).background(c.filterBg).rnBorder(1.dp, c.border, Corners.controlShape)
                     .padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Lucide.Clock3, null, tint = c.secondaryText, modifier = Modifier.size(12.dp))
                     Text(estimate, style = rnText(11, 600, 14), color = c.secondaryText)
@@ -468,7 +468,7 @@ private fun CardFace(card: JSONObject) {
 @Composable
 private fun SwipePanel(label: String, border: Color, align: Alignment, modifier: Modifier) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Box(modifier.clip(shape).background(c.bg).rnBorder(1.dp, border, shape).padding(horizontal = 20.dp), contentAlignment = align) {
         Text(label, style = rnText(14, 600), color = c.text)
     }
@@ -491,7 +491,7 @@ private fun BoardFilterSheet(model: InboxViewModel, shown: BoardPage, open: JSON
     val setSheet = { value: JSONObject? -> board.keepSheet(value) }
     val bottom = max(12.dp, windowNavigationBottom())
     Box(Modifier.fillMaxSize().windowScrim(theme.scrim).clickable(role = Role.Button) { setSheet(null) }.semantics { contentDescription = close }) {
-        val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        val shape = Corners.sheetShape
         val tall = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
         Column(Modifier.align(Alignment.BottomCenter).windowImePadding().fillMaxWidth().then(if (picker != null) Modifier.height(tall) else Modifier.heightIn(max = tall))
             .clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }.testTag("board-filters")
@@ -608,11 +608,11 @@ private fun DueSection(model: InboxViewModel, due: JSONObject, open: JSONObject)
     val expanded = open.optBoolean("due")
     val presets = due.menuObjects("presets")
     val on = presets.any { it.getBoolean("selected") }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val spoken = due.getString("accessibilityLabel")
         val fold = { board.keepSheet(JSONObject(open.toString()).put("due", !expanded)) }
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(shape).background(c.bg).rnBorder(1.dp, c.border, shape)
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).rnBorderBottom(c.border)
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick { fold(); true } }
             .clickable { fold() }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -635,10 +635,10 @@ private fun MatchMode(model: InboxViewModel, kind: String, label: String, mode: 
     val c = LocalTheme.current.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = rnText(12, 600), color = c.secondaryText)
-        Row(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(c.filterBg).rnBorder(1.dp, c.border, RoundedCornerShape(18.dp)).padding(2.dp)) {
+        Row(Modifier.heightIn(min = 36.dp).clip(Corners.floatingShape).background(c.filterBg).rnBorder(1.dp, c.border, Corners.floatingShape).padding(2.dp)) {
             for ((value, text) in listOf("any" to t("filters.matchAny"), "all" to t("common.all"))) {
                 val active = mode == value
-                Box(Modifier.widthIn(min = 52.dp).heightIn(min = 30.dp).clip(RoundedCornerShape(15.dp)).background(if (active) c.tint else Color.Transparent)
+                Box(Modifier.widthIn(min = 52.dp).heightIn(min = 30.dp).clip(Corners.floatingShape).background(if (active) c.tint else Color.Transparent)
                     .clearAndSetSemantics { contentDescription = "$label: $text"; role = Role.Button; selected = active; onClick { if (idle && !active) board.matchMode(kind, value); idle } }
                     .clickable(enabled = idle && !active) { board.matchMode(kind, value) }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                     Text(text, style = rnText(12, 700), color = if (active) c.onTint else c.secondaryText)

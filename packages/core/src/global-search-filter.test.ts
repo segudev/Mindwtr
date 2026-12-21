@@ -508,3 +508,14 @@ describe('computeGlobalSearchResults', () => {
         });
     });
 });
+
+it('combines inherited area tags and parent matches without returning synthetic direct tags', () => {
+    const item = { ...task('review', 'Check copy', 'work'), tags: ['#Editing'] };
+    const result = run({ tasks: [item], areas: [{ id: 'work' }], selectedTokens: ['#Work'], query: 'tag:Writing',
+        settings: { tagRules: [
+            { kind: 'area', key: 'work', tags: ['#Work'], rev: 1 },
+            { kind: 'parent', key: '#editing', tags: ['#Writing'], rev: 1 },
+        ] } });
+    expect(result.results.map(r => r.item.id)).toEqual(['review']);
+    expect(item.tags).toEqual(['#Editing']);
+});

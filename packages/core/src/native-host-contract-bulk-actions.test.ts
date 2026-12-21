@@ -400,7 +400,7 @@ describe('native host contract: selection mode', () => {
 
         it('adding a tag', async () => {
             await retry('inbox', { type: 'editTaskTokens', taskIds: ['i-call'], field: 'tags', mode: 'add', values: ['urgent'] }, [
-                ['batchUpdateTasks', [{ id: 'i-call', updates: { tags: ['#health', '#urgent'] } }]],
+                ['batchUpdateTasks', [{ id: 'i-call', updates: { tags: ['#health', '#phone', '#urgent'] } }]],
             ]);
         }, 20_000);
 

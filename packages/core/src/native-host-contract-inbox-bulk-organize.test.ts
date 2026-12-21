@@ -26,8 +26,9 @@ const clone = <T>(input: T): T => JSON.parse(JSON.stringify(input)) as T;
 const value = <T>(result: { ok: true; value: T } | { ok: false; error: { code: string; message: string } }): T => {
     if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`); return result.value;
 };
+// Contexts are tags in this fork: seeds carry #tags only, so loading them does not migrate (and bump) anything.
 const task = (id: string, fields: Partial<Task> = {}): Task => ({ id, title: `Task ${id}`, status: 'inbox',
-    createdAt: BEFORE, updatedAt: BEFORE, tags: ['#old', 'raw'], contexts: ['@old'], rev: 3, revBy: DEVICE, ...fields });
+    createdAt: BEFORE, updatedAt: BEFORE, tags: ['#old', 'raw'], contexts: [], rev: 3, revBy: DEVICE, ...fields });
 const seed = (): Partial<AppData> => ({ tasks: [task('b', { projectId: 'p2', sectionId: 's2', description: 'Rich fixture',
     attachments: [{ id: 'link', kind: 'link', title: 'Fixture', uri: 'https://example.com', createdAt: BEFORE, updatedAt: BEFORE }],
     checklist: [{ id: 'step', title: 'Step', isCompleted: true }], timeSpentMinutes: 45,
@@ -305,7 +306,7 @@ describe('Inbox Organize strict boundary and authority', () => {
             const command = await prepare(sqlite, request({ tags: '#old,新', contexts: '@École,office' }));
             expect(command.prepared.effect.tasks.find(pair => pair.before.id === 'a')!.before.tags).toEqual(['raw', '#old', '#old']);
             value(await sqlite.host.commitPreparedInboxTasksOrganize(command)); const after = await raw(sqlite);
-            expect(useTaskStore.getState()._tasksById.get('a')!.tags).toEqual(['raw', '#old', '#新']);
+            expect(useTaskStore.getState()._tasksById.get('a')!.tags).toEqual(['raw', '#old', '#新', '#École', '#office']); // the contexts patch lands as tags
             expect(after.tasks.rows.find((row: { id: string }) => row.id === 'sentinel')).toEqual(before.tasks.rows.find((row: { id: string }) => row.id === 'sentinel'));
             expect(after.projects).toEqual(before.projects); expect(after.sections).toEqual(before.sections); expect(after.areas).toEqual(before.areas);
         } finally { await sqlite.close(); }

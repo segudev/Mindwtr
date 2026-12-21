@@ -1,5 +1,11 @@
 package tech.dongdongbh.mindwtr.pilot
 
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -247,6 +253,7 @@ class MainActivity : FragmentActivity() {
                                 Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("boot-failure").padding(24.dp))
                             } else {
                                 val adaptive = rememberAdaptiveWindow()
+                                val hazeState = rememberHazeState()
                                 val railed = adaptive.isExpanded
                                 val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
                                 val sheetFrame = moreSheetFrame(adaptive, tabBarHeight(navigation).value)?.let { it.copy(left = it.left - adaptive.insets.left) }
@@ -266,19 +273,30 @@ class MainActivity : FragmentActivity() {
                                                 }
                                             }
                                             Box(Modifier.weight(1f)) {
-                                                Column(Modifier.fillMaxSize()) {
+                                                // The dock floats over the list: content runs underneath and shows through the frost glass.
+                                                val docked = !railed && !projectOpen
+                                                val dockInset = if (docked) tabBarHeight(navigation) else 0.dp
+                                                Box(Modifier.fillMaxSize()) {
 
-                                                    Box(Modifier.weight(1f).fillMaxWidth().background(c.bg).then(if (tabContentNeedsNavigationBarPadding(railed, projectOpen)) Modifier.navigationBarsPadding() else Modifier).clipToBounds()) {
-                                                        when (screen) {
-                                                            Screen.Inbox -> InboxList(model, Modifier.fillMaxSize())
-                                                            Screen.Focus -> FocusList(model, Modifier.fillMaxSize())
-                                                            Screen.Projects -> if (quick) QuickList(model, Modifier.fillMaxSize()) else ProjectsTab(model, Modifier.fillMaxSize())
+                                                    Box(Modifier.fillMaxSize().hazeSource(hazeState).background(c.bg)
+                                                        .then(if (quick) Modifier.padding(bottom = dockInset) else Modifier).then(if (tabContentNeedsNavigationBarPadding(railed, projectOpen)) Modifier.navigationBarsPadding() else Modifier).clipToBounds()) {
+                                                        CompositionLocalProvider(LocalDockInset provides if (quick) 0.dp else dockInset) {
+                                                            when (screen) {
+                                                                Screen.Inbox -> InboxList(model, Modifier.fillMaxSize())
+                                                                Screen.Focus -> FocusList(model, Modifier.fillMaxSize())
+                                                                Screen.Projects -> if (quick) QuickList(model, Modifier.fillMaxSize()) else ProjectsTab(model, Modifier.fillMaxSize())
+                                                            }
                                                         }
 
-                                                        if (menu.sheet && !railed) CompositionLocalProvider(LocalMoreSheetFrame provides sheetFrame) { MoreSheet(model) }
+                                                        if (menu.sheet && !railed) {
+                                                            // Keep the last destination tappable above the floating dock.
+                                                            Box(Modifier.fillMaxSize().padding(bottom = if (quick || sheetFrame != null) 0.dp else dockInset)) {
+                                                                CompositionLocalProvider(LocalMoreSheetFrame provides sheetFrame) { MoreSheet(model) }
+                                                            }
+                                                        }
                                                     }
-                                                    if (!railed && !projectOpen) Box(adaptive.foregroundFrame.takeIf { adaptive.activeFeature?.vertical == true }
-                                                        ?.let { pane -> Modifier.absolutePadding(left = (pane.x - adaptive.insets.left).dp).width(pane.width.dp) } ?: Modifier) { TabBar(model) }
+                                                    if (docked) Box(Modifier.align(Alignment.BottomStart).then(adaptive.foregroundFrame.takeIf { adaptive.activeFeature?.vertical == true }
+                                                        ?.let { pane -> Modifier.absolutePadding(left = (pane.x - adaptive.insets.left).dp).width(pane.width.dp) } ?: Modifier)) { TabBar(model, hazeState) }
                                                 }
 
                                                 Box(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -375,18 +393,19 @@ fun Modifier.bottomBorder(color: Color) = drawBehind {
 @Composable
 private fun TopBar(model: InboxViewModel, title: String) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().height(56.dp).background(c.bg)
-        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(start = 20.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    // The shared tab header, as on Focus and Inbox: the large title at 16dp, then the area lens and the tool capsule.
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).background(c.bg)
+        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // Inbox and Focus carry their own large heading, so the bar stays a quiet utility strip there.
         val titled = model.screen != Screen.Inbox && model.screen != Screen.Focus
         Box(Modifier.weight(1f)) {
-            if (titled) Text(title, style = rnText(22, 800, 28, -0.3f), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (titled) Text(title, style = pageTitleStyle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() })
         }
         // Inbox stays global and has its own area chips, so the area lens lives on the other tabs.
-        if (model.screen != Screen.Inbox) AreaTrigger(model)
-        HeaderCircleButton(Lucide.Search, t("search.title"), enabled = model.failedAction == null) { model.openSearch() }
+        if (model.screen != Screen.Inbox) AreaTrigger(model, compact = true)
+        ToolCapsule { HeaderButton(Lucide.Search, t("search.title"), false, null, model.failedAction == null) { model.openSearch() } }
     }
 }
 
@@ -444,7 +463,7 @@ fun FailureBannerHost(slot: FailureBannerSlot<FailureBannerContent>) {
 private fun FailureBannerCard(message: String, action: @Composable RowScope.() -> Unit) {
     val c = LocalTheme.current.colors
 
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.floatingShape
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)
             .shadow(8.dp, shape).clip(shape).background(c.cardBg).rnBorder(1.dp, c.danger, shape)
@@ -463,7 +482,7 @@ private fun FailureBannerCard(message: String, action: @Composable RowScope.() -
 fun RetryButton(onClick: () -> Unit, enabled: Boolean, tag: String? = null) {
     val theme = LocalTheme.current
     val c = theme.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     Box(Modifier.fade(if (!enabled) 0.65f else if (pressed) 0.82f else 1f).heightIn(min = 40.dp).clip(shape).background(c.tint)
@@ -495,19 +514,22 @@ internal fun rnTabToastBottom(navigation: Dp): Dp = tabBarHeight(navigation) + 1
 private fun quickIcon(quick: String) = when (quick) { "review" -> Lucide.ClipboardCheck; "contexts" -> Lucide.Circle; "calendar" -> Lucide.Calendar; else -> Lucide.Folder }
 
 @Composable
-private fun TabBar(model: InboxViewModel) {
-    val c = LocalTheme.current.colors
+private fun TabBar(model: InboxViewModel, hazeState: HazeState) {
+    val theme = LocalTheme.current
+    val c = theme.colors
     val quick = model.menu.quickView
 
     val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val inset = if (navigation >= 20.dp) navigation - 12.dp else 0.dp
-    // A floating dock on the page color: one capsule, icon-only tabs, and the open tab widening into a labelled pill.
-    Box(Modifier.fillMaxWidth().height(66.dp + inset).background(c.bg).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = inset + 6.dp)) {
+    val shape = Corners.floatingShape
+    val glass = HazeStyle(backgroundColor = c.bg, tint = HazeTint(theme.glass), blurRadius = 24.dp, noiseFactor = 0f, fallbackTint = HazeTint(theme.glassFallback))
+    // A floating frost-glass dock: the list scrolls underneath, every tab labelled, the open one washed.
+    Box(Modifier.fillMaxWidth().height(66.dp + inset).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = inset + 6.dp)) {
         CompositionLocalProvider(LocalDock provides true) {
-            Row(Modifier.fillMaxSize().shadow(8.dp, CircleShape, ambientColor = c.text.copy(alpha = 0.10f), spotColor = c.text.copy(alpha = 0.16f))
-                .clip(CircleShape).background(c.cardBg).rnBorder(1.dp, c.border, CircleShape).padding(horizontal = 6.dp),
+            Row(Modifier.fillMaxSize().shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
+                .clip(shape).hazeEffect(hazeState, glass).rnBorder(1.dp, theme.glassBorder, shape).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                // Two equal halves keep capture centred while the open tab's pill grows.
+                // Two equal halves keep capture centred.
                 Row(Modifier.weight(2f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                     TabItem(model, Screen.Focus, Lucide.Target)
                     TabItem(model, Screen.Inbox, Lucide.Inbox)
@@ -525,26 +547,25 @@ private fun TabBar(model: InboxViewModel) {
 
 internal val LocalDock = staticCompositionLocalOf { false }
 
+/** Height of the floating dock over the tab content; scrolling lists pad their end by it so the last row clears the glass. */
+internal val LocalDockInset = staticCompositionLocalOf { 0.dp }
 
-/** One dock slot: an icon alone, or icon and label in a tinted pill when its tab is open. */
+
+/** One dock slot: icon over its label, always both, the open tab's icon sitting in a tinted pill. */
 @Composable
 internal fun RowScope.DockSlot(active: Boolean, label: String, onClick: () -> Unit, icon: @Composable (Color) -> Unit) {
     val theme = LocalTheme.current
     val c = theme.colors
     val color = if (active) c.tabIconSelected else c.tabIconDefault
-    val weight by animateFloatAsState(if (active) 1.8f else 1f, label = "dock-weight")
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    Box(Modifier.weight(weight).fillMaxHeight().fade(if (pressed) 0.4f else 1f).selectable(active, press, null, role = Role.Tab, onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Row(Modifier.height(40.dp).clip(CircleShape).background(if (active) theme.tintWash else Color.Transparent).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            icon(color)
-            AnimatedVisibility(active, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                Text(label, style = rnText(13, 700, 16), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 6.dp).clearAndSetSemantics { })
-            }
-        }
+    Column(Modifier.weight(1f).fillMaxHeight().fade(if (pressed) 0.4f else 1f).selectable(active, press, null, role = Role.Tab, onClick = onClick)
+        .semantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.height(28.dp).width(48.dp).clip(Corners.controlShape).background(if (active) theme.tintWash else Color.Transparent),
+            contentAlignment = Alignment.Center) { icon(color) }
+        // Capped at the compact scale so a five-slot dock never cuts a label short at large text sizes.
+        Text(label, style = rnText(11, if (active) 600 else 500, 13).compact(), color = color, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { })
     }
 }
 
@@ -605,7 +626,7 @@ internal fun Modifier.rnTabPress(selected: Boolean, onClick: () -> Unit): Modifi
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     return offset(y = (-2).dp).fade(if (pressed) 0.2f else 1f).selectable(selected, press, null, role = Role.Tab, onClick = onClick)
-        .focusHoverHighlight(press, RoundedCornerShape(12.dp))
+        .focusHoverHighlight(press, Corners.controlShape)
 }
 
 
@@ -639,8 +660,8 @@ private fun RowScope.CaptureButton(model: InboxViewModel) {
 fun PillButton(label: String, filled: Boolean = false, onClick: () -> Unit, enabled: Boolean, description: String? = null) {
     val c = LocalTheme.current.colors
     Box(
-        Modifier.fade(if (enabled) 1f else 0.5f).widthIn(min = if (filled) 104.dp else 0.dp).heightIn(min = if (filled) 48.dp else 40.dp).clip(CircleShape)
-            .then(if (filled) Modifier.background(c.tint) else Modifier.rnBorder(1.dp, c.text, CircleShape))
+        Modifier.fade(if (enabled) 1f else 0.5f).widthIn(min = if (filled) 104.dp else 0.dp).heightIn(min = if (filled) 48.dp else 40.dp).clip(Corners.controlShape)
+            .then(if (filled) Modifier.background(c.tint) else Modifier.rnBorder(1.dp, c.text, Corners.controlShape))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .padding(horizontal = 16.dp),
@@ -654,9 +675,9 @@ fun PillButton(label: String, filled: Boolean = false, onClick: () -> Unit, enab
 @Composable
 fun EmptyState(message: String, hint: String?, action: String? = null, onAction: () -> Unit = {}) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+        Modifier.fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -673,11 +694,11 @@ fun SectionTitle(title: String, count: Int?, modifier: Modifier = Modifier, note
     val c = LocalTheme.current.colors
     val spoken = listOfNotNull(title, note, count?.toString()).joinToString(" · ")
     Row(modifier.clearAndSetSemantics { text = AnnotatedString(spoken); heading() }, verticalAlignment = Alignment.CenterVertically) {
-        Text(title.uppercase(), style = rnText(12, 700, letterSpacing = 1f), color = c.secondaryText, maxLines = 2,
+        Text(title, style = sectionLabelStyle, color = c.secondaryText, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
 
         note?.let { Text(it, style = rnText(11, 600), color = c.secondaryText, modifier = Modifier.padding(start = 8.dp)) }
-        count?.let { Text("($it)", style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.padding(start = 10.dp)) }
+        count?.let { Text(it.toString(), style = rnText(13, 400), color = c.secondaryText, modifier = Modifier.padding(start = 10.dp)) }
         Spacer(Modifier.weight(1f))
         trailing()
     }

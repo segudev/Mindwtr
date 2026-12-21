@@ -211,7 +211,7 @@ private fun SyntheticSectionHeading(entry: DetailSection, enabled: Boolean, togg
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (toggle != null) Icon(if (open) Lucide.ChevronDownPlain else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
-            Text(entry.title.uppercase(), style = rnText(13, 700, letterSpacing = 0.6f), color = if (entry.muted) c.secondaryText else c.text,
+            Text(entry.title, style = sectionLabelStyle, color = if (entry.muted) c.secondaryText else c.text,
                 modifier = Modifier.weight(1f, fill = false))
             entry.flowLabel?.let { Text(it, style = rnText(11, 600), color = c.secondaryText) }
         }
@@ -239,7 +239,7 @@ private fun ProjectSectionHeading(entry: DetailSection, enabled: Boolean, toggle
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (entry.collapsed) Lucide.ChevronRight else Lucide.ChevronDownPlain, null,
                     tint = colors.secondaryText, modifier = Modifier.size(15.dp))
-                Text(entry.title.uppercase(), style = rnText(13, 700, letterSpacing = 0.6f), color = if (entry.muted) colors.secondaryText else colors.text,
+                Text(entry.title, style = sectionLabelStyle, color = if (entry.muted) colors.secondaryText else colors.text,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 entry.flowLabel?.let { Text(it, style = rnText(11, 600), color = colors.secondaryText) }
             }
@@ -273,7 +273,7 @@ private fun ProjectTagChips(model: InboxViewModel) {
     FlowRow(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((value, label) in options) {
             val on = model.projectTagFilter == value
-            Box(Modifier.clip(CircleShape).background(if (on) c.tint else c.cardBg).rnBorder(1.dp, if (on) c.tint else c.border, CircleShape)
+            Box(Modifier.clip(Corners.controlShape).background(if (on) c.tint else c.cardBg).rnBorder(1.dp, if (on) c.tint else c.border, Corners.controlShape)
                 .clearAndSetSemantics {
                     contentDescription = label; role = Role.Button; selected = on; testTag = "projects-tag-filter-option"
                     onClick { model.chooseProjectTag(value); true }
@@ -314,7 +314,7 @@ private fun ProjectList(model: InboxViewModel, modifier: Modifier) = with(model)
                 if (projectTagFilterOpen) ProjectTagChips(model)
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp + LocalDockInset.current)) {
             if (projects != null && PROJECT_BUCKETS.all { (bucket, _) -> projects?.buckets?.get(bucket).isNullOrEmpty() }) item(key = "empty") {
                 Text(t("projects.empty"), style = rnText(16, 400), color = c.secondaryText, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(48.dp))
@@ -342,7 +342,7 @@ private fun ProjectList(model: InboxViewModel, modifier: Modifier) = with(model)
                             .padding(top = if (collapsible) 14.dp else 8.dp, bottom = if (collapsible) 10.dp else 8.dp, start = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(title.uppercase(), style = rnText(12, 700, letterSpacing = 0.4f), color = c.secondaryText, modifier = Modifier.weight(1f))
+                        Text(title, style = sectionLabelStyle, color = c.secondaryText, modifier = Modifier.weight(1f))
                         if (collapsible) Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
                     }
                 }
@@ -391,7 +391,7 @@ private fun AreaHeader(model: InboxViewModel, group: ProjectGroup, areaKey: Stri
             }
         }
         if (picking && areaId != null) IconPickerSheet(t("areas.iconPickerTitle"), icon, { picking = false }) { model.setItemIcon("area", areaId, it) }
-        Text(area.uppercase(), style = rnText(12, 700, letterSpacing = 0.4f), color = c.secondaryText, maxLines = 1,
+        Text(area, style = sectionLabelStyle, color = c.secondaryText, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
         Icon(if (folded) Lucide.ChevronRight else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
     }
@@ -410,7 +410,7 @@ private fun AddProjectField(model: InboxViewModel) = with(model) {
     val placeholder = t("projects.addPlaceholder")
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val shape = RoundedCornerShape(8.dp)
+            val shape = Corners.controlShape
             BasicTextField(
                 value = projectDraft, onValueChange = model::editProjectDraft, singleLine = true,
                 enabled = writable && !busy && !retrying, textStyle = rnText(16, 400).copy(color = c.text),
@@ -427,7 +427,7 @@ private fun AddProjectField(model: InboxViewModel) = with(model) {
             )
             val add = t("projects.add")
             Box(
-                Modifier.fade(if (canAdd) 1f else 0.5f).padding(start = 8.dp).size(46.dp).clip(RoundedCornerShape(8.dp)).background(c.tint)
+                Modifier.fade(if (canAdd) 1f else 0.5f).padding(start = 8.dp).size(46.dp).clip(Corners.controlShape).background(c.tint)
                     .clickable(enabled = canAdd, role = Role.Button) { createProject(chosen) }
                     .semantics { contentDescription = add },
                 contentAlignment = Alignment.Center,
@@ -447,7 +447,7 @@ private fun AddProjectField(model: InboxViewModel) = with(model) {
 private fun AreaChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     Text(label, style = rnText(12, 600), color = if (selected) c.onTint else c.text,
-        modifier = Modifier.clip(CircleShape).background(if (selected) c.tint else c.cardBg).rnBorder(1.dp, if (selected) c.tint else c.border, CircleShape)
+        modifier = Modifier.clip(Corners.controlShape).background(if (selected) c.tint else c.cardBg).rnBorder(1.dp, if (selected) c.tint else c.border, Corners.controlShape)
             .selectable(selected = selected, enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
@@ -469,7 +469,7 @@ private fun ProjectRowItem(model: InboxViewModel, row: ProjectRow, order: List<S
     if (moveMenu) ThemedAlert(row.title, null, moves.map { (direction, label) -> AlertButton(label, "default") { move(direction) } } +
         AlertButton(t("common.cancel"), "cancel") { moveMenu = false }) { moveMenu = false }
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(8.dp)).background(c.cardBg)
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(Corners.controlShape).background(c.cardBg)
             .heightIn(min = 52.dp).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -580,7 +580,7 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
     Column(modifier.navigationBarsPadding()) {
 
 
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.3.dp).background(c.cardBg).bottomBorder(c.border).padding(start = 12.dp, end = 11.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.3.dp).bottomBorder(c.border).padding(start = 12.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val back = t("common.back")
             IconButton(onClick = model::backFromProject, enabled = failedAction == null, modifier = Modifier.semantics { contentDescription = back }) {
@@ -589,7 +589,7 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
             ProjectTitleField(model, projects?.title(openProjectId.orEmpty()).orEmpty(), detail?.readOnly != false, Modifier.weight(1f).padding(start = 8.dp))
 
             val actionsLabel = t("projects.actionsLabel")
-            val actionsShape = RoundedCornerShape(10.dp)
+            val actionsShape = Corners.controlShape
             val actionsPress = remember { MutableInteractionSource() }
             Box(Modifier.padding(start = 3.dp).size(48.dp)
                 .clickable(actionsPress, null, enabled = writable && detail != null && failedAction == null, role = Role.Button) { projectDetails.openActions() }
@@ -602,13 +602,13 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
         }
 
 
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(c.cardBg).rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
 
             detail?.listFilters?.let { view ->
                 if (view.getJSONObject("filters").optInt("activeCount") > 0) {
                     val label = view.getString("filterButtonLabel")
-                    val chipShape = RoundedCornerShape(12.dp)
+                    val chipShape = Corners.controlShape
                     Row(Modifier.heightIn(min = 44.dp).clip(chipShape).background(c.tint.copy(alpha = 0x20 / 255f)).rnBorder(1.dp, c.tint, chipShape)
                         .clickable(enabled = writable && failedAction == null, role = Role.Button) { projectDetails.openFilters() }
                         .semantics { contentDescription = label; selected = true }.testTag("project-task-filter-button").padding(horizontal = 12.dp),
@@ -622,7 +622,7 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
             LaunchedEffect(openProjectId) { projectDetails.readSort() }
             val optionsLabel = t("taskEdit.moreOptions")
             val active = projectShowCompleted || projectDetails.customSort || projectDetails.reorderMode
-            val optionsShape = RoundedCornerShape(12.dp)
+            val optionsShape = Corners.controlShape
             Box(Modifier.size(44.dp).clip(optionsShape).background(if (active) c.tint.copy(alpha = 0x20 / 255f) else c.filterBg)
                 .rnBorder(1.dp, if (active) c.tint else c.border, optionsShape)
                 .clickable(enabled = writable && detail != null && failedAction == null, role = Role.Button) { projectDetails.openViewOptions() }
@@ -633,7 +633,7 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
             if (detail?.readOnly == false) {
                 val theme = LocalTheme.current
                 val addLabel = t("nav.addTask")
-                val addShape = RoundedCornerShape(14.dp)
+                val addShape = Corners.controlShape
                 Box(Modifier.size(width = 56.dp, height = 44.dp).clip(addShape).background(theme.filledBg).rnBorder(1.dp, theme.filledBg, addShape)
                     .clickable(enabled = writable && failedAction == null, role = Role.Button) { openProjectId?.let { openProjectCapture(it) } }
                     .semantics { contentDescription = addLabel }.testTag("project-add-task-button"), contentAlignment = Alignment.Center) {
@@ -706,7 +706,7 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
                 detail?.listFilters?.optJSONObject("empty")?.takeIf { detail.items.none { it is DetailTask } }?.let { empty ->
                     item(key = "empty") {
                         val clear = empty.optJSONObject("action")?.optJSONObject("filterEdit")
-                        EmptyState(empty.getString("message"), empty.optString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
+                        IconEmptyState(Lucide.Folder, empty.getString("message"), empty.optString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
                             clear?.let(projectDetails::filterEdit)
                         }
                     }

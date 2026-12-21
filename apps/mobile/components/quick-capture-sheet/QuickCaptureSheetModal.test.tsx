@@ -311,7 +311,7 @@ describe('Quick capture modal composition', () => {
     const overlays = tree.root.findAll((node) => node.props.accessibilityViewIsModal === true);
     expect(overlays.length).toBeGreaterThan(0);
     expect(tree.root.findByType(FlatList).props.accessibilityRole).toBe('list');
-    expect(tree.root.findByProps({ accessibilityRole: 'header' }).props.children).toBe('taskEdit.contextsLabel');
+    expect(tree.root.findByProps({ accessibilityRole: 'header' }).props.children).toBe('taskEdit.tagsLabel');
   });
 
   it('disables Android modal animation to avoid ghosted sheet trails', () => {
@@ -617,7 +617,7 @@ describe('Quick capture modal composition', () => {
       'quickAdd.inputHint': 'Capture task title',
       'quickAdd.inputLabel': 'Task title',
       'taskEdit.areaLabel': 'Area',
-      'taskEdit.contextsLabel': 'Contexts',
+      'taskEdit.tagsLabel': 'Tags',
       'taskEdit.dueDate': 'Due Date',
       'taskEdit.project': 'Project',
       'taskEdit.projectLabel': 'Project',
@@ -675,7 +675,7 @@ describe('Quick capture modal composition', () => {
       );
     });
 
-    expect(tree.root.findAllByProps({ accessibilityLabel: 'Contexts: @computer' }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Tags: @computer' }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'More' }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Due Date: Tomorrow' })).toHaveLength(0);
     expect(tree.root.findAllByProps({ accessibilityLabel: 'Area: Work' })).toHaveLength(0);

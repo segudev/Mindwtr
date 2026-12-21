@@ -1511,8 +1511,8 @@ describe('AgendaView', () => {
             id: 'next-work-task',
             title: 'Work next task',
             status: 'next',
-            contexts: ['@work'],
-            tags: [],
+            contexts: [],
+            tags: ['#work'],
             createdAt: nowIso,
             updatedAt: nowIso,
         };
@@ -1520,8 +1520,8 @@ describe('AgendaView', () => {
             id: 'next-home-task',
             title: 'Home next task',
             status: 'next',
-            contexts: ['@home'],
-            tags: [],
+            contexts: [],
+            tags: ['#home'],
             createdAt: nowIso,
             updatedAt: nowIso,
         };
@@ -1538,10 +1538,10 @@ describe('AgendaView', () => {
         });
 
         const { getByText } = renderAgenda();
-        selectToolbarOption('Group', 'Context');
+        selectToolbarOption('Group', 'Tags');
 
-        expect(getByText('@work')).toBeInTheDocument();
-        expect(getByText('@home')).toBeInTheDocument();
+        expect(getByText('#work')).toBeInTheDocument();
+        expect(getByText('#home')).toBeInTheDocument();
         expect(getByText('Work next task')).toBeInTheDocument();
         expect(getByText('Home next task')).toBeInTheDocument();
     });
@@ -2196,7 +2196,7 @@ describe('AgendaView', () => {
         taskIds = Array.from(container.querySelectorAll<HTMLElement>('[data-task-id]'))
             .map((element) => element.dataset.taskId);
         expect(taskIds).toEqual(['high-later-task', 'low-earlier-task']);
-        expect(getByRole('combobox', { name: 'Group' })).toHaveTextContent('Context');
+        expect(getByRole('combobox', { name: 'Group' })).toHaveTextContent('Tags');
     });
 
     it('cancels and confirms saved Focus filter deletion from its menu', async () => {
@@ -2827,16 +2827,16 @@ describe('AgendaView', () => {
         });
 
         const { getByText } = renderAgenda();
-        selectToolbarOption('Group', 'Context');
+        selectToolbarOption('Group', 'Tags');
 
-        expect(getByText(/no context/i)).toBeInTheDocument();
+        expect(getByText(/no tags/i)).toBeInTheDocument();
         expect(getByText('Next task 30')).toBeInTheDocument();
     });
 
     it('persists collapsed grouped next-action state by grouping mode', () => {
         const workProject: Project = {
             id: 'work-project',
-            title: '@work',
+            title: '#work',
             status: 'active',
             color: '#2563eb',
             order: 0,
@@ -2849,8 +2849,8 @@ describe('AgendaView', () => {
             title: 'Work task',
             status: 'next',
             projectId: workProject.id,
-            tags: [],
-            contexts: ['@work'],
+            contexts: [],
+            tags: ['#work'],
             createdAt: nowIso,
             updatedAt: nowIso,
         };
@@ -2858,8 +2858,8 @@ describe('AgendaView', () => {
             id: 'home-task',
             title: 'Home task',
             status: 'next',
-            tags: [],
-            contexts: ['@home'],
+            contexts: [],
+            tags: ['#home'],
             createdAt: nowIso,
             updatedAt: nowIso,
         };
@@ -2876,31 +2876,32 @@ describe('AgendaView', () => {
         });
 
         const firstRender = renderAgenda();
-        selectToolbarOption('Group', 'Context', firstRender);
+        selectToolbarOption('Group', 'Tags', firstRender);
 
-        const workContextGroup = firstRender.getByRole('button', { name: /@work\s*1/i });
+        const workContextGroup = firstRender.getByRole('button', { name: /#work\s*1/i });
         fireEvent.click(workContextGroup);
 
-        expect(firstRender.getByRole('button', { name: /@work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
+        expect(firstRender.getByRole('button', { name: /#work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
         expect(firstRender.queryByText('Work task')).not.toBeInTheDocument();
         expect(firstRender.getByText('Home task')).toBeInTheDocument();
 
         const persisted = JSON.parse(window.localStorage.getItem(focusViewStateStorageKey) ?? '{}') as {
             collapsedGroups?: Record<string, string[]>;
         };
-        expect(persisted.collapsedGroups?.context).toEqual(['context:@work']);
+        // Contexts are tags in this fork: the group folds under the tag mode.
+        expect(persisted.collapsedGroups?.tag).toEqual(['tag:#work']);
         expect(persisted.collapsedGroups?.project ?? []).toEqual([]);
 
         selectToolbarOption('Group', 'Project', firstRender);
 
-        expect(firstRender.getByRole('button', { name: /@work\s*1/i })).toHaveAttribute('aria-expanded', 'true');
+        expect(firstRender.getByRole('button', { name: /#work\s*1/i })).toHaveAttribute('aria-expanded', 'true');
         expect(firstRender.getByText('Work task')).toBeInTheDocument();
 
-        selectToolbarOption('Group', 'Context', firstRender);
+        selectToolbarOption('Group', 'Tags', firstRender);
         firstRender.unmount();
 
         const secondRender = renderAgenda();
-        expect(secondRender.getByRole('button', { name: /@work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
+        expect(secondRender.getByRole('button', { name: /#work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
         expect(secondRender.queryByText('Work task')).not.toBeInTheDocument();
         expect(secondRender.getByText('Home task')).toBeInTheDocument();
     });

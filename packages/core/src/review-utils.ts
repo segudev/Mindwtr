@@ -15,6 +15,7 @@ import { isTaskInActiveProject } from './project-utils';
 import { compareProjectsByOrder, compareTasksByProjectOrder, getSequentialFirstTaskIds, buildTaskFocusEligibilityContext, getTaskAreaId, getTaskFocusEligibility, getTaskSequencing, isSequentialChainStatus, isTaskSequenceBlocked, shouldShowTaskForStart, sortTasksBy } from './task-utils';
 import { isTaskActionable, isTaskCompleted } from './task-status';
 import { normalizeTimeSpentMinutes } from './time-spent';
+import { foldContextsIntoTags } from './tag-rules';
 import { groupProjectsByViewSection, groupTasksByViewSection, sortViewSectionDefinitions } from './view-sections';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -527,7 +528,8 @@ export function getWeeklyReviewBuckets(
     const contextGroupsByName = new Map<string, Task[]>();
     tasks.forEach((task) => {
         if (!isReviewable(task)) return;
-        (task.contexts ?? []).forEach((contextValue) => {
+        // Contexts are tags in this fork: the step reviews tasks by tag.
+        foldContextsIntoTags(task.tags ?? [], task.contexts ?? []).forEach((contextValue) => {
             const normalized = contextValue.trim();
             if (!normalized) return;
             const existing = contextGroupsByName.get(normalized) ?? [];

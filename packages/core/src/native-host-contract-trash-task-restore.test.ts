@@ -17,7 +17,7 @@ const value = <T,>(result: NativeHostResult<T>): T => {
     return result.value;
 };
 const task = (extra: Partial<Task> = {}): Task => ({ id: ID, title: 'Saved title', status: 'next',
-    description: 'Saved **notes**', contexts: ['@work'], tags: ['#kept'],
+    description: 'Saved **notes**', contexts: [], tags: ['#kept', '#work'],
     checklist: [{ id: 'check-1', title: 'Keep this', isCompleted: true }],
     attachments: [{ id: 'link-1', kind: 'link', title: 'Example', uri: 'https://example.invalid/kept' }],
     recurrence: { rule: 'weekly', strategy: 'strict', byDay: ['MO'] },

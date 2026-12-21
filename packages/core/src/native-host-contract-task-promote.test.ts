@@ -67,10 +67,10 @@ describe('prepared native task promotion', () => {
         expect(saves()).toBe(before);
         expect(prepared.result).toEqual({ id: requestId, reused: false });
         expect(prepared.projects[0].after).toMatchObject({ id: requestId, title: 'Draft project',
-            supportNotes: 'Saved notes', tagIds: ['#one', '#two'], areaId: 'work', areaTitle: 'Work',
+            supportNotes: 'Saved notes', tagIds: ['#one', '#two', '#desk'], areaId: 'work', areaTitle: 'Work',
             isSequential: true, order: 1 });
         expect(prepared.tasks[0].after).toMatchObject({ id: original.id, title: original.title,
-            projectId: requestId, description: original.description, contexts: original.contexts,
+            projectId: requestId, description: original.description, contexts: [],
             rev: (prepared.sourceBefore.rev ?? 0) + 1 });
         expect(prepared.tasks[0].after.sectionId).toBeUndefined();
         expect(prepared.tasks[0].after.areaId).toBeUndefined();

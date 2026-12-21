@@ -300,7 +300,7 @@ fun PomodoroCard(model: InboxViewModel) = with(model.pomodoro) {
     val loading = shown.getString("kind") == "uninitialized"
     val enabled = model.menu.idle && !loading
     val phaseColor = if (shown.getString("phase") == "focus") c.tint else c.success
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Corners.controlShape
     val collapsed = shown.getBoolean("collapsed")
     @Composable fun Fold() {
         val label = text.getString("collapse")
@@ -311,7 +311,7 @@ fun PomodoroCard(model: InboxViewModel) = with(model.pomodoro) {
             Icon(if (collapsed) Lucide.ChevronDownPlain else Lucide.ChevronUp, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
         }
     }
-    val card = Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).testTag("pomodoro-card")
+    val card = Modifier.padding(bottom = 12.dp).fillMaxWidth().flatCard().testTag("pomodoro-card")
     if (collapsed) {
         Row(card.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(clock, style = cardText(20, 700).copy(fontFeatureSettings = "tnum"), color = c.text, modifier = Modifier.testTag("pomodoro-clock"))
@@ -365,7 +365,7 @@ private fun PomodoroModel.Presets(shown: JSONObject, enabled: Boolean) {
                 act("setDurations", JSONObject().put("durations", JSONObject().put("focusMinutes", preset.getInt("focusMinutes"))
                     .put("breakMinutes", preset.getInt("breakMinutes"))))
             }
-            Box(Modifier.clip(CircleShape).background(if (active) c.tint else c.filterBg).rnBorder(1.dp, if (active) c.tint else c.border, CircleShape)
+            Box(Modifier.clip(Corners.controlShape).background(if (active) c.tint else c.filterBg).rnBorder(1.dp, if (active) c.tint else c.border, Corners.controlShape)
                 .clearAndSetSemantics { testTag = "pomodoro-preset-${preset.getString("id")}"; contentDescription = label; role = Role.Button; selected = active; if (enabled) onClick { choose(); true } else disabled() }
                 .clickable(enabled = enabled) { choose() }.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 Text(label, style = cardText(11, 700), color = if (active) c.onTint else c.secondaryText)
@@ -377,7 +377,7 @@ private fun PomodoroModel.Presets(shown: JSONObject, enabled: Boolean) {
 
 @Composable
 private fun CardButton(label: String, enabled: Boolean, background: Color, border: Color, text: Color, horizontal: Int, tag: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Box(Modifier.clip(shape).background(background).rnBorder(1.dp, border, shape)
         .clearAndSetSemantics { testTag = tag; contentDescription = label; role = Role.Button; if (enabled) onClick { onClick(); true } else disabled() }
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = horizontal.dp, vertical = 9.dp)) {
@@ -389,7 +389,7 @@ private fun CardButton(label: String, enabled: Boolean, background: Color, borde
 @Composable
 private fun PomodoroModel.LinkRow(shown: JSONObject, text: JSONObject, enabled: Boolean) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     val label = text.getString("selectedTask")
     val task = shown.optJSONObject("selectedTask")
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -436,7 +436,7 @@ fun PomodoroPicker(model: InboxViewModel) = with(model.pomodoro) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).semantics { testTagsAsResourceId = true }
         .pointerInput(Unit) { detectTapGestures { closePicker() } }.padding(20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(14.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp).clip(shape).background(c.cardBg)
             .rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }.padding(12.dp).testTag("pomodoro-picker"),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -460,7 +460,7 @@ fun PomodoroPicker(model: InboxViewModel) = with(model.pomodoro) {
 @Composable
 private fun Option(label: String, selected: Boolean, lines: Int, tag: String, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Row(Modifier.fillMaxWidth().clip(shape).background(if (selected) c.tint.copy(alpha = 0x18 / 255f) else c.filterBg)
         .rnBorder(selectedOptionBorder(selected), if (selected) c.tint else c.border, shape)
         .clearAndSetSemantics { testTag = tag; contentDescription = label; role = Role.Button; this.selected = selected; onClick { onClick(); true } }

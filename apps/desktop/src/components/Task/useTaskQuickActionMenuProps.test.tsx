@@ -285,7 +285,8 @@ describe('useTaskQuickActionMenuProps contexts panel', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await act(finish);
 
-        await vi.waitFor(() => expect(useTaskStore.getState()._tasksById.get(task.id)?.contexts).toEqual(['@a', '@remote', '@mine']));
+        // Contexts are tags in this fork: the merged contexts land as tags.
+        await vi.waitFor(() => expect(useTaskStore.getState()._tasksById.get(task.id)?.tags).toEqual(['#a', '#remote', '#mine']));
     });
 });
 

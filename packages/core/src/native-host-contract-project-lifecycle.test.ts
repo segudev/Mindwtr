@@ -346,8 +346,9 @@ describe('prepared Project Complete and Reactivate', () => {
         diagnostic.mockRestore();
         const nativeCompleted = snapshot();
 
-        expect(getSavedTaxonomyTokens(nativeCompleted.settings, 'context')).toEqual(['@home']);
-        expect(getSavedTaxonomyTokens(nativeCompleted.settings, 'tag')).toEqual(['#kept']);
+        // Contexts are tags in this fork: the retained @home is saved as #home.
+        expect(getSavedTaxonomyTokens(nativeCompleted.settings, 'context')).toEqual([]);
+        expect(getSavedTaxonomyTokens(nativeCompleted.settings, 'tag')).toEqual(['#home', '#kept']);
         value(await native.host.commitPreparedProjectLifecycle(native.prepare('reactivate')));
         const nativeReactivated = snapshot();
 
@@ -556,7 +557,7 @@ describe('prepared Project Cancel', () => {
         expect(value(native.host.validatePreparedProjectLifecycle(cancelled))).toEqual({ id: ID, status: 'archived' });
         expect(value(await native.host.commitPreparedProjectLifecycle(cancelled))).toEqual({ id: ID, status: 'archived' });
         const nativeRows = snapshot();
-        expect(getSavedTaxonomyTokens(nativeRows.settings, 'tag')).toEqual(['#kept']);
+        expect(getSavedTaxonomyTokens(nativeRows.settings, 'tag')).toEqual(['#home', '#kept']);
         for (const id of ['next', 'waiting', 'someday', 'inbox', 'section-only']) {
             const saved = native.state()._tasksById.get(id);
             expect(saved).toMatchObject({ status: 'archived', cancelledAt: at, archivedAt: at,

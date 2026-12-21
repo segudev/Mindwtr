@@ -45,8 +45,8 @@ const normalizeStarterTaskTitle = (title: string): string => title.trim().toLowe
 
 const STARTER_TASK_TEMPLATES: StarterTaskTemplate[] = [
     { key: 'process-inbox', titleKey: 'starter.processInbox.title', descriptionKey: 'starter.processInbox.desc', checklistKeys: ['starter.processInbox.check1', 'starter.processInbox.check2', 'starter.processInbox.check3'] },
-    { key: 'quick-capture', titleKey: 'starter.quickCapture.title', descriptionKey: 'starter.quickCapture.desc', checklistKeys: ['starter.quickCapture.check1', 'starter.quickCapture.check2', 'starter.quickCapture.check3'], contexts: ['@computer'] },
-    { key: 'focus', titleKey: 'starter.focus.title', descriptionKey: 'starter.focus.desc', checklistKeys: ['starter.focus.check1', 'starter.focus.check2', 'starter.focus.check3'], contexts: ['@computer'], isFocusedToday: true },
+    { key: 'quick-capture', titleKey: 'starter.quickCapture.title', descriptionKey: 'starter.quickCapture.desc', checklistKeys: ['starter.quickCapture.check1', 'starter.quickCapture.check2', 'starter.quickCapture.check3'], tags: ['#computer'] },
+    { key: 'focus', titleKey: 'starter.focus.title', descriptionKey: 'starter.focus.desc', checklistKeys: ['starter.focus.check1', 'starter.focus.check2', 'starter.focus.check3'], tags: ['#computer'], isFocusedToday: true },
     { key: 'simplify', titleKey: 'starter.simplify.title', descriptionKey: 'starter.simplify.desc', checklistKeys: ['starter.simplify.check1', 'starter.simplify.check2', 'starter.simplify.check3'] },
     { key: 'sync', titleKey: 'starter.sync.title', descriptionKey: 'starter.sync.desc', checklistKeys: ['starter.sync.check1', 'starter.sync.check2', 'starter.sync.check3'] },
     { key: 'import', titleKey: 'starter.import.title', descriptionKey: 'starter.import.desc', checklistKeys: ['starter.import.check1', 'starter.import.check2', 'starter.import.check3'] },

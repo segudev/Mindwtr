@@ -279,6 +279,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.08.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    // Backdrop blur for the floating frost-glass dock (RenderEffect on API 31+, translucent fill below).
+    implementation("dev.chrisbanes.haze:haze:1.6.10")
 
     implementation("androidx.biometric:biometric:1.2.0-alpha04")
 

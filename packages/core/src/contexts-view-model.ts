@@ -7,7 +7,8 @@ import { isTaskFinished } from './task-status';
 import { getFrequentTaskTokens, getUsedTaskTokens } from './task-token-usage';
 import { getSavedTaxonomyTokens } from './taxonomy-catalog';
 import { baseTextCollator, sortTasksBy } from './task-utils';
-import type { AppSettings, Task, TaskSortBy, TaskStatus } from './types';
+import { tagResolver } from './tag-rules';
+import type { AppSettings, Area, Project, Task, TaskSortBy, TaskStatus } from './types';
 
 
 export const CONTEXTS_NO_CONTEXT_TOKEN = '__no_context__';
@@ -82,9 +83,14 @@ export const taskHasContextOrTag = (task: Task): boolean => (
 );
 
 
+// Contexts are tags in this fork: a legacy @token (old deep link, widget or saved route) selects its #tag.
+export function toContextsTagToken(token: string): string {
+    return token.startsWith('@') && token.length > 1 ? `#${token.slice(1)}` : token;
+}
+
 export function getContextsRouteTokens(token: string | string[] | undefined): string[] {
-    if (Array.isArray(token)) return token.filter(Boolean);
-    if (typeof token === 'string' && token.trim()) return [token];
+    if (Array.isArray(token)) return token.filter(Boolean).map(toContextsTagToken);
+    if (typeof token === 'string' && token.trim()) return [toContextsTagToken(token)];
     return [];
 }
 
@@ -118,6 +124,7 @@ export function resolveContextsMatchMode(selected: string[], matchMode: ContextO
 
 
 export type ContextsTokenIndex = {
+    forMatching?: (task: Task) => Task;
 
     activeTasks: Task[];
     contextTokens: string[];
@@ -127,13 +134,16 @@ export type ContextsTokenIndex = {
     tokenCounts: Map<string, number>;
 };
 
-export function buildContextsTokenIndex(visibleTasks: Task[], { includeFinished = false }: { includeFinished?: boolean } = {}): ContextsTokenIndex {
+export function buildContextsTokenIndex(visibleTasks: Task[], { includeFinished = false, projects, areas = [], settings = {} }: { includeFinished?: boolean; projects?: Project[]; areas?: Area[]; settings?: AppSettings } = {}): ContextsTokenIndex {
     const activeTasks = includeFinished ? visibleTasks : visibleTasks.filter((task) => !isTaskFinished(task));
+    const resolve = projects && tagResolver(projects, areas, settings);
+    // Only the matching projection carries inherited values. Return original tasks to editors and bulk actions.
+    const forMatching = (task: Task) => resolve ? { ...task, tags: resolve(task).tags } : task;
     const tokenCounts = new Map<string, number>();
     const matched = new Set<string>();
     for (const task of activeTasks) {
         matched.clear();
-        for (const token of [...(task.contexts ?? []), ...(task.tags ?? [])]) {
+        for (const token of [...(task.contexts ?? []), ...(forMatching(task).tags ?? [])]) {
 
             for (let index = token.indexOf('/'); index !== -1; index = token.indexOf('/', index + 1)) {
                 matched.add(token.slice(0, index));
@@ -145,8 +155,9 @@ export function buildContextsTokenIndex(visibleTasks: Task[], { includeFinished 
     return {
         activeTasks,
         contextTokens: getUsedTaskTokens(activeTasks, (task) => task.contexts, { includeAncestors: true }),
-        tagTokens: getUsedTaskTokens(activeTasks, (task) => task.tags, { includeAncestors: true }),
-        untokenedTasks: activeTasks.filter((task) => !taskHasContextOrTag(task)),
+        ...(resolve ? { forMatching } : {}),
+        tagTokens: getUsedTaskTokens(activeTasks, (task) => forMatching(task).tags, { includeAncestors: true }),
+        untokenedTasks: activeTasks.filter((task) => !taskHasContextOrTag(forMatching(task))),
         tokenCounts,
     };
 }
@@ -194,7 +205,7 @@ export function buildContextsViewModel({
     const filtered = noContextSelected
         ? index.untokenedTasks
         : selectedTokens.length > 0
-            ? activeTasks.filter((task) => taskMatchesContextOrTagSelection(task, selectedTokens, matchMode))
+            ? activeTasks.filter((task) => taskMatchesContextOrTagSelection(index.forMatching?.(task) ?? task, selectedTokens, matchMode))
             : activeTasks;
     const sortBy = resolveNonDoneTaskSortBy(settings?.taskSortBy, settings);
     return {

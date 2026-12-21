@@ -658,12 +658,12 @@ describe('CalendarView', () => {
         });
 
         expect(storeMocks.taskStoreState.addTask).toHaveBeenCalledWith('Draft launch note', expect.objectContaining({
-            contexts: ['@computer'],
             description: 'Outline next steps',
             projectId: 'project-launch',
             startTime: new Date(2026, 3, 4, 8, 0).toISOString(),
             status: 'next',
-            tags: ['#deep'],
+            // Contexts are tags in this fork: typed @computer lands as #computer.
+            tags: ['#deep', '#computer'],
             timeEstimate: '30min',
         }));
         expect(storeMocks.taskStoreState.addProject).not.toHaveBeenCalled();

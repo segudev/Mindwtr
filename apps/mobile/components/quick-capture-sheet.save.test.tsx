@@ -858,7 +858,8 @@ describe('QuickCaptureSheet save handling', () => {
 
     expect(getBody().props.preview).toBeTruthy();
     expect(getBody().props.preview.props.entries).toContainEqual(
-      expect.objectContaining({ kind: 'context', value: '@errands' }),
+      // Contexts are tags in this fork: the typed @errands previews as the #errands tag.
+      expect.objectContaining({ kind: 'tag', value: '#errands' }),
     );
 
     const previewCall = quickCaptureSpies.buildQuickCapturePreview.mock.calls.at(-1)!;
@@ -874,7 +875,7 @@ describe('QuickCaptureSheet save handling', () => {
     expect(saveCall.text).toBe(previewCall[0]);
 
     expect(saveCall.context.parseOptions).toBe(previewCall[2].parseOptions);
-    expect(addTask).toHaveBeenCalledWith('call mom', expect.objectContaining({ contexts: ['@errands'] }));
+    expect(addTask).toHaveBeenCalledWith('call mom', expect.objectContaining({ tags: ['#errands'] }));
   });
 
   it('knows a multi-word context created earlier in the same capture burst', async () => {
@@ -912,8 +913,9 @@ describe('QuickCaptureSheet save handling', () => {
       getBody().props.handleSave();
       await Promise.resolve();
     });
+    // Contexts are tags in this fork: the typed @"deep work" lands as #deep work.
     expect(addTask).toHaveBeenLastCalledWith('plan review', expect.objectContaining({
-      contexts: ['@deep work'],
+      tags: ['#deep work'],
     }));
 
 
@@ -927,7 +929,7 @@ describe('QuickCaptureSheet save handling', () => {
     });
 
     expect(addTask).toHaveBeenLastCalledWith('write notes', expect.objectContaining({
-      contexts: ['@deep work'],
+      tags: ['#deep work'],
     }));
   });
 

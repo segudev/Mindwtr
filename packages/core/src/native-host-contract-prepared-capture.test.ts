@@ -239,11 +239,12 @@ describe('prepared native quick capture', () => {
         expect(saveData).not.toHaveBeenCalled();
     });
 
+    // Contexts are tags in this fork: typed @contexts and the applied context land as #tags.
     it.each([false, true])('round-trips no container, date-only, notes, timed start, links and exact response (open=%s)', async (openAfterSave) => {
         const { host, options } = await open();
         const request = { text: 'Read #book /note:parsed /link:https://example.com', options: { ...options, note: 'Typed', contexts: ['@home'], dueDate: '2026-10-01', startTime: '2026-09-29T16:45:00.000Z', addAnother: true }, captureId: generateUUID(), openAfterSave };
         const command = prepare(host, request);
-        expect(command.prepared.task).toMatchObject({ description: 'Typed\nparsed', startTime: request.options.startTime, dueDate: '2026-10-01', tags: ['#book'], contexts: ['@home'] });
+        expect(command.prepared.task).toMatchObject({ description: 'Typed\nparsed', startTime: request.options.startTime, dueDate: '2026-10-01', tags: ['#book', '#home'], contexts: [] });
         expect(command.prepared.task.projectId).toBeUndefined();
         expect(command.prepared.task.areaId).toBeUndefined();
         expect(value(await host.commitPreparedQuickCapture(command))).toEqual(command.prepared.result);
@@ -475,18 +476,18 @@ describe('prepared native capture copilot v2', () => {
         const command = copilotCommand(host, request);
         expect(Object.keys(command.prepared).sort()).toEqual(['deviceIdToInitialize', 'project', 'request', 'result', 'task', 'timeEstimatesEnabled', 'typedTimeEstimate', 'version']);
         expect(command.prepared).toMatchObject({ version: 2, timeEstimatesEnabled: true, typedTimeEstimate: null,
-            task: { title: 'Call bank', contexts: ['@typed', '@phone'], tags: ['#typed', '#finance'], timeEstimate: '15min', rev: 1 } });
+            task: { title: 'Call bank', contexts: [], tags: ['#typed', '#finance', '#phone'], timeEstimate: '15min', rev: 1 } });
         expect(saveData).not.toHaveBeenCalled();
         expect(value(host.validatePreparedQuickCapture(command))).toEqual(command.prepared.result);
         expect(value(await host.commitPreparedQuickCapture(command))).toMatchObject({ kind: 'saved', next });
         expect(useTaskStore.getState()._allTasks).toHaveLength(before + 1);
         const row = taskToSqliteRow(command.prepared.task);
         const decoded = mapSqliteTaskRow(Object.fromEntries(TASK_SQLITE_COLUMNS.map((column, index) => [column, row[index]])));
-        expect(decoded).toMatchObject({ contexts: ['@typed', '@phone'], tags: ['#typed', '#finance'], timeEstimate: '15min' });
+        expect(decoded).toMatchObject({ contexts: [], tags: ['#typed', '#finance', '#phone'], timeEstimate: '15min' });
         const persisted = await getStorageAdapter().getData();
         expect(persisted.tasks.find((task) => task.id === request.capture.captureId)).toMatchObject({ timeEstimate: '15min' });
         const exported = JSON.parse(value(host.getDataBackup('json')).content);
-        expect(exported.tasks.find((task: Task) => task.id === request.capture.captureId)).toMatchObject({ timeEstimate: '15min', tags: ['#typed', '#finance'] });
+        expect(exported.tasks.find((task: Task) => task.id === request.capture.captureId)).toMatchObject({ timeEstimate: '15min', tags: ['#typed', '#finance', '#phone'] });
         if (next === 'addAnother') expect(command.prepared.result.reset).toEqual({ text: '', options: { ...value(host.openQuickCapture()).options, addAnother: true } });
     });
 
@@ -535,7 +536,7 @@ describe('prepared native capture copilot v2', () => {
         expect(value(cold.validatePreparedQuickCapture(command))).toEqual(command.prepared.result);
         expect(value(await cold.commitPreparedQuickCapture(command))).toEqual(command.prepared.result);
         const saved = taskToSqliteRow(useTaskStore.getState()._tasksById.get(command.prepared.task.id)!);
-        expect(useTaskStore.getState()._tasksById.get(command.prepared.task.id)).toMatchObject({ timeEstimate: '15min', contexts: ['@phone'], tags: ['#finance'] });
+        expect(useTaskStore.getState()._tasksById.get(command.prepared.task.id)).toMatchObject({ timeEstimate: '15min', contexts: [], tags: ['#finance', '#phone'] });
         const restarted = await activate(true);
         saveData.mockClear();
         expect(value(await restarted.commitPreparedQuickCapture(command))).toEqual(command.prepared.result);
@@ -595,7 +596,7 @@ describe('prepared native capture copilot v2', () => {
         const command = copilotCommand(host, { capture: { text, options, captureId: generateUUID() },
             applied: { context: '@phone', tags: ['#finance'], timeEstimate: '15min' } });
         expect(command.prepared.typedTimeEstimate).toBe(text.includes('/estimate:') ? 'custom:45' : null);
-        expect(command.prepared.task).toMatchObject({ status: 'reference', contexts: ['@phone'], tags: ['#finance'] });
+        expect(command.prepared.task).toMatchObject({ status: 'reference', contexts: [], tags: ['#finance', '#phone'] });
         expect(command.prepared.task.timeEstimate).toBeUndefined();
         const forged = { ...command, prepared: { ...command.prepared, task: { ...command.prepared.task, timeEstimate: '15min' } } };
         expect(host.validatePreparedQuickCapture(forged)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
@@ -616,7 +617,7 @@ describe('prepared native capture copilot v2', () => {
             { ...command, prepared: { ...command.prepared, typedTimeEstimate: 'tomorrow' } },
             { ...command, request: { ...command.request, applied: { tags: ['#other'] } } },
             { ...command, prepared: { ...command.prepared, task: { ...command.prepared.task, tags: [] } } },
-            { ...command, prepared: { ...command.prepared, task: { ...command.prepared.task, contexts: [] } } },
+            { ...command, prepared: { ...command.prepared, task: { ...command.prepared.task, tags: ['#finance'] } } }, // the applied context (#phone) dropped
             { ...command, prepared: { ...command.prepared, task: { ...command.prepared.task, timeEstimate: 'tomorrow' } } },
             { ...command, prepared: { ...command.prepared, version: 1 } },
         ]) {

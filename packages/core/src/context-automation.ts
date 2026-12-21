@@ -1,3 +1,4 @@
+import { foldContextsIntoTags } from './tag-rules';
 
 
 
@@ -181,7 +182,8 @@ export function selectContextNextActions(
     if (task.deletedAt || task.status !== 'next') return false;
     if (!isTaskInActiveProject(task, projectById)) return false;
     if (startsInFuture(task, now)) return false;
-    return (task.contexts ?? []).some((taskContext) => {
+    // Contexts are tags now: @home matches #home.
+    return foldContextsIntoTags(task.tags, task.contexts).some((taskContext) => {
       const normalizedTaskContext = normalizeContextToken(taskContext);
       return normalizedTaskContext ? matchesHierarchicalToken(normalizedContext, normalizedTaskContext) : false;
     });

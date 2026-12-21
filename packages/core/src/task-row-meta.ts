@@ -194,9 +194,13 @@ export function buildTaskRowMeta(input: TaskRowMetaInput): TaskRowMeta {
         relative: true, now, dateFormatting: input.dateFormatting, t }) : null;
     const startLabel = input.relativeScheduleDates ? startDisplay?.label : formatScheduleDate(formatDate, task.startTime, safeParseDate);
     const dueLabel = input.relativeScheduleDates ? dueDisplay?.label : formatScheduleDate(formatDate, task.dueDate, safeParseDueDate);
-    const startText = startLabel ? `${tFallback(t, 'taskEdit.startDateLabel', 'Start')}: ${startLabel}` : null;
+    // Relative rows draw a start arrow beside the date, so the word "Start" would repeat it.
+    const startText = startLabel ? (input.relativeScheduleDates ? startLabel : `${tFallback(t, 'taskEdit.startDateLabel', 'Start')}: ${startLabel}`) : null;
     const exactStartText = startDisplay ? `${tFallback(t, 'taskEdit.startDateLabel', 'Start')}: ${startDisplay.exactLabel}` : null;
     const exactDueText = dueDisplay ? `${tFallback(t, 'taskEdit.dueDateLabel', 'Due')}: ${dueDisplay.exactLabel}` : null;
+    const dueTone = dueToneFor(task, now);
+    // "3 days ago" is only red on screen; the spoken label names the state.
+    const spokenDueText = exactDueText && dueTone === 'overdue' ? `${tFallback(t, 'agenda.overdue', 'Overdue')}, ${exactDueText}` : exactDueText;
     const recurrenceLabel = formatRecurrenceLabel({
         recurrence: task.recurrence,
         t,
@@ -251,7 +255,7 @@ export function buildTaskRowMeta(input: TaskRowMetaInput): TaskRowMeta {
                 });
             }
         }
-        if (dueLabel) add({ kind: 'due', text: dueLabel, tone: dueToneFor(task, now), ...(exactDueText ? { accessibilityLabel: exactDueText } : {}) });
+        if (dueLabel) add({ kind: 'due', text: dueLabel, tone: dueTone, ...(spokenDueText ? { accessibilityLabel: spokenDueText } : {}) });
         if (startText) add({ kind: 'start', text: startText, ...(exactStartText ? { accessibilityLabel: exactStartText } : {}) });
         if (getTaskDateCoherenceIssues(task).some((issue) => issue.code === 'start_after_due')) {
             add({ kind: 'dateIssue', text: tFallback(t, 'task.dateIssue.startAfterDue', 'Starts after due date') });
@@ -306,7 +310,7 @@ export function buildTaskRowMeta(input: TaskRowMetaInput): TaskRowMeta {
                 task.title,
                 `${tFallback(t, 'taskEdit.statusLabel', 'Status')}: ${t(`status.${task.status}`)}`,
                 exactStartText ?? startText,
-                exactDueText ?? (dueLabel ? `${tFallback(t, 'taskEdit.dueDateLabel', 'Due')}: ${dueLabel}` : null),
+                spokenDueText ?? (dueLabel ? `${tFallback(t, 'taskEdit.dueDateLabel', 'Due')}: ${dueLabel}` : null),
 
 
                 features.priorities && task.priority

@@ -4,7 +4,7 @@ import { DONE_TASK_LIST_SORT_OPTIONS } from '@mindwtr/core';
 export const ARCHIVED_LIST_VIEW_STATE_STORAGE_KEY = 'mindwtr:view:archived:v1';
 
 
-export const ARCHIVED_LIST_GROUP_OPTIONS = ['none', 'completedDate', 'context', 'area', 'project', 'tag'] as const;
+export const ARCHIVED_LIST_GROUP_OPTIONS = ['none', 'completedDate', 'area', 'project', 'tag'] as const;
 export type ArchivedListGroupBy = typeof ARCHIVED_LIST_GROUP_OPTIONS[number];
 
 export type ArchivedListViewState = {

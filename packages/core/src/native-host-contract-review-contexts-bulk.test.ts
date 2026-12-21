@@ -16,8 +16,8 @@ const value = <T>(result: { ok: true; value: T } | { ok: false; error: { code: s
 const task = (id: string, fields: Partial<Task> = {}): Task => ({ id, title: `Task ${id}`, status: 'next',
     createdAt: BEFORE, updatedAt: BEFORE, tags: [], contexts: [], rev: 2, revBy: DEVICE, ...fields });
 const seed = (): Partial<AppData> => ({
-    tasks: [task('home-1', { contexts: ['@home'], projectId: 'p1' }), task('home-2', { contexts: ['@home'], status: 'waiting' }),
-        task('work', { contexts: ['@work'], projectId: 'p1' }), task('later', { status: 'someday', projectId: 'p2' })],
+    tasks: [task('home-1', { tags: ['#home'], projectId: 'p1' }), task('home-2', { tags: ['#home'], status: 'waiting' }),
+        task('work', { tags: ['#work'], projectId: 'p1' }), task('later', { status: 'someday', projectId: 'p2' })],
     projects: [{ id: 'p1', title: 'Garden', status: 'active', color: '#94a3b8', order: 0, tagIds: [], createdAt: BEFORE, updatedAt: BEFORE, rev: 1, revBy: DEVICE },
         { id: 'p2', title: 'Shed', status: 'active', color: '#94a3b8', order: 1, tagIds: [], createdAt: BEFORE, updatedAt: BEFORE, rev: 1, revBy: DEVICE }],
     settings: { deviceId: DEVICE },
@@ -26,7 +26,7 @@ const revisions = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, tas
 const id = (n: number) => `00000000-0000-4000-8000-0000000019${String(n).padStart(2, '0')}`;
 const REVIEW = { scope: 'all', expandedAreaIds: ['area:none'], expandedProjectIds: ['project:p1', 'project:p2', 'single:area:none'], expandedLaterProjectIds: [] };
 const CONTEXTS_FILTERS = { searchQuery: '', tokens: [], excludedTokens: [], projects: [], priorities: [], energyLevels: [], timeEstimates: [], location: '', contextMatchMode: 'all', tagMatchMode: 'all' };
-const CONTEXTS = { tokens: ['@home'], matchMode: 'all', searchQuery: '', filters: CONTEXTS_FILTERS, savedFilterId: null };
+const CONTEXTS = { tokens: ['#home'], matchMode: 'all', searchQuery: '', filters: CONTEXTS_FILTERS, savedFilterId: null };
 const clock = () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(NOW)); };
 afterEach(async () => { await flushPendingSave(); resetForTests(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -97,8 +97,8 @@ describe('Review and Contexts bulk selection through the shared bulk read and st
             const result = value(await sqlite.host.prepareInboxTasksOrganize(input));
             const command = { request: input, prepared: result.prepared };
             expect(value(await sqlite.host.commitPreparedInboxTasksOrganize(command))).toEqual({ count: 1, changed: true });
-            expect(useTaskStore.getState()._tasksById.get('home-1')?.tags).toEqual(['#organized']);
-            expect(useTaskStore.getState()._tasksById.get('home-2')?.tags).toEqual([]);
+            expect(useTaskStore.getState()._tasksById.get('home-1')?.tags).toEqual(['#home', '#organized']);
+            expect(useTaskStore.getState()._tasksById.get('home-2')?.tags).toEqual(['#home']);
         } finally { await sqlite.close(); }
     });
 

@@ -392,6 +392,8 @@ export const plOverrides: Record<string, string> = {
         'task.cancel': 'Anuluj zadanie',
         'task.cancelRecurringSeries': 'Anuluj serię cykliczną',
         'task.capturedAgo': 'Zapisano {{time}}',
+        'task.dueYesterday': 'Wczoraj',
+        'task.dueDaysAgo': '{{count}} dni temu',
         'task.cancelled': 'Anulowane',
         'task.cancelFailed': 'Nie udało się anulować zadania',
         'projects.cancel': 'Anuluj projekt',

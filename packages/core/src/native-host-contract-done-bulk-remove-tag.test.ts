@@ -19,7 +19,7 @@ const value = <T>(result: { ok: true; value: T } | { ok: false; error: { code: s
     if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`); return result.value;
 };
 const task = (id: string, fields: Partial<Task> = {}): Task => ({ id, title: `Task ${id}`, status: 'done',
-    createdAt: BEFORE, updatedAt: BEFORE, completedAt: BEFORE, tags: ['#keep'], contexts: ['@desk'], rev: 3, revBy: DEVICE, ...fields });
+    createdAt: BEFORE, updatedAt: BEFORE, completedAt: BEFORE, tags: ['#keep'], contexts: [], rev: 3, revBy: DEVICE, ...fields });
 const seed = (): Partial<AppData> => ({ tasks: [task('b', { tags: ['#keep', '#new'], projectId: 'p2', sectionId: 's2',
     recurrence: { rule: 'daily', strategy: 'strict', seriesId: 'series' },
     attachments: [{ id: 'link', kind: 'link', title: 'Fixture', uri: 'https://example.com', createdAt: BEFORE, updatedAt: BEFORE }],

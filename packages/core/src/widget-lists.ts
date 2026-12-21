@@ -231,14 +231,23 @@ export function buildWidgetTaskList(listId: string, context: WidgetListContext):
     }
     const tokenListId = normalizeWidgetTokenListId(listId);
     if (tokenListId) {
-        const field = tokenListId.startsWith(WIDGET_CONTEXT_LIST_PREFIX) ? 'contexts' : 'tags';
-        const prefix = field === 'contexts' ? WIDGET_CONTEXT_LIST_PREFIX : WIDGET_TAG_LIST_PREFIX;
-        const token = tokenListId.slice(prefix.length);
-        const candidates = context.tokenTaskIndex?.get(`${prefix}${token.replace(/\/+$/, '')}`)
+        const isContext = tokenListId.startsWith(WIDGET_CONTEXT_LIST_PREFIX);
+        const token = tokenListId.slice((isContext ? WIDGET_CONTEXT_LIST_PREFIX : WIDGET_TAG_LIST_PREFIX).length);
+        const filterOptions = { projects: data.projects || [], tokenMatchMode: 'all' as const };
+        const lookup = (key: string) => context.tokenTaskIndex?.get(key.replace(/\/+$/, ''))
             ?? (context.tokenTaskIndex ? [] : activeTasks);
-        return { title: token, showStatus: true, tasks: sortTasksBy(applyFilter(candidates, { [field]: [token] }, {
-            projects: data.projects || [], tokenMatchMode: 'all',
-        }), sortBy) };
+        if (!isContext) {
+            return { title: token, showStatus: true,
+                tasks: sortTasksBy(applyFilter(lookup(`${WIDGET_TAG_LIST_PREFIX}${token}`), { tags: [token] }, filterOptions), sortBy) };
+        }
+        // Contexts are tags in this fork: a widget pinned to context:@x lists the tasks tagged #x,
+        // plus any task still holding the legacy @x.
+        const tag = `#${token.slice(1)}`;
+        const matched = new Set([
+            ...applyFilter(lookup(`${WIDGET_CONTEXT_LIST_PREFIX}${token}`), { contexts: [token] }, filterOptions),
+            ...applyFilter(lookup(`${WIDGET_TAG_LIST_PREFIX}${tag}`), { tags: [tag] }, filterOptions),
+        ]);
+        return { title: tag, showStatus: true, tasks: sortTasksBy([...matched], sortBy) };
     }
     if (!listId.startsWith(WIDGET_SAVED_FILTER_LIST_PREFIX)) return null;
     const filterId = listId.slice(WIDGET_SAVED_FILTER_LIST_PREFIX.length);

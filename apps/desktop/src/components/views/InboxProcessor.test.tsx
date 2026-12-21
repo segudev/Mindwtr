@@ -529,15 +529,14 @@ describe('InboxProcessor', () => {
         expect(getByText('process.reference')).toBeTruthy();
     });
 
-    it('shows context and tag fields for quick Reference processing', async () => {
-        const { getByRole, getByText, getByLabelText, updateTask } = renderInboxProcessor();
+    it('shows only the tags field for quick Reference processing', async () => {
+        const { getByRole, getByText, getByLabelText, queryByLabelText, updateTask } = renderInboxProcessor();
 
         fireEvent.click(getByRole('button', { name: /process\.btn/i }));
         fireEvent.click(getByRole('button', { name: 'process.modeQuick' }));
         fireEvent.click(getByText('process.reference'));
-        fireEvent.change(getByLabelText('taskEdit.contextsLabel'), {
-            target: { value: '@docs, @desk' },
-        });
+        // Contexts are tags in this fork: Process Inbox shows only the Tags field.
+        expect(queryByLabelText('taskEdit.contextsLabel')).toBeNull();
         fireEvent.change(getByLabelText('taskEdit.tagsLabel'), {
             target: { value: '#reference, #launch' },
         });
@@ -549,26 +548,25 @@ describe('InboxProcessor', () => {
                 'task-1',
                 expect.objectContaining({
                     status: 'reference',
-                    contexts: ['@docs', '@desk'],
                     tags: ['#reference', '#launch'],
                 }),
             );
         });
     });
 
-    it('shows context and tag fields before confirming guided Reference processing', async () => {
+    it('shows only the tags field before confirming guided Reference processing', async () => {
         const user = userEvent.setup();
-        const { getAllByRole, getByPlaceholderText, getByRole, getByText, updateTask } = renderInboxProcessor();
+        const { getAllByRole, getByPlaceholderText, getByRole, getByText, queryByPlaceholderText, updateTask } = renderInboxProcessor();
 
         fireEvent.click(getByRole('button', { name: /process\.btn/i }));
         fireEvent.click(getByText('process.refineNext'));
         fireEvent.click(getByText('inbox.no'));
         fireEvent.click(getByText('process.reference'));
 
-        await user.type(getByPlaceholderText('@home'), '@docs, @desk');
-        fireEvent.click(getAllByRole('button', { name: '+' })[0]);
+        // Contexts are tags in this fork: Process Inbox shows only the Tags field.
+        expect(queryByPlaceholderText('@home')).toBeNull();
         await user.type(getByPlaceholderText('#deep-work'), '#reference, #launch');
-        fireEvent.click(getAllByRole('button', { name: '+' })[1]);
+        fireEvent.click(getAllByRole('button', { name: '+' })[0]);
 
         fireEvent.click(getByRole('button', { name: /process\.next/ }));
 
@@ -577,7 +575,6 @@ describe('InboxProcessor', () => {
                 'task-1',
                 expect.objectContaining({
                     status: 'reference',
-                    contexts: ['@docs', '@desk'],
                     tags: ['#reference', '#launch'],
                 }),
             );
@@ -777,9 +774,7 @@ describe('InboxProcessor', () => {
         fireEvent.change(getByLabelText('taskEdit.descriptionLabel'), {
             target: { value: 'Updated description' },
         });
-        fireEvent.change(getByLabelText('taskEdit.contextsLabel'), {
-            target: { value: '@home, @desk' },
-        });
+        // Contexts are tags in this fork: Process Inbox shows only the Tags field.
         fireEvent.change(getByLabelText('taskEdit.tagsLabel'), {
             target: { value: '#deep, #writing' },
         });
@@ -812,7 +807,6 @@ describe('InboxProcessor', () => {
                     title: 'Clarified task',
                     description: 'Updated description',
                     status: 'next',
-                    contexts: ['@home', '@desk'],
                     tags: ['#deep', '#writing'],
                     energyLevel: 'medium',
                     timeEstimate: '30min',
@@ -926,7 +920,7 @@ describe('InboxProcessor', () => {
         expect(updateTask).not.toHaveBeenCalled();
     });
 
-    it('keeps quick context and tag inputs editable while typing multiple tokens', async () => {
+    it('keeps the quick tags input editable while typing multiple tokens', async () => {
         const user = userEvent.setup();
         const { getByRole, getByLabelText, updateTask } = renderInboxProcessor({
             gtd: {
@@ -939,12 +933,9 @@ describe('InboxProcessor', () => {
         fireEvent.click(getByRole('button', { name: /process\.btn/i }));
         fireEvent.click(getByRole('button', { name: 'process.modeQuick' }));
 
-        const contextsInput = getByLabelText('taskEdit.contextsLabel') as HTMLInputElement;
         const tagsInput = getByLabelText('taskEdit.tagsLabel') as HTMLInputElement;
-        await user.type(contextsInput, '@home, @desk');
         await user.type(tagsInput, '#deep, #writing');
 
-        expect(contextsInput.value).toBe('@home, @desk');
         expect(tagsInput.value).toBe('#deep, #writing');
 
         fireEvent.click(getByRole('button', { name: 'process.next' }));
@@ -954,14 +945,13 @@ describe('InboxProcessor', () => {
                 'task-1',
                 expect.objectContaining({
                     status: 'next',
-                    contexts: ['@home', '@desk'],
                     tags: ['#deep', '#writing'],
                 }),
             );
         });
     });
 
-    it('autocompletes quick processing context and tag inputs with ranked local labels', async () => {
+    it('autocompletes the quick processing tags input with ranked local labels', async () => {
         const user = userEvent.setup();
         const { getByRole, getByLabelText, updateTask } = renderInboxProcessor({
             settings: {
@@ -978,15 +968,7 @@ describe('InboxProcessor', () => {
         fireEvent.click(getByRole('button', { name: /process\.btn/i }));
         fireEvent.click(getByRole('button', { name: 'process.modeQuick' }));
 
-        const contextsInput = getByLabelText('taskEdit.contextsLabel') as HTMLInputElement;
         const tagsInput = getByLabelText('taskEdit.tagsLabel') as HTMLInputElement;
-        await user.type(contextsInput, 'of');
-        fireEvent.keyDown(contextsInput, { key: 'ArrowDown' });
-        fireEvent.keyDown(contextsInput, { key: 'Tab' });
-        await waitFor(() => {
-            expect(contextsInput.value).toBe('@office, ');
-        });
-
         await user.type(tagsInput, 'wr');
         fireEvent.keyDown(tagsInput, { key: 'ArrowDown' });
         fireEvent.keyDown(tagsInput, { key: 'Tab' });
@@ -1001,14 +983,13 @@ describe('InboxProcessor', () => {
                 'task-1',
                 expect.objectContaining({
                     status: 'next',
-                    contexts: ['@office'],
                     tags: ['#writing'],
                 }),
             );
         });
     });
 
-    it('adds multiple custom contexts and tags from guided processing inputs', async () => {
+    it('adds multiple custom tags from guided processing inputs', async () => {
         const user = userEvent.setup();
         const { getAllByRole, getByPlaceholderText, getByRole, getByText, updateTask } = renderInboxProcessor({
             gtd: {
@@ -1025,10 +1006,8 @@ describe('InboxProcessor', () => {
         fireEvent.click(getByText('process.takesLonger'));
         fireEvent.click(getByText('process.doIt'));
 
-        await user.type(getByPlaceholderText('@home'), '@home, @desk');
-        fireEvent.click(getAllByRole('button', { name: '+' })[0]);
         await user.type(getByPlaceholderText('#deep-work'), '#deep, #writing');
-        fireEvent.click(getAllByRole('button', { name: '+' })[1]);
+        fireEvent.click(getAllByRole('button', { name: '+' })[0]);
 
         fireEvent.click(getByRole('button', { name: /process\.next/ }));
         fireEvent.click(getByRole('button', { name: /process\.noProject/ }));
@@ -1038,7 +1017,6 @@ describe('InboxProcessor', () => {
                 'task-1',
                 expect.objectContaining({
                     status: 'next',
-                    contexts: ['@home', '@desk'],
                     tags: ['#deep', '#writing'],
                 }),
             );
@@ -1048,7 +1026,7 @@ describe('InboxProcessor', () => {
     it.each(['guided', 'quick'])('files %s Inbox items with tokens selected from the full saved catalog', async (mode) => {
         const savedTag = '#Research, "Planning" \\ backlog';
         const savedTokens = ['@saved context', '@spare context', savedTag].map((token) => ({ token, rev: 1, revBy: 'test', updatedAt: nowIso }));
-        const { getByRole, getByText, updateTask } = renderInboxProcessor({
+        const { getByRole, getByText, queryByRole, updateTask } = renderInboxProcessor({
             settings: { gtd: { taskEditor: { hidden: [] } }, taxonomy: { contexts: savedTokens.slice(0, 2), tags: savedTokens.slice(2) } },
             tasks: [{ ...inboxTask, contexts: ['@old context'] }],
         });
@@ -1061,18 +1039,15 @@ describe('InboxProcessor', () => {
             }
         }
 
-        fireEvent.click(getByRole('button', { name: 'taskEdit.contextsLabel · settings.browse' }));
-        expect(getByRole('checkbox', { name: '@old context' })).toBeChecked();
-        fireEvent.click(getByRole('checkbox', { name: '@old context' }));
-        fireEvent.click(getByRole('checkbox', { name: '@saved context' }));
-        fireEvent.click(getByRole('checkbox', { name: '@spare context' }));
+        // Contexts are tags in this fork: only the Tags catalog is offered.
+        expect(queryByRole('button', { name: 'taskEdit.contextsLabel · settings.browse' })).toBeNull();
         fireEvent.click(getByRole('button', { name: 'taskEdit.tagsLabel · settings.browse' }));
         fireEvent.click(getByRole('checkbox', { name: savedTag }));
         fireEvent.click(getByRole('button', { name: /process\.next/ }));
         if (mode === 'guided') fireEvent.click(getByRole('button', { name: /process\.noProject/ }));
 
         await waitFor(() => expect(updateTask).toHaveBeenCalledWith('task-1', expect.objectContaining({
-            contexts: ['@saved context', '@spare context'], tags: [savedTag], status: 'next',
+            tags: [savedTag], status: 'next',
         })));
     });
 

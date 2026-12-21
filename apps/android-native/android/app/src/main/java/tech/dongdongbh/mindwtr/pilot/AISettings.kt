@@ -367,7 +367,7 @@ private fun Chips(model: InboxViewModel, options: List<JSONObject>, tag: String,
             val selected = option.getBoolean("selected")
             val label = option.getString("label")
             val on = enabled && model.menu.idle
-            val shape = RoundedCornerShape(16.dp)
+            val shape = Corners.floatingShape
             Box(Modifier.clip(shape).background(if (selected) c.filterBg else Color.Transparent).rnBorder(1.dp, c.border, shape)
                 .clearAndSetSemantics { contentDescription = label; role = Role.Button; this.selected = selected; testTag = "$tag-${option.get("value")}"
                     if (on) onClick { choose(option); true } else disabled() }
@@ -383,8 +383,8 @@ private fun Chips(model: InboxViewModel, options: List<JSONObject>, tag: String,
 private fun AIInput(value: String, label: String, placeholder: String?, tag: String, modifier: Modifier, radius: Int = 8, secure: Boolean = false,
                     code: Boolean = false, keyboard: KeyboardType = KeyboardType.Text, focus: (Boolean) -> Unit = {}, change: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(radius.dp)
-    val style = rnText(14, 400).copy(color = c.text, fontFamily = if (code) FontFamily.Monospace else null)
+    val shape = Corners.controlShape
+    val style = rnText(14, 400).copy(color = c.text, fontFamily = if (code) GeistMono else null)
     BasicTextField(value, change, singleLine = !code, minLines = if (code) 5 else 1, cursorBrush = SolidColor(c.tint), textStyle = style,
         visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = keyboard),
@@ -408,7 +408,7 @@ private fun ModelInput(model: InboxViewModel, field: String, row: JSONObject, ta
             ai.type(field, text) { JSONObject().put("type", field).put("value", text) }
         }
         val suggestions = row.getString("suggestions")
-        val shape = RoundedCornerShape(10.dp)
+        val shape = Corners.controlShape
         Box(Modifier.clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .clearAndSetSemantics { contentDescription = suggestions; role = Role.Button; testTag = "$tag-suggestions"; onClick { ai.openPicker(picker); true } }
             .clickable { ai.openPicker(picker) }.padding(horizontal = 8.dp, vertical = 10.dp)) {
@@ -421,7 +421,7 @@ private fun ModelInput(model: InboxViewModel, field: String, row: JSONObject, ta
 @Composable
 private fun Dropdown(label: String, value: String, tag: String, open: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .clearAndSetSemantics { contentDescription = "$label: $value"; role = Role.Button; testTag = tag; onClick { open(); true } }
@@ -494,7 +494,7 @@ private fun AssistantCard(model: InboxViewModel, card: JSONObject) {
                         Text(error ?: extra.getString("hint"), style = rnText(13, 400, 18), color = if (error != null) c.danger else c.secondaryText,
                             modifier = Modifier.padding(top = 6.dp))
                         val save = extra.getString("save")
-                        val shape = RoundedCornerShape(10.dp)
+                        val shape = Corners.controlShape
                         Box(Modifier.padding(top = 10.dp).fillMaxWidth().clip(shape).rnBorder(1.dp, c.border, shape)
                             .clearAndSetSemantics { contentDescription = save; role = Role.Button; testTag = "ai-extra-body-save"
                                 if (model.menu.idle) onClick { ai.saveExtra(extra.getString("value")); true } else disabled() }
@@ -561,7 +561,7 @@ private fun SpeechCard(model: InboxViewModel, card: JSONObject) {
                 val action = whisper.getJSONObject("action")
                 val label = action.getString("label")
                 val enabled = action.getBoolean("enabled") && model.menu.idle
-                val shape = RoundedCornerShape(16.dp)
+                val shape = Corners.floatingShape
                 if (ai.whisperBusy) CircularProgressIndicator(Modifier.size(20.dp).testTag("ai-whisper-busy"), color = c.tint, strokeWidth = 2.dp)
                 else Box(Modifier.fade(if (action.getBoolean("enabled")) 1f else 0.5f).clip(shape).rnBorder(1.dp, c.border, shape)
                     .clearAndSetSemantics {
@@ -609,7 +609,7 @@ private fun AIPicker(model: InboxViewModel, view: JSONObject, picker: String) {
     BackHandler { close() }
     BoxWithConstraints(Modifier.fillMaxSize().windowScrim(theme.settingsScrim).pointerInput(Unit) { detectTapGestures { close() } }.padding(20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(16.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = maxHeight * 0.7f).clip(shape).background(c.cardBg)
             .rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }.padding(16.dp).testTag("ai-picker")) {
             Text(title, style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
@@ -617,7 +617,7 @@ private fun AIPicker(model: InboxViewModel, view: JSONObject, picker: String) {
                 for (option in options) {
                     val on = option.getBoolean("selected")
                     val label = option.getString("label")
-                    val row = RoundedCornerShape(10.dp)
+                    val row = Corners.controlShape
                     val choose = { close(); ai.set(change(option)) }
                     Row(Modifier.fillMaxWidth().clip(row).background(if (on) c.filterBg else Color.Transparent).rnBorder(1.dp, c.border, row)
                         .clearAndSetSemantics { contentDescription = label; role = Role.Button; selected = on; if (model.menu.idle) onClick { choose(); true } else disabled() }

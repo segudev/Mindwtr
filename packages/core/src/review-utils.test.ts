@@ -758,13 +758,13 @@ describe('getWeeklyReviewBuckets', () => {
         expect(buckets.summary).toEqual(getWeeklyReviewSummary(reviewTasks, reviewProjects, weeklyNow));
     });
 
-    it('groups reviewable tasks by context, dropping done/archived/reference tasks', () => {
+    it('groups reviewable tasks by tag (legacy contexts folded), dropping done/archived/reference tasks', () => {
         const live = createTask({ id: 'live', status: 'next', contexts: ['@errands'] });
         const done = createTask({ id: 'done', status: 'done', contexts: ['@errands'] });
 
         const buckets = getWeeklyReviewBuckets([live, done], [], { now: weeklyNow });
 
-        expect(buckets.contextGroups).toEqual([{ context: '@errands', tasks: [live] }]);
+        expect(buckets.contextGroups).toEqual([{ context: '#errands', tasks: [live] }]);
     });
 
     it('collects due/start dates within the next 7 days as calendar items', () => {

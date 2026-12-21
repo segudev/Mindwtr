@@ -73,6 +73,7 @@ interface GroupByProjectParams {
 }
 
 interface GroupByTagParams {
+    resolveTags?: (task: Task) => { tags: string[]; groupTags?: string[] };
     tasks: Task[];
     noTagLabel: string;
 
@@ -370,11 +371,12 @@ export function groupTasksByStatus({
 }
 
 export function groupTasksByTag({
+    resolveTags,
     tasks,
     noTagLabel,
     theme,
 }: GroupByTagParams): TaskGroup[] {
-    return groupCoreTasksByTag({ tasks, noTagLabel }).map((group) => (
+    return groupCoreTasksByTag({ tasks, noTagLabel, resolveTags }).map((group) => (
         group.muted ? group : { ...group, dotColor: getContextColor(group.title, theme) }
     ));
 }
@@ -383,6 +385,7 @@ export function groupTasksByTag({
 export type TaskGroupAxis = TaskListGroupBy | ContextsGroupBy;
 
 export type GroupTasksInputs = {
+    resolveTags?: GroupByTagParams["resolveTags"];
     tasks: Task[];
     areas: Area[];
     projectMap: Map<string, Project>;
@@ -393,7 +396,7 @@ export type GroupTasksInputs = {
 };
 
 
-export function groupTasks(axis: TaskGroupAxis, { tasks, areas, projectMap, t, theme, viewSectionDefinitions }: GroupTasksInputs): TaskGroup[] {
+export function groupTasks(axis: TaskGroupAxis, { resolveTags, tasks, areas, projectMap, t, theme, viewSectionDefinitions }: GroupTasksInputs): TaskGroup[] {
     switch (axis) {
         case 'none':
             return [];
@@ -410,9 +413,8 @@ export function groupTasks(axis: TaskGroupAxis, { tasks, areas, projectMap, t, t
         case 'person':
             return groupTasksByPerson({ tasks, unassignedLabel: tFallback(t, 'people.unassigned', 'Unassigned') });
         case 'tag':
-            return groupTasksByTag({ tasks, noTagLabel: tFallback(t, 'projects.noTags', 'No tags'), theme });
         case 'context':
-            return groupTasksByContext({ tasks, noContextLabel: tFallback(t, 'contexts.none', 'No context'), theme });
+            return groupTasksByTag({ tasks, resolveTags, noTagLabel: tFallback(t, 'projects.noTags', 'No tags'), theme });
         case 'completedDate':
 
 

@@ -3584,7 +3584,7 @@
         null
        ],
        [
-        "Contexts",
+        "Tags",
         false,
         null
        ]
@@ -4106,7 +4106,7 @@
         null
        ],
        [
-        "Contexts",
+        "Tags",
         false,
         null
        ]
@@ -4128,7 +4128,7 @@
      "Show task age",
      "Display how long ago a task was created in task metadata.",
      "Quick access view",
-     "Contexts",
+     "Tags",
      "Privacy",
      "App lock",
      "Require your device lock when opening Mindwtr or returning to the app. This protects the app view, not the on-device database.",
@@ -4179,7 +4179,7 @@
      "Show task age",
      "Display how long ago a task was created in task metadata.",
      "Quick access view",
-     "Contexts",
+     "Tags",
      "Privacy",
      "App lock",
      "Require your device lock when opening Mindwtr or returning to the app. This protects the app view, not the on-device database.",
@@ -4223,7 +4223,7 @@
         null
        ],
        [
-        "Contexts",
+        "Tags",
         true,
         null
        ]
@@ -7112,9 +7112,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -7171,17 +7171,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -7333,47 +7334,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -7382,6 +7351,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -7431,9 +7432,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -7465,10 +7466,15 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -7480,11 +7486,51 @@
       false
      ],
      [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
+      false
+     ],
+     [
       "Edit: #garden",
       false
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -7534,9 +7580,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -7570,9 +7616,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -7662,9 +7708,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -7806,9 +7852,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -7931,17 +7977,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -8093,47 +8140,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -8142,6 +8157,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -8218,17 +8265,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -8380,47 +8428,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -8429,6 +8445,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -8559,17 +8607,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -8721,47 +8770,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -8770,6 +8787,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -8900,17 +8949,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -9062,47 +9112,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -9111,6 +9129,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -9191,17 +9241,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -9353,47 +9404,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -9402,6 +9421,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -9538,17 +9589,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -9700,47 +9752,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -9749,6 +9769,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -9885,17 +9937,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -10047,47 +10100,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -10096,6 +10117,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -10232,17 +10285,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -10394,47 +10448,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -10443,6 +10465,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -10580,17 +10634,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -10750,47 +10805,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -10799,6 +10822,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -10878,17 +10933,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -11048,47 +11104,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -11097,6 +11121,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -11234,17 +11290,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -11404,47 +11461,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -11453,6 +11478,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -11590,17 +11647,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -11760,47 +11818,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -11809,6 +11835,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -11880,17 +11938,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -12050,47 +12109,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -12099,6 +12126,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -12236,17 +12295,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -12406,47 +12466,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -12455,6 +12483,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -12592,17 +12652,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -12762,47 +12823,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -12811,6 +12840,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -12949,17 +13010,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -13111,47 +13173,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -13160,6 +13190,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -13236,17 +13298,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -13398,47 +13461,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -13447,6 +13478,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -13583,17 +13646,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -13745,47 +13809,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -13794,6 +13826,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -13930,17 +13994,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -14092,47 +14157,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -14141,6 +14174,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -14277,17 +14342,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -14439,47 +14505,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -14488,6 +14522,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -14567,17 +14633,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -14729,47 +14796,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -14778,6 +14813,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -14914,17 +14981,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -15076,47 +15144,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -15125,6 +15161,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -15195,17 +15263,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -15357,47 +15426,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -15406,6 +15443,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -15542,17 +15611,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -15704,47 +15774,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -15753,6 +15791,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -15889,17 +15959,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -16051,47 +16122,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -16100,6 +16139,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -16178,17 +16249,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -16340,47 +16412,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -16389,6 +16429,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -16525,17 +16597,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -16687,47 +16760,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -16736,6 +16777,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -16871,17 +16944,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -17025,47 +17099,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -17074,6 +17116,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -17154,17 +17228,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -17316,47 +17391,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -17365,6 +17408,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -17441,17 +17516,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -17603,47 +17679,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -17652,6 +17696,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -17737,17 +17813,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -17899,47 +17976,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -17948,6 +17993,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -18018,17 +18095,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -18180,47 +18258,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -18229,6 +18275,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -18313,17 +18391,18 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -18467,47 +18546,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -18516,6 +18563,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -18582,9 +18661,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -18694,9 +18773,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -18808,9 +18887,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -18916,9 +18995,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -19032,9 +19111,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -19144,9 +19223,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -19277,9 +19356,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -19410,9 +19489,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -19543,9 +19622,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -19676,9 +19755,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -19794,9 +19873,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -19923,9 +20002,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20049,9 +20128,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20145,9 +20224,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20259,9 +20338,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20373,9 +20452,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20487,9 +20566,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20605,9 +20684,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20721,9 +20800,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20855,9 +20934,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -20989,9 +21068,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -21102,9 +21181,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -21236,9 +21315,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -21370,9 +21449,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -21486,9 +21565,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -21598,9 +21677,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -21715,9 +21794,9 @@
      "Add someone you delegate or wait on.",
      "Add",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -23739,9 +23818,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -23824,9 +23903,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -23941,9 +24020,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -24024,9 +24103,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -24108,9 +24187,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -24226,9 +24305,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -24319,9 +24398,9 @@
      "People",
      "4",
      "Contexts",
-     "5",
+     "0",
      "Tags",
-     "3"
+     "8"
     ],
     "labels": [
      [
@@ -24517,17 +24596,18 @@
      "Add someone you delegate or wait on.",
      "Hinzufügen",
      "Kontexte",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "Keine Kontexte",
      "Neuer Kontext",
      "Hinzufügen",
      "Etiketten",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "Neues Tag",
@@ -24679,47 +24759,15 @@
       false
      ],
      [
-      "Bearbeiten: @Alex",
-      false
-     ],
-     [
-      "Löschen: @Alex",
-      false
-     ],
-     [
-      "Bearbeiten: @home",
-      false
-     ],
-     [
-      "Löschen: @home",
-      false
-     ],
-     [
-      "Bearbeiten: @office",
-      false
-     ],
-     [
-      "Löschen: @office",
-      false
-     ],
-     [
-      "Bearbeiten: @phone",
-      false
-     ],
-     [
-      "Löschen: @phone",
-      false
-     ],
-     [
-      "Bearbeiten: @town",
-      false
-     ],
-     [
-      "Löschen: @town",
-      false
-     ],
-     [
       "Neuer Kontext",
+      false
+     ],
+     [
+      "Bearbeiten: #Alex",
+      false
+     ],
+     [
+      "Löschen: #Alex",
       false
      ],
      [
@@ -24728,6 +24776,38 @@
      ],
      [
       "Löschen: #garden",
+      false
+     ],
+     [
+      "Bearbeiten: #home",
+      false
+     ],
+     [
+      "Löschen: #home",
+      false
+     ],
+     [
+      "Bearbeiten: #office",
+      false
+     ],
+     [
+      "Löschen: #office",
+      false
+     ],
+     [
+      "Bearbeiten: #phone",
+      false
+     ],
+     [
+      "Löschen: #phone",
+      false
+     ],
+     [
+      "Bearbeiten: #town",
+      false
+     ],
+     [
+      "Löschen: #town",
       false
      ],
      [
@@ -24804,17 +24884,18 @@
      "Add someone you delegate or wait on.",
      "Hinzufügen",
      "Kontexte",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "Keine Kontexte",
      "Neuer Kontext",
      "Hinzufügen",
      "Etiketten",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "Neues Tag",
@@ -24966,47 +25047,15 @@
       false
      ],
      [
-      "Bearbeiten: @Alex",
-      false
-     ],
-     [
-      "Löschen: @Alex",
-      false
-     ],
-     [
-      "Bearbeiten: @home",
-      false
-     ],
-     [
-      "Löschen: @home",
-      false
-     ],
-     [
-      "Bearbeiten: @office",
-      false
-     ],
-     [
-      "Löschen: @office",
-      false
-     ],
-     [
-      "Bearbeiten: @phone",
-      false
-     ],
-     [
-      "Löschen: @phone",
-      false
-     ],
-     [
-      "Bearbeiten: @town",
-      false
-     ],
-     [
-      "Löschen: @town",
-      false
-     ],
-     [
       "Neuer Kontext",
+      false
+     ],
+     [
+      "Bearbeiten: #Alex",
+      false
+     ],
+     [
+      "Löschen: #Alex",
       false
      ],
      [
@@ -25015,6 +25064,38 @@
      ],
      [
       "Löschen: #garden",
+      false
+     ],
+     [
+      "Bearbeiten: #home",
+      false
+     ],
+     [
+      "Löschen: #home",
+      false
+     ],
+     [
+      "Bearbeiten: #office",
+      false
+     ],
+     [
+      "Löschen: #office",
+      false
+     ],
+     [
+      "Bearbeiten: #phone",
+      false
+     ],
+     [
+      "Löschen: #phone",
+      false
+     ],
+     [
+      "Bearbeiten: #town",
+      false
+     ],
+     [
+      "Löschen: #town",
       false
      ],
      [
@@ -25100,17 +25181,18 @@
      "Add someone you delegate or wait on.",
      "Hinzufügen",
      "Kontexte",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "Keine Kontexte",
      "Neuer Kontext",
      "Hinzufügen",
      "Etiketten",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "Neues Tag",
@@ -25262,47 +25344,15 @@
       false
      ],
      [
-      "Bearbeiten: @Alex",
-      false
-     ],
-     [
-      "Löschen: @Alex",
-      false
-     ],
-     [
-      "Bearbeiten: @home",
-      false
-     ],
-     [
-      "Löschen: @home",
-      false
-     ],
-     [
-      "Bearbeiten: @office",
-      false
-     ],
-     [
-      "Löschen: @office",
-      false
-     ],
-     [
-      "Bearbeiten: @phone",
-      false
-     ],
-     [
-      "Löschen: @phone",
-      false
-     ],
-     [
-      "Bearbeiten: @town",
-      false
-     ],
-     [
-      "Löschen: @town",
-      false
-     ],
-     [
       "Neuer Kontext",
+      false
+     ],
+     [
+      "Bearbeiten: #Alex",
+      false
+     ],
+     [
+      "Löschen: #Alex",
       false
      ],
      [
@@ -25311,6 +25361,38 @@
      ],
      [
       "Löschen: #garden",
+      false
+     ],
+     [
+      "Bearbeiten: #home",
+      false
+     ],
+     [
+      "Löschen: #home",
+      false
+     ],
+     [
+      "Bearbeiten: #office",
+      false
+     ],
+     [
+      "Löschen: #office",
+      false
+     ],
+     [
+      "Bearbeiten: #phone",
+      false
+     ],
+     [
+      "Löschen: #phone",
+      false
+     ],
+     [
+      "Bearbeiten: #town",
+      false
+     ],
+     [
+      "Löschen: #town",
       false
      ],
      [
@@ -25381,17 +25463,18 @@
      "Add someone you delegate or wait on.",
      "Hinzufügen",
      "Kontexte",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "Keine Kontexte",
      "Neuer Kontext",
      "Hinzufügen",
      "Etiketten",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "Neues Tag",
@@ -25543,47 +25626,15 @@
       false
      ],
      [
-      "Bearbeiten: @Alex",
-      false
-     ],
-     [
-      "Löschen: @Alex",
-      false
-     ],
-     [
-      "Bearbeiten: @home",
-      false
-     ],
-     [
-      "Löschen: @home",
-      false
-     ],
-     [
-      "Bearbeiten: @office",
-      false
-     ],
-     [
-      "Löschen: @office",
-      false
-     ],
-     [
-      "Bearbeiten: @phone",
-      false
-     ],
-     [
-      "Löschen: @phone",
-      false
-     ],
-     [
-      "Bearbeiten: @town",
-      false
-     ],
-     [
-      "Löschen: @town",
-      false
-     ],
-     [
       "Neuer Kontext",
+      false
+     ],
+     [
+      "Bearbeiten: #Alex",
+      false
+     ],
+     [
+      "Löschen: #Alex",
       false
      ],
      [
@@ -25592,6 +25643,38 @@
      ],
      [
       "Löschen: #garden",
+      false
+     ],
+     [
+      "Bearbeiten: #home",
+      false
+     ],
+     [
+      "Löschen: #home",
+      false
+     ],
+     [
+      "Bearbeiten: #office",
+      false
+     ],
+     [
+      "Löschen: #office",
+      false
+     ],
+     [
+      "Bearbeiten: #phone",
+      false
+     ],
+     [
+      "Löschen: #phone",
+      false
+     ],
+     [
+      "Bearbeiten: #town",
+      false
+     ],
+     [
+      "Löschen: #town",
       false
      ],
      [
@@ -25689,17 +25772,18 @@
      "Add someone you delegate or wait on.",
      "Hinzufügen",
      "Kontexte",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "Keine Kontexte",
      "Neuer Kontext",
      "Hinzufügen",
      "Etiketten",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "Neues Tag",
@@ -25851,47 +25935,15 @@
       false
      ],
      [
-      "Bearbeiten: @Alex",
-      false
-     ],
-     [
-      "Löschen: @Alex",
-      false
-     ],
-     [
-      "Bearbeiten: @home",
-      false
-     ],
-     [
-      "Löschen: @home",
-      false
-     ],
-     [
-      "Bearbeiten: @office",
-      false
-     ],
-     [
-      "Löschen: @office",
-      false
-     ],
-     [
-      "Bearbeiten: @phone",
-      false
-     ],
-     [
-      "Löschen: @phone",
-      false
-     ],
-     [
-      "Bearbeiten: @town",
-      false
-     ],
-     [
-      "Löschen: @town",
-      false
-     ],
-     [
       "Neuer Kontext",
+      false
+     ],
+     [
+      "Bearbeiten: #Alex",
+      false
+     ],
+     [
+      "Löschen: #Alex",
       false
      ],
      [
@@ -25900,6 +25952,38 @@
      ],
      [
       "Löschen: #garden",
+      false
+     ],
+     [
+      "Bearbeiten: #home",
+      false
+     ],
+     [
+      "Löschen: #home",
+      false
+     ],
+     [
+      "Bearbeiten: #office",
+      false
+     ],
+     [
+      "Löschen: #office",
+      false
+     ],
+     [
+      "Bearbeiten: #phone",
+      false
+     ],
+     [
+      "Löschen: #phone",
+      false
+     ],
+     [
+      "Bearbeiten: #town",
+      false
+     ],
+     [
+      "Löschen: #town",
       false
      ],
      [
@@ -25970,17 +26054,18 @@
      "Add someone you delegate or wait on.",
      "Hinzufügen",
      "Kontexte",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "Keine Kontexte",
      "Neuer Kontext",
      "Hinzufügen",
      "Etiketten",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "Neues Tag",
@@ -26132,47 +26217,15 @@
       false
      ],
      [
-      "Bearbeiten: @Alex",
-      false
-     ],
-     [
-      "Löschen: @Alex",
-      false
-     ],
-     [
-      "Bearbeiten: @home",
-      false
-     ],
-     [
-      "Löschen: @home",
-      false
-     ],
-     [
-      "Bearbeiten: @office",
-      false
-     ],
-     [
-      "Löschen: @office",
-      false
-     ],
-     [
-      "Bearbeiten: @phone",
-      false
-     ],
-     [
-      "Löschen: @phone",
-      false
-     ],
-     [
-      "Bearbeiten: @town",
-      false
-     ],
-     [
-      "Löschen: @town",
-      false
-     ],
-     [
       "Neuer Kontext",
+      false
+     ],
+     [
+      "Bearbeiten: #Alex",
+      false
+     ],
+     [
+      "Löschen: #Alex",
       false
      ],
      [
@@ -26181,6 +26234,38 @@
      ],
      [
       "Löschen: #garden",
+      false
+     ],
+     [
+      "Bearbeiten: #home",
+      false
+     ],
+     [
+      "Löschen: #home",
+      false
+     ],
+     [
+      "Bearbeiten: #office",
+      false
+     ],
+     [
+      "Löschen: #office",
+      false
+     ],
+     [
+      "Bearbeiten: #phone",
+      false
+     ],
+     [
+      "Löschen: #phone",
+      false
+     ],
+     [
+      "Bearbeiten: #town",
+      false
+     ],
+     [
+      "Löschen: #town",
       false
      ],
      [

@@ -1,3 +1,4 @@
+import { tagResolver } from './tag-rules';
 import { sortAreasForOrderDisplay } from './area-ordering';
 import { getProjectAccentColor } from './task-accent-color';
 
@@ -247,6 +248,7 @@ export function selectSomedayTasks(visibleTasks: readonly Task[]): Task[] {
 }
 
 export function buildSomedayFilterOptions(input: {
+    areas?: readonly Area[];
 
     tasks: readonly Task[];
     projects: readonly Project[];
@@ -254,9 +256,10 @@ export function buildSomedayFilterOptions(input: {
     t: Translate;
 }): ListFilterOptions {
     const features = resolveFeatureFlags(input.settings);
+    const resolve = tagResolver(input.projects, input.areas ?? [], input.settings ?? {});
     const tokens = getUsedTaskTokens([...input.tasks], (task) => [
         ...(task.contexts ?? []).map((token) => normalizeBulkTaskTokenInput(token, 'contexts')),
-        ...(task.tags ?? []).map((token) => normalizeBulkTaskTokenInput(token, 'tags')),
+        ...resolve(task).tags.map((token) => normalizeBulkTaskTokenInput(token, 'tags')),
     ], { includeAncestors: true });
     const projects = projectFilterOptions(input.tasks, input.projects, input.t);
     return {
@@ -353,7 +356,9 @@ export function buildSomedayViewModel(input: {
 }): SomedayViewModel {
     const { settings, t } = input;
     const effectiveSortBy = resolveNonDoneTaskSortBy(input.sortBy, settings);
-    const filtered = input.tasks.filter((task) => taskMatchesFilterSelections(task, {
+    const resolve = tagResolver(input.projects, [...input.areaById.values()], settings ?? {});
+    const filtered = input.tasks.filter((task) => taskMatchesFilterSelections(
+        input.criteria.tags?.length || input.criteria.excludedTags?.length ? { ...task, tags: resolve(task).tags } : task, {
         criteria: input.criteria,
         searchQuery: input.searchQuery,
     }));
@@ -371,6 +376,7 @@ export function buildSomedayViewModel(input: {
     let groups: ViewSectionTaskGroup[] | undefined;
     if (input.groupBy === 'project' || input.groupBy === 'area') {
         groups = toTaskListViewGroups(buildTaskGroupSections({
+            resolveTags: resolve,
             groupBy: input.groupBy,
             tasks,
             areas: Array.from(input.areaById.values()),
@@ -451,9 +457,9 @@ export function buildSomedayViewModel(input: {
 
 
 export type StatusListKind = 'inbox' | 'reference' | 'done';
-export const TASK_LIST_GROUP_OPTIONS = ['none', 'context', 'area', 'project', 'tag'] as const satisfies readonly TaskGroupBy[];
+export const TASK_LIST_GROUP_OPTIONS = ['none', 'area', 'project', 'tag'] as const satisfies readonly TaskGroupBy[];
 
-export const DONE_LIST_GROUP_OPTIONS = ['none', 'completedDate', 'context', 'area', 'project', 'tag'] as const satisfies readonly TaskGroupBy[];
+export const DONE_LIST_GROUP_OPTIONS = ['none', 'completedDate', 'area', 'project', 'tag'] as const satisfies readonly TaskGroupBy[];
 export const REFERENCE_LIST_DEFAULT_GROUP_BY: TaskGroupBy = 'area';
 export const DONE_LIST_DEFAULT_GROUP_BY: TaskGroupBy = 'none';
 
@@ -539,6 +545,7 @@ export function buildStatusListFilterOptions(input: {
 
     tasks: readonly Task[];
     allProjects: readonly Project[];
+    areas?: readonly Area[];
     settings: AppSettings | undefined;
     t: Translate;
 
@@ -546,13 +553,14 @@ export function buildStatusListFilterOptions(input: {
 
     withTokens?: boolean;
 }): ListFilterOptions {
+    const resolve = tagResolver(input.allProjects, input.areas ?? [], input.settings ?? {});
     const withTokens = input.withTokens !== false;
     if (input.kind === 'reference') {
         const projects = projectFilterOptions(input.tasks, input.allProjects, input.t);
         return {
 
             tokens: withTokens
-                ? getUsedTaskTokens([...input.tasks], (task) => (task.tags ?? []).map((tag) => normalizeBulkTaskTokenInput(tag, 'tags')), { includeAncestors: true })
+                ? getUsedTaskTokens([...input.tasks], (task) => resolve(task).tags.map((tag) => normalizeBulkTaskTokenInput(tag, 'tags')), { includeAncestors: true })
                 : [],
             projects,
             timeEstimates: TIME_ESTIMATE_OPTIONS,
@@ -566,7 +574,7 @@ export function buildStatusListFilterOptions(input: {
     return {
         tokens: withTokens ? getUsedTaskTokens([...input.tasks], (task) => [
             ...(task.contexts ?? []).map((token) => normalizeBulkTaskTokenInput(token, 'contexts')),
-            ...(task.tags ?? []).map((token) => normalizeBulkTaskTokenInput(token, 'tags')),
+            ...resolve(task).tags.map((token) => normalizeBulkTaskTokenInput(token, 'tags')),
         ], { includeAncestors: true }) : [],
         projects: null,
         timeEstimates: timeEstimatesEnabled ? TIME_ESTIMATE_FILTER_OPTIONS : TIME_ESTIMATE_OPTIONS,
@@ -618,7 +626,9 @@ export function buildStatusListModel(input: {
     const isReference = kind === 'reference';
     const matchesReferenceSearch = createReferenceSearchPredicate(isReference ? input.searchQuery : '');
     const filterSelections = { criteria: input.criteria, searchQuery: isReference ? '' : input.searchQuery };
-    const filtered = input.tasks.filter((task) => matchesReferenceSearch(task) && taskMatchesFilterSelections(task, filterSelections));
+    const resolve = tagResolver(input.projects, input.areas, settings ?? {});
+    const filtered = input.tasks.filter((task) => matchesReferenceSearch(task) && taskMatchesFilterSelections(
+        input.criteria.tags?.length || input.criteria.excludedTags?.length ? { ...task, tags: resolve(task).tags } : task, filterSelections));
     const sortBy = kind === 'done'
         ? resolveDoneTaskSortBy(settings?.taskSortBy, input.viewSortBy, settings)
         : resolveNonDoneTaskSortBy(settings?.taskSortBy, settings);
@@ -629,6 +639,7 @@ export function buildStatusListModel(input: {
     const projectById = new Map(input.projects.map((project) => [project.id, project]));
     const items: StatusListItem[] = input.groupBy !== 'none'
         ? buildTaskGroupSections({
+            resolveTags: resolve,
             groupBy: input.groupBy,
             tasks: orderedTasks,
             areas: [...input.areas],

@@ -224,7 +224,7 @@ describe('prepared native Person edit', () => {
 
         const stamp = new Date(Date.now() - 86_400_000).toISOString();
         const legacy = ['done', 'archived'].map((status, index) => ({ id: `legacy-${index}`, title: 'Retained task', status,
-            assignedTo: person().name, tags: ['#keep'], contexts: ['@keep'], description: 'Keep metadata',
+            assignedTo: person().name, tags: ['#keep'], contexts: [], description: 'Keep metadata',
             createdAt: stamp, updatedAt: stamp,
             completedAt: stamp, focusOrder: 9, isFocusedToday: false,
             rev: 9, revBy: 'before-device' } as Task));

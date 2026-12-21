@@ -194,10 +194,10 @@ describe('native host contract: Board', () => {
         freezeClock();
         const old = '2026-08-01T12:00:00.000Z';
         const bulk = Array.from({ length: 120 }, (_, index) => ({
-            id: `bulk-${index}`, title: `Bulk ${index}`, status: 'someday' as const, contexts: [`@room${index}`], tags: [], createdAt: old, updatedAt: old,
+            id: `bulk-${index}`, title: `Bulk ${index}`, status: 'someday' as const, contexts: [], tags: [`#room${index}`], createdAt: old, updatedAt: old,
         }));
         const { host } = await openHost(undefined, { ...part, tasks: [...part.tasks, ...bulk] });
-        const filters = { tokens: ['@room1'] };
+        const filters = { tokens: ['#room1'] };
         const view = value(host.getBoardView({ filters, limit: 1 }));
         const { options } = direct({ ...EMPTY_BOARD_FILTER_STATE, ...view.filters });
 
@@ -218,7 +218,7 @@ describe('native host contract: Board', () => {
 
             expect(tokens.items.map((item) => (item as { value: string }).value)).toEqual(options.tokens.filter((token) => matchesPickerQuery(token, query)).slice(0, 100));
         }
-        expect(list('tokens', ' ROOM1').items[0]).toEqual({ value: '@room1', state: 'included' });
+        expect(list('tokens', ' ROOM1').items[0]).toEqual({ value: '#room1', state: 'included' });
 
         const rooms = list('tokens', 'room');
         expect([rooms.total, rooms.items.length]).toEqual([120, 100]);
@@ -234,7 +234,7 @@ describe('native host contract: Board', () => {
         expect(host.getBoardList({ list: 'cards', status: 'next', query: 'a', offset: 0, limit: 10, revision: view.revision })).toMatchObject(invalid);
         expect(host.getBoardList({ list: 'tokens', query: 7 as never, offset: 0, limit: 10, revision: view.revision })).toMatchObject(invalid);
         expect(host.getBoardList({ list: 'tokens', query: 'x'.repeat(501), offset: 0, limit: 10, revision: view.revision })).toMatchObject(invalid);
-        await useTaskStore.getState().updateTask('bulk-0', { contexts: ['@attic'] });
+        await useTaskStore.getState().updateTask('bulk-0', { tags: ['#attic'] });
         expect(host.getBoardList({ filters: view.filters, list: 'tokens', query: 'room', offset: 0, limit: 10, revision: view.revision }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
     });
@@ -243,7 +243,7 @@ describe('native host contract: Board', () => {
         freezeClock();
         const bulk = Array.from({ length: 103 }, (_, index) => ({
             id: `selection-task-${index}`, title: `Selection task ${index}`, status: 'someday' as const,
-            projectId: `selection-project-${index}`, contexts: [`@selection${index}`], tags: [],
+            projectId: `selection-project-${index}`, contexts: [], tags: [`#selection${index}`],
             createdAt: part.now, updatedAt: part.now,
         }));
         const projects = bulk.map((task, index) => ({
@@ -261,9 +261,9 @@ describe('native host contract: Board', () => {
         expect(unfiltered.columns.find(column => column.status === 'someday')?.count).toBe(103);
         expect(value(host.getBoardList({ list: 'cards', status: 'someday', offset: 100, limit: 100, revision: unfiltered.revision })).items)
             .toHaveLength(3);
-        const tokens = bulk.slice(0, 100).map(task => task.contexts[0]);
+        const tokens = bulk.slice(0, 100).map(task => task.tags[0]);
         const initialFilters = selection === 'included tokens' ? { tokens }
-            : selection === 'excluded tokens' ? { tokens: [bulk[100].contexts[0]], excludedTokens: tokens }
+            : selection === 'excluded tokens' ? { tokens: [bulk[100].tags[0]], excludedTokens: tokens }
                 : { projects: projects.slice(0, 100).map(project => project.id) };
         const previous = value(host.getBoardView({ filters: initialFilters, limit: 1 }));
         const previousJSON = JSON.stringify(previous);
@@ -271,7 +271,7 @@ describe('native host contract: Board', () => {
         const previousPage = value(host.getBoardList(pageInput));
         const filterEdit = selection === 'projects'
             ? { type: 'toggleProject' as const, value: projects[100].id }
-            : { type: 'toggleToken' as const, value: bulk[100].contexts[0] };
+            : { type: 'toggleToken' as const, value: bulk[100].tags[0] };
         expect(host.getBoardView({ filters: previous.filters, filterEdit, limit: 1 }))
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
         expect(JSON.stringify(previous)).toBe(previousJSON);
@@ -287,7 +287,7 @@ describe('native host contract: Board', () => {
             const offered = [...first.items, ...tail.items] as ({ value: string } | { id: string })[];
             const ids = offered.map(item => 'value' in item ? item.value : item.id);
             expect(new Set(ids).size).toBe(first.total);
-            expect(ids).toEqual(expect.arrayContaining(list === 'tokens' ? bulk.map(task => task.contexts[0]) : projects.map(project => project.id)));
+            expect(ids).toEqual(expect.arrayContaining(list === 'tokens' ? bulk.map(task => task.tags[0]) : projects.map(project => project.id)));
         }
         await flushPendingSave();
         expect(recorder.log).toEqual([]);

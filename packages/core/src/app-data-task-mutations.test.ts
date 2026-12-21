@@ -214,7 +214,8 @@ describe('planAppDataTaskUpdate', () => {
         expect(reopened.unchanged).toBe(false);
         expect(reopened.reactivatedProjectIds).toEqual(['proj-arch']);
         expect(reopened.data.projects[0]?.status).toBe('active');
-        expect(reopened.data.settings.taxonomy?.contexts?.map((entry) => entry.token)).toContain('@office');
+        // Contexts are tags in this fork: the reopened task's @office is retained as #office.
+        expect(reopened.data.settings.taxonomy?.tags?.map((entry) => entry.token)).toContain('#office');
 
         const noop = planAppDataTaskUpdate({
             data: reopened.data,

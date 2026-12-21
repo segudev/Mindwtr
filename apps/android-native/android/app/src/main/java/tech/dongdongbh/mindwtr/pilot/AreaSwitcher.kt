@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.max
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,19 +70,21 @@ data class AreaFilter(val label: String, val summary: String, val options: List<
 @Composable
 fun AreaTrigger(model: InboxViewModel, modifier: Modifier = Modifier, compact: Boolean = false) {
     val filter = model.areaFilter ?: return
+    // Compact keeps the bare lens only while it filters nothing; a narrowed lens names what it shows.
+    val named = !compact || !filter.isDefault
     val theme = LocalTheme.current
     val c = theme.colors
     val spoken = "${t("projects.areaFilter")}: ${filter.summary}"
     val sole = filter.soleArea?.let { id -> filter.options.firstOrNull { it.id == id } }
     val soleColor = sole?.let { theme.identityColorOrNull(it.color) }
-    val shape = CircleShape
+    val shape = Corners.controlShape
     val fill = when {
         sole != null -> (soleColor ?: c.tint).copy(alpha = 0.14f)
         filter.isDefault -> c.filterBg
         else -> theme.tintWash
     }
-    Row(
-        modifier.widthIn(max = 180.dp).heightIn(min = 48.dp).clickable(role = Role.Button) { model.showAreaSheet(true) }
+    LongPressHint(spoken) { hint -> Row(
+        modifier.widthIn(max = 180.dp).heightIn(min = 48.dp).combinedClickable(role = Role.Button, onLongClick = hint) { model.showAreaSheet(true) }
             .semantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -92,12 +95,12 @@ fun AreaTrigger(model: InboxViewModel, modifier: Modifier = Modifier, compact: B
                 else AreaDots(filter.areas.filter { filter.isDefault || it.state == "included" }
                     .map { theme.identityColorOrNull(it.color) ?: c.secondaryText }.ifEmpty { listOf(c.secondaryText) })
             }
-            if (!compact) Text(if (filter.isDefault) t("projects.allAreas") else filter.label, style = rnText(14, 600, 18),
+            if (named) Text(if (filter.isDefault) t("projects.allAreas") else filter.label, style = rnText(14, 600, 18),
                 color = if (filter.isDefault) c.secondaryText else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false))
             Icon(Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
         }
-    }
+    } }
 }
 
 
@@ -124,7 +127,7 @@ fun AreaSheet(model: InboxViewModel) = with(model) {
     BackHandler { showAreaSheet(false) }
     Box(Modifier.fillMaxSize().windowScrim(theme.scrim)) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showAreaSheet(false) } })
-        val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        val shape = Corners.sheetShape
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.7f).dp).clip(shape).background(c.cardBg)
                 .rnBorder(1.dp, c.border, shape).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = max(20.dp, windowNavigationBottom() + 12.dp)),
@@ -139,7 +142,7 @@ fun AreaSheet(model: InboxViewModel) = with(model) {
                     val excluded = option.state == "excluded"
                     val included = option.state == "included"
                     val tone = if (excluded) c.danger else if (included) c.tint else null
-                    val rowShape = RoundedCornerShape(14.dp)
+                    val rowShape = Corners.controlShape
                     val control = if (index == 0) {
                         Modifier.selectable(selected = included, enabled = enabled, role = Role.Button) { setAreaFilter(option) }
                     } else {

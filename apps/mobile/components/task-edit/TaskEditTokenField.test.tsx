@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TaskEditTokenField } from './TaskEditTokenField';
 
 describe('TaskEditTokenField', () => {
-    it('uses the theme foreground for a selected quick token', () => {
+    it('shows a selected context as a removable chip in the theme foreground', () => {
         const tc = {
             border: '#334155',
             cardBg: '#111827',
@@ -61,12 +61,10 @@ describe('TaskEditTokenField', () => {
             );
         });
 
-        const selectedToken = tree.root
-            .findAllByType(Text)
-            .find((node) => node.props.children === '@home');
-
-        expect(selectedToken?.props.style).toEqual(expect.arrayContaining([
-            expect.objectContaining({ color: tc.onTint }),
-        ]));
+        // Selected labels render as removable chips in the universal Tags field.
+        const chip = tree.root.findAll((node) => node.props.accessibilityLabel === 'common.remove @home')[0];
+        expect(chip).toBeDefined();
+        const label = chip.findAllByType(Text)[0];
+        expect(label.props.style).toEqual({ color: tc.text });
     });
 });

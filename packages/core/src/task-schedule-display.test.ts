@@ -18,12 +18,24 @@ afterEach(() => {
 describe('Focus schedule date presentation', () => {
     it.each([
         ['2026-11-10', 'Today'], ['2026-11-11', 'Tomorrow'], ['2026-11-12', 'Thursday'],
-        ['2026-11-16', 'Monday'], ['2026-11-17', '2026-11-17'], ['2026-11-09', '2026-11-09'],
-    ])('formats %s without changing its exact date', (value, label) => {
+        ['2026-11-16', 'Monday'], ['2026-11-17', '2026-11-17'], ['2026-11-09', ['2026-11-09', 'Yesterday']],
+        ['2026-11-01', ['2026-11-01', '9 days ago']],
+    ])('formats %s without changing its exact date', (value, expected) => {
+        // A past due date reads as distance; a past start date stays a date.
+        const [startLabel, dueLabel] = Array.isArray(expected) ? expected : [expected, expected];
         for (const kind of ['start', 'due'] as const) {
+            const label = kind === 'due' ? dueLabel : startLabel;
             expect(display(value, { kind })).toEqual({ label, exactLabel: value });
             expect(display(value, { kind, relative: false })).toEqual({ label: value, exactLabel: value });
         }
+    });
+
+    it('drops the year from a later date this year and keeps it otherwise', () => {
+        const words = { language: 'en', timeFormat: '24h', calendarSystem: 'gregorian' } as const;
+        expect(display('2026-12-25', { kind: 'due', dateFormatting: words }).label).toBe('Dec 25');
+        expect(display('2026-12-25', { kind: 'due', dateFormatting: { ...words, language: 'fr' } }).label).toMatch(/^25 déc/);
+        expect(display('2027-01-05', { kind: 'due', dateFormatting: words }).label).toContain('2027');
+        expect(display('2026-12-25T09:30', { kind: 'start', dateFormatting: words }).label).toBe('Dec 25 · 09:30');
     });
 
     it('preserves explicit clock times and never adds one to a date-only value', () => {

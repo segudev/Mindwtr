@@ -44,7 +44,8 @@ describe('native checked Focus grouping', () => {
         expect(options.expected).toEqual({ groupBy: 'priority', updatedAt: null });
         expect(options.choices.map(({ value: choice }) => choice)).not.toContain('priority');
         expect(options.choices.find((choice) => choice.value === 'none')?.selected).toBe(true);
-        expect(options.choices.find((choice) => choice.value === 'context')?.label).toBe(english['focus.group.context']);
+        expect(options.choices.map(({ value: choice }) => choice)).not.toContain('context');
+        expect(options.choices.find((choice) => choice.value === 'tag')?.label).toBe(english['tags.title']);
         expect(value(await host.setFocusGroupChecked(request(host, 'priority'))).groupBy).toBe('priority');
         const effectiveNoop = request(host, 'none');
         expect(host.probeFocusGroupOutcome(effectiveNoop)).toMatchObject({ ok: true, value: { groupBy: 'none' } });
@@ -66,18 +67,18 @@ describe('native checked Focus grouping', () => {
         const before = structuredClone({ tasks: state._allTasks, projects: state._allProjects, sections: state._allSections,
             areas: state._allAreas, people: state._allPeople, savedFilters: state.settings.savedFilters });
         const controls = { ...DEFAULT_FOCUS_CONTROL_STATE, sortBy: 'due' as const, savedFilterId: 'sf-phone' };
-        const input = request(host, 'context', controls);
-        expect(value(await host.setFocusGroupChecked(input))).toEqual({ groupBy: 'context', controls: { ...controls, savedFilterId: null } });
+        const input = request(host, 'tag', controls);
+        expect(value(await host.setFocusGroupChecked(input))).toEqual({ groupBy: 'tag', controls: { ...controls, savedFilterId: null } });
         expect(await host.setFocusGroupChecked({ ...input, controls: { ...controls, savedFilterId: 'sf-work' } }))
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        expect(useTaskStore.getState().settings.gtd?.focusGroupBy).toBe('context');
+        expect(useTaskStore.getState().settings.gtd?.focusGroupBy).toBe('tag');
         const after = useTaskStore.getState();
         expect({ tasks: after._allTasks, projects: after._allProjects, sections: after._allSections,
             areas: after._allAreas, people: after._allPeople, savedFilters: after.settings.savedFilters }).toEqual(before);
         expect(focusControlsWrites()).toHaveLength(1);
-        expect(value(await host.setFocusGroupChecked({ ...input, requestId: generateUUID() })).groupBy).toBe('context');
+        expect(value(await host.setFocusGroupChecked({ ...input, requestId: generateUUID() })).groupBy).toBe('tag');
         expect(focusControlsWrites()).toHaveLength(1);
-        expect(host.probeFocusGroupOutcome(input)).toEqual({ ok: true, value: { groupBy: 'context', controls: { ...controls, savedFilterId: null } } });
+        expect(host.probeFocusGroupOutcome(input)).toEqual({ ok: true, value: { groupBy: 'tag', controls: { ...controls, savedFilterId: null } } });
     });
 
     it('validates the exact bounded request without opening the store', async () => {

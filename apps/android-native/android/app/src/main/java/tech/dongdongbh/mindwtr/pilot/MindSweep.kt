@@ -252,7 +252,7 @@ private fun CueList(model: InboxViewModel, group: JSONObject) = with(model.menu.
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val draft = state.getString("draft")
         val placeholder = group.getString("placeholder")
-        val shape = RoundedCornerShape(10.dp)
+        val shape = Corners.controlShape
         BasicTextField(draft, { type(it) }, enabled = model.failedAction == null, singleLine = true, textStyle = rnText(15, 400).copy(color = c.text),
             cursorBrush = SolidColor(c.tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }),
             modifier = Modifier.weight(1f).semantics { contentDescription = placeholder }.testTag("mind-sweep-input"),
@@ -288,7 +288,7 @@ private fun CueList(model: InboxViewModel, group: JSONObject) = with(model.menu.
 @Composable
 private fun ScopeChip(label: String, selected: Boolean, enabled: Boolean, action: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(999.dp)
+    val shape = Corners.controlShape
     Box(Modifier.heightIn(min = 44.dp).clip(shape).background(if (selected) c.tint else c.bg).rnBorder(1.dp, if (selected) c.tint else c.border, shape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; this.selected = selected; if (enabled) onClick { action(); true } else disabled() }
         .clickable(enabled = enabled, onClick = action).padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -301,7 +301,7 @@ private fun ScopeChip(label: String, selected: Boolean, enabled: Boolean, action
 private fun SweepButton(label: String, tag: String, filled: Boolean, enabled: Boolean, wide: Boolean = false, compact: Boolean = false, action: () -> Unit) {
     val theme = LocalTheme.current
     val c = theme.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Box(Modifier.fade(if (enabled) 1f else 0.5f).then(if (wide) Modifier.padding(top = 16.dp).fillMaxWidth() else Modifier).heightIn(min = 44.dp).clip(shape)
         .then(if (filled) Modifier.background(theme.filledBg) else Modifier.rnBorder(1.dp, c.border, shape))
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = tag; if (enabled) onClick { action(); true } else disabled() }

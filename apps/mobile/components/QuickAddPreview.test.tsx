@@ -38,7 +38,8 @@ describe('QuickAddPreview', () => {
     const parsed = parseQuickAdd(input, [], new Date(2026, 7, 11, 9));
     const tree = render(buildQuickAddPreviewEntries(parsed, { t: (key) => key, rawInput: input }));
 
-    expect(texts(tree)).toEqual(expect.arrayContaining(['@errands', '#family']));
+    // Contexts are tags in this fork: the typed @errands reads out as #errands.
+    expect(texts(tree)).toEqual(expect.arrayContaining(['#errands', '#family']));
     expect(tree.root.findByProps({ testID: 'quick-add-preview' }).props.accessibilityLiveRegion)
       .toBe('polite');
   });

@@ -479,6 +479,8 @@ export const viOverrides: Record<string, string> = {
         'task.cancel': 'Hủy tác vụ',
         'task.cancelRecurringSeries': 'Hủy chuỗi lặp lại',
         'task.capturedAgo': 'Đã ghi lại {{time}}',
+        'task.dueYesterday': 'Hôm qua',
+        'task.dueDaysAgo': '{{count}} ngày trước',
         'task.cancelled': 'Đã hủy',
         'task.cancelFailed': 'Không thể hủy tác vụ',
         'projects.cancel': 'Hủy dự án',

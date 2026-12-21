@@ -8,10 +8,10 @@ import type { AppData, SavedFilter, Task } from './types';
 
 const stamp = '2026-09-01T12:00:00.000Z';
 const uuid = 'e2f841a9-fbee-4d80-84d0-c4de923a12bc';
-const task: Task = { id: 'task', title: 'Task', status: 'next', tags: ['#home'], contexts: ['@work'],
+const task: Task = { id: 'task', title: 'Task', status: 'next', tags: ['#home', '#work'], contexts: [],
     createdAt: stamp, updatedAt: stamp };
 const filter = (id = 'focus-filter', extra: Record<string, unknown> = {}): SavedFilter => ({
-    id, name: 'Focus', view: 'focus', criteria: { contexts: ['@work'], dueDateRange: { preset: 'today' } },
+    id, name: 'Focus', view: 'focus', criteria: { tags: ['#work'], dueDateRange: { preset: 'today' } },
     createdAt: stamp, updatedAt: stamp, ...extra,
 } as SavedFilter);
 
@@ -58,7 +58,9 @@ describe('prepared Focus saved filter', () => {
             preservedCriteria: { contexts: ['@person/Emma'], statuses: ['next' as const, 'someday' as const] } };
         const request = host.request({ type: 'save', view: 'contexts' }, controls, 'Emma');
         const prepared = host.prepared(request);
-        expect(prepared.after).toMatchObject({ view: 'contexts', criteria: controls.preservedCriteria });
+        // Contexts are tags in this fork: the saved criteria hold the folded tag.
+        expect(prepared.after).toMatchObject({ view: 'contexts', criteria: { tags: ['#person/Emma'], statuses: ['next', 'someday'] } });
+        expect(prepared.after.criteria.contexts).toBeUndefined();
         expect(await host.methods.commitPreparedFocusSavedFilter({ request, prepared })).toEqual({ ok: true, value: prepared.result });
         await useTaskStore.getState().fetchData({ throwOnError: true });
         expect(host.methods.validatePreparedFocusSavedFilter({ request, prepared })).toEqual({ ok: true, value: prepared.result });
@@ -175,7 +177,7 @@ describe('prepared Focus saved filter', () => {
         const request = host.request({ type: 'save' }, controls, ' Work ');
         const prepared = host.prepared(request);
         expect(prepared.scope).toMatchObject({ before: null, creation: { canSave: true } });
-        expect(prepared.after).toMatchObject({ id: uuid, name: 'Work', criteria: { contexts: ['@work'] } });
+        expect(prepared.after).toMatchObject({ id: uuid, name: 'Work', criteria: { tags: ['#work'] } });
         expect(host.methods.validatePreparedFocusSavedFilter({ request, prepared }))
             .toEqual({ ok: true, value: prepared.result });
         expect(await host.methods.commitPreparedFocusSavedFilter({ request, prepared }))
@@ -264,7 +266,7 @@ describe('prepared Focus saved filter', () => {
         const request = host.request({ type: 'removeCriterion', criterionId: 'dueDateRange' }, controls);
         const prepared = host.prepared(request);
         expect(prepared.after.criteria.dueDateRange).toBeUndefined();
-        expect(prepared.after.criteria.contexts).toEqual(['@work']);
+        expect(prepared.after.criteria.tags).toEqual(['#work']);
         expect((prepared.after as SavedFilter & { future: string }).future).toBe('keep');
         for (const changed of [
             [{ ...target, name: 'renamed' }],

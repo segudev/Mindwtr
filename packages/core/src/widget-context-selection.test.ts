@@ -61,12 +61,15 @@ describe('Android context/tag widget selection', () => {
         const offered = publish(source);
         const payload = publish(source, [...offered.contexts!, ...offered.tags!].map((option) => option.id));
         for (const option of payload.contexts!) {
-            const expected = applyFilter(source.tasks, { contexts: [option.name] }, { projects: [] });
+            // Contexts are tags in this fork: a context list also holds the tasks tagged with the same name.
+            const matched = new Set([...applyFilter(source.tasks, { contexts: [option.name] }, { projects: [] }),
+                ...applyFilter(source.tasks, { tags: [`#${option.name.slice(1)}`] }, { projects: [] })]);
+            const expected = source.tasks.filter((row) => matched.has(row));
             expect(ids(payload.lists[option.id].items)).toEqual(ids(expected));
             const uri = payload.lists[option.id].openUri!;
             expect(decodeURIComponent(uri.slice('mindwtr:///widget-list/'.length))).toBe(option.id);
         }
-        expect(ids(payload.lists['context:@desk'].items)).toEqual(['bare', 'double']);
+        expect(ids(payload.lists['context:@desk'].items)).toEqual(['bare', 'double', 'tag']);
         expect(ids(payload.lists['tag:#desk'].items)).toEqual(['tag']);
         expect(normalizeWidgetListDestinationId('context: desk ')).toBe('context:@desk');
         expect(resolveWidgetListDestination(source, 'en', `context:${token}`)?.tasks.map((row) => row.id).sort()).toEqual(['child', 'unicode']);
@@ -92,9 +95,9 @@ describe('Android context/tag widget selection', () => {
         expect(payload.contexts?.map((option) => option.id).sort()).toEqual(['context:@desk', 'context:@retained']);
         expect(ids(payload.lists['context:@desk'].items)).toEqual(['good']);
         for (const id of ['context:@retained', 'context:@deleted', 'context:@hidden']) {
-            expect(payload.lists[id]).toMatchObject({ title: id.slice('context:'.length), items: [], totalCount: 0 });
+            expect(payload.lists[id]).toMatchObject({ title: `#${id.slice('context:@'.length)}`, items: [], totalCount: 0 });
         }
-        expect(resolveWidgetListDestination(data([]), 'en', 'context:@removed')).toEqual({ title: '@removed', tasks: [], showStatus: true });
+        expect(resolveWidgetListDestination(data([]), 'en', 'context:@removed')).toEqual({ title: '#removed', tasks: [], showStatus: true });
     });
 
     it('does not expose Android chooser metadata in iOS publication', () => {

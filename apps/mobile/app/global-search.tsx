@@ -1,3 +1,4 @@
+import { tagResolver } from '@mindwtr/core';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
     View,
@@ -170,6 +171,7 @@ export default function SearchScreen() {
             void futureStartDayKey;
             void futureStartRevealTick;
             return computeGlobalSearchResults({
+                settings,
                 query,
                 tasks: _allTasks,
                 projects,
@@ -202,7 +204,7 @@ export default function SearchScreen() {
             locationQuery,
             duePreset,
             scope,
-            settings?.weekStart,
+            settings,
             ftsResults,
             ftsQuery,
             futureStartDayKey,
@@ -318,7 +320,7 @@ export default function SearchScreen() {
         setEditingTaskId(task.id);
     };
 
-    const filterOptions = useMemo(() => getGlobalSearchFilterOptions(_allTasks, areas, t), [_allTasks, areas, t]);
+    const filterOptions = useMemo(() => getGlobalSearchFilterOptions(_allTasks, areas, t, tagResolver(projects, areas, settings)), [_allTasks, areas, projects, settings, t]);
     const filterPresentation = filterOptions.presentation;
     const toggleStatus = (status: TaskStatus) => {
         setSelectedStatuses((prev) => (

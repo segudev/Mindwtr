@@ -1,3 +1,4 @@
+import { foldContextsIntoTags } from './tag-rules';
 import { addDays, addMonths, addWeeks, addYears, endOfDay, isAfter, isBefore, isEqual, parseISO, startOfDay } from 'date-fns';
 import { safeParseDate, safeParseDueDate } from './date';
 import { matchesHierarchicalToken, normalizePrefixedToken } from './hierarchy-utils';
@@ -235,11 +236,8 @@ function matchesChecklist(checklist: Task['checklist'], needle: string): boolean
 }
 
 function normalizeTag(value: string): string {
-    return normalizePrefixedToken(value, '#');
-}
-
-function normalizeContext(value: string): string {
-    return normalizePrefixedToken(value, '@');
+    // @errands and #errands name the same tag.
+    return normalizePrefixedToken(value.replace(/^[@#]+/, ''), '#');
 }
 
 function hasValidDate(dateStr: string | undefined): boolean {
@@ -328,12 +326,10 @@ export function matchesTask(term: SearchTerm, task: Task, projectById: Map<strin
     } else if (field === 'status') {
         const normalized = normalizeTaskStatus(value);
         result = TASK_STATUS_SET.has(normalized) ? task.status === normalized : false;
-    } else if (field === 'context' || field === 'contexts') {
-        const ctx = normalizeContext(value);
-        result = (task.contexts || []).some((existing) => matchesHierarchicalToken(ctx, existing));
-    } else if (field === 'tag' || field === 'tags') {
+    } else if (field === 'context' || field === 'contexts' || field === 'tag' || field === 'tags') {
+        // Contexts are regular tags: @home and #home search the same tag.
         const tag = normalizeTag(value);
-        result = (task.tags || []).some((existing) => matchesHierarchicalToken(tag, existing));
+        result = foldContextsIntoTags(task.tags, task.contexts).some((existing) => matchesHierarchicalToken(tag, existing));
     } else if (field === 'project') {
         if (isNoneTerm(term)) {
             result = !task.projectId;
@@ -398,7 +394,8 @@ export function matchesProject(term: SearchTerm, project: Project, now: Date): b
     return term.negated ? !result : result;
 }
 
-export function filterTasksBySearch(tasks: Task[], projects: Project[], query: string, now: Date = new Date()): Task[] {
+type ResolveTags = (task: Task) => { tags: string[] };
+export function filterTasksBySearch(tasks: Task[], projects: Project[], query: string, now: Date = new Date(), resolve?: ResolveTags): Task[] {
     if (!query.trim()) {
         return tasks.filter((task) => !task.deletedAt && !task.purgedAt);
     }
@@ -415,7 +412,8 @@ export function filterTasksBySearch(tasks: Task[], projects: Project[], query: s
 
     return tasks.filter((task) => {
         if (task.deletedAt || task.purgedAt) return false;
-        return ast.clauses.some((clause) => clause.terms.every((term) => matchesTask(term, task, projectById, now)));
+        const candidate = resolve ? { ...task, tags: resolve(task).tags } : task;
+        return ast.clauses.some((clause) => clause.terms.every((term) => matchesTask(term, candidate, projectById, now)));
     });
 }
 
@@ -434,9 +432,9 @@ export function filterProjectsBySearch(projects: Project[], query: string, now: 
     });
 }
 
-export function searchAll(tasks: Task[], projects: Project[], query: string, now: Date = new Date()): SearchResults {
+export function searchAll(tasks: Task[], projects: Project[], query: string, now: Date = new Date(), resolve?: ResolveTags): SearchResults {
     const matchedProjects = filterProjectsBySearch(projects, query, now);
-    const matchedTasks = filterTasksBySearch(tasks, projects, query, now);
+    const matchedTasks = filterTasksBySearch(tasks, projects, query, now, resolve);
     const limited = matchedProjects.length > SEARCH_RESULT_LIMIT || matchedTasks.length > SEARCH_RESULT_LIMIT;
     return {
         tasks: matchedTasks.slice(0, SEARCH_RESULT_LIMIT),

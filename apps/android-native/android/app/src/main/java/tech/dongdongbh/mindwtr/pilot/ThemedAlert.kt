@@ -59,7 +59,7 @@ fun ThemedAlert(title: String, message: String?, buttons: List<AlertButton>, onD
         SideEffect { window?.setDimAmount(0f) }
         Box(Modifier.fillMaxSize().background(theme.alertScrim).clickable(role = Role.Button) { onDismiss() }.semantics { contentDescription = title; testTagsAsResourceId = true }
             .padding(24.dp), contentAlignment = Alignment.Center) {
-            val shape = RoundedCornerShape(18.dp)
+            val shape = Corners.floatingShape
             Column(Modifier.fillMaxWidth().shadow(14.dp, shape).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
                 .pointerInput(Unit) { detectTapGestures { } }.testTag("themed-alert").padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(title, style = rnText(20, 700), color = c.text, modifier = Modifier.semantics { heading() })
@@ -70,8 +70,8 @@ fun ThemedAlert(title: String, message: String?, buttons: List<AlertButton>, onD
                 val content: @Composable (Modifier) -> Unit = { weight ->
                     buttons.forEachIndexed { index, button ->
                         val fill = when { button.style == "destructive" -> c.danger; index == primary -> c.tint; else -> c.filterBg }
-                        Box(weight.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(fill)
-                            .rnBorder(1.dp, if (fill == c.filterBg) c.border else fill, RoundedCornerShape(12.dp))
+                        Box(weight.heightIn(min = 44.dp).clip(Corners.controlShape).background(fill)
+                            .rnBorder(1.dp, if (fill == c.filterBg) c.border else fill, Corners.controlShape)
                             .clearAndSetSemantics { contentDescription = button.label; role = Role.Button; button.tag?.let { testTag = it }; onClick { button.onPress(); true } }
                             .clickable { button.onPress() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                             Text(button.label, style = rnText(14, 700), color = if (fill == c.filterBg) c.text else c.onTint, textAlign = TextAlign.Center)

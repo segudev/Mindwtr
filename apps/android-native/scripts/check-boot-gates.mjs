@@ -988,7 +988,7 @@ for (const [file, opener] of [['TaskRowView.kt', /private fun DatesSheet[\s\S]{0
     assert.match(rnTitleInput, /<View style=\{onSelectToken \? undefined : \{ flex: 1, minWidth: 0 \}\}>\s+<Input [^\n]*style=\{onSelectToken \? style : \[style, \{ flex: 0 \}\]\}/);
     assert.match(capture, /heightIn\(min = 48\.dp\)\s+\.testTag\("capture-title"\)/);
     assert.match(capture, /padding\(start = 44\.dp\)\.heightIn\(min = if \(large\) 180\.dp else 48\.dp\)/, 'the capture note lines up with the checklist text and grows into the checklist space when the checklist is unused');
-    assert.match(capture, /TaskBadges\(draft\.dateLabel\(true\), draft\.dateLabel\(false\), status, project, area,[\s\S]{0,160}openCapturePicker\(id\)/);
+    assert.match(capture, /TaskBadges\(draft\.dateLabel\(true\), draft\.dateLabel\(false\), status, project, area,\s+\(draft\.canvas\.labels\(\)[^\n]*\n\s+if \(id == "destination"\) openCapturePicker\(id\)/);
     const focus = source('FocusControls.kt');
     const viewOptions = focus.slice(focus.indexOf('private fun ViewOptionsSheet('), focus.indexOf('private fun FocusFilterSheet('));
     assert.equal(viewOptions.match(/GrowingChipRows\(/g)?.length, 3, 'Focus View options lays out its Sort, Group and Details chips as RN\'s growing FilterChips');
@@ -2804,7 +2804,7 @@ assert.match(source('CaptureCanvas.kt'), /DayPickerDialog\(custom\.getString\("s
 assert.match(source('CaptureCanvas.kt'), /ClockPickerDialog\(h, m,[\s\S]{0,160}if \(start\) "setStartTime" else "setDueTime"/);
 
 assert.match(captureUi, /Modifier\.weight\(1f\)\.verticalScroll\(rememberScrollState\(\)\)\.testTag\("capture-scroll"\)/);
-assert.match(code(captureUi), /ContextShortcuts\(view, !locked,[\s\S]*?\n            \}\s+Row\([\s\S]{0,800}val another = view\.getJSONObject\("addAnother"\)/, 'the footer stays outside the scrolling fields');
+assert.match(code(captureUi), /CaptureChecklist\(model, draft\.canvas, !locked, lineFocus\)[\s\S]*?\n            \}\s+Row\([\s\S]{0,800}val another = view\.getJSONObject\("addAnother"\)/, 'the footer stays outside the scrolling fields');
 
 
 assert.match(model, /storedCapture\?\.takeIf \{ saved\.get<Boolean>\("capturing"\) == true \|\| it\.pending != null \}/);

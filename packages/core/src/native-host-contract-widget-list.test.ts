@@ -91,10 +91,11 @@ describe('native host contract: widget list screen', () => {
 
     it('opens direct context/tag routes with live shared matching and keeps removed selections empty', async () => {
         const host = await open({ tasks: [task('desk', { contexts: ['@家/desk +?'], status: 'waiting' }), task('tag', { tags: ['#urgent'] })] });
-        expect(value(host.getWidgetListView({ id: 'context:@家/desk +?' }))).toMatchObject({ found: true, title: '@家/desk +?', total: 1 });
+        // Contexts are tags in this fork: a widget pinned to the old context route lists the folded tag.
+        expect(value(host.getWidgetListView({ id: 'context:@家/desk +?' }))).toMatchObject({ found: true, title: '#家/desk +?', total: 1 });
         expect(ids(value(host.getWidgetListView({ id: 'tag:#urgent' })).rows)).toEqual(['tag']);
-        await useTaskStore.getState().updateTask('desk', { contexts: [] });
-        expect(value(host.getWidgetListView({ id: 'context:@家/desk +?' }))).toMatchObject({ found: true, title: '@家/desk +?', total: 0, rows: [] });
+        await useTaskStore.getState().updateTask('desk', { tags: [] });
+        expect(value(host.getWidgetListView({ id: 'context:@家/desk +?' }))).toMatchObject({ found: true, title: '#家/desk +?', total: 0, rows: [] });
     });
 
     it('uses a saved filter by ID, follows its rename, and becomes empty when it is deleted', async () => {
@@ -115,18 +116,18 @@ describe('native host contract: widget list screen', () => {
     });
 
     it('hydrates editable Focus selections from the widget destination and retains them when sorting', async () => {
-        const saved = { id: 'desk', name: 'Desk', view: 'focus' as const, criteria: { contexts: ['@desk'] }, createdAt: now, updatedAt: now };
-        const host = await open({ tasks: [task('desk', { contexts: ['@desk'] }), task('phone', { contexts: ['@phone'] })], settings: { savedFilters: [saved] } });
+        const saved = { id: 'desk', name: 'Desk', view: 'focus' as const, criteria: { tags: ['#desk'] }, createdAt: now, updatedAt: now };
+        const host = await open({ tasks: [task('desk', { tags: ['#desk'] }), task('phone', { tags: ['#phone'] })], settings: { savedFilters: [saved] } });
         const id = value(host.getWidgetListView({ id: 'filter:desk' })).focusFilterId;
         if (!id) throw new Error('Expected a saved Focus destination');
         const selected = value(host.getFocus({ limit: 100, controls: {}, controlEdit: { type: 'applySavedFilter', id } }));
         expect(selected.controls.state).toEqual(applyFocusSavedFilter(DEFAULT_FOCUS_CONTROL_STATE, saved));
-        expect(selected.controls.state.filters.tokens).toEqual(['@desk']);
-        const changed = value(host.getFocus({ limit: 100, controls: copy(selected.controls.state), controlEdit: { type: 'filter', edit: { type: 'toggleToken', value: '@phone' } } }));
-        expect(changed.controls.widgetFilter.criteria.contexts).toEqual(['@desk', '@phone']);
+        expect(selected.controls.state.filters.tokens).toEqual(['#desk']);
+        const changed = value(host.getFocus({ limit: 100, controls: copy(selected.controls.state), controlEdit: { type: 'filter', edit: { type: 'toggleToken', value: '#phone' } } }));
+        expect(changed.controls.widgetFilter.criteria.tags).toEqual(['#desk', '#phone']);
         const sorted = value(host.getFocus({ limit: 100, controls: copy(selected.controls.state), controlEdit: { type: 'sort', sortBy: 'due' } }));
         expect(sorted.controls.state.savedFilterId).toBeNull();
-        expect(sorted.controls.widgetFilter.criteria.contexts).toEqual(['@desk']);
+        expect(sorted.controls.widgetFilter.criteria.tags).toEqual(['#desk']);
         expect(sorted.sections.flatMap((section) => section.rows.map((row) => row.id))).toEqual(['desk']);
     });
 

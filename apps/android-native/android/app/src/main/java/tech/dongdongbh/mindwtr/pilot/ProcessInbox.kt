@@ -245,8 +245,8 @@ private fun ProgressHeader(model: InboxViewModel, flow: InboxProcessing, canSkip
             Text(progress.getString("label"), style = rnText(12, 400), color = c.secondaryText, modifier = Modifier.padding(bottom = 4.dp))
             val total = progress.getInt("total")
             val done = if (total > 0) progress.getInt("processed").toFloat() / total else 0f
-            Box(Modifier.fillMaxWidth(0.7f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.border)) {
-                Box(Modifier.fillMaxWidth(done).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(c.tint))
+            Box(Modifier.fillMaxWidth(0.7f).height(4.dp).clip(Corners.controlShape).background(c.border)) {
+                Box(Modifier.fillMaxWidth(done).fillMaxHeight().clip(Corners.controlShape).background(c.tint))
             }
         }
 
@@ -299,8 +299,8 @@ private fun DraftInput(key: String, coreValue: String, pending: Boolean, placeho
 
 
 private fun Modifier.inputBox(c: ThemeColors, filled: Boolean = false) =
-    fillMaxWidth().clip(RoundedCornerShape(10.dp)).then(if (filled) Modifier.background(c.inputBg) else Modifier)
-        .rnBorder(1.dp, c.border, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+    fillMaxWidth().clip(Corners.controlShape).then(if (filled) Modifier.background(c.inputBg) else Modifier)
+        .rnBorder(1.dp, c.border, Corners.controlShape).padding(horizontal = 12.dp, vertical = 10.dp)
 
 
 @Composable
@@ -309,8 +309,8 @@ private fun InboxViewModel.CaptureCard(flow: InboxProcessing, locked: Boolean, s
     val capture = flow.view.getJSONObject("capture")
     val pending = flow.edits.isNotEmpty()
     var notesOpen by rememberSaveable(flow.taskId) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+    val shape = Corners.controlShape
+    Column(Modifier.padding(bottom = 20.dp).fillMaxWidth().flatCard()
         .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         capture.text("returningLabel")?.let { label ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -361,7 +361,7 @@ private fun InboxViewModel.CaptureCard(flow: InboxProcessing, locked: Boolean, s
         }
         if (notesOpen) {
             DraftInput("${flow.taskId}:description", note, pending, capture.getString("descriptionPlaceholder"), noteLabel, !locked,
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.bg).rnBorder(1.dp, c.border, RoundedCornerShape(10.dp))
+                Modifier.fillMaxWidth().clip(Corners.controlShape).background(c.bg).rnBorder(1.dp, c.border, Corners.controlShape)
                     .padding(horizontal = 12.dp, vertical = 10.dp), rnText(14, 400), singleLine = false, minLines = 4) {
                 send(JSONObject().put("type", "set").put("field", "description").put("value", it))
             }
@@ -416,7 +416,7 @@ private fun StepBody(model: InboxViewModel, flow: InboxProcessing, locked: Boole
                 for (option in sections.items("options")) {
                     val on = option.getBoolean("selected")
                     val label = option.getString("label")
-                    val shape = RoundedCornerShape(12.dp)
+                    val shape = Corners.controlShape
                     Box(Modifier.weight(1f).widthIn(min = 96.dp).heightIn(min = 48.dp).clip(shape).background(if (on) c.tint else c.cardBg)
                         .rnBorder(1.dp, if (on) c.tint else c.border, shape).semantics { contentDescription = label }
                         .selectable(selected = on, enabled = !locked, role = Role.Tab) { send(option.getJSONObject("edit")) }
@@ -442,7 +442,7 @@ private fun Modifier.button(label: String, enabled: Boolean, action: () -> Unit)
 private fun ChoiceButton(choice: JSONObject, compact: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val label = choice.getString("label")
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Corners.controlShape
     Row(modifier.fade(if (enabled) 1f else 0.5f).heightIn(min = if (compact) 48.dp else 52.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
         .button(label, enabled, onClick).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 10.dp else 12.dp),
@@ -456,7 +456,7 @@ private fun ChoiceButton(choice: JSONObject, compact: Boolean, enabled: Boolean,
 @Composable
 private fun FilledButton(label: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val theme = LocalTheme.current
-    Box(modifier.fade(if (enabled) 1f else 0.5f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(theme.filledBg)
+    Box(modifier.fade(if (enabled) 1f else 0.5f).heightIn(min = 48.dp).clip(Corners.controlShape).background(theme.filledBg)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
         Text(label, style = rnText(16, 700), color = theme.filledText)
@@ -483,7 +483,7 @@ private fun SectionTitle(icon: ImageVector?, text: String) {
 @Composable
 private fun SmallOutlined(text: String, description: String, enabled: Boolean, filled: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Box(Modifier.clip(shape).then(if (filled) Modifier.background(c.cardBg) else Modifier).rnBorder(1.dp, c.border, shape)
         .button(description, enabled, onClick).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -518,7 +518,7 @@ private fun DateRow(row: JSONObject, locked: Boolean, send: (JSONObject) -> Unit
             for (chip in row.items("quickDates")) {
                 val on = chip.getBoolean("selected")
                 val text = chip.getString("label")
-                val shape = RoundedCornerShape(999.dp)
+                val shape = Corners.controlShape
                 Box(Modifier.weight(1f).widthIn(min = 92.dp).heightIn(min = 34.dp).clip(shape).background(if (on) c.tint else c.filterBg)
                     .rnBorder(1.dp, if (on) c.tint else c.border, shape).semantics { contentDescription = "$label: $text" }
                     .selectable(selected = on, enabled = !locked, role = Role.Tab) { send(chip.getJSONObject("edit")) }
@@ -535,11 +535,11 @@ private fun DateRow(row: JSONObject, locked: Boolean, send: (JSONObject) -> Unit
 private fun Suggestions(options: List<JSONObject>, locked: Boolean, send: (JSONObject) -> Unit) {
     if (options.isEmpty()) return
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.padding(top = 8.dp, bottom = 8.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(8.dp),
+    val shape = Corners.controlShape
+    Column(Modifier.padding(top = 8.dp, bottom = 8.dp).fillMaxWidth().flatCard().padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (option in options) {
-            Text(option.getString("label"), style = rnText(13, 600), color = c.text, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            Text(option.getString("label"), style = rnText(13, 600), color = c.text, modifier = Modifier.fillMaxWidth().clip(Corners.controlShape)
                 .clickable(enabled = !locked, role = Role.Button) { send(option.getJSONObject("edit")) }.padding(horizontal = 10.dp, vertical = 8.dp))
         }
     }
@@ -559,7 +559,7 @@ private fun DelegateSection(flow: InboxProcessing, delegate: JSONObject, locked:
     Suggestions(delegate.items("whoSuggestions"), locked, send)
     delegate.child("followUp")?.let { DateRow(it, locked, send, pickDate) }
     val request = delegate.getJSONObject("request")
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     Box(Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
         .clickable(role = Role.Button) {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -576,7 +576,7 @@ private fun OptionChip(option: JSONObject, prefix: String, locked: Boolean, send
     val on = option.getBoolean("selected")
     val label = option.getString("label")
     val edit = option.getJSONObject("edit")
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(shape).background(if (on) c.filterBg else c.cardBg).rnBorder(1.dp, if (on) c.tint else c.border, shape)
         .semantics { contentDescription = "$prefix: $label" }.selectable(selected = on, enabled = !locked, role = Role.Tab) { send(edit) }
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -690,12 +690,12 @@ private fun TokenSection(flow: InboxProcessing, tokens: JSONObject, kind: String
     Text(tokens.getString("title"), style = rnText(18, 700), color = c.text, modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })
     for ((labelName, listName) in listOf("selectedContextsLabel" to "selectedContexts", "selectedTagsLabel" to "selectedTags")) {
         val label = tokens.text(labelName) ?: continue
-        Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.filterBg).padding(12.dp)) {
+        Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(Corners.controlShape).background(c.filterBg).padding(12.dp)) {
             Text(label, style = rnText(12, 400), color = c.tint, modifier = Modifier.padding(bottom = 4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (chip in tokens.items(listName)) {
                     val text = chip.getString("label")
-                    Text(text, style = rnText(12, 400), color = c.onTint, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.tint)
+                    Text(text, style = rnText(12, 400), color = c.onTint, modifier = Modifier.clip(Corners.controlShape).background(c.tint)
                         .clickable(enabled = !locked, role = Role.Button) { send(chip.getJSONObject("edit")) }.padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
@@ -710,7 +710,7 @@ private fun TokenSection(flow: InboxProcessing, tokens: JSONObject, kind: String
             send(JSONObject().put("type", "set").put("field", "tokenInput").put("value", it))
         }
         val addLabel = add.getString("label")
-        Box(Modifier.fade(if (add.getBoolean("enabled")) 1f else 0.5f).padding(start = 8.dp).size(44.dp).clip(RoundedCornerShape(10.dp)).background(c.tint)
+        Box(Modifier.fade(if (add.getBoolean("enabled")) 1f else 0.5f).padding(start = 8.dp).size(44.dp).clip(Corners.controlShape).background(c.tint)
             .clickable(enabled = canAdd, role = Role.Button) { send(add.getJSONObject("edit")) }.semantics { contentDescription = addLabel },
             contentAlignment = Alignment.Center) {
             Text("+", style = rnText(18, 700), color = c.onTint)
@@ -725,12 +725,12 @@ private fun TokenSection(flow: InboxProcessing, tokens: JSONObject, kind: String
     }
     for ((labelName, listName) in listOf("contextSuggestionsLabel" to "contextSuggestions", "tagSuggestionsLabel" to "tagSuggestions")) {
         val label = tokens.text(labelName) ?: continue
-        val shape = RoundedCornerShape(12.dp)
-        Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(8.dp)) {
+        val shape = Corners.controlShape
+        Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().flatCard().padding(8.dp)) {
             Text(label, style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.padding(bottom = 6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (chip in tokens.items(listName)) {
-                    val chipShape = RoundedCornerShape(10.dp)
+                    val chipShape = Corners.controlShape
                     Text(chip.getString("label"), style = rnText(13, 600), color = c.text, modifier = Modifier.clip(chipShape).background(c.filterBg)
                         .rnBorder(1.dp, c.border, chipShape).clickable(enabled = !locked, role = Role.Button) { send(chip.getJSONObject("edit")) }
                         .padding(horizontal = 10.dp, vertical = 8.dp))
@@ -746,8 +746,8 @@ private fun TokenSection(flow: InboxProcessing, tokens: JSONObject, kind: String
 private fun MoreOptions(flow: InboxProcessing, more: JSONObject, locked: Boolean, send: (JSONObject) -> Unit, pickDate: (String) -> Unit) {
     val c = LocalTheme.current.colors
     val open = more.getBoolean("open")
-    val shape = RoundedCornerShape(12.dp)
-    Row(Modifier.padding(bottom = 18.dp).fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+    val shape = Corners.controlShape
+    Row(Modifier.padding(bottom = 18.dp).fillMaxWidth().heightIn(min = 48.dp).flatCard()
         .clickable(enabled = !locked, role = Role.Button) { send(more.getJSONObject("edit")) }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(more.getString("label"), style = rnText(15, 600), color = c.text, modifier = Modifier.weight(1f))
@@ -769,7 +769,7 @@ private fun MoreOptions(flow: InboxProcessing, more: JSONObject, locked: Boolean
                     for (option in organization.items(listName)) {
                         val on = option.getBoolean("selected")
                         val text = option.getString("label")
-                        val chipShape = RoundedCornerShape(10.dp)
+                        val chipShape = Corners.controlShape
                         Box(Modifier.clip(chipShape).background(if (on) c.tint else c.filterBg).rnBorder(1.dp, if (on) c.tint else c.border, chipShape)
                             .semantics { contentDescription = "$label: $text" }
                             .selectable(selected = on, enabled = !locked, role = Role.Tab) { send(option.getJSONObject("edit")) }

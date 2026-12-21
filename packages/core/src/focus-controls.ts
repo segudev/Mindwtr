@@ -1,3 +1,4 @@
+import { tagResolver } from './tag-rules';
 
 
 
@@ -49,9 +50,11 @@ import type {
 type Translate = (key: string) => string;
 type FormatDate = (value: string | Date, formatStr: string, fallback?: string) => string;
 
-export const FOCUS_GROUP_BY_OPTIONS: readonly FocusGroupBy[] = ['none', 'context', 'project', 'area', 'energy', 'priority', 'person', 'tag'];
+export const FOCUS_GROUP_BY_OPTIONS: readonly FocusGroupBy[] = ['none', 'project', 'area', 'energy', 'priority', 'person', 'tag'];
 
 export function normalizeFocusGroupBy(value: unknown): FocusGroupBy {
+    // Contexts are tags in this fork: a stored legacy 'context' grouping groups by tag.
+    if (value === 'context') return 'tag';
     return FOCUS_GROUP_BY_OPTIONS.includes(value as FocusGroupBy) ? value as FocusGroupBy : 'none';
 }
 
@@ -98,8 +101,8 @@ export function selectFocusSavedFilters(savedFilters: readonly SavedFilter[] | u
 }
 
 
-export function getFocusFilterTokens(activeTasks: Task[]): string[] {
-    return getUsedTaskTokens(activeTasks, (task) => [...(task.contexts ?? []), ...(task.tags ?? [])], { includeAncestors: true });
+export function getFocusFilterTokens(activeTasks: Task[], resolve?: (task: Task) => { tags: string[] }): string[] {
+    return getUsedTaskTokens(activeTasks, (task) => [...(task.contexts ?? []), ...(resolve?.(task).tags ?? task.tags ?? [])], { includeAncestors: true });
 }
 
 
@@ -356,6 +359,7 @@ export function buildFocusScheduleItems(split: { ready: Task[]; laterToday: Task
 
 
 export function buildFocusNextItems(input: {
+    settings?: AppSettings;
     groupBy: FocusGroupBy;
     tasks: Task[];
     projects: Project[];
@@ -366,6 +370,7 @@ export function buildFocusNextItems(input: {
 }): FocusListItem[] {
     if (input.groupBy === 'none') return taskItems(input.tasks);
     const groups: FocusTaskGroup[] = buildFocusTaskGroups({
+        resolveTags: input.groupBy === 'tag' ? tagResolver(input.projects, input.areas, input.settings ?? {}) : undefined,
         groupBy: input.groupBy,
         tasks: input.tasks,
         projects: input.projects,
@@ -637,7 +642,8 @@ export function buildFocusControlsModel(input: {
     const actionableTasks = input.tasks.filter(isTaskActionable);
     const baseActiveTasks = actionableTasks.filter((task) => isTaskVisibleInArea(task, { areaById, projectById, resolvedAreaFilter }));
     const activeTasks = baseActiveTasks.filter((task) => shouldShowTaskForStart(task, { now, granularity: 'time' }));
-    const tokens = getFocusFilterTokens(activeTasks);
+    const resolve = tagResolver(input.projects, input.areas, settings);
+    const tokens = getFocusFilterTokens(activeTasks, resolve);
     const projects = getFocusProjectFilterOptions(activeTasks, visibleProjects, t);
     const visibility = getTaskMetadataFilterVisibility(activeTasks, {
         prioritiesEnabled: flags.priorities,
@@ -660,7 +666,7 @@ export function buildFocusControlsModel(input: {
         hasCurrentCriteria: filter.hasCurrentCriteria,
         activeSavedFilterId: filter.state.savedFilterId,
     });
-    const pools = buildFocusPools({ tasks: actionableTasks, visibleTasks: baseActiveTasks, projects: input.projects, criteria: filter.criteria, now,
+    const pools = buildFocusPools({ resolveTags: filter.activeSavedFilter ? undefined : resolve, tasks: actionableTasks, visibleTasks: baseActiveTasks, projects: input.projects, criteria: filter.criteria, now,
         isAreaVisible: (task) => taskMatchesAreaFilterSelection(task, resolvedAreaFilter, projectById, areaById),
     });
     const lists = deriveFocusTaskLists(pools, {

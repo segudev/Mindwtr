@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +28,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,7 +70,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
         BulkBar(model)
 
         PullToSync(model, Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp + LocalDockInset.current)) {
                 val view = shown?.view ?: return@LazyColumn
                 item(key = "toolbar") { InboxToolbar(model, view) }
                 item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
@@ -71,7 +78,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                     val empty = view.getJSONObject("empty")
                     Box(Modifier.padding(horizontal = 12.dp)) {
 
-                        EmptyState(empty.getString("message"), empty.getString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
+                        IconEmptyState(Lucide.Inbox, empty.getString("message"), empty.getString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
                             val action = empty.getJSONObject("action")
 
                             if (action.has("inboxAreaId")) selectInboxArea("")
@@ -107,28 +114,27 @@ private fun InboxToolbar(model: InboxViewModel, view: JSONObject) = with(model.m
     LaunchedEffect(selectedArea, areas.map { it.getString("id") }, idle) {
         if (idle && selectedArea.isNotEmpty() && areas.none { it.getString("id") == selectedArea }) selectInboxArea("")
     }
+    // The shared tab header: title with the tool capsule (Search last), then this tab's own controls on the line below.
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(view.getString("title"), style = rnText(30, 700, 38, -0.7f), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
-            view.optJSONObject("process")?.let { process ->
-                val scope = if (selectedArea.isEmpty()) "" else " · " + view.getString("scopeLabel")
-                Text(process.getString("label") + scope, style = rnText(14, 600), color = c.tint,
-                    modifier = Modifier.clip(CircleShape)
-                        .clickable(enabled = idle, role = Role.Button) { model.openProcessing() }
-                        .semantics { contentDescription = process.getString("accessibilityLabel") + scope }.padding(horizontal = 4.dp, vertical = 14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(view.getString("title"), style = pageTitleStyle, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
+            ToolCapsule {
+                HeaderButton(Lucide.Brain, view.getJSONObject("mindSweep").getString("accessibilityLabel"), false, null, idle) { openMindSweep() }
+                HeaderButton(Lucide.Search, t("search.title"), false, null, model.failedAction == null) { model.openSearch() }
+                HeaderButton(Lucide.MoreHorizontal, t("taskEdit.moreOptions"), false, null, idle) { openDialog("overflow") }
             }
-            DirectControl(Lucide.Brain, view.getJSONObject("mindSweep").getString("accessibilityLabel"), null, null, idle) { openMindSweep() }
-            DirectControl(Lucide.Search, t("search.title"), null, null, model.failedAction == null) { model.openSearch() }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+        // The chips keep their natural width; when large text or many areas leave no room, sort and Process wrap below instead of crushing them.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
                 for (area in areas) {
                     val id = area.getString("id")
                     InboxChoice(area.getString("label"), id == selectedArea, idle) { selectInboxArea(id) }
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
             val sort = view.getJSONObject("toolbar").getJSONObject("sort")
-            Row(Modifier.widthIn(max = 144.dp).clip(CircleShape)
+            Row(Modifier.widthIn(max = 144.dp).clip(Corners.controlShape)
                 .clickable(enabled = idle, role = Role.Button) { openDialog("sort") }
                 .semantics { contentDescription = sort.getString("accessibilityLabel") }
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp),
@@ -137,7 +143,14 @@ private fun InboxToolbar(model: InboxViewModel, view: JSONObject) = with(model.m
                 Text(sort.getString("label"), style = rnText(13, 500), color = c.secondaryText,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
-            OverflowTrigger(plain = true, enabled = idle) { openDialog("overflow") }
+            view.optJSONObject("process")?.let { process ->
+                val scope = if (selectedArea.isEmpty()) "" else " · " + view.getString("scopeLabel")
+                Text(process.getString("label") + scope, style = rnText(14, 600), color = c.tint, maxLines = 1,
+                    modifier = Modifier.clip(Corners.controlShape)
+                        .clickable(enabled = idle, role = Role.Button) { model.openProcessing() }
+                        .semantics { contentDescription = process.getString("accessibilityLabel") + scope }.padding(horizontal = 8.dp, vertical = 14.dp))
+            }
+            }
         }
     }
 }
@@ -148,13 +161,28 @@ private fun InboxChoice(label: String, on: Boolean, enabled: Boolean, choose: ()
     Box(Modifier.heightIn(min = 48.dp).selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = choose),
         contentAlignment = Alignment.Center) {
         Text(label, style = rnText(14, if (on) 600 else 400), color = if (on) c.tint else c.secondaryText,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(if (on) Modifier.background(c.filterBg) else Modifier)
-                .padding(horizontal = 10.dp, vertical = 5.dp))
+            modifier = Modifier.clip(Corners.controlShape).then(if (on) Modifier.background(LocalTheme.current.tintWash) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 6.dp))
     }
 }
 
+/**
+ * Names an icon-only control on long press, the platform's way to label a glyph without adding text to a busy header.
+ * The control passes [content]'s `show` to `combinedClickable(onLongClick)`, so a long press shows the name instead of also tapping.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DirectControl(icon: ImageVector, label: String, selected: Boolean?, count: String?, enabled: Boolean, action: () -> Unit) {
+internal fun LongPressHint(label: String, content: @Composable (show: () -> Unit) -> Unit) {
+    val theme = LocalTheme.current
+    val state = rememberTooltipState()
+    val scope = rememberCoroutineScope()
+    TooltipBox(TooltipDefaults.rememberPlainTooltipPositionProvider(), { PlainTooltip(containerColor = theme.colors.text, contentColor = theme.colors.bg) { Text(label) } },
+        state, focusable = false) { content { scope.launch { state.show() } } }
+}
+
+
+@Composable
+internal fun DirectControl(icon: ImageVector, label: String, selected: Boolean?, count: String?, enabled: Boolean, action: () -> Unit) = LongPressHint(label) { hint ->
     val c = LocalTheme.current.colors
     val on = selected == true
     Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp)
@@ -163,8 +191,8 @@ internal fun DirectControl(icon: ImageVector, label: String, selected: Boolean?,
             selected?.let { this.selected = it }
             if (enabled) onClick { action(); true } else disabled()
         }
-        .clickable(enabled = enabled, onClick = action).padding(horizontal = if (count != null) 6.dp else 0.dp), contentAlignment = Alignment.Center) {
-        Row(Modifier.heightIn(min = 32.dp).widthIn(min = 32.dp).clip(CircleShape).background(c.filterBg).rnBorder(1.dp, if (on) c.tint else c.border, CircleShape)
+        .combinedClickable(enabled = enabled, onLongClick = hint, onClick = action).padding(horizontal = if (count != null) 6.dp else 0.dp), contentAlignment = Alignment.Center) {
+        Row(Modifier.heightIn(min = 32.dp).widthIn(min = 32.dp).clip(Corners.controlShape).background(c.filterBg).rnBorder(1.dp, if (on) c.tint else c.border, Corners.controlShape)
             .padding(horizontal = if (count != null) 9.dp else 0.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
             Icon(icon, null, tint = if (on) c.tint else c.secondaryText, modifier = Modifier.size(16.dp))

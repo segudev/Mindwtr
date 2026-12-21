@@ -351,6 +351,8 @@ describe('useInboxProcessingController not-actionable destinations', () => {
         act(() => {
             result.current.wizardProps.setField('projectId', 'p1');
             result.current.wizardProps.toggleContext('@work');
+        });
+        act(() => {
             result.current.wizardProps.toggleTag('#follow-up');
         });
         await act(async () => {
@@ -360,8 +362,8 @@ describe('useInboxProcessingController not-actionable destinations', () => {
         expect(updateTask).toHaveBeenCalledWith('one', expect.objectContaining({
             status: 'waiting',
             projectId: 'p1',
-            contexts: ['@work'],
-            tags: ['#follow-up'],
+            // Contexts are tags in this fork: the picked @work lands as #work.
+            tags: ['#work', '#follow-up'],
         }));
     });
 
@@ -902,8 +904,8 @@ describe('useInboxProcessingController title grammar', () => {
             status: 'next',
             title: estimate ? 'Call Alice' : `Call Alice ${token}`,
 
-            contexts: ['@office', '@phone'],
-            tags: ['#urgent'],
+            // Contexts are tags in this fork: picked @office and typed @phone land as #tags.
+            tags: ['#office', '#urgent', '#phone'],
             areaId: 'a1',
         }));
         expect(updateTask.mock.calls[0][1].timeEstimate).toBe(estimate);

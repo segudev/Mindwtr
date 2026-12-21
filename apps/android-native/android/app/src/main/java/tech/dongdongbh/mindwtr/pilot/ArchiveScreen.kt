@@ -83,7 +83,7 @@ fun ArchiveList(model: InboxViewModel) = with(model.menu) {
                 for (chip in view.menuObjects("segments")) {
                     val on = chip.getBoolean("selected")
                     val label = chip.getString("label")
-                    val shape = RoundedCornerShape(16.dp)
+                    val shape = Corners.floatingShape
                     Text(label, style = rnText(12, 600), color = if (on) c.onTint else c.text, modifier = Modifier.clip(shape)
                         .background(if (on) c.tint else c.filterBg).rnBorder(1.dp, c.border, shape).semantics { contentDescription = label }
                         .selectable(selected = on, enabled = idle, role = Role.Tab) { segment(chip.getString("id")) }
@@ -143,7 +143,7 @@ private fun ArchivedTask(model: InboxViewModel, item: MenuItem, labels: JSONObje
     ArchiveSwipe(model, enabled = !selecting && idle, restore = labels.getString("restore"), delete = labels.getString("delete"),
         onRestore = { archive(JSONObject().put("type", "moveToInbox").put("taskId", row.id).put("taskRevision", row.taskRevision)) },
         onDelete = { trash?.let { confirm(it, JSONObject().put("type", "trashTask").put("taskId", row.id).put("taskRevision", row.taskRevision)) } }) { actions ->
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.controlShape
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape).background(c.taskItemBg)
             .rnBorder(if (selecting && isSelected) 2.dp else 1.dp, if (selecting && isSelected) c.tint else c.border, shape)
             .clickable(enabled = model.writable && !model.busy && model.failedAction == null) {
@@ -175,7 +175,7 @@ private fun ArchivedTask(model: InboxViewModel, item: MenuItem, labels: JSONObje
                         if (on) onClick { openCompletedAt(row, picker); true } else disabled()
                     }.clickable(enabled = on) { openCompletedAt(row, picker) }.padding(vertical = 2.dp))
             }
-            Box(Modifier.padding(start = 12.dp).width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(theme.gray))
+            Box(Modifier.padding(start = 12.dp).width(4.dp).fillMaxHeight().clip(Corners.controlShape).background(theme.gray))
         }
     }
 }
@@ -191,10 +191,10 @@ private fun ArchivedProject(model: InboxViewModel, json: JSONObject) = with(mode
     ArchiveSwipe(model, enabled = idle, restore = labels.getString("restore"), delete = labels.getString("delete"),
         onRestore = { archive(JSONObject().put("type", "reactivateProject").put("projectId", id).put("projectRevision", revision)) },
         onDelete = { confirm(json.getJSONObject("trashConfirmation"), JSONObject().put("type", "trashProject").put("projectId", id).put("projectRevision", revision)) }) { actions ->
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.controlShape
         val title = json.getString("title")
         val struck = if (json.getBoolean("struck")) TextDecoration.LineThrough else null
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape).background(c.taskItemBg).rnBorder(1.dp, c.border, shape)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(c.taskItemBg).rnBorderBottom(c.border)
             .clickable(enabled = model.failedAction == null && !model.busy) { openProjects(id) }
             .semantics { contentDescription = title; customActions = actions }.padding(16.dp)) {
             Column(Modifier.weight(1f)) {
@@ -204,7 +204,7 @@ private fun ArchivedProject(model: InboxViewModel, json: JSONObject) = with(mode
                 json.menuText("areaName")?.let { Text(it, style = rnText(12, 400).copy(fontStyle = FontStyle.Italic), color = c.secondaryText) }
             }
             theme.identityColorOrNull(json.menuText("indicatorColor"))?.let { color ->
-                Box(Modifier.padding(start = 12.dp).width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color))
+                Box(Modifier.padding(start = 12.dp).width(4.dp).fillMaxHeight().clip(Corners.controlShape).background(color))
             }
         }
     }
@@ -225,7 +225,7 @@ fun ArchiveSwipe(model: InboxViewModel, enabled: Boolean, restore: String, delet
     Box(Modifier.padding(bottom = 12.dp)) {
         if (offset.value != 0f) {
             val right = offset.value > 0f
-            val shape = RoundedCornerShape(12.dp)
+            val shape = Corners.controlShape
             Column(Modifier.matchParentSize().wrapContentWidth(if (right) Alignment.Start else Alignment.End).width(width).clip(shape)
                 .background(if (right) restoreColor else theme.deleteAction)
                 .clickable(enabled = enabled, role = Role.Button) { settle(0f); if (right) onRestore() else onDelete() }
@@ -249,9 +249,9 @@ fun ArchiveSwipe(model: InboxViewModel, enabled: Boolean, restore: String, delet
 private fun BulkBar(model: InboxViewModel, view: JSONObject) = with(model.menu) {
     val c = LocalTheme.current.colors
     val labels = view.getJSONObject("labels")
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     val count = view.getInt("selectedCount")
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).fillMaxWidth().flatCard()
         .padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(labels.getString("selected"), style = rnText(12, 600), color = c.secondaryText)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -279,7 +279,7 @@ fun CompletedAtPicker(model: InboxViewModel, open: JSONObject) = with(model.menu
 @Composable
 fun BulkButton(label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    Text(label, style = rnText(12, 600), color = color, modifier = Modifier.fade(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(8.dp)).background(c.taskItemBg)
+    Text(label, style = rnText(12, 600), color = color, modifier = Modifier.fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape).background(c.taskItemBg)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp))
 }
 
@@ -287,7 +287,7 @@ fun BulkButton(label: String, color: Color, enabled: Boolean, onClick: () -> Uni
 @Composable
 fun SmallButton(label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Text(label, style = rnText(12, 600), color = color, modifier = Modifier.clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp))
 }
@@ -296,7 +296,7 @@ fun SmallButton(label: String, color: Color, enabled: Boolean, onClick: () -> Un
 @Composable
 private fun SearchBox(value: String, placeholder: String, modifier: Modifier, onChange: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     BasicTextField(value, onChange, singleLine = true, textStyle = rnText(15, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), modifier = modifier.semantics { contentDescription = placeholder },
         decorationBox = { inner ->

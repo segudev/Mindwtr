@@ -218,7 +218,7 @@ describe('contexts view filters', () => {
         expect(toggleContextsToken(['@home', '#a'], '@home')).toEqual(['#a']);
         expect(toggleContextsNoContext(['@home'])).toEqual(['__no_context__']);
         expect(toggleContextsNoContext(['__no_context__'])).toEqual([]);
-        expect(getContextsRouteTokens(['@a', '', '@b'])).toEqual(['@a', '@b']);
+        expect(getContextsRouteTokens(['@a', '', '@b'])).toEqual(['#a', '#b']); // legacy @tokens select their tags
         expect(getContextsRouteTokens('  ')).toEqual([]);
         expect(selectContextsRouteTokens(['@a', '@a', '#b'])).toEqual(['@a', '#b']);
         expect(selectContextsRouteTokens(['@a', '__no_context__'])).toEqual(['__no_context__']);

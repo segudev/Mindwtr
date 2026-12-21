@@ -399,14 +399,15 @@ const manageScenarios: Scenario[] = [
     actions: [['deletePerson', 'pe-cy'], ['alert', 'Delete']],
   },
   {
+    // Contexts are tags in this fork: the seed's @contexts load as #tags, so the scenario edits those tags.
     name: 'manage: contexts and tags',
     data: 'manage', settings: 'manage', device: { storage: { 'mindwtr:settings:manage:openSections': '{"contexts":true,"tags":true}' } },
     actions: [
-      ['renameValue', '@phone'], ['type', '@office'], ['save'],
-      ['renameValue', '@home'], ['save'],
+      ['renameValue', '#phone'], ['type', '#office'], ['save'],
+      ['renameValue', '#home'], ['save'],
       ['renameValue', '#urgent'], ['type', 'Later'], ['save'],
-      ['renameValue', '@town'], ['type', ''], ['save'], ['cancel'],
-      ['deleteValue', '@office'], ['alert', 'Delete'],
+      ['renameValue', '#town'], ['type', ''], ['save'], ['cancel'],
+      ['deleteValue', '#office'], ['alert', 'Delete'],
       ['deleteValue', '#web'], ['alert', 'Delete'],
     ],
   },

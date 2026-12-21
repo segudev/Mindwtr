@@ -67,7 +67,7 @@ describe('resolveProcessInboxPlan', () => {
         expect(plan.visibleFields).toMatchObject({
             project: true,
             area: true,
-            contexts: true,
+            contexts: false, // contexts are tags in this fork
             tags: true,
             priority: false,
             energyLevel: false,
@@ -89,7 +89,7 @@ describe('resolveProcessInboxPlan', () => {
         expect(plan.initialGuidedStep).toBe('two-minute');
         expect(plan.projectFirst).toBe(true);
         expect(plan.visibleScheduleFields).toEqual(['startTime', 'dueDate', 'reviewAt']);
-        expect(Object.values(plan.visibleFields).every(Boolean)).toBe(true);
+        expect(Object.entries(plan.visibleFields).every(([field, visible]) => visible === (field !== 'contexts'))).toBe(true);
         expect(plan.showOrganizationStep).toBe(true);
     });
 
@@ -130,7 +130,6 @@ describe('prepareProcessInboxDecision', () => {
                     fields: {
                         projectId: 'project-new',
                         areaId: undefined,
-                        contexts: ['@new'],
                         tags: ['#new'],
                     },
                 },
@@ -186,7 +185,6 @@ describe('prepareProcessInboxDecision', () => {
                 fields: {
                     projectId: 'project-new',
                     areaId: undefined,
-                    contexts: ['@new'],
                     tags: ['#new'],
                     priority: 'high',
                     energyLevel: 'high',
@@ -348,7 +346,7 @@ describe('prepareProcessInboxDecision', () => {
 
         expect(prepared).toMatchObject({
             ok: true,
-            event: { type: 'skip', fields: { projectId: 'project-new', contexts: ['@new'] } },
+            event: { type: 'skip', fields: { projectId: 'project-new', tags: ['#new'] } },
             taskUpdates: { title: 'Refined capture' },
         });
         if (!prepared.ok || prepared.event.type !== 'skip') return;

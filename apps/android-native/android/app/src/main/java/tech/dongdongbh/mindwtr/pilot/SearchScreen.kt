@@ -188,7 +188,7 @@ fun SearchScreen(model: InboxViewModel, state: SearchState) = with(model) {
             val active = state.filtersOpen || view?.hasActiveFilters == true
             val filters = t("filters.label")
             val focusManager = LocalFocusManager.current
-            val shape = RoundedCornerShape(8.dp)
+            val shape = Corners.controlShape
             Box(Modifier.clip(shape).then(if (active) Modifier.background(c.filterBg) else Modifier).rnBorder(1.dp, if (active) c.tint else c.border, shape)
 
                 .clickable(enabled = view != null, role = Role.Button) { focusManager.clearFocus(); showSearchFilters(true) }.semantics { contentDescription = filters }.padding(6.dp)) {
@@ -213,7 +213,7 @@ fun SearchScreen(model: InboxViewModel, state: SearchState) = with(model) {
             HelpLine(t("search.showingFirst").replace("{shown}", "$shown").replace("{total}", view.totalLabel))
         }
         if (view != null && searching && view.hiddenCompleted > 0) {
-            val shape = RoundedCornerShape(8.dp)
+            val shape = Corners.controlShape
             val hidden = t("search.hiddenCompletedMatches").replace("{{count}}", "${view.hiddenCompleted}")
             Text(hidden, style = rnText(13, 600), color = c.tint,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth().clip(shape)
@@ -296,8 +296,8 @@ private fun PlainField(value: String, onChange: (String) -> Unit, placeholder: S
 private fun ResultRow(segments: List<Pair<String, Boolean>>, title: String, subtitle: String, date: String?, dateColor: Color?, enabled: Boolean,
                       opens: Boolean, leading: @Composable () -> Unit, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+    val shape = Corners.controlShape
+    Row(Modifier.fillMaxWidth().rnBorderBottom(c.border)
         .then(if (opens) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
         .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         leading()
@@ -318,7 +318,7 @@ private fun ResultRow(segments: List<Pair<String, Boolean>>, title: String, subt
 @Composable
 private fun FilterChip(label: String, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = Corners.floatingShape
     Box(Modifier.clip(shape).background(if (selected) c.tint else c.filterBg).rnBorder(1.dp, c.border, shape)
         .semantics { contentDescription = description }.selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -339,7 +339,7 @@ private fun FilterSheet(model: InboxViewModel, state: SearchState, view: SearchV
     val set = { next: JSONObject -> setSearchFilters(next) }
     BackHandler { showSearchFilters(false) }
     Box(Modifier.fillMaxSize().background(theme.pickerScrim).pointerInput(Unit) { detectTapGestures { showSearchFilters(false) } }) {
-        val shape = RoundedCornerShape(16.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.align(Alignment.BottomCenter).imePadding().padding(12.dp).fillMaxWidth()
             .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.82f).dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .pointerInput(Unit) { detectTapGestures { } }.padding(12.dp)) {
@@ -369,7 +369,7 @@ private fun FilterSheet(model: InboxViewModel, state: SearchState, view: SearchV
                 }
                 val location = options.getJSONObject("location")
                 Text(location.getString("label").uppercase(), style = rnText(12, 600, letterSpacing = 0.4f), color = c.secondaryText)
-                val inputShape = RoundedCornerShape(8.dp)
+                val inputShape = Corners.controlShape
                 PlainField(filters.getString("locationQuery"), { set(filters.withValue("locationQuery", it)) }, location.getString("placeholder"),
                     location.getString("label"), rnText(13, 400), Modifier.fillMaxWidth().clip(inputShape).background(c.filterBg)
                         .rnBorder(1.dp, c.border, inputShape).padding(horizontal = 10.dp, vertical = 8.dp))
@@ -417,14 +417,14 @@ private fun SaveSearchDialog(model: InboxViewModel, state: SearchState, name: St
     val owed = failedAction != null || state.submitted != null
     BackHandler(enabled = !owed) { if (!busy) showSaveSearch(null) }
     Box(Modifier.fillMaxSize().background(theme.menuScrim).pointerInput(Unit) { detectTapGestures { } }.padding(24.dp), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(t("search.saveSearch"), style = rnText(16, 600), color = c.text, modifier = Modifier.semantics { heading() })
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
             val prompt = t("search.saveSearchPrompt")
-            val inputShape = RoundedCornerShape(8.dp)
+            val inputShape = Corners.controlShape
             PlainField(state.submitted ?: name, { showSaveSearch(it) }, prompt, prompt, rnText(16, 400), Modifier.fillMaxWidth().clip(inputShape).rnBorder(1.dp, c.border, inputShape)
                 .padding(horizontal = 12.dp, vertical = 8.dp).focusRequester(focus), enabled = !owed && !busy)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {

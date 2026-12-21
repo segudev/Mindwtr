@@ -116,7 +116,8 @@ describe('Preview completion through the real store and SQLite adapter', () => {
         expect(env.onSave).toHaveBeenCalledOnce(); expect(env.onClose).toHaveBeenCalledOnce();
         const saved = await env.read();
         const source = saved?.tasks.find((task) => task.id === original.id);
-        expect(source).toMatchObject({ title: 'Edited title', description: 'Edited description', status: 'done', contexts: ['@home'], tags: ['#edited'], attachments: [attachment], recurrence: { rule: 'weekly' } });
+        // Contexts are tags in this fork: the edited @home context lands as #home.
+        expect(source).toMatchObject({ title: 'Edited title', description: 'Edited description', status: 'done', contexts: [], tags: ['#edited', '#home'], attachments: [attachment], recurrence: { rule: 'weekly' } });
         expect(source?.checklist?.map((item) => [item.title, item.isCompleted])).toEqual([['First', true], ['Pending item', false]]);
         expect(saved?.tasks.filter((task) => task.id !== original.id)).toHaveLength(1);
         expect(saved?.tasks.find((task) => task.id !== original.id)).toMatchObject({ title: 'Edited title', recurrence: { rule: 'weekly' } });

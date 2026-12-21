@@ -23,7 +23,7 @@ const value = <T,>(result: { ok: true; value: T } | { ok: false; error: { code: 
 const task = (patch: Partial<Task> = {}): Task => ({
     id: ID, title: '  Reference rich memo  ', status: 'reference', description: 'Keep every memo byte',
     createdAt: '2026-09-01T12:00:00.000Z', updatedAt: '2026-10-02T12:00:00.000Z', rev: 3, revBy: 'device-a',
-    tags: ['#first', '#second'], contexts: ['@home'], projectId: 'parent', sectionId: 'section',
+    tags: ['#first', '#second', '#home'], contexts: [], projectId: 'parent', sectionId: 'section',
     boardOrder: 7, order: 2, orderNum: 2, timeSpentMinutes: 45,
     checklist: [{ id: 'dup', title: 'Keep', isCompleted: true }, { id: 'dup', title: '  ', isCompleted: false }],
     attachments: [{ id: 'att', kind: 'file', title: 'proof.txt', uri: 'file:///proof.txt', createdAt: NOW, updatedAt: NOW }], ...patch,

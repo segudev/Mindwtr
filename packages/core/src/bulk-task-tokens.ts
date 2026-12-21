@@ -62,6 +62,8 @@ export const buildBulkTaskTokenUpdates = (
     value: string | readonly string[],
     mode: BulkTaskTokenMode
 ): BulkTaskTokenUpdate[] => {
+    // Contexts are tags in this fork: a legacy context edit (@office) adds or removes the tag (#office).
+    field = field === 'contexts' ? 'tags' : field;
     const tokens = (Array.isArray(value) ? value : [value as string])
         .map((item) => normalizeBulkTaskTokenInput(item, field))
         .filter(Boolean);

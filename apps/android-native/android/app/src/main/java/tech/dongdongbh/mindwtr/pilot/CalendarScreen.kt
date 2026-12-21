@@ -214,7 +214,7 @@ private fun CalendarHeader(model: InboxViewModel, view: JSONObject) {
     val c = LocalTheme.current.colors
     val header = view.getJSONObject("header")
     val day = header.getString("titleVariant") == "day"
-    Column(Modifier.fillMaxWidth().background(c.cardBg).edge(c.border, bottom = true)
+    Column(Modifier.fillMaxWidth().edge(c.border, bottom = true)
         .padding(horizontal = if (day) 12.dp else 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PeriodNavigation(model, header, day)
         ModeToggle(model, view)
@@ -234,7 +234,7 @@ private fun PeriodNavigation(model: InboxViewModel, header: JSONObject, day: Boo
             val today = header.getJSONObject("today")
             val label = today.getString("label")
             val todayState = today.getJSONObject("state")
-            Text(label, style = rnText(11, 700), color = c.tint, modifier = Modifier.clip(CircleShape).rnBorder(1.dp, c.border, CircleShape)
+            Text(label, style = rnText(11, 700), color = c.tint, modifier = Modifier.clip(Corners.controlShape).rnBorder(1.dp, c.border, Corners.controlShape)
                 .clearAndSetSemantics { contentDescription = label; role = Role.Button; onClick { if (idle) calendar.go(todayState); idle } }
                 .clickable(enabled = idle) { calendar.go(todayState) }.padding(horizontal = 10.dp, vertical = 3.dp))
         }
@@ -256,13 +256,13 @@ private fun NavArrow(model: InboxViewModel, glyph: String, target: JSONObject) =
 @Composable
 private fun ModeToggle(model: InboxViewModel, view: JSONObject) = with(model.menu) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Row(Modifier.fillMaxWidth().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).padding(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for (option in view.menuObjects("modes")) {
             val active = option.getBoolean("selected")
             val label = option.getString("label")
             val pick = { if (!active) calendar.mode(option) }
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (active) c.tint else Color.Transparent)
+            Box(Modifier.weight(1f).clip(Corners.controlShape).background(if (active) c.tint else Color.Transparent)
                 .clearAndSetSemantics { contentDescription = label; role = Role.Button; selected = active; onClick { if (idle) pick(); idle } }
                 .clickable(enabled = idle) { pick() }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                 Text(label, style = rnText(12, 800), color = if (active) c.onTint else c.secondaryText, maxLines = 1)
@@ -277,7 +277,7 @@ private fun ShowCompleted(model: InboxViewModel, toggle: JSONObject) = with(mode
     val theme = LocalTheme.current
     val c = theme.colors
     val on = toggle.getBoolean("on")
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     val hint = toggle.getString("hint")
     Text(toggle.getString("label"), style = rnText(12, 800), color = if (on) c.tint else c.secondaryText,
         modifier = Modifier.padding(top = 8.dp).clip(shape).background(if (on) theme.wash(c.tint, 0.14f, 0.24f) else c.inputBg)
@@ -318,7 +318,7 @@ private fun MonthView(model: InboxViewModel, view: JSONObject, content: JSONObje
     val details = content.optJSONObject("details")
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().periodSwipe(model, view.getJSONObject("header"))) {
-            Row(Modifier.fillMaxWidth().background(c.cardBg).edge(c.border, bottom = true).padding(vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth().edge(c.border, bottom = true).padding(vertical = 4.dp)) {
                 for (name in content.getJSONArray("dayNames").let { names -> List(names.length()) { names.getString(it) } }) {
                     Text(name, style = rnText(12, 600), color = c.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 }
@@ -367,7 +367,7 @@ private fun RowScope.MonthCell(model: InboxViewModel, cell: JSONObject, compact:
                 val struck = tones.optBoolean("struck")
                 Text(item.getString("title"), style = rnText(9, 700, 11).copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
                     color = theme.calendarTone(tones.menuText("text")) ?: c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(fill).leftBorder(accent, 2.dp, tones.optBoolean("dashed"))
+                    modifier = Modifier.fillMaxWidth().clip(Corners.controlShape).background(fill).leftBorder(accent, 2.dp, tones.optBoolean("dashed"))
                         .padding(start = 5.dp, end = 3.dp, top = 1.dp, bottom = 1.dp))
             }
         }
@@ -382,7 +382,7 @@ private fun RowScope.MonthCell(model: InboxViewModel, cell: JSONObject, compact:
 
 @Composable
 private fun CountDot(text: String, fill: Color, color: Color) {
-    Box(Modifier.widthIn(min = 16.dp).clip(RoundedCornerShape(8.dp)).background(fill).padding(horizontal = 4.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.widthIn(min = 16.dp).clip(Corners.controlShape).background(fill).padding(horizontal = 4.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
         Text(text, style = rnText(10, 600), color = color)
     }
 }
@@ -398,7 +398,7 @@ private fun DetailsPane(model: InboxViewModel, view: JSONObject, details: JSONOb
     val dayKey = view.getJSONObject("state").optString("selectedDate")
     var snap by rememberSaveable(dayKey) { mutableStateOf(collapsed) }
     val text = view.getJSONObject("text")
-    val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    val shape = Corners.sheetShape
     Box(Modifier.fillMaxSize()) {
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((screen * snap).dp).clip(shape).background(c.cardBg).edge(c.border, top = true)
@@ -415,7 +415,7 @@ private fun DetailsPane(model: InboxViewModel, view: JSONObject, details: JSONOb
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(details.getString("title"), style = rnText(16, 600), color = c.text, modifier = Modifier.weight(1f).padding(bottom = 12.dp).semantics { heading() })
                     val add = text.getString("addTask")
-                    Text(add, style = rnText(12, 600), color = c.tint, modifier = Modifier.clip(RoundedCornerShape(8.dp)).testTag("calendar-add")
+                    Text(add, style = rnText(12, 600), color = c.tint, modifier = Modifier.clip(Corners.controlShape).testTag("calendar-add")
                         .clearAndSetSemantics { contentDescription = add; role = Role.Button; onClick { if (idle) calendar.addTask(dayKey); idle } }
                         .clickable(enabled = idle) { calendar.addTask(dayKey) }.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
@@ -454,7 +454,7 @@ private fun EmptyLine(text: String) = Text(text, style = rnText(14, 400), color 
 @Composable
 private fun ScheduleSearch(model: InboxViewModel, placeholder: String, modifier: Modifier = Modifier) = with(model.menu.calendar) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     BasicTextField(query, { typeQuery(it) }, singleLine = true, textStyle = rnText(14, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
         modifier = modifier.fillMaxWidth().semantics { contentDescription = placeholder }.testTag("calendar-search"),
         decorationBox = { inner ->
@@ -488,7 +488,7 @@ private fun CalendarRow(title: String, detail: String?, titleColor: Color, fill:
                         spoken: String, tag: String, struck: Boolean = false, actions: List<CustomAccessibilityAction> = emptyList(), onClick: () -> Unit,
                         trailing: @Composable RowScope.() -> Unit = {}) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(fill).leftBorder(accent, 3.dp, dashed).testTag(tag)
+    Row(Modifier.fillMaxWidth().clip(Corners.controlShape).background(fill).leftBorder(accent, 3.dp, dashed).testTag(tag)
         .clearAndSetSemantics {
             contentDescription = spoken; role = Role.Button
             if (pressable && enabled) onClick { onClick(); true } else disabled()
@@ -524,8 +524,8 @@ private fun CalendarItemRow(model: InboxViewModel, item: JSONObject, lane: Strin
     CalendarRow(item.getString("title"), item.menuText("detail"), if (projected) c.tint else c.text, fill, accent, tones.optBoolean("dashed"),
         item.getBoolean("pressable"), idle, item.spoken(), "calendar-item", actions = actions, onClick = { calendar.openItem(item) }) {
         if (item.optBoolean("showDone")) {
-            Text(done, style = rnText(12, 600), color = c.tint, modifier = Modifier.padding(start = 8.dp).clip(CircleShape)
-                .background(c.tint.copy(alpha = 0.16f)).rnBorder(1.dp, c.tint.copy(alpha = 0.35f), CircleShape)
+            Text(done, style = rnText(12, 600), color = c.tint, modifier = Modifier.padding(start = 8.dp).clip(Corners.controlShape)
+                .background(c.tint.copy(alpha = 0.16f)).rnBorder(1.dp, c.tint.copy(alpha = 0.35f), Corners.controlShape)
                 .clickable(enabled = idle) { complete() }.padding(horizontal = 10.dp, vertical = 5.dp))
         }
     }
@@ -629,7 +629,7 @@ private fun AllDayChip(model: InboxViewModel, item: JSONObject, style: TextStyle
     val spoken = item.spoken()
     Text(item.getString("title"), style = style.copy(textDecoration = if (tones.optBoolean("struck")) TextDecoration.LineThrough else null),
         color = theme.calendarTone(tones.menuText("text")) ?: c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(radius)).background(fill).leftBorder(accent, edge, tones.optBoolean("dashed"))
+        modifier = Modifier.fillMaxWidth().clip(Corners.controlShape).background(fill).leftBorder(accent, edge, tones.optBoolean("dashed"))
             .testTag("calendar-block")
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (pressable && idle) onClick { calendar.openItem(item); true } else disabled() }
             .clickable(enabled = pressable && idle) { calendar.openItem(item) }
@@ -745,7 +745,7 @@ private fun WeekBlock(model: InboxViewModel, item: JSONObject, lane: Dp, compact
     val titleColor = if (event) c.text else if (projected) c.tint else theme.blockText
     val timeColor = if (event || projected) c.secondaryText else theme.blockText.copy(alpha = 0.9f)
     val spoken = item.spoken()
-    Column(Modifier.offset(x = place.x, y = place.top).width(place.width).height(place.height).clip(RoundedCornerShape(if (compact) 6.dp else 8.dp))
+    Column(Modifier.offset(x = place.x, y = place.top).width(place.width).height(place.height).clip(Corners.controlShape)
         .background(fill).leftBorder(accent, if (ultra) 2.dp else if (compact) 3.dp else 4.dp, projected).testTag("calendar-block")
         .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (pressable && idle) onClick { calendar.openItem(item); true } else disabled() }
         .pointerInput(item.getString("id"), pressable) { detectTapGestures { if (pressable && idle) calendar.openItem(item) } }
@@ -766,7 +766,7 @@ private fun DensityBar(model: InboxViewModel, density: JSONObject, text: JSONObj
     var dragged by remember(current) { mutableIntStateOf(current) }
     val progress = dragged / (choices.size - 1f)
     val pick = { index: Int -> if (index != current && idle) calendar.density(choices[index].getInt("days")) }
-    Column(Modifier.fillMaxWidth().background(c.cardBg).edge(c.border, top = true).padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
+    Column(Modifier.fillMaxWidth().edge(c.border, top = true).padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val label = text.getString("weekDensity")
         val value = density.getString("value")
@@ -832,8 +832,8 @@ private fun DayView(model: InboxViewModel, view: JSONObject, content: JSONObject
     }
     Column(Modifier.fillMaxSize().periodSwipe(model, view.getJSONObject("header"))) {
         if (allDay.isNotEmpty()) {
-            val shape = RoundedCornerShape(12.dp)
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(12.dp)) {
+            val shape = Corners.controlShape
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().flatCard().padding(12.dp)) {
                 Text(text.getString("allDay").uppercase(), style = rnText(12, 800), color = c.secondaryText, modifier = Modifier.padding(bottom = 8.dp))
 
                 val more = content.menuText("allDayMore")
@@ -853,8 +853,8 @@ private fun DayView(model: InboxViewModel, view: JSONObject, content: JSONObject
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(down).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             DayTimeline(model, content, placed, dayKey)
-            val shape = RoundedCornerShape(12.dp)
-            Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val shape = Corners.controlShape
+            Column(Modifier.fillMaxWidth().flatCard().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScheduleSearch(model, text.getString("schedulePlaceholder"))
                 TaskResults(model, content.menuText("searchTitle"), null, placed.tasks)
             }
@@ -868,8 +868,8 @@ private fun DayTimeline(model: InboxViewModel, content: JSONObject, placed: Plac
     val c = LocalTheme.current.colors
     val labels = content.getJSONArray("hourLabels")
     val extent = content.extentMinutes()
-    val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)) {
+    val shape = Corners.controlShape
+    Box(Modifier.fillMaxWidth().flatCard()) {
 
         Box(Modifier.fillMaxWidth().padding(vertical = 9.dp).height((extent * PPM).dp).testTag("calendar-timeline")
 
@@ -952,7 +952,7 @@ private fun DayBlock(model: InboxViewModel, item: JSONObject, dayKey: String, ex
         projected -> theme.wash(c.tint, 0.45f, 0.7f)
         else -> theme.wash(c.tint, 0.3f, 0.6f)
     }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     val spoken = item.spoken()
 
     val itemNow by rememberUpdatedState(item)
@@ -1034,7 +1034,7 @@ private fun ItemSheet(model: InboxViewModel, sheet: JSONObject) = with(model.men
     val title = sheet.getString("title")
     Box(Modifier.fillMaxSize().windowScrim(theme.alertScrim).clickable(role = Role.Button) { calendar.closeSheet() }.semantics { contentDescription = title }
         .padding(24.dp), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.fillMaxWidth().shadow(14.dp, shape).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .pointerInput(Unit) { detectTapGestures { } }.testTag("calendar-sheet").padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(title, style = rnText(20, 700), color = c.text, modifier = Modifier.semantics { heading() })
@@ -1048,8 +1048,8 @@ private fun ItemSheet(model: InboxViewModel, sheet: JSONObject) = with(model.men
                     val fill = when { style == "destructive" -> c.danger; index == primary -> c.tint; else -> c.filterBg }
                     val label = button.getString("label")
                     val enabled = style == "cancel" || button.getString("id") == "ok" || idle
-                    Box(weight.fade(if (enabled) 1f else 0.5f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(fill)
-                        .rnBorder(1.dp, if (fill == c.filterBg) c.border else fill, RoundedCornerShape(12.dp))
+                    Box(weight.fade(if (enabled) 1f else 0.5f).heightIn(min = 44.dp).clip(Corners.controlShape).background(fill)
+                        .rnBorder(1.dp, if (fill == c.filterBg) c.border else fill, Corners.controlShape)
                         .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { calendar.press(button.getString("id")); true } else disabled() }
                         .clickable(enabled = enabled) { calendar.press(button.getString("id")) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         Text(label, style = rnText(14, 700), color = if (fill == c.filterBg) c.text else c.onTint, textAlign = TextAlign.Center)
@@ -1076,7 +1076,7 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
     val close = text.getString("close")
     Box(Modifier.fillMaxSize().windowScrim(theme.composerScrim).clickable(role = Role.Button, enabled = !owed) { calendar.closeComposer() }
         .semantics { contentDescription = close }) {
-        val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+        val shape = Corners.sheetShape
         Column(Modifier.align(Alignment.BottomCenter).windowImePadding().fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.82f).dp)
             .clip(shape).background(c.cardBg).edge(c.border, top = true).pointerInput(Unit) { detectTapGestures { } }.testTag("calendar-composer")
             .verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = max(18.dp, windowNavigationBottom() + 14.dp)),
@@ -1092,12 +1092,12 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
                 }
             }
             val mode = composer.getString("mode")
-            val shapeToggle = RoundedCornerShape(10.dp)
+            val shapeToggle = Corners.controlShape
             Row(Modifier.fillMaxWidth().clip(shapeToggle).background(c.inputBg).rnBorder(1.dp, c.border, shapeToggle).padding(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 for ((value, label) in listOf("new" to text.getString("newTask"), "existing" to text.getString("existingTask"))) {
                     val active = mode == value
                     val choose = { if (!active) calendar.choose(JSONObject().put("type", "mode").put("mode", value)) }
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (active) c.tint else Color.Transparent)
+                    Box(Modifier.weight(1f).clip(Corners.controlShape).background(if (active) c.tint else Color.Transparent)
                         .clearAndSetSemantics { contentDescription = label; role = Role.Button; selected = active; onClick { if (!locked) choose(); !locked } }
                         .clickable(enabled = !locked) { choose() }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                         Text(label, style = rnText(12, 900), color = if (active) c.onTint else c.secondaryText)
@@ -1120,7 +1120,7 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
                             val title = candidate.getString("title")
                             val pick = { calendar.choose(JSONObject().put("type", "selectTask").put("taskId", candidate.getString("id"))) }
                             Text(title, style = rnText(14, 400), color = if (chosen) c.tint else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                modifier = Modifier.padding(bottom = 6.dp).fillMaxWidth().clip(Corners.controlShape)
                                     .background(if (chosen) theme.wash(c.tint, 0.14f, 0.28f) else c.inputBg).leftBorder(if (chosen) c.tint else c.border, 3.dp)
                                     .clearAndSetSemantics { contentDescription = title; role = Role.Button; selected = chosen; onClick { if (!locked) pick(); !locked } }
                                     .clickable(enabled = !locked) { pick() }.padding(start = 13.dp, end = 10.dp, top = 10.dp, bottom = 10.dp))
@@ -1128,7 +1128,7 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
                     }
                     view.menuText("selectedTaskTitle")?.let {
                         Text(it, style = rnText(13, 800), color = c.tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(theme.wash(c.tint, 0.12f, 0.22f))
+                            modifier = Modifier.fillMaxWidth().clip(Corners.controlShape).background(theme.wash(c.tint, 0.12f, 0.22f))
                                 .semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 10.dp, vertical = 8.dp))
                     }
                 }
@@ -1146,8 +1146,8 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
                     val active = duration.getBoolean("selected")
                     val label = duration.getString("label")
                     val pick = { calendar.choose(JSONObject().put("type", "duration").put("minutes", duration.getInt("minutes"))) }
-                    Text(label, style = rnText(12, 900), color = if (active) c.onTint else c.secondaryText, modifier = Modifier.clip(CircleShape)
-                        .background(if (active) c.tint else c.inputBg).rnBorder(1.dp, if (active) c.tint else c.border, CircleShape)
+                    Text(label, style = rnText(12, 900), color = if (active) c.onTint else c.secondaryText, modifier = Modifier.clip(Corners.controlShape)
+                        .background(if (active) c.tint else c.inputBg).rnBorder(1.dp, if (active) c.tint else c.border, Corners.controlShape)
                         .clearAndSetSemantics { contentDescription = label; role = Role.Button; selected = active; onClick { if (!locked) pick(); !locked } }
                         .clickable(enabled = !locked) { pick() }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
@@ -1156,7 +1156,7 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
                 Text(it, style = rnText(13, 700), color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                val action = RoundedCornerShape(10.dp)
+                val action = Corners.controlShape
                 val cancel = text.getString("cancel")
                 Box(Modifier.widthIn(min = 96.dp).clip(action).background(c.inputBg)
                     .clearAndSetSemantics { contentDescription = cancel; role = Role.Button; onClick { if (!owed) calendar.closeComposer(); true } }
@@ -1179,7 +1179,7 @@ private fun ComposerSheet(model: InboxViewModel, draft: ComposerDraft) = with(mo
 @Composable
 private fun ComposerField(value: String, placeholder: String, enabled: Boolean, tag: String, onChange: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     BasicTextField(value, onChange, enabled = enabled, singleLine = true, textStyle = rnText(14, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }.testTag(tag),
         decorationBox = { inner ->
@@ -1196,7 +1196,7 @@ private fun TimeField(modifier: Modifier, label: String, raw: String, shown: Str
     val c = LocalTheme.current.colors
     var focused by remember { mutableStateOf(false) }
     val value = if (focused) raw else shown
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label.uppercase(), style = rnText(11, 900), color = c.secondaryText)
         BasicTextField(value, onChange, enabled = enabled, singleLine = true, textStyle = rnText(14, 800).copy(color = c.text, textAlign = TextAlign.Center),

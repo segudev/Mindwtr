@@ -107,6 +107,7 @@ vi.mock('react-native', async (importOriginal) => {
 export const TIME_ZONE = 'America/New_York';
 export const NOW = '2026-09-23T14:00:00.000Z';
 const at = (day: string, time = '12:00:00') => `2026-09-${day}T${time}.000Z`;
+// Contexts are tags in this fork: seeds carry #tags only, and Archive has no Context grouping.
 const task = (id: string, title: string, day: string, extra: Partial<Task> = {}): Task => ({
   id, title, status: 'archived', contexts: [], tags: [], createdAt: at(day), updatedAt: at(day), ...extra,
 });
@@ -124,17 +125,17 @@ const projects: Project[] = [
 ];
 const allTasks: Task[] = [
   task('ar-report', 'Quarterly report', '05', {
-    completedAt: at('22', '15:30:00'), contexts: ['@office'], tags: ['#work'], projectId: 'p-launch',
+    completedAt: at('22', '15:30:00'), tags: ['#work', '#office'], projectId: 'p-launch',
     priority: 'high', timeEstimate: '30min', description: '**Final** numbers\nsecond line',
   }),
-  task('ar-call', 'Call venue', '06', { cancelledAt: at('21', '13:00:00'), contexts: ['@phone'], areaId: 'a-home' }),
+  task('ar-call', 'Call venue', '06', { cancelledAt: at('21', '13:00:00'), tags: ['#phone'], areaId: 'a-home' }),
   task('ar-milk', 'Buy milk', '07', {
-    completedAt: at('10'), contexts: ['@errand'], tags: ['#home', '#errand'], areaId: 'a-home', energyLevel: 'low', location: 'Market',
+    completedAt: at('10'), tags: ['#home', '#errand'], areaId: 'a-home', energyLevel: 'low', location: 'Market',
   }),
   task('ar-nodate', 'Old note', '08', { updatedAt: '2026-08-15T12:00:00.000Z' }),
   task('ar-alpha', 'Alpha review', '09', { completedAt: at('23', '09:00:00'), projectId: 'p-report', timeEstimate: '2hr' }),
   task('ar-gone', 'Deleted archived', '09', { completedAt: at('20'), deletedAt: at('21') }),
-  task('n-next', 'Next thing', '10', { status: 'next', contexts: ['@office'] }),
+  task('n-next', 'Next thing', '10', { status: 'next', tags: ['#office'] }),
   task('d-done', 'Done thing', '10', { status: 'done', completedAt: at('22') }),
 ];
 const settingsVariants: Record<string, AppSettings> = {
@@ -182,7 +183,6 @@ export const scenarios: Scenario[] = [
       ['press', 'Select'],
       ['press', 'Select all'],
       ['header', 'completedDate:today'],
-      ['menu', 'group', 'context'],
       ['menu', 'group', 'area'],
       ['header', 'general'],
       ['menu', 'group', 'project'],
@@ -198,8 +198,8 @@ export const scenarios: Scenario[] = [
       ['search', 'zzz'],
       ['press', 'Clear'],
       ['menu', 'filters'],
-      ['filter', 'toggleToken', '@office'],
-      ['filter', 'toggleToken', '@office'],
+      ['filter', 'toggleToken', '#office'],
+      ['filter', 'toggleToken', '#office'],
       ['filter', 'togglePriority', 'high'],
       ['filter', 'toggleEnergyLevel', 'low'],
       ['filter', 'clear'],

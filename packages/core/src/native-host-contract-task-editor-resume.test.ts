@@ -7,7 +7,7 @@ const item = (id: string, title: string, isCompleted = false) => ({ id, title, i
 const task = (patch: Partial<Task> = {}): Task => ({
     id: 'resume', title: 'Opening', status: 'next', taskMode: 'list',
     createdAt: '2026-09-01T10:00:00.000Z', updatedAt: '2026-09-01T10:00:00.000Z',
-    contexts: ['home'], tags: [], checklist: [item('duplicate', 'One'), item('duplicate', 'Two')],
+    contexts: [], tags: ['#home'], checklist: [item('duplicate', 'One'), item('duplicate', 'Two')],
     ...patch,
 });
 const scheduleBase = { startTime: null, dueDate: null, relativeStartOffset: null, reviewAt: null };
@@ -45,7 +45,7 @@ describe('native editor resume opening-base check', () => {
         const before = JSON.stringify(env.saved());
         const writes = env.writes();
         for (const touchedBase of [
-            { contexts: 'home' }, { timeEstimate: '' }, { assignedTo: '' }, { timeSpentMinutes: 5 },
+            { tags: '#home' }, { timeEstimate: '' }, { assignedTo: '' }, { timeSpentMinutes: 5 },
         ]) {
             expect(await env.host.checkTaskEditorResume({ id: 'resume', touchedBase })).toMatchObject({
                 ok: true, value: { kind: 'ready' },
@@ -53,9 +53,9 @@ describe('native editor resume opening-base check', () => {
         }
         expect(env.writes()).toBe(writes);
         expect(JSON.stringify(env.saved())).toBe(before);
-        env.external({ contexts: ['office'], timeEstimate: '10m', assignedTo: 'Alex', timeSpentMinutes: 17 });
+        env.external({ tags: ['#office'], timeEstimate: '10m', assignedTo: 'Alex', timeSpentMinutes: 17 });
         for (const touchedBase of [
-            { contexts: 'home' }, { timeEstimate: '' }, { assignedTo: '' }, { timeSpentMinutes: 5 },
+            { tags: '#home' }, { timeEstimate: '' }, { assignedTo: '' }, { timeSpentMinutes: 5 },
         ]) {
 
             expect(await env.host.checkTaskEditorResume({ id: 'resume', touchedBase })).toMatchObject({

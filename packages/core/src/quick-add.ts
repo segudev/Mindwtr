@@ -1,3 +1,4 @@
+import { foldContextsIntoTags } from './tag-rules';
 import type * as chrono from 'chrono-node';
 import { format, isValid, set } from 'date-fns';
 import type { Area, AppSettings, Attachment, Person, Project, Task, TaskEnergyLevel, TaskPriority, TaskStatus } from './types';
@@ -923,7 +924,10 @@ export function parseQuickAdd(
     const attachments = linkResult.attachments;
     working = linkResult.working;
 
-    const contextMatches = getQuickAddTokenMatches(working, '@', options.knownContexts);
+    // Contexts are tags in this fork: '@' also resolves multi-word tokens against the known tags.
+    const knownAtTokens = [...(options.knownContexts ?? []),
+        ...(options.knownTags ?? []).map((tag) => `@${tag.replace(/^#/, '')}`)];
+    const contextMatches = getQuickAddTokenMatches(working, '@', knownAtTokens);
     contextMatches.forEach((ctx) => contexts.add(ctx.token));
     contextMatches.forEach((ctx) => (working = stripToken(working, ctx.raw)));
 
@@ -1145,8 +1149,9 @@ export function parseQuickAdd(
     if (dueReminderLeadMinutes !== undefined) props.dueReminderLeadMinutes = dueReminderLeadMinutes;
     if (startReminderLeadMinutes !== undefined) props.startReminderLeadMinutes = startReminderLeadMinutes;
     if (description) props.description = description;
-    if (contexts.size > 0) props.contexts = Array.from(contexts);
-    if (tags.size > 0) props.tags = Array.from(tags);
+    // Contexts are regular tags: @home lands as #home.
+    const allTags = foldContextsIntoTags(Array.from(tags), Array.from(contexts));
+    if (allTags.length > 0) props.tags = allTags;
     if (attachments && attachments.length > 0) props.attachments = attachments;
     if (projectId) props.projectId = projectId;
     if (areaId) props.areaId = areaId;

@@ -275,7 +275,7 @@ internal fun GmailCaptureSection(model: InboxViewModel) {
 @Composable
 private fun GmailButton(id: String, label: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Box(Modifier.testTag("gmail-$id").fade(if (enabled) 1f else 0.5f).heightIn(min = 44.dp).clip(shape).rnBorder(1.dp, c.tint, shape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { onClick(); true } else disabled() }
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
@@ -293,7 +293,7 @@ internal fun GmailLabelPicker(model: InboxViewModel) {
     BackHandler { gmail.closePicker() }
     BoxWithConstraints(Modifier.fillMaxSize().windowScrim(theme.settingsScrim).pointerInput(Unit) { detectTapGestures { gmail.closePicker() } }.padding(20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(16.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = maxHeight * 0.7f).clip(shape).background(c.cardBg)
             .rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }.padding(16.dp).testTag("gmail-label-sheet")) {
             Text(t("settings.gmailCaptureLabel"), style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
@@ -302,7 +302,7 @@ internal fun GmailLabelPicker(model: InboxViewModel) {
                     val id = label.optString("id")
                     val name = label.optString("name")
                     val on = gmail.labelId == id
-                    val row = RoundedCornerShape(10.dp)
+                    val row = Corners.controlShape
                     Box(Modifier.fillMaxWidth().testTag("gmail-label-$id").clip(row).rnBorder(1.dp, c.border, row)
                         .clearAndSetSemantics { contentDescription = name; role = Role.RadioButton; selected = on; onClick { gmail.choose(id); true } }
                         .clickable { gmail.choose(id) }.padding(horizontal = 12.dp, vertical = 10.dp)) {

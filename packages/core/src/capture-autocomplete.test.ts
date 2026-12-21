@@ -7,11 +7,12 @@ const project: Project = { id: 'existing', title: '東京 launch', status: 'acti
     order: 0, tagIds: [], createdAt: '', updatedAt: '' };
 
 describe('capture caret autocomplete', () => {
+    // Contexts are tags in this fork: @ matches come back as #tags.
     it('ranks matches before limiting, with exact and prefix matches ahead of recent substrings', () => {
         const choices = captureAutocompleteSuggestions(captureAutocompleteTrigger('@or', 3), [],
             ['@office north', '@order', '@oral', '@orange', '@other', '@ordinary', '@origin', '@work', '@or', '@ORE', '@ore'],
             [], { recent: ['@work', '@ore', '@order'] });
-        expect(choices.map(choice => choice.label)).toEqual(['@or', '@ORE', '@order', '@oral', '@orange', '@ordinary']);
+        expect(choices.map(choice => choice.label)).toEqual(['#or', '#ORE', '#order', '#oral', '#orange', '#ordinary']);
     });
 
     it('uses the last project choice before timestamp history without exposing archived projects', () => {
@@ -27,8 +28,9 @@ describe('capture caret autocomplete', () => {
         const text = 'Before @offce after';
         const trigger = captureAutocompleteTrigger(text, 11);
         expect(trigger).toEqual({ start: 7, end: 13, marker: '@', query: 'off' });
-        expect(captureAutocompleteSuggestions(trigger, [], ['@office'], [])).toEqual([{ kind: 'token', label: '@office' }]);
-        expect(acceptCaptureSuggestion(text, trigger!, { kind: 'token', label: '@office' })).toEqual({ text: 'Before @office after', caret: 14 });
+        // Contexts are tags in this fork: an @ trigger offers the tag and inserts #office.
+        expect(captureAutocompleteSuggestions(trigger, [], ['@office'], [])).toEqual([{ kind: 'token', label: '#office' }]);
+        expect(acceptCaptureSuggestion(text, trigger!, { kind: 'token', label: '#office' })).toEqual({ text: 'Before #office after', caret: 14 });
     });
 
     it.each(['office space', '東京 広場', 'a "quote" and \\ path'])('quotes parser tokens safely: %s', (name) => {

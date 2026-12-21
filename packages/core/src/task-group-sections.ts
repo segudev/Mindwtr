@@ -86,13 +86,15 @@ export function groupTasksByContext({
 }
 
 export function groupTasksByTag({
+  resolveTags,
   tasks,
   noTagLabel,
 }: {
   tasks: Task[];
   noTagLabel: string;
+  resolveTags?: (task: Task) => { tags: string[]; groupTags?: string[] };
 }): TaskTokenGroup[] {
-  return groupTasksByToken(tasks, (task) => task.tags, 'tag', noTagLabel);
+  return groupTasksByToken(tasks, (task) => (resolveTags ? ((r) => r.groupTags ?? r.tags)(resolveTags(task)) : task.tags), 'tag', noTagLabel);
 }
 
 
@@ -116,6 +118,7 @@ export function getTaskGroupByLabel(groupBy: TaskGroupBy, t: (key: string) => st
 }
 
 export type BuildTaskGroupSectionsParams = {
+  resolveTags?: (task: Task) => { tags: string[]; groupTags?: string[] };
   groupBy: TaskGroupBy;
 
   tasks: Task[];
@@ -142,6 +145,7 @@ const completionMonthTitle = (id: string, title: string, formatDate: DateFormatt
 
 
 export function buildTaskGroupSections({
+  resolveTags,
   groupBy,
   tasks,
   areas,
@@ -222,7 +226,7 @@ export function buildTaskGroupSections({
   if (groupBy === 'tag') {
     const items: TaskGroupItem[] = [];
     groupTasksByTag({
-      tasks,
+      tasks, resolveTags,
       noTagLabel: tFallback(t, 'taskEdit.noTags', 'No tags'),
     }).forEach((group) => appendSection(items, group.id, group.title, group.tasks, group.muted));
     return items;

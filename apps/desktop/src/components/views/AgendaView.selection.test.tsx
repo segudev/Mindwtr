@@ -76,19 +76,19 @@ describe('Focus bulk selection', () => {
     });
 
     it('deduplicates grouped task IDs and excludes collapsed groups', () => {
-        setTasks([makeTask('both', { contexts: ['@work', '@home'] }), makeTask('hidden', { contexts: ['@closed'] })]);
+        setTasks([makeTask('both', { tags: ['#work', '#home'] }), makeTask('hidden', { tags: ['#closed'] })]);
         const view = renderAgenda();
-        selectToolbarOption('Group', 'Context', view);
+        selectToolbarOption('Group', 'Tags', view);
         expect(view.getAllByText('Task both')).toHaveLength(2);
-        fireEvent.click(view.getByRole('button', { name: /@closed\s*1/i }));
+        fireEvent.click(view.getByRole('button', { name: /#closed\s*1/i }));
         fireEvent.click(view.getByRole('button', { name: 'Select' }));
         fireEvent.click(view.getByRole('button', { name: 'Select All' }));
         expect(view.getByText('1 selected - 1 task')).toBeInTheDocument();
         expect(view.getAllByRole('checkbox', { name: 'Select task' }).every((checkbox) => checkbox instanceof HTMLInputElement && checkbox.checked)).toBe(true);
         expect(view.getByRole('button', { name: 'Select All' })).toBeDisabled();
-        fireEvent.click(view.getByRole('button', { name: /@work\s*1/i }));
+        fireEvent.click(view.getByRole('button', { name: /#work\s*1/i }));
         expect(view.getByText('1 selected - 1 task')).toBeInTheDocument();
-        fireEvent.click(view.getByRole('button', { name: /@home\s*1/i }));
+        fireEvent.click(view.getByRole('button', { name: /#home\s*1/i }));
         expect(view.getByText('0 selected - 0 tasks')).toBeInTheDocument();
     });
 
@@ -221,7 +221,7 @@ describe('Focus reveals the highlighted task (#1668)', () => {
             sections: [], _allSections: [], areas: [], _allAreas: [], settings: { language: 'en', keybindingStyle: 'standard' },
             error: null, highlightTaskId: null,
         });
-        setTasks([makeTask('other', { title: 'Other task' }), makeTask('target', { title: 'Searched task', contexts: ['@closed'] })]);
+        setTasks([makeTask('other', { title: 'Other task' }), makeTask('target', { title: 'Searched task', tags: ['#closed'] })]);
     });
     afterEach(() => {
         window.localStorage.removeItem('mindwtr:view:focus:v1');
@@ -247,8 +247,8 @@ describe('Focus reveals the highlighted task (#1668)', () => {
 
     it('opens the collapsed group that holds the row', async () => {
         const view = renderAgenda();
-        selectToolbarOption('Group', 'Context', view);
-        fireEvent.click(view.getByRole('button', { name: /@closed\s*1/i }));
+        selectToolbarOption('Group', 'Tags', view);
+        fireEvent.click(view.getByRole('button', { name: /#closed\s*1/i }));
         expect(targetRow(view)).toBeNull();
         highlightTarget();
         await waitFor(() => expect(targetRow(view)).not.toBeNull());
@@ -279,8 +279,8 @@ describe('Focus reveals the highlighted task (#1668)', () => {
 
     it('keeps the saved group fold state, so the group is collapsed again on the next visit', async () => {
         const firstVisit = renderAgenda();
-        selectToolbarOption('Group', 'Context', firstVisit);
-        fireEvent.click(firstVisit.getByRole('button', { name: /@closed\s*1/i }));
+        selectToolbarOption('Group', 'Tags', firstVisit);
+        fireEvent.click(firstVisit.getByRole('button', { name: /#closed\s*1/i }));
         highlightTarget();
         await waitFor(() => expect(targetRow(firstVisit)).not.toBeNull());
         firstVisit.unmount();
@@ -291,11 +291,11 @@ describe('Focus reveals the highlighted task (#1668)', () => {
 
     it('collapses a revealed group on a header click', async () => {
         const view = renderAgenda();
-        selectToolbarOption('Group', 'Context', view);
-        fireEvent.click(view.getByRole('button', { name: /@closed\s*1/i }));
+        selectToolbarOption('Group', 'Tags', view);
+        fireEvent.click(view.getByRole('button', { name: /#closed\s*1/i }));
         highlightTarget();
         await waitFor(() => expect(targetRow(view)).not.toBeNull());
-        fireEvent.click(view.getByRole('button', { name: /@closed\s*1/i }));
+        fireEvent.click(view.getByRole('button', { name: /#closed\s*1/i }));
         expect(targetRow(view)).toBeNull();
     });
 

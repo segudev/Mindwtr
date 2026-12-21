@@ -313,7 +313,7 @@ private fun AppLockScreen(model: InboxViewModel) {
         "failed" -> t("appLock.failed")
         else -> t("appLock.description")
     }
-    val tile = RoundedCornerShape(24.dp)
+    val tile = Corners.floatingShape
     BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).systemBarsPadding().semantics { testTagsAsResourceId = true }.testTag("app-lock")) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -326,7 +326,7 @@ private fun AppLockScreen(model: InboxViewModel) {
                 modifier = Modifier.padding(bottom = 26.dp).widthIn(max = 320.dp).testTag("app-lock-message").semantics { liveRegion = LiveRegionMode.Polite })
             val label = t(if (lock.authenticating) "appLock.authenticating" else "appLock.unlock")
             val enabled = !lock.authenticating
-            Box(Modifier.widthIn(min = 156.dp).heightIn(min = 48.dp).fade(if (enabled) 1f else 0.7f).clip(RoundedCornerShape(16.dp)).background(theme.filledBg)
+            Box(Modifier.widthIn(min = 156.dp).heightIn(min = 48.dp).fade(if (enabled) 1f else 0.7f).clip(Corners.floatingShape).background(theme.filledBg)
                 .testTag("app-lock-unlock")
                 .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { lock.unlock(); true } else disabled() }
                 .clickable(enabled = enabled) { lock.unlock() }.padding(horizontal = 22.dp),

@@ -24,7 +24,7 @@ const section = (id: string, projectId: string, overrides: Partial<Section> = {}
     id, projectId, title: id, order: 0, createdAt: now, updatedAt: now, ...overrides,
 });
 const task = (id: string, overrides: Partial<Task> = {}): Task => ({
-    ...TASK_SYNC_SCHEMA_FIXTURE, id, title: id, createdAt: now, updatedAt: now, ...overrides,
+    ...TASK_SYNC_SCHEMA_FIXTURE, id, title: id, contexts: [], createdAt: now, updatedAt: now, ...overrides,
 });
 
 

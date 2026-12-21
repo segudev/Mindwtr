@@ -37,10 +37,10 @@ import {
   getQuickCaptureBulkFailedNotice,
   getQuickCaptureContextChoices,
   getSavedTaxonomyTokens,
-  getQuickCaptureContextPicker,
+  universalTagChoices,
   getQuickCaptureLabels,
   isSandboxMode,
-  parseQuickCaptureContextQuery,
+  normalizeTaxonomyToken,
   planQuickCaptureSave,
   QUICK_CAPTURE_PRIORITY_OPTIONS,
   resolveFeatureFlags,
@@ -436,13 +436,14 @@ export function QuickCaptureSheet({
   const {
     note: noteValue,
     dueDateHasTime,
-    contexts: contextTags,
+    contexts: directContexts,
     projectId,
     areaId: selectedAreaId,
     priority,
     focus: focusNewTask,
     addAnother,
   } = options;
+  const contextTags = useMemo(() => [...directContexts, ...(options.canvas?.tags ?? [])], [directContexts, options.canvas?.tags]);
   const dueDate = useMemo(() => (options.dueDate ? new Date(options.dueDate) : null), [options.dueDate]);
   const [recoveryAttachments, setRecoveryAttachments] = useState<Attachment[]>([]);
   const [recoveryOwnedAttachmentUris, setRecoveryOwnedAttachmentUris] = useState<string[]>([]);
@@ -562,7 +563,8 @@ export function QuickCaptureSheet({
       dueDate: toInstant(recovered.dueDate),
       dueDateHasTime: recovered.dueDateHasTime,
       startTime: toInstant(recovered.startTime),
-      contexts: recovered.contextTags,
+      contexts: recovered.contextTags.filter(token => !token.startsWith('#')),
+      canvas: { tags: recovered.contextTags.filter(token => token.startsWith('#')) },
       projectId: recovered.projectId,
       areaId: recovered.projectId ? null : recovered.selectedAreaId,
       destination: recovered.destination,
@@ -743,7 +745,7 @@ export function QuickCaptureSheet({
       try {
         const state = useTaskStore.getState();
         const savedContexts = getSavedTaxonomyTokens(state.settings, 'context');
-        const nextOptions = Array.from(new Set([...getQuickCaptureContextChoices(state.tasks, initialProps?.contexts), ...savedContexts]));
+        const nextOptions = Array.from(new Set([...getQuickCaptureContextChoices(state.tasks, initialProps?.contexts), ...savedContexts, ...universalTagChoices(state.tasks, state.projects, state.settings)]));
         const nextHistory = Array.from(new Set([...getQuickCaptureContextChoices(state._allTasks), ...savedContexts]));
         if (contextOptionsRequestRef.current === requestId) {
           setContextOptions(nextOptions);
@@ -763,16 +765,32 @@ export function QuickCaptureSheet({
     if (showContextPicker) loadContextOptions();
   }, [contextSourceRevision, loadContextOptions, showContextPicker]);
 
-  const contextPicker = useMemo(
-    () => getQuickCaptureContextPicker(contextOptions, contextQuery, contextTags, contextHistory),
-    [contextOptions, contextQuery, contextTags, contextHistory],
-  );
+  const queryTokens = useMemo(() => contextQuery.split(',').map(part =>
+    normalizeTaxonomyToken(/^[@＠]/.test(part.trim()) ? 'context' : 'tag', part)).filter(Boolean), [contextQuery]);
+  const contextPicker = useMemo(() => {
+    const query = contextQuery.trim().toLowerCase();
+    const items = query ? [...new Set([...contextOptions, ...contextHistory])].filter(token =>
+      token.toLowerCase().includes(query)).slice(0, 12) : contextOptions;
+    return { items, addable: queryTokens.some(token => !contextTags.includes(token)) };
+  }, [contextOptions, contextQuery, contextTags, contextHistory, queryTokens]);
 
+  const changeLabels = useCallback((tokens: string[], mode: 'add' | 'toggle' | 'remove') => {
+    setOptions(current => {
+      const byName = new Map([...current.contexts, ...(current.canvas?.tags ?? [])].map(token => [token.toLowerCase(), token]));
+      for (const token of tokens) {
+        const id = token.toLowerCase();
+        if (mode === 'remove' || (mode === 'toggle' && byName.has(id))) byName.delete(id);
+        else if (!byName.has(id)) byName.set(id, token);
+      }
+      const labels = [...byName.values()];
+      return { ...current, contexts: labels.filter(token => !token.startsWith('#')),
+        canvas: { ...current.canvas, tags: labels.filter(token => token.startsWith('#')) } };
+    });
+  }, []);
   const addContextFromQuery = useCallback(() => {
-    if (parseQuickCaptureContextQuery(contextQuery).length === 0) return;
-    editOptions({ type: 'addContexts', query: contextQuery });
+    changeLabels(queryTokens, 'add');
     setContextQuery('');
-  }, [contextQuery, editOptions]);
+  }, [queryTokens, changeLabels]);
 
   const handleContextSubmit = useCallback(() => {
     addContextFromQuery();
@@ -1268,18 +1286,15 @@ export function QuickCaptureSheet({
   }, [editOptions, resetDueDate]);
 
   const handleToggleContext = useCallback((token: string) => {
-    editOptions({ type: 'toggleContext', value: token });
+    changeLabels([token], 'toggle');
     setContextQuery('');
-  }, [editOptions]);
+  }, [changeLabels]);
 
-  const handleRemoveContext = useCallback((token: string) => {
-    editOptions({ type: 'removeContext', value: token });
-  }, [editOptions]);
-
+  const handleRemoveContext = useCallback((token: string) => changeLabels([token], 'remove'), [changeLabels]);
   const handleClearContexts = useCallback(() => {
-    editOptions({ type: 'clearContexts' });
+    changeLabels(contextTags, 'remove');
     setContextQuery('');
-  }, [editOptions]);
+  }, [changeLabels, contextTags]);
 
   const handleSelectArea = useCallback((areaId: string | null) => {
     editOptions({ type: 'selectArea', areaId });
@@ -1439,7 +1454,7 @@ export function QuickCaptureSheet({
         autocompleteTags={quickAddParseOptions.knownTags ?? []}
         onAutocompleteProject={(id) => editOptions({ type: 'selectDestination', destination: { kind: 'project', id } })}
         areaLabel={labels.area}
-        contextLabel={labels.contexts}
+        contextLabel={contextTags.length ? contextTags.join(', ') : t('taskEdit.tagsLabel')}
         dueDate={dueDate}
         dueLabel={labels.due}
         dueTimeLabel={labels.dueTime}

@@ -193,7 +193,7 @@ fun MenuHeader(title: String, enabled: Boolean, onBack: () -> Unit, area: InboxV
     Row(Modifier.fillMaxWidth().height(60.dp).background(c.bg).padding(start = 4.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), enabled, onBack)
-        Text(title, style = rnText(20, 800, 26, -0.3f), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(title, style = rnText(21, 650, 27, -0.4f), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 6.dp, end = 4.dp).semantics { heading() })
         area?.let { AreaTrigger(it) }
         right?.let { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { it() } }
@@ -204,7 +204,7 @@ fun MenuHeader(title: String, enabled: Boolean, onBack: () -> Unit, area: InboxV
 @Composable
 fun OverflowTrigger(plain: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     val label = t("taskEdit.moreOptions")
     Box(Modifier.size(44.dp).clip(shape).then(if (plain) Modifier else Modifier.background(c.filterBg).rnBorder(1.dp, c.border, shape))
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
@@ -225,7 +225,7 @@ fun OverflowSheet(model: InboxViewModel, title: String, actions: List<OverflowAc
     val bottom = max(12.dp, windowNavigationBottom() + 8.dp)
     BoxWithConstraints(Modifier.fillMaxSize().windowScrim(theme.overflowScrim).clickable(role = Role.Button) { keepDialog(null) }
         .semantics { contentDescription = close }.padding(start = 12.dp, end = 12.dp, top = 24.dp)) {
-        val shape = RoundedCornerShape(16.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 440.dp).fillMaxWidth().heightIn(max = maxHeight * 0.82f)
             .clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottom)) {
@@ -239,7 +239,7 @@ fun OverflowSheet(model: InboxViewModel, title: String, actions: List<OverflowAc
                 Box(Modifier.size(44.dp).clickable(role = Role.Button) { keepDialog(null) }.semantics { contentDescription = close },
                     contentAlignment = Alignment.Center) { Icon(Lucide.X, null, tint = c.secondaryText, modifier = Modifier.size(20.dp)) }
             }
-            val section = RoundedCornerShape(12.dp)
+            val section = Corners.controlShape
             Column(Modifier.verticalScroll(rememberScrollState()).clip(section).rnBorder(1.dp, c.border, section)) {
                 for (action in actions) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).hairline(c.border, top = false)
@@ -247,7 +247,7 @@ fun OverflowSheet(model: InboxViewModel, title: String, actions: List<OverflowAc
                             if (action.page != null) dialogPage(action.page) else { keepDialog(null); action.onClick() }
                         }.semantics { contentDescription = action.description }.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (action.selected) theme.tintWash else c.filterBg),
+                        Box(Modifier.size(34.dp).clip(Corners.controlShape).background(if (action.selected) theme.tintWash else c.filterBg),
                             contentAlignment = Alignment.Center) {
                             Icon(action.icon, null, tint = if (action.selected) c.tint else c.secondaryText, modifier = Modifier.size(19.dp))
                         }
@@ -300,12 +300,12 @@ fun ChoiceModal(model: InboxViewModel, title: String, choices: List<Choice>, dis
     val c = theme.colors
     Box(Modifier.fillMaxSize().windowScrim(theme.pickerScrim).clickable(role = Role.Button, onClick = dismiss).padding(20.dp),
         contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.cardBg)
+        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(Corners.floatingShape).background(c.cardBg)
             .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = rnText(16, 700), color = c.text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().semantics { heading() })
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (choice in choices) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Corners.controlShape)
                         .then(if (choice.selected) Modifier.background(theme.tintWash) else Modifier)
                         .selectable(selected = choice.selected, enabled = idle, role = Role.Button) { dismiss(); choice.onClick() }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -325,7 +325,7 @@ fun ChoiceModal(model: InboxViewModel, title: String, choices: List<Choice>, dis
 fun ActiveChips(model: InboxViewModel, chips: List<JSONObject>, clear: (() -> Unit)?) = with(model.menu) {
     if (chips.isEmpty()) return
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).horizontalScroll(rememberScrollState())
+    Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).horizontalScroll(rememberScrollState())
         .padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for (chip in chips) {
             val excluded = chip.optBoolean("excluded")
@@ -333,7 +333,7 @@ fun ActiveChips(model: InboxViewModel, chips: List<JSONObject>, clear: (() -> Un
             val label = chip.getString("label")
             val spoken = chip.menuText("accessibilityLabel")
                 ?: if (excluded) "${t("filters.remove")}: $label (${t("filters.excluded")})" else "${t("filters.remove")}: $label"
-            Row(Modifier.clip(CircleShape).background(c.filterBg).rnBorder(1.dp, accent, CircleShape)
+            Row(Modifier.clip(Corners.controlShape).background(c.filterBg).rnBorder(1.dp, accent, Corners.controlShape)
                 .clickable(enabled = idle, role = Role.Button) { removeChip(chip.getJSONObject("action")) }
                 .semantics { contentDescription = spoken }.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -343,7 +343,7 @@ fun ActiveChips(model: InboxViewModel, chips: List<JSONObject>, clear: (() -> Un
         }
         clear?.let { onClear ->
             val label = t("filters.clear")
-            Text(label, style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.clip(CircleShape).background(c.filterBg).rnBorder(1.dp, c.border, CircleShape)
+            Text(label, style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.clip(Corners.controlShape).background(c.filterBg).rnBorder(1.dp, c.border, Corners.controlShape)
                 .clickable(enabled = idle, role = Role.Button, onClick = onClear).padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
@@ -353,7 +353,7 @@ fun ActiveChips(model: InboxViewModel, chips: List<JSONObject>, clear: (() -> Un
 @Composable
 fun ActiveFiltersButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     Row(Modifier.heightIn(min = 44.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.tint, shape)
         .selectable(selected = true, enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
         .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -377,7 +377,7 @@ fun GroupHeading(model: InboxViewModel, item: JSONObject, archive: Boolean = fal
         .padding(start = if (archive) 4.dp else 6.dp, end = if (archive) 4.dp else 6.dp, top = if (archive) 14.dp else 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (collapsible) Icon(if (collapsed) Lucide.ChevronRight else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
-        Text(title.uppercase(), style = rnText(13, 700, letterSpacing = if (archive) 0.4f else 0.6f), color = if (muted) c.secondaryText else c.text,
+        Text(title, style = sectionLabelStyle, color = if (muted) c.secondaryText else c.text,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text("$count", style = if (archive) rnText(12, 400) else rnText(11, 600), color = c.secondaryText)
     }
@@ -388,14 +388,14 @@ fun GroupHeading(model: InboxViewModel, item: JSONObject, archive: Boolean = fal
 fun IconEmptyState(icon: ImageVector, title: String, hint: String?, action: String? = null, onAction: () -> Unit = {}) {
     val c = LocalTheme.current.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null, tint = c.secondaryText, modifier = Modifier.padding(bottom = 16.dp).size(48.dp))
+        Icon(icon, null, tint = c.tint, modifier = Modifier.padding(bottom = 16.dp).size(40.dp))
         Text(title, style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite })
         hint?.takeIf { it.isNotEmpty() }?.let { Text(it, style = rnText(14, 400, 20), color = c.secondaryText, textAlign = TextAlign.Center) }
         action?.let { label ->
-            val shape = RoundedCornerShape(8.dp)
-            Text(label, style = rnText(12, 600), color = c.text, modifier = Modifier.padding(top = 12.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
-                .clickable(role = Role.Button, onClick = onAction).padding(horizontal = 12.dp, vertical = 6.dp))
+            Box(Modifier.padding(top = 16.dp)) {
+                PillButton(label, filled = true, onClick = onAction, enabled = true)
+            }
         }
     }
 }
@@ -405,7 +405,7 @@ fun IconEmptyState(icon: ImageVector, title: String, hint: String?, action: Stri
 fun StatBar(stats: JSONArray, color: Color, trailing: @Composable RowScope.() -> Unit = {}) {
     val theme = LocalTheme.current
     val c = theme.colors
-    Row(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).padding(16.dp),
+    Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
         for (index in 0 until stats.length()) {
             val stat = stats.getJSONObject(index)
@@ -424,7 +424,7 @@ fun StatBar(stats: JSONArray, color: Color, trailing: @Composable RowScope.() ->
 @Composable
 fun MoreChip(enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    Text(t("common.more"), style = rnText(12, 600), color = c.tint, modifier = Modifier.clip(CircleShape).rnBorder(1.dp, c.border, CircleShape)
+    Text(t("common.more"), style = rnText(12, 600), color = c.tint, modifier = Modifier.clip(Corners.controlShape).rnBorder(1.dp, c.border, Corners.controlShape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
@@ -434,8 +434,8 @@ fun DeferredProjects(model: InboxViewModel, page: MenuPage) = with(model.menu) {
     val deferred = page.view.optJSONObject("deferred") ?: return
     val c = LocalTheme.current.colors
     var open by rememberSaveable { mutableStateOf(true) }
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+    val shape = Corners.controlShape
+    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().flatCard()
         .padding(horizontal = 12.dp, vertical = if (open) 12.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val title = deferred.getString("title")
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(open, role = Role.Button) { open = it }.semantics { contentDescription = title },
@@ -459,17 +459,17 @@ internal fun ParkedProject(model: InboxViewModel, project: JSONObject, activate:
     val density = LocalDensity.current
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     val id = project.getString("id")
     val revision = project.optString("projectRevision")
     val enabled = menu.idle
     Box {
         if (offset.value > 0f) {
-            Box(Modifier.matchParentSize().clip(shape).background(c.tint).rnBorder(1.dp, c.border, shape).padding(horizontal = 16.dp),
+            Box(Modifier.matchParentSize().background(c.tint).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart) { Text(activate, style = rnText(14, 600), color = c.onTint) }
         }
         val title = project.getString("title")
-        Row(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+        Row(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }.fillMaxWidth().background(c.bg).rnBorderBottom(c.border)
             .draggable(rememberDraggableState { delta -> scope.launch { offset.snapTo((offset.value + delta).coerceAtLeast(0f)) } }, Orientation.Horizontal,
                 enabled = enabled, onDragStopped = {
                     val opened = with(density) { offset.value.toDp() } > 72.dp
@@ -636,7 +636,7 @@ internal fun FilterSheet(host: FilterSheetHost, view: JSONObject, open: JSONObje
     val close = t("common.close")
     val bottom = max(12.dp, windowNavigationBottom())
     Box(Modifier.fillMaxSize().windowScrim(theme.scrim).clickable(role = Role.Button) { closeFilters() }.semantics { contentDescription = close }) {
-        val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        val shape = Corners.sheetShape
         val tall = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
         Column(Modifier.align(Alignment.BottomCenter).windowImePadding().fillMaxWidth().then(if (picker != null) Modifier.height(tall) else Modifier.heightIn(max = tall))
             .clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }
@@ -786,14 +786,14 @@ private fun List<JSONObject>.chosenLabels(excludedLabel: String? = null): List<S
 }
 
 @Composable
-internal fun SheetLabel(text: String) = Text(text.uppercase(), style = rnText(12, 600, letterSpacing = 0.4f), color = LocalTheme.current.colors.secondaryText)
+internal fun SheetLabel(text: String) = Text(text, style = sectionLabelStyle, color = LocalTheme.current.colors.secondaryText)
 
 
 @Composable
 internal fun OverviewRow(label: String, summary: String, all: String, expanded: Boolean?, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(shape).background(c.bg).rnBorder(1.dp, c.border, shape).clickable(role = Role.Button, onClick = onClick)
+    val shape = Corners.controlShape
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).rnBorderBottom(c.border).clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = "$label: $summary" }.padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f)) {
@@ -840,13 +840,13 @@ internal fun MatchModeRow(label: String, options: List<JSONObject>, enabled: Boo
     val c = LocalTheme.current.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = rnText(12, 600), color = c.secondaryText)
-        val shape = RoundedCornerShape(18.dp)
+        val shape = Corners.floatingShape
         Row(Modifier.heightIn(min = 36.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape).padding(2.dp)) {
             for (option in options) {
                 val on = option.getBoolean("selected")
                 val text = option.getString("label")
                 val choose = { onEdit(option.getJSONObject("edit")) }
-                Box(Modifier.widthIn(min = 52.dp).heightIn(min = 30.dp).clip(RoundedCornerShape(15.dp)).then(if (on) Modifier.background(c.tint) else Modifier)
+                Box(Modifier.widthIn(min = 52.dp).heightIn(min = 30.dp).clip(Corners.floatingShape).then(if (on) Modifier.background(c.tint) else Modifier)
                     .clearAndSetSemantics {
                         contentDescription = "$label: $text"; role = Role.Button; selected = on
                         if (enabled) onClick { choose(); true } else disabled()
@@ -863,7 +863,7 @@ internal fun MatchModeRow(label: String, options: List<JSONObject>, enabled: Boo
 @Composable
 internal fun SheetChip(label: String, selected: Boolean, excluded: Boolean, remove: String? = null, enabled: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = Corners.floatingShape
     val color = if (excluded) c.danger else if (selected) c.onTint else c.text
     Row(Modifier.heightIn(min = 44.dp).clip(shape).background(if (selected && !excluded) c.tint else c.filterBg)
         .rnBorder(1.dp, if (excluded) c.danger else if (selected) c.tint else c.border, shape)
@@ -885,7 +885,7 @@ internal fun SheetChip(label: String, selected: Boolean, excluded: Boolean, remo
 @Composable
 internal fun SheetField(value: String, placeholder: String, description: String, onChange: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     BasicTextField(value, onChange, singleLine = true, textStyle = rnText(15, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = description },
@@ -917,7 +917,7 @@ private fun MoveDialog(model: InboxViewModel, open: JSONObject) = with(model.men
                 val selected = choice.getBoolean("selected")
                 val title = choice.getString("title")
                 Text(title, style = rnText(15, 400), color = if (selected) c.onTint else c.text, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(8.dp)).background(if (selected) c.tint else c.filterBg).rnBorder(1.dp, if (selected) c.tint else c.border, RoundedCornerShape(8.dp))
+                    .clip(Corners.controlShape).background(if (selected) c.tint else c.filterBg).rnBorder(1.dp, if (selected) c.tint else c.border, Corners.controlShape)
                     .selectable(selected = selected, enabled = idle, role = Role.Button) {
                         if (project != null) moveProject(project.first, choice.menuText("sectionId"), project.second) else move(taskIds, choice.menuText("sectionId"), taskRevisions)
                     }
@@ -925,8 +925,8 @@ private fun MoveDialog(model: InboxViewModel, open: JSONObject) = with(model.men
             }
             if (choices != null && choices.menuObjects("items").size < choices.getInt("total")) MoreChip(idle) { moreMoveChoices() }
             reply?.getString("newSectionLabel")?.let { label ->
-                Text(label, style = rnText(15, 400), color = c.tint, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
-                    .background(c.filterBg).rnBorder(1.dp, c.border, RoundedCornerShape(8.dp)).clickable(enabled = idle, role = Role.Button) { if (project != null) openNewSection(project = project) else openNewSection(taskIds, taskRevisions) }
+                Text(label, style = rnText(15, 400), color = c.tint, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Corners.controlShape)
+                    .background(c.filterBg).rnBorder(1.dp, c.border, Corners.controlShape).clickable(enabled = idle, role = Role.Button) { if (project != null) openNewSection(project = project) else openNewSection(taskIds, taskRevisions) }
                     .semantics { contentDescription = label }.padding(horizontal = 12.dp, vertical = 12.dp))
             }
         }
@@ -952,7 +952,7 @@ private fun CreateDialog(model: InboxViewModel, open: JSONObject) = with(model.m
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         val label = if (section) t("viewSections.nameHint") else if (contextsSave) t("savedFilters.namePlaceholder") else addText?.getString("inputLabel").orEmpty()
         val placeholder = if (section) t("viewSections.namePlaceholder") else if (contextsSave) t("savedFilters.namePlaceholder") else addText?.getString("placeholder").orEmpty()
-        val shape = RoundedCornerShape(8.dp)
+        val shape = Corners.controlShape
         val text = open.optString("text")
         BasicTextField(text, { typeDialog(it) }, enabled = !owed && !model.busy, singleLine = true, textStyle = rnText(16, 400).copy(color = c.text),
             cursorBrush = SolidColor(c.tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -988,8 +988,8 @@ internal fun DialogCard(model: InboxViewModel, dismissible: Boolean, content: @C
     Box(Modifier.fillMaxSize().windowScrim(theme.pickerScrim)
         .then(if (dismissible) Modifier.clickable(role = Role.Button) { if (!model.busy) model.menu.backInDialog() } else Modifier.pointerInput(Unit) { detectTapGestures { } })
         .windowImePadding(), contentAlignment = Alignment.Center) {
-        Column(Modifier.fillMaxWidth(0.88f).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.8f).dp).clip(RoundedCornerShape(14.dp))
-            .background(c.cardBg).rnBorder(1.dp, c.border, RoundedCornerShape(14.dp)).pointerInput(Unit) { detectTapGestures { } }.padding(16.dp),
+        Column(Modifier.fillMaxWidth(0.88f).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.8f).dp).clip(Corners.controlShape)
+            .background(c.cardBg).rnBorder(1.dp, c.border, Corners.floatingShape).pointerInput(Unit) { detectTapGestures { } }.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }

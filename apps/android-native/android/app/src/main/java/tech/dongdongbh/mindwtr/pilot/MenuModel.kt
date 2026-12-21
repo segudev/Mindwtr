@@ -44,7 +44,7 @@ val BULK_LISTS = setOf("inbox", "waiting", "someday", "reference", "done")
 
 enum class MenuScreen(val title: String) {
     Waiting("waiting.title"), Someday("someday.title"), Reference("nav.reference"), History("nav.history"),
-    Contexts("contexts.title"), Trash("trash.title"), Review("nav.review"), Projects("projects.title"), Weekly("nav.review"), Daily("nav.review"),
+    Contexts("taskEdit.tagsLabel"), Trash("trash.title"), Review("nav.review"), Projects("projects.title"), Weekly("nav.review"), Daily("nav.review"),
     Calendar("nav.calendar"), Board("nav.board"), Settings("settings.title"),
 
     MindSweep("mindSweep.title"), SavedSearch("search.title"), WidgetList("search.noResults"),

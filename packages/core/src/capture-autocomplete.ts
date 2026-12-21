@@ -78,10 +78,10 @@ export function captureAutocompleteSuggestions(
     const { marker } = trigger;
     const query = trigger.query.toLowerCase();
     const ranks = new Map<string, number>();
-    const usage = marker === '+' ? getRecentProjectOrder(tasks, projects)
-        : getRecentTokenOrder(tasks, marker === '@' ? 'context' : 'tag');
+    // Contexts are tags in this fork: an @ trigger suggests tags (and any legacy context) and inserts #tag.
+    const usage = marker === '+' ? getRecentProjectOrder(tasks, projects) : getRecentTokenOrder(tasks, 'tag');
     for (const value of [...recent, ...usage]) {
-        const key = value.trim().toLowerCase();
+        const key = (marker === '+' ? value.trim() : value.trim().replace(/^@/u, '#')).toLowerCase();
         if (!ranks.has(key)) ranks.set(key, ranks.size);
     }
     const rank = (key: string) => ranks.get(key.toLowerCase()) ?? Infinity;
@@ -91,21 +91,21 @@ export function captureAutocompleteSuggestions(
         .sort((a, b) => compareByRecency(a.title, b.title, rank(a.id), rank(b.id), query) || a.title.localeCompare(b.title))
         .slice(0, 6).map(project => ({ kind: 'project', label: project.title, id: project.id }));
     const labels = new Map<string, string>();
-    for (const token of marker === '@' ? contexts : tags) {
-        const label = token.startsWith(marker) ? token.slice(1) : token;
+    for (const token of marker === '@' ? [...tags, ...contexts] : tags) {
+        const label = token.startsWith('#') || token.startsWith('@') ? token.slice(1) : token;
         const key = label.toLowerCase();
         if (label && matches(label) && !labels.has(key)) labels.set(key, label);
     }
     return [...labels.values()]
-        .sort((a, b) => compareByRecency(a, b, rank(marker + a), rank(marker + b), query) || a.localeCompare(b))
-        .slice(0, 6).map(label => ({ kind: 'token', label: marker + label }));
+        .sort((a, b) => compareByRecency(a, b, rank('#' + a), rank('#' + b), query) || a.localeCompare(b))
+        .slice(0, 6).map(label => ({ kind: 'token', label: '#' + label }));
 }
 
 export function acceptCaptureSuggestion(text: string, trigger: CaptureTrigger, suggestion: CaptureSuggestion, structured = false) {
     const before = text.slice(0, trigger.start);
     const after = text.slice(trigger.end);
     const name = suggestion.label.slice(1);
-    const token = structured || suggestion.kind === 'project' ? '' : trigger.marker + (/\s|["\\]/u.test(name) ? JSON.stringify(name) : name);
+    const token = structured || suggestion.kind === 'project' ? '' : suggestion.label[0] + (/\s|["\\]/u.test(name) ? JSON.stringify(name) : name);
     const separator = token && (!after || !/^\s/u.test(after)) ? ' ' : '';
     const suffix = !token && /\s$/u.test(before) ? after.replace(/^\s+/u, '') : after;
     return { text: before + token + separator + suffix, caret: before.length + token.length + separator.length };

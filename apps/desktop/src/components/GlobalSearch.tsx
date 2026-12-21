@@ -1,3 +1,4 @@
+import { tagResolver } from '@mindwtr/core';
 import { Select } from './ui/Select';
 import { useState, useEffect, useId, useMemo, useRef, useCallback } from 'react';
 import { Search, FileText, CheckCircle, Save, SlidersHorizontal, X } from 'lucide-react';
@@ -240,15 +241,16 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
         });
         const eligibleIds = new Set(eligible.results.flatMap((result) =>
             result.type === 'task' ? [result.item.id] : []));
+        const resolve = tagResolver(projects, areas, settings);
         const eligibleTasks = _allTasks.filter((task) => eligibleIds.has(task.id));
         return Array.from(new Set([
-            ...getUsedTaskTokens(eligibleTasks, (task) => [...(task.contexts ?? []), ...(task.tags ?? [])], { includeAncestors: true }),
+            ...getUsedTaskTokens(eligibleTasks, (task) => [...(task.contexts ?? []), ...resolve(task).tags], { includeAncestors: true }),
             ...selectedTokens,
         ])).sort();
     }, [
         _allTasks, projects, areas, isOpen, includeCompleted, includeReference,
         hideFutureTasks, selectedStatuses, selectedArea, locationQuery, duePreset,
-        scope, settings?.weekStart, selectedTokens, futureStartDayKey, futureStartRevealTick,
+        scope, settings, selectedTokens, futureStartDayKey, futureStartRevealTick,
     ]);
     const includeCompletedLabel = t('search.includeCompleted');
     const includeCompletedText = includeCompletedLabel === 'search.includeCompleted'
@@ -263,7 +265,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
         ? 'Hide future tasks'
         : hideFutureTasksLabel;
     const { totalResultsLabel, results, isTruncated, hasActiveSearch, hiddenCompletedCount } = useMemo(() => computeGlobalSearchResults({
-        query: searchQuery,
+        query: searchQuery, settings,
         tasks: _allTasks,
         projects,
         areas,
@@ -293,7 +295,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
         locationQuery,
         duePreset,
         scope,
-        settings?.weekStart,
+        settings,
         ftsResults,
         ftsQuery,
         futureStartDayKey,

@@ -55,8 +55,8 @@ describe('quick-add', () => {
 
         expect(result.title).toBe('Call mom');
         expect(result.props.status).toBe('next');
-        expect(result.props.contexts).toEqual(['@phone']);
-        expect(result.props.tags).toEqual(['#family']);
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#phone']));
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#family']));
         expect(result.props.description).toBe('ask about trip');
         const expectedLocal = new Date(2025, 0, 2, 17, 0, 0, 0).toISOString();
         expect(result.props.dueDate).toBe(expectedLocal);
@@ -80,16 +80,16 @@ describe('quick-add', () => {
 
         const mixed = parseQuickAdd('Email bob@example.com @phone #followup', undefined, now);
         expect(mixed.title).toBe('Email bob@example.com');
-        expect(mixed.props.contexts).toEqual(['@phone']);
-        expect(mixed.props.tags).toEqual(['#followup']);
+        expect(mixed.props.tags).toEqual(expect.arrayContaining(['#phone']));
+        expect(mixed.props.tags).toEqual(expect.arrayContaining(['#followup']));
     });
 
     it.each([
-        ['@"Two words" Call him', 'contexts', '@Two words', 'Call him'],
+        ['@"Two words" Call him', 'tags', '#Two words', 'Call him'],
         ['#"x y" Call /due:tomorrow', 'tags', '#x y', 'Call'],
-        ['@“Two words” Call him', 'contexts', '@Two words', 'Call him'],
-        ['@”Two words” Call him', 'contexts', '@Two words', 'Call him'],
-        ['@„Two words“ Call him', 'contexts', '@Two words', 'Call him'],
+        ['@“Two words” Call him', 'tags', '#Two words', 'Call him'],
+        ['@”Two words” Call him', 'tags', '#Two words', 'Call him'],
+        ['@„Two words“ Call him', 'tags', '#Two words', 'Call him'],
     ] as const)('a quoted token %s ends at its closing quote', (input, field, token, title) => {
         const result = parseQuickAdd(input, undefined, new Date('2026-10-21T10:00:00Z'));
         expect(result.props[field]).toEqual([token]);
@@ -97,10 +97,10 @@ describe('quick-add', () => {
     });
 
     it.each([
-        ['@person/todd Call', 'contexts', '@person/todd', 'Call'],
-        ['Call @place/bank/main today-ish', 'contexts', '@place/bank/main', 'Call today-ish'],
+        ['@person/todd Call', 'tags', '#person/todd', 'Call'],
+        ['Call @place/bank/main today-ish', 'tags', '#place/bank/main', 'Call today-ish'],
         ['#area/sub-1 Call', 'tags', '#area/sub-1', 'Call'],
-        ['@Büro/Raum_2, Call', 'contexts', '@Büro/Raum_2', ', Call'],
+        ['@Büro/Raum_2, Call', 'tags', '#Büro/Raum_2', ', Call'],
     ] as const)('parses an unknown hierarchical token in %s as one token (#1428)', (input, field, token, title) => {
         const result = parseQuickAdd(input, undefined, new Date('2026-10-21T10:00:00Z'));
         expect(result.props[field]).toEqual([token]);
@@ -109,18 +109,18 @@ describe('quick-add', () => {
 
     it('a typed hierarchical token outranks a known parent token', () => {
         const result = parseQuickAdd('@work/office Call', undefined, new Date('2026-10-21T10:00:00Z'), undefined, { knownContexts: ['@work'] });
-        expect(result.props.contexts).toEqual(['@work/office']);
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#work/office']));
         expect(result.title).toBe('Call');
     });
 
     it.each([
-        ['@a/ Call', ['@a'], '/ Call'],
-        ['@a//b Call', ['@a'], '//b Call'],
-        ['@a/b/ Call', ['@a'], '/b/ Call'],
-        ['@work /due:tomorrow', ['@work'], ''],
-    ])('keeps the old reading of a malformed path %s', (input, contexts, title) => {
+        ['@a/ Call', ['#a'], '/ Call'],
+        ['@a//b Call', ['#a'], '//b Call'],
+        ['@a/b/ Call', ['#a'], '/b/ Call'],
+        ['@work /due:tomorrow', ['#work'], ''],
+    ])('keeps the old reading of a malformed path %s', (input, tags, title) => {
         const result = parseQuickAdd(input, undefined, new Date('2026-10-21T10:00:00Z'));
-        expect(result.props.contexts).toEqual(contexts);
+        expect(result.props.tags).toEqual(tags);
         expect(result.title).toBe(title);
     });
 
@@ -176,8 +176,8 @@ describe('quick-add', () => {
             expect(result.props.status).toBe('reference');
             expect(result.props.projectId).toBe('p1');
             expect(result.props.areaId).toBe('a1');
-            expect(result.props.contexts).toEqual(['@desk']);
-            expect(result.props.tags).toEqual(['#language']);
+            expect(result.props.tags).toEqual(expect.arrayContaining(['#desk']));
+            expect(result.props.tags).toEqual(expect.arrayContaining(['#language']));
         });
 
         it('keeps an escaped token as literal text', () => {
@@ -293,7 +293,8 @@ describe('quick-add', () => {
 
         expect(parsed.title).toBe('Draft proposal /priority:high');
         expect(fields.priority).toBeUndefined();
-        expect(fields.contexts).toEqual(['home', '@phone']);
+        expect(fields.contexts).toEqual(['home']);
+        expect(fields.tags).toEqual(['#phone']);
     });
 
     it('parses a priority command mixed with a date command and a context', () => {
@@ -302,7 +303,7 @@ describe('quick-add', () => {
 
         expect(result.title).toBe('Call plumber about leak');
         expect(result.props.priority).toBe('high');
-        expect(result.props.contexts).toEqual(['@phone']);
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#phone']));
         expect(result.props.dueDate).toBeTruthy();
     });
 
@@ -333,8 +334,7 @@ describe('quick-add', () => {
 
         expect(result.title).toBe('Read source');
         expect(result.props.status).toBe('next');
-        expect(result.props.contexts).toEqual(['@desk']);
-        expect(result.props.tags).toBeUndefined();
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#desk']));
         expect(result.props.attachments).toEqual([
             expect.objectContaining({
                 createdAt: now.toISOString(),
@@ -636,7 +636,7 @@ describe('quick-add', () => {
 
         expect(result.title).toBe('Call mom tomorrow at 3pm');
         expect(result.props.status).toBe('next');
-        expect(result.props.contexts).toEqual(['@phone']);
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#phone']));
         expect(result.props.dueDate).toBeUndefined();
         expect(result.detectedDate).toEqual({
             date: new Date(2026, 3, 7, 15, 0, 0, 0).toISOString(),
@@ -1010,8 +1010,8 @@ describe('quick-add', () => {
             });
 
             expect(result.title).toBe('Call mom');
-            expect(result.props.contexts).toEqual(['@phone']);
-            expect(result.props.tags).toEqual(['#family']);
+            expect(result.props.tags).toEqual(expect.arrayContaining(['#phone']));
+            expect(result.props.tags).toEqual(expect.arrayContaining(['#family']));
         });
 
         it('toggle off: a plain title with no dates or tokens is unaffected', () => {
@@ -1339,8 +1339,8 @@ describe('quick-add', () => {
         const now = new Date('2026-08-27T10:00:00Z');
         for (const input of ['Call @”deep work” #”home office”', 'Call @“deep work” #“home office”']) {
             const result = parseQuickAdd(input, undefined, now);
-            expect(result.props.contexts, input).toEqual(['@deep work']);
-            expect(result.props.tags, input).toEqual(['#home office']);
+            expect(result.props.tags, input).toEqual(expect.arrayContaining(['#deep work']));
+            expect(result.props.tags, input).toEqual(expect.arrayContaining(['#home office']));
             expect(result.title, input).toBe('Call');
         }
     });
@@ -1367,8 +1367,8 @@ describe('quick-add', () => {
         const result = parseQuickAdd('Ask %Jim @phone #budget', undefined, now);
 
         expect(result.props.assignedTo).toBe('Jim');
-        expect(result.props.contexts).toEqual(['@phone']);
-        expect(result.props.tags).toEqual(['#budget']);
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#phone']));
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#budget']));
         expect(result.title).toBe('Ask');
     });
 
@@ -1391,8 +1391,8 @@ describe('quick-add', () => {
         const result = parseQuickAdd('计划 @工作 #项目 /next', undefined, now);
 
         expect(result.title).toBe('计划');
-        expect(result.props.contexts).toEqual(['@工作']);
-        expect(result.props.tags).toEqual(['#项目']);
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#工作']));
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#项目']));
         expect(result.props.status).toBe('next');
     });
 
@@ -1473,8 +1473,8 @@ describe('quick-add', () => {
 
 
         expect(result.title).toBe('Call mom');
-        expect(result.props.contexts).toEqual(['@phone']);
-        expect(result.props.tags).toEqual(['#family']);
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#phone']));
+        expect(result.props.tags).toEqual(expect.arrayContaining(['#family']));
         expect(result.props.dueDate).toBeTruthy();
     });
 
@@ -1511,7 +1511,7 @@ describe('quick-add', () => {
                 { preserveText: true },
             );
             expect(result.title).toBe('Call the plumber about the leak');
-            expect(result.props.contexts).toEqual(['@phone']);
+            expect(result.props.tags).toEqual(expect.arrayContaining(['#phone']));
             expect(result.props.status).toBe('waiting');
             expect(result.props.dueDate).toBeTruthy();
         });
@@ -1631,7 +1631,7 @@ describe('quick-add', () => {
                 projects,
                 now,
             });
-            expect(result.props.contexts).toEqual(['@phone']);
+            expect(result.props.tags).toEqual(expect.arrayContaining(['#phone']));
             expect(result.props.dueDate).toContain('2025-01-05');
             expect(result.props.status).toBe('next');
         });
@@ -1694,8 +1694,8 @@ describe('quick-add', () => {
                 taxonomy: { contexts: [{ token: '@Seasonal Planning', rev: 1, revBy: 'device', updatedAt: at }],
                     tags: [{ token: '#Deep Work', rev: 1, revBy: 'device', updatedAt: at }] } });
             const parsed = parseQuickAdd('Plan @Seasonal Planning #Deep Work', undefined, new Date(at), undefined, options);
-            expect(parsed.props.contexts).toEqual(['@Seasonal Planning']);
-            expect(parsed.props.tags).toEqual(['#Deep Work']);
+            expect(parsed.props.tags).toEqual(expect.arrayContaining(['#Seasonal Planning']));
+            expect(parsed.props.tags).toEqual(expect.arrayContaining(['#Deep Work']));
             expect(parsed.title).toBe('Plan');
         });
         const task = (props: Partial<Task>): Task => ({
@@ -1743,8 +1743,8 @@ describe('quick-add', () => {
             });
 
             expect(options.knownContexts).toEqual(['@active-only', '@archived-only', '@done-only', '@Seasonal Planning']);
-            expect(parseQuickAdd('Plan @Seasonal Planning', undefined, undefined, undefined, options).props.contexts)
-                .toEqual(['@Seasonal Planning']);
+            expect(parseQuickAdd('Plan @Seasonal Planning', undefined, undefined, undefined, options).props.tags)
+                .toEqual(['#Seasonal Planning']);
         });
 
         it('keeps preserve-text on and natural-language dates off when settings say so', () => {
@@ -1787,8 +1787,7 @@ describe('parseProcessInboxTitleInput', () => {
         });
         expect(parsed.title).toBe('Call Alice');
         expect(parsed.props).toMatchObject({
-            contexts: ['@phone'],
-            tags: ['#urgent'],
+            tags: ['#urgent', '#phone'],
             areaId: 'a1',
             projectId: 'p1',
             assignedTo: 'Bob',
@@ -1799,14 +1798,14 @@ describe('parseProcessInboxTitleInput', () => {
     it('drops a status token so the clarify decision keeps the destination', () => {
         const parsed = parseProcessInboxTitleInput('Ask Bob /waiting @phone', { projects, areas });
         expect(parsed.props.status).toBeUndefined();
-        expect(parsed.props.contexts).toEqual(['@phone']);
+        expect(parsed.props.tags).toEqual(expect.arrayContaining(['#phone']));
         expect(parsed.title).toBe('Ask Bob');
     });
 
     it('drops /reference too, so clarifying still owns the destination (#1093)', () => {
         const parsed = parseProcessInboxTitleInput('Grammar sheet /reference @desk', { projects, areas });
         expect(parsed.props.status).toBeUndefined();
-        expect(parsed.props.contexts).toEqual(['@desk']);
+        expect(parsed.props.tags).toEqual(expect.arrayContaining(['#desk']));
         expect(parsed.title).toBe('Grammar sheet');
     });
 

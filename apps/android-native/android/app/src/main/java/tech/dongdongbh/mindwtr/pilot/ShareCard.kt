@@ -228,7 +228,7 @@ fun ShareCardSheet(model: InboxViewModel, state: ShareCardState, close: () -> Un
             val previewSize = maxOf(180.dp, minOf((maxWidth - 40.dp) * 0.87f, screenHeight * 0.4f, 400.dp))
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                val shape = RoundedCornerShape(14.dp)
+                val shape = Corners.controlShape
                 Box(Modifier.size(previewSize).clip(shape).rnBorder(hairline, c.border, shape)
                     .clearAndSetSemantics { contentDescription = labels?.getString("preview").orEmpty(); testTag = "share-card-preview" }) {
                     state.preview?.let { Image(it, null, Modifier.fillMaxSize()) }
@@ -238,12 +238,12 @@ fun ShareCardSheet(model: InboxViewModel, state: ShareCardState, close: () -> Un
                     Text(labels.getString("privacy"), style = rnText(14, 400, 20), color = c.secondaryText, modifier = field.padding(top = 14.dp, bottom = 20.dp))
                     Column(field.padding(bottom = 20.dp)) {
                         Text(labels.getString("styleLabel"), style = rnText(15, 600, 21), color = c.text, modifier = Modifier.padding(bottom = 8.dp))
-                        val outer = RoundedCornerShape(12.dp)
+                        val outer = Corners.controlShape
                         Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).rnBorder(hairline, c.border, outer).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             for (option in card.menuObjects("styles")) {
                                 val id = option.getString("id")
                                 val selected = state.style == id
-                                Box(Modifier.weight(1f).fade(if (state.pending) 0.48f else 1f).heightIn(min = 44.dp).clip(RoundedCornerShape(9.dp)).background(if (selected) c.tint else c.cardBg)
+                                Box(Modifier.weight(1f).fade(if (state.pending) 0.48f else 1f).heightIn(min = 44.dp).clip(Corners.controlShape).background(if (selected) c.tint else c.cardBg)
                                     .selectable(selected, enabled = !state.pending, role = Role.RadioButton) { state.style = id }
                                     .padding(horizontal = 8.dp).testTag("share-card-style-$id"), contentAlignment = Alignment.Center) {
                                     Text(option.getString("label"), style = rnText(14, 600, 18), color = if (selected) c.onTint else c.text, textAlign = TextAlign.Center)
@@ -258,7 +258,7 @@ fun ShareCardSheet(model: InboxViewModel, state: ShareCardState, close: () -> Un
                             Text(labels.getString("reflectionLabel"), style = rnText(15, 600, 21), color = c.text, modifier = Modifier.weight(1f))
                             Text("$count/$most", style = rnText(12, 400, 18), color = c.secondaryText, modifier = Modifier.clearAndSetSemantics { contentDescription = "$count / $most" })
                         }
-                        val inputShape = RoundedCornerShape(14.dp)
+                        val inputShape = Corners.controlShape
                         val placeholder = labels.getString("reflectionPlaceholder")
                         BasicTextField(state.reflection, { state.reflection = state.limit(it) }, enabled = !state.pending, textStyle = rnText(16, 400, 22).copy(color = c.text),
                             cursorBrush = SolidColor(c.tint),
@@ -278,7 +278,7 @@ fun ShareCardSheet(model: InboxViewModel, state: ShareCardState, close: () -> Un
         Box(Modifier.fillMaxWidth().rnBorderTop(c.border).padding(horizontal = 20.dp, vertical = 12.dp)) {
             val enabled = !state.pending && state.shown && activity != null
             val label = labels?.getString(if (state.pending) "generating" else "share").orEmpty()
-            Row(Modifier.fade(if (enabled) 1f else 0.48f).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(theme.filledBg)
+            Row(Modifier.fade(if (enabled) 1f else 0.48f).fillMaxWidth().heightIn(min = 48.dp).clip(Corners.controlShape).background(theme.filledBg)
                 .clickable(enabled = enabled, role = Role.Button) { activity?.let(state::share) }
                 .semantics { contentDescription = labels?.getString("share").orEmpty(); role = Role.Button; if (!enabled) disabled() }
                 .padding(horizontal = 20.dp).testTag("share-card-export"), verticalAlignment = Alignment.CenterVertically,

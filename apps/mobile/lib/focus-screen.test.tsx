@@ -1325,16 +1325,17 @@ describe('FocusScreen', () => {
     expect(rows[0]?.props.task.dueDate).toBeUndefined();
   });
 
-  it('groups mobile Next Actions under context headers when selected', () => {
+  // Contexts are tags in this fork: a stored legacy 'context' grouping groups by tag.
+  it('groups mobile Next Actions under tag headers when the legacy context grouping is stored', () => {
     storeState.settings = {
       appearance: {},
       features: {},
       gtd: { focusGroupBy: 'context' },
     } as any;
     storeState.tasks = [
-      makeTask('work-next', { title: 'Work next', contexts: ['@work'] }),
+      makeTask('work-next', { title: 'Work next', tags: ['#work'] }),
       makeTask('no-context-next', { title: 'No context next' }),
-      makeTask('home-next', { title: 'Home next', contexts: ['@home'] }),
+      makeTask('home-next', { title: 'Home next', tags: ['#home'] }),
     ];
 
     let tree!: ReturnType<typeof create>;
@@ -1347,19 +1348,19 @@ describe('FocusScreen', () => {
       tree.root.findAllByType(TouchableOpacity)
         .filter((node) => node.props.accessibilityRole === 'button' && typeof node.props.accessibilityState?.expanded === 'boolean' && typeof node.props.accessibilityLabel === 'string')
         .map((node) => node.props.accessibilityLabel),
-    ).toEqual(['No context 1', '@home 1', '@work 1']);
+    ).toEqual(['No tags 1', '#home 1', '#work 1']);
     expect(
       tree.root.findAllByType(SwipeableTaskItem).map((node) => node.props.task.id),
     ).toEqual(['no-context-next', 'home-next', 'work-next']);
   });
 
-  it('keys a task shown under two context groups once per group', () => {
+  it('keys a task shown under two tag groups once per group', () => {
     storeState.settings = {
       appearance: {},
       features: {},
-      gtd: { focusGroupBy: 'context' },
+      gtd: { focusGroupBy: 'tag' },
     } as any;
-    storeState.tasks = [makeTask('both', { title: 'Both', contexts: ['@home', '@work'] })];
+    storeState.tasks = [makeTask('both', { title: 'Both', tags: ['#home', '#work'] })];
 
     let tree!: ReturnType<typeof create>;
     act(() => {
@@ -1369,16 +1370,16 @@ describe('FocusScreen', () => {
     const list = tree.root.findByType(SectionList);
     const next = (list.props.sections as { type: string; data: unknown[] }[]).find((section) => section.type === 'next')!;
     const keys = next.data.map((item) => list.props.keyExtractor(item));
-    expect(keys).toEqual(['context:@home', 'context:@home:both', 'context:@work', 'context:@work:both']);
+    expect(keys).toEqual(['tag:#home', 'tag:#home:both', 'tag:#work', 'tag:#work:both']);
   });
 
   it('folds Focus subgroups locally and rebuilds the visible rows and layout frames', () => {
-    storeState.settings = { gtd: { focusGroupBy: 'context' } };
-    storeState.tasks = [makeTask('both', { contexts: ['@home', '@work'] })];
+    storeState.settings = { gtd: { focusGroupBy: 'tag' } };
+    storeState.tasks = [makeTask('both', { tags: ['#home', '#work'] })];
     let tree!: ReturnType<typeof create>;
     act(() => { tree = create(<FocusScreen />); });
     const list = () => tree.root.findByType(SectionList);
-    const home = () => findButtonByLabel(tree, '@home 1');
+    const home = () => findButtonByLabel(tree, '#home 1');
     const sectionRows = () => list().props.sections.find((section: { type: string }) => section.type === 'next').data;
     const version = list().props.extraData;
     const lastFrame = () => list().props.getItemLayout(null, list().props.sections.reduce(
@@ -1390,15 +1391,15 @@ describe('FocusScreen', () => {
 
     expect(home().props.accessibilityState).toEqual({ expanded: false });
     expect(sectionRows()).toMatchObject([
-      { type: 'groupHeader', id: 'context:@home', count: 1 },
-      { type: 'groupHeader', id: 'context:@work', count: 1 },
-      { type: 'task', groupId: 'context:@work', task: { id: 'both' } },
+      { type: 'groupHeader', id: 'tag:#home', count: 1 },
+      { type: 'groupHeader', id: 'tag:#work', count: 1 },
+      { type: 'task', groupId: 'tag:#work', task: { id: 'both' } },
     ]);
     expect(tree.root.findAllByType(SwipeableTaskItem).map((node) => node.props.task.id)).toEqual(['both']);
     expect(list().props.extraData).not.toEqual(version);
     expect(lastFrame().offset).toBeLessThan(fullFrame.offset);
     expect(asyncStorageMock.setItem).toHaveBeenCalledWith(
-      'mindwtr:view:group-collapse:focus-next:v1', JSON.stringify({ context: ['context:@home'] }),
+      'mindwtr:view:group-collapse:focus-next:v1', JSON.stringify({ tag: ['tag:#home'] }),
     );
     expect(storeState.updateSettings).not.toHaveBeenCalled();
 
@@ -1410,31 +1411,31 @@ describe('FocusScreen', () => {
   it('restores Focus subgroup folds per grouping mode without affecting their counts', () => {
     asyncStorageMock.getItem.mockImplementation((storageName: string) => createImmediatePromise(
       storageName === 'mindwtr:view:group-collapse:focus-next:v1'
-        ? JSON.stringify({ context: ['context:@home'] }) : null,
+        ? JSON.stringify({ tag: ['tag:#home'] }) : null,
     ));
-    storeState.settings = { gtd: { focusGroupBy: 'context' } };
-    storeState.tasks = [makeTask('home', { contexts: ['@home'], tags: ['#home'] })];
+    storeState.settings = { gtd: { focusGroupBy: 'tag' } };
+    storeState.tasks = [makeTask('home', { tags: ['#home'] })];
     let tree!: ReturnType<typeof create>;
     act(() => { tree = create(<FocusScreen />); });
-    expect(findButtonByLabel(tree, '@home 1').props.accessibilityState).toEqual({ expanded: false });
+    expect(findButtonByLabel(tree, '#home 1').props.accessibilityState).toEqual({ expanded: false });
     expect(tree.root.findAllByType(SwipeableTaskItem)).toHaveLength(0);
 
     act(() => {
-      storeState.settings = { gtd: { focusGroupBy: 'tag' } };
+      storeState.settings = { gtd: { focusGroupBy: 'project' } };
       tree.update(<FocusScreen />);
     });
     expect(tree.root.findAllByType(SwipeableTaskItem)).toHaveLength(1);
     act(() => {
-      storeState.settings = { gtd: { focusGroupBy: 'context' } };
+      storeState.settings = { gtd: { focusGroupBy: 'tag' } };
       tree.update(<FocusScreen />);
     });
     expect(tree.root.findAllByType(SwipeableTaskItem)).toHaveLength(0);
   });
 
-  it('updates the mobile Focus list identity when grouping changes to a single context group', () => {
+  it('updates the mobile Focus list identity when grouping changes to a single tag group', () => {
     storeState.tasks = [
-      makeTask('work-first', { title: 'Work first', contexts: ['@work'] }),
-      makeTask('work-second', { title: 'Work second', contexts: ['@work'] }),
+      makeTask('work-first', { title: 'Work first', tags: ['#work'] }),
+      makeTask('work-second', { title: 'Work second', tags: ['#work'] }),
     ];
 
     let tree!: ReturnType<typeof create>;
@@ -1449,7 +1450,7 @@ describe('FocusScreen', () => {
       storeState.settings = {
         appearance: {},
         features: {},
-        gtd: { focusGroupBy: 'context' },
+        gtd: { focusGroupBy: 'tag' },
       } as any;
       tree.update(<FocusScreen />);
     });
@@ -1459,7 +1460,7 @@ describe('FocusScreen', () => {
       tree.root.findAllByType(TouchableOpacity)
         .filter((node) => node.props.accessibilityRole === 'button' && typeof node.props.accessibilityState?.expanded === 'boolean' && typeof node.props.accessibilityLabel === 'string')
         .map((node) => node.props.accessibilityLabel),
-    ).toEqual(['@work 2']);
+    ).toEqual(['#work 2']);
     expect(
       tree.root.findAllByType(SwipeableTaskItem).map((node) => node.props.task.id),
     ).toEqual(['work-first', 'work-second']);
@@ -2913,21 +2914,20 @@ describe('FocusScreen', () => {
     });
   });
 
-  it('saves multiple contexts and a tag through one native modal and restores them after relaunch', async () => {
+  // Contexts are tags in this fork: the former contexts are seeded as tags, as the load migration leaves them.
+  it('saves multiple tags through one native modal and restores them after relaunch', async () => {
     storeState.tasks = [
       makeTask('matching-task', {
         title: 'Matching task',
-        contexts: ['@desk', '@phone'],
-        tags: ['#urgent'],
+        tags: ['#desk', '#phone', '#urgent'],
       }),
       makeTask('missing-context', {
         title: 'Missing context',
-        contexts: ['@desk'],
-        tags: ['#urgent'],
+        tags: ['#desk', '#urgent'],
       }),
       makeTask('missing-tag', {
         title: 'Missing tag',
-        contexts: ['@desk', '@phone'],
+        tags: ['#desk', '#phone'],
       }),
     ];
     const actualCore = await vi.importActual<typeof import('@mindwtr/core')>('@mindwtr/core');
@@ -2977,10 +2977,10 @@ describe('FocusScreen', () => {
       buttonInVisibleModal('Contexts & tags').props.onPress();
     });
     act(() => {
-      buttonInVisibleModal('@desk').props.onPress();
+      buttonInVisibleModal('#desk').props.onPress();
     });
     act(() => {
-      buttonInVisibleModal('@phone').props.onPress();
+      buttonInVisibleModal('#phone').props.onPress();
     });
     act(() => {
       buttonInVisibleModal('#urgent').props.onPress();
@@ -3009,9 +3009,8 @@ describe('FocusScreen', () => {
         name: 'Desk phone urgent',
         view: 'focus',
         criteria: {
-          contexts: ['@desk', '@phone'],
-          tags: ['#urgent'],
-          contextMatchMode: 'all',
+          tags: ['#desk', '#phone', '#urgent'],
+          tagMatchMode: 'all',
         },
       })],
     });

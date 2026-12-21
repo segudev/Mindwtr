@@ -233,6 +233,7 @@ export * from './saved-filters';
 export * from './sqlite-copy-repair';
 export * from './saved-filter-labels';
 export * from './hierarchy-utils';
+export * from './tag-rules';
 export * from './markdown';
 export * from './markdown-links';
 export * from './markdown-blocks';

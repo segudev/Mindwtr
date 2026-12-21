@@ -55,7 +55,7 @@ fun WaitingList(model: InboxViewModel) = with(model.menu) {
 private fun PersonFilter(model: InboxViewModel, shown: MenuPage) = with(model.menu) {
     val c = LocalTheme.current.colors
     val view = shown.view
-    Column(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).padding(horizontal = 16.dp, vertical = 10.dp),
+    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(view.getString("filterLabel"), style = rnText(12, 600), color = c.secondaryText)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -67,7 +67,7 @@ private fun PersonFilter(model: InboxViewModel, shown: MenuPage) = with(model.me
             if (shown.collection("people").size < shown.collectionTotal("people")) MoreChip(idle) { loadCollection("people") }
         }
         view.menuText("clearLabel")?.let { clear ->
-            val shape = RoundedCornerShape(8.dp)
+            val shape = Corners.controlShape
             Text(clear, style = rnText(12, 600), color = c.text, modifier = Modifier.clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
                 .clickable(enabled = idle, role = Role.Button) { person("") }.padding(horizontal = 8.dp, vertical = 4.dp))
         }

@@ -102,7 +102,7 @@ describe('desktop navigation history', () => {
         expect(useUiStore.getState().projectView.selectedProjectId).toBe('bravo');
 
         fireEvent.click(screen.getByRole('button', { name: 'Organize' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Contexts' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Tags' }));
         const contextButton = (token: string) => within(screen.getByRole('main')).getByRole('button', { name: new RegExp(`^@${token} \\(1\\)`) });
         fireEvent.click(contextButton('alpha'));
         fireEvent.click(contextButton('bravo'), { ctrlKey: true });

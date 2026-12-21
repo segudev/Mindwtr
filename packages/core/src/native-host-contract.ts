@@ -1,3 +1,4 @@
+import { foldContextsIntoTags, tagResolver } from './tag-rules';
 import { getTaskCopilotText, resolveSuggestedArea } from './ai-task-actions';
 import { getDocsGuideUrl } from './docs-guidance';
 import { buildContextsFilterModel, CONTEXTS_FILTER_STATUSES, getContextsSaveCriteria } from './contexts-filter';
@@ -235,6 +236,7 @@ import {
     resolveContextsMatchMode,
     selectContextsToken,
     toggleContextsNoContext,
+    toContextsTagToken,
     toggleContextsToken,
     type ContextsTokenPicker,
 } from './contexts-view-model';
@@ -1313,7 +1315,9 @@ export function createNativeHostContract(options: {
         if (state.settings !== previous.settings) applyDateFormatting();
     });
 
-    const rowMeta = (task: Task, now: Date, options: RowMetaOptions = {}): NativeTaskRowMeta => {
+    const rowMeta = (task: Task, now: Date, rowOptions: RowMetaOptions = {}): NativeTaskRowMeta => {
+        // Every list reads dates the same way: Today, Thursday, 3 days ago, 12 Dec.
+        const options = { relativeScheduleDates: true, ...rowOptions };
         const state = useTaskStore.getState();
         const features = resolveTaskRowFeatures(state.settings);
         const base = {
@@ -1402,6 +1406,7 @@ export function createNativeHostContract(options: {
                 if (section.key === 'schedule') return grouped('schedule', buildFocusScheduleItems(schedule, translate));
                 if (section.key !== 'next' || groupBy === 'none') return { ...section, total: section.items.length, groups: null };
                 return grouped(groupBy, buildFocusNextItems({
+                    settings: state.settings,
                     groupBy,
                     tasks: section.items,
                     projects: state.projects,
@@ -1628,9 +1633,10 @@ export function createNativeHostContract(options: {
         const resolve = (state: ListFilterState) => resolveListFilterState(state, { visibility, t: translate });
         let resolved = resolve(filters);
         if (filterEdit) resolved = resolve(applyListFilterEdit(resolved.state, filterEdit));
+        const projectTags = tagResolver(sources.state.projects, sources.state.areas, sources.state.settings);
         const options: ListFilterOptions = {
             tokens: sheetOpen
-                ? getUsedTaskTokens(sources.filterableTasks, (task) => [...(task.contexts ?? []), ...(task.tags ?? [])], { includeAncestors: true })
+                ? getUsedTaskTokens(sources.filterableTasks, (task) => [...(task.contexts ?? []), ...projectTags(task).tags], { includeAncestors: true })
                 : Array.from(new Set([...resolved.state.tokens, ...resolved.state.excludedTokens])),
             projects: null,
             timeEstimates: [],
@@ -1925,6 +1931,7 @@ export function createNativeHostContract(options: {
             readiness,
             save,
             t: () => translate,
+            dateFormatting,
             formatDate: () => createDateFormatter(dateFormatting()),
             revision: (now) => `${revision()}:${displayRevision(now)}`,
             requestIdPattern: CAPTURE_ID_PATTERN,
@@ -2474,6 +2481,7 @@ export function createNativeHostContract(options: {
             const now = new Date();
             const state = useTaskStore.getState();
             const model = computeGlobalSearchResults({
+                settings: state.settings,
                 query: input.query,
                 tasks: state._allTasks,
                 projects: state.projects,
@@ -2537,7 +2545,7 @@ export function createNativeHostContract(options: {
                 hasActiveFilters: model.hasActiveFilters,
                 isTruncated: model.isTruncated,
                 totalResultsLabel: model.totalResultsLabel,
-                filterOptions: getGlobalSearchFilterOptions(state._allTasks, state.areas, translate),
+                filterOptions: getGlobalSearchFilterOptions(state._allTasks, state.areas, translate, tagResolver(state.projects, state.areas, state.settings)),
             } };
         },
 
@@ -3400,14 +3408,20 @@ export function createNativeHostContract(options: {
                     ? resolveTaskDraftTitle(patch.title, base.title)
                     : patch.title;
                 let canonicalTokenReplayMatched = false;
+                // Contexts are tags in this fork: a saved contexts patch leaves contexts empty and its tokens
+                // folded into tags, so a retry compares against that folded result and does not fold again.
+                const foldedContexts = typeof patch.contexts === 'string' ? serializeTaskDraftTokens(patch.contexts, 'contexts') : [];
+                const contextsLanded = current.contexts === '' && isSameDraftValue(current.tags,
+                    formatTaskTokenInput(foldContextsIntoTags(serializeTaskDraftTokens(current.tags, 'tags'), foldedContexts)));
                 const conflicts: string[] = fields.filter((field) => {
                     if (isSameDraftValue(current[field], base[field])) return false;
 
 
                     const isTokenField = field === 'contexts' || field === 'tags';
                     const nextValue = field === 'title' ? nextTitle
-                        : isTokenField ? formatTaskTokenInput(serializeTaskDraftTokens(patch[field] as string, field))
-                            : patch[field];
+                        : field === 'contexts' ? (contextsLanded ? '' : patch.contexts)
+                            : field === 'tags' ? formatTaskTokenInput(foldContextsIntoTags(serializeTaskDraftTokens(patch.tags as string, 'tags'), foldedContexts))
+                                : patch[field];
                     const matches = isSameDraftValue(current[field], nextValue);
                     if (isTokenField && matches && !isSameDraftValue(patch[field], nextValue)) {
                         canonicalTokenReplayMatched = true;
@@ -3429,7 +3443,7 @@ export function createNativeHostContract(options: {
                 }
 
                 const pending: Partial<TaskDraft> = Object.fromEntries(fields
-                    .filter((field) => isSameDraftValue(current[field], base[field]))
+                    .filter((field) => isSameDraftValue(current[field], base[field]) && !(field === 'contexts' && contextsLanded))
                     .map((field) => [field, patch[field]]));
 
 
@@ -5045,7 +5059,7 @@ function createListViewMethods(deps: ListViewDeps) {
             if ((filterPicker?.offset ?? 0) > 0 && filterPicker?.revision !== revision) return fail('STALE_REVISION', 'Contexts changed; open the filter picker again');
             if ((input.savedFiltersWindow?.offset ?? 0) > 0 && input.savedFiltersWindow?.revision !== revision) return fail('STALE_REVISION', 'Contexts changed; restart saved filter paging');
             const t = deps.t();
-            const tokens = input.tokens ?? [];
+            const tokens = Array.from(new Set((input.tokens ?? []).map(toContextsTagToken)));
             const matchMode = resolveContextsMatchMode(tokens, input.matchMode ?? 'all');
             const selectedIds = input.selectedIds ?? [];
 
@@ -5066,7 +5080,7 @@ function createListViewMethods(deps: ListViewDeps) {
                         ? { ...filters, statuses: [...CONTEXTS_FILTER_STATUSES] } : filters, edit: input.filterEdit, filterSheetOpen: input.filterSheetOpen,
                     savedFilterId: input.savedFilterId, preservedCriteria: input.preservedCriteria, t,
                 });
-                const index = buildContextsTokenIndex(filter.tasks, { includeFinished: true });
+                const index = buildContextsTokenIndex(filter.tasks, { includeFinished: true, projects: state.projects, areas: state.areas, settings: state.settings });
                 const model = buildContextsViewModel({ index, settings: state.settings, selectedTokens: tokens, matchMode, searchQuery: input.searchQuery ?? '' });
                 const savedSortFilter = input.sortOverride === undefined ? null : filter.activeSavedFilter;
                 const sortOverride = savedSortFilter ? input.sortOverride ?? null : null;

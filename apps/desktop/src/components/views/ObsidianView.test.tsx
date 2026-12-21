@@ -431,8 +431,8 @@ describe('ObsidianView', () => {
                 priority: 'medium',
                 dueDate: '2026-05-01',
                 startTime: '2026-04-28',
-                contexts: ['@desk'],
-                tags: ['writing', 'strategy'],
+                contexts: [], // contexts are tags in this fork
+                tags: ['writing', 'strategy', '#desk'],
             });
             expect(createdTask?.attachments?.[0]).toMatchObject({
                 kind: 'link',

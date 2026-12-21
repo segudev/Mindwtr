@@ -115,15 +115,15 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
 
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(16.dp), verticalArrangement = Arrangement.Center) {
-                    val card = RoundedCornerShape(12.dp)
+                    val card = Corners.controlShape
 
-                    Column(Modifier.fillMaxWidth().clip(card).background(c.cardBg).rnBorder(1.dp, c.border, card).padding(17.dp),
+                    Column(Modifier.fillMaxWidth().flatCard().padding(17.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(view.getString("title"), style = rnText(20, 600), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (WindowInsets.isImeVisible) {
-                                    Box(Modifier.clip(CircleShape).background(c.inputBg).rnBorder(1.dp, c.border, CircleShape)
+                                    Box(Modifier.clip(Corners.controlShape).background(c.inputBg).rnBorder(1.dp, c.border, Corners.controlShape)
                                         .control(view.getString("hideKeyboard"), "capture-modal-hide-keyboard", true) { keyboard?.hide() }
                                         .padding(horizontal = 11.dp, vertical = 7.dp)) {
                                         Icon(Lucide.ChevronDown, null, tint = c.text, modifier = Modifier.size(16.dp))
@@ -145,7 +145,7 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
 
                         view.optJSONObject("destination")?.let { destination ->
                             val label = t("task.destination") + ": " + destination.getString("label")
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).rnBorder(1.dp, c.border, RoundedCornerShape(8.dp))
+                            Row(Modifier.fillMaxWidth().clip(Corners.controlShape).rnBorder(1.dp, c.border, Corners.controlShape)
                                 .control(label, "capture-modal-destination", !locked) { openDestination() }.padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Lucide.Folder, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
@@ -184,7 +184,7 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
                         val actions = view.getJSONObject("actions")
 
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                            val button = RoundedCornerShape(8.dp)
+                            val button = Corners.controlShape
                             Box(Modifier.clip(button).background(c.inputBg).control(actions.getString("cancel"), "capture-modal-cancel", !model.busy) { cancel() }
                                 .padding(horizontal = 14.dp, vertical = 11.dp)) {
                                 Text(actions.getString("cancel"), style = rnText(14, 400, 19), color = c.text)
@@ -245,7 +245,7 @@ private fun ModalField(value: String, placeholder: String, tag: String, enabled:
     val c = LocalTheme.current.colors
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     BasicTextField(field, { typed -> field = typed; if (typed.text != value) onChange(typed.text) }, enabled = enabled,
         textStyle = rnText(size, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
 

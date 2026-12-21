@@ -28,7 +28,7 @@ export const getPersonNameKey = (value: unknown): string => normalizePersonName(
 const getPersonContextNameKey = (value: unknown): string => {
     if (typeof value !== 'string') return '';
     const trimmed = value.trim();
-    if (!trimmed.startsWith('@')) return '';
+    if (!trimmed.startsWith('@') && !trimmed.startsWith('#')) return '';
     return getPersonNameKey(trimmed.slice(1));
 };
 
@@ -37,7 +37,7 @@ export function taskMatchesPerson(task: Task, personName: unknown): boolean {
     const personKey = getPersonNameKey(personName);
     if (!personKey) return false;
     if (getPersonNameKey(task.assignedTo) === personKey) return true;
-    return (task.contexts ?? []).some((context) => getPersonContextNameKey(context) === personKey);
+    return [...(task.tags ?? []), ...(task.contexts ?? [])].some((context) => getPersonContextNameKey(context) === personKey);
 }
 
 export function getPersonTaskCounts(tasks: readonly Task[]): Map<string, number> {
@@ -47,7 +47,8 @@ export function getPersonTaskCounts(tasks: readonly Task[]): Map<string, number>
         const matchedPeople = new Set<string>();
         const assignedKey = getPersonNameKey(task.assignedTo);
         if (assignedKey) matchedPeople.add(assignedKey);
-        for (const context of task.contexts ?? []) {
+        // Contexts are tags in this fork, so #Name counts like the old @Name.
+        for (const context of [...(task.tags ?? []), ...(task.contexts ?? [])]) {
             const contextKey = getPersonContextNameKey(context);
             if (contextKey) matchedPeople.add(contextKey);
         }

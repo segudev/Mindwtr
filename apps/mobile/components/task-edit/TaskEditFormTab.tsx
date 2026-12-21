@@ -342,6 +342,8 @@ function TaskEditFormTabComponent({
         countTaskEditorFilledFields(fieldIds, { draft, checklist, attachments })
     );
     const schedulingFilledCount = countFilledFields(schedulingFields);
+    const hasTagsField = [...basicFields, ...organizationFields, ...schedulingFields, ...detailsFields].includes('tags');
+    const visibleField = (id: TaskEditorFieldId) => id !== 'contexts' || !hasTagsField;
     const organizationFilledCount = countFilledFields(organizationFields);
     const detailsFilledCount = countFilledFields(detailsFields);
     const sectionResetKey = `${formResetKey ?? 'task'}:${draft ? 'loaded' : 'pending'}`;
@@ -530,7 +532,7 @@ function TaskEditFormTabComponent({
                             </View>
                         </View>
                     )}
-                    {basicFields.map((fieldId) => (
+                    {basicFields.filter(visibleField).map((fieldId) => (
                         <React.Fragment key={fieldId}>{renderField(fieldId)}</React.Fragment>
                     ))}
 
@@ -561,7 +563,7 @@ function TaskEditFormTabComponent({
                             defaultExpanded={sectionOpenDefaults.scheduling || schedulingFilledCount > 0}
                             help={{ topic: 'scheduling', t }}
                         >
-                            {schedulingFields.map((fieldId) => (
+                            {schedulingFields.filter(visibleField).map((fieldId) => (
                                 <React.Fragment key={fieldId}>{renderField(fieldId)}</React.Fragment>
                             ))}
                         </CollapsibleSection>
@@ -574,7 +576,7 @@ function TaskEditFormTabComponent({
                             badge={organizationFilledCount}
                             defaultExpanded={sectionOpenDefaults.organization || organizationFilledCount > 0}
                         >
-                            {organizationFields.map((fieldId) => (
+                            {organizationFields.filter(visibleField).map((fieldId) => (
                                 <React.Fragment key={fieldId}>{renderField(fieldId)}</React.Fragment>
                             ))}
                         </CollapsibleSection>
@@ -588,7 +590,7 @@ function TaskEditFormTabComponent({
                             defaultExpanded={sectionOpenDefaults.details || detailsFilledCount > 0}
                             help={{ topic: 'details', t }}
                         >
-                            {detailsFields.map((fieldId) => (
+                            {detailsFields.filter(visibleField).map((fieldId) => (
                                 <React.Fragment key={fieldId}>{renderField(fieldId)}</React.Fragment>
                             ))}
                         </CollapsibleSection>

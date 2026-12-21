@@ -260,11 +260,11 @@ describe('prepared native multiline capture prerequisite', () => {
         expect(stateRows()).toBe(before); expect(saveData).not.toHaveBeenCalled();
     }, 20_000);
 
-    it('bounds repeated contexts after the same exact dedupe as RN planning', async () => {
+    it('bounds repeated contexts, folded into one tag, after the same exact dedupe as RN planning', async () => {
         const { host, options } = await open();
         const context = '@' + 'x'.repeat(499);
         const command = prepare(host, { text: Array(20).fill('Line').join('\n'),
             options: { ...options, contexts: Array(1000).fill(context) }, captureIds: Array.from({ length: 20 }, generateUUID) });
-        expect(command.prepared.tasks.every((task) => task.contexts.length === 1 && task.contexts[0] === context)).toBe(true);
+        expect(command.prepared.tasks.every((task) => task.contexts.length === 0 && task.tags.length === 1 && task.tags[0] === '#' + context.slice(1))).toBe(true);
     });
 });

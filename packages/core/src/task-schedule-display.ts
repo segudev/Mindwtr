@@ -1,6 +1,6 @@
 import { differenceInCalendarDays } from 'date-fns';
 import { createDateFormatter, getLocaleTagForLanguage, hasTimeComponent, safeParseDate, safeParseDueDate, type DateFormattingConfig } from './date';
-import { tFallback, type TranslateFn } from './i18n';
+import { resolveI18nText, tFallback, type TranslateFn } from './i18n';
 
 export type TaskScheduleDisplay = {
     label: string;
@@ -21,11 +21,30 @@ export function formatTaskScheduleDisplay(input: {
     const timed = hasTimeComponent(input.value);
     const exactLabel = formatDate(date, timed ? 'Pp' : 'P');
     const days = differenceInCalendarDays(date, input.now);
-    if (!input.relative || !Number.isFinite(days) || days < 0 || days >= 7) return { label: exactLabel, exactLabel };
+    if (!input.relative || !Number.isFinite(days)) return { label: exactLabel, exactLabel };
+    // Past due dates read as distance ("3 days ago"); the overdue tone and accessible label carry the rest.
+    if (days < 0 && input.kind === 'due') {
+        const label = days === -1
+            ? resolveI18nText(input.t, 'task.dueYesterday')
+            : resolveI18nText(input.t, 'task.dueDaysAgo', { values: { count: -days } });
+        return { label, exactLabel };
+    }
+    if (days < 0 || days >= 7) return { label: formatShortDate(date, input.now, input.dateFormatting, timed), exactLabel };
     const day = days === 0
         ? tFallback(input.t, 'quickDate.today', 'Today')
         : days === 1 ? tFallback(input.t, 'quickDate.tomorrow', 'Tomorrow') : formatDate(date, 'EEEE');
     return { label: timed ? `${day} · ${formatDate(date, 'p')}` : day, exactLabel };
+}
+
+// A date outside this week, without the year when it is this year's ("12 Dec", "Dec 12").
+function formatShortDate(date: Date, now: Date, dateFormatting: DateFormattingConfig, timed: boolean): string {
+    const formatDate = createDateFormatter(dateFormatting);
+    const numericOnly = dateFormatting.dateFormat === 'ymd' || dateFormatting.calendarSystem === 'jalali';
+    if (numericOnly || date.getFullYear() !== now.getFullYear()) return formatDate(date, timed ? 'Pp' : 'P');
+    const sample = formatDate(new Date(2001, 10, 22), 'P');
+    const dayFirst = sample.indexOf('22') !== -1 && sample.indexOf('11') !== -1 && sample.indexOf('22') < sample.indexOf('11');
+    const day = formatDate(date, dayFirst ? 'd MMM' : 'MMM d');
+    return timed ? `${day} · ${formatDate(date, 'p')}` : day;
 }
 
 const relativeFormatters = new Map<string, Intl.RelativeTimeFormat | null>();

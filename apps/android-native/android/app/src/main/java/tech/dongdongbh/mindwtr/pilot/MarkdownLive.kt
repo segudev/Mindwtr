@@ -49,7 +49,7 @@ internal class MarkdownLive(private val accent: Color, private val dim: Color, p
         inline(raw, BOLD, SpanStyle(fontWeight = FontWeight.Bold), 2, marker)
         inline(raw, ITALIC, SpanStyle(fontStyle = FontStyle.Italic), 1, marker)
         inline(raw, STRIKE, SpanStyle(textDecoration = TextDecoration.LineThrough), 2, marker)
-        inline(raw, CODE, SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg), 1, marker)
+        inline(raw, CODE, SpanStyle(fontFamily = GeistMono, background = codeBg), 1, marker)
         for (m in LINK.findAll(raw)) {
             addStyle(marker, m.range.first, m.range.last + 1)
             val label = m.groups[1]!!.range

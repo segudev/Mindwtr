@@ -1002,7 +1002,9 @@ describe('ReviewModal', () => {
         const [savedTitle, savedProps] = storeState.addTask.mock.calls[0];
         expect(savedTitle).toBe('Buy cable');
         expect(savedProps).toMatchObject({ projectId: 'project-1', status: 'next' });
-        expect(savedProps.contexts).toEqual(['@errands']);
+        // Contexts are tags in this fork: the typed @errands lands as #errands.
+        expect(savedProps.contexts ?? []).toEqual([]);
+        expect(savedProps.tags).toEqual(['#errands']);
 
         const editModal = tree.root.find((node) => (node.type as unknown) === 'TaskEditModal');
         expect(editModal.props.visible).toBe(true);

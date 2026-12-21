@@ -176,12 +176,11 @@ describe('calendar scheduling helpers', () => {
         expect(draft.invalidDateCommands).toEqual([]);
         expect(draft.dateCoherenceIssues).toEqual([]);
         expect(draft.props).toEqual(expect.objectContaining({
-            contexts: ['@computer'],
             description: 'Outline next steps',
             projectId: 'project-launch',
             startTime: selectedStart.toISOString(),
             status: 'next',
-            tags: ['#deep'],
+            tags: ['#deep', '#computer'],
             timeEstimate: '30min',
         }));
     });
@@ -193,7 +192,7 @@ describe('calendar scheduling helpers', () => {
         const parseOptions = buildQuickAddParseOptions(
             {},
             {
-                tasks: [task({ id: 'seed', contexts: ['@John Smith'] })],
+                tasks: [task({ id: 'seed', tags: ['#John Smith'] })],
                 people: [{ id: 'person-jim', name: 'Jim Smith', createdAt: now.toISOString(), updatedAt: now.toISOString() }],
             },
         );
@@ -207,10 +206,11 @@ describe('calendar scheduling helpers', () => {
         const quickAdd = parseQuickAdd(input, undefined, now, undefined, parseOptions);
 
         expect(draft.title).toBe(quickAdd.title);
-        expect(draft.props.contexts).toEqual(quickAdd.props.contexts);
+        expect(draft.props.tags).toEqual(quickAdd.props.tags);
         expect(draft.props.assignedTo).toBe(quickAdd.props.assignedTo);
 
-        expect(draft.props.contexts).toEqual(['@John Smith']);
+        // Contexts are tags in this fork: '@John Smith' resolves against the known tag.
+        expect(draft.props.tags).toEqual(['#John Smith']);
         expect(draft.props.assignedTo).toBe('Jim Smith');
     });
 

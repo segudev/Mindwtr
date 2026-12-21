@@ -6070,7 +6070,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -6369,7 +6369,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -6676,7 +6676,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -7883,7 +7883,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -10207,6 +10207,7 @@
          "updates": {
           "tags": [
            "#career",
+           "#computer",
            "#urgent"
           ]
          }
@@ -11127,6 +11128,7 @@
       "Remove tag",
       [
        "#career",
+       "#computer",
        "#misc",
        "#urgent"
       ]
@@ -11416,7 +11418,9 @@
         {
          "id": "n-cv",
          "updates": {
-          "tags": []
+          "tags": [
+           "#computer"
+          ]
          }
         },
         {
@@ -12557,7 +12561,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -12856,7 +12860,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -13170,7 +13174,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -13469,7 +13473,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -15790,6 +15794,7 @@
           "projectId": "<undefined>",
           "tags": [
            "#career",
+           "#computer",
            "#errand"
           ]
          }
@@ -15800,6 +15805,7 @@
           "areaId": "a-home",
           "projectId": "<undefined>",
           "tags": [
+           "#errands",
            "#errand"
           ]
          }
@@ -16097,7 +16103,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -16396,7 +16402,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Share",
@@ -17301,10 +17307,10 @@
     "id": "n-launch",
     "title": "Draft launch post",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-21T12:00:00.000Z",
     "updatedAt": "2026-09-21T12:00:00.000Z",
     "projectId": "p-launch",
@@ -17314,10 +17320,10 @@
     "id": "n-demo",
     "title": "Record demo",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-21T12:00:00.000Z",
     "updatedAt": "2026-09-21T12:00:00.000Z",
     "projectId": "p-launch",
@@ -17389,10 +17395,10 @@
     "id": "n-passport",
     "title": "Renew passport",
     "status": "next",
-    "contexts": [
-     "@errands"
+    "contexts": [],
+    "tags": [
+     "#errands"
     ],
-    "tags": [],
     "createdAt": "2026-09-10T12:00:00.000Z",
     "updatedAt": "2026-09-10T12:00:00.000Z",
     "areaId": "a-home",
@@ -17402,11 +17408,11 @@
     "id": "n-rent",
     "title": "Pay rent",
     "status": "next",
-    "contexts": [
-     "@computer",
-     "@home"
+    "contexts": [],
+    "tags": [
+     "#computer",
+     "#home"
     ],
-    "tags": [],
     "createdAt": "2026-09-15T12:00:00.000Z",
     "updatedAt": "2026-09-15T12:00:00.000Z",
     "dueDate": "2026-09-23",
@@ -17427,10 +17433,10 @@
     "id": "n-logo",
     "title": "Sketch logo",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-19T12:00:00.000Z",
     "updatedAt": "2026-09-19T12:00:00.000Z",
     "projectId": "p-side"
@@ -17439,10 +17445,10 @@
     "id": "n-bike",
     "title": "Fix bike",
     "status": "next",
-    "contexts": [
-     "@errands"
+    "contexts": [],
+    "tags": [
+     "#errands"
     ],
-    "tags": [],
     "createdAt": "2026-08-01T12:00:00.000Z",
     "updatedAt": "2026-08-20T12:00:00.000Z"
    },
@@ -17450,11 +17456,10 @@
     "id": "n-cv",
     "title": "Update CV",
     "status": "next",
-    "contexts": [
-     "@computer"
-    ],
+    "contexts": [],
     "tags": [
-     "#career"
+     "#career",
+     "#computer"
     ],
     "createdAt": "2026-09-20T12:00:00.000Z",
     "updatedAt": "2026-09-20T12:00:00.000Z"
@@ -18592,20 +18597,26 @@
       "All Done!",
       "Contexts",
       "Review your contexts and make sure each one has clear next actions.",
-      "@computer",
+      "#computer",
       "5",
       "Draft launch post",
       "Pay rent",
       "Record demo",
       "Sketch logo",
       "+1 More",
-      "@errands",
+      "#errands",
       "2",
       "Fix bike",
       "Renew passport",
-      "@home",
+      "#career",
+      "1",
+      "Update CV",
+      "#home",
       "1",
       "Pay rent",
+      "#misc",
+      "1",
+      "Orphan step",
       "← Back",
       "Next →"
      ],
@@ -19711,20 +19722,26 @@
       "All Done!",
       "Contexts",
       "Review your contexts and make sure each one has clear next actions.",
-      "@computer",
+      "#computer",
       "5",
       "Draft launch post",
       "Pay rent",
       "Record demo",
       "Sketch logo",
       "+1 More",
-      "@errands",
+      "#errands",
       "2",
       "Fix bike",
       "Renew passport",
-      "@home",
+      "#career",
+      "1",
+      "Update CV",
+      "#home",
       "1",
       "Pay rent",
+      "#misc",
+      "1",
+      "Orphan step",
       "← Back",
       "Next →"
      ],
@@ -19799,7 +19816,7 @@
       "All Done!",
       "Contexts",
       "Review your contexts and make sure each one has clear next actions.",
-      "@computer",
+      "#computer",
       "5",
       "Draft launch post",
       "Pay rent",
@@ -19807,13 +19824,19 @@
       "Sketch logo",
       "Update CV",
       "Less",
-      "@errands",
+      "#errands",
       "2",
       "Fix bike",
       "Renew passport",
-      "@home",
+      "#career",
+      "1",
+      "Update CV",
+      "#home",
       "1",
       "Pay rent",
+      "#misc",
+      "1",
+      "Orphan step",
       "← Back",
       "Next →"
      ],
@@ -19882,20 +19905,26 @@
       "All Done!",
       "Contexts",
       "Review your contexts and make sure each one has clear next actions.",
-      "@computer",
+      "#computer",
       "5",
       "Draft launch post",
       "Pay rent",
       "Record demo",
       "Sketch logo",
       "+1 More",
-      "@errands",
+      "#errands",
       "2",
       "Fix bike",
       "Renew passport",
-      "@home",
+      "#career",
+      "1",
+      "Update CV",
+      "#home",
       "1",
       "Pay rent",
+      "#misc",
+      "1",
+      "Orphan step",
       "← Back",
       "Next →"
      ],
@@ -21387,20 +21416,26 @@
       "All Done!",
       "Contexts",
       "Review your contexts and make sure each one has clear next actions.",
-      "@computer",
+      "#computer",
       "5",
       "Draft launch post",
       "Pay rent",
       "Record demo",
       "Sketch logo",
       "+1 More",
-      "@errands",
+      "#errands",
       "2",
       "Fix bike",
       "Renew passport",
-      "@home",
+      "#career",
+      "1",
+      "Update CV",
+      "#home",
       "1",
       "Pay rent",
+      "#misc",
+      "1",
+      "Orphan step",
       "← Back",
       "Next →"
      ],
@@ -21475,20 +21510,26 @@
       "All Done!",
       "Contexts",
       "Review your contexts and make sure each one has clear next actions.",
-      "@computer",
+      "#computer",
       "5",
       "Draft launch post",
       "Pay rent",
       "Record demo",
       "Sketch logo",
       "+1 More",
-      "@errands",
+      "#errands",
       "2",
       "Fix bike",
       "Renew passport",
-      "@home",
+      "#career",
+      "1",
+      "Update CV",
+      "#home",
       "1",
       "Pay rent",
+      "#misc",
+      "1",
+      "Orphan step",
       "← Back",
       "Next →"
      ],
@@ -22115,8 +22156,8 @@
        "addTask",
        "Call printer",
        {
-        "contexts": [
-         "@phone"
+        "tags": [
+         "#phone"
         ],
         "projectId": "p-launch",
         "status": "next"
@@ -24443,20 +24484,26 @@
       "All Done!",
       "Contexts",
       "Review your contexts and make sure each one has clear next actions.",
-      "@computer",
+      "#computer",
       "5",
       "Draft launch post",
       "Pay rent",
       "Record demo",
       "Sketch logo",
       "+1 More",
-      "@errands",
+      "#errands",
       "2",
       "Fix bike",
       "Renew passport",
-      "@home",
+      "#career",
+      "1",
+      "Update CV",
+      "#home",
       "1",
       "Pay rent",
+      "#misc",
+      "1",
+      "Orphan step",
       "← Back",
       "Next →"
      ],
@@ -25803,20 +25850,26 @@
       "All Done!",
       "Contexts",
       "Review your contexts and make sure each one has clear next actions.",
-      "@computer",
+      "#computer",
       "5",
       "Draft launch post",
       "Pay rent",
       "Record demo",
       "Sketch logo",
       "+1 More",
-      "@errands",
+      "#errands",
       "2",
       "Fix bike",
       "Renew passport",
-      "@home",
+      "#career",
+      "1",
+      "Update CV",
+      "#home",
       "1",
       "Pay rent",
+      "#misc",
+      "1",
+      "Orphan step",
       "← Back",
       "Next →"
      ],
@@ -27669,10 +27722,10 @@
     "id": "n-launch",
     "title": "Draft launch post",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-21T12:00:00.000Z",
     "updatedAt": "2026-09-21T12:00:00.000Z",
     "projectId": "p-launch",
@@ -27682,10 +27735,10 @@
     "id": "n-demo",
     "title": "Record demo",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-21T12:00:00.000Z",
     "updatedAt": "2026-09-21T12:00:00.000Z",
     "projectId": "p-launch",
@@ -27757,10 +27810,10 @@
     "id": "n-passport",
     "title": "Renew passport",
     "status": "next",
-    "contexts": [
-     "@errands"
+    "contexts": [],
+    "tags": [
+     "#errands"
     ],
-    "tags": [],
     "createdAt": "2026-09-10T12:00:00.000Z",
     "updatedAt": "2026-09-10T12:00:00.000Z",
     "areaId": "a-home",
@@ -27770,11 +27823,11 @@
     "id": "n-rent",
     "title": "Pay rent",
     "status": "next",
-    "contexts": [
-     "@computer",
-     "@home"
+    "contexts": [],
+    "tags": [
+     "#computer",
+     "#home"
     ],
-    "tags": [],
     "createdAt": "2026-09-15T12:00:00.000Z",
     "updatedAt": "2026-09-15T12:00:00.000Z",
     "dueDate": "2026-09-23",
@@ -27795,10 +27848,10 @@
     "id": "n-logo",
     "title": "Sketch logo",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-19T12:00:00.000Z",
     "updatedAt": "2026-09-19T12:00:00.000Z",
     "projectId": "p-side"
@@ -27807,10 +27860,10 @@
     "id": "n-bike",
     "title": "Fix bike",
     "status": "next",
-    "contexts": [
-     "@errands"
+    "contexts": [],
+    "tags": [
+     "#errands"
     ],
-    "tags": [],
     "createdAt": "2026-08-01T12:00:00.000Z",
     "updatedAt": "2026-08-20T12:00:00.000Z"
    },
@@ -27818,11 +27871,10 @@
     "id": "n-cv",
     "title": "Update CV",
     "status": "next",
-    "contexts": [
-     "@computer"
-    ],
+    "contexts": [],
     "tags": [
-     "#career"
+     "#career",
+     "#computer"
     ],
     "createdAt": "2026-09-20T12:00:00.000Z",
     "updatedAt": "2026-09-20T12:00:00.000Z"
@@ -28589,12 +28641,6 @@
       ],
       [
        "n-pack",
-       true,
-       true,
-       null
-      ],
-      [
-       "w-parcel",
        true,
        true,
        null
@@ -29488,12 +29534,6 @@
        null
       ],
       [
-       "w-parcel",
-       true,
-       true,
-       null
-      ],
-      [
        "w-vendor",
        true,
        true,
@@ -29586,12 +29626,6 @@
       ],
       [
        "n-pack",
-       true,
-       true,
-       null
-      ],
-      [
-       "w-parcel",
        true,
        true,
        null
@@ -30013,12 +30047,6 @@
       ],
       [
        "n-pack",
-       true,
-       true,
-       null
-      ],
-      [
-       "w-parcel",
        true,
        true,
        null
@@ -30712,12 +30740,6 @@
       ],
       [
        "n-pack",
-       true,
-       true,
-       null
-      ],
-      [
-       "w-parcel",
        true,
        true,
        null

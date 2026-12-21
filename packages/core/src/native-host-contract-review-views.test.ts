@@ -431,7 +431,7 @@ describe('native host contract: Review, Weekly Review and Daily Review', () => {
         expect(retried).toEqual({ changed: true, toast: null, createdId: input.requestId.toLowerCase() });
         const created = useTaskStore.getState()._allTasks.filter((task) => task.projectId === 'p-garden' && task.title === 'Buy bulbs');
         expect(created).toHaveLength(1);
-        expect(created[0]).toMatchObject({ id: input.requestId.toLowerCase(), status: 'next', contexts: ['@garden'] });
+        expect(created[0]).toMatchObject({ id: input.requestId.toLowerCase(), status: 'next', contexts: [], tags: ['#garden'] }); // @garden lands as a tag
     });
 
     it('follows up a waiting item as target state, and undoes a delete from its toast', async () => {
@@ -701,7 +701,7 @@ describe('native host contract: Review, Weekly Review and Daily Review', () => {
         freezeClock();
         const old = '2026-08-01T12:00:00.000Z';
         const bulk = Array.from({ length: 101 }, (_, index) => ({
-            id: `bulk-${index}`, title: `Bulk ${String(index).padStart(3, '0')}`, status: 'next' as const, contexts: ['@bulk'], tags: [],
+            id: `bulk-${index}`, title: `Bulk ${String(index).padStart(3, '0')}`, status: 'next' as const, contexts: [], tags: ['#bulk'],
             createdAt: old, updatedAt: old,
         }));
         const stale = Array.from({ length: 101 }, (_, index) => ({
@@ -752,9 +752,9 @@ describe('native host contract: Review, Weekly Review and Daily Review', () => {
 
         const contextInputs = { checkpoint: at('contexts'), calendar };
         const contexts = value(host.getWeeklyReview({ ...contextInputs, offset: 0, limit: 100 }));
-        const bulkCard = contexts.items.find((item) => item.type === 'context' && item.context === '@bulk');
+        const bulkCard = contexts.items.find((item) => item.type === 'context' && item.context === '#bulk');
         expect(bulkCard?.type === 'context' && [bulkCard.tasks.total, bulkCard.tasks.items.length]).toEqual([101, 100]);
-        const bulkTasks = readAll(contextInputs, contexts.revision, 'contextTasks', 101, '@bulk') as { title: string }[];
+        const bulkTasks = readAll(contextInputs, contexts.revision, 'contextTasks', 101, '#bulk') as { title: string }[];
         expect(bulkTasks[bulkTasks.length - 1].title).toBe('Bulk 100');
 
         const calendarInputs = { checkpoint: at('calendar'), calendar };
@@ -768,7 +768,7 @@ describe('native host contract: Review, Weekly Review and Daily Review', () => {
         expect(host.getWeeklyReviewList({ ...calendarInputs, list: 'aiItems', offset: 0, limit: 10, revision: calendarView.revision }))
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
         await useTaskStore.getState().updateTask('bulk-0', { title: 'Renamed' });
-        expect(host.getWeeklyReviewList({ ...contextInputs, list: 'contextTasks', key: '@bulk', offset: 100, limit: 10, revision: contexts.revision }))
+        expect(host.getWeeklyReviewList({ ...contextInputs, list: 'contextTasks', key: '#bulk', offset: 100, limit: 10, revision: contexts.revision }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
     });
 

@@ -89,7 +89,7 @@ describe('native checklist project conversion (UI-17)', () => {
         expect(generated.map((row) => [row.title, row.status])).toEqual([
             ['Book flight', 'done'], ['Pack', 'next'], ['Leave', 'next']]);
         expect(generated.map((row) => row.order)).toEqual([0, 1, 2]);
-        expect(generated.every((row) => row.contexts.includes('@home'))).toBe(true);
+        expect(generated.every((row) => row.tags.includes('#home') && row.contexts.length === 0)).toBe(true);
         expect(saved().projects.find((row) => row.id === promoteId)).toMatchObject({ title: 'Trip', supportNotes: 'Notes' });
         expect(saved().tasks.find((row) => row.id === 'source')?.deletedAt).toBeTruthy();
         const converted = clone(saved());

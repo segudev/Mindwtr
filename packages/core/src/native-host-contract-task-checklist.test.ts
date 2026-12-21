@@ -76,7 +76,7 @@ describe('prepared recurring occurrence Skip', () => {
         const native = await open(original);
         const request = skipRequest(original);
         unwrap(await native.host.commitPreparedTaskChecklistWrite({ request, prepared: preparedSkip(native.host, request) }));
-        expect(savedTokens(rn.saved().settings)).toEqual([['@Legacy'], ['#Legacy']]);
+        expect(savedTokens(rn.saved().settings)).toEqual([[], ['#Legacy']]);
         expect(savedTokens(native.saved().settings)).toEqual(savedTokens(rn.saved().settings));
     });
 
@@ -683,7 +683,8 @@ describe('prepared native checklist Save and Reset', () => {
         expect(savedTask()).toMatchObject({ status: 'next', isFocusedToday: false, timeSpentMinutes: 17,
             projectId: 'project', sectionId: 'section', dueDate: '2036-10-02',
             startTime: '2036-10-01T14:30:00.000Z', checklist, attachments: [attachment],
-            tags: ['#keep'], contexts: ['@desk'], priority: 'high', energyLevel: 'low', timeEstimate: '15min', rev: 4 });
+            // The load migration already folded @desk into tags (rev 3 -> 4).
+            tags: ['#keep', '#desk'], contexts: [], priority: 'high', energyLevel: 'low', timeEstimate: '15min', rev: 5 });
     });
 
     it('saves a same-final Done completion correction without a second recurrence', async () => {

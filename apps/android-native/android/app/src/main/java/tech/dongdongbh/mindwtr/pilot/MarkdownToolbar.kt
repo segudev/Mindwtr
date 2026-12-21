@@ -295,7 +295,7 @@ internal fun MarkdownReferenceList(assist: MarkdownAssist, field: TextFieldValue
         }
     }
     Popup(position, onDismissRequest = { focusManager.clearFocus() }, properties = PopupProperties(focusable = false)) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = with(density) { card.maxHeight.toDp() }).shadow(12.dp, shape).clip(shape).background(c.cardBg)
             .border(Dp.Hairline, c.border, shape).semantics { testTagsAsResourceId = true }.testTag("markdown-reference-suggestions")) {
             Box(Modifier.padding(top = 10.dp, bottom = 6.dp).align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(999.dp)).background(c.border))
@@ -410,7 +410,7 @@ private fun ToolbarButton(label: String, size: Int, enabled: Boolean, onClick: (
     val c = LocalTheme.current.colors
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape(7.dp)).background(if (pressed) c.filterBg else c.bg.copy(alpha = 0f))
+    Box(Modifier.size(size.dp).clip(Corners.controlShape).background(if (pressed) c.filterBg else c.bg.copy(alpha = 0f))
         .clickable(press, null, enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
         .then(if (enabled) Modifier else Modifier.fade(0.35f)), contentAlignment = Alignment.Center) { content() }
 }

@@ -1,3 +1,4 @@
+import { foldContextsIntoTags } from './tag-rules';
 import { getTaskReminderPolicy, normalizeTaskReminderPolicy, suppressLegacyTaskReminders } from './task-reminder-policy';
 import type { Task, TaskStatus } from './types';
 import type { TaskStore } from './store-types';
@@ -80,8 +81,8 @@ export function buildNewTask({
         title,
         status: effectiveStatus,
         taskMode: initialTaskProps.taskMode ?? 'task',
-        tags: initialTaskProps.tags ?? [],
-        contexts: initialTaskProps.contexts ?? [],
+        tags: foldContextsIntoTags(initialTaskProps.tags, initialTaskProps.contexts),
+        contexts: [],
         pushCount: initialTaskProps.pushCount ?? 0,
         recurrence: normalizeRecurrenceForLoad(initialTaskProps.recurrence),
         repeatReminderMinutes: normalizeRepeatReminderMinutes(initialTaskProps.repeatReminderMinutes),

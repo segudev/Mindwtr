@@ -5,10 +5,11 @@ import { getTaskTokenPickerOptions } from '@mindwtr/core';
 
 import type { ThemeColors } from '@/hooks/use-theme-colors';
 
-export function TokenPicker({ t, tc, label, tokens, selected, onToggle }: {
+export function TokenPicker({ t, tc, label, tokens, selected, universal, onToggle }: {
     t: (key: string) => string;
     tc: ThemeColors;
     label: string;
+    universal?: boolean;
     tokens: readonly string[];
     selected: Iterable<string>;
     onToggle: (token: string) => void;
@@ -17,7 +18,11 @@ export function TokenPicker({ t, tc, label, tokens, selected, onToggle }: {
     const [query, setQuery] = useState('');
     const options = useMemo(() => open ? getTaskTokenPickerOptions(tokens, selected) : [], [open, selected, tokens]);
     const search = query.trim().toLowerCase();
-    const visible = options.filter(({ token }) => token.toLowerCase().includes(search));
+    const combined = universal ? (['@', '#'] as const).flatMap(prefix =>
+        getTaskTokenPickerOptions(tokens.filter(t => t.startsWith(prefix)), [...selected].filter(t => t.startsWith(prefix)))) : options;
+    const name = query.trim().replace(/^[@#]+/, '').trim();
+    const fresh = (query.trim().startsWith('@') ? '@' : '#') + name;
+    const visible = combined.filter(({ token }) => token.toLowerCase().includes(search));
     const browseLabel = t('settings.browse');
     const searchLabel = t('common.search');
     const Chevron = open ? ChevronUp : ChevronDown;
@@ -50,6 +55,10 @@ export function TokenPicker({ t, tc, label, tokens, selected, onToggle }: {
                         onChangeText={setQuery}
                     />
                     <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={styles.options}>
+                        {universal && name.length > 0 && fresh.length <= 500 && !combined.some(o => o.token.toLowerCase() === fresh.toLowerCase()) &&
+                            <TouchableOpacity accessibilityRole="button" style={styles.option} onPress={() => { onToggle(fresh); setQuery(''); }}>
+                                <Text style={{ color: tc.tint }}>+ {fresh}</Text>
+                            </TouchableOpacity>}
                         {visible.map((option) => (
                             <TouchableOpacity
                                 key={option.token}

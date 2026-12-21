@@ -61,7 +61,7 @@ fun StatusList(model: InboxViewModel) = with(model.menu) {
 fun HistoryTabs(model: InboxViewModel) = with(model.menu) {
     val tabs = history?.menuObjects("tabs") ?: return
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(c.cardBg).hairline(c.border, top = false).padding(horizontal = 12.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).hairline(c.border, top = false).padding(horizontal = 12.dp)) {
         for (tab in tabs) {
             val id = tab.getString("id")
             val selected = id == historyTab

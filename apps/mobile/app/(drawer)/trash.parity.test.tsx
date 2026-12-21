@@ -110,7 +110,7 @@ const projects: Project[] = [
   { id: 'tp-purged', title: 'Purged project', status: 'active', color: '#94a3b8', order: 3, tagIds: [], deletedAt: at('10'), purgedAt: at('11'), createdAt: at('01'), updatedAt: at('11') },
 ];
 const allTasks: Task[] = [
-  task('tt-report', 'Draft report', '05', { deletedAt: at('22', '09:00:00'), updatedAt: at('22', '09:00:00'), description: '# Heading\nbody', contexts: ['@office'] }),
+  task('tt-report', 'Draft report', '05', { deletedAt: at('22', '09:00:00'), updatedAt: at('22', '09:00:00'), description: '# Heading\nbody', tags: ['#office'] }),
   task('tt-call', 'Call plumber', '06', { status: 'waiting', deletedAt: at('20'), updatedAt: at('20'), areaId: 'a-home' }),
   task('tt-proj', 'Launch checklist', '07', { deletedAt: at('21'), updatedAt: at('21'), projectId: 'tp-gone' }),
   task('tt-done', 'Finished and trashed', '07', { status: 'done', completedAt: at('15'), deletedAt: at('19'), updatedAt: at('19') }),

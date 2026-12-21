@@ -522,10 +522,10 @@ describe('native host contract: Process Inbox', () => {
 
         const unchanged = host.getInboxProcessingStep({ ...request, reload: true } as never);
         expect(unchanged.ok && unchanged.value.draft.title).toBe('typed');
-        await useTaskStore.getState().updateTask('inbox-a', { title: 'Edited in the editor', contexts: ['@desk'] });
+        await useTaskStore.getState().updateTask('inbox-a', { title: 'Edited in the editor', tags: ['#desk'] });
         const reloaded = host.getInboxProcessingStep({ ...request, reload: true } as never);
         if (!reloaded.ok) throw new Error(JSON.stringify(reloaded));
-        expect(reloaded.value).toMatchObject({ step: 'later', draft: { title: 'Edited in the editor', contexts: ['@desk'] } });
+        expect(reloaded.value).toMatchObject({ step: 'later', draft: { title: 'Edited in the editor', tags: ['#desk'] } });
         expect(host.getInboxProcessingStep({ ...request, reload: 'yes' } as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     });
 

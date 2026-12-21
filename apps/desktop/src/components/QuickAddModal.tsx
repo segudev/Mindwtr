@@ -1,3 +1,5 @@
+import { ThingsTags } from './things/ThingsTags';
+import { serializeTaskDraftTokens } from '@mindwtr/core/task-draft';
 import { thingsDesktop } from '../lib/things-desktop';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ClipboardEvent, SyntheticEvent } from 'react';
@@ -179,6 +181,9 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     );
     const { t } = useLanguage();
     const [value, setValue] = useState('');
+    const [pickerTags, setPickerTags] = useState('');
+    const [pickerContexts, setPickerContexts] = useState('');
+    const [showTags, setShowTags] = useState(false);
     const [selectedAreaId, setSelectedAreaId] = useState('');
     const [destinationOverride, setDestinationOverride] = useState<CaptureDestination>();
     const [initialProps, setInitialProps] = useState<Partial<Task> | null>(null);
@@ -357,6 +362,9 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
             setDestinationOverride(undefined);
             setAudioRecoveryPending(false);
             setFocusNewTask(Boolean(detail?.initialProps?.isFocusedToday));
+            setPickerTags('');
+            setPickerContexts('');
+            setShowTags(false);
             setValue(detail?.initialValue ?? '');
             setForcedCaptureMode(detail?.captureMode ?? null);
             setBulkQuickAddLines(null);
@@ -486,6 +494,9 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
         setInitialProps(null);
         setFocusNewTask(false);
         setValue('');
+        setPickerContexts('');
+        setPickerTags('');
+        setShowTags(false);
         setSelectedAreaId('');
         setDestinationOverride(undefined);
         setAudioRecoveryPending(false);
@@ -999,7 +1010,14 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
             extraAttachments,
         );
         return {
-            parsed,
+            parsed: pickerTags || pickerContexts ? {
+                ...parsed,
+                props: {
+                    ...parsed.props,
+                    tags: [...new Set([...(parsed.props.tags ?? []), ...serializeTaskDraftTokens(pickerTags, 'tags')])],
+                    contexts: [...new Set([...(parsed.props.contexts ?? []), ...serializeTaskDraftTokens(pickerContexts, 'contexts')])],
+                },
+            } : parsed,
             rawInput: input,
             fallbackTitle: extraAttachments?.[0]?.title || tFallback(t, 'quickAdd.pastedImageTitle', 'Screenshot'),
             projects: currentProjects,
@@ -1011,7 +1029,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
             selectedAreaId,
             starNewTask: focusNewTask && canFocusNewTask,
         };
-    }, [areas, canFocusNewTask, destinationOverride, focusNewTask, initialProps, projects, sections, selectedAreaId, t]);
+    }, [areas, canFocusNewTask, destinationOverride, focusNewTask, initialProps, pickerContexts, pickerTags, projects, sections, selectedAreaId, t]);
 
     const createTaskFromParsedQuickAdd = useCallback(async ({
         currentAreas,
@@ -1185,6 +1203,9 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
 
 
                 setValue('');
+                setPickerContexts('');
+                setPickerTags('');
+                setShowTags(false);
                 setFocusNewTask(false);
                 setPastedImageError(null);
                 resetPastedImageAttachments(false);
@@ -1472,6 +1493,15 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                                 <FocusStarIcon filled={focusNewTask} className="h-[18px] w-[18px]" />
                             </button>
                         </div>
+                        {thingsDesktop && (showTags ? <ThingsTags
+                            value={pickerTags} contexts={pickerContexts} onChange={setPickerTags} onContexts={setPickerContexts}
+                            projectId={effectiveDestination.kind === 'project' ? effectiveDestination.id : ''}
+                            areaId={effectiveDestination.kind === 'area' ? effectiveDestination.id : ''}
+                            label={t('taskEdit.tagsLabel')} removeLabel={t('common.remove')}
+                            newTagLabel={settings.language === 'fr' ? 'Nouveau mot-clé' : 'New tag'} autoFocus />
+                            : <button type="button" className="text-sm text-muted-foreground" onClick={() => setShowTags(true)}>
+                                + {t('taskEdit.tagsLabel')}
+                            </button>)}
                         <QuickAddPreview entries={previewEntries} />
                         {audioRecoveryPending ? <p role="status" className="text-xs text-muted-foreground">
                             {t('quickAdd.audioReady')}

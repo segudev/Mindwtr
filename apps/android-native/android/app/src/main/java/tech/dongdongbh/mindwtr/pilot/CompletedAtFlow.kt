@@ -159,7 +159,7 @@ private fun TimeSpentCard(flow: CompletedAtModel, open: JSONObject) {
     BackHandler { flow.close() }
     Box(Modifier.fillMaxSize().imePadding().background(theme.menuScrim).semantics { testTagsAsResourceId = true }
         .pointerInput(Unit) { detectTapGestures { flow.close() } }.padding(24.dp), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(16.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp).testTag("completed-at-card")) {
             Text(words.getString("title"), style = rnText(16, 600), color = c.text, textAlign = TextAlign.Center,
@@ -173,7 +173,7 @@ private fun TimeSpentCard(flow: CompletedAtModel, open: JSONObject) {
                 Text(label, style = rnText(15, 600), color = c.tint, textAlign = TextAlign.Center)
             }
             Text(words.getString("label"), style = rnText(13, 500), color = c.secondaryText, modifier = Modifier.padding(bottom = 6.dp))
-            val field = RoundedCornerShape(8.dp)
+            val field = Corners.controlShape
             BasicTextField(flow.minutes, flow::type, singleLine = true, cursorBrush = SolidColor(c.tint), textStyle = rnText(16, 400).copy(color = c.text),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth().clip(field).background(c.inputBg).rnBorder(1.dp, c.border, field)

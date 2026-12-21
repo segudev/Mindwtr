@@ -136,7 +136,8 @@ describe('useTaskSelection', () => {
             let written!: Promise<boolean>;
             act(() => { written = selection.organizeSelectedTasks({ contexts: ['@home'] }); });
             await act(async () => { await finish(); await written; });
-            expect(useTaskStore.getState()._tasksById.get('a')?.contexts).toEqual(['@desk', '@phone', '@home']);
+            // Contexts are tags in this fork: the organized and published contexts land as tags.
+            expect(useTaskStore.getState()._tasksById.get('a')?.tags).toEqual(['#remote', '#x', '#desk', '#phone', '#home']);
         });
 
         it('refuses a scoped organize when a pending sync adds an estimate to a selected task', async () => {
@@ -158,7 +159,7 @@ describe('useTaskSelection', () => {
             let written!: Promise<boolean>;
             act(() => { written = selection.organizeSelectedTasks({ contexts: ['@home'], timeEstimate: null }); });
             await act(async () => { await finish(); await written; });
-            expect(useTaskStore.getState()._tasksById.get('a')).toMatchObject({ contexts: ['@desk', '@home'], timeEstimate: '15min' });
+            expect(useTaskStore.getState()._tasksById.get('a')).toMatchObject({ contexts: [], tags: ['#x', '#desk', '#home'], timeEstimate: '15min' });
         });
     });
 

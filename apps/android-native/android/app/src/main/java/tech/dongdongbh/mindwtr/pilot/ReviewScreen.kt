@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,18 +65,19 @@ fun ReviewList(model: InboxViewModel) = with(model.menu) {
     BackHandler(enabled = bulk != null && dialog == null && model.failedAction == null) { endSelection(); reload() }
     LazyColumn(Modifier.fillMaxSize().testTag("review-list"), contentPadding = PaddingValues(bottom = 16.dp)) {
         if (bulk == null) item(key = "actions") {
-            FlowRow(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).padding(horizontal = 16.dp, vertical = 10.dp),
+            // The tab's own tools sit under the shared header on the page itself, as on Inbox, not in a separate band.
+            FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val expansion = view.getJSONObject("expansion")
                 val off = expansion.getBoolean("disabled")
-                val shape = RoundedCornerShape(10.dp)
+                val shape = Corners.controlShape
                 val label = expansion.getString("label")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.fade(if (off) 0.45f else 1f).size(42.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
-                        .clickable(enabled = idle && !off, role = Role.Button) { reviewExpansion(JSONObject().put("type", "cycle")) }
+                    LongPressHint(label) { hint -> Box(Modifier.fade(if (off) 0.45f else 1f).size(44.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
+                        .combinedClickable(enabled = idle && !off, role = Role.Button, onLongClick = hint) { reviewExpansion(JSONObject().put("type", "cycle")) }
                         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
                         Icon(if (expansion.getBoolean("allExpanded")) Lucide.ChevronsUp else Lucide.ChevronsDown, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
-                    }
+                    } }
                     scope?.let { ReviewScopeChip(it, idle) { openDialog("reviewScope") } }
                 }
                 val start = view.getJSONObject("startReview")
@@ -88,7 +90,19 @@ fun ReviewList(model: InboxViewModel) = with(model.menu) {
         bulk?.let { bar -> item(key = "bulk") { ReviewBulkBar(model, bar, selected) } }
         if (shown.items.isEmpty()) view.menuText("empty")?.let { empty ->
             item(key = "empty") {
-                Text(empty, style = rnText(16, 400), color = c.secondaryText, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
+                Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(empty, style = rnText(16, 400), color = c.secondaryText, textAlign = TextAlign.Center)
+                    // Nothing due: offer the other scope the message points to, instead of leaving the reader to find the chip.
+                    val other = scope?.takeIf { it.getString("selected") == "due" }?.menuObjects("options")?.firstOrNull { it.getString("id") == "all" }
+                    if (other != null) {
+                        val shape = Corners.controlShape
+                        Box(Modifier.heightIn(min = 44.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
+                            .clickable(enabled = idle, role = Role.Button) { reviewScope("all") }.padding(horizontal = 16.dp).testTag("review-empty-all"),
+                            contentAlignment = Alignment.Center) {
+                            Text(other.getString("label"), style = rnText(15, 600), color = c.text)
+                        }
+                    }
+                }
             }
         }
         items(shown.items, key = { it.key }) { item ->
@@ -182,7 +196,7 @@ private fun ReviewProject(model: InboxViewModel, project: JSONObject) = with(mod
 private fun ReviewBulkBar(model: InboxViewModel, bulk: JSONObject, selected: List<String>) = with(model.menu) {
     val c = LocalTheme.current.colors
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
+    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(bulk.getString("countLabel"), style = rnText(12, 600), color = c.secondaryText)
@@ -195,7 +209,7 @@ private fun ReviewBulkBar(model: InboxViewModel, bulk: JSONObject, selected: Lis
                 val filled = id == "organize" || id == "markReviewed"
                 val on = idle && action.getBoolean("enabled") && selected.isNotEmpty()
                 Text(action.getString("label"), style = rnText(12, 600), color = if (filled) c.onTint else c.text,
-                    modifier = Modifier.fade(if (on) 1f else 0.5f).clip(RoundedCornerShape(6.dp)).background(if (filled) c.tint else c.filterBg)
+                    modifier = Modifier.fade(if (on) 1f else 0.5f).clip(Corners.controlShape).background(if (filled) c.tint else c.filterBg)
                         .clickable(enabled = on, role = Role.Button) {
                             when (id) {
                                 "organize" -> openOrganize()
@@ -228,7 +242,7 @@ fun ReviewDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
     val selected = bulk?.optJSONArray("selectedIds").ids()
     Box(Modifier.fillMaxSize().windowScrim(theme.pickerScrim).clickable(role = Role.Button) { keepDialog(null) }.windowImePadding().padding(20.dp),
         contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }
+        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(Corners.floatingShape).background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }
             .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val cancel: String
             when (kind) {
@@ -237,7 +251,7 @@ fun ReviewDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
                     cancel = start.getString("cancelLabel")
                     ModalTitle(start.getString("label"))
                     for (option in start.menuObjects("options")) {
-                        val shape = RoundedCornerShape(10.dp)
+                        val shape = Corners.controlShape
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
                             .clickable(role = Role.Button) { keepDialog(null); openReview(option.getString("id")) }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -253,7 +267,7 @@ fun ReviewDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
                         val id = option.getString("id")
                         val on = id == scope.getString("selected")
                         val helpKey = if (id == "due") "review.dueHelp" else "review.overviewHelp"
-                        val shape = RoundedCornerShape(10.dp)
+                        val shape = Corners.controlShape
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, if (on) c.tint else c.border, shape)
                             .selectable(selected = on, enabled = idle, role = Role.RadioButton) { keepDialog(null); if (!on) reviewScope(id) }
                             .padding(12.dp).testTag("review-scope-$id"), verticalAlignment = Alignment.CenterVertically) {
@@ -264,7 +278,7 @@ fun ReviewDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
                             if (on) Icon(Lucide.Check, null, tint = c.tint, modifier = Modifier.size(18.dp))
                         }
                     }
-                    val shape = RoundedCornerShape(10.dp)
+                    val shape = Corners.controlShape
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
                         .clearAndSetSemantics { contentDescription = "${t("nav.done")} ${t("common.tasks")}"; role = Role.Button; testTag = "review-scope-done"
                             onClick { keepDialog(null); openRoute("/done"); true } }
@@ -280,7 +294,7 @@ fun ReviewDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
                     ModalTitle(move.menuObjects("actions").firstOrNull { it.getString("id") == "moveTo" }?.getString("label").orEmpty())
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (status in move.menuObjects("statuses")) {
-                            val shape = RoundedCornerShape(10.dp)
+                            val shape = Corners.controlShape
                             Text(status.getString("label"), style = rnText(12, 600), color = c.text, modifier = Modifier.clip(shape).background(c.filterBg)
                                 .rnBorder(1.dp, c.border, shape).clickable(enabled = idle && selected.isNotEmpty(), role = Role.Button) {
                                     keepDialog(null)
@@ -294,7 +308,7 @@ fun ReviewDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
                     cancel = tag.getString("cancelLabel")
                     ModalTitle(tag.getString("title"))
                     val text = open.optString("text")
-                    val shape = RoundedCornerShape(8.dp)
+                    val shape = Corners.controlShape
                     BasicTextField(text, { keepDialog(JSONObject(open.toString()).put("text", it)) }, singleLine = true,
                         textStyle = rnText(14, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = tag.getString("placeholder") }.testTag("menu-dialog-field"),
@@ -326,7 +340,7 @@ fun ReviewDialog(model: InboxViewModel, open: JSONObject) = with(model.menu) {
 @Composable
 private fun ReviewScopeChip(scope: JSONObject, enabled: Boolean, open: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     val label = scope.menuObjects("options").firstOrNull { it.getString("id") == scope.getString("selected") }?.getString("label").orEmpty()
     val help = scope.getString("help")
     Row(Modifier.heightIn(min = 42.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)

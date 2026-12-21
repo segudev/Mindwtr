@@ -63,7 +63,7 @@ internal fun SchedulePicker(day: String?, clock: String?, enabled: Boolean, pick
                             setTime: (String) -> Unit, clearTime: () -> Unit) {
     val c = LocalTheme.current.colors
     val dates = remember { scheduleDays(GregorianCalendar()) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("quickDate.today", "quickDate.tomorrow", "quickDate.nextWeek").forEachIndexed { index, label ->
             val selected = dates.indexOf(day) == index
@@ -150,7 +150,7 @@ internal fun ScheduleClock(clock: String?, dismiss: () -> Unit, apply: (String) 
     var hour by rememberSaveable { mutableIntStateOf(h) }
     var minute by rememberSaveable { mutableIntStateOf(m) }
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.width(300.dp).clip(RoundedCornerShape(22.dp)).background(c.cardBg).padding(18.dp)) {
+        Column(Modifier.width(300.dp).clip(Corners.floatingShape).background(c.cardBg).padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = dismiss) { Icon(Lucide.X, t("common.cancel"), tint = c.secondaryText) }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -170,10 +170,10 @@ internal fun ScheduleClock(clock: String?, dismiss: () -> Unit, apply: (String) 
 private fun RowScope.ClockColumn(tag: String, count: Int, value: Int, select: (Int) -> Unit) {
     val c = LocalTheme.current.colors
     val state = rememberLazyListState((value - 2).coerceAtLeast(0))
-    LazyColumn(Modifier.weight(1f).heightIn(max = 240.dp).clip(RoundedCornerShape(14.dp)).background(c.inputBg)
+    LazyColumn(Modifier.weight(1f).heightIn(max = 240.dp).clip(Corners.controlShape).background(c.inputBg)
         .testTag("schedule-$tag"), state = state) {
         items(count) { n ->
-            Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+            Box(Modifier.fillMaxWidth().height(48.dp).clip(Corners.controlShape)
                 .then(if (n == value) Modifier.background(c.tint) else Modifier)
                 .clickable(role = Role.RadioButton) { select(n) }.semantics { selected = n == value }, contentAlignment = Alignment.Center) {
                 Text(n.toString().padStart(2, '0'), style = rnText(18, 600), color = if (n == value) c.onTint else c.text)
@@ -186,7 +186,7 @@ private fun RowScope.ClockColumn(tag: String, count: Int, value: Int, select: (I
 internal fun ScheduleDayDialog(start: String, dismiss: () -> Unit, pick: (String) -> Unit) {
     val c = LocalTheme.current.colors
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.clip(RoundedCornerShape(22.dp)).background(c.cardBg).verticalScroll(rememberScrollState()).padding(12.dp)) {
+        Column(Modifier.clip(Corners.floatingShape).background(c.cardBg).verticalScroll(rememberScrollState()).padding(12.dp)) {
             MonthGrid(start.takeIf { pickerStart(it) != null }, remember { GregorianCalendar().iso() }, true) {
                 dismiss()
                 pick(it)
@@ -194,3 +194,5 @@ internal fun ScheduleDayDialog(start: String, dismiss: () -> Unit, pick: (String
         }
     }
 }
+
+internal fun pickedDayToday(): String = scheduleDays(GregorianCalendar()).first()

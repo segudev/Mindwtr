@@ -111,7 +111,7 @@ describe('native host contract: project next-action prompt', () => {
         const host = await openHost({ tasks: [task('last', 'next')], projects: [project()] });
         await complete(host, 'last');
         const plain = value(await host.runProjectNextAction({ requestId: generateUUID(), taskId: 'last', action: 'add', text: ' Draft brief @phone ', openAfterSave: false, projectId: 'project', sectionId: null }));
-        expect(stored(plain.id)).toMatchObject({ status: 'next', projectId: 'project', contexts: ['@phone'] });
+        expect(stored(plain.id)).toMatchObject({ status: 'next', projectId: 'project', contexts: [], tags: ['#phone'] });
         const waiting = value(await host.runProjectNextAction({ requestId: generateUUID(), taskId: 'last', action: 'add', text: 'Hear back /waiting', openAfterSave: false, projectId: 'project', sectionId: null }));
         expect(stored(waiting.id)).toMatchObject({ status: 'waiting', projectId: 'project' });
     });

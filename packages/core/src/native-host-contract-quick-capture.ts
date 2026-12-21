@@ -1,3 +1,4 @@
+import { foldContextsIntoTags } from './tag-rules';
 import { createTaskTokenUsageAccumulator, getFrequentTaskTokensFromUsage } from './task-token-usage';
 import { formatTaskTokenInput } from './task-token-input';
 import { acceptCaptureSuggestion, captureAutocompleteSuggestions, captureAutocompleteTrigger } from './capture-autocomplete';
@@ -6,12 +7,13 @@ import { freezeQuickCaptureAudioDestination } from './quick-capture-model';
 import { applyPreparedCaptureData, applyPreparedCaptureLinesData } from './prepared-capture-data';
 import { serializeBackupData } from './backup-transfer';
 import { applyCapturedProject, resolveCaptureAreaQuery, resolveCaptureProjectQuery, withCapturedWebLink, type CaptureTaskPlan } from './capture';
-import { safeParseDate, type DateFormatter } from './date';
+import { getDateFormattingConfig, safeParseDate, type DateFormatter, type DateFormattingConfig } from './date';
+import { formatTaskScheduleDisplay } from './task-schedule-display';
 import { normalizeDueReminderLeadMinutes, normalizeStartReminderLeadMinutes } from './due-reminder-lead';
 import type { TranslateFn } from './i18n';
 import { NATIVE_HOST_CONTRACT_VERSION, NATIVE_HOST_MAX_WINDOW, type NativeHostResult } from './native-host-contract';
 import { createNativeRequestReceipts, requestProjects, requestRowId, withRequestProject } from './native-request-receipts';
-import { buildQuickAddParseOptions, type QuickAddParseOptions } from './quick-add';
+import { buildQuickAddParseOptions, parseQuickAdd, type QuickAddParseOptions } from './quick-add';
 import {
     applyQuickCaptureEdit,
     buildQuickCaptureAreaPicker,
@@ -25,6 +27,7 @@ import {
     getQuickCaptureContextChoices,
     normalizeQuickCaptureContext,
     getQuickCaptureInvalidDateNotice,
+    getQuickCapturePickedDueDate,
     planQuickCaptureSave,
     planQuickCaptureTask,
     QUICK_CAPTURE_PRIORITY_OPTIONS,
@@ -43,6 +46,7 @@ import { resolveFeatureFlags } from './resolve-feature-flags';
 import { isSandboxMode } from './sandbox';
 import { flushPendingSave, getStorageAdapter, useTaskStore } from './store';
 import type { AppData, AppSettings, Attachment, Project, Task, TaskPriority, TimeEstimate } from './types';
+import { universalTagChoices } from './hierarchy-utils';
 import { getSavedTaxonomyTokens } from './taxonomy-catalog';
 import { buildNewTask } from './task-creation';
 import { buildNewProject } from './store-projects/project-actions';
@@ -72,6 +76,8 @@ export type QuickCaptureDeps = {
     t: () => TranslateFn;
 
     formatDate: () => DateFormatter;
+    /** The user's date settings for the Date chip; the global configuration only where no host passes them (voice tests). */
+    dateFormatting?: () => DateFormattingConfig;
     requestIdPattern: RegExp;
 };
 
@@ -126,9 +132,13 @@ function captureShortcuts(tasks: readonly Task[], ctx: QuickCaptureContext): Cap
 }
 
 export type NativeQuickCaptureView = QuickCaptureView & CaptureShortcuts & {
+    tagChoices: string[];
     reminderDefault: boolean;
     projectAreaLabel: string;
     startClock: string | null;
+    /** The Date chip's labels, relative like the lists: the picked date, else one typed in the text ("tomorrow"). */
+    dueChip: string | null;
+    startChip: string | null;
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
 
     revision: string;
@@ -223,8 +233,9 @@ const validChecklist = (value: unknown) => Array.isArray(value) && value.length 
     && new Set(value.map(item => item.id)).size === value.length;
 
 const validCanvas = (value: unknown) => value === undefined || (isObjectRecord(value)
-    && hasKeys(value, [], ['status', 'tags', 'checklist', 'reminderPolicy', 'repeat'])
+    && hasKeys(value, [], ['status', 'tags', 'contexts', 'checklist', 'reminderPolicy', 'repeat'])
     && (value.status === undefined || ['inbox', 'next', 'waiting', 'someday', 'reference', 'done'].some(s => s === value.status))
+    && (value.contexts === undefined || isStrings(value.contexts))
     && (value.tags === undefined || isStrings(value.tags))
     && (value.checklist === undefined || validChecklist(value.checklist))
     && (value.reminderPolicy === undefined || value.reminderPolicy === 'send' || value.reminderPolicy === 'skip')
@@ -569,7 +580,7 @@ export const isTaskOfPlan = (task: Task, plan: CaptureTaskPlan, requestId: strin
         || (props.isFocusedToday === true && props.status === 'inbox' && task.status === 'next');
     return !task.deletedAt && task.title === plan.title.trim() && projectMatches
         && (task.areaId ?? null) === (props.areaId ?? null)
-        && sameTokens(task.contexts, props.contexts) && sameTokens(task.tags, props.tags)
+        && sameTokens(foldContextsIntoTags(task.tags, task.contexts), foldContextsIntoTags(props.tags, props.contexts))
         && statusMatches
         && (task.priority ?? null) === (props.priority ?? null)
         && (task.dueDate ?? null) === (props.dueDate ?? null)
@@ -758,15 +769,17 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
     };
 
     // A view is built on every keystroke. Re-rank only on a store change.
-    let shortcuts: (Pick<QuickCaptureContext, 'projects' | 'areas'> & { tasks: Task[]; data: CaptureShortcuts }) | undefined;
+    let shortcuts: (Pick<QuickCaptureContext, 'projects' | 'areas'> & { tasks: Task[]; taxonomy: AppSettings["taxonomy"]; tagChoices: string[]; data: CaptureShortcuts }) | undefined;
     const view = (text: string, options: QuickCaptureOptions, picker: NativeQuickCapturePickerInput | null): NativeHostResult<NativeQuickCaptureView> => {
         const ctx = context();
         const built = buildQuickCaptureView(text, options, ctx);
         const destination = built.destination.value;
         const projectArea = destination.kind === 'project' ? ctx.projects.find(p => p.id === destination.id)?.areaId : null;
         const tasks = useTaskStore.getState()._allTasks;
-        if (!shortcuts || shortcuts.tasks !== tasks || shortcuts.projects !== ctx.projects || shortcuts.areas !== ctx.areas) {
-            shortcuts = { tasks, projects: ctx.projects, areas: ctx.areas, data: captureShortcuts(tasks, ctx) };
+        if (!shortcuts || shortcuts.taxonomy !== ctx.settings.taxonomy || shortcuts.tasks !== tasks || shortcuts.projects !== ctx.projects || shortcuts.areas !== ctx.areas) {
+            shortcuts = { tasks, taxonomy: ctx.settings.taxonomy,
+                tagChoices: universalTagChoices(tasks, ctx.projects, ctx.settings).slice(0, 100),
+                projects: ctx.projects, areas: ctx.areas, data: captureShortcuts(tasks, ctx) };
         }
         const { frequentContexts, recentDestination } = shortcuts.data;
         const suggestDestination = built.destination.value.kind === 'none' && !built.destination.pendingProjectTitle;
@@ -781,9 +794,17 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             if (!built.priority) return fail('INVALID_INPUT', 'The priority picker is off while Priorities are off');
             shown = { kind: 'priority', ...buildQuickCapturePriorityPicker(options, ctx) };
         }
+        // The Date chip also carries typed dates; the phone hides the preview's Due and Start pills itself, so this view keeps React Native parity.
+        const dateFormatting = deps.dateFormatting?.() ?? getDateFormattingConfig();
+        const parsed = text.trim() ? parseQuickAdd(text.trim(), [...ctx.projects], ctx.now, [...ctx.areas], ctx.parseOptions) : null;
+        const typed = (value: string | undefined, kind: 'due' | 'start') => value
+            ? formatTaskScheduleDisplay({ value, kind, relative: true, now: ctx.now, dateFormatting, t: ctx.t })?.label ?? null
+            : null;
+        const dueChip = typed(getQuickCapturePickedDueDate(options, ctx.formatDate) ?? parsed?.props.dueDate ?? parsed?.detectedDate?.date, 'due');
+        const startChip = typed(options.startTime ?? parsed?.props.startTime, 'start');
         return {
             ok: true,
-            value: { ...built, frequentContexts,
+            value: { ...built, tagChoices: shortcuts.tagChoices, frequentContexts, dueChip, startChip,
                 reminderDefault: ctx.settings.taskReminderDefault !== 'skip',
                 projectAreaLabel: projectArea ? ctx.areas.find(a => a.id === projectArea)?.name ?? '' : '',
                 startClock: options.startTime && isInstant(options.startTime) ? ctx.formatDate(new Date(options.startTime), 'HH:mm') : null,
@@ -886,7 +907,7 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             const state = useTaskStore.getState();
             const trigger = input.selectionEnd !== undefined && input.selectionEnd !== input.caret ? null : captureAutocompleteTrigger(input.text, input.caret);
             if (!trigger) return { ok: true as const, value: { originalText: input.text, caret: input.caret, items: [] } };
-            const tags = trigger.marker !== '#' ? [] : [...getSavedTaxonomyTokens(state.settings, 'tag'), ...state._allTasks.filter(task => !task.deletedAt).flatMap(task => task.tags ?? [])];
+            const tags = trigger.marker === '+' ? [] : [...getSavedTaxonomyTokens(state.settings, 'tag'), ...state._allTasks.filter(task => !task.deletedAt).flatMap(task => task.tags ?? [])];
             const suggestions = captureAutocompleteSuggestions(trigger, state.projects, trigger.marker === '@' ? contextHistory() : [], tags,
                 { tasks: state._allTasks, recent: input.recent });
             const items = suggestions.map(suggestion => ({ label: suggestion.label,

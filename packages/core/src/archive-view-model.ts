@@ -31,7 +31,7 @@ export type ArchiveSegment = 'tasks' | 'projects';
 export const ARCHIVE_SEGMENTS: readonly ArchiveSegment[] = ['tasks', 'projects'];
 
 
-export const ARCHIVE_TASK_GROUP_OPTIONS = ['none', 'completedDate', 'context', 'area', 'project', 'tag'] as const;
+export const ARCHIVE_TASK_GROUP_OPTIONS = ['none', 'completedDate', 'area', 'project', 'tag'] as const;
 export type ArchiveTaskGroupBy = typeof ARCHIVE_TASK_GROUP_OPTIONS[number];
 
 export function getArchiveSegmentLabel(segment: ArchiveSegment, t: (key: string) => string): string {

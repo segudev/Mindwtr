@@ -239,7 +239,7 @@ it('keeps relative due and selected-slot override frozen when clock and timezone
     const { task, intent } = planned.prepared;
     expect(task.title).toBe('Read');
     expect(task.status).toBe('next');
-    expect(task.contexts).toContain('@phone');
+    expect(task.tags).toContain('#phone');
     expect(task.tags).toContain('#notes');
     expect(task.startTime).toBe(edited.startAt);
     expect(task.dueDate).toBeTruthy();

@@ -64,7 +64,8 @@ export function resolveProcessInboxPlan(settings?: AppData['settings']): Process
     const visibleFields: Record<ProcessInboxPlanField, boolean> = {
         project: isVisible('project'),
         area: isVisible('area'),
-        contexts: contextStepEnabled && isVisible('contexts'),
+        // Contexts are tags in this fork: Process Inbox shows only the Tags row.
+        contexts: false,
         tags: contextStepEnabled && isVisible('tags'),
         priority: prioritiesEnabled && isVisible('priority'),
         energyLevel: isVisible('energyLevel'),

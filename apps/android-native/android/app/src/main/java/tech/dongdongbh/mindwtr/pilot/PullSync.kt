@@ -25,7 +25,7 @@ fun PullToSync(model: InboxViewModel, modifier: Modifier, content: @Composable B
     val c = LocalTheme.current.colors
     val state = model.pullSync
     PullToRefreshBox(isRefreshing = state == "syncing", onRefresh = model::pullToSync, modifier = modifier, indicator = {
-        if (state != "idle") Box(Modifier.align(Alignment.TopCenter).size(112.dp, 4.dp).clip(RoundedCornerShape(2.dp))
+        if (state != "idle") Box(Modifier.align(Alignment.TopCenter).size(112.dp, 4.dp).clip(Corners.controlShape)
             .background(when (state) { "error" -> c.danger; "success" -> c.success; else -> c.tint }))
     }, content = content)
 }

@@ -68,7 +68,7 @@ fun ContextsList(model: InboxViewModel) = with(model.menu) {
     BackHandler(enabled = bulk != null && dialog == null && model.failedAction == null) { endSelection(); reload() }
     LazyColumn(Modifier.fillMaxSize().testTag("contexts-list"), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "search") {
-            Row(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).padding(12.dp),
+            Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ListSearchField(own("contexts").optString("searchQuery"), view.getString("searchPlaceholder"), Modifier.weight(1f)) {
                     typeSearch("contexts", "searchQuery", it)
@@ -95,13 +95,13 @@ fun ContextsList(model: InboxViewModel) = with(model.menu) {
             }
         }
         item(key = "chips") {
-            Column(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).padding(top = 4.dp, bottom = 6.dp)) {
+            Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(top = 4.dp, bottom = 6.dp)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     for (chip in view.menuObjects("chips")) {
                         val on = chip.getBoolean("selected")
                         val count = chip.getInt("count")
-                        val shape = RoundedCornerShape(16.dp)
+                        val shape = Corners.floatingShape
 
 
                         val additive = chip.optJSONObject("additive")
@@ -111,7 +111,7 @@ fun ContextsList(model: InboxViewModel) = with(model.menu) {
                             .semantics { contentDescription = chip.getString("accessibilityLabel"); this.selected = on }.padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(chip.getString("label"), style = rnText(13, 500), color = if (on) c.onTint else c.text)
-                            Box(Modifier.widthIn(min = 18.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.cardBg else theme.chipBadge)
+                            Box(Modifier.widthIn(min = 18.dp).clip(Corners.controlShape).background(if (on) c.cardBg else theme.chipBadge)
                                 .padding(horizontal = 5.dp, vertical = 1.dp), contentAlignment = Alignment.Center) {
                                 Text("$count", style = rnText(10, 600), color = if (on) c.text else c.secondaryText)
                             }
@@ -122,13 +122,13 @@ fun ContextsList(model: InboxViewModel) = with(model.menu) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(mode.getString("label"), style = rnText(11, 600), color = c.secondaryText)
-                        val control = RoundedCornerShape(8.dp)
+                        val control = Corners.controlShape
                         Row(Modifier.clip(control).background(c.filterBg).rnBorder(1.dp, c.border, control).padding(2.dp)) {
                             for (option in mode.menuObjects("options")) {
                                 val on = option.getBoolean("selected")
                                 val label = option.getString("label")
                                 Text(label, style = rnText(12, 600), color = if (on) c.onTint else c.text, textAlign = TextAlign.Center,
-                                    modifier = Modifier.widthIn(min = 52.dp).clip(RoundedCornerShape(6.dp)).then(if (on) Modifier.background(c.tint) else Modifier)
+                                    modifier = Modifier.widthIn(min = 52.dp).clip(Corners.controlShape).then(if (on) Modifier.background(c.tint) else Modifier)
                                         .selectable(selected = on, enabled = idle, role = Role.RadioButton) { contextsMatchMode(option.getString("mode")) }
                                         .padding(horizontal = 12.dp, vertical = 6.dp))
                             }
@@ -164,7 +164,7 @@ private fun ContextsBulkBar(model: InboxViewModel, bulk: JSONObject, selected: L
     val theme = LocalTheme.current
     val c = theme.colors
     val any = idle && selected.isNotEmpty()
-    Column(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
+    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(bulk.getString("countLabel"), style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.weight(1f))
@@ -194,7 +194,7 @@ private fun ContextsBulkBar(model: InboxViewModel, bulk: JSONObject, selected: L
 @Composable
 fun ListSearchField(value: String, placeholder: String, modifier: Modifier, onChange: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     BasicTextField(value, onChange, singleLine = true, textStyle = rnText(16, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), modifier = modifier.semantics { contentDescription = placeholder }.testTag("list-search"),
         decorationBox = { inner ->
@@ -278,7 +278,7 @@ fun TokenPicker(model: InboxViewModel, open: JSONObject) = with(model.menu) {
     }
     Box(Modifier.fillMaxSize().windowScrim(theme.pickerScrim).clickable(role = Role.Button) { keepDialog(null) }.windowImePadding().padding(20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }
             .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val title = picker.getString("title")
@@ -288,7 +288,7 @@ fun TokenPicker(model: InboxViewModel, open: JSONObject) = with(model.menu) {
             run {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-                val field = RoundedCornerShape(12.dp)
+                val field = Corners.controlShape
                 BasicTextField(text, { typed -> typeToken(JSONObject(open.toString()).put("text", typed).apply { if (!multi && picked.firstOrNull() != typed) put("picked", JSONArray()) }) },
                     singleLine = true, textStyle = rnText(15, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -301,7 +301,7 @@ fun TokenPicker(model: InboxViewModel, open: JSONObject) = with(model.menu) {
                         }
                     })
             }
-            val list = RoundedCornerShape(14.dp)
+            val list = Corners.controlShape
             val tokens = picker.optJSONArray("tokens").ids()
             Box(Modifier.testTag("token-picker-list").fillMaxWidth().heightIn(max = 240.dp).clip(list).background(c.bg).rnBorder(1.dp, c.border, list)
                 .verticalScroll(rememberScrollState()).padding(12.dp)) {
@@ -310,8 +310,8 @@ fun TokenPicker(model: InboxViewModel, open: JSONObject) = with(model.menu) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (token in tokens) {
                         val on = token in picked
-                        Text(token, style = rnText(13, 600), color = if (on) c.onTint else c.text, modifier = Modifier.clip(CircleShape)
-                            .background(if (on) c.tint else c.filterBg).rnBorder(1.dp, if (on) c.tint else c.border, CircleShape)
+                        Text(token, style = rnText(13, 600), color = if (on) c.onTint else c.text, modifier = Modifier.clip(Corners.controlShape)
+                            .background(if (on) c.tint else c.filterBg).rnBorder(1.dp, if (on) c.tint else c.border, Corners.controlShape)
                             .selectable(selected = on, role = Role.Button) {
 
                                 if (multi) keepDialog(JSONObject(open.toString()).put("picked", JSONArray(if (on) picked - token else picked + token)))

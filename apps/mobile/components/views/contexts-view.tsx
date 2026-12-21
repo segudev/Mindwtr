@@ -179,7 +179,7 @@ export function ContextsView({ initialSavedFilterId, initialContext }: { initial
   }, [requestedTokens]);
 
 
-  const contextsIndex = useMemo(() => buildContextsTokenIndex(scopedTasks, { includeFinished: true }), [scopedTasks]);
+  const contextsIndex = useMemo(() => buildContextsTokenIndex(scopedTasks, { includeFinished: true, projects, areas, settings }), [scopedTasks, projects, areas, settings]);
   const model = useMemo(() => buildContextsViewModel({
     index: contextsIndex,
     settings,

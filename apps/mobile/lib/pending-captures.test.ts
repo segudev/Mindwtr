@@ -1807,7 +1807,8 @@ describe('ingestPendingCaptures', () => {
         const [title, props] = addTask.mock.calls[0] as [string, Partial<Task>];
         expect(title).toBe('Buy milk');
         expect(props.dueDate).toBe('2026-07-24');
-        expect(props.contexts).toContain('@errands');
+        // Contexts are tags in this fork: the typed @errands lands as #errands.
+        expect(props.tags).toContain('#errands');
         expect(props.tags).toContain('#personal');
     });
 
@@ -1823,7 +1824,8 @@ describe('ingestPendingCaptures', () => {
 
         expect(title).toBe('Buy milk');
         expect(props.dueDate).toBe('2026-07-24');
-        expect(props.contexts).toContain('@errands');
+        // Contexts are tags in this fork: the typed @errands lands as #errands.
+        expect(props.tags).toContain('#errands');
         expect(props.tags).toContain('#personal');
     });
 

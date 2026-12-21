@@ -113,7 +113,7 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
         view.menuText("readOnlyHint")?.let { Text(it, style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(bottom = 16.dp)) }
         val labels = view.getJSONObject("markdownLabels")
         for (row in view.menuObjects("rows")) when (row.getString("type")) {
-            "title" -> Text(row.getString("value"), style = rnText(24, 600, 30, -0.4f), color = c.text,
+            "title" -> Text(row.getString("value"), style = editorTitleStyle, color = c.text,
                 modifier = Modifier.padding(bottom = 16.dp).semantics { heading() })
             "status" -> ViewCard {
                 val editable = row.getBoolean("editable") && !locked
@@ -129,7 +129,7 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
                     }
                     row.menuText("completeLabel")?.let { label ->
                         val enabled = !locked && writable && editor.previewCompletionSeq == null && !editor.checklistStructurePending && ai.working != "editor"
-                        val shape = RoundedCornerShape(10.dp)
+                        val shape = Corners.controlShape
                         Box(Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp).clip(shape).rnBorder(1.dp, c.tint, shape)
                             .testTag("task-preview-mark-done").combinedClickable(enabled = enabled, role = Role.Button,
                                 onLongClickLabel = t("task.completeBackdateHintMobile"), onLongClick = { completedAt.openEditor(saveOnPick = true) }) { completeEditor() }
@@ -153,7 +153,7 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
                     for (item in row.menuObjects("items")) {
                         val value = item.getString("value")
                         val spoken = item.getString("accessibilityLabel")
-                        val shape = RoundedCornerShape(12.dp)
+                        val shape = Corners.controlShape
                         val open = { follow(JSONObject().put("kind", "token").put("value", value)) }
                         Text(value, style = rnText(12, 600), color = c.text, modifier = Modifier.clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)
                             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; onClick { open(); true } }
@@ -163,7 +163,7 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
             }
             "description" -> Column(Modifier.padding(bottom = 16.dp)) {
                 ViewLabel(row.getString("label"))
-                val shape = RoundedCornerShape(10.dp)
+                val shape = Corners.controlShape
                 Box(Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).padding(12.dp)) {
                     MarkdownBlocks(row.menuObjects("blocks"), labels, follow)
                 }
@@ -175,7 +175,7 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
                 FlowRow(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 2) {
                     for (item in row.menuObjects("items")) {
-                        val shape = RoundedCornerShape(12.dp)
+                        val shape = Corners.controlShape
                         val enabled = !item.getBoolean("disabled")
                         val owner = AttachmentOwner("task", editor.id)
                         Column(Modifier.weight(1f).heightIn(min = 90.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
@@ -220,8 +220,8 @@ private fun ViewLabel(label: String) =
 @Composable
 private fun ViewCard(label: String? = null, spoken: String? = null, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape).background(c.cardBg)
+    val shape = Corners.controlShape
+    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().flatCard()
         .then(if (onClick != null) Modifier.clearAndSetSemantics { contentDescription = spoken ?: label.orEmpty(); role = Role.Button; onClick { onClick(); true } }
             .clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -235,7 +235,7 @@ private fun ViewCard(label: String? = null, spoken: String? = null, onClick: (()
 @Composable
 private fun StatusPill(status: String, label: String, enabled: Boolean, open: () -> Unit, backdate: (() -> Unit)? = null) {
     val colors = LocalTheme.current.status(status)
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     val spoken = t("task.aria.changeStatus").replace("{{status}}", label)
     Row(Modifier.fade(if (enabled) 1f else 0.6f).heightIn(min = 32.dp).clip(shape).background(colors.bg).rnBorder(1.dp, colors.border, shape)
         .clearAndSetSemantics {
@@ -311,12 +311,12 @@ internal fun MarkdownBlocks(blocks: List<JSONObject>, labels: JSONObject, follow
                 Text(runs(block), style = rnText(if (level == 1) 16 else if (level == 2) 15 else 14, 700, 20), color = c.text)
             }
             "rule" -> Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(c.border))
-            "code" -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.filterBg).rnBorder(1.dp, c.border, RoundedCornerShape(8.dp))) {
-                Text(block.getString("text"), style = rnText(12, 400, 18).copy(fontFamily = FontFamily.Monospace), color = c.text,
+            "code" -> Box(Modifier.fillMaxWidth().clip(Corners.controlShape).background(c.filterBg).rnBorder(1.dp, c.border, Corners.controlShape)) {
+                Text(block.getString("text"), style = rnText(12, 400, 18).copy(fontFamily = GeistMono), color = c.text,
                     modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 38.dp))
                 val copy = labels.getString("copyCode")
-                Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp).clip(RoundedCornerShape(7.dp)).background(c.filterBg)
-                    .rnBorder(1.dp, c.border, RoundedCornerShape(7.dp))
+                Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp).clip(Corners.controlShape).background(c.filterBg)
+                    .rnBorder(1.dp, c.border, Corners.controlShape)
                     .clearAndSetSemantics { contentDescription = copy; role = Role.Button; onClick { clipboard.setText(AnnotatedString(block.getString("text"))); true } }
                     .clickable { clipboard.setText(AnnotatedString(block.getString("text"))) },
                     contentAlignment = Alignment.Center) {
@@ -346,7 +346,7 @@ internal fun inline(runs: List<JSONObject>, labels: JSONObject, tint: androidx.c
             "bold" -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text) }
             "italic" -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(text) }
             "strike" -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(text) }
-            "code" -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg)) { append(if (text.isEmpty()) text else " $text ") }
+            "code" -> withStyle(SpanStyle(fontFamily = GeistMono, background = codeBg)) { append(if (text.isEmpty()) text else " $text ") }
             "link" -> {
                 val target = run.getJSONObject("target")
                 withLink(LinkAnnotation.Clickable(target.toString(), TextLinkStyles(SpanStyle(color = tint, textDecoration = TextDecoration.Underline))) { follow(target) }) { append(text) }
@@ -425,7 +425,7 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
             Text(field.getString("label").uppercase(), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(start = 6.dp).weight(1f))
             if (reorder) {
                 val label = labels.getString(if (ordering) "done" else "reorder")
-                val shape = RoundedCornerShape(8.dp)
+                val shape = Corners.controlShape
                 Box(Modifier.heightIn(min = 36.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
                     .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (structuralEnabled) onClick { ordering = !ordering; true } else disabled() }
                     .clickable(enabled = structuralEnabled) { ordering = !ordering }.padding(horizontal = 12.dp),
@@ -516,7 +516,7 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
                 }
                 if (details && field.getBoolean("canReset")) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp)) {
                     val reset = labels.getString("reset")
-                    val box = RoundedCornerShape(12.dp)
+                    val box = Corners.controlShape
                     val canReset = !locked && writable && failedAction == null
                     Box(Modifier.fade(if (canReset) 1f else 0.5f).heightIn(min = 44.dp).clip(box).background(c.cardBg).rnBorder(1.dp, c.border, box)
                         .clearAndSetSemantics { contentDescription = reset; role = Role.Button; testTag = "checklist-reset"; if (canReset) onClick { resetChecklist(); true } else disabled() }
@@ -562,7 +562,7 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
             contentDescription = label; role = Role.Checkbox; toggleableState = ToggleableState(done)
             if (!structuralLocked) onClick { editChecklist(JSONObject().put("kind", "toggle").put("index", index)); true } else disabled()
         }.clickable(enabled = !structuralLocked) { editChecklist(JSONObject().put("kind", "toggle").put("index", index)) }, contentAlignment = Alignment.Center) {
-            val box = RoundedCornerShape(6.dp)
+            val box = Corners.controlShape
             Box(Modifier.size(20.dp).clip(box).rnBorder(1.5.dp, if (done) c.tint else c.secondaryText, box).background(if (done) c.tint else c.bg), contentAlignment = Alignment.Center) {
                 if (done) Icon(Lucide.CheckBold, null, tint = c.onTint, modifier = Modifier.size(12.dp))
             }
@@ -597,11 +597,12 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
 @Composable
 internal fun ChecklistComposer(text: String, enabled: Boolean, focus: FocusRequester, change: (String) -> Unit, submit: () -> Unit) {
     val c = LocalTheme.current.colors
-    val label = t("taskEdit.tapToAdd")
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+    val label = t("taskEdit.addItem")
+    // Centred, not top-padded, so the box stays on the text line at every font scale.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clickable(enabled = enabled) { focus.requestFocus() },
             contentAlignment = Alignment.Center) {
-            Box(Modifier.size(20.dp).rnBorder(1.5.dp, c.secondaryText, RoundedCornerShape(6.dp)))
+            Box(Modifier.size(20.dp).rnBorder(1.5.dp, c.secondaryText, Corners.controlShape))
         }
         BasicTextField(text, change, enabled = enabled, singleLine = true,
             textStyle = rnText(16, 400, 22).copy(color = c.text), cursorBrush = SolidColor(c.tint),
@@ -615,7 +616,7 @@ internal fun ChecklistComposer(text: String, enabled: Boolean, focus: FocusReque
                     true
                 },
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 11.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text(label, style = rnText(16, 400, 22), color = c.secondaryText)
                     inner()
                 }

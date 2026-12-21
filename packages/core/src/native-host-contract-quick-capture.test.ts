@@ -46,6 +46,18 @@ describe('native host contract: the capture popup', () => {
     const chip = (view: NativeQuickCaptureView, kind: string) => view.preview.find((entry) => entry.kind === kind)?.value;
 
 
+    it('saves mixed picker selections without overwriting typed tags', async () => {
+        const { host } = await openHost();
+        const options = value(host.openQuickCapture()).options;
+        options.canvas = { contexts: ['@home'], tags: ['#home'] };
+        const captureId = generateUUID();
+        expect(value(await host.submitQuickCapture({ text: 'Write #draft', options, captureId }))).toMatchObject({ kind: 'saved' });
+        await flushPendingSave();
+        expect(useTaskStore.getState()._allTasks.find(task => task.id === captureId)).toMatchObject({
+            tags: expect.arrayContaining(['#home', '#draft']), contexts: [], // contexts are tags in this fork
+        });
+    });
+
     it('previews, refuses invalid leads, and saves reminder syntax through the native contract', async () => {
         const { host } = await openHost();
         const options = value(host.openQuickCapture()).options;
@@ -79,8 +91,9 @@ describe('native host contract: the capture popup', () => {
         const { host, recorder } = await openHost();
         const input = { text: 'Call @ after', caret: 6, recent: ['@phone'] };
         const items = value(host.getQuickCaptureAutocomplete({ ...input, editor: true })).items;
-        expect(items[0]).toEqual({ label: '@phone', tokenInput: '@phone', text: 'Call after', caret: 5 });
-        expect(value(host.getQuickCaptureAutocomplete(input)).items[0].text).toBe('Call @phone after');
+        // Contexts are tags in this fork: the @ trigger offers #phone.
+        expect(items[0]).toEqual({ label: '#phone', tokenInput: '#phone', text: 'Call after', caret: 5 });
+        expect(value(host.getQuickCaptureAutocomplete(input)).items[0].text).toBe('Call #phone after');
         expect(host.getQuickCaptureAutocomplete({ ...input, recent: Array(21).fill('@phone') })).toMatchObject({ ok: false });
         expect(recorder.log).toEqual([]);
     });
@@ -291,10 +304,9 @@ describe('native host contract: the capture popup', () => {
         const tasks = useTaskStore.getState()._allTasks;
         await useTaskStore.getState().addContext('saved unused');
         expect(useTaskStore.getState()._allTasks).toBe(tasks);
-        expect(value(host.getQuickCaptureView({ text: 'Plan', options: opened.options, picker: { kind: 'context', query: 'saved' } })).picker)
-            .toMatchObject({ items: [{ label: '@saved unused' }] });
-        expect(value(host.getQuickCaptureView({ text: 'Plan', options: opened.options, picker: { kind: 'context', query: '' } })).picker)
-            .toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ label: '@saved unused' })]) });
+        // Contexts are tags in this fork: the saved context is the tag #saved unused, offered by the Tags picker.
+        expect(value(host.getQuickCaptureView({ text: 'Plan', options: opened.options, picker: { kind: 'context', query: 'saved' } })).tagChoices)
+            .toContain('#saved unused');
     });
 
     it('opens with the default area and carries the edit on every control', async () => {
@@ -330,8 +342,9 @@ describe('native host contract: the capture popup', () => {
         expect(contexts.picker).toMatchObject({
             kind: 'context',
             add: { label: 'home off', edit: { type: 'addContexts', query: 'home off' } },
-            items: [{ label: '@home office', selected: false, edit: { type: 'toggleContext', value: '@home office' } }],
         });
+        // Contexts are tags in this fork: @home office is offered as #home office by the Tags picker.
+        expect(contexts.tagChoices).toContain('#home office');
     });
 
     it('suggests three frequent contexts and the last usable destination without assigning it', async () => {
@@ -389,6 +402,15 @@ describe('native host contract: the capture popup', () => {
         expect(edited.view.due.label).toBe('2026-10-01');
         expect(chip(edited.view, 'due')).toBe('2026-10-01');
         expect(chip(edited.view, 'start')).toBe('2026-09-25');
+    });
+
+    it('words the Date chip like the task lists, from a typed date or a picked one', async () => {
+        const { host } = await openHost('base');
+        const options = value(host.openQuickCapture()).options;
+        const typed = value(host.getQuickCaptureView({ text: 'Call plumber tomorrow', options }));
+        expect(typed.dueChip).toBe('Tomorrow');
+        expect(typed.startChip).toBeNull();
+        expect(value(host.getQuickCaptureView({ text: 'Call plumber', options })).dueChip).toBeNull();
     });
 
     it('keeps the planned day, deadline and note independent through quick capture', async () => {
@@ -458,13 +480,14 @@ describe('native host contract: the capture popup', () => {
 
         await useTaskStore.getState().addTask('Synced', { contexts: ['@focus time'] });
         const draft = value(host.getQuickCaptureView({ text: 'x @focus time', options }));
-        expect(draft.preview.filter((entry) => entry.kind === 'context').map((entry) => entry.value)).toEqual(['@focus']);
+        // Contexts are tags in this fork: the synced @focus time is #focus time.
+        expect(draft.preview.filter((entry) => entry.kind === 'tag').map((entry) => entry.value)).toEqual(['#focus']);
         const saved = value(await host.submitQuickCapture({ text: 'x @focus time', options, captureId: generateUUID() }));
         expect(saved).toMatchObject({ kind: 'saved', next: 'addAnother', reset: { text: '', options: { addAnother: true } } });
-        expect(useTaskStore.getState().tasks.find((task) => task.title === 'x time')?.contexts).toEqual(['@focus']);
+        expect(useTaskStore.getState().tasks.find((task) => task.title === 'x time')?.tags).toEqual(['#focus']);
         options = saved.kind === 'saved' ? saved.reset!.options : options;
         const next = value(host.getQuickCaptureView({ text: 'y @focus time', options }));
-        expect(next.preview.filter((entry) => entry.kind === 'context').map((entry) => entry.value)).toEqual(['@focus time']);
+        expect(next.preview.filter((entry) => entry.kind === 'tag').map((entry) => entry.value)).toEqual(['#focus time']);
     });
 
     it('accepts an inherited skip snapshot in the prepared capture transport and retry', async () => {
@@ -598,9 +621,9 @@ describe('native host contract: the capture popup', () => {
         expect(value(await host.submitQuickCaptureLines({ text, options, captureIds, snapshotFileName })))
             .toEqual({ kind: 'saved', taskIds: captureIds.map((id) => id.toLowerCase()) });
         expect(writes(recorder.log)).toEqual(['addTasks']);
-        const saved = saveData.mock.lastCall?.[0] as { tasks: { id: string; title: string; contexts: string[] }[] };
-        expect(saved.tasks.filter((task) => captureIds.map((id) => id.toLowerCase()).includes(task.id)).map((task) => [task.title, task.contexts]))
-            .toEqual([['Buy eggs', ['@errands']], ['Call plumber', []]]);
+        const saved = saveData.mock.lastCall?.[0] as { tasks: { id: string; title: string; tags: string[] }[] };
+        expect(saved.tasks.filter((task) => captureIds.map((id) => id.toLowerCase()).includes(task.id)).map((task) => [task.title, task.tags]))
+            .toEqual([['Buy eggs', ['#errands']], ['Call plumber', []]]);
     });
 
     it('accepts the clash name the host wrote for the snapshot, and nothing else', async () => {

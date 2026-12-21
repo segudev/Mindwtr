@@ -273,28 +273,6 @@ export function InboxStepFlow({ controller, mode }: { controller: Controller; mo
             timeEstimateOptions={controller.timeEstimateOptions}
           />
           {                                                                 }
-          {step === 'file' && (
-            <InboxContextSection
-              key={controller.currentTask?.id}
-              t={t}
-              tc={tc}
-              show={controller.showTagsField}
-              showContextsField={false}
-              showTagsField={controller.showTagsField}
-              selectedContexts={controller.selectedContexts}
-              selectedTags={controller.selectedTags}
-              toggleContext={controller.toggleContext}
-              toggleTag={controller.toggleTag}
-              newContext={controller.newContext}
-              setNewContext={controller.setNewContext}
-              addCustomContextMobile={controller.addCustomContextMobile}
-              tokenSuggestions={controller.tokenSuggestions}
-              tokenCatalog={controller.tokenCatalog}
-              applyTokenSuggestion={controller.applyTokenSuggestion}
-              contextCopilotSuggestions={controller.contextCopilotSuggestions}
-              tagCopilotSuggestions={controller.tagCopilotSuggestions}
-            />
-          )}
         </>
       )}
     </>
@@ -305,9 +283,9 @@ export function InboxStepFlow({ controller, mode }: { controller: Controller; mo
       key={controller.currentTask?.id}
       t={t}
       tc={tc}
-      show={controller.showContextsField}
-      showContextsField={controller.showContextsField}
-      showTagsField={false}
+      show={controller.showTagsField}
+      showContextsField={false}
+      showTagsField={controller.showTagsField}
       selectedContexts={controller.selectedContexts}
       selectedTags={controller.selectedTags}
       toggleContext={controller.toggleContext}

@@ -274,6 +274,8 @@ export const nlOverrides: Record<string, string> = {
         'task.cancel': 'Taak annuleren',
         'task.cancelRecurringSeries': 'Terugkerende reeks annuleren',
         'task.capturedAgo': 'Vastgelegd {{time}}',
+        'task.dueYesterday': 'Gisteren',
+        'task.dueDaysAgo': '{{count}} dagen geleden',
         'task.cancelled': 'Geannuleerd',
         'task.cancelFailed': 'Taak annuleren mislukt',
         'projects.cancel': 'Project annuleren',

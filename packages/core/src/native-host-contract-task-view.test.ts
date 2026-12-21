@@ -354,7 +354,7 @@ describe('native host contract: checklist edits', () => {
         expect(reset.checklist.every((entry) => !entry.isCompleted)).toBe(true);
     });
 
-    it('shows, edits and saves Reference contexts through the native editor contract', async () => {
+    it('saves a Reference context edit as a tag through the native editor contract', async () => {
         const host = await openHost();
         expect(await useTaskStore.getState().updateTask('t-list', { status: 'reference' })).toMatchObject({ success: true });
         const opened = value(host.getTaskEditorModel({ id: 't-list' }));
@@ -364,9 +364,10 @@ describe('native host contract: checklist edits', () => {
         expect(await host.saveTaskDraft({
             id: 't-list', requestId: generateUUID(), base: { contexts: opened.draft.contexts }, patch: { contexts: edited.draft.contexts },
         })).toMatchObject({ ok: true });
-        expect(stored('t-list')).toMatchObject({ status: 'reference', contexts: ['@home'] });
-        expect(value(host.getTaskView({ id: 't-list' })).rows.find((row) => row.type === 'tokens' && row.field === 'contexts'))
-            .toMatchObject({ items: [{ value: '@home', accessibilityLabel: 'Open context @home' }] });
+        // Contexts are tags in this fork: the saved @home lands as #home.
+        expect(stored('t-list')).toMatchObject({ status: 'reference', contexts: [], tags: expect.arrayContaining(['#home']) });
+        expect(value(host.getTaskView({ id: 't-list' })).rows.find((row) => row.type === 'tokens' && row.field === 'tags'))
+            .toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ value: '#home' })]) });
     });
 
     it('ticks a Reference list without moving the reference: no Done, no completedAt, no Focus (#1416)', async () => {

@@ -39,16 +39,21 @@ data class CaptureCanvas(
     val tags: String = "",
     val reminder: Boolean? = null,
     val repeat: String? = null,
+    val selections: List<String> = emptyList(),
 ) {
+    fun labels() = (tags.split(Regex("[,\\s]+")).map { it.trimStart('#') }.filter { it.isNotBlank() }
+        .map { "#$it" } + selections).distinctBy { it.lowercase() }
+
     fun append() = if (input.isBlank()) this else copy(lines = lines + CaptureLine(input.trim()), input = "")
     fun state() = JSONObject().put("lines", JSONArray(lines.map { it.json() })).put("input", input)
-        .put("status", status).put("tags", tags).put("reminder", reminder).put("repeat", repeat)
+        .put("selections", JSONArray(selections)).put("status", status).put("tags", tags).put("reminder", reminder).put("repeat", repeat)
 
     fun fields() = JSONObject().apply {
         val items = append().lines.filter { it.title.isNotBlank() }
         if (items.isNotEmpty()) put("checklist", JSONArray(items.map { it.copy(title = it.title.trim()).json() }))
-        val tokens = tags.split(Regex("[,\\s]+")).map { it.trimStart('#') }.filter { it.isNotBlank() }.distinct()
-        if (tokens.isNotEmpty()) put("tags", JSONArray(tokens.map { "#$it" }))
+        val (contexts, tokens) = labels().partition { it.startsWith("@") }
+        if (contexts.isNotEmpty()) put("contexts", JSONArray(contexts))
+        if (tokens.isNotEmpty()) put("tags", JSONArray(tokens))
         put("status", status)
         put("repeat", repeat)
         reminder?.let { put("reminderPolicy", if (it) "send" else "skip") }
@@ -59,7 +64,8 @@ data class CaptureCanvas(
             CaptureCanvas(it.menuObjects("lines").map { row ->
                 CaptureLine(row.getString("title"), row.getBoolean("isCompleted"), row.getString("id"))
             }, it.optString("input"), it.menuText("status"), it.optString("tags"),
-                if (it.has("reminder")) it.getBoolean("reminder") else null, it.menuText("repeat"))
+                if (it.has("reminder")) it.getBoolean("reminder") else null, it.menuText("repeat"),
+                it.optJSONArray("selections")?.let { a -> List(a.length()) { i -> a.getString(i) } }.orEmpty())
         } ?: CaptureCanvas()
     }
 }
@@ -127,17 +133,37 @@ internal fun CaptureSchedule(model: InboxViewModel, draft: CaptureDraft, enabled
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (isStart in listOf(true, false)) {
                     val selected = start == isStart
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (selected) c.filterBg else c.cardBg)
+                    Column(Modifier.weight(1f).clip(Corners.controlShape).background(if (selected) c.filterBg else c.cardBg)
                         .clickable(role = Role.RadioButton) { start = isStart }.semantics { this.selected = selected }.padding(12.dp)) {
-                        Text(t(if (isStart) "taskEdit.startDateLabel" else "taskEdit.dueDateLabel"),
+                        Text(t(if (isStart) "taskEdit.when" else "calendar.deadline"),
                             style = rnText(14, 600), color = if (selected) c.tint else c.text)
                         Text(draft.dateLabel(isStart) ?: t("common.notSet"), style = rnText(13, 400), color = c.secondaryText)
+                    }
+                }
+            }
+            if (start && draft.displayStatus() in listOf("next", "inbox", "someday")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (status in listOf("next", "someday")) {
+                        FilterChip(selected = !hasDate && draft.displayStatus() == status && !draft.options.optBoolean("focus"),
+                            enabled = enabled, label = { Text(t(if (status == "next") "filters.anyTime" else "status.someday")) },
+                            onClick = {
+                                if (hasDate) model.editCapture(dates.getJSONObject("clear"))
+                                if (draft.options.optBoolean("focus")) model.editCapture(view.getJSONObject("focus").getJSONObject("edit"))
+                                model.updateCaptureCanvas { it.copy(status = status) }
+                                dismiss()
+                            })
                     }
                 }
             }
             key(start) {
                 SchedulePicker(custom.getString("startDay").takeIf { hasDate }, clock.takeIf { timed }, enabled,
                     pick = { date ->
+                        if (start && draft.displayStatus() in listOf("next", "inbox", "someday")) {
+                            model.updateCaptureCanvas { it.copy(status = "next") }
+                            val focus = view.getJSONObject("focus")
+                            if (focus.getBoolean("enabled") && (date == pickedDayToday()) != focus.getBoolean("selected"))
+                                model.editCapture(focus.getJSONObject("edit"))
+                        }
                         model.editCapture(JSONObject().put("type", if (start) "setStartDay" else "setDueDay").put("day", date))
                         if (start && clock != null) model.editCapture(JSONObject().put("type", "setStartTime").put("time", clock))
                     },
@@ -163,12 +189,8 @@ internal fun CaptureSchedule(model: InboxViewModel, draft: CaptureDraft, enabled
 
 }
 
-internal fun CaptureDraft.dateLabel(start: Boolean): String? {
-    if (options.isNull(if (start) "startTime" else "dueDate")) return null
-    val date = view.getJSONObject(if (start) "start" else "due")
-    val label = date.getString("label")
-    return if (start) listOfNotNull(label, view.menuText("startClock")).joinToString(" ") else label
-}
+/** The Date chip's label: the picked date, else one typed in the title, worded like the task lists. */
+internal fun CaptureDraft.dateLabel(start: Boolean): String? = view.menuText(if (start) "startChip" else "dueChip")
 
 internal fun CaptureDraft.displayStatus(): String =
     canvas.status ?: options.menuText("status")

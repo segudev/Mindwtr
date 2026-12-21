@@ -278,7 +278,7 @@ private fun FoldHeader(model: InboxViewModel, card: JSONObject, open: Boolean, t
 private fun Pill(label: String, tag: String, enabled: Boolean = true, filled: Boolean = false, top: Int = 0, press: () -> Unit) {
     val c = LocalTheme.current.colors
     val theme = LocalTheme.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = Corners.floatingShape
     Box(Modifier.padding(top = top.dp).clip(shape).background(if (filled) theme.filledBg else c.filterBg).rnBorder(1.dp, c.border, shape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = tag; if (enabled) onClick { press(); true } else disabled() }
         .clickable(enabled = enabled, onClick = press).padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -516,7 +516,7 @@ private fun Swatch(model: InboxViewModel, option: JSONObject) {
 @Composable
 private fun FeedInput(value: String, field: JSONObject, tag: String, keyboard: KeyboardOptions, change: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     val style = rnText(14, 400).copy(color = c.text)
     val placeholder = field.getString("placeholder")
     BasicTextField(value, change, singleLine = true, cursorBrush = SolidColor(c.tint), textStyle = style, keyboardOptions = keyboard,

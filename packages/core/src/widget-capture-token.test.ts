@@ -6,6 +6,8 @@ import type { AppData } from './types';
 
 
 const ID = '33333333-3333-4abc-8def-333333333333';
+// Contexts are tags in this fork: an @ pre-fill is captured as the tag of the same name.
+const asTag = (token: string) => token.replace(/^@/, '#');
 
 afterEach(async () => {
     await flushPendingSave();
@@ -15,12 +17,12 @@ afterEach(async () => {
 describe('Android widget capture token pre-fill', () => {
     it.each(['@Todd', '#errand-1', '@Büro', '#2026_q4'])('parses the pre-filled %s unaided', (token) => {
         const parsed = parseQuickAdd(`${token} Call back`, [], new Date('2026-10-21T12:00:00Z'));
-        expect([...(parsed.props.contexts ?? []), ...(parsed.props.tags ?? [])]).toEqual([token]);
+        expect([...(parsed.props.contexts ?? []), ...(parsed.props.tags ?? [])]).toEqual([asTag(token)]);
     });
 
     it.each(['@person/todd', '#area/sub-1', '@Büro/Raum_2'])('parses the hierarchical pre-fill %s unaided (#1428)', (token) => {
         const parsed = parseQuickAdd(`${token} Call back`, [], new Date('2026-10-21T12:00:00Z'));
-        expect([...(parsed.props.contexts ?? []), ...(parsed.props.tags ?? [])]).toEqual([token]);
+        expect([...(parsed.props.contexts ?? []), ...(parsed.props.tags ?? [])]).toEqual([asTag(token)]);
         expect(parsed.title).toBe('Call back');
     });
 
@@ -32,7 +34,7 @@ describe('Android widget capture token pre-fill', () => {
         ['@"a/"', '@a/'],
     ])('parses the quoted pre-fill %s unaided', (prefill, token) => {
         const parsed = parseQuickAdd(`${prefill} Call back`, [], new Date('2026-10-21T12:00:00Z'));
-        expect([...(parsed.props.contexts ?? []), ...(parsed.props.tags ?? [])]).toEqual([token]);
+        expect([...(parsed.props.contexts ?? []), ...(parsed.props.tags ?? [])]).toEqual([asTag(token)]);
         expect(parsed.title).toBe('Call back');
     });
 
@@ -43,7 +45,7 @@ describe('Android widget capture token pre-fill', () => {
         ['Call back @garage ', '@garage'],
     ])('parses the Contexts-button insertion in %s unaided', (text, token) => {
         const parsed = parseQuickAdd(text, [], new Date('2026-10-21T12:00:00Z'));
-        expect(parsed.props.contexts).toEqual([token]);
+        expect(parsed.props.tags).toEqual([asTag(token)]);
         expect(parsed.title).toBe('Call back');
     });
 
@@ -52,7 +54,7 @@ describe('Android widget capture token pre-fill', () => {
         expect([...(parsed.props.contexts ?? []), ...(parsed.props.tags ?? [])]).not.toEqual([token]);
     });
 
-    it.each([['@Todd', 'contexts'], ['#errand', 'tags']] as const)('drains widget text %s into an Inbox task carrying it', async (token, field) => {
+    it.each([['@Todd', 'tags'], ['#errand', 'tags']] as const)('drains widget text %s into an Inbox task carrying it', async (token, field) => {
         await flushPendingSave();
         resetForTests();
         let persisted: AppData = { tasks: [], projects: [], sections: [], areas: [], people: [], settings: { deviceId: 'widget-token' } };
@@ -85,7 +87,7 @@ describe('Android widget capture token pre-fill', () => {
         })).toBe(1);
         await flushPendingSave();
         expect(persisted.tasks).toHaveLength(1);
-        expect(persisted.tasks[0]).toMatchObject({ status: 'inbox', [field]: [token] });
+        expect(persisted.tasks[0]).toMatchObject({ status: 'inbox', [field]: [asTag(token)] });
         expect(persisted.tasks[0].title).toContain('Call back');
     });
 });

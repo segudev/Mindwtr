@@ -99,10 +99,10 @@
     "id": "c-call",
     "title": "Call Alice",
     "status": "next",
-    "contexts": [
-     "@phone"
+    "contexts": [],
+    "tags": [
+     "#phone"
     ],
-    "tags": [],
     "createdAt": "2026-09-10T12:00:00.000Z",
     "updatedAt": "2026-09-10T12:00:00.000Z",
     "dueDate": "2026-09-25"
@@ -111,11 +111,10 @@
     "id": "c-email",
     "title": "Email Bob",
     "status": "next",
-    "contexts": [
-     "@computer"
-    ],
+    "contexts": [],
     "tags": [
-     "#work"
+     "#work",
+     "#computer"
     ],
     "createdAt": "2026-09-11T12:00:00.000Z",
     "updatedAt": "2026-09-11T12:00:00.000Z",
@@ -146,12 +145,11 @@
     "id": "c-deep",
     "title": "Deep work block",
     "status": "next",
-    "contexts": [
-     "@computer/deep"
-    ],
+    "contexts": [],
     "tags": [
      "#work",
-     "#focus"
+     "#focus",
+     "#computer/deep"
     ],
     "createdAt": "2026-09-14T12:00:00.000Z",
     "updatedAt": "2026-09-14T12:00:00.000Z",
@@ -161,10 +159,10 @@
     "id": "c-idea",
     "title": "Garden idea",
     "status": "someday",
-    "contexts": [
-     "@phone"
+    "contexts": [],
+    "tags": [
+     "#phone"
     ],
-    "tags": [],
     "createdAt": "2026-09-15T12:00:00.000Z",
     "updatedAt": "2026-09-15T12:00:00.000Z",
     "areaId": "a-home"
@@ -184,10 +182,10 @@
     "id": "c-done",
     "title": "Paid bills",
     "status": "done",
-    "contexts": [
-     "@phone"
+    "contexts": [],
+    "tags": [
+     "#phone"
     ],
-    "tags": [],
     "createdAt": "2026-09-17T12:00:00.000Z",
     "updatedAt": "2026-09-17T12:00:00.000Z",
     "completedAt": "2026-09-18T12:00:00.000Z"
@@ -196,10 +194,10 @@
     "id": "c-archived",
     "title": "Old call",
     "status": "archived",
-    "contexts": [
-     "@phone"
+    "contexts": [],
+    "tags": [
+     "#phone"
     ],
-    "tags": [],
     "createdAt": "2026-09-17T12:00:00.000Z",
     "updatedAt": "2026-09-17T12:00:00.000Z",
     "completedAt": "2026-09-18T12:00:00.000Z"
@@ -208,10 +206,10 @@
     "id": "c-parked",
     "title": "Parked task",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-17T12:00:00.000Z",
     "updatedAt": "2026-09-17T12:00:00.000Z",
     "projectId": "p-parked"
@@ -220,10 +218,10 @@
     "id": "c-trashed",
     "title": "Trashed task",
     "status": "next",
-    "contexts": [
-     "@phone"
+    "contexts": [],
+    "tags": [
+     "#phone"
     ],
-    "tags": [],
     "createdAt": "2026-09-17T12:00:00.000Z",
     "updatedAt": "2026-09-17T12:00:00.000Z",
     "deletedAt": "2026-09-19T12:00:00.000Z"
@@ -312,7 +310,7 @@
     "actions": [
      [
       "chip",
-      "@phone"
+      "#phone"
      ],
      [
       "chip",
@@ -336,11 +334,11 @@
      ],
      [
       "chip",
-      "@phone"
+      "#phone"
      ],
      [
       "chip",
-      "@computer"
+      "#computer"
      ],
      [
       "chip",
@@ -352,7 +350,7 @@
      ],
      [
       "chip",
-      "@phone"
+      "#phone"
      ],
      [
       "chip",
@@ -378,7 +376,7 @@
     "actions": [
      [
       "chipTap",
-      "@phone"
+      "#phone"
      ],
      [
       "chipTap",
@@ -386,7 +384,7 @@
      ],
      [
       "chip",
-      "@phone"
+      "#phone"
      ],
      [
       "matchMode",
@@ -394,11 +392,11 @@
      ],
      [
       "chipTap",
-      "@phone"
+      "#phone"
      ],
      [
       "chipTap",
-      "@phone"
+      "#phone"
      ],
      [
       "chipTap",
@@ -406,11 +404,11 @@
      ],
      [
       "chipTap",
-      "@computer/deep"
+      "#computer/deep"
      ],
      [
       "chip",
-      "@computer/deep"
+      "#computer/deep"
      ],
      [
       "chipTap",
@@ -468,7 +466,7 @@
     "actions": [
      [
       "chip",
-      "@phone"
+      "#phone"
      ],
      [
       "chip",
@@ -480,7 +478,7 @@
      ],
      [
       "rowToken",
-      "@computer"
+      "#computer"
      ],
      [
       "row",
@@ -494,8 +492,8 @@
      ],
      [
       "editorNavigate",
-      "context",
-      "@phone"
+      "tag",
+      "#phone"
      ],
      [
       "row",
@@ -596,13 +594,13 @@
      ],
      [
       "bulk",
-      "Remove context"
+      "Remove tag"
      ],
      [
       "picker",
       "confirm",
       [
-       "@computer/deep"
+       "#computer/deep"
       ]
      ],
      [
@@ -676,11 +674,11 @@
      ],
      [
       "chip",
-      "@phone"
+      "#phone"
      ],
      [
       "chip",
-      "@phone"
+      "#phone"
      ],
      [
       "bulk",
@@ -769,27 +767,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -805,6 +795,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -861,15 +859,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -905,15 +903,15 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
@@ -965,7 +963,7 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
@@ -1163,27 +1161,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -1199,6 +1189,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -1255,15 +1253,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -1301,27 +1299,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -1337,6 +1327,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -1393,15 +1391,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -1437,27 +1435,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -1473,6 +1463,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -1509,15 +1507,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -1553,27 +1551,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -1589,6 +1579,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -1619,7 +1617,7 @@
      "empty": [
       "Icon:CheckCircle2",
       "No active tasks for this context",
-      "No active tasks for this context @phone, #work"
+      "No active tasks for this context #phone, #work"
      ],
      "bulk": null,
      "picker": null,
@@ -1632,15 +1630,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -1648,7 +1646,7 @@
       "All",
       "Any",
       "No active tasks for this context",
-      "No active tasks for this context @phone, #work",
+      "No active tasks for this context #phone, #work",
       "Sort",
       "Default",
       "Due date",
@@ -1681,27 +1679,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -1717,6 +1707,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -1773,15 +1771,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -1820,27 +1818,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -1860,643 +1850,16 @@
        ]
       ],
       [
-       "#work (2)",
+       "#phone (2)",
        true,
        [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": [
-      "Contexts & Tags",
-      [
-       [
-        "All",
-        true
-       ],
-       [
-        "Any",
-        false
-       ]
-      ]
-     ],
-     "rows": [],
-     "selectionMode": null,
-     "empty": [
-      "Icon:CheckCircle2",
-      "No active tasks for this context",
-      "No active tasks for this context @phone, #work"
-     ],
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
-      "2",
-      "#work",
-      "2",
-      "Contexts & Tags",
-      "All",
-      "Any",
-      "No active tasks for this context",
-      "No active tasks for this context @phone, #work",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       false,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       false,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       false,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       false,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       false,
-       [
-        "#home",
+        "#phone",
         "2"
        ]
       ],
       [
        "#work (2)",
        true,
-       [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": [
-      "Contexts & Tags",
-      [
-       [
-        "All",
-        false
-       ],
-       [
-        "Any",
-        true
-       ]
-      ]
-     ],
-     "rows": [
-      [
-       "c-call",
-       false
-      ],
-      [
-       "c-email",
-       false
-      ],
-      [
-       "c-deep",
-       false
-      ],
-      [
-       "c-idea",
-       false
-      ]
-     ],
-     "selectionMode": false,
-     "empty": null,
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
-      "2",
-      "#work",
-      "2",
-      "Contexts & Tags",
-      "All",
-      "Any",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       false,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       false,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       false,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       false,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       false,
-       [
-        "#home",
-        "2"
-       ]
-      ],
-      [
-       "#work (2)",
-       false,
-       [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": null,
-     "rows": [
-      [
-       "c-call",
-       false
-      ],
-      [
-       "c-idea",
-       false
-      ]
-     ],
-     "selectionMode": false,
-     "empty": null,
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
-      "2",
-      "#work",
-      "2",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       true,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       false,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       false,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       false,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       false,
-       [
-        "#home",
-        "2"
-       ]
-      ],
-      [
-       "#work (2)",
-       false,
-       [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": null,
-     "rows": [
-      [
-       "c-plan",
-       false
-      ],
-      [
-       "c-call",
-       false
-      ],
-      [
-       "c-email",
-       false
-      ],
-      [
-       "c-deep",
-       false
-      ],
-      [
-       "c-sink",
-       false
-      ],
-      [
-       "c-idea",
-       false
-      ],
-      [
-       "c-ref",
-       false
-      ]
-     ],
-     "selectionMode": false,
-     "empty": null,
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
-      "2",
-      "#work",
-      "2",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       false,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       false,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       true,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       false,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       false,
-       [
-        "#home",
-        "2"
-       ]
-      ],
-      [
-       "#work (2)",
-       false,
-       [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": null,
-     "rows": [
-      [
-       "c-email",
-       false
-      ],
-      [
-       "c-deep",
-       false
-      ]
-     ],
-     "selectionMode": false,
-     "empty": null,
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
-      "2",
-      "#work",
-      "2",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       false,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       false,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       true,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       false,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       true,
-       [
-        "#home",
-        "2"
-       ]
-      ],
-      [
-       "#work (2)",
-       false,
        [
         "#work",
         "2"
@@ -2521,7 +1884,7 @@
      "empty": [
       "Icon:CheckCircle2",
       "No active tasks for this context",
-      "No active tasks for this context @computer, #home"
+      "No active tasks for this context #phone, #work"
      ],
      "bulk": null,
      "picker": null,
@@ -2534,15 +1897,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -2550,7 +1913,7 @@
       "All",
       "Any",
       "No active tasks for this context",
-      "No active tasks for this context @computer, #home",
+      "No active tasks for this context #phone, #work",
       "Sort",
       "Default",
       "Due date",
@@ -2576,34 +1939,26 @@
       ],
       [
        "No context",
-       true,
+       false,
        [
         "No context",
         "1"
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -2623,18 +1978,50 @@
        ]
       ],
       [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
        "#work (2)",
-       false,
+       true,
        [
         "#work",
         "2"
        ]
       ]
      ],
-     "matchMode": null,
+     "matchMode": [
+      "Contexts & Tags",
+      [
+       [
+        "All",
+        false
+       ],
+       [
+        "Any",
+        true
+       ]
+      ]
+     ],
      "rows": [
       [
-       "c-plan",
+       "c-call",
+       false
+      ],
+      [
+       "c-email",
+       false
+      ],
+      [
+       "c-deep",
+       false
+      ],
+      [
+       "c-idea",
        false
       ]
      ],
@@ -2651,18 +2038,21 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
       "2",
+      "#phone",
+      "2",
       "#work",
       "2",
+      "Contexts & Tags",
+      "All",
+      "Any",
       "Sort",
       "Default",
       "Due date",
@@ -2695,27 +2085,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -2731,6 +2113,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -2767,127 +2157,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
       "2",
-      "#work",
-      "2",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       false,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       true,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       false,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       false,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       false,
-       [
-        "#home",
-        "2"
-       ]
-      ],
-      [
-       "#work (2)",
-       false,
-       [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": null,
-     "rows": [
-      [
-       "c-plan",
-       false
-      ]
-     ],
-     "selectionMode": false,
-     "empty": null,
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -2923,27 +2201,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -2959,6 +2229,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -3015,15 +2293,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -3059,15 +2337,15 @@
        ]
       ],
       [
-       "@computer (2)",
-       false,
+       "#computer (2)",
+       true,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
@@ -3075,16 +2353,8 @@
        ]
       ],
       [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
        "#focus (1)",
-       true,
+       false,
        [
         "#focus",
         "1"
@@ -3099,6 +2369,14 @@
        ]
       ],
       [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
        "#work (2)",
        false,
        [
@@ -3109,6 +2387,10 @@
      ],
      "matchMode": null,
      "rows": [
+      [
+       "c-email",
+       false
+      ],
       [
        "c-deep",
        false
@@ -3127,15 +2409,483 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       false,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       false,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       true,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       false,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       true,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": [
+      "Contexts & Tags",
+      [
+       [
+        "All",
+        true
+       ],
+       [
+        "Any",
+        false
+       ]
+      ]
+     ],
+     "rows": [],
+     "selectionMode": null,
+     "empty": [
+      "Icon:CheckCircle2",
+      "No active tasks for this context",
+      "No active tasks for this context #computer, #home"
+     ],
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Contexts & Tags",
+      "All",
+      "Any",
+      "No active tasks for this context",
+      "No active tasks for this context #computer, #home",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       false,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       true,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       false,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       false,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       false,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": null,
+     "rows": [
+      [
+       "c-plan",
+       false
+      ]
+     ],
+     "selectionMode": false,
+     "empty": null,
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       false,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       false,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       false,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       false,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       false,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": null,
+     "rows": [
+      [
+       "c-call",
+       false
+      ],
+      [
+       "c-idea",
+       false
+      ]
+     ],
+     "selectionMode": false,
+     "empty": null,
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       false,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       true,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       false,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       false,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       false,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": null,
+     "rows": [
+      [
+       "c-plan",
+       false
+      ]
+     ],
+     "selectionMode": false,
+     "empty": null,
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -3171,27 +2921,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -3207,6 +2949,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -3263,15 +3013,263 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       false,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       false,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       false,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       true,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       false,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": null,
+     "rows": [
+      [
+       "c-deep",
+       false
+      ]
+     ],
+     "selectionMode": false,
+     "empty": null,
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       true,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       false,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       false,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       false,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       false,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": null,
+     "rows": [
+      [
+       "c-plan",
+       false
+      ],
+      [
+       "c-call",
+       false
+      ],
+      [
+       "c-email",
+       false
+      ],
+      [
+       "c-deep",
+       false
+      ],
+      [
+       "c-sink",
+       false
+      ],
+      [
+       "c-idea",
+       false
+      ],
+      [
+       "c-ref",
+       false
+      ]
+     ],
+     "selectionMode": false,
+     "empty": null,
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -3309,27 +3307,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -3345,6 +3335,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -3401,15 +3399,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -3445,27 +3443,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -3481,6 +3471,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -3517,15 +3515,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -3561,27 +3559,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -3597,6 +3587,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -3633,15 +3631,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -3677,27 +3675,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -3713,6 +3703,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -3743,7 +3741,7 @@
      "empty": [
       "Icon:CheckCircle2",
       "No active tasks for this context",
-      "No active tasks for this context #work, @phone"
+      "No active tasks for this context #work, #phone"
      ],
      "bulk": null,
      "picker": null,
@@ -3756,15 +3754,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -3772,7 +3770,7 @@
       "All",
       "Any",
       "No active tasks for this context",
-      "No active tasks for this context #work, @phone",
+      "No active tasks for this context #work, #phone",
       "Sort",
       "Default",
       "Due date",
@@ -3805,27 +3803,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -3841,6 +3831,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -3897,15 +3895,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -3944,27 +3942,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -3980,6 +3970,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -4016,15 +4014,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -4060,27 +4058,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -4100,362 +4090,10 @@
        ]
       ],
       [
-       "#work (2)",
+       "#phone (2)",
        false,
        [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": null,
-     "rows": [
-      [
-       "c-plan",
-       false
-      ],
-      [
-       "c-call",
-       false
-      ],
-      [
-       "c-email",
-       false
-      ],
-      [
-       "c-deep",
-       false
-      ],
-      [
-       "c-sink",
-       false
-      ],
-      [
-       "c-idea",
-       false
-      ],
-      [
-       "c-ref",
-       false
-      ]
-     ],
-     "selectionMode": false,
-     "empty": null,
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
-      "2",
-      "#work",
-      "2",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       false,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       true,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       false,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       false,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       false,
-       [
-        "#home",
-        "2"
-       ]
-      ],
-      [
-       "#work (2)",
-       false,
-       [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": null,
-     "rows": [
-      [
-       "c-plan",
-       false
-      ]
-     ],
-     "selectionMode": false,
-     "empty": null,
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
-      "2",
-      "#work",
-      "2",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       false,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       false,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       false,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       true,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       false,
-       [
-        "#home",
-        "2"
-       ]
-      ],
-      [
-       "#work (2)",
-       false,
-       [
-        "#work",
-        "2"
-       ]
-      ]
-     ],
-     "matchMode": null,
-     "rows": [
-      [
-       "c-deep",
-       false
-      ]
-     ],
-     "selectionMode": false,
-     "empty": null,
-     "bulk": null,
-     "picker": null,
-     "editor": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "All",
-      "7",
-      "No context",
-      "1",
-      "@computer",
-      "2",
-      "/deep",
-      "1",
-      "@phone",
-      "2",
-      "#focus",
-      "1",
-      "#home",
-      "2",
-      "#work",
-      "2",
-      "Sort",
-      "Default",
-      "Due date",
-      "Start date",
-      "Review date",
-      "Priority",
-      "Time estimate",
-      "Title",
-      "Oldest",
-      "Newest"
-     ]
-    },
-    {
-     "search": "",
-     "chips": [
-      [
-       "All Contexts",
-       true,
-       [
-        "All",
-        "7"
-       ]
-      ],
-      [
-       "No context",
-       false,
-       [
-        "No context",
-        "1"
-       ]
-      ],
-      [
-       "@computer (2)",
-       false,
-       [
-        "@computer",
-        "2"
-       ]
-      ],
-      [
-       "@computer/deep (1)",
-       false,
-       [
-        "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
-       ]
-      ],
-      [
-       "#focus (1)",
-       false,
-       [
-        "#focus",
-        "1"
-       ]
-      ],
-      [
-       "#home (2)",
-       false,
-       [
-        "#home",
+        "#phone",
         "2"
        ]
       ],
@@ -4512,15 +4150,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -4556,27 +4194,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -4592,6 +4222,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -4624,15 +4262,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -4668,27 +4306,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
-       false,
+       "#computer/deep (1)",
+       true,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -4701,9 +4331,17 @@
       ],
       [
        "#home (2)",
-       true,
+       false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -4719,11 +4357,7 @@
      "matchMode": null,
      "rows": [
       [
-       "c-sink",
-       false
-      ],
-      [
-       "c-ref",
+       "c-deep",
        false
       ]
      ],
@@ -4740,15 +4374,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -4784,27 +4418,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -4820,6 +4446,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -4876,15 +4510,379 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       false,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       true,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       false,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       false,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       false,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": null,
+     "rows": [
+      [
+       "c-plan",
+       false
+      ]
+     ],
+     "selectionMode": false,
+     "empty": null,
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       false,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       false,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       false,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       false,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       true,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": null,
+     "rows": [
+      [
+       "c-sink",
+       false
+      ],
+      [
+       "c-ref",
+       false
+      ]
+     ],
+     "selectionMode": false,
+     "empty": null,
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
+      "2",
+      "#work",
+      "2",
+      "Sort",
+      "Default",
+      "Due date",
+      "Start date",
+      "Review date",
+      "Priority",
+      "Time estimate",
+      "Title",
+      "Oldest",
+      "Newest"
+     ]
+    },
+    {
+     "search": "",
+     "chips": [
+      [
+       "All Contexts",
+       true,
+       [
+        "All",
+        "7"
+       ]
+      ],
+      [
+       "No context",
+       false,
+       [
+        "No context",
+        "1"
+       ]
+      ],
+      [
+       "#computer (2)",
+       false,
+       [
+        "#computer",
+        "2"
+       ]
+      ],
+      [
+       "#computer/deep (1)",
+       false,
+       [
+        "/deep",
+        "1"
+       ]
+      ],
+      [
+       "#focus (1)",
+       false,
+       [
+        "#focus",
+        "1"
+       ]
+      ],
+      [
+       "#home (2)",
+       false,
+       [
+        "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
+        "2"
+       ]
+      ],
+      [
+       "#work (2)",
+       false,
+       [
+        "#work",
+        "2"
+       ]
+      ]
+     ],
+     "matchMode": null,
+     "rows": [
+      [
+       "c-plan",
+       false
+      ],
+      [
+       "c-call",
+       false
+      ],
+      [
+       "c-email",
+       false
+      ],
+      [
+       "c-deep",
+       false
+      ],
+      [
+       "c-sink",
+       false
+      ],
+      [
+       "c-idea",
+       false
+      ],
+      [
+       "c-ref",
+       false
+      ]
+     ],
+     "selectionMode": false,
+     "empty": null,
+     "bulk": null,
+     "picker": null,
+     "editor": null,
+     "alerts": [],
+     "toasts": [],
+     "writes": [],
+     "text": [
+      "All",
+      "7",
+      "No context",
+      "1",
+      "#computer",
+      "2",
+      "/deep",
+      "1",
+      "#focus",
+      "1",
+      "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -4922,27 +4920,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -4958,6 +4948,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -4988,7 +4986,7 @@
      "empty": [
       "Icon:CheckCircle2",
       "No active tasks for this context",
-      "No active tasks for this context @phone, #work"
+      "No active tasks for this context #phone, #work"
      ],
      "bulk": null,
      "picker": null,
@@ -5001,15 +4999,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -5017,7 +5015,7 @@
       "All",
       "Any",
       "No active tasks for this context",
-      "No active tasks for this context @phone, #work",
+      "No active tasks for this context #phone, #work",
       "Sort",
       "Default",
       "Due date",
@@ -5050,27 +5048,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -5086,6 +5076,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -5142,15 +5140,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -5191,27 +5189,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -5227,6 +5217,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -5259,15 +5257,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -5305,27 +5303,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -5341,6 +5331,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -5397,15 +5395,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -5443,27 +5441,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -5479,6 +5469,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -5535,15 +5533,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -5579,27 +5577,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -5615,6 +5605,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -5651,15 +5649,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -5695,27 +5693,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -5731,6 +5721,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -5761,7 +5759,7 @@
      "empty": [
       "Icon:CheckCircle2",
       "No active tasks for this context",
-      "No active tasks for this context @phone, #work"
+      "No active tasks for this context #phone, #work"
      ],
      "bulk": null,
      "picker": null,
@@ -5774,15 +5772,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -5790,7 +5788,7 @@
       "All",
       "Any",
       "No active tasks for this context",
-      "No active tasks for this context @phone, #work",
+      "No active tasks for this context #phone, #work",
       "Sort",
       "Default",
       "Due date",
@@ -5823,27 +5821,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -5859,6 +5849,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -5915,15 +5913,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -5962,27 +5960,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        true,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -5998,6 +5988,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -6034,15 +6032,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -6078,27 +6076,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        true,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -6114,6 +6104,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -6150,15 +6148,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -6194,27 +6192,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -6230,6 +6220,14 @@
        true,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -6266,15 +6264,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -6310,27 +6308,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -6346,6 +6336,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -6382,15 +6380,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -6426,26 +6424,18 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (1)",
-       true,
-       [
-        "@phone",
         "1"
        ]
       ],
@@ -6463,6 +6453,14 @@
        [
         "#home",
         "2"
+       ]
+      ],
+      [
+       "#phone (1)",
+       true,
+       [
+        "#phone",
+        "1"
        ]
       ],
       [
@@ -6502,16 +6500,16 @@
       "6",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
-      "1",
-      "@phone",
       "1",
       "#focus",
       "1",
       "#home",
       "2",
+      "#phone",
+      "1",
       "#work",
       "2",
       "Sort",
@@ -6546,26 +6544,18 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (1)",
-       false,
-       [
-        "@phone",
         "1"
        ]
       ],
@@ -6583,6 +6573,14 @@
        [
         "#home",
         "2"
+       ]
+      ],
+      [
+       "#phone (1)",
+       false,
+       [
+        "#phone",
+        "1"
        ]
       ],
       [
@@ -6634,16 +6632,16 @@
       "6",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
-      "1",
-      "@phone",
       "1",
       "#focus",
       "1",
       "#home",
       "2",
+      "#phone",
+      "1",
       "#work",
       "2",
       "Sort",
@@ -6678,26 +6676,18 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (1)",
-       false,
-       [
-        "@phone",
         "1"
        ]
       ],
@@ -6715,6 +6705,14 @@
        [
         "#home",
         "2"
+       ]
+      ],
+      [
+       "#phone (1)",
+       false,
+       [
+        "#phone",
+        "1"
        ]
       ],
       [
@@ -6767,16 +6765,16 @@
       "5",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
-      "1",
-      "@phone",
       "1",
       "#focus",
       "1",
       "#home",
       "2",
+      "#phone",
+      "1",
       "#work",
       "2",
       "Sort",
@@ -6813,27 +6811,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -6849,6 +6839,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -6905,15 +6903,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -6949,27 +6947,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -6985,6 +6975,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -7069,7 +7067,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Add context",
@@ -7077,7 +7075,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -7094,15 +7092,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -7151,27 +7149,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -7187,6 +7177,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -7279,7 +7277,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -7296,15 +7294,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -7353,27 +7351,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -7389,6 +7379,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -7481,7 +7479,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -7493,8 +7491,11 @@
       "description": "Add tag",
       "tokens": [
        "#home",
+       "#phone",
        "#work",
-       "#focus"
+       "#computer/deep",
+       "#focus",
+       "#computer"
       ],
       "placeholder": "#urgent, #idea",
       "allowCustomValue": true,
@@ -7509,15 +7510,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -7566,27 +7567,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -7602,6 +7595,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -7694,7 +7695,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -7711,15 +7712,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -7768,27 +7769,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -7804,6 +7797,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -7896,7 +7897,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -7908,8 +7909,11 @@
       "description": "Add tag",
       "tokens": [
        "#home",
+       "#phone",
        "#work",
-       "#focus"
+       "#computer/deep",
+       "#focus",
+       "#computer"
       ],
       "placeholder": "#urgent, #idea",
       "allowCustomValue": true,
@@ -7924,15 +7928,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -7981,27 +7985,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -8025,6 +8021,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -8090,7 +8094,8 @@
          "id": "c-call",
          "updates": {
           "tags": [
-           "#errand"
+           "#errand",
+           "#phone"
           ]
          }
         },
@@ -8111,17 +8116,17 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -8157,27 +8162,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -8201,6 +8198,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -8293,7 +8298,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -8310,17 +8315,17 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -8369,27 +8374,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -8413,6 +8410,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -8505,7 +8510,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -8522,17 +8527,17 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -8581,27 +8586,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -8625,6 +8622,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -8717,7 +8722,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -8728,7 +8733,9 @@
       "title": "Remove tag",
       "description": "Remove tag",
       "tokens": [
+       "#computer",
        "#errand",
+       "#phone",
        "#work"
       ],
       "placeholder": "#urgent, #idea",
@@ -8744,17 +8751,17 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -8803,27 +8810,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -8847,6 +8846,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -8911,7 +8918,9 @@
         {
          "id": "c-email",
          "updates": {
-          "tags": []
+          "tags": [
+           "#computer"
+          ]
          }
         }
        ]
@@ -8922,17 +8931,17 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -8968,27 +8977,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -9012,6 +9013,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -9104,7 +9113,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -9121,17 +9130,17 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -9180,27 +9189,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -9224,6 +9225,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -9316,7 +9325,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -9333,17 +9342,17 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -9392,27 +9401,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -9436,6 +9437,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -9528,7 +9537,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -9538,11 +9547,7 @@
      "picker": {
       "title": "Add context",
       "description": "Add context",
-      "tokens": [
-       "@phone",
-       "@computer",
-       "@computer/deep"
-      ],
+      "tokens": [],
       "placeholder": "@home, @work",
       "allowCustomValue": true,
       "multiSelect": false
@@ -9556,17 +9561,17 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -9615,15 +9620,15 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
@@ -9631,18 +9636,10 @@
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -9667,6 +9664,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -9731,17 +9736,19 @@
         {
          "id": "c-deep",
          "updates": {
-          "contexts": [
-           "@computer/deep",
-           "@desk"
+          "tags": [
+           "#computer/deep",
+           "#desk",
+           "#focus",
+           "#work"
           ]
          }
         },
         {
          "id": "c-plan",
          "updates": {
-          "contexts": [
-           "@desk"
+          "tags": [
+           "#desk"
           ]
          }
         }
@@ -9753,19 +9760,19 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -9801,15 +9808,15 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
@@ -9817,18 +9824,10 @@
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -9853,6 +9852,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -9945,7 +9952,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -9962,19 +9969,19 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -10023,15 +10030,15 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
@@ -10039,18 +10046,10 @@
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -10075,6 +10074,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -10167,7 +10174,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -10175,13 +10182,15 @@
       ]
      ],
      "picker": {
-      "title": "Remove context",
-      "description": "Remove context",
+      "title": "Remove tag",
+      "description": "Remove tag",
       "tokens": [
-       "@computer/deep",
-       "@desk"
+       "#computer/deep",
+       "#desk",
+       "#focus",
+       "#work"
       ],
-      "placeholder": "@home, @work",
+      "placeholder": "#urgent, #idea",
       "allowCustomValue": false,
       "multiSelect": true
      },
@@ -10194,19 +10203,19 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -10255,26 +10264,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -10299,6 +10300,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -10363,8 +10372,10 @@
         {
          "id": "c-deep",
          "updates": {
-          "contexts": [
-           "@desk"
+          "tags": [
+           "#desk",
+           "#focus",
+           "#work"
           ]
          }
         }
@@ -10376,17 +10387,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -10422,26 +10433,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -10466,6 +10469,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -10575,17 +10586,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -10634,26 +10645,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -10678,6 +10681,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -10770,7 +10781,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -10787,17 +10798,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -10846,26 +10857,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -10890,6 +10893,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -10962,17 +10973,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -11008,26 +11019,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -11052,6 +11055,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -11136,7 +11147,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Add context",
@@ -11144,7 +11155,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -11161,17 +11172,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -11220,26 +11231,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -11264,6 +11267,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -11356,7 +11367,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -11373,17 +11384,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -11432,26 +11443,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -11476,6 +11479,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -11568,7 +11579,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -11600,17 +11611,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -11659,26 +11670,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -11703,6 +11706,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -11795,7 +11806,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -11812,17 +11823,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -11871,26 +11882,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -11915,6 +11918,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -12007,7 +12018,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -12039,17 +12050,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -12098,19 +12109,11 @@
        ]
       ],
       [
-       "@desk (1)",
+       "#desk (1)",
        false,
        [
-        "@desk",
+        "#desk",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -12126,6 +12129,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ]
@@ -12181,13 +12192,13 @@
       "5",
       "No context",
       "0",
-      "@desk",
+      "#desk",
       "1",
-      "@phone",
-      "2",
       "#errand",
       "2",
       "#home",
+      "2",
+      "#phone",
       "2",
       "Sort",
       "Default",
@@ -12221,26 +12232,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -12265,6 +12268,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -12330,17 +12341,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -12376,26 +12387,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -12420,6 +12423,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -12512,7 +12523,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -12529,17 +12540,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -12588,26 +12599,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@desk (2)",
+       "#desk (2)",
        false,
        [
-        "@desk",
-        "2"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
+        "#desk",
         "2"
        ]
       ],
@@ -12632,6 +12635,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -12688,17 +12699,17 @@
       "7",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@desk",
-      "2",
-      "@phone",
+      "#desk",
       "2",
       "#errand",
       "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "1",
@@ -12736,27 +12747,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -12772,6 +12775,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -12828,15 +12839,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -12872,27 +12883,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -12908,6 +12911,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -12992,7 +13003,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Add context",
@@ -13000,7 +13011,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -13017,15 +13028,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -13074,27 +13085,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -13110,6 +13113,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -13202,7 +13213,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -13219,15 +13230,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -13276,27 +13287,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       true,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -13312,6 +13315,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       true,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -13376,7 +13387,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Add context",
@@ -13384,7 +13395,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -13401,15 +13412,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -13458,27 +13469,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -13494,6 +13497,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -13578,7 +13589,7 @@
       ],
       [
        "Remove tag",
-       true
+       false
       ],
       [
        "Add context",
@@ -13586,7 +13597,7 @@
       ],
       [
        "Remove context",
-       false
+       true
       ],
       [
        "Delete",
@@ -13603,15 +13614,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -13660,26 +13671,18 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
-        "1"
-       ]
-      ],
-      [
-       "@phone (1)",
-       false,
-       [
-        "@phone",
         "1"
        ]
       ],
@@ -13697,6 +13700,14 @@
        [
         "#home",
         "2"
+       ]
+      ],
+      [
+       "#phone (1)",
+       false,
+       [
+        "#phone",
+        "1"
        ]
       ],
       [
@@ -13763,16 +13774,16 @@
       "6",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
-      "1",
-      "@phone",
       "1",
       "#focus",
       "1",
       "#home",
       "2",
+      "#phone",
+      "1",
       "#work",
       "2",
       "Sort",
@@ -13967,18 +13978,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@phone (1)",
+       "#phone (1)",
        false,
        [
-        "@phone",
+        "#phone",
         "1"
        ]
       ],
@@ -14015,9 +14026,9 @@
       "2",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@phone",
+      "#phone",
       "1",
       "#work",
       "1",
@@ -14053,18 +14064,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@phone (1)",
+       "#phone (1)",
        false,
        [
-        "@phone",
+        "#phone",
         "1"
        ]
       ],
@@ -14096,9 +14107,9 @@
       "2",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@phone",
+      "#phone",
       "1",
       "#work",
       "1",
@@ -14136,18 +14147,18 @@
        ]
       ],
       [
-       "@computer (1)",
+       "#computer (1)",
        false,
        [
-        "@computer",
+        "#computer",
         "1"
        ]
       ],
       [
-       "@phone (1)",
+       "#phone (1)",
        false,
        [
-        "@phone",
+        "#phone",
         "1"
        ]
       ],
@@ -14184,9 +14195,9 @@
       "2",
       "No context",
       "0",
-      "@computer",
+      "#computer",
       "1",
-      "@phone",
+      "#phone",
       "1",
       "#work",
       "1",
@@ -14279,27 +14290,19 @@
        ]
       ],
       [
-       "@computer (2)",
+       "#computer (2)",
        false,
        [
-        "@computer",
+        "#computer",
         "2"
        ]
       ],
       [
-       "@computer/deep (1)",
+       "#computer/deep (1)",
        false,
        [
         "/deep",
         "1"
-       ]
-      ],
-      [
-       "@phone (2)",
-       false,
-       [
-        "@phone",
-        "2"
        ]
       ],
       [
@@ -14315,6 +14318,14 @@
        false,
        [
         "#home",
+        "2"
+       ]
+      ],
+      [
+       "#phone (2)",
+       false,
+       [
+        "#phone",
         "2"
        ]
       ],
@@ -14371,15 +14382,15 @@
       "7",
       "No context",
       "1",
-      "@computer",
+      "#computer",
       "2",
       "/deep",
       "1",
-      "@phone",
-      "2",
       "#focus",
       "1",
       "#home",
+      "2",
+      "#phone",
       "2",
       "#work",
       "2",
@@ -14417,18 +14428,18 @@
        ]
       ],
       [
-       "@phone (1)",
-       false,
-       [
-        "@phone",
-        "1"
-       ]
-      ],
-      [
        "#home (1)",
        false,
        [
         "#home",
+        "1"
+       ]
+      ],
+      [
+       "#phone (1)",
+       false,
+       [
+        "#phone",
         "1"
        ]
       ]
@@ -14457,9 +14468,9 @@
       "2",
       "No context",
       "0",
-      "@phone",
-      "1",
       "#home",
+      "1",
+      "#phone",
       "1",
       "Sort",
       "Default",
@@ -14493,18 +14504,18 @@
        ]
       ],
       [
-       "@phone (1)",
-       false,
-       [
-        "@phone",
-        "1"
-       ]
-      ],
-      [
        "#home (1)",
        true,
        [
         "#home",
+        "1"
+       ]
+      ],
+      [
+       "#phone (1)",
+       false,
+       [
+        "#phone",
         "1"
        ]
       ]
@@ -14529,9 +14540,9 @@
       "2",
       "No context",
       "0",
-      "@phone",
-      "1",
       "#home",
+      "1",
+      "#phone",
       "1",
       "Sort",
       "Default",
@@ -14556,11 +14567,10 @@
     "id": "ar-report",
     "title": "Quarterly report",
     "status": "archived",
-    "contexts": [
-     "@office"
-    ],
+    "contexts": [],
     "tags": [
-     "#work"
+     "#work",
+     "#office"
     ],
     "createdAt": "2026-09-05T12:00:00.000Z",
     "updatedAt": "2026-09-05T12:00:00.000Z",
@@ -14574,10 +14584,10 @@
     "id": "ar-call",
     "title": "Call venue",
     "status": "archived",
-    "contexts": [
-     "@phone"
+    "contexts": [],
+    "tags": [
+     "#phone"
     ],
-    "tags": [],
     "createdAt": "2026-09-06T12:00:00.000Z",
     "updatedAt": "2026-09-06T12:00:00.000Z",
     "cancelledAt": "2026-09-21T13:00:00.000Z",
@@ -14587,9 +14597,7 @@
     "id": "ar-milk",
     "title": "Buy milk",
     "status": "archived",
-    "contexts": [
-     "@errand"
-    ],
+    "contexts": [],
     "tags": [
      "#home",
      "#errand"
@@ -14637,10 +14645,10 @@
     "id": "n-next",
     "title": "Next thing",
     "status": "next",
-    "contexts": [
-     "@office"
+    "contexts": [],
+    "tags": [
+     "#office"
     ],
-    "tags": [],
     "createdAt": "2026-09-10T12:00:00.000Z",
     "updatedAt": "2026-09-10T12:00:00.000Z"
    },
@@ -14818,11 +14826,6 @@
      [
       "menu",
       "group",
-      "context"
-     ],
-     [
-      "menu",
-      "group",
       "area"
      ],
      [
@@ -14869,12 +14872,12 @@
      [
       "filter",
       "toggleToken",
-      "@office"
+      "#office"
      ],
      [
       "filter",
       "toggleToken",
-      "@office"
+      "#office"
      ],
      [
       "filter",
@@ -15235,12 +15238,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -15506,12 +15503,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -15781,12 +15772,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -16050,12 +16035,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -16325,12 +16304,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -16594,12 +16567,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -16859,12 +16826,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -17119,12 +17080,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -17231,11 +17186,10 @@
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -17400,12 +17354,6 @@
           true
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -17720,12 +17668,6 @@
           true
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -18021,12 +17963,6 @@
           true
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -18343,12 +18279,6 @@
           true
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -18665,12 +18595,6 @@
           true
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -18885,347 +18809,6 @@
       "1",
       "Call venue",
       "Cancelled: 09/21/2026, 9:00 AM"
-     ]
-    },
-    {
-     "segments": [
-      [
-       "Tasks",
-       true
-      ],
-      [
-       "Projects",
-       false
-      ]
-     ],
-     "search": [
-      "",
-      "Search..."
-     ],
-     "filtersButton": null,
-     "menu": [
-      [
-       "filters",
-       "Filters",
-       null,
-       null,
-       false,
-       null
-      ],
-      [
-       "sort",
-       "Sort",
-       "Sort: Default",
-       "Default",
-       false,
-       [
-        "Sort",
-        [
-         [
-          "sort:default",
-          "Default",
-          "Sort: Default",
-          true
-         ],
-         [
-          "sort:due",
-          "Due date",
-          "Sort: Due date",
-          false
-         ],
-         [
-          "sort:start",
-          "Start date",
-          "Sort: Start date",
-          false
-         ],
-         [
-          "sort:review",
-          "Review date",
-          "Sort: Review date",
-          false
-         ],
-         [
-          "sort:priority",
-          "Priority",
-          "Sort: Priority",
-          false
-         ],
-         [
-          "sort:timeEstimate",
-          "Time estimate",
-          "Sort: Time estimate",
-          false
-         ],
-         [
-          "sort:title",
-          "Title",
-          "Sort: Title",
-          false
-         ],
-         [
-          "sort:created",
-          "Oldest",
-          "Sort: Oldest",
-          false
-         ],
-         [
-          "sort:created-desc",
-          "Newest",
-          "Sort: Newest",
-          false
-         ],
-         [
-          "sort:completed",
-          "Completion date",
-          "Sort: Completion date",
-          false
-         ]
-        ]
-       ]
-      ],
-      [
-       "group",
-       "Group",
-       "Group: Context",
-       "Context",
-       false,
-       [
-        "Group",
-        [
-         [
-          "group:none",
-          "No grouping",
-          "Group: No grouping",
-          false
-         ],
-         [
-          "group:completedDate",
-          "Completion date",
-          "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
-          true
-         ],
-         [
-          "group:area",
-          "Area",
-          "Group: Area",
-          false
-         ],
-         [
-          "group:project",
-          "Project",
-          "Group: Project",
-          false
-         ],
-         [
-          "group:tag",
-          "Tags",
-          "Group: Tags",
-          false
-         ]
-        ]
-       ]
-      ]
-     ],
-     "header": [
-      "Tasks",
-      "Projects",
-      "5 tasks",
-      "Done",
-      "4 selected",
-      "Select All",
-      "Restore to Inbox",
-      "Delete"
-     ],
-     "bulkButtons": [
-      [
-       "Select All",
-       false
-      ],
-      [
-       "Restore to Inbox",
-       false
-      ],
-      [
-       "Delete",
-       false
-      ]
-     ],
-     "items": [
-      [
-       "section",
-       "context:@errand",
-       [
-        "@errand",
-        "1"
-       ],
-       false,
-       true
-      ],
-      [
-       "Select Buy milk",
-       {
-        "selected": true
-       },
-       [
-        "Buy milk",
-        "Completed: 09/10/2026, 8:00 AM"
-       ],
-       true,
-       null,
-       "#6B7280",
-       [
-        "Edit completion time",
-        true
-       ]
-      ],
-      [
-       "section",
-       "context:@office",
-       [
-        "@office",
-        "1"
-       ],
-       false,
-       true
-      ],
-      [
-       "Select Quarterly report",
-       {
-        "selected": true
-       },
-       [
-        "Quarterly report",
-        "Completed: 09/22/2026, 11:30 AM"
-       ],
-       true,
-       "**Final** numbers",
-       "#6B7280",
-       [
-        "Edit completion time",
-        true
-       ]
-      ],
-      [
-       "section",
-       "context:@phone",
-       [
-        "@phone",
-        "1"
-       ],
-       false,
-       true
-      ],
-      [
-       "Select Call venue",
-       {
-        "selected": true
-       },
-       [
-        "Call venue",
-        "Cancelled: 09/21/2026, 9:00 AM"
-       ],
-       false,
-       null,
-       "#6B7280",
-       null
-      ],
-      [
-       "section",
-       "context:none",
-       [
-        "No context",
-        "2"
-       ],
-       false,
-       true
-      ],
-      [
-       "Select Alpha review",
-       {
-        "selected": false
-       },
-       [
-        "Alpha review",
-        "Completed: 09/23/2026, 5:00 AM"
-       ],
-       true,
-       null,
-       "#6B7280",
-       [
-        "Edit completion time",
-        true
-       ]
-      ],
-      [
-       "Select Old note",
-       {
-        "selected": true
-       },
-       [
-        "Old note",
-        "Completed: 09/08/2026, 8:00 AM"
-       ],
-       true,
-       null,
-       "#6B7280",
-       [
-        "Edit completion time",
-        true
-       ]
-      ]
-     ],
-     "empty": null,
-     "filterSheet": {
-      "visible": false,
-      "tokens": [],
-      "visibility": {
-       "energyLevel": true,
-       "location": true,
-       "priority": true,
-       "timeEstimate": true
-      },
-      "activeCount": 0,
-      "chips": []
-     },
-     "editor": null,
-     "completedAtPicker": null,
-     "alerts": [],
-     "toasts": [],
-     "writes": [],
-     "text": [
-      "Tasks",
-      "Projects",
-      "5 tasks",
-      "Done",
-      "4 selected",
-      "Select All",
-      "Restore to Inbox",
-      "Delete",
-      "@errand",
-      "1",
-      "Buy milk",
-      "Completed: 09/10/2026, 8:00 AM",
-      "@office",
-      "1",
-      "Quarterly report",
-      "Completed: 09/22/2026, 11:30 AM",
-      "@phone",
-      "1",
-      "Call venue",
-      "Cancelled: 09/21/2026, 9:00 AM",
-      "No context",
-      "2",
-      "Alpha review",
-      "Completed: 09/23/2026, 5:00 AM",
-      "Old note",
-      "Completed: 09/08/2026, 8:00 AM"
      ]
     },
     {
@@ -19344,12 +18927,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -19673,12 +19250,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -19983,12 +19554,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -20315,12 +19880,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -20423,6 +19982,57 @@
       ],
       [
        "section",
+       "tag:#office",
+       [
+        "#office",
+        "1"
+       ],
+       false,
+       true
+      ],
+      [
+       "Select Quarterly report",
+       {
+        "selected": true
+       },
+       [
+        "Quarterly report",
+        "Completed: 09/22/2026, 11:30 AM"
+       ],
+       true,
+       "**Final** numbers",
+       "#6B7280",
+       [
+        "Edit completion time",
+        true
+       ]
+      ],
+      [
+       "section",
+       "tag:#phone",
+       [
+        "#phone",
+        "1"
+       ],
+       false,
+       true
+      ],
+      [
+       "Select Call venue",
+       {
+        "selected": true
+       },
+       [
+        "Call venue",
+        "Cancelled: 09/21/2026, 9:00 AM"
+       ],
+       false,
+       null,
+       "#6B7280",
+       null
+      ],
+      [
+       "section",
        "tag:#work",
        [
         "#work",
@@ -20453,7 +20063,7 @@
        "tag:none",
        [
         "No tags",
-        "3"
+        "2"
        ],
        false,
        true
@@ -20491,20 +20101,6 @@
         "Edit completion time",
         true
        ]
-      ],
-      [
-       "Select Call venue",
-       {
-        "selected": true
-       },
-       [
-        "Call venue",
-        "Cancelled: 09/21/2026, 9:00 AM"
-       ],
-       false,
-       null,
-       "#6B7280",
-       null
       ]
      ],
      "empty": null,
@@ -20542,18 +20138,24 @@
       "1",
       "Buy milk",
       "Completed: 09/10/2026, 8:00 AM",
+      "#office",
+      "1",
+      "Quarterly report",
+      "Completed: 09/22/2026, 11:30 AM",
+      "#phone",
+      "1",
+      "Call venue",
+      "Cancelled: 09/21/2026, 9:00 AM",
       "#work",
       "1",
       "Quarterly report",
       "Completed: 09/22/2026, 11:30 AM",
       "No tags",
-      "3",
+      "2",
       "Alpha review",
       "Completed: 09/23/2026, 5:00 AM",
       "Old note",
-      "Completed: 09/08/2026, 8:00 AM",
-      "Call venue",
-      "Cancelled: 09/21/2026, 9:00 AM"
+      "Completed: 09/08/2026, 8:00 AM"
      ]
     },
     {
@@ -20672,12 +20274,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -20970,12 +20566,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -21242,12 +20832,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -21449,12 +21033,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -21640,12 +21218,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -21912,12 +21484,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -22024,11 +21590,10 @@
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -22191,12 +21756,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -22247,11 +21806,10 @@
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -22263,8 +21821,8 @@
       "activeCount": 1,
       "chips": [
        [
-        "token:@office",
-        "@office",
+        "token:#office",
+        "#office",
         false
        ]
       ]
@@ -22405,12 +21963,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -22503,11 +22055,10 @@
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -22519,8 +22070,8 @@
       "activeCount": 1,
       "chips": [
        [
-        "excluded-token:@office",
-        "@office",
+        "excluded-token:#office",
+        "#office",
         true
        ]
       ]
@@ -22673,12 +22224,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -22710,17 +22255,16 @@
      "empty": [
       "Icon:Archive",
       "No tasks match these filters.",
-      "@office, High",
+      "#office, High",
       "Clear"
      ],
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -22732,8 +22276,8 @@
       "activeCount": 2,
       "chips": [
        [
-        "excluded-token:@office",
-        "@office",
+        "excluded-token:#office",
+        "#office",
         true
        ],
        [
@@ -22753,7 +22297,7 @@
       "Projects",
       "Filters · 2",
       "No tasks match these filters.",
-      "@office, High",
+      "#office, High",
       "Clear"
      ]
     },
@@ -22876,12 +22420,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -22913,17 +22451,16 @@
      "empty": [
       "Icon:Archive",
       "No tasks match these filters.",
-      "@office, High, Low energy",
+      "#office, High, Low energy",
       "Clear"
      ],
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -22935,8 +22472,8 @@
       "activeCount": 3,
       "chips": [
        [
-        "excluded-token:@office",
-        "@office",
+        "excluded-token:#office",
+        "#office",
         true
        ],
        [
@@ -22961,7 +22498,7 @@
       "Projects",
       "Filters · 3",
       "No tasks match these filters.",
-      "@office, High, Low energy",
+      "#office, High, Low energy",
       "Clear"
      ]
     },
@@ -23084,12 +22621,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -23196,11 +22727,10 @@
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -23363,12 +22893,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -23419,11 +22943,10 @@
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -23577,12 +23100,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -23620,11 +23137,10 @@
      "filterSheet": {
       "visible": true,
       "tokens": [
-       "@errand",
-       "@office",
-       "@phone",
        "#errand",
        "#home",
+       "#office",
+       "#phone",
        "#work"
       ],
       "visibility": {
@@ -23777,12 +23293,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -23973,12 +23483,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -24174,12 +23678,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -24451,12 +23949,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -24720,12 +24212,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -24984,12 +24470,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -25249,12 +24729,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -25505,12 +24979,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -25770,12 +25238,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -26012,12 +25474,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -26243,12 +25699,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -26488,12 +25938,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -26719,12 +26163,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -26966,12 +26404,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -27238,12 +26670,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -27531,12 +26957,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -27824,12 +27244,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -28114,12 +27528,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -28410,12 +27818,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -28700,12 +28102,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -28946,12 +28342,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -29201,12 +28591,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -29453,12 +28837,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -29791,12 +29169,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -30035,12 +29407,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -30293,12 +29659,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -30526,12 +29886,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -31381,12 +30735,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -31655,12 +31003,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -31924,12 +31266,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -32217,12 +31553,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -32611,12 +31941,6 @@
           false
          ],
          [
-          "group:context",
-          "Context",
-          "Group: Context",
-          false
-         ],
-         [
           "group:area",
           "Area",
           "Group: Area",
@@ -32882,12 +32206,6 @@
           "group:completedDate",
           "Completion date",
           "Group: Completion date",
-          false
-         ],
-         [
-          "group:context",
-          "Context",
-          "Group: Context",
           false
          ],
          [
@@ -33205,10 +32523,10 @@
     "id": "tt-report",
     "title": "Draft report",
     "status": "next",
-    "contexts": [
-     "@office"
+    "contexts": [],
+    "tags": [
+     "#office"
     ],
-    "tags": [],
     "createdAt": "2026-09-05T12:00:00.000Z",
     "updatedAt": "2026-09-22T09:00:00.000Z",
     "deletedAt": "2026-09-22T09:00:00.000Z",

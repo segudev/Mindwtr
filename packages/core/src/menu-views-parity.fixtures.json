@@ -1245,8 +1245,8 @@
      },
      {
       "id": "contexts",
-      "label": "Contexts",
-      "text": "Contexts",
+      "label": "Tags",
+      "text": "Tags",
       "icon": "circle",
       "iconColor": "#8B5CF6",
       "route": "/contexts"
@@ -1393,8 +1393,8 @@
      },
      {
       "id": "contexts",
-      "label": "Contexts",
-      "text": "Contexts",
+      "label": "Tags",
+      "text": "Tags",
       "icon": "circle",
       "iconColor": "#8B5CF6",
       "route": "/contexts"
@@ -1524,8 +1524,8 @@
      },
      {
       "id": "contexts",
-      "label": "Contexts",
-      "text": "Contexts",
+      "label": "Tags",
+      "text": "Tags",
       "icon": "circle",
       "iconColor": "#8B5CF6",
       "route": "/contexts"
@@ -1761,8 +1761,8 @@
      },
      {
       "id": "contexts",
-      "label": "Contexts",
-      "text": "Contexts",
+      "label": "Tags",
+      "text": "Tags",
       "icon": "circle",
       "iconColor": "#8B5CF6",
       "route": "/contexts"
@@ -7975,7 +7975,7 @@
     "showDetails": false,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -8226,7 +8226,7 @@
     "showDetails": false,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -8494,7 +8494,7 @@
     "showDetails": false,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -8744,7 +8744,7 @@
     "showDetails": false,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -8994,7 +8994,7 @@
     "showDetails": false,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -9244,7 +9244,7 @@
     "showDetails": false,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -9494,7 +9494,7 @@
     "showDetails": false,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -9744,7 +9744,7 @@
     "showDetails": true,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -10026,7 +10026,7 @@
     "showDetails": true,
     "filterSheet": {
      "tokens": [
-      "@home",
+      "#home",
       "#music"
      ],
      "projects": [
@@ -19493,8 +19493,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -19587,10 +19587,6 @@
       false
      ],
      [
-      "Context",
-      false
-     ],
-     [
       "Area",
       false
      ],
@@ -19676,8 +19672,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -19776,8 +19772,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -19877,8 +19873,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -19978,8 +19974,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20084,8 +20080,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20122,31 +20118,17 @@
     "items": [
      [
       "section",
-      "context:@office",
-      "@office",
-      2,
-      false,
+      "context:none",
+      "No context",
+      4,
+      true,
       true,
       false
      ],
      [
       "task",
       "d-a",
-      "context:@office"
-     ],
-     [
-      "task",
-      "d-f",
-      "context:@office"
-     ],
-     [
-      "section",
-      "context:none",
-      "No context",
-      2,
-      true,
-      true,
-      false
+      "context:none"
      ],
      [
       "task",
@@ -20156,6 +20138,11 @@
      [
       "task",
       "d-g",
+      "context:none"
+     ],
+     [
+      "task",
+      "d-f",
       "context:none"
      ]
     ],
@@ -20181,8 +20168,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20216,29 +20203,9 @@
     }
    },
    {
-    "items": [
-     [
-      "section",
-      "context:@office",
-      "@office",
-      2,
-      false,
-      true,
-      false
-     ],
-     [
-      "task",
-      "d-a",
-      "context:@office"
-     ],
-     [
-      "task",
-      "d-f",
-      "context:@office"
-     ]
-    ],
+    "items": [],
     "header": {
-     "count": 2,
+     "count": 0,
      "chips": [
       [
        "token:@office",
@@ -20255,7 +20222,7 @@
      "navigationOverflow": {
       "renderOverflowOnly": true,
       "title": "Done",
-      "count": 2
+      "count": 0
      }
     },
     "empty": {
@@ -20265,8 +20232,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20306,24 +20273,9 @@
     }
    },
    {
-    "items": [
-     [
-      "section",
-      "context:@office",
-      "@office",
-      1,
-      false,
-      true,
-      false
-     ],
-     [
-      "task",
-      "d-a",
-      "context:@office"
-     ]
-    ],
+    "items": [],
     "header": {
-     "count": 1,
+     "count": 0,
      "chips": [
       [
        "token:@office",
@@ -20345,7 +20297,7 @@
      "navigationOverflow": {
       "renderOverflowOnly": true,
       "title": "Done",
-      "count": 1
+      "count": 0
      }
     },
     "empty": {
@@ -20355,8 +20307,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20404,31 +20356,17 @@
     "items": [
      [
       "section",
-      "context:@office",
-      "@office",
-      2,
-      false,
+      "context:none",
+      "No context",
+      4,
+      true,
       true,
       false
      ],
      [
       "task",
       "d-a",
-      "context:@office"
-     ],
-     [
-      "task",
-      "d-f",
-      "context:@office"
-     ],
-     [
-      "section",
-      "context:none",
-      "No context",
-      2,
-      true,
-      true,
-      false
+      "context:none"
      ],
      [
       "task",
@@ -20438,6 +20376,11 @@
      [
       "task",
       "d-g",
+      "context:none"
+     ],
+     [
+      "task",
+      "d-f",
       "context:none"
      ]
     ],
@@ -20463,8 +20406,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20542,8 +20485,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20586,31 +20529,17 @@
     "items": [
      [
       "section",
-      "context:@office",
-      "@office",
-      2,
-      false,
+      "context:none",
+      "No context",
+      4,
+      true,
       true,
       false
      ],
      [
       "task",
       "d-a",
-      "context:@office"
-     ],
-     [
-      "task",
-      "d-f",
-      "context:@office"
-     ],
-     [
-      "section",
-      "context:none",
-      "No context",
-      2,
-      true,
-      true,
-      false
+      "context:none"
      ],
      [
       "task",
@@ -20620,6 +20549,11 @@
      [
       "task",
       "d-g",
+      "context:none"
+     ],
+     [
+      "task",
+      "d-f",
       "context:none"
      ]
     ],
@@ -20645,8 +20579,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20724,8 +20658,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20798,8 +20732,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -20986,8 +20920,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -21082,10 +21016,6 @@
       true
      ],
      [
-      "Context",
-      false
-     ],
-     [
       "Area",
       false
      ],
@@ -21117,6 +21047,25 @@
      ],
      [
       "section",
+      "tag:#office",
+      "#office",
+      2,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "d-a",
+      "tag:#office"
+     ],
+     [
+      "task",
+      "d-f",
+      "tag:#office"
+     ],
+     [
+      "section",
       "tag:#work",
       "#work",
       1,
@@ -21133,15 +21082,10 @@
       "section",
       "tag:none",
       "No tags",
-      2,
+      1,
       true,
       true,
       false
-     ],
-     [
-      "task",
-      "d-a",
-      "tag:none"
      ],
      [
       "task",
@@ -21171,8 +21115,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@office",
       "#home",
+      "#office",
       "#work"
      ],
      "projects": null,
@@ -21317,10 +21261,6 @@
      ],
      [
       "Completion date",
-      false
-     ],
-     [
-      "Context",
       false
      ],
      [

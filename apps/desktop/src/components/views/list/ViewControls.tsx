@@ -44,9 +44,10 @@ export function ViewControls<Axis extends TaskGroupAxis, Sort extends SortField 
             )}
             {groupBy !== undefined && groupByOptions && onChangeGroupBy && (
                 <GroupBySelect
-                    value={groupBy}
+                    // Contexts are tags now: no Context axis, and a stored one reads as Tag.
+                    value={(groupBy === 'context' ? 'tag' : groupBy) as Axis}
                     defaultValue={defaultGroupBy}
-                    axes={groupByOptions}
+                    axes={groupByOptions.filter((axis) => axis !== 'context')}
                     label={groupLabel}
                     onChange={onChangeGroupBy}
                     t={t}

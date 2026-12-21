@@ -928,8 +928,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -968,8 +968,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -992,14 +992,13 @@
       },
       {
        "title": "Book the dentist",
-       "contexts": [
-        "@errands",
-        "@home",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#errands",
         "#health",
-        "#money"
+        "#home",
+        "#money",
+        "#phone"
        ]
       }
      ]
@@ -1033,8 +1032,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone, @calls",
-     "tags": "#health",
+     "contexts": "@calls",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1059,8 +1058,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone, @calls",
-     "tags": "#health, #errand",
+     "contexts": "@calls",
+     "tags": "#health, #phone, #errand",
      "timeEstimate": "30min",
      "status": "next"
     },
@@ -1085,8 +1084,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone, @calls",
-     "tags": "#health, #errand",
+     "contexts": "@calls",
+     "tags": "#health, #phone, #errand",
      "timeEstimate": "30min",
      "status": "next"
     },
@@ -1111,8 +1110,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone, @calls",
-     "tags": "#health, #errand",
+     "contexts": "@calls",
+     "tags": "#health, #phone, #errand",
      "timeEstimate": "30min",
      "status": "next"
     },
@@ -1136,14 +1135,14 @@
       {
        "title": "Book the dentist\nAsk about the cleaning",
        "contexts": [
-        "@errands",
-        "@home",
-        "@phone",
         "@calls"
        ],
        "tags": [
+        "#errands",
         "#health",
+        "#home",
         "#money",
+        "#phone",
         "#errand"
        ]
       }
@@ -1168,8 +1167,8 @@
     },
     "draft": {
      "title": "Bo",
-     "contexts": "@phone, @calls",
-     "tags": "#health, #errand",
+     "contexts": "@calls",
+     "tags": "#health, #phone, #errand",
      "timeEstimate": "30min",
      "status": "next"
     },
@@ -1194,8 +1193,8 @@
     },
     "draft": {
      "title": "Bo",
-     "contexts": "@phone, @calls",
-     "tags": "#health, #errand",
+     "contexts": "@calls",
+     "tags": "#health, #phone, #errand",
      "timeEstimate": "30min",
      "status": "next"
     },
@@ -1219,14 +1218,14 @@
       {
        "title": "Bo\nAsk about the cleaning",
        "contexts": [
-        "@errands",
-        "@home",
-        "@phone",
         "@calls"
        ],
        "tags": [
+        "#errands",
         "#health",
+        "#home",
         "#money",
+        "#phone",
         "#errand"
        ]
       }
@@ -1251,8 +1250,8 @@
     },
     "draft": {
      "title": "Book the dentist again",
-     "contexts": "@phone, @calls",
-     "tags": "#health, #errand",
+     "contexts": "@calls",
+     "tags": "#health, #phone, #errand",
      "timeEstimate": "30min",
      "status": "next"
     },
@@ -1277,8 +1276,8 @@
     },
     "draft": {
      "title": "Book the dentist again",
-     "contexts": "@phone, @calls",
-     "tags": "#health, #errand",
+     "contexts": "@calls",
+     "tags": "#health, #phone, #errand",
      "timeEstimate": "30min",
      "status": "next"
     },
@@ -1302,14 +1301,14 @@
       {
        "title": "Book the dentist again\nAsk about the cleaning",
        "contexts": [
-        "@errands",
-        "@home",
-        "@phone",
         "@calls"
        ],
        "tags": [
+        "#errands",
         "#health",
+        "#home",
         "#money",
+        "#phone",
         "#errand"
        ]
       }
@@ -1331,8 +1330,8 @@
     },
     "draft": {
      "title": "Book the dentist again",
-     "contexts": "@phone, @calls",
-     "tags": "#health, #errand",
+     "contexts": "@calls",
+     "tags": "#health, #phone, #errand",
      "timeEstimate": "30min",
      "status": "next"
     },
@@ -1356,8 +1355,8 @@
     },
     "draft": {
      "title": "Call the bank",
-     "contexts": "@phone, @errands",
-     "tags": "#money",
+     "contexts": "",
+     "tags": "#money, #phone, #errands",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1379,8 +1378,8 @@
     },
     "draft": {
      "title": "Call the bank",
-     "contexts": "@phone, @errands",
-     "tags": "#money",
+     "contexts": "",
+     "tags": "#money, #phone, #errands",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1403,14 +1402,13 @@
       },
       {
        "title": "Call the bank",
-       "contexts": [
-        "@errands",
-        "@home",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#errands",
         "#health",
-        "#money"
+        "#home",
+        "#money",
+        "#phone"
        ]
       }
      ]
@@ -1431,8 +1429,8 @@
     },
     "draft": {
      "title": "Call the bank today",
-     "contexts": "@phone, @errands",
-     "tags": "#money",
+     "contexts": "",
+     "tags": "#money, #phone, #errands",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1459,8 +1457,8 @@
     },
     "draft": {
      "title": "Call the bank today",
-     "contexts": "@phone, @errands",
-     "tags": "#money",
+     "contexts": "",
+     "tags": "#money, #phone, #errands",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1483,14 +1481,13 @@
       },
       {
        "title": "Call the bank today",
-       "contexts": [
-        "@errands",
-        "@home",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#errands",
         "#health",
-        "#money"
+        "#home",
+        "#money",
+        "#phone"
        ]
       }
      ]
@@ -1511,8 +1508,8 @@
     },
     "draft": {
      "title": "Call the bank today",
-     "contexts": "@phone, @errands",
-     "tags": "#money",
+     "contexts": "@phone",
+     "tags": "#money, #phone, #errands",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1536,8 +1533,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1559,8 +1556,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1582,8 +1579,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1610,8 +1607,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1640,8 +1637,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1668,8 +1665,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1696,14 +1693,13 @@
       },
       {
        "title": "Book the dentist",
-       "contexts": [
-        "@errands",
-        "@home",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#errands",
         "#health",
-        "#money"
+        "#home",
+        "#money",
+        "#phone"
        ]
       }
      ]
@@ -1754,8 +1750,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1782,11 +1778,7 @@
       },
       {
        "title": "Book the dentist",
-       "contexts": [
-        "@errands",
-        "@home",
-        "@phone"
-       ],
+       "contexts": [],
        "startTime": "<undefined>",
        "dueDate": "2026-09-30",
        "reviewAt": "2026-09-26"
@@ -1814,8 +1806,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1839,8 +1831,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1862,8 +1854,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1885,8 +1877,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1913,8 +1905,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1943,8 +1935,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -1991,8 +1983,8 @@
     },
     "draft": {
      "title": "Book the dentist",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -2015,11 +2007,7 @@
       },
       {
        "title": "Book the dentist",
-       "contexts": [
-        "@errands",
-        "@home",
-        "@phone"
-       ],
+       "contexts": [],
        "startTime": "<undefined>",
        "dueDate": "2026-09-30",
        "reviewAt": "2026-09-26"
@@ -2042,8 +2030,8 @@
     },
     "draft": {
      "title": "Book a cleaning on the dentist website",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -2090,8 +2078,8 @@
     },
     "draft": {
      "title": "Book a cleaning on the dentist website",
-     "contexts": "@phone",
-     "tags": "#health",
+     "contexts": "",
+     "tags": "#health, #phone",
      "timeEstimate": "",
      "status": "next"
     },
@@ -2114,11 +2102,7 @@
       },
       {
        "title": "Book a cleaning on the dentist website",
-       "contexts": [
-        "@errands",
-        "@home",
-        "@phone"
-       ],
+       "contexts": [],
        "startTime": "<undefined>",
        "dueDate": "2026-09-30",
        "reviewAt": "2026-09-26"
@@ -2141,8 +2125,8 @@
     },
     "draft": {
      "title": "Call the dentist on Monday",
-     "contexts": "@phone, @calls",
-     "tags": "#health",
+     "contexts": "@calls",
+     "tags": "#health, #phone",
      "timeEstimate": "15min",
      "status": "next"
     },
@@ -2173,8 +2157,8 @@
     },
     "draft": {
      "title": "Call the dentist on Monday",
-     "contexts": "@phone, @calls",
-     "tags": "#health",
+     "contexts": "@calls",
+     "tags": "#health, #phone",
      "timeEstimate": "15min",
      "status": "next"
     },
@@ -2198,9 +2182,6 @@
       {
        "title": "Call the dentist on Monday",
        "contexts": [
-        "@errands",
-        "@home",
-        "@phone",
         "@calls"
        ],
        "startTime": "<undefined>",
@@ -2225,8 +2206,8 @@
     },
     "draft": {
      "title": "Call the dentist on Monday",
-     "contexts": "@phone, @calls",
-     "tags": "#health",
+     "contexts": "@calls",
+     "tags": "#health, #phone",
      "timeEstimate": "15min",
      "status": "next"
     },
@@ -2248,8 +2229,8 @@
     },
     "draft": {
      "title": "Call the dentist on Monday",
-     "contexts": "@phone, @calls",
-     "tags": "#health",
+     "contexts": "@calls",
+     "tags": "#health, #phone",
      "timeEstimate": "15min",
      "status": "next"
     },
@@ -2273,9 +2254,6 @@
       {
        "title": "Call the dentist on Monday",
        "contexts": [
-        "@errands",
-        "@home",
-        "@phone",
         "@calls"
        ],
        "startTime": "<undefined>",
@@ -2379,11 +2357,7 @@
       },
       {
        "title": "Plan the launch party",
-       "contexts": [
-        "@errands",
-        "@home",
-        "@phone"
-       ],
+       "contexts": [],
        "startTime": "2026-09-24T09:00",
        "dueDate": "<undefined>",
        "reviewAt": "<undefined>",
@@ -3020,9 +2994,7 @@
     "modal": null,
     "working": false,
     "title": "Birthday gift for Sam",
-    "contexts": [
-     "@home"
-    ],
+    "contexts": [],
     "calls": [],
     "alerts": [],
     "toasts": [],
@@ -3059,9 +3031,7 @@
     },
     "working": false,
     "title": "Birthday gift for Sam",
-    "contexts": [
-     "@home"
-    ],
+    "contexts": [],
     "calls": [
      [
       "ai",
@@ -3080,11 +3050,7 @@
       },
       {
        "title": "Birthday gift for Sam",
-       "contexts": [
-        "@phone",
-        "@errands",
-        "@home"
-       ]
+       "contexts": []
       }
      ]
     ],
@@ -3098,9 +3064,7 @@
     "modal": null,
     "working": false,
     "title": "Ask Sam for a dentist recommendation",
-    "contexts": [
-     "@home"
-    ],
+    "contexts": [],
     "calls": [],
     "alerts": [],
     "toasts": [],
@@ -3112,9 +3076,7 @@
     "modal": null,
     "working": false,
     "title": "Gift for Sam",
-    "contexts": [
-     "@home"
-    ],
+    "contexts": [],
     "calls": [],
     "alerts": [],
     "toasts": [],
@@ -3151,9 +3113,7 @@
     },
     "working": false,
     "title": "Gift for Sam",
-    "contexts": [
-     "@home"
-    ],
+    "contexts": [],
     "calls": [
      [
       "ai",
@@ -3172,11 +3132,7 @@
       },
       {
        "title": "Gift for Sam",
-       "contexts": [
-        "@phone",
-        "@errands",
-        "@home"
-       ]
+       "contexts": []
       }
      ]
     ],
@@ -3191,7 +3147,6 @@
     "working": false,
     "title": "Call the dentist on Monday",
     "contexts": [
-     "@home",
      "@calls"
     ],
     "calls": [],
@@ -3206,7 +3161,6 @@
     "working": false,
     "title": "Call the dentist on Monday",
     "contexts": [
-     "@home",
      "@calls"
     ],
     "calls": [
@@ -3228,9 +3182,6 @@
       {
        "title": "Call the dentist on Monday",
        "contexts": [
-        "@phone",
-        "@errands",
-        "@home",
         "@calls"
        ]
       }
@@ -3253,9 +3204,7 @@
     "modal": null,
     "working": false,
     "title": "Birthday gift for Sam",
-    "contexts": [
-     "@home"
-    ],
+    "contexts": [],
     "calls": [],
     "alerts": [],
     "toasts": [],
@@ -3267,9 +3216,7 @@
     "modal": null,
     "working": false,
     "title": "Birthday gift for Sam",
-    "contexts": [
-     "@home"
-    ],
+    "contexts": [],
     "calls": [],
     "alerts": [],
     "toasts": [

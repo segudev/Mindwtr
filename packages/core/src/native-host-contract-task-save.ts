@@ -1,3 +1,4 @@
+import { foldContextsIntoTags } from './tag-rules';
 import type { NativeHostResult } from './native-host-contract';
 import type { PreparedTaskEdit } from './store-types';
 import type { Area, Attachment, Project, Section, Task } from './types';
@@ -179,10 +180,16 @@ export const readNativeTaskDraftSaveRequest = (input: unknown, validateField: (f
     }
     return { ...value, ...(attachments ? { attachments } : {}) } as unknown as NativeTaskDraftSaveRequest;
 };
-export const serializeNativeTaskDraftDirect = (before: Task, request: NativeTaskDraftSaveRequest) => taskDraftToUpdatePatch({
-    ...createTaskDraft(before), ...nativeTaskDraftPatchValues(request),
-    ...(own(request.patch, 'title') ? { title: resolveTaskDraftTitle(request.patch.title!, request.base.title!) } : {}),
-}, before);
+export const serializeNativeTaskDraftDirect = (before: Task, request: NativeTaskDraftSaveRequest) => {
+    const direct = taskDraftToUpdatePatch({
+        ...createTaskDraft(before), ...nativeTaskDraftPatchValues(request),
+        ...(own(request.patch, 'title') ? { title: resolveTaskDraftTitle(request.patch.title!, request.base.title!) } : {}),
+    }, before);
+    // Contexts are tags in this fork: mirror the fold normalizeTaskUpdate applies on write.
+    if (!direct || !own(direct, 'contexts') || !(direct.contexts?.length || before.contexts?.length)) return direct;
+    return { ...direct, contexts: [],
+        tags: foldContextsIntoTags(direct.tags ?? before.tags, direct.contexts ?? []) };
+};
 export const validNativeTaskDraftBases = (before: Task, request: NativeTaskDraftSaveRequest,
     savedRaw = false): boolean => {
     if (!taskEditValuesEqual(getNativeTaskScheduleBase(before), request.scheduleBase)) return false;
@@ -554,6 +561,8 @@ function createTaskDraftSaveFactory(deps: NativeTaskDraftSaveDependencies, strat
             const allowed = new Set<string>(Object.keys(request.patch).filter((field) =>
                 field !== 'preserveChecklistOnRepeat' && field !== 'recurrenceStrategy' && field !== 'recurrenceRRule'));
             if (moves) ['projectId', 'areaId', 'sectionId', 'order', 'orderNum'].forEach((field) => allowed.add(field));
+            // Contexts fold into tags on every write.
+            if (own(request.patch, 'contexts')) allowed.add('tags');
             if (scheduleEdited || recurrenceEdited) {
                 ['startTime', 'relativeStartOffset', 'status', 'isFocusedToday', 'focusOrder', 'boardOrder'].forEach((field) => allowed.add(field));
             }

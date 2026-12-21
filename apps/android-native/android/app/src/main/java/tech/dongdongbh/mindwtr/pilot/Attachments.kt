@@ -500,7 +500,7 @@ private fun shareIntent(uri: Uri, mimeType: String?): Intent = Intent.createChoo
 @Composable
 private fun AttachmentButton(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, tag: String, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Row(modifier.fade(if (enabled) 1f else 0.5f).heightIn(min = 44.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = 8.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -587,8 +587,8 @@ fun EditorAttachments(model: InboxViewModel, editor: TaskEditor, locked: Boolean
 private fun AttachmentList(rows: List<AttachmentRowView>, enabled: Boolean, open: (String) -> Unit, download: (String) -> Unit, top: Int = 8,
                            actions: @Composable (AttachmentRowView) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.padding(top = top.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)) {
+    val shape = Corners.controlShape
+    Column(Modifier.padding(top = top.dp).fillMaxWidth().flatCard()) {
         for (row in rows) {
             Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 10.dp).testTag("attachment-row"),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -633,7 +633,7 @@ fun ProjectAttachments(model: InboxViewModel, projectId: String) = with(model.at
     LaunchedEffect(projectId, downloading) { while (downloading.isNotEmpty()) { delay(500); readProject(projectId) } }
     val rows = if (this.projectId == projectId) projectRows else emptyList()
     val canEdit = this.projectId == projectId && projectCanEdit && !model.busy
-    Column(Modifier.fillMaxWidth().background(c.cardBg).rnBorderBottom(c.border).testTag("project-details-attachments")
+    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).testTag("project-details-attachments")
         .padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(t("attachments.title"), style = rnText(14, 700), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
@@ -671,13 +671,13 @@ private fun LinkSheetDialog(model: InboxViewModel, sheet: LinkSheet) = with(mode
 
     Box(Modifier.fillMaxSize().background(theme.pickerScrim).imePadding().padding(20.dp).semantics { testTagsAsResourceId = true }
         .testTag("attachment-link-sheet"), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp)) {
             val title = t(if (sheet.editing != null) "common.edit" else "attachments.addLink")
             Text(title, style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                val fieldShape = RoundedCornerShape(10.dp)
+                val fieldShape = Corners.controlShape
                 BasicTextField(sheet.text, ::typeLink, singleLine = !multiline, textStyle = rnText(16, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
                     modifier = Modifier.fillMaxWidth().then(if (multiline) Modifier.height(120.dp) else Modifier)
                         .onFocusChanged { state -> if (state.isFocused) focused = true else if (focused) blurLink() }.clip(fieldShape).background(c.inputBg)
@@ -717,7 +717,7 @@ private fun ImagePreview(model: InboxViewModel, shown: AttachmentView) = with(mo
     val image by produceState<Bitmap?>(null, shown.uri) { value = withContext(Dispatchers.IO) { decodeFitted(context, shown.uri, 2048) } }
     Box(Modifier.fillMaxSize().background(theme.pickerScrim).pointerInput(Unit) { detectTapGestures { closeView() } }.padding(16.dp)
         .testTag("attachment-image-preview"), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(shown.title.ifEmpty { t("attachments.title") }, style = rnText(16, 700), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -768,7 +768,7 @@ private fun AudioPlayer(model: InboxViewModel, shown: AttachmentView) = with(mod
     }
     Box(Modifier.fillMaxSize().background(theme.pickerScrim).pointerInput(Unit) { detectTapGestures { closeView() } }.padding(20.dp)
         .testTag("attachment-audio"), contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp)) {
             Text(shown.title.ifEmpty { t("quickAdd.audioNoteTitle") }, style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp))
@@ -792,5 +792,5 @@ private fun clock(ms: Int): String = (ms / 1000).let { "${it / 60}:${(it % 60).t
 fun AttachmentThumbnail(uri: String, title: String) {
     val context = LocalContext.current
     val image by produceState<Bitmap?>(null, uri) { value = withContext(Dispatchers.IO) { decodeFitted(context, uri, 512) } }
-    image?.let { Image(it.asImageBitmap(), title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(10.dp))) }
+    image?.let { Image(it.asImageBitmap(), title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(90.dp).clip(Corners.controlShape)) }
 }

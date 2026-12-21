@@ -552,7 +552,7 @@ describe('native host contract: the capture confirmation screen', () => {
         const host = await openScreenHost({ data: { ...data, settings: withLocalAIEndpoint(data.settings) }, record: {}, log: [] });
         const params = { initialValue: 'Call%20the%20bank' };
         const { draft, view } = value(host.openCaptureModal({ params }));
-        expect(view.copilot.request).toMatchObject({ title: 'Call the bank', contexts: ['@computer', '@home office', '@phone'], tags: ['#finance', '#work'] });
+        expect(view.copilot.request).toMatchObject({ title: 'Call the bank', contexts: [], tags: ['#computer', '#finance', '#home office', '#phone', '#work'] });
         const late = value(host.editCaptureModal({ params, draft, edit: { type: 'setSuggestion', title: 'Call the', suggestion: { tags: ['#finance'] } } }));
         expect(late.draft.suggestion).toBeNull();
         const current = value(host.editCaptureModal({ params, draft, edit: { type: 'setSuggestion', title: 'Call the bank', suggestion: { tags: ['#finance'] } } }));

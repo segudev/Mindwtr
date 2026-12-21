@@ -18,7 +18,7 @@ const source = (overrides: Partial<Task> = {}): Task => ({
     id: ID, title: '  Done task  ', status: 'done',
     createdAt: '2026-09-01T12:00:00.000Z', updatedAt: '2026-09-30T12:00:00.000Z',
     completedAt: '2026-09-30T12:00:00.000Z', rev: 3, revBy: 'device-a',
-    contexts: ['home'], tags: ['tag'], projectId: 'parent', sectionId: 'section',
+    contexts: [], tags: ['tag'], projectId: 'parent', sectionId: 'section',
     description: 'Keep every byte', boardOrder: 7, order: 2, orderNum: 2,
     ...overrides,
 });

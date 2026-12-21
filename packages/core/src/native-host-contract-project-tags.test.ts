@@ -73,7 +73,7 @@ describe('prepared native Project Tags edits', () => {
             sections: structuredClone(useTaskStore.getState()._allSections) };
         expect(methods.getProjectTagsEditOptions({ projectId: 'target' })).toMatchObject({ ok: true,
             value: { project: { tagIds: original.tagIds }, canEdit: true,
-                suggestions: ['#a', '#z', 'legacy', '#Work', '##raw'] } });
+                suggestions: ['#a', '#home', '#z', 'legacy', '#Work', '##raw'] } });
         const input = request({ kind: 'add', input: '  ##new  ' });
         const plan = methods.prepareProjectTagsWrite(input);
         if (!plan.ok || plan.value.kind !== 'prepared') throw new Error('prepare failed');

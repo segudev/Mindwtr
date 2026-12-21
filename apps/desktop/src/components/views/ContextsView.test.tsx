@@ -153,24 +153,26 @@ describe('ContextsView', () => {
         const view = renderContextsView();
         const target = view.getByRole('button', { name: '@Office (1)' });
         const transfer = taskDrag('task-2');
-        const publishContexts = (contexts: string[]) => holdSyncSave(() => useTaskStore.setState({
-            _allTasks: useTaskStore.getState()._allTasks.map((task) => task.id === 'task-2' ? { ...task, contexts } : task),
+        // Contexts are tags in this fork: the sync save publishes tags, and the drop lands as a tag.
+        const publishTags = (tags: string[]) => holdSyncSave(() => useTaskStore.setState({
+            _allTasks: useTaskStore.getState()._allTasks.map((task) => task.id === 'task-2' ? { ...task, contexts: [], tags } : task),
         }));
 
-        let finish = publishContexts(['@Home', '@Phone']);
+        let finish = publishTags(['#Home', '#Phone']);
         fireEvent.dragOver(target, { dataTransfer: transfer });
         await act(async () => { fireEvent.drop(target, { dataTransfer: transfer }); });
         await act(finish);
-        await vi.waitFor(() => expect(useTaskStore.getState()._tasksById.get('task-2')?.contexts).toEqual(['@Home', '@Phone', '@Office']));
+        await vi.waitFor(() => expect(useTaskStore.getState()._tasksById.get('task-2')?.tags).toEqual(['#Home', '#Phone', '#Office']));
 
         await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Added @Office', 'info', 5000, expect.objectContaining({ label: 'Undo' })));
         const undo = toast.mock.calls[0]![3]!.onClick;
-        finish = publishContexts(['@Home', '@Phone', '@Office', '@Later']);
+        finish = publishTags(['#Home', '#Phone', '#Office', '#Later']);
         await act(async () => { undo(); });
         await act(finish);
-        await vi.waitFor(() => expect(useTaskStore.getState()._tasksById.get('task-2')?.contexts).toEqual(['@Home', '@Phone', '@Later']));
+        await vi.waitFor(() => expect(useTaskStore.getState()._tasksById.get('task-2')?.tags).toEqual(['#Home', '#Phone', '#Later']));
     });
 
+    // Contexts are tags in this fork: a drop on @Office adds and undoes #Office in the task tags.
     it('adds the dropped context only after a durable save and undoes only that addition', async () => {
         const updateTask = mockContextWrite();
         let finishSave!: () => void;
@@ -192,19 +194,19 @@ describe('ContextsView', () => {
         expect(target).not.toHaveClass('ring-2');
         fireEvent.dragOver(target, { dataTransfer: transfer });
         await act(async () => { fireEvent.drop(target, { dataTransfer: transfer }); });
-        expect(updateTask).toHaveBeenCalledWith('task-2', { contexts: ['@Home', '@Office'] });
+        expect(updateTask).toHaveBeenCalledWith('task-2', { tags: ['#Office'] });
         expect(toast).not.toHaveBeenCalled();
         expect(takeUndoableAction()).toBeNull();
         await act(async () => { finishSave(); });
         expect(toast).toHaveBeenCalledWith('Added @Office', 'info', 5000, expect.objectContaining({ label: 'Undo' }));
         const undo = toast.mock.calls[0]![3]!.onClick;
         const latest = useTaskStore.getState()._allTasks.map((task) => task.id === 'task-2'
-            ? { ...task, title: 'Edited after drop', contexts: [...task.contexts, '@Later'], tags: ['#New'], projectId: 'later-project', status: 'waiting' as const, order: 17 }
+            ? { ...task, title: 'Edited after drop', tags: ['#New', ...task.tags], projectId: 'later-project', status: 'waiting' as const, order: 17 }
             : task);
         act(() => useTaskStore.setState({ _allTasks: latest }));
         await act(async () => { undo(); });
         expect(useTaskStore.getState()._tasksById.get('task-2')).toMatchObject({
-            title: 'Edited after drop', contexts: ['@Home', '@Later'], tags: ['#New'], projectId: 'later-project', status: 'waiting', order: 17,
+            title: 'Edited after drop', tags: ['#New'], projectId: 'later-project', status: 'waiting', order: 17,
         });
         expect(save).toHaveBeenCalledTimes(2);
         await act(async () => { undo(); });
@@ -214,7 +216,7 @@ describe('ContextsView', () => {
     it('ignores existing normalized membership, tags, foreign, malformed, missing, and deleted drags', async () => {
         const updateTask = mockContextWrite();
         const save = vi.spyOn(core, 'flushPendingSave').mockResolvedValue(undefined);
-        const tasks = useTaskStore.getState()._allTasks.map((task) => task.id === 'task-2' ? { ...task, contexts: ['Office'] } : task);
+        const tasks = useTaskStore.getState()._allTasks.map((task) => task.id === 'task-2' ? { ...task, tags: ['Office'] } : task);
         const deleted = makeTask('deleted', { deletedAt: now, contexts: ['@Home'] });
         useTaskStore.setState({ _allTasks: [...tasks, deleted] });
         const view = renderContextsView();
@@ -255,7 +257,7 @@ describe('ContextsView', () => {
         const undo = takeUndoableAction();
         expect(undo).not.toBeNull();
         await act(async () => { undo!(); });
-        expect(useTaskStore.getState()._tasksById.get('task-2')?.contexts).toEqual(['@Home']);
+        expect(useTaskStore.getState()._tasksById.get('task-2')?.tags).toEqual([]);
     });
 
     it('shows save and undo failures without reporting success for failed saves', async () => {
@@ -266,7 +268,7 @@ describe('ContextsView', () => {
         await act(async () => { fireEvent.drop(view.getByRole('button', { name: '@Office (1)' }), { dataTransfer: taskDrag('task-2') }); });
         expect(toast).toHaveBeenCalledWith('Could not save the context assignment.', 'error');
         expect(takeUndoableAction()).toBeNull();
-        const tasks = useTaskStore.getState()._allTasks.map((task) => task.id === 'task-2' ? { ...task, contexts: ['@Home'] } : task);
+        const tasks = useTaskStore.getState()._allTasks.map((task) => task.id === 'task-2' ? { ...task, tags: [] } : task);
         act(() => useTaskStore.setState({ _allTasks: tasks }));
         save.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('undo disk full'));
         await act(async () => { fireEvent.drop(view.getByRole('button', { name: '@Office (1)' }), { dataTransfer: taskDrag('task-2') }); });
@@ -283,15 +285,15 @@ describe('ContextsView', () => {
         await act(async () => { fireEvent.drop(view.getByRole('button', { name: '@Office (1)' }), { dataTransfer: taskDrag('task-2') }); });
         const undo = takeUndoableAction()!;
         let tasks = useTaskStore.getState()._allTasks.map((task) => task.id === 'task-2'
-            ? { ...task, ...(change === 'deleted' ? { deletedAt: now } : { contexts: ['@Home'] }) }
+            ? { ...task, ...(change === 'deleted' ? { deletedAt: now } : { tags: [] }) }
             : task);
         act(() => useTaskStore.setState({ _allTasks: tasks }));
         await act(async () => { undo(); });
-        tasks = tasks.map((task) => task.id === 'task-2' ? { ...task, contexts: ['@Home', '@Office'], deletedAt: undefined } : task);
+        tasks = tasks.map((task) => task.id === 'task-2' ? { ...task, tags: ['#Office'], deletedAt: undefined } : task);
         act(() => useTaskStore.setState({ _allTasks: tasks }));
         await act(async () => { undo(); });
         expect(updateTask).toHaveBeenCalledTimes(1);
-        expect(useTaskStore.getState()._tasksById.get('task-2')?.contexts).toEqual(['@Home', '@Office']);
+        expect(useTaskStore.getState()._tasksById.get('task-2')?.tags).toEqual(['#Office']);
     });
 
     it('shows a rejected store write without saving or registering undo', async () => {

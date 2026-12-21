@@ -97,7 +97,7 @@ fun DailyReview(model: InboxViewModel) = with(model.menu) {
 @Composable
 private fun FooterButton(label: String, filled: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     val theme = LocalTheme.current
-    Box(modifier.fade(if (enabled || filled) 1f else 0.5f).clip(RoundedCornerShape(12.dp)).background(if (filled) theme.filledBg else theme.colors.filterBg)
+    Box(modifier.fade(if (enabled || filled) 1f else 0.5f).clip(Corners.controlShape).background(if (filled) theme.filledBg else theme.colors.filterBg)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label; if (!enabled) disabled() }
         .padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
         Text(label, style = rnText(14, 700), color = if (filled) theme.filledText else theme.colors.text)
@@ -107,8 +107,8 @@ private fun FooterButton(label: String, filled: Boolean, modifier: Modifier, ena
 
 private fun LazyListScope.infoBox(count: Int, unit: String, description: String) = item(key = "info") {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.padding(bottom = 14.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(14.dp),
+    val shape = Corners.controlShape
+    Column(Modifier.padding(bottom = 14.dp).fillMaxWidth().flatCard().padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$count") }; append(" $unit") }, style = rnText(14, 700), color = c.text)
         Text(description, style = rnText(13, 400, 18), color = c.secondaryText)
@@ -146,7 +146,7 @@ private fun LazyListScope.dailyContent(model: InboxViewModel, shown: MenuPage) {
     content.menuText("processLabel")?.let { process ->
         item(key = "process") {
             val theme = LocalTheme.current
-            Row(Modifier.padding(bottom = 14.dp).clip(CircleShape).background(theme.filledBg).clickable(enabled = menu.idle, role = Role.Button) { model.openProcessing() }
+            Row(Modifier.padding(bottom = 14.dp).clip(Corners.controlShape).background(theme.filledBg).clickable(enabled = menu.idle, role = Role.Button) { model.openProcessing() }
                 .semantics { contentDescription = process }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Lucide.PlayFilled, null, tint = theme.filledText, modifier = Modifier.size(14.dp))
@@ -176,7 +176,7 @@ private fun FollowUpButton(menu: MenuModel, row: TaskRow, followUp: JSONObject) 
     val c = LocalTheme.current.colors
     val due = followUp.getBoolean("due")
     val enabled = !due && menu.idle
-    Row(Modifier.fade(if (due) 0.7f else 1f).padding(top = 4.dp).heightIn(min = 32.dp).clip(RoundedCornerShape(8.dp)).background(c.filterBg)
+    Row(Modifier.fade(if (due) 0.7f else 1f).padding(top = 4.dp).heightIn(min = 32.dp).clip(Corners.controlShape).background(c.filterBg)
         .clickable(enabled = enabled, role = Role.Button) { menu.act("reviewAction", followUpToday(row.id, row.taskRevision)) }
         .semantics { contentDescription = followUp.getString("accessibilityLabel"); if (due) disabled() }
         .padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -193,22 +193,22 @@ private fun TodayCalendar(menu: MenuModel, calendar: JSONObject) {
     val label = calendar.getString("label")
     val count = calendar.getInt("count")
     Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val shape = RoundedCornerShape(12.dp)
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+        val shape = Corners.controlShape
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).rnBorderBottom(c.border)
             .clickable(role = Role.Button) { menu.editOwn("daily") { if (open) put("calendarClosed", true) else remove("calendarClosed") } }
             .semantics { contentDescription = label }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Lucide.Calendar, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
                 Text(label, style = rnText(13, 700), color = c.text)
-                Box(Modifier.widthIn(min = 28.dp).height(24.dp).clip(CircleShape).background(c.filterBg).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.widthIn(min = 28.dp).height(24.dp).clip(Corners.controlShape).background(c.filterBg).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                     Text("$count", style = rnText(12, 700), color = c.secondaryText)
                 }
             }
             Icon(if (open) Lucide.ChevronUp else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
         }
         if (open) for (day in calendar.menuObjects("days")) {
-            Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().flatCard().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(day.getString("title").uppercase(), style = rnText(11, 700, letterSpacing = 0.4f), color = c.secondaryText)
                 day.menuText("notice")?.let { Text(it, style = rnText(12, 400), color = c.secondaryText) }
                 for (event in day.menuObjects("events")) {

@@ -669,16 +669,10 @@ export function useInboxProcessingController({
         updateSelectedTags(nextTags);
     }, [selectedTags, updateSelectedTags]);
 
+    // Contexts are tags in this fork: a picked @context toggles the matching #tag.
     const toggleContext = useCallback((ctx: string) => {
-        if (ctx.startsWith('#')) {
-            toggleTag(ctx);
-            return;
-        }
-        const nextContexts = selectedContexts.includes(ctx)
-            ? selectedContexts.filter((item) => item !== ctx)
-            : [...selectedContexts, ctx];
-        updateSelectedContexts(nextContexts);
-    }, [selectedContexts, toggleTag, updateSelectedContexts]);
+        toggleTag(ctx.startsWith('@') ? `#${ctx.slice(1)}` : ctx);
+    }, [toggleTag]);
 
     const addCustomContext = useCallback((value?: string) => {
         const contexts = parseTokenListInput(value ?? customContext, '@');

@@ -412,7 +412,7 @@ private fun BackendChip(sync: SyncSettingsModel, option: JSONObject) {
     val c = LocalTheme.current.colors
     val selected = option.getBoolean("selected")
     val label = option.getString("label")
-    val shape = RoundedCornerShape(16.dp)
+    val shape = Corners.floatingShape
     Row(Modifier.clip(shape).background(if (selected) c.filterBg else Color.Transparent).rnBorder(selectedOptionBorder(selected), if (selected) c.tint else c.border, shape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; this.selected = selected; testTag = "sync-backend-${option.getString("option")}"
             onClick { sync.select(option.getString("option")); true } }
@@ -444,8 +444,8 @@ internal fun GuideLink(guide: JSONObject, tag: String, bottom: Int = 12) {
 @Composable
 private fun HelpBox(title: String, lines: List<String>) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(16.dp)) {
+    val shape = Corners.controlShape
+    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().flatCard().padding(16.dp)) {
         Text(title, style = rnText(15, 600), color = c.text, modifier = Modifier.padding(bottom = 8.dp))
         lines.forEachIndexed { index, line ->
             Text(line, style = rnText(13, 400, 20), color = c.secondaryText, modifier = Modifier.padding(top = if (index > 0) 8.dp else 0.dp))
@@ -477,7 +477,7 @@ private fun SyncAction(action: JSONObject, tag: String, divider: Boolean = true,
 @Composable
 private fun SyncInput(value: String, label: String, placeholder: String?, secure: Boolean, tag: String, keyboard: KeyboardType, change: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     BasicTextField(value, change, singleLine = true, cursorBrush = SolidColor(c.tint), textStyle = rnText(14, 400).copy(color = c.text),
         visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = keyboard, imeAction = ImeAction.Done),

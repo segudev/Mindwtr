@@ -1165,7 +1165,7 @@ describe('TaskStore', () => {
             areaId: area!.id,
             status: 'active',
             supportNotes: 'Coordinate launch work with the team.',
-            tagIds: ['#launch'],
+            tagIds: ['#launch', '#desk'],
         });
 
         const promotedTask = useTaskStore.getState()._tasksById.get(addResult.id!);
@@ -1175,8 +1175,8 @@ describe('TaskStore', () => {
             status: 'next',
             description: 'Coordinate launch work with the team.',
             projectId: project!.id,
-            contexts: ['@desk'],
-            tags: ['#launch'],
+            contexts: [],
+            tags: ['#launch', '#desk'],
         });
         expect(promotedTask?.areaId).toBeUndefined();
     });
@@ -1856,7 +1856,7 @@ describe('TaskStore', () => {
         expect(updatedProject?.tagIds).toEqual(['#Help']);
     });
 
-    it('allows case-only context renames', async () => {
+    it('stores a new context as a tag, and a context rename renames that tag', async () => {
         const { addTask, renameContext } = useTaskStore.getState();
 
         const taskResult = await addTask('Context Task', {
@@ -1867,10 +1867,11 @@ describe('TaskStore', () => {
         expect(taskResult.id).toBeTruthy();
         if (!taskResult.id) return;
 
-        await renameContext('@help', '@Help');
+        // Contexts are tags in this fork: the new task holds #help, and renaming @help renames #help.
+        await renameContext('@help', '@assist');
 
         const updatedTask = useTaskStore.getState()._allTasks.find((task) => task.id === taskResult.id);
-        expect(updatedTask?.contexts).toEqual(['@Help']);
+        expect(updatedTask).toMatchObject({ contexts: [], tags: ['#assist'] });
     });
 
     it('filters soft-deleted attachments from visible tasks while preserving tombstones in _allTasks', async () => {
@@ -1983,7 +1984,7 @@ describe('TaskStore', () => {
         expect(settings.syncPreferencesUpdatedAt?.gtd).toBe(nowIso);
     });
 
-    it('preserves explicitly versioned Focus context grouping preferences', async () => {
+    it('moves explicitly versioned Focus context grouping to tags', async () => {
         mockStorage.getData = vi.fn().mockResolvedValue({
             tasks: [],
             projects: [],
@@ -2001,7 +2002,7 @@ describe('TaskStore', () => {
         await flushPendingSave();
 
         const { settings } = useTaskStore.getState();
-        expect(settings.gtd?.focusGroupBy).toBe('context');
+        expect(settings.gtd?.focusGroupBy).toBe('tag');
         expect(settings.gtd?.focusGroupByDefaultsVersion).toBe(1);
     });
 
@@ -2353,8 +2354,8 @@ describe('TaskStore', () => {
         });
 
         const derived = useTaskStore.getState().getDerivedState();
-        expect(derived.allContexts).toEqual(['@office']);
-        expect(derived.allTags).toEqual(['#deep']);
+        expect(derived.allContexts).toEqual([]);
+        expect(derived.allTags).toEqual(['#deep', '#office']);
     });
 
     it('keeps store state consistent under rapid add/delete interleaving', async () => {

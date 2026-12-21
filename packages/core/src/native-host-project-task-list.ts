@@ -1,3 +1,4 @@
+import { tagResolver } from './tag-rules';
 import type { AppData } from './types';
 import { buildProjectTaskListModel, getProjectDetailTaskListOptions, selectProjectTaskListTasks } from './project-task-list-model';
 import { resolveAreaFilterSelection, taskMatchesAreaFilterSelection } from './area-filter';
@@ -52,7 +53,7 @@ export const nativeProjectTaskModel = (data: NativeProjectTaskListData, sources:
     completedCollapsed: boolean, resolved: Pick<ResolvedListFilter, 'criteria' | 'searchQuery' | 'hasActive'> | undefined,
     t: (key: string) => string, collapsedSectionIds?: readonly string[]) => {
     const projectSortBy = resolveTaskSortByForFeatures(sources.project.taskSortBy ?? 'default', data.settings);
-    return buildProjectTaskListModel({ project: sources.project, tasks: sources.filterableTasks,
+    return buildProjectTaskListModel({ resolveTags: tagResolver(data.projects, data.areas ?? [], data.settings), project: sources.project, tasks: sources.filterableTasks,
         visibleTasks: selectVisibleTasks(data.tasks), sections: selectVisibleSections(data.sections ?? []), allSections: data.sections ?? [],
         statusFilter: 'all', criteria: resolved?.criteria ?? {}, searchQuery: resolved?.searchQuery ?? '',
         sortBy: resolveNonDoneTaskSortBy(projectSortBy, data.settings), projectOrder: sources.options.enableProjectReorder,

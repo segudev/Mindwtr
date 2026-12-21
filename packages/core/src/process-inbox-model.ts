@@ -1935,7 +1935,8 @@ export function buildProcessInboxStepView(input: ProcessInboxViewInput): Process
             })) : [],
         } : null,
 
-        tags: draft.showAdvancedOptions && step === 'file' && fields.tags ? tokenRow('tag') : null,
+        // Tags take the main token row (contexts are tags in this fork), so More no longer repeats them.
+        tags: null,
     });
 
     const { question, hint, choices } = getProcessInboxStepPrompt(step, plan, t);
@@ -2005,7 +2006,7 @@ export function buildProcessInboxStepView(input: ProcessInboxViewInput): Process
             }),
         } : null,
 
-        contexts: (step === 'file' || step === 'later') && fields.contexts ? tokenRow('context') : null,
+        contexts: (step === 'file' || step === 'later') && fields.tags ? tokenRow('tag') : null,
         projectFirst: plan.projectFirst && step !== 'later',
         moreOptions: step === 'waiting' || step === 'file' ? moreOptions() : null,
     };

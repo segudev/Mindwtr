@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -227,16 +228,16 @@ private fun PromptWindow(prompts: StartupPromptsModel, open: JSONObject) {
             Box(Modifier.matchParentSize().background(theme.announcementScrim).clickable(role = Role.Button, onClick = dismiss)
                 .semantics { contentDescription = announcement.getString("title") })
             Box(Modifier.systemBarsPadding().padding(18.dp), contentAlignment = Alignment.Center) {
-            val shape = RoundedCornerShape(12.dp)
+            val shape = Corners.floatingShape
             val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().heightIn(max = maxHeight).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
                 .pointerInput(Unit) { detectTapGestures { } }.testTag("startup-prompt")) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.padding(top = 1.dp).size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.tint.copy(alpha = 0x18 / 255f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(top = 1.dp).size(36.dp).clip(Corners.controlShape).background(c.tint.copy(alpha = 0x18 / 255f)), contentAlignment = Alignment.Center) {
                         Icon(Lucide.Megaphone, null, tint = c.tint, modifier = Modifier.size(18.dp))
                     }
                     Text(announcement.getString("title"), style = rnText(17, 700, 23), color = c.text, modifier = Modifier.weight(1f))
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).clickable(role = Role.Button, onClick = dismiss)
+                    Box(Modifier.size(34.dp).clip(CircleShape).clickable(role = Role.Button, onClick = dismiss)
                         .semantics { contentDescription = open.getString("closeLabel") }, contentAlignment = Alignment.Center) {
                         Icon(X22, null, tint = c.secondaryText, modifier = Modifier.size(21.dp))
                     }
@@ -247,13 +248,13 @@ private fun PromptWindow(prompts: StartupPromptsModel, open: JSONObject) {
                 }
                 Box(Modifier.fillMaxWidth().background(c.border).heightIn(min = 1.dp, max = 1.dp))
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                    Box(Modifier.heightIn(min = 44.dp).widthIn(min = 92.dp).clip(RoundedCornerShape(12.dp)).rnBorder(1.dp, c.border, RoundedCornerShape(12.dp))
+                    Box(Modifier.heightIn(min = 44.dp).widthIn(min = 92.dp).clip(Corners.controlShape).rnBorder(1.dp, c.border, Corners.controlShape)
                         .clickable(role = Role.Button, onClick = dismiss).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                         Text(announcement.optString("dismissLabel").ifEmpty { open.getString("notNow") }, style = rnText(14, 700), color = c.secondaryText,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (action != null) {
-                        Row(Modifier.heightIn(min = 44.dp).widthIn(min = 126.dp).clip(RoundedCornerShape(12.dp)).background(theme.filledBg)
+                        Row(Modifier.heightIn(min = 44.dp).widthIn(min = 126.dp).clip(Corners.controlShape).background(theme.filledBg)
                             .clickable(role = Role.Button) { prompts.act(open) { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } } }
                             .padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (action.optString("type") == "feedback") MessageSquare22 else Lucide.ExternalLink, null, tint = theme.filledText, modifier = Modifier.size(16.dp))
@@ -278,7 +279,7 @@ private fun WelcomeSheet(prompts: StartupPromptsModel, open: JSONObject) {
     val stackFooter = LocalDensity.current.fontScale >= 1.5f
     FullScreenDialog(skip) {
         Box(Modifier.fillMaxSize().background(theme.onboardingScrim).systemBarsPadding().padding(horizontal = 16.dp, vertical = 20.dp), contentAlignment = Alignment.Center) {
-            val shape = RoundedCornerShape(16.dp)
+            val shape = Corners.floatingShape
             val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
             Box(Modifier.fillMaxWidth().heightIn(max = maxHeight).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).testTag("welcome-sheet")) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -307,8 +308,8 @@ private fun WelcomeSheet(prompts: StartupPromptsModel, open: JSONObject) {
                             Icon(Lucide.Download, null, tint = c.tint, modifier = Modifier.size(22.dp))
                         }
                         prompts.seedError?.let { error ->
-                            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.danger.copy(alpha = 0x18 / 255f))
-                                .rnBorder(1.dp, c.danger, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Box(Modifier.fillMaxWidth().clip(Corners.controlShape).background(c.danger.copy(alpha = 0x18 / 255f))
+                                .rnBorder(1.dp, c.danger, Corners.controlShape).padding(horizontal = 12.dp, vertical = 10.dp)) {
                                 Text(error, style = rnText(13, 600, 18), color = c.danger)
                             }
                         }
@@ -327,7 +328,7 @@ private fun WelcomeSheet(prompts: StartupPromptsModel, open: JSONObject) {
                         skipText(Modifier)
                     }
                 }
-                Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp).size(38.dp).fade(if (busy) 0.45f else 1f).clip(RoundedCornerShape(19.dp))
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp).size(38.dp).fade(if (busy) 0.45f else 1f).clip(CircleShape)
                     .background(c.cardBg).clickable(enabled = !busy, role = Role.Button, onClick = skip)
                     .semantics { contentDescription = words.getString("skip"); if (busy) disabled() }, contentAlignment = Alignment.Center) {
                     Icon(X22, null, tint = c.secondaryText, modifier = Modifier.size(22.dp))
@@ -343,11 +344,11 @@ private fun WelcomeOption(
     title: String, description: String, background: Color, border: Color, titleColor: Color, descriptionColor: Color, iconBackground: Color,
     minHeight: Int, disabledAlpha: Float, disabled: Boolean, tag: String, onClick: () -> Unit, icon: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corners.controlShape
     Row(Modifier.fillMaxWidth().heightIn(min = minHeight.dp).fade(if (disabled) disabledAlpha else 1f).clip(shape).background(background).rnBorder(1.dp, border, shape)
         .clickable(enabled = !disabled, role = Role.Button, onClick = onClick).semantics { if (disabled) disabled() }.testTag(tag)
         .padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(iconBackground), contentAlignment = Alignment.Center) { icon() }
+        Box(Modifier.size(48.dp).clip(Corners.controlShape).background(iconBackground), contentAlignment = Alignment.Center) { icon() }
         Column(Modifier.weight(1f).align(Alignment.CenterVertically)) {
             Text(title, style = rnText(17, 800), color = titleColor)
             Text(description, style = rnText(14, 400, 20), color = descriptionColor, modifier = Modifier.padding(top = 4.dp))

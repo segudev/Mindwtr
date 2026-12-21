@@ -265,14 +265,14 @@ describe('Process Inbox steps', () => {
     it('keeps an explicit date-only picker over a parsed date token while merging title tokens', () => {
         const task = { id: 'inbox', title: 'Original', status: 'inbox', dueDate: '2026-10-07T11:30' } as Task;
         const draft = { ...createProcessInboxDraft(task), title: 'Renew /due:2026-11-01 @phone',
-            contexts: ['@desk'], dueDate: { date: '2026-11-02', dateOnly: true },
+            tags: ['#desk'], dueDate: { date: '2026-11-02', dateOnly: true },
             dirtyScheduleFields: ['dueDate' as const] };
         const prepared = prepareProcessInboxDraftDecision({ task, draft, plan: plan({ scheduleEnabled: true }),
             settings: { gtd: { defaultScheduleTime: '09:00' } } as never,
-            parseTitle: () => ({ title: 'Renew', props: { dueDate: '2026-11-01', contexts: ['@phone'] } }),
+            parseTitle: () => ({ title: 'Renew', props: { dueDate: '2026-11-01', tags: ['#phone'] } }),
         }, { type: 'next' });
         expect(prepared).toMatchObject({ ok: true, event: { type: 'next', fields: {
-            contexts: ['@desk', '@phone'], dueDate: '2026-11-02',
+            tags: ['#desk', '#phone'], dueDate: '2026-11-02',
         } }, taskUpdates: { title: 'Renew' } });
     });
 
@@ -326,7 +326,7 @@ describe('Process Inbox steps', () => {
         expect(ids(plain.projects)).toEqual([null, 'p-z', 'p-later', 'p-a', 'p-b', 'p-wait', 'p-free']);
     });
 
-    it('offers contexts before the project on Start later, as React Native does (#1445)', () => {
+    it('offers tags before the project on Start later (#1445)', () => {
         const task = { id: 'inbox', title: 'Inbox', status: 'inbox' } as Task;
         const view = buildProcessInboxStepView({ task, draft: createProcessInboxDraft(task),
             answers: { ...INITIAL_PROCESS_INBOX_ANSWERS, actionability: 'later' },
@@ -335,7 +335,7 @@ describe('Process Inbox steps', () => {
             t: (key) => key, formatDate: () => '', language: 'en', now: new Date(2026, 8, 23),
         });
         expect(view.step).toBe('later');
-        expect(view.contexts).not.toBeNull();
+        expect(view.contexts?.title).toBe('taskEdit.tagsLabel');
         expect(view.projectFirst).toBe(false);
     });
 
@@ -559,16 +559,14 @@ it('offers saved and retained tokens in the native Inbox catalog and toggles the
         similarityIndex: null, t: (key) => key, formatDate: (value) => String(value), language: 'en', now: new Date('2026-11-24'),
     });
     const draft = { ...createProcessInboxDraft(task), tokenInput: '@typing', showAdvancedOptions: true };
+    // Contexts are tags in this fork: the main row browses tags, and More does not repeat them.
     expect(view(draft).contexts?.browse.options).toEqual([
-        { token: '@home', selected: true }, { token: '@retained', selected: false }, { token: '@saved', selected: false },
-    ]);
-    expect(view(draft).moreOptions?.tags?.browse.options).toEqual([
         { token: '#current', selected: true }, { token: '#retained', selected: false }, { token: '#unused', selected: false },
     ]);
-    const withContext = applyProcessInboxDraftEdit(draft, { type: 'toggleContext', value: '@saved' }, plan);
-    const withTag = applyProcessInboxDraftEdit(withContext, { type: 'toggleTag', value: '#unused' }, plan);
-    expect(withTag).toMatchObject({ contexts: ['@home', '@saved'], tags: ['#current', '#unused'], tokenInput: '@typing' });
-    expect(view(withTag).moreOptions?.tags?.browse.options).toContainEqual({ token: '#unused', selected: true });
+    expect(view(draft).moreOptions?.tags).toBeNull();
+    const withTag = applyProcessInboxDraftEdit(draft, { type: 'toggleTag', value: '#unused' }, plan);
+    expect(withTag).toMatchObject({ tags: ['#current', '#unused'], tokenInput: '@typing' });
+    expect(view(withTag).contexts?.browse.options).toContainEqual({ token: '#unused', selected: true });
 });
 
 describe('processing project browsing and assignment (#1566)', () => {

@@ -344,8 +344,8 @@ fun AIResponseDialog(model: InboxViewModel, answer: AIAnswer) {
     val c = theme.colors
     val ai = model.ai
     Dialog(onDismissRequest = { ai.dismiss() }) {
-        val shape = RoundedCornerShape(16.dp)
-        Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(20.dp).semantics { testTagsAsResourceId = true }.testTag("ai-answer"),
+        val shape = Corners.floatingShape
+        Column(Modifier.fillMaxWidth().flatCard().padding(20.dp).semantics { testTagsAsResourceId = true }.testTag("ai-answer"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(answer.title, style = rnText(16, 700), color = c.text)
             answer.message?.let { Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { Text(it, style = rnText(14, 400, 20), color = c.secondaryText) } }
@@ -353,7 +353,7 @@ fun AIResponseDialog(model: InboxViewModel, answer: AIAnswer) {
                 answer.choices.forEachIndexed { index, choice ->
                     val primary = choice.menuText("variant") == "primary"
                     val label = choice.getString("label")
-                    val button = RoundedCornerShape(10.dp)
+                    val button = Corners.controlShape
                     Box(Modifier.fillMaxWidth().clip(button).background(if (primary) c.tint else c.filterBg).rnBorder(1.dp, c.border, button)
                         .clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = "ai-answer-$index"; onClick { ai.choose(choice); true } }
                         .clickable { ai.choose(choice) }.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
@@ -389,7 +389,7 @@ fun EditorAIRows(model: InboxViewModel, locked: Boolean) {
     Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for ((label, tag, run) in listOf(Triple(view.getString("clarify"), "ai-clarify", ai::clarify), Triple(view.getString("breakdown"), "ai-breakdown", ai::breakdown))) {
             val enabled = !busy && !locked
-            val shape = RoundedCornerShape(16.dp)
+            val shape = Corners.floatingShape
             Box(Modifier.clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
                 .clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = tag; if (enabled) onClick { run(); true } else disabled() }
                 .clickable(enabled = enabled) { run() }.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -403,7 +403,7 @@ fun EditorAIRows(model: InboxViewModel, locked: Boolean) {
     }
     val copilot = view.getJSONObject("copilot")
     copilot.optJSONObject("suggested")?.let { suggested ->
-        CopilotPill(c.filterBg, RoundedCornerShape(12.dp), Modifier.padding(bottom = 12.dp).fillMaxWidth()) {
+        CopilotPill(c.filterBg, Corners.controlShape, Modifier.padding(bottom = 12.dp).fillMaxWidth()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Icon(CopilotIonicons.SparklesOutline, null, tint = c.text, modifier = Modifier.size(16.dp))
                 Text(suggested.getString("label"), style = rnText(12, 600), color = c.text)
@@ -414,7 +414,7 @@ fun EditorAIRows(model: InboxViewModel, locked: Boolean) {
         }
     }
     copilot.menuText("applied")?.let { line ->
-        CopilotPill(c.filterBg, RoundedCornerShape(12.dp), Modifier.padding(bottom = 12.dp).fillMaxWidth()) {
+        CopilotPill(c.filterBg, Corners.controlShape, Modifier.padding(bottom = 12.dp).fillMaxWidth()) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(CopilotIonicons.CheckmarkCircleOutline, null, tint = c.text, modifier = Modifier.size(16.dp))
                 Text(line, style = rnText(12, 600), color = c.text, modifier = Modifier.testTag("ai-applied"))
@@ -434,7 +434,7 @@ private fun CopilotPill(fill: Color, shape: RoundedCornerShape, modifier: Modifi
 @Composable
 private fun CopilotChip(label: String, tag: String, enabled: Boolean, apply: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Box(Modifier.clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = tag; if (enabled) onClick { apply(); true } else disabled() }
         .clickable(enabled = enabled, onClick = apply).padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -456,7 +456,7 @@ private fun CopilotApplyAll(label: String, enabled: Boolean, apply: () -> Unit) 
 @Composable
 fun CaptureCopilot(model: InboxViewModel, copilot: JSONObject, enabled: Boolean) {
     val c = LocalTheme.current.colors
-    val pill = RoundedCornerShape(999.dp)
+    val pill = Corners.controlShape
     copilot.optJSONObject("suggested")?.let { suggested ->
         CopilotPill(c.inputBg, pill, Modifier) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {

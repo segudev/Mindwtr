@@ -134,7 +134,7 @@ fun NextActionPrompt(model: InboxViewModel) {
     Box(Modifier.fillMaxSize().imePadding().background(theme.menuScrim).semantics { testTagsAsResourceId = true }
         .pointerInput(Unit) { detectTapGestures { next.close() } }.padding(20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(16.dp)
+        val shape = Corners.floatingShape
         val title = prompt.getString("title")
         Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.86f).dp)
             .shadow(5.dp, shape).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }
@@ -151,7 +151,7 @@ fun NextActionPrompt(model: InboxViewModel) {
                     Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
                         for (index in 0 until items.length()) {
                             val item = items.getJSONObject(index)
-                            val row = RoundedCornerShape(10.dp)
+                            val row = Corners.controlShape
                             Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().fade(if (submitting) 0.6f else 1f).clip(row).background(c.inputBg)
                                 .rnBorder(1.dp, c.border, row).clickable(enabled = !submitting, role = Role.Button) { next.choose(item) }
                                 .semantics { contentDescription = item.getString("title") }.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -168,7 +168,7 @@ fun NextActionPrompt(model: InboxViewModel) {
             val add = prompt.getJSONObject("add")
             Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(add.getString("label").uppercase(), style = rnText(12, 700), color = c.secondaryText)
-                val field = RoundedCornerShape(10.dp)
+                val field = Corners.controlShape
                 BasicTextField(next.title, next::type, enabled = !submitting, singleLine = true, cursorBrush = SolidColor(c.tint),
                     textStyle = rnText(15, 500).copy(color = c.text), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (!addDisabled) next.add(false) }),
@@ -185,7 +185,7 @@ fun NextActionPrompt(model: InboxViewModel) {
                     Text(add.getString("saveAndEdit"), style = rnText(14, 700), color = if (addDisabled) c.secondaryText else c.tint)
                 }
             }
-            val button = RoundedCornerShape(10.dp)
+            val button = Corners.controlShape
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 prompt.optJSONObject("completeProject")?.let { complete ->
                     Box(Modifier.heightIn(min = 44.dp).clickable(enabled = !submitting, role = Role.Button) { next.completeProject() }.padding(horizontal = 8.dp)

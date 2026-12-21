@@ -1,20 +1,18 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { getSavedTaxonomyTokens, useTaskStore } from '@mindwtr/core';
+import { formatTaskTokenInput, universalTagChoices, tagResolver, useTaskStore } from '@mindwtr/core';
 import { serializeTaskDraftTokens } from '@mindwtr/core/task-draft';
 import { isImeComposing } from '../../lib/ime';
 
-const suggestions = ['#Courses', '#Personnel', '#Bureau', '#Important', '#En cours'];
-
 export function ThingsTags({
-    value,
+    value, contexts, projectId, areaId, onContexts,
     onChange,
     label,
     removeLabel,
     autoFocus,
     newTagLabel,
 }: {
-    value: string;
+    value: string; contexts: string; projectId: string; areaId: string; onContexts: (value: string) => void;
     onChange: (value: string) => void;
     label: string;
     removeLabel: string;
@@ -31,26 +29,26 @@ export function ThingsTags({
     const [active, setActive] = useState(0);
     const tasks = useTaskStore((state) => state.tasks);
     const settings = useTaskStore((state) => state.settings);
-    const known = useMemo(
-        () => [
-            ...new Set([
-                ...suggestions,
-                ...getSavedTaxonomyTokens(settings, 'tag'),
-                ...tasks.flatMap((task) => task.tags),
-            ]),
-        ],
-        [tasks, settings],
-    );
-    const tags = serializeTaskDraftTokens(value, 'tags');
+    const projects = useTaskStore(state => state.projects);
+    const areas = useTaskStore(state => state.areas);
+    const known = useMemo(() => universalTagChoices(tasks, projects, settings), [tasks, projects, settings]);
+    const resolve = useMemo(() => tagResolver(projects, areas, settings), [projects, areas, settings]);
+    const inherited = resolve({ projectId, areaId, tags: [] });
+    const tags = [...serializeTaskDraftTokens(contexts, 'contexts'), ...serializeTaskDraftTokens(value, 'tags')];
     const display = (token: string) => token.replace(/^#/, '');
+    const change = (token: string, remove = false) => {
+        const context = token.startsWith('@');
+        const current = tags.filter(t => t.startsWith('@') === context);
+        (context ? onContexts : onChange)(formatTaskTokenInput(remove ? current.filter(t => t !== token) : [...new Set([...current, token])]));
+    };
     const candidates = known
         .filter(
             (token) =>
-                !tags.includes(token) &&
-                display(token).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+                !tags.some(selected => selected.toLowerCase() === token.toLowerCase()) &&
+                token.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
         )
         .slice(0, 7);
-    const fresh = serializeTaskDraftTokens(query, 'tags')[0];
+    const fresh = serializeTaskDraftTokens(query, query.trim().startsWith('@') ? 'contexts' : 'tags')[0];
     const options =
         fresh &&
         !tags.some((tag) => tag.toLowerCase() === fresh.toLowerCase()) &&
@@ -58,20 +56,22 @@ export function ThingsTags({
             ? [...candidates, fresh]
             : candidates;
     const select = (token?: string) => {
-        if (token) onChange([...new Set([...tags, token])].join(', '));
+        if (token) change(token);
         input.current?.focus({ preventScroll: true });
         setQuery('');
         setActive(0);
     };
     return (
         <div className="things-tags">
+            {inherited.areaTags.map(tag => <small key={'area'+tag}>{areas.find(a => a.id === (projects.find(p => p.id === projectId)?.areaId || areaId))?.name} › {tag}</small>)}
+            {inherited.projectTags.map(tag => <small key={'project'+tag}>{projects.find(p => p.id === projectId)?.title} › {tag}</small>)}
             {tags.map((token) => (
                 <span className="things-tag-chip" key={token}>
                     {display(token)}
                     <button
                         type="button"
                         aria-label={removeLabel + ' ' + display(token)}
-                        onClick={() => onChange(tags.filter((tag) => tag !== token).join(', '))}
+                        onClick={() => change(token, true)}
                     >
                         <X size={12} />
                     </button>
@@ -118,9 +118,9 @@ export function ThingsTags({
                         ) {
                             event.preventDefault();
                             event.stopPropagation();
-                            if (active < candidates.length) select(candidates[active]);
+                            if (query.trim() || active > 0) select(options[active]);
                         } else if (event.key === 'Backspace' && !query && tags.length)
-                            onChange(tags.slice(0, -1).join(', '));
+                            change(tags[tags.length - 1], true);
                     }}
                 />
             </label>

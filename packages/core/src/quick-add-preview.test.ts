@@ -37,8 +37,8 @@ describe('buildQuickAddPreviewEntries', () => {
 
         expect(byKind.due).not.toContain('tomorrow');
         expect(byKind.due).toContain('2026');
-        expect(byKind.context).toBe('@errands');
-        expect(byKind.tag).toBe('#family');
+        expect(byKind.context).toBeUndefined();
+        expect(entries.filter((entry) => entry.kind === 'tag').map((entry) => entry.value)).toEqual(['#family', '#errands']);
         expect(byKind.project).toBe('Home Reno');
         expect(byKind.title).toBe('call mom');
     });
@@ -138,8 +138,8 @@ describe('buildQuickAddPreviewEntries', () => {
         const first = parseQuickAdd('call mom @errands', [], now);
         const second = parseQuickAdd('call mom @errands #family', [], now);
         const idsOf = (parsed: typeof first) => buildQuickAddPreviewEntries(parsed, { t }).map((entry) => entry.id);
-        expect(idsOf(first)).toEqual(['context:@errands']);
-        expect(idsOf(second)).toEqual(['context:@errands', 'tag:#family']);
+        expect(idsOf(first)).toEqual(['tag:#errands']);
+        expect(idsOf(second)).toEqual(['tag:#family', 'tag:#errands']);
     });
 
     it('names a project the capture would create', () => {

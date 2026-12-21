@@ -129,19 +129,17 @@ describe('convertTaskToSection (RN store) frozen fixture', () => {
                   },
                   "taskReminderDefault": "skip",
                   "taxonomy": {
-                    "contexts": [
-                      {
-                        "rev": 1,
-                        "revBy": "device-a",
-                        "token": "@house",
-                        "updatedAt": "2026-10-26T09:30:00.000Z",
-                      },
-                    ],
                     "tags": [
                       {
                         "rev": 1,
                         "revBy": "device-a",
                         "token": "#home",
+                        "updatedAt": "2026-10-26T09:30:00.000Z",
+                      },
+                      {
+                        "rev": 1,
+                        "revBy": "device-a",
+                        "token": "#house",
                         "updatedAt": "2026-10-26T09:30:00.000Z",
                       },
                       {
@@ -172,9 +170,7 @@ describe('convertTaskToSection (RN store) frozen fixture', () => {
                         "title": "Empty the fridge",
                       },
                     ],
-                    "contexts": [
-                      "@house",
-                    ],
+                    "contexts": [],
                     "createdAt": "2026-10-01T12:00:00.000Z",
                     "deletedAt": "2026-10-26T09:30:00.000Z",
                     "description": " Boxes are in the garage. ",
@@ -183,13 +179,14 @@ describe('convertTaskToSection (RN store) frozen fixture', () => {
                     "orderNum": 3,
                     "projectId": "p",
                     "pushCount": 0,
-                    "rev": 5,
+                    "rev": 6,
                     "revBy": "device-a",
                     "sectionId": "s-old",
                     "status": "next",
                     "tags": [
                       "#home",
                       "#new",
+                      "#house",
                     ],
                     "title": "  Pack the kitchen ",
                     "updatedAt": "2026-10-26T09:30:00.000Z",

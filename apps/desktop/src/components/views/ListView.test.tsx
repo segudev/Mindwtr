@@ -1126,14 +1126,14 @@ describe('ListView', () => {
 
   it('keeps each list grouping to its own view (#1063)', () => {
     useTaskStore.setState({
-      _allTasks: [makeTask('1', { title: 'Inbox item', status: 'inbox', contexts: ['@work'] })],
+      _allTasks: [makeTask('1', { title: 'Inbox item', status: 'inbox', tags: ['#work'] })],
       lastDataChangeAt: 1,
     });
 
     const waiting = renderListView('waiting', 'Waiting');
-    selectToolbarOption('Group', 'Context', waiting);
+    selectToolbarOption('Group', 'Tags', waiting);
 
-    expect(useUiStore.getState().listOptions.waitingGroupBy).toBe('context');
+    expect(useUiStore.getState().listOptions.waitingGroupBy).toBe('tag');
     expect(useUiStore.getState().listOptions.nextGroupBy).toBe('none');
     expect(useUiStore.getState().listOptions.focusGroupBy).toBe('none');
     waiting.unmount();
@@ -1142,11 +1142,12 @@ describe('ListView', () => {
     expect(next.getByRole('combobox', { name: 'Group' })).toHaveTextContent('No grouping');
   });
 
+  // Contexts are tags in this fork: a stored legacy 'context' grouping shows the Tags grouping.
   it('groups reference tasks by context when context grouping is selected', () => {
     useTaskStore.setState({
       _allTasks: [
-        makeTask('1', { title: 'Work reference', status: 'reference', contexts: ['@work'] }),
-        makeTask('2', { title: 'Home reference', status: 'reference', contexts: ['@home'] }),
+        makeTask('1', { title: 'Work reference', status: 'reference', tags: ['#work'] }),
+        makeTask('2', { title: 'Home reference', status: 'reference', tags: ['#home'] }),
         makeTask('3', { title: 'Loose reference', status: 'reference' }),
       ],
       lastDataChangeAt: 1,
@@ -1161,17 +1162,17 @@ describe('ListView', () => {
 
     const { getByRole, queryByText } = renderListView('reference', 'Reference');
 
-    expect(getByRole('combobox', { name: 'Group' })).toHaveTextContent('Context');
-    expect(queryByText('@home')).toBeInTheDocument();
-    expect(queryByText('@work')).toBeInTheDocument();
-    expect(queryByText('No context')).toBeInTheDocument();
+    expect(getByRole('combobox', { name: 'Group' })).toHaveTextContent('Tags');
+    expect(queryByText('#home')).toBeInTheDocument();
+    expect(queryByText('#work')).toBeInTheDocument();
+    expect(queryByText('No tags')).toBeInTheDocument();
   });
 
   it('persists collapsed reference groups by grouping mode', () => {
     useTaskStore.setState({
       _allTasks: [
-        makeTask('1', { title: 'Work reference', status: 'reference', contexts: ['@work'] }),
-        makeTask('2', { title: 'Home reference', status: 'reference', contexts: ['@home'] }),
+        makeTask('1', { title: 'Work reference', status: 'reference', tags: ['#work'] }),
+        makeTask('2', { title: 'Home reference', status: 'reference', tags: ['#home'] }),
       ],
       lastDataChangeAt: 1,
     });
@@ -1179,33 +1180,28 @@ describe('ListView', () => {
       ...state,
       listOptions: {
         ...state.listOptions,
-        referenceGroupBy: 'context',
+        referenceGroupBy: 'tag',
       },
     }));
 
     const firstRender = renderListView('reference', 'Reference');
-    const workGroup = firstRender.getByRole('button', { name: /@work\s*1/i });
+    const workGroup = firstRender.getByRole('button', { name: /#work\s*1/i });
 
     fireEvent.click(workGroup);
 
-    expect(firstRender.getByRole('button', { name: /@work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
+    expect(firstRender.getByRole('button', { name: /#work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
     expect(firstRender.queryByText('Work reference')).not.toBeInTheDocument();
     expect(firstRender.getByText('Home reference')).toBeInTheDocument();
 
     const persisted = JSON.parse(window.localStorage.getItem(referenceViewStateStorageKey) ?? '{}') as {
       collapsedGroups?: Record<string, string[]>;
     };
-    expect(persisted.collapsedGroups?.context).toEqual(['context:@work']);
-    expect(persisted.collapsedGroups?.tag ?? []).toEqual([]);
-
-    selectToolbarOption('Group', 'Tags', firstRender);
-    expect(firstRender.getByRole('button', { name: /No tags\s*2/i })).toHaveAttribute('aria-expanded', 'true');
-
-    selectToolbarOption('Group', 'Context', firstRender);
+    // Contexts are tags in this fork: the context grouping is the tag grouping.
+    expect(persisted.collapsedGroups?.tag).toEqual(['tag:#work']);
     firstRender.unmount();
 
     const secondRender = renderListView('reference', 'Reference');
-    expect(secondRender.getByRole('button', { name: /@work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
+    expect(secondRender.getByRole('button', { name: /#work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
     expect(secondRender.queryByText('Work reference')).not.toBeInTheDocument();
     expect(secondRender.getByText('Home reference')).toBeInTheDocument();
   });
@@ -1215,8 +1211,8 @@ describe('ListView', () => {
     window.localStorage.removeItem('mindwtr:view:list:done:v1');
     useTaskStore.setState({
       _allTasks: [
-        makeTask('1', { title: 'Work done', status: 'done', contexts: ['@work'], completedAt: now }),
-        makeTask('2', { title: 'Home done', status: 'done', contexts: ['@home'], completedAt: now }),
+        makeTask('1', { title: 'Work done', status: 'done', tags: ['#work'], completedAt: now }),
+        makeTask('2', { title: 'Home done', status: 'done', tags: ['#home'], completedAt: now }),
       ],
       lastDataChangeAt: 1,
     });
@@ -1229,14 +1225,14 @@ describe('ListView', () => {
     }));
 
     const view = renderListView('done', 'Done');
-    fireEvent.click(view.getByRole('button', { name: /@work\s*1/i }));
+    fireEvent.click(view.getByRole('button', { name: /#work\s*1/i }));
     expect(view.queryByText('Work done')).not.toBeInTheDocument();
 
     act(() => {
       useTaskStore.setState({ highlightTaskId: '1' });
     });
 
-    expect(view.getByRole('button', { name: /@work\s*1/i })).toHaveAttribute('aria-expanded', 'true');
+    expect(view.getByRole('button', { name: /#work\s*1/i })).toHaveAttribute('aria-expanded', 'true');
     expect(view.getByText('Work done')).toBeInTheDocument();
     window.localStorage.removeItem('mindwtr:view:list:done:v1');
   });
@@ -1280,8 +1276,8 @@ describe('ListView', () => {
   it('collapses groups on any status list, not just Reference (#963)', () => {
     useTaskStore.setState({
       _allTasks: [
-        makeTask('1', { title: 'Work next', status: 'next', contexts: ['@work'] }),
-        makeTask('2', { title: 'Home next', status: 'next', contexts: ['@home'] }),
+        makeTask('1', { title: 'Work next', status: 'next', tags: ['#work'] }),
+        makeTask('2', { title: 'Home next', status: 'next', tags: ['#home'] }),
       ],
       lastDataChangeAt: 1,
     });
@@ -1289,14 +1285,14 @@ describe('ListView', () => {
       ...state,
       listOptions: {
         ...state.listOptions,
-        nextGroupBy: 'context',
+        nextGroupBy: 'tag',
       },
     }));
 
     const firstRender = renderListView('next', 'Next');
-    fireEvent.click(firstRender.getByRole('button', { name: /@work\s*1/i }));
+    fireEvent.click(firstRender.getByRole('button', { name: /#work\s*1/i }));
 
-    expect(firstRender.getByRole('button', { name: /@work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
+    expect(firstRender.getByRole('button', { name: /#work\s*1/i })).toHaveAttribute('aria-expanded', 'false');
     expect(firstRender.queryByText('Work next')).not.toBeInTheDocument();
     expect(firstRender.getByText('Home next')).toBeInTheDocument();
 
@@ -1304,7 +1300,7 @@ describe('ListView', () => {
     const persisted = JSON.parse(window.localStorage.getItem('mindwtr:view:list:next:v1') ?? '{}') as {
       collapsedGroups?: Record<string, string[]>;
     };
-    expect(persisted.collapsedGroups?.context).toEqual(['context:@work']);
+    expect(persisted.collapsedGroups?.tag).toEqual(['tag:#work']);
 
     firstRender.unmount();
     const secondRender = renderListView('next', 'Next');

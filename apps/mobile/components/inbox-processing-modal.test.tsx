@@ -713,15 +713,17 @@ describe('InboxProcessingModal', () => {
     }
   });
 
-  it('offers contexts on the Start later step (#1445)', () => {
+  // Contexts are tags in this fork: the Tags row (placeholder #deep-work) takes the context row's place.
+  it('offers tags on the Start later step (#1445)', () => {
     let tree: ReturnType<typeof create>;
     act(() => {
       tree = create(<InboxProcessingModal visible onClose={vi.fn()} />);
     });
     const root = tree!.root;
-    expect(root.findAllByProps({ placeholder: '@home' })).toHaveLength(0);
+    expect(root.findAllByProps({ placeholder: '#deep-work' })).toHaveLength(0);
     pressStep(root, 'Start later');
-    expect(root.findAllByProps({ placeholder: '@home' }).length).toBeGreaterThan(0);
+    expect(root.findAllByProps({ placeholder: '#deep-work' }).length).toBeGreaterThan(0);
+    expect(root.findAllByProps({ placeholder: '@home' })).toHaveLength(0);
   });
 
   it('moves on to the next item when the editor files the current one out of the Inbox (#1445)', async () => {
@@ -1099,7 +1101,8 @@ describe('InboxProcessingModal', () => {
         title: 'Renamed inbox task',
         description: 'Updated description',
         projectId: undefined,
-        contexts: ['@home'],
+        // Contexts are tags in this fork: Process Inbox writes only the visible Tags field.
+        tags: ['#old'],
       })
     );
     await flushAsyncActions();
@@ -1136,8 +1139,8 @@ describe('InboxProcessingModal', () => {
       expect.objectContaining({
         status: 'next',
         title: estimate ? 'Call Alice' : `Call Alice ${token}`,
-        contexts: ['@phone'],
-        tags: ['#urgent'],
+        // Contexts are tags in this fork: the typed @phone lands as #phone.
+        tags: ['#urgent', '#phone'],
         areaId: homeArea.id,
       })
     );
@@ -1556,7 +1559,8 @@ describe('InboxProcessingModal', () => {
         status: 'next',
         projectId: 'project-created',
         areaId: undefined,
-        contexts: ['@home'],
+        // Contexts are tags in this fork: Process Inbox writes only the visible Tags field.
+        tags: ['#old'],
       })
     );
     expect(onClose).toHaveBeenCalled();
@@ -1845,7 +1849,8 @@ describe('InboxProcessingModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('suggests existing contexts and tags while typing without a prefix', () => {
+  // Contexts are tags in this fork: the Tags row (placeholder #deep-work) takes the context row's place.
+  it('suggests existing tags while typing without a prefix', () => {
     mockSettings.gtd.taskEditor = { hidden: [] };
     storeState.tasks = [
       { ...baseInboxTask },
@@ -1853,8 +1858,8 @@ describe('InboxProcessingModal', () => {
         id: 'metadata-task',
         title: 'Metadata task',
         status: 'next',
-        contexts: ['@office'],
-        tags: ['#urgent'],
+        contexts: [],
+        tags: ['#office', '#urgent'],
         createdAt: '2025-01-02T00:00:00.000Z',
         updatedAt: '2025-01-02T00:00:00.000Z',
       },
@@ -1868,17 +1873,17 @@ describe('InboxProcessingModal', () => {
 
     const root = tree!.root;
     revealDeferredOptions(root);
-    const tokenInput = root.findByProps({ placeholder: '@home' });
+    const tokenInput = root.findByProps({ placeholder: '#deep-work' });
 
     act(() => {
       tokenInput.props.onChangeText('off');
     });
 
-    const contextSuggestion = findNodeWithText(root, '@office');
+    const contextSuggestion = findNodeWithText(root, '#office');
     expect(contextSuggestion).toBeTruthy();
     expect(typeof contextSuggestion.parent?.props.onPress).toBe('function');
 
-    const updatedTokenInput = root.findByProps({ placeholder: '@home' });
+    const updatedTokenInput = root.findByProps({ placeholder: '#deep-work' });
     act(() => {
       updatedTokenInput.props.onChangeText('urg');
     });
@@ -1905,13 +1910,8 @@ describe('InboxProcessingModal', () => {
         && typeof node.props.onPress === 'function')[0].props.onPress();
     });
 
-    openPicker('taskEdit.contextsLabel');
-    expect(checkbox('@home').props.accessibilityState.checked).toBe(true);
-    expect(checkbox('@retained context')).toBeTruthy();
-    act(() => checkbox('@home').props.onPress());
-    act(() => checkbox('@saved context').props.onPress());
-    act(() => checkbox('@retained context').props.onPress());
-
+    // Contexts are tags in this fork: only the Tags catalog is offered.
+    expect(root.findAll((node) => node.props.accessibilityLabel === 'taskEdit.contextsLabel · settings.browse')).toHaveLength(0);
     openPicker('taskEdit.tagsLabel');
     const search = findTextInputByAccessibilityLabel(root, 'taskEdit.tagsLabel · common.search');
     act(() => search.props.onChangeText('UNUSED'));
@@ -1921,7 +1921,7 @@ describe('InboxProcessingModal', () => {
 
     await act(async () => { findPressableWithText(root, 'File it').props.onPress(); });
     expect(updateTask).toHaveBeenCalledWith('inbox-1', expect.objectContaining({
-      contexts: ['@saved context', '@retained context'], tags: ['#old', savedTag],
+      tags: ['#old', savedTag],
     }));
     act(() => tree.unmount());
   });
@@ -2470,7 +2470,8 @@ describe('InboxProcessingModal', () => {
       'inbox-1',
       expect.objectContaining({
         projectId: undefined,
-        contexts: ['@home'],
+        // Contexts are tags in this fork: Process Inbox writes only the visible Tags field.
+        tags: ['#old'],
         priority: 'high',
       })
     );
@@ -3605,9 +3606,10 @@ describe('InboxProcessingModal', () => {
       const orderOf = (root: ReturnType<typeof create>['root']) => {
         const rendered = root.findAll((node) => (
           ((node.type as unknown) === 'Text' && node.props?.children === 'inbox.assignProjectQuestion')
-          || ((node.type as unknown) === 'TextInput' && node.props?.placeholder === '@home')
+          || ((node.type as unknown) === 'TextInput' && node.props?.placeholder === '#deep-work')
         ));
-        return rendered.map((node) => (node.props?.placeholder === '@home' ? 'context' : 'project'));
+        // Contexts are tags in this fork: the Tags row holds the context row's place.
+        return rendered.map((node) => (node.props?.placeholder === '#deep-work' ? 'context' : 'project'));
       };
 
       expect(orderOf(projectFirstRoot)).toEqual(['project', 'context']);

@@ -118,8 +118,9 @@ describe('native host contract: the Inbox view', () => {
     it('returns what core\'s models return when called directly, with the Inbox list\'s rows', async () => {
         freezeClock();
         const { host } = await openHost(scenario('features'));
-        const filters = { ...EMPTY_LIST_FILTER_STATE, tokens: ['@phone'] };
-        const view = value(host.getInboxView({ groupBy: 'context', filters, collapsedGroupIds: ['context:@home'], offset: 0, limit: 100 }));
+        // Contexts are tags in this fork: the fixture's @phone and @home load as #phone and #home, grouped by tag.
+        const filters = { ...EMPTY_LIST_FILTER_STATE, tokens: ['#phone'] };
+        const view = value(host.getInboxView({ groupBy: 'tag', filters, collapsedGroupIds: ['tag:#home'], offset: 0, limit: 100 }));
 
         const state = useTaskStore.getState();
         const areas = sortAreasForDisplay(state.areas);
@@ -131,7 +132,7 @@ describe('native host contract: the Inbox view', () => {
         const resolved = resolveListFilterState(filters, { visibility: options.visibility, t });
         const model = buildStatusListModel({
             kind: 'inbox', tasks, projects: state.projects, areas: state.areas, settings: state.settings,
-            groupBy: 'context', criteria: resolved.criteria, searchQuery: resolved.searchQuery, collapsedGroupIds: new Set(['context:@home']), t,
+            groupBy: 'tag', criteria: resolved.criteria, searchQuery: resolved.searchQuery, collapsedGroupIds: new Set(['tag:#home']), t,
         });
         const summary = buildStatusListFilterSummary({
             kind: 'inbox', chips: resolved.chips, activeCount: resolved.activeCount, hasActive: resolved.hasActive,
@@ -151,10 +152,10 @@ describe('native host contract: the Inbox view', () => {
         expect(view.process).toEqual(screen.process);
         expect(view.scopeLabel).toBe(screen.scopeLabel);
 
-        const folded = view.items.find((item) => item.type === 'section' && item.id === 'context:@home');
+        const folded = view.items.find((item) => item.type === 'section' && item.id === 'tag:#home');
         expect(folded?.type === 'section' && folded.collapseEdit).toEqual({ collapsedGroupIds: [] });
-        const open = view.items.find((item) => item.type === 'section' && item.id === 'context:@phone');
-        expect(open?.type === 'section' && open.collapseEdit).toEqual({ collapsedGroupIds: ['context:@home', 'context:@phone'] });
+        const open = view.items.find((item) => item.type === 'section' && item.id === 'tag:#phone');
+        expect(open?.type === 'section' && open.collapseEdit).toEqual({ collapsedGroupIds: ['tag:#home', 'tag:#phone'] });
 
 
         const plain = value(host.getInboxView({ offset: 0, limit: 100 }));
@@ -179,7 +180,7 @@ describe('native host contract: the Inbox view', () => {
         const tasks: Task[] = Array.from({ length: 55 }, (_, index) => ({
             id: `inbox-group-${String(index + 1).padStart(3, '0')}`,
             title: `Inbox group ${String(55 - index).padStart(3, '0')}`, status: 'inbox',
-            contexts: index === 0 ? [' @alpha ', '@beta', '@alpha'] : index < 44 ? ['@alpha'] : index < 54 ? ['@beta'] : [],
+            contexts: [], // contexts are tags in this fork; grouping is covered by the tag axis
             tags: index === 0 ? ['alpha', 'beta', 'alpha'] : index < 49 ? ['alpha'] : index < 54 ? ['beta'] : [],
             ...(index < 54 ? { projectId: projects[index < 27 ? 0 : 1].id } : {}),
             createdAt: new Date(Date.parse(stamp) + index * 1000).toISOString(),
@@ -198,7 +199,7 @@ describe('native host contract: the Inbox view', () => {
             searchQuery: '', t, now: new Date(fixture.now) });
     };
 
-    it.each(['none', 'context', 'area', 'project', 'tag'] as const)(
+    it.each(['none', 'area', 'project', 'tag'] as const)(
         'pages complete RN %s groups, including repeated tasks with distinct group identities', async (groupBy) => {
             freezeClock();
             const saveData = vi.fn().mockResolvedValue(undefined), writes: unknown[] = [];
@@ -215,19 +216,14 @@ describe('native host contract: the Inbox view', () => {
             expect(first.total).toBe(rn.items.length);
             expect(items.map(groupItem)).toEqual(rn.items.map(groupItem));
             expect(first.toolbar.group.options.map(({ value: axis, edit, selected }) => ({ axis, edit, selected })))
-                .toEqual(['none', 'context', 'area', 'project', 'tag'].map((axis) => ({ axis, edit: { groupBy: axis }, selected: axis === groupBy })));
+                .toEqual(['none', 'area', 'project', 'tag'].map((axis) => ({ axis, edit: { groupBy: axis }, selected: axis === groupBy })));
             const identities = items.map((item) => item.type === 'section' ? 'section:' + item.id : item.groupId + ':' + item.row.id);
             expect(new Set(identities).size).toBe(items.length);
             if (groupBy === 'none') expect(items.every((item) => item.type === 'task' && item.groupId === null)).toBe(true);
-            if (groupBy === 'context' || groupBy === 'tag') {
+            if (groupBy === 'tag') {
                 expect(first.total).toBe(59);
                 const duplicated = items.filter((item) => item.type === 'task' && item.row.id === 'inbox-group-001');
-                expect(duplicated.map((item) => item.type === 'task' && item.groupId))
-                    .toEqual(groupBy === 'context' ? ['context:@alpha', 'context:@beta'] : ['tag:alpha', 'tag:beta']);
-            }
-            if (groupBy === 'context') {
-                expect(first.items[45]).toMatchObject({ type: 'section', id: 'context:@beta', count: 11 });
-                expect(rest.items[0]).toMatchObject({ type: 'task', row: { id: 'inbox-group-048' }, groupId: 'context:@beta' });
+                expect(duplicated.map((item) => item.type === 'task' && item.groupId)).toEqual(['tag:alpha', 'tag:beta']);
             }
             if (groupBy === 'tag') expect(rest.items[0]).toMatchObject({ type: 'section', id: 'tag:beta', count: 6 });
             expect(useTaskStore.getState()._allTasks).toEqual(before);
@@ -240,28 +236,28 @@ describe('native host contract: the Inbox view', () => {
         const writes: unknown[] = [], saveData = vi.fn().mockResolvedValue(undefined);
         const host = await openScreenHost({ data: groupedInboxData(), record: { updateSettings: 1 }, log: writes, saveData });
         saveData.mockClear();
-        const params = { groupBy: 'context' as const, collapsedGroupIds: ['context:gone'] };
+        const params = { groupBy: 'tag' as const, collapsedGroupIds: ['tag:gone'] };
         const first = value(host.getInboxView({ ...params, offset: 0, limit: 50 }));
-        const alpha = first.items.find((item) => item.type === 'section' && item.id === 'context:@alpha');
+        const alpha = first.items.find((item) => item.type === 'section' && item.id === 'tag:alpha');
         expect(alpha?.type).toBe('section');
         if (alpha?.type !== 'section') throw new Error('Missing alpha heading');
-        expect(alpha.collapseEdit).toEqual({ collapsedGroupIds: ['context:gone', 'context:@alpha'] });
-        expect(params.collapsedGroupIds).toEqual(['context:gone']);
-        const folded = value(host.getInboxView({ groupBy: 'context', ...alpha.collapseEdit, offset: 0, limit: 50 }));
-        expect(folded.count).toBe(55); expect(folded.total).toBe(15);
-        expect(folded.items.map(groupItem)).toEqual(groupedRN('context', alpha.collapseEdit.collapsedGroupIds).items.map(groupItem));
+        expect(alpha.collapseEdit).toEqual({ collapsedGroupIds: ['tag:gone', 'tag:alpha'] });
+        expect(params.collapsedGroupIds).toEqual(['tag:gone']);
+        const folded = value(host.getInboxView({ groupBy: 'tag', ...alpha.collapseEdit, offset: 0, limit: 50 }));
+        expect(folded.count).toBe(55); expect(folded.total).toBe(10);
+        expect(folded.items.map(groupItem)).toEqual(groupedRN('tag', alpha.collapseEdit.collapsedGroupIds).items.map(groupItem));
         expect(folded.items.filter((item) => item.type === 'task' && item.row.id === 'inbox-group-001'))
-            .toMatchObject([{ groupId: 'context:@beta' }]);
-        const foldedAlpha = folded.items.find((item) => item.type === 'section' && item.id === 'context:@alpha');
-        expect(foldedAlpha).toMatchObject({ count: 44, collapsed: true, collapseEdit: { collapsedGroupIds: ['context:gone'] } });
+            .toMatchObject([{ groupId: 'tag:beta' }]);
+        const foldedAlpha = folded.items.find((item) => item.type === 'section' && item.id === 'tag:alpha');
+        expect(foldedAlpha).toMatchObject({ count: 49, collapsed: true, collapseEdit: { collapsedGroupIds: ['tag:gone'] } });
         for (const changed of [
-            { ...params, groupBy: 'tag' as const },
-            { groupBy: 'context' as const, ...alpha.collapseEdit },
-            { ...params, filters: { tokens: ['@alpha'] } },
+            { ...params, groupBy: 'project' as const },
+            { groupBy: 'tag' as const, ...alpha.collapseEdit },
+            { ...params, filters: { tokens: ['alpha'] } },
             {},
         ]) expect(host.getInboxView({ ...changed, offset: 50, limit: 50, revision: first.revision }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
-        const foldPage = value(host.getInboxView({ groupBy: 'context', ...alpha.collapseEdit, offset: 1, limit: 2, revision: folded.revision }));
+        const foldPage = value(host.getInboxView({ groupBy: 'tag', ...alpha.collapseEdit, offset: 1, limit: 2, revision: folded.revision }));
         expect(foldPage.items.map(groupItem)).toEqual(folded.items.slice(1, 3).map(groupItem));
         const tagEdit = first.toolbar.group.options.find((option) => option.value === 'tag')!.edit;
         expect(tagEdit).toEqual({ groupBy: 'tag' });
@@ -272,9 +268,9 @@ describe('native host contract: the Inbox view', () => {
         expect(value(host.getInboxView({ ...params, ...alpha.collapseEdit, offset: 0, limit: 50 })).revision).toBe(folded.revision);
         expect(writes).toEqual([]); expect(saveData).not.toHaveBeenCalled();
         value(await host.setTaskListSort({ sortBy: 'title' }));
-        const sorted = value(host.getInboxView({ groupBy: 'context', ...alpha.collapseEdit, offset: 0, limit: 50 }));
+        const sorted = value(host.getInboxView({ groupBy: 'tag', ...alpha.collapseEdit, offset: 0, limit: 50 }));
         expect(sorted.revision).not.toBe(folded.revision);
-        expect(sorted.items.map(groupItem)).toEqual(groupedRN('context', alpha.collapseEdit.collapsedGroupIds).items.map(groupItem));
+        expect(sorted.items.map(groupItem)).toEqual(groupedRN('tag', alpha.collapseEdit.collapsedGroupIds).items.map(groupItem));
         expect(sorted.items.find((item) => item.type === 'task')).toMatchObject({ row: { id: 'inbox-group-054' } });
     });
 
@@ -283,8 +279,8 @@ describe('native host contract: the Inbox view', () => {
         const writes: unknown[] = [], saveData = vi.fn().mockResolvedValue(undefined);
         const host = await openScreenHost({ data: groupedInboxData(), record: { updateSettings: 1 }, log: writes, saveData });
         saveData.mockClear();
-        const collapsedGroupIds = Array.from({ length: 200 }, (_, index) => 'context:old-' + index);
-        const params = { groupBy: 'context' as const, collapsedGroupIds };
+        const collapsedGroupIds = Array.from({ length: 200 }, (_, index) => 'tag:old-' + index);
+        const params = { groupBy: 'tag' as const, collapsedGroupIds };
         const before = value(host.getInboxView({ ...params, offset: 0, limit: 50 }));
         expect(before.collapsedGroupIds).toEqual(collapsedGroupIds);
         const heading = before.items.find((item) => item.type === 'section');
@@ -292,7 +288,7 @@ describe('native host contract: the Inbox view', () => {
         expect(heading.collapseEdit.collapsedGroupIds).toHaveLength(201);
         expect(host.getInboxView({ ...params, ...heading.collapseEdit, offset: 0, limit: 50 }))
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        for (const bad of [[...collapsedGroupIds, 'context:overflow'], [1], 'context:@alpha']) {
+        for (const bad of [[...collapsedGroupIds, 'tag:overflow'], [1], 'tag:alpha']) {
             expect(host.getInboxView({ ...params, collapsedGroupIds: bad as never, offset: 0, limit: 50 }))
                 .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
         }
@@ -374,10 +370,10 @@ describe('native host contract: the Inbox view', () => {
 
     it('searches the complete Inbox token pool and keeps filter reads out of SQLite', async () => {
         freezeClock();
-        const tokens = Array.from({ length: 103 }, (_, index) => `@context-${String(index).padStart(3, '0')}`);
+        const tokens = Array.from({ length: 103 }, (_, index) => `#context-${String(index).padStart(3, '0')}`);
         const stamp = '2026-09-01T12:00:00.000Z';
         const tasks: Task[] = tokens.map((token, index) => ({
-            id: `filter-${index}`, title: `Filter ${index}`, status: 'inbox', contexts: [token], tags: [],
+            id: `filter-${index}`, title: `Filter ${index}`, status: 'inbox', contexts: [], tags: [token],
             createdAt: stamp, updatedAt: stamp, rev: 1, revBy: 'filter-fixture',
         }));
         const sqlite = await openSqliteHost({ tasks, settings: { taskSortBy: 'title' } });

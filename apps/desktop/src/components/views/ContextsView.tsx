@@ -280,7 +280,7 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
         return selectContextsFilterTasks(activeTasks, contextCriteria, projects);
     }, [activeTasks, contextCriteria, projects]);
 
-    const tokenIndex = useMemo(() => buildContextsTokenIndex(scopedTasks, { includeFinished: true }), [scopedTasks]);
+    const tokenIndex = useMemo(() => buildContextsTokenIndex(scopedTasks, { includeFinished: true, projects, areas, settings }), [scopedTasks, projects, areas, settings]);
     const filterSections = useMemo(() => buildContextsViewFilterSections({
         contextTokens: tokenIndex.contextTokens,
         tagTokens: tokenIndex.tagTokens,
@@ -292,10 +292,11 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
     const allTokens = useMemo(() => [...allContextTokens, ...allTagTokens], [allContextTokens, allTagTokens]);
 
     const contextFilteredTasks = useMemo(() => {
-        if (noContextSelected) return scopedTasks.filter((t) => !hasContext(t));
-        if (selectedContexts.length > 0) return scopedTasks.filter(t => taskMatchesContextOrTagSelection(t, selectedContexts, matchMode));
-        return scopedTasks.filter((t) => hasContext(t));
-    }, [scopedTasks, selectedContexts, noContextSelected, matchMode]);
+        const match = tokenIndex.forMatching ?? ((task: Task) => task);
+        if (noContextSelected) return tokenIndex.untokenedTasks;
+        if (selectedContexts.length > 0) return scopedTasks.filter(t => taskMatchesContextOrTagSelection(match(t), selectedContexts, matchMode));
+        return scopedTasks.filter((t) => hasContext(match(t)));
+    }, [scopedTasks, selectedContexts, noContextSelected, matchMode, tokenIndex]);
     const normalizedSearchQuery = searchQuery.trim().toLowerCase();
     const filteredTasks = useMemo(() => (normalizedSearchQuery
         ? contextFilteredTasks.filter((task) => task.title.toLowerCase().includes(normalizedSearchQuery))
@@ -310,8 +311,8 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
         }));
     }, [setPersistedViewState]);
     const groupedTasks = useMemo<TaskGroup[]>(
-        () => groupTasks(groupBy, { tasks: sortedTasks, areas, projectMap, t, theme }),
-        [areas, groupBy, projectMap, sortedTasks, t, theme],
+        () => groupTasks(groupBy, { resolveTags: tokenIndex.forMatching, tasks: sortedTasks, areas, projectMap, t, theme }),
+        [tokenIndex, areas, groupBy, projectMap, sortedTasks, t, theme],
     );
     const {
         collapsedGroupIds,
@@ -510,7 +511,7 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
         if (!id) return true;
         const task = useTaskStore.getState()._tasksById.get(id);
         return !!task && !task.deletedAt && !pendingContextDrops.current.has(id)
-            && !task.contexts.some((token) => normalizeBulkTaskTokenInput(token, 'contexts') === context);
+            && !task.tags.some((token) => normalizeBulkTaskTokenInput(token, 'tags') === normalizeBulkTaskTokenInput(context, 'tags'));
     };
     const handleContextDrop = async (event: DragEvent<HTMLButtonElement>, context: string) => {
         setHoveredContext(null);
@@ -523,9 +524,12 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
         pendingContextDrops.current.add(id);
         try {
 
-            const hasContext = (contexts: string[]) => contexts.some((token) => normalizeBulkTaskTokenInput(token, 'contexts') === context);
+            // Contexts are tags in this fork: a drop on @x adds and undoes the #x tag.
+            const tag = normalizeBulkTaskTokenInput(context, 'tags');
+            const isTag = (token: string) => normalizeBulkTaskTokenInput(token, 'tags') === tag;
+            const hasContext = (tags: string[]) => tags.some(isTag);
             const result = await updateTaskFromLatest(id, (latest) => (
-                hasContext(latest.contexts) ? null : { contexts: [...latest.contexts, context] }
+                hasContext(latest.tags) ? null : { tags: [...latest.tags, tag] }
             ));
             if (!result.success) throw new Error(result.error);
             await flushPendingSave();
@@ -537,14 +541,14 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
                     undone = true;
                     return;
                 }
-                if (!hasContext(latest.contexts)) {
+                if (!hasContext(latest.tags)) {
                     undone = true;
                     return;
                 }
                 pendingContextDrops.current.add(id);
                 try {
-                    const result = await updateTaskFromLatest(id, (current) => (hasContext(current.contexts)
-                        ? { contexts: current.contexts.filter((token) => normalizeBulkTaskTokenInput(token, 'contexts') !== context) }
+                    const result = await updateTaskFromLatest(id, (current) => (hasContext(current.tags)
+                        ? { tags: current.tags.filter((token) => !isTag(token)) }
                         : null));
                     if (!result.success) throw new Error(result.error);
                     await flushPendingSave();
@@ -661,7 +665,7 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
     const contextNavigation = (
         <div data-context-navigation-root id="contexts-sidebar-panel" hidden={sidebarCollapsed || isCompactLayout} className={cn("min-h-0 min-w-[13.5rem] w-[clamp(13.5rem,16vw,15.5rem)] flex-shrink-0 flex-col gap-4 border-r border-border pr-5 xl:pr-6", sidebarCollapsed || isCompactLayout ? "hidden" : "flex")}>
                         <div className="flex items-center justify-between">
-                            <h2 className="text-xl font-bold tracking-tight">{t('contexts.title')}</h2>
+                            <h2 className="text-xl font-bold tracking-tight">{tagsLabel}</h2>
                             <button type="button" onClick={() => setSidebarCollapsed(true)}
                                 aria-label={t('contexts.collapseSidebar')} title={t('contexts.collapseSidebar')}
                                 aria-expanded="true" aria-controls="contexts-sidebar-panel"
@@ -674,7 +678,7 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
                             <button
                                 type="button"
                                 onClick={() => setSelectedContext(null)}
-                                aria-label={`${allTokensLabel} (${scopedTasks.filter((t) => hasContext(t)).length})`}
+                                aria-label={`${allTokensLabel} (${scopedTasks.length - tokenIndex.untokenedTasks.length})`}
                                 className={cn(
                                     "flex w-full items-center gap-2 rounded-lg p-2 text-left text-sm transition-colors",
                                     selectedContexts.length === 0 ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted/40 text-foreground"
@@ -683,14 +687,14 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
                                 <Tag className="w-4 h-4" />
                                 <span className="flex-1">{allTokensLabel}</span>
                                 <span className="text-xs text-muted-foreground">
-                                    {scopedTasks.filter((t) => hasContext(t)).length}
+                                    {scopedTasks.length - tokenIndex.untokenedTasks.length}
                                 </span>
                             </button>
 
                             <button
                                 type="button"
                                 onClick={() => pressContextToken(NO_CONTEXT_TOKEN, false)}
-                                aria-label={`${t('contexts.none')} (${scopedTasks.filter((t) => !hasContext(t)).length})`}
+                                aria-label={`${t('contexts.none')} (${tokenIndex.untokenedTasks.length})`}
                                 className={cn(
                                     "flex w-full items-center gap-2 rounded-lg p-2 text-left text-sm transition-colors",
                                     noContextSelected ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted/40 text-foreground"
@@ -699,7 +703,7 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
                                 <Tag className="w-4 h-4" />
                                 <span className="flex-1">{t('contexts.none')}</span>
                                 <span className="text-xs text-muted-foreground">
-                                    {scopedTasks.filter((t) => !hasContext(t)).length}
+                                    {tokenIndex.untokenedTasks.length}
                                 </span>
                             </button>
 

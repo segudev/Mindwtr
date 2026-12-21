@@ -1,3 +1,4 @@
+import { tagResolver } from '@mindwtr/core';
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { View, FlatList, Text, RefreshControl, Modal, Pressable, Switch, TouchableOpacity, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useNavigation } from 'expo-router';
@@ -582,17 +583,18 @@ function TaskListComponent({
   }, [allProjects, areaById, inboxAreaId, includeArchived, includeArchivedReferenceProjects, includeDone, projectById, projectId, projects, resolvedAreaFilter, statusFilter, statusListKind, tasks]);
 
 
+  const resolveTags = useMemo(() => tagResolver(allProjects, areas, settings), [allProjects, areas, settings]);
   const statusListFilterOptions = useMemo(() => (statusListKind
     ? buildStatusListFilterOptions({
       kind: statusListKind,
       tasks: filterableTasks,
-      allProjects,
+      allProjects, areas,
       settings,
       t,
       timeEstimateFilters: showTimeEstimateFiltersProp,
       withTokens: filtersVisible,
     })
-    : null), [allProjects, filterableTasks, filtersVisible, settings, showTimeEstimateFiltersProp, statusListKind, t]);
+    : null), [allProjects, areas, filterableTasks, filtersVisible, settings, showTimeEstimateFiltersProp, statusListKind, t]);
   const referenceProjectFilterOptions = statusListFilterOptions?.projects ?? undefined;
   const metadataFilterVisibility = useMemo(() => statusListFilterOptions?.visibility
     ?? getTaskMetadataFilterVisibility(filterableTasks, {
@@ -612,8 +614,8 @@ function TaskListComponent({
   const tokenFilterOptions = useMemo(() => {
     if (!filtersVisible) return Array.from(new Set([...selections.tokens, ...selections.excludedTokens]));
     return statusListFilterOptions?.tokens
-      ?? getUsedTaskTokens(filterableTasks, (task) => [...(task.contexts ?? []), ...(task.tags ?? [])], { includeAncestors: true });
-  }, [filterableTasks, filtersVisible, selections.tokens, selections.excludedTokens, statusListFilterOptions]);
+      ?? getUsedTaskTokens(filterableTasks, (task) => [...(task.contexts ?? []), ...resolveTags(task).tags], { includeAncestors: true });
+  }, [resolveTags, filterableTasks, filtersVisible, selections.tokens, selections.excludedTokens, statusListFilterOptions]);
   const archivedReferenceFilterActive = statusFilter === 'reference' && includeArchivedReferenceProjects;
 
   const filterSummary = useMemo(() => (statusListKind
@@ -658,6 +660,7 @@ function TaskListComponent({
   const projectTaskList = useMemo(() => {
     if (!projectId) return null;
     return buildProjectTaskListModel({
+      resolveTags,
       project: {
         id: projectId,
         status: projectReadOnly ? 'archived' : 'active',
@@ -682,7 +685,7 @@ function TaskListComponent({
       t,
     });
   }, [
-    allSections,
+    resolveTags, allSections,
     allVisibleTasks,
     collapsedGroupIds,
     completedTasksCollapsed,
@@ -725,8 +728,8 @@ function TaskListComponent({
   const filteredTasks = useMemo(() => {
     if (projectId || statusListKind) return NO_TASKS;
     const filterSelections = { criteria: filterCriteria, searchQuery: filterSearchQuery };
-    return filterableTasks.filter((task) => taskMatchesFilterSelections(task, filterSelections));
-  }, [filterCriteria, filterSearchQuery, filterableTasks, projectId, statusListKind]);
+    return filterableTasks.filter((task) => taskMatchesFilterSelections({ ...task, tags: resolveTags(task).tags }, filterSelections));
+  }, [resolveTags, filterCriteria, filterSearchQuery, filterableTasks, projectId, statusListKind]);
 
   const orderedTasks = useMemo(() => {
     if (projectTaskList) return projectTaskList.orderedTasks;
@@ -770,6 +773,7 @@ function TaskListComponent({
 
       void localDayKey;
       return buildTaskGroupSections({
+        resolveTags,
         groupBy: activeGroupBy,
         tasks: orderedTasks,
         areas,
@@ -779,7 +783,7 @@ function TaskListComponent({
       });
     }
     return orderedTasks.map((task): ListItem => ({ type: 'task', task, reorderSectionId: task.sectionId }));
-  }, [activeGroupBy, areas, collapsedGroupIds, localDayKey, orderedTasks, projectById, projectTaskList, statusListModel, t]);
+  }, [resolveTags, activeGroupBy, areas, collapsedGroupIds, localDayKey, orderedTasks, projectById, projectTaskList, statusListModel, t]);
 
 
   const clipListSubviewsRef = useRef(false);

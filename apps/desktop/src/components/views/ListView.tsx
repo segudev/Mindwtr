@@ -1,3 +1,4 @@
+import { tagResolver } from '@mindwtr/core';
 import { Select } from '../ui/Select';
 import { memo, useState, useMemo, useDeferredValue, useEffect, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -370,13 +371,14 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
 
     const [isProcessing, setIsProcessing] = useState(false);
     const [bulkOrganizeOpen, setBulkOrganizeOpen] = useState(false);
+    const resolveTags = useMemo(() => tagResolver(projects, areas, settings), [projects, areas, settings]);
     const filterTokens = useMemo(() => Array.from(new Set([
         ...getUsedTaskTokens(listFilterableTasks, (task) => isReferenceView
-            ? task.tags
-            : [...(task.contexts ?? []), ...(task.tags ?? [])], { includeAncestors: true }),
+            ? resolveTags(task).tags
+            : [...(task.contexts ?? []), ...resolveTags(task).tags], { includeAncestors: true }),
         ...selectedTokens,
         ...excludedTokens,
-    ])).sort(), [excludedTokens, isReferenceView, listFilterableTasks, selectedTokens]);
+    ])).sort(), [excludedTokens, isReferenceView, listFilterableTasks, selectedTokens, resolveTags]);
 
     const projectOrderMap = useMemo(() => buildProjectOrderMap(projects), [projects]);
 
@@ -570,7 +572,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                 }
 
 
-                if (criteriaPredicate && !criteriaPredicate(t)) return false;
+                if (criteriaPredicate && !criteriaPredicate({ ...t, tags: resolveTags(t).tags })) return false;
                 if (deferredFilterInputs.statusFilter === 'waiting' && deferredFilterInputs.selectedWaitingPerson) {
                     const person = getWaitingPerson(t);
                     if (!person || person.toLowerCase() !== deferredFilterInputs.selectedWaitingPerson.toLowerCase()) return false;
@@ -602,7 +604,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
 
             return sortTasksBy(filtered, deferredFilterInputs.sortBy);
         });
-    }, [deferredFilterInputs, nextVisibilityDayKey, nextVisibilityTick, normalizedSearchQuery, referenceSearchPredicate]);
+    }, [resolveTags, deferredFilterInputs, nextVisibilityDayKey, nextVisibilityTick, normalizedSearchQuery, referenceSearchPredicate]);
     const activeNextGroupBy: NextGroupBy = statusFilter !== 'reference' && statusFilter !== 'done' && statusFilter !== 'someday'
         ? nextGroupBy as NextGroupBy
         : 'none';
@@ -648,6 +650,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
     const groupedTasks = useMemo(() => {
         if (!isListGrouping) return [] as TaskGroup[];
         const groups = groupTasks(activeGroupBy, {
+                resolveTags,
                 tasks: filteredTasks,
                 areas,
                 projectMap,
@@ -676,7 +679,7 @@ const ListViewContent = memo(function ListViewContent({ title, statusFilter }: L
                 ? { id: SOMEDAY_NO_SECTION_GROUP_ID, title: tFallback(t, 'viewSections.noSection', 'No section'), tasks: [], muted: true }
                 : undefined);
         return noSectionGroup ? [...sectionGroups, withProjects(noSectionGroup)] : sectionGroups;
-    }, [activeGroupBy, areas, completedGroupingDayKey, deferredProjects, deferredProjectsInGroups, filteredTasks, isListGrouping, projectMap, settings?.gtd?.viewSections?.someday, settings?.theme, somedaySectionDefinitions, statusFilter, t]);
+    }, [resolveTags, activeGroupBy, areas, completedGroupingDayKey, deferredProjects, deferredProjectsInGroups, filteredTasks, isListGrouping, projectMap, settings?.gtd?.viewSections?.someday, settings?.theme, somedaySectionDefinitions, statusFilter, t]);
     const {
         collapsedGroupIds,
         getSectionDomId,

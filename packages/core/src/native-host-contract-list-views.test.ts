@@ -72,11 +72,11 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
 
     it('filters multiple unfinished Context statuses before matching and retains project/area boundaries on reopen', async () => {
         const stamp = fixture.contexts.now;
-        const task = (id: string, patch: Partial<Task> = {}): Task => ({ id, title: id, status: 'next', contexts: ['@person/emma'],
-            tags: [], areaId: 'area-a', createdAt: stamp, updatedAt: stamp, ...patch });
+        const task = (id: string, patch: Partial<Task> = {}): Task => ({ id, title: id, status: 'next', contexts: [],
+            tags: ['#person/emma'], areaId: 'area-a', createdAt: stamp, updatedAt: stamp, ...patch });
         const project = (id: string, patch: Partial<Project> = {}): Project => ({ id, title: id, status: 'active', color: '#111111',
             order: 0, tagIds: [], areaId: 'area-a', createdAt: stamp, updatedAt: stamp, ...patch });
-        const criteria = { statuses: ['next', 'someday'] as Task['status'][], excludedProjects: ['excluded'], contexts: ['@person/emma'] };
+        const criteria = { statuses: ['next', 'someday'] as Task['status'][], excludedProjects: ['excluded'], tags: ['#person/emma'] };
         const part: ListViewsPart = { ...fixture.contexts, tasks: [
             task('next'), task('someday', { status: 'someday', startTime: '2099-01-01' }), task('waiting', { status: 'waiting' }),
             task('excluded', { projectId: 'excluded' }), task('parked', { projectId: 'parked' }),
@@ -86,6 +86,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         settings: { contextFilters: { filters: { areaId: 'area-a' }, savedFilters: [{ id: 'emma', name: 'Emma', view: 'contexts', criteria,
             createdAt: stamp, updatedAt: stamp }] } } };
         const { host } = await openHost(part, { name: 'Context filters', settings: 'contextFilters', actions: [] });
+        // A legacy @token (old deep link) selects the tag it became.
         const first = value(host.getContextsView({ tokens: ['@person/emma'], filters: { statuses: criteria.statuses, excludedProjects: criteria.excludedProjects }, offset: 0, limit: 100 }));
         expect(first.rows.map((row) => row.id)).toEqual(['next', 'someday']);
         expect(first.canSave).toBe(true);
@@ -301,7 +302,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         expect(host.getHistoryView({ tab: 7 as never })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     });
 
-    it('uses relative schedule presentation only for Focus rows and expires Start-only rows at midnight', async () => {
+    it('uses relative schedule presentation in every list and expires Start-only rows at midnight', async () => {
         const before = new Date(2026, 10, 10, 23, 59);
         const midnight = new Date(2026, 10, 11);
         const stamp = before.toISOString();
@@ -324,28 +325,29 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         expect(dated?.meta.accessibilityLabel).toContain(`${t('taskEdit.startDateLabel')}: 2026-11-10`);
         expect(rows.find((row) => row.id === 'start-only')?.meta.validUntil).toBe(midnight.getTime());
         const inventory = value(host.getContextsView({ offset: 0, limit: 20 })).rows.find((row) => row.id === 'dated');
-        expect(inventory?.meta).not.toHaveProperty('relativeScheduleDates');
-        expect(inventory?.meta.parts.find((item) => item.kind === 'due')?.text).toBe('2026-11-12');
+        expect(inventory?.meta.relativeScheduleDates).toBe(true);
+        expect(inventory?.meta.parts.find((item) => item.kind === 'due')?.text).toBe('Thursday');
         vi.setSystemTime(midnight);
         const refreshed = value(host.getFocus({ limit: 20 })).sections.flatMap((section) => section.rows).find((row) => row.id === 'start-only');
-        expect(refreshed?.meta.parts.find((item) => item.kind === 'start')?.text).toBe(`${t('taskEdit.startDateLabel')}: Today`);
+        expect(refreshed?.meta.parts.find((item) => item.kind === 'start')?.text).toBe('Today');
         expect(JSON.stringify(useTaskStore.getState()._allTasks)).toBe(original);
         expect(recorder.log).toHaveLength(writes);
     });
 
     it('builds Contexts rows with core\'s list and row functions, paged by the revision', async () => {
         const { host } = await openHost(fixture.contexts, scenario(fixture.contexts, 'chips, counts and chip search'));
-        const first = host.getContextsView({ tokens: ['#work', '@phone'], matchMode: 'any', offset: 0, limit: 2 });
+        const first = host.getContextsView({ tokens: ['#work', '#phone'], matchMode: 'any', offset: 0, limit: 2 });
         if (!first.ok) throw new Error(first.error.message);
         const state = useTaskStore.getState();
         const model = buildContextsViewModel({
-            index: buildContextsTokenIndex(state.tasks), settings: state.settings, selectedTokens: ['#work', '@phone'], matchMode: 'any', searchQuery: '',
+            index: buildContextsTokenIndex(state.tasks), settings: state.settings, selectedTokens: ['#work', '#phone'], matchMode: 'any', searchQuery: '',
         });
         const now = new Date();
         const meta = (id: string) => {
             const task = state._tasksById.get(id)!;
 
-            return { validUntil: getTaskRowMetaValidUntil(task, now, resolveTaskRowFeatures(state.settings)), ...buildTaskRowMeta({
+            return { validUntil: getTaskRowMetaValidUntil(task, now, resolveTaskRowFeatures(state.settings), { relativeScheduleDates: true }), ...buildTaskRowMeta({
+                relativeScheduleDates: true,
                 task, lookup: resolveTaskRowLookup(task, state.projects, state.areas, state._sectionsById),
                 features: resolveTaskRowFeatures(state.settings), language: 'en',
                 dateFormatting: { language: 'en', dateFormat: state.settings.dateFormat, calendarSystem: state.settings.calendarSystem, timeFormat: state.settings.timeFormat, systemLocale: null },
@@ -354,7 +356,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         };
         expect(first.value.total).toBe(model.tasks.length);
         expect(first.value.rows.map((row) => [row.id, row.meta])).toEqual(model.tasks.slice(0, 2).map((task) => [task.id, meta(task.id)]));
-        const second = host.getContextsView({ tokens: ['#work', '@phone'], matchMode: 'any', offset: 2, limit: 2, revision: first.value.revision });
+        const second = host.getContextsView({ tokens: ['#work', '#phone'], matchMode: 'any', offset: 2, limit: 2, revision: first.value.revision });
         expect(second.ok && second.value.rows.map((row) => row.id)).toEqual(model.tasks.slice(2, 4).map((task) => task.id));
         expect(host.getContextsView({ offset: 2, limit: 2 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
         expect(host.getContextsView({ offset: 0, limit: 101 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
@@ -589,12 +591,12 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
 
     it('labels a token chip\'s additive press Add or Remove filter, and gives All and No context none', async () => {
         const { host } = await openHost(fixture.contexts, scenario(fixture.contexts, 'chips, counts and chip search'));
-        const view = value(host.getContextsView({ tokens: ['@phone'], offset: 0, limit: 100 }));
+        const view = value(host.getContextsView({ tokens: ['#phone'], offset: 0, limit: 100 }));
         const chip = (id: string) => view.chips.find((entry) => entry.id === id)!;
         expect(chip('all').additive).toBeUndefined();
         expect(chip('none').additive).toBeUndefined();
-        expect(chip('@phone').additive).toEqual({ label: 'Remove filter', next: { tokens: [], matchMode: 'all' } });
-        expect(chip('#work').additive).toEqual({ label: 'Add', next: { tokens: ['@phone', '#work'], matchMode: 'all' } });
+        expect(chip('#phone').additive).toEqual({ label: 'Remove filter', next: { tokens: [], matchMode: 'all' } });
+        expect(chip('#work').additive).toEqual({ label: 'Add', next: { tokens: ['#phone', '#work'], matchMode: 'all' } });
         expect(chip('#work').next).toEqual({ tokens: ['#work'], matchMode: 'all' });
     });
 
@@ -646,19 +648,20 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         expect(unselected.ok && unselected.value.bulk).toBeNull();
 
 
-        const all = read({ field: 'contexts', mode: 'add' });
+        // Contexts are tags in this fork, so the tags picker is the one with several tokens to page.
+        const all = read({ field: 'tags', mode: 'add' });
         const total = all.bulk!.picker!.total;
         expect(total).toBeGreaterThan(1);
-        const second = read({ field: 'contexts', mode: 'add', offset: 1, limit: 1, revision: all.revision });
+        const second = read({ field: 'tags', mode: 'add', offset: 1, limit: 1, revision: all.revision });
         expect(second.bulk?.picker?.items).toEqual([all.bulk!.picker!.items[1]]);
         const invalid = { ok: false, error: { code: 'INVALID_INPUT' } };
-        expect(host.getContextsView({ selectedIds, picker: { field: 'contexts', mode: 'add', offset: 1 }, offset: 0, limit: 1 })).toMatchObject(invalid);
+        expect(host.getContextsView({ selectedIds, picker: { field: 'tags', mode: 'add', offset: 1 }, offset: 0, limit: 1 })).toMatchObject(invalid);
         expect(host.getContextsView({ selectedIds, picker: { field: 'people', mode: 'add' } as never, offset: 0, limit: 1 })).toMatchObject(invalid);
         expect(host.getContextsView({ selectedIds, picker: { field: 'tags', mode: 'swap' } as never, offset: 0, limit: 1 })).toMatchObject(invalid);
         expect(host.getContextsView({ selectedIds, picker: { field: 'tags', mode: 'add', query: 7 } as never, offset: 0, limit: 1 })).toMatchObject(invalid);
         expect(host.getContextsView({ selectedIds, picker: { field: 'tags', mode: 'add', limit: 101 }, offset: 0, limit: 1 })).toMatchObject(invalid);
         await useTaskStore.getState().updateTask('c-call', { title: 'Call the office' });
-        expect(host.getContextsView({ selectedIds, picker: { field: 'contexts', mode: 'add', offset: 1, revision: all.revision }, offset: 0, limit: 1 }))
+        expect(host.getContextsView({ selectedIds, picker: { field: 'tags', mode: 'add', offset: 1, revision: all.revision }, offset: 0, limit: 1 }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
     });
 
@@ -670,7 +673,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
             action: { type: 'editTaskTokens', taskIds: ['c-call', 'c-email'], field: 'tags', mode: 'remove', values: ['#work'], taskRevisions },
         });
         expect(result).toMatchObject({ ok: true, value: { changed: true, toast: { message: '1 task' } } });
-        expect(recorder.log).toEqual([['batchUpdateTasks', [{ id: 'c-email', updates: { tags: [] } }]]]);
+        expect(recorder.log).toEqual([['batchUpdateTasks', [{ id: 'c-email', updates: { tags: ['#computer'] } }]]]);
     });
 
     it('retries an Archive bulk move to Trash after a failed save, then undoes it', async () => {
@@ -810,23 +813,23 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         const { host } = await openHost(fixture.archive, scenario(fixture.archive, 'rows, labels, summary and menus'));
         const opened = archiveView(host, { filterSheetOpen: true, offset: 0, limit: 100 });
         expect(opened.filters.clearEdit).toEqual({ type: 'clear' });
-        const office = opened.filters.tokens.items.find((token) => token.value === '@office');
-        expect(office).toEqual({ value: '@office', state: 'none', edit: { type: 'toggleToken', value: '@office' } });
+        const office = opened.filters.tokens.items.find((token) => token.value === '#office');
+        expect(office).toEqual({ value: '#office', state: 'none', edit: { type: 'toggleToken', value: '#office' } });
         const one = archiveView(host, { filters: opened.filters.state, filterEdit: office!.edit, filterSheetOpen: true, offset: 0, limit: 100 });
-        expect(one.filters.state.tokens).toEqual(['@office']);
+        expect(one.filters.state.tokens).toEqual(['#office']);
         expect(taskIds(one)).toEqual(['ar-report']);
-        expect(one.chips).toEqual([{ id: 'token:@office', label: '@office', excluded: false, action: { filterEdit: { type: 'removeToken', value: '@office' } } }]);
-        expect(one.filters.chips).toEqual([{ id: 'token:@office', label: '@office', excluded: false }]);
+        expect(one.chips).toEqual([{ id: 'token:#office', label: '#office', excluded: false, action: { filterEdit: { type: 'removeToken', value: '#office' } } }]);
+        expect(one.filters.chips).toEqual([{ id: 'token:#office', label: '#office', excluded: false }]);
         expect(one.filters).toMatchObject({ buttonLabel: 'Filters · 1', activeCount: 1, hasActive: true, matchModes: [] });
 
-        const two = archiveView(host, { filters: one.filters.state, filterEdit: { type: 'toggleToken', value: '@phone' }, offset: 0, limit: 100 });
+        const two = archiveView(host, { filters: one.filters.state, filterEdit: { type: 'toggleToken', value: '#phone' }, offset: 0, limit: 100 });
         expect(taskIds(two)).toEqual([]);
-        expect(two.filters.matchModes).toEqual([{ kind: 'context', label: 'Context match', options: [
-            { value: 'any', label: 'Any', selected: false, edit: { type: 'setMatchMode', kind: 'context', value: 'any' } },
-            { value: 'all', label: 'All', selected: true, edit: { type: 'setMatchMode', kind: 'context', value: 'all' } },
+        expect(two.filters.matchModes).toEqual([{ kind: 'tag', label: 'Tag match', options: [
+            { value: 'any', label: 'Any', selected: false, edit: { type: 'setMatchMode', kind: 'tag', value: 'any' } },
+            { value: 'all', label: 'All', selected: true, edit: { type: 'setMatchMode', kind: 'tag', value: 'all' } },
         ] }]);
         const any = archiveView(host, { filters: two.filters.state, filterEdit: two.filters.matchModes[0].options[0].edit, offset: 0, limit: 100 });
-        expect(any.filters.state.contextMatchMode).toBe('any');
+        expect(any.filters.state.tagMatchMode).toBe('any');
         expect(taskIds(any).sort()).toEqual(['ar-call', 'ar-report']);
         const cleared = archiveView(host, { filters: any.filters.state, filterEdit: any.filters.clearEdit, offset: 0, limit: 100 });
         expect(cleared.filters.state).toEqual(EMPTY_LIST_FILTER_STATE);
@@ -844,7 +847,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         const params = { filters: view.filters.state, filterSheetOpen: true };
         const all = view.filters.tokens.items;
         expect(host.getArchiveFilterTokens({ params, query: ' ERR ', offset: 0, limit: 100, revision: view.revision })).toEqual({ ok: true, value: {
-            version: 1, revision: view.revision, total: 2, items: all.filter((token) => token.value.toLowerCase().includes('err')),
+            version: 1, revision: view.revision, total: 1, items: all.filter((token) => token.value.toLowerCase().includes('err')),
         } });
         expect(host.getArchiveFilterTokens({ params, offset: 2, limit: 2, revision: view.revision }))
             .toMatchObject({ ok: true, value: { total: all.length, items: all.slice(2, 4) } });

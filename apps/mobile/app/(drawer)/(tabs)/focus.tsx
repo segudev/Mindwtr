@@ -1,3 +1,4 @@
+import { tagResolver } from '@mindwtr/core';
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { useStartupScreenReady } from '@/hooks/use-startup-screen-ready';
 import { WidgetLaunchDestination } from '@/hooks/use-widget-launch';
@@ -320,7 +321,7 @@ export default function FocusScreen({ initialSavedFilterId }: { initialSavedFilt
       shouldShowTaskForStart(task, { now, granularity: 'time' })
     ));
   }, [baseActiveTasks, localDayKey, futureStartTick]);
-  const tokenOptions = useMemo(() => getFocusFilterTokens(activeTasks), [activeTasks]);
+  const tokenOptions = useMemo(() => getFocusFilterTokens(activeTasks, tagResolver(projects, areas, settings)), [activeTasks, projects, areas, settings]);
   const metadataFilterVisibility = useMemo(() => getTaskMetadataFilterVisibility(activeTasks, {
     prioritiesEnabled,
     timeEstimatesEnabled,
@@ -387,6 +388,7 @@ export default function FocusScreen({ initialSavedFilterId }: { initialSavedFilt
     void localDayKey;
     void futureStartTick;
     return buildFocusPools({
+      resolveTags: activeSavedFilter ? undefined : tagResolver(projects, areas, settings),
       tasks: actionableTasks,
       visibleTasks: baseActiveTasks,
       isAreaVisible: (task) => taskMatchesAreaFilterSelection(task, resolvedAreaFilter, projectById, areaById),
@@ -394,7 +396,7 @@ export default function FocusScreen({ initialSavedFilterId }: { initialSavedFilt
       criteria: selections.criteria,
       now: new Date(),
     });
-  }, [actionableTasks, areaById, baseActiveTasks, futureStartTick, localDayKey, projectById, projects, resolvedAreaFilter, selections.criteria]);
+  }, [activeSavedFilter, areas, settings, actionableTasks, areaById, baseActiveTasks, futureStartTick, localDayKey, projectById, projects, resolvedAreaFilter, selections.criteria]);
   const upcomingEntries = focusPools.upcoming;
 
 
@@ -936,7 +938,7 @@ export default function FocusScreen({ initialSavedFilterId }: { initialSavedFilt
     );
     const buildGroupedNextItems = (): FocusListItem[] => (
       expandedSections.next
-        ? buildFocusNextItems({ groupBy: effectiveFocusGroupBy, tasks: nextActions, projects, areas, t, theme: themePreset, collapsedGroupIds: collapsedNextGroups })
+        ? buildFocusNextItems({ settings, groupBy: effectiveFocusGroupBy, tasks: nextActions, projects, areas, t, theme: themePreset, collapsedGroupIds: collapsedNextGroups })
         : []
     );
 
@@ -966,6 +968,7 @@ export default function FocusScreen({ initialSavedFilterId }: { initialSavedFilt
 
     return nextSections;
   }, [
+    settings,
     areas,
     collapsedNextGroups,
     collapsedScheduleGroups,

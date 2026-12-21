@@ -1,3 +1,4 @@
+import { tagResolver } from './tag-rules';
 import { getWeekStartsOnIndex, safeParseDueDate } from './date';
 import { matchesHierarchicalToken } from './hierarchy-utils';
 import { normalizeSearchText, parseSearchQuery, searchAll } from './search';
@@ -66,6 +67,7 @@ export type ComputeGlobalSearchResultsInput = {
     tasks: Task[];
     projects: Project[];
     areas: Array<{ id: string }>;
+    settings?: import("./types").AppSettings;
     includeCompleted: boolean;
     includeReference: boolean;
     hideFutureTasks: boolean;
@@ -182,6 +184,7 @@ export const computeGlobalSearchResults = ({
     tasks,
     projects,
     areas,
+    settings,
     includeCompleted,
     includeReference,
     hideFutureTasks,
@@ -220,12 +223,16 @@ export const computeGlobalSearchResults = ({
                 : projects.filter((project) => !project.deletedAt),
         }
         : { tasks: [], projects: [] };
+    const tokenQuery = parseSearchQuery(trimmedQuery).clauses.some(clause =>
+        clause.terms.some(term => term.field === 'tag' || term.field === 'tags'));
+    const resolve = tokenQuery || selectedTokens.length ? tagResolver(projects, areas, settings ?? {}) : null;
     const fallbackResults = trimmedQuery === ''
         ? filterOnlyResults
-        : searchAll(tasks, projects, trimmedQuery);
+        : searchAll(tasks, projects, trimmedQuery, new Date(), resolve ?? undefined);
     const ftsResultsAreCurrent = ftsQuery === undefined || ftsQuery === null || ftsQuery.trim() === trimmedQuery;
     const projectById = new Map(projects.map((project) => [project.id, project]));
     const effectiveResults = trimmedQuery !== ''
+        && !tokenQuery
         && ftsResults
         && ftsResultsAreCurrent
         && (ftsResults.tasks.length + ftsResults.projects.length) > 0
@@ -254,7 +261,7 @@ export const computeGlobalSearchResults = ({
 
     const matchesTokens = (task: SearchTaskResult) => {
         if (selectedTokens.length === 0) return true;
-        const taskTokens = [...(task.contexts || []), ...(task.tags || [])];
+        const taskTokens = [...(task.contexts || []), ...(resolve?.(task).tags ?? task.tags ?? [])];
         return selectedTokens.every((token) =>
             taskTokens.some((taskToken) => matchesHierarchicalToken(token, taskToken))
         );

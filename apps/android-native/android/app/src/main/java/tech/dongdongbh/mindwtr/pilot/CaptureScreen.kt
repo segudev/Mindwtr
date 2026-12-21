@@ -80,6 +80,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -271,7 +274,7 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
         val sheetMin = minOf(560.dp, maxHeight * 0.68f, sheetMax)
         Box(Modifier.fillMaxSize().pointerInput(closable) { detectTapGestures { finish() } })
         Column(Modifier.align(Alignment.BottomCenter).windowImePadding().widthIn(max = 860.dp).fillMaxWidth().heightIn(min = sheetMin, max = sheetMax)
-            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }
+            .clip(Corners.sheetShape).background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = 20.dp).padding(top = 16.dp, bottom = if (imeVisible) 6.dp else navigation + 6.dp),
             verticalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("capture-scroll")) {
@@ -302,15 +305,16 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                 val area = if (kind == "area") destination.getString("label") else view.optString("projectAreaLabel")
                 val status = draft.displayStatus()
                 TaskBadges(draft.dateLabel(true), draft.dateLabel(false), status, project, area,
-                    draft.canvas.tags.trim(), locked, false, "capture") { id ->
-                    if (id == "project" || id == "area") openCapturePicker(id) else badge = id
+                    (draft.canvas.labels() + view.itemsOfText("options", "contexts")).distinct().joinToString(", "), locked, false, "capture") { id ->
+                    if (id == "destination") openCapturePicker(id) else badge = id
                 }
-                val preview = view.items("preview")
+                // The Date chip already shows typed dates, so their Due and Start pills would repeat it.
+                val preview = view.items("preview").filter { it.optString("id") != "due" && it.optString("id") != "start" }
                 if (preview.isNotEmpty()) PreviewStrip(preview, Modifier.padding(bottom = 8.dp))
                 RecordingRows(voice.state)
                 if (draft.expanded) {
                     view.child("recentDestination")?.let { recent ->
-                        Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                        Row(Modifier.heightIn(min = 44.dp).clip(Corners.controlShape)
                             .background(c.filterBg).clickable(enabled = !locked, role = Role.Button) { editCapture(recent.getJSONObject("edit")) }
                             .padding(horizontal = 10.dp).testTag("capture-recent-destination"),
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -318,7 +322,7 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                             Text(recent.getString("label"), style = rnText(13, 500), color = c.tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    ContextShortcuts(view, !locked, { openCapturePicker("context") }) { editCapture(it) }
+
                     FlowRow(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         view.child("priority")?.let { priority ->
                             OptionChip(Lucide.Flag, priority.getString("label"), priority.getString("accessibilityLabel"), !locked,
@@ -330,9 +334,9 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                     Row(Modifier.padding(top = 8.dp).clickable(role = Role.Button) { helpOpen = !helpOpen }.semantics { contentDescription = help }
                         .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (helpOpen) Lucide.ChevronUp else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
-                        Text(help, style = rnText(11, 600), color = c.secondaryText, modifier = Modifier.padding(start = 4.dp))
+                        Text(help, style = rnText(13, 500), color = c.secondaryText, modifier = Modifier.padding(start = 4.dp))
                     }
-                    if (helpOpen) Text(copy.getString("syntaxHelpText"), style = rnText(11, 500, 15), color = c.secondaryText, modifier = Modifier.padding(top = 4.dp))
+                    if (helpOpen) Text(copy.getString("syntaxHelpText"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 4.dp))
                 }
                 if (checklistShown) CaptureChecklist(model, draft.canvas, !locked, lineFocus)
                 if (noteShown) {
@@ -355,19 +359,16 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                 CaptureAction(Lucide.MoreHorizontal, copy.getString(if (draft.expanded) "hideOptions" else "more"), !locked, draft.expanded) {
                     setCaptureExpanded(!draft.expanded)
                 }
-                val another = view.getJSONObject("addAnother")
-                val label = another.getString("label")
-                Row(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .toggleable(another.getBoolean("value"), enabled = !locked, role = Role.Switch) { setCaptureAddAnother(another) },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RnSwitchGraphic(another.getBoolean("value"), !locked, theme.captureSwitch)
-                    Text(label, modifier = Modifier.padding(start = 8.dp), style = rnText(13, 500), color = c.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Box(Modifier.fade(if (canSave) 1f else 0.5f).widthIn(min = 96.dp).heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(24.dp)).background(theme.filledBg)
-                    .clickable(enabled = canSave, role = Role.Button) { saveCapture(openAfterSave = false) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text(t("common.add"), style = rnText(14, 700), color = theme.filledText, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                // Add leads; "Add another" is a small icon toggle tucked under it, named on long press and spoken as a switch.
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fade(if (canSave) 1f else 0.5f).widthIn(min = 96.dp).heightIn(min = 48.dp)
+                        .clip(Corners.floatingShape).background(theme.filledBg)
+                        .clickable(enabled = canSave, role = Role.Button) { saveCapture(openAfterSave = false) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(t("common.add"), style = rnText(15, 600), color = theme.filledText, maxLines = 1)
+                    }
+                    AddAnotherToggle(view.getJSONObject("addAnother"), !locked) { setCaptureAddAnother(it) }
                 }
             }
         }
@@ -395,14 +396,14 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
             }
         }
         "tags" -> {
-            var tags by rememberSaveable(draft.captureId) { mutableStateOf(draft.canvas.tags) }
-            val applyTags = {
-                updateCaptureCanvas { it.copy(tags = tags) }
-                badge = null
-            }
-            PickerDialog(t("taskEdit.tagsLabel"), applyTags, clear = { tags = "" }, canClear = !locked && tags.isNotBlank()) {
-                ModalInput(tags, t("taskEdit.tagsPlaceholder"), t("taskEdit.tagsLabel"), Modifier.testTag("capture-tags"),
-                    enabled = !locked, onDone = applyTags) { tags = it }
+            val previous = view.itemsOfText("options", "contexts")
+            UniversalTagPicker("capture", draft.canvas.labels() + previous,
+                view.itemsOfText(null, "frequentContexts") + view.itemsOfText(null, "tagChoices"),
+                locked, { badge = null }) { token, selected ->
+                if (token in previous) editCapture(JSONObject().put("type", "toggleContext").put("value", token))
+                else updateCaptureCanvas {
+                    it.copy(tags = "", selections = if (selected) it.labels() - token else it.labels() + token)
+                }
             }
         }
     }
@@ -412,12 +413,12 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
 @Composable
 private fun MicButton(state: VoiceUi, toggle: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(12.dp)
     val label = t(if (state.recording) "quickAdd.audioStop" else "quickAdd.audioRecord")
-    Box(Modifier.fade(if (state.busy) 0.6f else 1f).size(40.dp).clip(shape).background(if (state.recording) c.danger else c.filterBg)
-        .rnBorder(1.dp, c.border, shape).clickable(enabled = !state.busy, role = Role.Button) { toggle() }
+    // At rest it matches Notes and More; only a live recording earns the filled red.
+    Box(Modifier.fade(if (state.busy) 0.6f else 1f).size(48.dp).clip(CircleShape).background(if (state.recording) c.danger else Color.Transparent)
+        .clickable(enabled = !state.busy, role = Role.Button) { toggle() }
         .semantics { contentDescription = label }.testTag("capture-mic"), contentAlignment = Alignment.Center) {
-        Icon(if (state.recording) Lucide.Square else Lucide.Mic, null, tint = if (state.recording) c.onTint else c.text, modifier = Modifier.size(16.dp))
+        Icon(if (state.recording) Lucide.Square else Lucide.Mic, null, tint = if (state.recording) c.onTint else c.secondaryText, modifier = Modifier.size(if (state.recording) 16.dp else 20.dp))
     }
 }
 
@@ -445,6 +446,27 @@ private fun CaptureAction(icon: ImageVector, label: String, enabled: Boolean, ac
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AddAnotherToggle(another: JSONObject, enabled: Boolean, toggle: (JSONObject) -> Unit) {
+    val c = LocalTheme.current.colors
+    val on = another.getBoolean("value")
+    val label = another.getString("label")
+    LongPressHint(label) { hint ->
+        Box(Modifier.size(44.dp).clip(CircleShape)
+            .semantics { contentDescription = label; toggleableState = ToggleableState(on) }
+            .combinedClickable(enabled = enabled, role = Role.Switch, onLongClick = hint) { toggle(another) },
+            contentAlignment = Alignment.Center) {
+            // On is a filled, ringed chip as well as blue, so the state never rests on color alone.
+            Box(Modifier.size(32.dp).clip(Corners.controlShape)
+                .then(if (on) Modifier.background(LocalTheme.current.tintWash).rnBorder(1.5.dp, c.tint, Corners.controlShape) else Modifier),
+                contentAlignment = Alignment.Center) {
+                Icon(Lucide.ListPlus, null, tint = if (on) c.tint else c.secondaryText, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
 @Composable
 private fun InboxViewModel.TitleField(value: String, label: String, enabled: Boolean, modifier: Modifier, lineFocus: FocusRequester, onChange: (String) -> Unit) {
     val c = LocalTheme.current.colors
@@ -453,7 +475,7 @@ private fun InboxViewModel.TitleField(value: String, label: String, enabled: Boo
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     Column(modifier) {
         BasicTextField(field, { typed -> field = typed; if (typed.text != value) onChange(typed.text) }, enabled = enabled,
-            maxLines = 3, textStyle = rnText(24, 600, 30, -0.4f).copy(color = if (enabled) c.text else c.secondaryText), cursorBrush = SolidColor(c.tint),
+            maxLines = 3, textStyle = editorTitleStyle.copy(color = if (enabled) c.text else c.secondaryText), cursorBrush = SolidColor(c.tint),
 
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { lineFocus.requestFocus() }),
@@ -468,7 +490,7 @@ private fun InboxViewModel.TitleField(value: String, label: String, enabled: Boo
                 .testTag("capture-title").semantics { contentDescription = label },
             decorationBox = { inner ->
                 Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(label, style = rnText(24, 600, 30, -0.4f), color = c.secondaryText)
+                    if (value.isEmpty()) Text(label, style = editorTitleStyle, color = c.secondaryText)
                     inner()
                 }
             })
@@ -528,33 +550,9 @@ private fun NoteField(draft: CaptureDraft, placeholder: String, label: String, e
 }
 
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ContextShortcuts(view: JSONObject, enabled: Boolean, browse: () -> Unit, send: (JSONObject) -> Unit) {
-    val c = LocalTheme.current.colors
-    fun strings(array: JSONArray?) = if (array == null) emptyList() else List(array.length()) { array.getString(it) }
-    val chosen = strings(view.getJSONObject("options").optJSONArray("contexts"))
-    val shortcuts = (strings(view.optJSONArray("frequentContexts")) + chosen).distinctBy { it.lowercase() }
-    FlowRow(Modifier.fillMaxWidth().rnBorderTop(c.border).padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically) {
-        for (token in shortcuts) {
-            val selected = chosen.any { it.equals(token, ignoreCase = true) }
-            Text(token, style = rnText(14, 500), color = if (selected) c.onTint else c.text,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) c.tint else c.filterBg)
-                    .toggleable(selected, enabled = enabled, role = Role.Checkbox) {
-                        send(JSONObject().put("type", "toggleContext").put("value", token))
-                    }.padding(horizontal = 12.dp, vertical = 12.dp))
-        }
-        val label = t("taskEdit.contextsLabel")
-        Row(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = browse).semantics { contentDescription = label },
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (shortcuts.isEmpty()) Lucide.AtSign else Lucide.PlusMedium, null, tint = c.tint, modifier = Modifier.size(18.dp))
-            if (shortcuts.isEmpty()) Text(label, style = rnText(14, 500), color = c.tint)
-        }
-    }
+private fun JSONObject.itemsOfText(child: String?, key: String): List<String> {
+    val array = (if (child == null) this else optJSONObject(child))?.optJSONArray(key) ?: return emptyList()
+    return List(array.length()) { array.getString(it) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -562,7 +560,7 @@ private fun ContextShortcuts(view: JSONObject, enabled: Boolean, browse: () -> U
 internal fun PreviewStrip(entries: List<JSONObject>, modifier: Modifier) {
     val theme = LocalTheme.current
     val c = theme.colors
-    val pill = RoundedCornerShape(999.dp)
+    val pill = Corners.controlShape
     FlowRow(modifier.fillMaxWidth().testTag("quick-add-preview"), horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (entry in entries.take(PREVIEW_CHIPS)) {
@@ -587,7 +585,7 @@ private fun RowScope.OptionChip(icon: ImageVector, label: String, description: S
                                 iconTint: Color? = null,
                                 onLongClick: () -> Unit, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val pill = RoundedCornerShape(999.dp)
+    val pill = Corners.controlShape
     Row(Modifier.weight(1f).widthIn(min = 120.dp)
         .heightIn(min = 48.dp).clip(pill).background(c.filterBg).rnBorder(1.dp, c.border, pill)
         .combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
@@ -608,7 +606,7 @@ internal fun PickerCard(title: String, dismiss: () -> Unit, clear: (() -> Unit)?
     val c = theme.colors
     Box(Modifier.fillMaxSize().windowScrim(theme.scrim).windowImePadding().pointerInput(Unit) { detectTapGestures { dismiss() } }.padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(16.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }
             .padding(16.dp)) {
             Text(title, style = rnText(14, 700), color = c.text, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
@@ -621,7 +619,7 @@ internal fun PickerCard(title: String, dismiss: () -> Unit, clear: (() -> Unit)?
 private fun PickerRow(label: String, description: String, selected: Boolean = false, color: Color? = null, leading: ImageVector? = null,
                       leadingTint: Color? = null, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).then(if (selected) Modifier.background(c.filterBg) else Modifier)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Corners.controlShape).then(if (selected) Modifier.background(c.filterBg) else Modifier)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = description; this.selected = selected }
         .padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         leading?.let { Icon(it, null, tint = leadingTint ?: color ?: c.text, modifier = Modifier.size(16.dp)) }
@@ -637,7 +635,7 @@ private fun InboxViewModel.CapturePicker(model: InboxViewModel, draft: CaptureDr
     val theme = LocalTheme.current
     val c = theme.colors
     val kind = picker.getString("kind")
-    val listShape = RoundedCornerShape(10.dp)
+    val listShape = Corners.controlShape
     val list = @Composable { rows: @Composable () -> Unit ->
         Column(Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(max = 220.dp).clip(listShape).rnBorder(1.dp, c.border, listShape)
             .verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) { rows() }
@@ -682,7 +680,7 @@ private fun InboxViewModel.CapturePicker(model: InboxViewModel, draft: CaptureDr
                 val chosen = picker.items("selected")
                 if (chosen.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (chip in chosen) {
-                        val pill = RoundedCornerShape(999.dp)
+                        val pill = Corners.controlShape
                         Text(chip.getString("label"), style = rnText(12, 600), color = c.text, modifier = Modifier.clip(pill).background(c.filterBg)
                             .rnBorder(1.dp, c.border, pill).clickable(enabled = !locked, role = Role.Button) { pickCapture(chip.getJSONObject("edit"), close = false) }
                             .semantics { contentDescription = chip.getString("accessibilityLabel") }.padding(horizontal = 10.dp, vertical = 6.dp))

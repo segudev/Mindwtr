@@ -656,7 +656,7 @@ describe('prepared native task draft save', () => {
         expect(stored().rev).toBe(8);
         saveData.mockClear();
         expect(await commit(prepared)).toMatchObject({ ok: true });
-        expect(stored()).toMatchObject({ dueDate: '2026-10-05', title: 'Other title', description: 'Other notes', contexts: ['@new', '@new'], tags: ['#new'], priority: 'low', rev: 9 });
+        expect(stored()).toMatchObject({ dueDate: '2026-10-05', title: 'Other title', description: 'Other notes', contexts: [], tags: ['#new'], priority: 'low', rev: 9 });
         expect(saveData).toHaveBeenCalledTimes(1);
         expect((await useTaskStore.getState().updateTask('edit', { description: 'Later notes' })).success).toBe(true);
         await flushPendingSave();

@@ -113,7 +113,7 @@ private fun TrashItem(model: InboxViewModel, item: MenuItem, labels: JSONObject,
         onRestore = { act("trashAction", restoreItem(kind, id, revision)) },
         onDelete = { confirmation?.let { confirm(it, purgeItem(kind, id, revision), "trashAction") } },
         width = 120.dp, restoreColor = theme.trashRestore) { actions ->
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.controlShape
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape).background(c.taskItemBg)
             .rnBorder(if (selecting && isSelected) 2.dp else 1.dp, if (selecting && isSelected) c.tint else c.border, shape)
             .clickable(enabled = selecting && idle) { toggleTrash(kind, id) }
@@ -135,7 +135,7 @@ private fun TrashItem(model: InboxViewModel, item: MenuItem, labels: JSONObject,
                 Text(json.getString("deletedLabel"), style = rnText(12, 400).copy(fontStyle = FontStyle.Italic), color = c.secondaryText)
             }
             val bar: Color? = if (row != null) theme.gray else theme.identityColorOrNull(json.menuText("indicatorColor"))
-            bar?.let { Box(Modifier.padding(start = 12.dp).width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(it)) }
+            bar?.let { Box(Modifier.padding(start = 12.dp).width(4.dp).fillMaxHeight().clip(Corners.controlShape).background(it)) }
         }
     }
 }
@@ -146,9 +146,9 @@ private fun TrashItem(model: InboxViewModel, item: MenuItem, labels: JSONObject,
 private fun TrashBulkBar(model: InboxViewModel, view: JSONObject, tasks: List<String>, projects: List<String>) = with(model.menu) {
     val c = LocalTheme.current.colors
     val labels = view.getJSONObject("labels")
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     val count = tasks.size + projects.size
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp).fillMaxWidth().flatCard()
         .padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(labels.getString("selected"), style = rnText(12, 600), color = c.secondaryText)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

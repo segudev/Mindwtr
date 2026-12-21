@@ -148,7 +148,7 @@ fun WeeklyReview(model: InboxViewModel) = with(model.menu) {
             val finish = view.optJSONObject("finish")
             if (finish != null) {
 
-                val shape = RoundedCornerShape(12.dp)
+                val shape = Corners.controlShape
                 Row(Modifier.padding(end = 12.dp).weight(1f, fill = false).heightIn(min = 48.dp).clip(shape).rnBorder(1.dp, c.border, shape)
                     .clickable(enabled = model.failedAction == null, role = Role.Button) { sharing = ShareCardState() }
                     .semantics { contentDescription = finish.getString("shareLabel") }.testTag("review-share-card-button").padding(horizontal = 14.dp),
@@ -186,7 +186,7 @@ fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalTheme.curr
 @Composable
 fun PrimaryButton(label: String, modifier: Modifier, enabled: Boolean, description: String = label, onClick: () -> Unit) {
     val theme = LocalTheme.current
-    Box(modifier.fade(if (enabled) 1f else 0.5f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(theme.filledBg).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    Box(modifier.fade(if (enabled) 1f else 0.5f).heightIn(min = 48.dp).clip(Corners.controlShape).background(theme.filledBg).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = description }.padding(horizontal = 32.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
         Text(label, style = rnText(16, 600), color = theme.filledText, textAlign = TextAlign.Center)
     }
@@ -241,12 +241,12 @@ private fun ReviewAnalysisCard(model: InboxViewModel, labels: JSONObject) {
             val actionable = suggestion.getBoolean("actionable")
             val selected = id in analysis.selected
             val title = suggestion.getString("title")
-            val shape = RoundedCornerShape(10.dp)
-            Row(Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+            val shape = Corners.controlShape
+            Row(Modifier.fillMaxWidth().rnBorderBottom(c.border)
                 .clickable(enabled = actionable, role = Role.Checkbox) { ai.toggleSuggestion(id) }
                 .semantics { contentDescription = title; this.selected = selected }.testTag("review-ai-suggestion").padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val box = RoundedCornerShape(4.dp)
+                val box = Corners.controlShape
                 Box(Modifier.padding(top = 2.dp).size(18.dp).clip(box).then(if (selected) Modifier.background(c.tint) else Modifier).rnBorder(1.dp, c.border, box),
                     contentAlignment = Alignment.Center) {
                     if (selected) Icon(Lucide.CheckBold, null, tint = c.onTint, modifier = Modifier.size(12.dp))
@@ -310,7 +310,7 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
                         Text(count, style = rnText(18, 600), color = c.text)
                         Text(labels.getString("inboxHint"), style = rnText(14, 400, 20), color = c.secondaryText)
                         val process = labels.getString("processInbox")
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(theme.filledBg)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Corners.controlShape).background(theme.filledBg)
                             .clickable(enabled = menu.idle, role = Role.Button) { model.openProcessing() }.semantics { contentDescription = process }
                             .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
@@ -338,7 +338,7 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
             item(key = "calendar") {
                 val c = LocalTheme.current.colors
                 Column {
-                    val shape = RoundedCornerShape(8.dp)
+                    val shape = Corners.controlShape
                     Text(labels.getString("addTask"), style = rnText(13, 600), color = c.text, modifier = Modifier.padding(bottom = 10.dp).clip(shape).rnBorder(1.dp, c.border, shape)
                         .clickable(enabled = menu.idle, role = Role.Button) { model.openCapture() }.padding(horizontal = 10.dp, vertical = 6.dp))
                     Text(labels.getString("calendarDesc"), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(bottom = 16.dp))
@@ -506,8 +506,8 @@ private fun LazyListScope.reviewRecap(menu: MenuModel, page: MenuPage, week: JSO
 @Composable
 private fun InfoCard(title: String, meta: String) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).rnBorder(1.dp, c.border, shape).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val shape = Corners.controlShape
+    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = rnText(14, 600), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(meta, style = rnText(12, 400), color = c.secondaryText)
     }
@@ -517,8 +517,8 @@ private fun InfoCard(title: String, meta: String) {
 @Composable
 private fun CalendarColumn(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
-    Column(modifier.fillMaxWidth().heightIn(min = 140.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(12.dp),
+    val shape = Corners.controlShape
+    Column(modifier.fillMaxWidth().heightIn(min = 140.dp).flatCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title.uppercase(), style = rnText(12, 700, letterSpacing = 0.4f), color = c.secondaryText)
         content()
@@ -532,8 +532,8 @@ private fun DayCard(menu: MenuModel, day: JSONObject, labels: JSONObject) {
     val key = day.getString("key")
     val open = menu.own("weekly").optJSONObject("days")?.optBoolean(key) == true
     val events = day.getJSONObject("events").menuObjects("items")
-    val shape = RoundedCornerShape(8.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).rnBorder(1.dp, c.border, shape).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val shape = Corners.controlShape
+    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(day.getString("title"), style = rnText(12, 700), color = c.secondaryText)
         for (event in if (open) events else events.take(day.getInt("previewCount"))) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -557,8 +557,8 @@ private fun ContextCard(model: InboxViewModel, shown: MenuPage, card: JSONObject
     val name = "contextTasks:$context"
     val open = menu.own("weekly").optJSONObject("contexts")?.optBoolean(context) == true
     val tasks = shown.collection(name)
-    val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)) {
+    val shape = Corners.controlShape
+    Column(Modifier.padding(bottom = 10.dp).fillMaxWidth().flatCard()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text(context, style = rnText(14, 700), color = c.text)
@@ -586,18 +586,18 @@ private fun ProjectCard(model: InboxViewModel, project: JSONObject, labels: JSON
     val id = project.getString("id")
     val title = project.getString("title")
     val expanded = project.getBoolean("expanded")
-    val shape = RoundedCornerShape(8.dp)
-    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
+    val shape = Corners.controlShape
+    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().flatCard()
         .clickable(enabled = menu.idle, role = Role.Button) { menu.expandProject(id) }.semantics { contentDescription = title }.padding(12.dp)) {
         Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(end = 8.dp).size(12.dp).clip(CircleShape).background(LocalTheme.current.identityColorOrNull(project.menuText("areaColor")) ?: c.tint))
             Text(title, style = rnText(16, 600), color = c.text, modifier = Modifier.weight(1f))
-            val small = RoundedCornerShape(8.dp)
+            val small = Corners.controlShape
             Text(labels.getString("addTask"), style = rnText(12, 600), color = c.text, modifier = Modifier.padding(end = 8.dp).clip(small).rnBorder(1.dp, c.border, small)
                 .clickable(enabled = menu.idle, role = Role.Button) { menu.openProjectTask(id, title) }.padding(horizontal = 8.dp, vertical = 4.dp))
             val badge = project.getJSONObject("badge")
             Text(badge.getString("label"), style = rnText(12, 500), color = coreColorOrNull(badge.getString("color")) ?: c.text,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(coreColorOrNull(badge.getString("background")) ?: c.filterBg).padding(horizontal = 8.dp, vertical = 4.dp))
+                modifier = Modifier.clip(Corners.controlShape).background(coreColorOrNull(badge.getString("background")) ?: c.filterBg).padding(horizontal = 8.dp, vertical = 4.dp))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(project.getString("countLabel"), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(start = 20.dp))
@@ -675,8 +675,8 @@ fun WeeklyProjectCompletePrompt(model: InboxViewModel, completion: JSONObject) {
     BackHandler { details.dismissReviewCompletion() }
     Box(Modifier.fillMaxSize().windowScrim(theme.promptScrim).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
-        Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(16.dp).testTag("review-complete-project-prompt")) {
+        val shape = Corners.controlShape
+        Column(Modifier.fillMaxWidth().flatCard().padding(16.dp).testTag("review-complete-project-prompt")) {
             Text(completion.getString("title"), style = rnText(18, 700), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() })
             Text(completion.getString("confirm"), style = rnText(13, 400), color = c.secondaryText, modifier = Modifier.padding(top = 4.dp))
@@ -705,8 +705,8 @@ private fun CompletedStep(content: JSONObject, labels: JSONObject) {
         Text(labels.getString("reviewComplete"), style = rnText(28, 700), color = c.text, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp))
         Text(labels.getString("completeDesc"), style = rnText(16, 400), color = c.secondaryText, textAlign = TextAlign.Center,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 32.dp))
-        val shape = RoundedCornerShape(10.dp)
-        Column(Modifier.padding(bottom = 16.dp).fillMaxWidth().clip(shape).rnBorder(1.dp, c.border, shape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val shape = Corners.controlShape
+        Column(Modifier.padding(bottom = 16.dp).fillMaxWidth().flatCard().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             content.optJSONObject("week")?.let { week ->
                 Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(week.getString("heading"), style = rnText(14, 600), color = c.secondaryText)
@@ -722,8 +722,8 @@ private fun CompletedStep(content: JSONObject, labels: JSONObject) {
 @Composable
 private fun CompletedMindSweep(model: InboxViewModel, labels: JSONObject) {
     val c = LocalTheme.current.colors
-    val card = RoundedCornerShape(12.dp)
-    Column(Modifier.padding(vertical = 16.dp).fillMaxWidth().clip(card).background(c.cardBg).rnBorder(1.dp, c.border, card).padding(12.dp),
+    val card = Corners.controlShape
+    Column(Modifier.padding(vertical = 16.dp).fillMaxWidth().flatCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(labels.getString("mindSweepTitle"), style = rnText(15, 700), color = c.text)
@@ -747,7 +747,7 @@ private fun SummaryRow(good: Boolean, text: String) {
 @Composable
 private fun MindSweepLink(label: String, bordered: Boolean = false, enabled: Boolean, action: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = Corners.floatingShape
     Row(Modifier.fade(if (enabled) 1f else 0.45f).heightIn(min = if (bordered) 36.dp else 44.dp).then(if (bordered) Modifier.clip(shape).rnBorder(1.dp, c.tint, shape) else Modifier)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { action(); true } else disabled() }
         .clickable(enabled = enabled, onClick = action).then(if (bordered) Modifier.padding(horizontal = 12.dp) else Modifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (bordered) 6.dp else 8.dp)) {
@@ -770,13 +770,13 @@ fun ProjectTaskPrompt(model: InboxViewModel, open: JSONObject) = with(model.menu
     val text = open.optString("text")
     Box(Modifier.fillMaxSize().windowScrim(theme.promptScrim).pointerInput(Unit) { detectTapGestures { } }.windowImePadding().padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
-        Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(16.dp)) {
+        val shape = Corners.controlShape
+        Column(Modifier.fillMaxWidth().flatCard().padding(16.dp)) {
             Text(labels.getString("addTask"), style = rnText(18, 700), color = c.text, modifier = Modifier.semantics { heading() })
             Text(open.getString("title"), style = rnText(13, 400), color = c.secondaryText, modifier = Modifier.padding(top = 4.dp))
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            val field = RoundedCornerShape(8.dp)
+            val field = Corners.controlShape
             BasicTextField(text, { typeDialog(it) }, enabled = !owed && !model.busy, singleLine = true, textStyle = rnText(15, 400).copy(color = c.text),
                 cursorBrush = SolidColor(c.tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (canSave) { keepDialog(JSONObject(open.toString()).put("edit", false)); saveCreate() } }),
@@ -800,7 +800,7 @@ fun ProjectTaskPrompt(model: InboxViewModel, open: JSONObject) = with(model.menu
 @Composable
 private fun PromptButton(label: String, color: Color, enabled: Boolean, filled: Boolean, onClick: () -> Unit) {
     val theme = LocalTheme.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Text(label, style = rnText(14, 600), color = color, modifier = Modifier.fade(if (enabled) 1f else 0.5f).clip(shape)
         .then(if (filled) Modifier.background(theme.filledBg) else Modifier.rnBorder(1.dp, theme.colors.border, shape))
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }

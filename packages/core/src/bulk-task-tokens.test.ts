@@ -61,14 +61,15 @@ describe('bulk-task-tokens', () => {
 
     it('only updates selected tasks that actually contain a removed token', () => {
         const tasksById = new Map<string, Task>([
-            ['a', createTask('a', { contexts: ['@desk', '@home'] })],
-            ['b', createTask('b', { contexts: ['@home'] })],
-            ['c', createTask('c', { contexts: [] })],
+            ['a', createTask('a', { tags: ['#desk', '#home'] })],
+            ['b', createTask('b', { tags: ['#home'] })],
+            ['c', createTask('c', { tags: [] })],
         ]);
 
+        // Contexts are tags in this fork: a legacy context removal (@home) removes the tag (#home).
         expect(buildBulkTaskTokenUpdates(['a', 'b', 'c'], tasksById, 'contexts', '@home', 'remove')).toEqual([
-            { id: 'a', updates: { contexts: ['@desk'] } },
-            { id: 'b', updates: { contexts: [] } },
+            { id: 'a', updates: { tags: ['#desk'] } },
+            { id: 'b', updates: { tags: [] } },
         ]);
     });
 

@@ -22,9 +22,10 @@ import { getAutoArchiveDays, shouldAutoArchiveCompletedTask } from './task-utils
 import { isTaskActionable, isTaskFinished } from './task-status';
 import { generateUUID as uuidv4 } from './uuid';
 import { runToEnd, type CooperativePass } from './cooperative';
-import { retainTaxonomyEffects } from './taxonomy-catalog';
+import { normalizeTaxonomyToken, retainTaxonomyEffects } from './taxonomy-catalog';
+import { foldContextCriteria, foldContextsIntoTags } from './tag-rules';
 import { getTaskEditorDescriptionPlacementOutcome, migrateTaskEditorDescriptionPlacement, TASK_EDITOR_DEFAULTS_VERSION } from './task-editor-layout';
-import type { AppData, Area, Project, Task, TaskEditorFieldId, TaskEditorSettings } from './types';
+import type { AppData, Area, Project, SavedFilter, Task, TaskEditorFieldId, TaskEditorSettings, TaxonomyCatalogEntry } from './types';
 
 
 export const MIGRATION_VERSION = 1;
@@ -785,6 +786,59 @@ const openAICompatibleSplitMigration: LoadMigration = {
     },
 };
 
+// Contexts are regular tags in this fork: every @home becomes #home, everywhere, on every load.
+const contextsToTagsMigration: LoadMigration = {
+    name: 'contexts-to-tags',
+    run: (data, ctx) => {
+        let changed = false;
+        const deviceId = data.settings.deviceId ?? 'local';
+        const tasks = data.tasks.map((task) => {
+            if (!task.contexts?.length) return task;
+            changed = true;
+            return {
+                ...task,
+                tags: foldContextsIntoTags(task.tags, task.contexts),
+                contexts: [],
+                updatedAt: ctx.nowIso,
+                rev: nextRevision(task.rev),
+                revBy: deviceId,
+            };
+        });
+        let settings = data.settings;
+        if (settings.savedFilters?.some((filter) => foldContextCriteria(filter.criteria ?? {}) || filter.groupBy === 'context')) {
+            const savedFilters = settings.savedFilters.map((filter): SavedFilter => {
+                const criteria = foldContextCriteria(filter.criteria ?? {});
+                if (!criteria && filter.groupBy !== 'context') return filter;
+                return { ...filter, criteria: criteria ?? filter.criteria,
+                    ...(filter.groupBy === 'context' ? { groupBy: 'tag' as const } : {}), updatedAt: ctx.nowIso };
+            });
+            settings = { ...settings, savedFilters };
+        }
+        if (settings.gtd?.focusGroupBy === 'context') {
+            settings = { ...settings, gtd: { ...settings.gtd, focusGroupBy: 'tag' } };
+        }
+        const contextEntries = settings.taxonomy?.contexts ?? [];
+        if (contextEntries.some((entry) => !entry.deletedAt)) {
+            const tags = [...(settings.taxonomy?.tags ?? [])];
+            const live = new Set(tags.filter((entry) => !entry.deletedAt).map((entry) => entry.token.toLowerCase()));
+            const contexts = contextEntries.map((entry): TaxonomyCatalogEntry => {
+                if (entry.deletedAt) return entry;
+                const token = normalizeTaxonomyToken('tag', entry.token);
+                if (token && !live.has(token.toLowerCase())) {
+                    live.add(token.toLowerCase());
+                    const index = tags.findIndex((tag) => tag.token.toLowerCase() === token.toLowerCase());
+                    const rev = index >= 0 ? tags[index].rev + 1 : 1;
+                    const next = { token, rev, revBy: deviceId, updatedAt: ctx.nowIso };
+                    if (index >= 0) tags[index] = next; else tags.push(next);
+                }
+                return { ...entry, rev: entry.rev + 1, revBy: deviceId, updatedAt: ctx.nowIso, deletedAt: ctx.nowIso };
+            });
+            settings = { ...settings, taxonomy: { ...settings.taxonomy, contexts, tags } };
+        }
+        if (!changed && settings === data.settings) return null;
+        return { ...data, tasks, settings };
+    },
+};
 
 const LOAD_MIGRATIONS: LoadMigration[] = [
     normalizeAreaTimestampsMigration,
@@ -801,6 +855,7 @@ const LOAD_MIGRATIONS: LoadMigration[] = [
     recoverLegacyProjectReferencesMigration,
 
 
+    contextsToTagsMigration,
     promoteScheduledTasksMigration,
     autoArchiveStaleTasksMigration,
     normalizePeopleForLoadMigration,

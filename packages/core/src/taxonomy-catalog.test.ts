@@ -78,17 +78,18 @@ describe('saved contexts and tags', () => {
     it('creates unused values durably, dedupes case, and refreshes derived suggestions', async () => {
         const env = await open();
         expect(useTaskStore.getState().getDerivedState().allContexts).toEqual([]);
+        // Contexts are tags in this fork: a new context is saved as the tag of the same name.
         await useTaskStore.getState().addContext(' Home ');
         await useTaskStore.getState().addContext('@home');
         await useTaskStore.getState().addTag('＃Work');
-        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toEqual(['@Home']);
-        expect(env.saved().settings.taxonomy?.contexts).toHaveLength(1);
-        expect(useTaskStore.getState().getDerivedState().allContexts).toEqual(['@Home']);
-        expect(useTaskStore.getState().getDerivedState().allTags).toEqual(['#Work']);
+        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toEqual([]);
+        expect(getSavedTaxonomyTokens(env.saved().settings, 'tag')).toEqual(['#Home', '#Work']);
+        expect(useTaskStore.getState().getDerivedState().allContexts).toEqual([]);
+        expect(useTaskStore.getState().getDerivedState().allTags).toEqual(['#Home', '#Work']);
         await useTaskStore.getState().fetchData({ throwOnError: true });
-        expect(useTaskStore.getState().getDerivedState().allContexts).toEqual(['@Home']);
+        expect(useTaskStore.getState().getDerivedState().allTags).toEqual(['#Home', '#Work']);
         for (const name of ['', ' @# ', 'bad\nname', 'x'.repeat(501)])
-            await expect(useTaskStore.getState().addContext(name)).rejects.toThrow('Invalid context');
+            await expect(useTaskStore.getState().addContext(name)).rejects.toThrow();
     });
 
     it('saves inline assignment and catalogue together, including the single-row fast path', async () => {
@@ -96,11 +97,12 @@ describe('saved contexts and tags', () => {
         await useTaskStore.getState().updateTask('task', { contexts: ['@New'], tags: ['#Inline'] });
         await flushPendingSave();
         expect(env.saveTask).not.toHaveBeenCalled();
-        expect(env.saved().tasks[0].contexts).toEqual(['@New']);
-        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toEqual(['@New']);
+        // Contexts are tags in this fork: the inline @New is saved as #New.
+        expect(env.saved().tasks[0]).toMatchObject({ contexts: [], tags: ['#Inline', '#New'] });
+        expect(getSavedTaxonomyTokens(env.saved().settings, 'tag')).toEqual(['#Inline', '#New']);
         await useTaskStore.getState().updateTask('task', { contexts: [], tags: [] });
         await flushPendingSave();
-        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, 'context')).toEqual(['@New']);
+        expect(getSavedTaxonomyTokens(useTaskStore.getState().settings, 'tag')).toEqual(['#Inline', '#New']);
     });
 
     it('retains tokens introduced by a native prepared capture in its exact saved snapshot', async () => {
@@ -120,12 +122,12 @@ describe('saved contexts and tags', () => {
     });
 
     it.each(['edit', 'delete'] as const)('retains legacy last-use values on explicit %s without a load migration', async (action) => {
-        const env = await open(document({ deviceId: 'device' }, [task()]));
+        const env = await open(document({ deviceId: 'device' }, [task({ contexts: [], tags: ['#Legacy'] })]));
         expect(useTaskStore.getState().settings.taxonomy).toBeUndefined();
-        if (action === 'edit') await useTaskStore.getState().updateTask('task', { contexts: [] });
+        if (action === 'edit') await useTaskStore.getState().updateTask('task', { tags: [] });
         else await useTaskStore.getState().deleteTask('task');
         await flushPendingSave();
-        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toEqual(['@Legacy']);
+        expect(getSavedTaxonomyTokens(env.saved().settings, 'tag')).toEqual(['#Legacy']);
     });
 
     it('retains a task token only when the write can make it unused', () => {
@@ -170,21 +172,20 @@ describe('saved contexts and tags', () => {
     });
 
     it('saves a status-only edit of a legacy-tagged task as one row and retains its tokens on completion', async () => {
-        const env = await open(document({ deviceId: 'device' }, [task({ tags: ['#Legacy'] })]));
+        const env = await open(document({ deviceId: 'device' }, [task({ contexts: [], tags: ['#Legacy'] })]));
         await useTaskStore.getState().updateTask('task', { status: 'waiting' });
         await flushPendingSave();
         expect(env.saveTask).toHaveBeenCalledTimes(1);
         expect(env.saved().settings.taxonomy).toBeUndefined();
         await useTaskStore.getState().updateTask('task', { status: 'done' });
         await flushPendingSave();
-        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toEqual(['@Legacy']);
         expect(getSavedTaxonomyTokens(env.saved().settings, 'tag')).toEqual(['#Legacy']);
     });
 
     it('retains the tokens of tasks that completing a Project archives', async () => {
         const project: Project = { id: 'project', title: 'Project', status: 'active', color: '#94a3b8', order: 0,
             rev: 1, revBy: 'device', createdAt: AT, updatedAt: AT };
-        const env = await open({ ...document({ deviceId: 'device' }, [task({ projectId: 'project', tags: ['#Legacy'] })]),
+        const env = await open({ ...document({ deviceId: 'device' }, [task({ projectId: 'project', contexts: [], tags: ['#Legacy'] })]),
             projects: [project] });
         const logs: LogPayload[] = [];
         setLogger((payload) => { logs.push(payload); });
@@ -193,7 +194,6 @@ describe('saved contexts and tags', () => {
         expect(logs.filter((log) => log.message === 'Project archive taxonomy retained').map((log) => log.context))
             .toEqual([{ releaseCheck: 'v1.3.8/project-archive-taxonomy', operation: 'update' }]);
         expect(env.saved().tasks[0].status).toBe('done');
-        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toEqual(['@Legacy']);
         expect(getSavedTaxonomyTokens(env.saved().settings, 'tag')).toEqual(['#Legacy']);
     });
 
@@ -215,12 +215,12 @@ describe('saved contexts and tags', () => {
     });
 
     it('keeps a skipped recurring occurrence\'s tokens in use through its follow-up', async () => {
-        const env = await open(document({ deviceId: 'device' }, [task({ tags: ['#Legacy'], dueDate: '2026-10-20',
+        const env = await open(document({ deviceId: 'device' }, [task({ contexts: [], tags: ['#Legacy'], dueDate: '2026-10-20',
             recurrence: { rule: 'daily', strategy: 'strict' } })]));
         expect((await useTaskStore.getState().skipRecurringTaskOccurrence('task')).success).toBe(true);
         await flushPendingSave();
         const live = env.saved().tasks.filter((row) => !row.deletedAt && row.status !== 'archived');
-        expect(live.map((row) => [row.contexts, row.tags])).toEqual([[['@Legacy'], ['#Legacy']]]);
+        expect(live.map((row) => [row.contexts, row.tags])).toEqual([[[], ['#Legacy']]]);
         expect(useTaskStore.getState().getDerivedState().allTags).toEqual(['#Legacy']);
     });
 
@@ -236,16 +236,18 @@ describe('saved contexts and tags', () => {
 
     it('renames and deletes unused and assigned values without changing unrelated assignments', async () => {
         const env = await open();
+        // Contexts are tags in this fork: the context actions act on the tag of the same name.
         await useTaskStore.getState().addContext('@Unused');
         await useTaskStore.getState().renameContext('@unused', '@Renamed');
-        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toEqual(['@Renamed']);
+        expect(getSavedTaxonomyTokens(env.saved().settings, 'tag')).toEqual(['#Renamed']);
         await useTaskStore.getState().deleteContext('@Renamed');
-        expect(useTaskStore.getState().getDerivedState().allContexts).toEqual([]);
+        expect(useTaskStore.getState().getDerivedState().allTags).toEqual([]);
         const result = await useTaskStore.getState().addTask('assigned', { contexts: ['@Home', '@Other'] });
         await useTaskStore.getState().renameContext('@Home', '@Office');
-        expect(env.saved().tasks.find((row) => row.id === result.id)?.contexts).toEqual(['@Office', '@Other']);
-        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toContain('@Office');
-        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).not.toContain('@Home');
+        expect(env.saved().tasks.find((row) => row.id === result.id)).toMatchObject({ contexts: [], tags: ['#Office', '#Other'] });
+        expect(getSavedTaxonomyTokens(env.saved().settings, 'tag')).toContain('#Office');
+        expect(getSavedTaxonomyTokens(env.saved().settings, 'tag')).not.toContain('#Home');
+        expect(getSavedTaxonomyTokens(env.saved().settings, 'context')).toEqual([]);
     });
 
     it('merges independent edits, retains tombstones, and converges with an omitted old-peer field', () => {

@@ -164,11 +164,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -436,11 +434,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -708,11 +704,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -980,11 +974,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -1341,11 +1333,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -1704,11 +1694,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -2066,11 +2054,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -2411,11 +2397,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -2756,11 +2740,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -3101,11 +3083,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -3446,11 +3426,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -3789,11 +3767,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -4134,11 +4110,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -4477,11 +4451,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },
@@ -4820,11 +4792,9 @@
    "title": "Meeting",
    "props": {
     "dueDate": "2026-09-01",
-    "contexts": [
-     "@work"
-    ],
     "tags": [
-     "#urgent"
+     "#urgent",
+     "#work"
     ]
    }
   },

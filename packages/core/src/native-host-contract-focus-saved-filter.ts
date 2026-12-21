@@ -1,3 +1,4 @@
+import { foldContextCriteria } from './tag-rules';
 import { getContextsSaveCriteria } from './contexts-filter';
 import { applyFocusSavedFilter, buildFocusControlsModel, planFocusFilterCriterionRemoval,
     planFocusFilterSave, selectFocusSavedFilters } from './focus-controls';
@@ -127,7 +128,10 @@ const plannedAfter = (request: FocusSavedFilterRequest, scope: PreparedFocusSave
         if (scope.before !== null || !scope.creation?.canSave || request.controls.savedFilterId !== null) return null;
         const plan = planFocusFilterSave({ ...scope.creation, name: request.name!, savedFilters: [],
             id: request.requestId, nowIso: preparedAt });
-        return plan ? { ...plan.filter, view: request.operation.view ?? 'focus' } : null;
+        if (!plan) return null;
+        // Contexts are tags in this fork: save the criteria the load migration would leave.
+        const criteria = foldContextCriteria(plan.filter.criteria ?? {});
+        return { ...plan.filter, ...(criteria ? { criteria } : {}), view: request.operation.view ?? 'focus' };
     }
     const before = scope.before;
     if (!before || before.view !== 'focus' || scope.creation !== null || before.deletedAt) return null;

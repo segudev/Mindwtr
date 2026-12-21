@@ -16,7 +16,7 @@ const value = <T,>(result: { ok: true; value: T } | { ok: false; error: { code: 
 };
 const source = (overrides: Partial<Task> = {}): Task => ({ id: ID, title: '  Keep completion  ', status: 'done',
     createdAt: '2026-09-01T12:00:00.000Z', updatedAt: '2026-10-01T12:00:00.000Z',
-    completedAt: INITIAL, rev: 3, revBy: 'device-a', contexts: ['home'], tags: ['tag'],
+    completedAt: INITIAL, rev: 3, revBy: 'device-a', contexts: [], tags: ['tag'],
     projectId: 'parent', sectionId: 'section', description: 'Keep every byte', order: 2, orderNum: 2,
     ...overrides });
 const parent = (overrides: Partial<Project> = {}): Project => ({ id: 'parent', title: 'Parent', status: 'active',

@@ -64,6 +64,7 @@ import { formatLocalDate } from './import-source-reader';
 import { tFallback } from './i18n';
 import type { Language } from './i18n/i18n-types';
 import { logInfo } from './logger';
+import { mergeTagRules, setTagRule } from './tag-rules';
 import { getSavedTaxonomyTokens, normalizeTaxonomyToken } from './taxonomy-catalog';
 import { isSupportedLanguage } from './i18n/i18n-constants';
 import {
@@ -208,6 +209,8 @@ export type NativeManageValueRow = { value: string; edit: NativeManageEdit; dele
 export type ManageListName = 'areas' | 'people' | 'contexts' | 'tags';
 
 export type NativeManageSettings = {
+    tagRules: import('./tag-rules').TagRule[];
+    parentLabel: string;
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
 
     revision: string;
@@ -634,6 +637,8 @@ export function createSettingsMethods(deps: SettingsDeps) {
         };
         const changeColor = t('projects.changeColor');
         const view: Omit<NativeManageSettings, 'version' | 'revision'> = {
+            tagRules: mergeTagRules(state.settings.tagRules),
+            parentLabel: state.settings.language === 'fr' ? 'Mot-clé parent' : 'Parent tag',
             title: text.title,
             sections: MANAGE_SECTION_ORDER.map((key) => ({
                 key,
@@ -869,6 +874,7 @@ export function createSettingsMethods(deps: SettingsDeps) {
 
 
         async saveManageEditor(input: {
+            tagRule?: { rev: number; tags: string[] };
             requestId: string;
             target: NativeManageEditorTarget;
             name?: string;
@@ -889,8 +895,32 @@ export function createSettingsMethods(deps: SettingsDeps) {
             const fields = { name: input.name ?? '', color: input.color ?? null, note: input.note ?? '', referenceLink: input.referenceLink ?? '' };
             const tokenKind = target.type === 'newContext' || target.type === 'context' ? 'context'
                 : target.type === 'newTag' || target.type === 'tag' ? 'tag' : null;
-            if (tokenKind && !normalizeTaxonomyToken(tokenKind, fields.name)) return fail('INVALID_INPUT', 'A context or tag name is required');
+            if (!input.tagRule && tokenKind && !normalizeTaxonomyToken(tokenKind, fields.name)) return fail('INVALID_INPUT', 'A context or tag name is required');
             const { requestId } = input;
+            if (input.tagRule !== undefined) {
+                const rule = input.tagRule;
+                if ((target.type !== 'area' && target.type !== 'tag') || !rule || !Array.isArray(rule.tags)
+                    || !Number.isSafeInteger(rule.rev) || rule.tags.some(token => !isText(token, 500)))
+                    return fail('INVALID_INPUT', 'Invalid tag relationship');
+                return receipts.run<{ changed: boolean }>(requestId, JSON.stringify(['tagRule', target, rule]), async () => {
+                    const state = useTaskStore.getState();
+                    const refused = refuseStaleTarget(target);
+                    if (refused) return refused;
+                    const kind = target.type === 'area' ? 'area' : 'parent';
+                    const source = target.type === 'area' ? target.id : normalizeTaxonomyToken('tag', target.name).toLowerCase();
+                    const prior = mergeTagRules(state.settings.tagRules).find(row => row.kind === kind && row.key === source);
+                    if (JSON.stringify(prior?.tags ?? []) === JSON.stringify(rule.tags)) return { ok: true, value: { changed: false } };
+                    if ((prior?.rev ?? 0) !== rule.rev) return fail('STALE_REVISION', 'Refresh tags before editing');
+                    const tags = new Set(state.getDerivedState().allTags);
+                    if (!resolveTarget(target) || rule.tags.some(token => !tags.has(token)))
+                        return fail('INVALID_INPUT', 'Unknown tag or area');
+                    let patch;
+                    try { patch = setTagRule(state.settings, kind, source, rule.tags); }
+                    catch { return fail('INVALID_INPUT', 'Choose a parent outside this branch'); }
+                    const written = await runStoreWrite(() => state.updateSettings(patch));
+                    return settleWrite(written, { changed: true });
+                });
+            }
             return receipts.run<{ changed: boolean }>(requestId, JSON.stringify(['manageEditor', target, fields]), async () => {
 
 

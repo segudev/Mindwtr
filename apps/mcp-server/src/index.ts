@@ -327,7 +327,7 @@ export const addTaskSchema = z.object({
   dueDate: isoDateLikeSchema.optional().describe('Due date in ISO format'),
   startTime: isoDateLikeSchema.optional().describe('Start time in ISO format'),
   recurrence: taskRecurrenceInputSchema.optional().describe('Recurrence object or RFC 5545 RRULE string'),
-  contexts: z.array(taskTokenSchema).optional().describe('Context tags (e.g. ["@home", "@work"])'),
+  contexts: z.array(taskTokenSchema).optional().describe('Deprecated: contexts are stored as tags, so ["@home"] is saved as "#home". Prefer tags.'),
   tags: z.array(taskTokenSchema).optional().describe('Tags (e.g. ["#urgent", "#personal"])'),
   description: z.string().optional().describe('Task description/notes'),
   priority: taskPrioritySchema.optional().describe('Priority level: low, medium, high, urgent'),

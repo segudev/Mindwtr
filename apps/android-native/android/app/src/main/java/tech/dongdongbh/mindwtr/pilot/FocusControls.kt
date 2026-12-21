@@ -1,5 +1,8 @@
 package tech.dongdongbh.mindwtr.pilot
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.max
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,6 +65,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
@@ -90,7 +96,7 @@ fun FocusToolbar(model: InboxViewModel, controls: JSONObject, others: Int, other
     val enabled = model.writable && model.failedAction == null
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         AreaTrigger(model, compact = true)
-        Row(Modifier.height(40.dp).clip(CircleShape).background(c.filterBg).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToolCapsule {
             HeaderButton(Lucide.SlidersHorizontal, filters.getString("label"), filters.getBoolean("active"), filters.menuText("badge"), enabled) {
                 model.menu.focusControls.open("filters")
             }
@@ -111,6 +117,13 @@ fun FocusToolbar(model: InboxViewModel, controls: JSONObject, others: Int, other
     }
 }
 
+/** Every tab header's icon tools in one capsule, Search last, so the same controls sit in the same place on each tab. */
+@Composable
+internal fun ToolCapsule(content: @Composable RowScope.() -> Unit) {
+    val c = LocalTheme.current.colors
+    Row(Modifier.height(40.dp).clip(Corners.controlShape).background(c.filterBg).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
 @Composable
 fun FocusHeaderButtons(model: InboxViewModel, controls: JSONObject) {
     val header = controls.getJSONObject("header")
@@ -126,11 +139,11 @@ fun FocusHeaderButtons(model: InboxViewModel, controls: JSONObject) {
 }
 
 @Composable
-private fun HeaderButton(icon: ImageVector, label: String, tinted: Boolean, badge: String?, enabled: Boolean, action: () -> Unit) {
+internal fun HeaderButton(icon: ImageVector, label: String, tinted: Boolean, badge: String?, enabled: Boolean, action: () -> Unit) = LongPressHint(label) { hint ->
     val c = LocalTheme.current.colors
     Box(Modifier.size(40.dp).clip(CircleShape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { action(); true } else disabled() }
-        .clickable(enabled = enabled, onClick = action), contentAlignment = Alignment.Center) {
+        .combinedClickable(enabled = enabled, onLongClick = hint, onClick = action), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = if (tinted) c.tint else c.secondaryText, modifier = Modifier.size(18.dp))
         badge?.let {
             Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).widthIn(min = 16.dp).height(16.dp).clip(CircleShape).background(c.tint)
@@ -212,7 +225,7 @@ private fun SavedChip(
     val moveEarlierLabel = t("savedFilters.moveEarlier")
     val moveLaterLabel = t("savedFilters.moveLater")
     Row(Modifier.height(IntrinsicSize.Min)) {
-        val shape = if (deleteLabel != null) RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp) else RoundedCornerShape(22.dp)
+        val shape = if (deleteLabel != null) RoundedCornerShape(topStart = Corners.floating, bottomStart = Corners.floating) else Corners.floatingShape
         Box(Modifier.widthIn(min = 44.dp, max = 180.dp).heightIn(min = 44.dp).clip(shape).background(fill).rnBorder(1.dp, edge, shape)
             .clearAndSetSemantics {
                 contentDescription = label; role = Role.Button; this.selected = selected
@@ -231,7 +244,7 @@ private fun SavedChip(
             Text(label, style = rnText(12, 700), color = if (selected) c.onTint else c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         deleteLabel?.let { spoken ->
-            val end = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
+            val end = RoundedCornerShape(topEnd = Corners.floating, bottomEnd = Corners.floating)
             Box(Modifier.width(44.dp).fillMaxHeight().clip(end).background(fill).rnBorder(1.dp, edge, end)
                 .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (enabled) onClick { onDelete(); true } else disabled() }
                 .clickable(enabled = enabled, onClick = onDelete), contentAlignment = Alignment.Center) {
@@ -263,7 +276,8 @@ fun FocusGroupHeading(heading: JSONObject, onToggle: () -> Unit) {
     val collapsed = heading.optBoolean("collapsed")
     val state = t(if (collapsed) "markdown.expand" else "markdown.collapse")
     Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp).heightIn(min = 44.dp)
-        .clearAndSetSemantics { contentDescription = "$title $count"; role = Role.Button; onClick(label = state) { onToggle(); true } }
+        .clearAndSetSemantics { contentDescription = "$title $count"; role = Role.Button; onClick(label = state) { onToggle(); true }
+            if (collapsed) expand { onToggle(); true } else collapse { onToggle(); true } }
         .clickable(onClick = onToggle).padding(top = 4.dp, start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(if (collapsed) Lucide.ChevronRight else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
@@ -301,7 +315,7 @@ fun FocusReorder(model: InboxViewModel, screen: JSONObject, modifier: Modifier) 
             Text(screen.getString("title").uppercase(), style = rnText(13, 700, letterSpacing = 1f), color = c.text, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
             val done = screen.getString("doneLabel")
-            Box(Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(theme.filledBg).rnBorder(1.dp, theme.filledBg, RoundedCornerShape(20.dp))
+            Box(Modifier.heightIn(min = 40.dp).clip(Corners.floatingShape).background(theme.filledBg).rnBorder(1.dp, theme.filledBg, Corners.floatingShape)
                 .clearAndSetSemantics { contentDescription = done; role = Role.Button; onClick { reorder(false); true } }
                 .clickable { reorder(false) }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                 Text(done, style = rnText(14, 700), color = theme.filledText)
@@ -322,7 +336,7 @@ fun FocusReorder(model: InboxViewModel, screen: JSONObject, modifier: Modifier) 
                     row.optJSONArray("moveDown")?.let { order -> CustomAccessibilityAction(screen.getString("moveDownLabel")) { if (enabled) { hint = false; reorderTo(order.ids(), revisions) }; enabled } },
                 )
                 Box(Modifier.height(80.dp).padding(vertical = 4.dp).then(if (active) Modifier.offset { IntOffset(0, shift.roundToInt()) } else Modifier)) {
-                    val shape = RoundedCornerShape(12.dp)
+                    val shape = Corners.controlShape
                     Row(Modifier.fillMaxSize().then(if (active) Modifier.shadow(4.dp, shape) else Modifier).clip(shape).background(if (active) c.filterBg else c.cardBg)
                         .rnBorder(if (active) 1.dp else 0.5.dp, if (active) c.tint else c.border, shape)
                         .clearAndSetSemantics {
@@ -408,7 +422,7 @@ private fun FocusSheet(model: InboxViewModel, filters: Boolean = false, tall: Bo
     val close = t("common.close")
     val bottom = if (filters) max(12.dp, windowNavigationBottom()) else 20.dp
     Box(Modifier.fillMaxSize().windowScrim(theme.scrim).clickable(role = Role.Button) { model.menu.focusControls.keepDialog(null) }.semantics { contentDescription = close }) {
-        val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        val shape = Corners.sheetShape
         val height = (LocalConfiguration.current.screenHeightDp * (if (filters) 0.82f else 0.78f)).dp
         Column(Modifier.align(Alignment.BottomCenter).windowImePadding().fillMaxWidth().then(if (tall) Modifier.height(height) else Modifier.heightIn(max = height))
             .clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }
@@ -598,12 +612,12 @@ private fun SaveFilterDialog(model: InboxViewModel, controls: JSONObject, open: 
     val canSave = name.isNotBlank() && model.writable && !model.busy && (model.failedAction == null || owed)
     Box(Modifier.fillMaxSize().windowScrim(theme.scrim).clickable(role = Role.Button) { if (!model.busy && !owed) back() }.windowImePadding().padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(14.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).pointerInput(Unit) { detectTapGestures { } }.padding(16.dp)) {
             Text(text.getString("title"), style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            val field = RoundedCornerShape(8.dp)
+            val field = Corners.controlShape
             BasicTextField(name, { typeName(it) }, enabled = !owed && !model.busy, singleLine = true, textStyle = rnText(15, 400).copy(color = c.text),
                 cursorBrush = SolidColor(c.tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { if (canSave) save() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = text.getString("placeholder") },
@@ -615,13 +629,13 @@ private fun SaveFilterDialog(model: InboxViewModel, controls: JSONObject, open: 
                 })
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 val cancel = text.getString("cancelLabel")
-                Box(Modifier.heightIn(min = 44.dp).widthIn(min = 72.dp).clip(RoundedCornerShape(8.dp))
+                Box(Modifier.heightIn(min = 44.dp).widthIn(min = 72.dp).clip(Corners.controlShape)
                     .clearAndSetSemantics { contentDescription = cancel; role = Role.Button; if (!owed && !model.busy) onClick { back(); true } else disabled() }
                     .clickable(enabled = !owed && !model.busy) { back() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     Text(cancel, style = rnText(14, 700), color = c.secondaryText)
                 }
                 val saveLabel = text.getString("saveLabel")
-                Box(Modifier.heightIn(min = 44.dp).widthIn(min = 72.dp).clip(RoundedCornerShape(8.dp)).background(if (canSave) theme.filledBg else c.filterBg)
+                Box(Modifier.heightIn(min = 44.dp).widthIn(min = 72.dp).clip(Corners.controlShape).background(if (canSave) theme.filledBg else c.filterBg)
                     .clearAndSetSemantics { contentDescription = saveLabel; role = Role.Button; if (canSave) onClick { save(); true } else disabled() }
                     .clickable(enabled = canSave) { save() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                     Text(saveLabel, style = rnText(14, 700), color = if (canSave) theme.filledText else c.secondaryText)
@@ -657,7 +671,10 @@ internal fun FocusDateLabel(label: String, modifier: Modifier = Modifier) {
     val head = if (cut > 0) label.substring(0, cut) else label
     val rest = if (cut > 0) label.substring(cut + 1).trim() else ""
     Column(modifier) {
-        Text(head, style = rnText(28, 800), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (rest.isNotEmpty()) Text(rest, style = rnText(14, 600), color = c.tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // The toolbar shares the row, so long weekdays, narrow phones and large font scales shrink the title to one line instead of breaking it.
+        BasicText(head, style = pageTitleStyle.copy(color = c.text), maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = pageTitleStyle.fontSize))
+        if (rest.isNotEmpty()) BasicText(rest, style = rnText(14, 400, 20).copy(color = c.secondaryText), maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp))
     }
 }

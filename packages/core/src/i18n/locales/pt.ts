@@ -384,6 +384,8 @@ export const ptOverrides: Record<string, string> = {
         'task.cancel': 'Cancelar tarefa',
         'task.cancelRecurringSeries': 'Cancelar série recorrente',
         'task.capturedAgo': 'Capturado {{time}}',
+        'task.dueYesterday': 'Ontem',
+        'task.dueDaysAgo': 'Há {{count}} dias',
         'task.cancelled': 'Cancelada',
         'task.cancelFailed': 'Não foi possível cancelar a tarefa',
         'projects.cancel': 'Cancelar projeto',

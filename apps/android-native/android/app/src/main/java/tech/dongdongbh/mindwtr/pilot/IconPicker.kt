@@ -77,10 +77,10 @@ internal fun IconPickerSheet(title: String, current: String?, dismiss: () -> Uni
     var typed by rememberSaveable { mutableStateOf("") }
     val choose = { icon: String? -> pick(icon); dismiss() }
     PickerSheet(title, dismiss, clear = { pick(null) }, canClear = current != null, modifier = Modifier.testTag("icon-picker")) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(10.dp)).background(c.filterBg).padding(3.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(Corners.controlShape).background(c.filterBg).padding(3.dp)) {
             listOf(t("iconPicker.icons"), t("iconPicker.emoji")).forEachIndexed { index, label ->
                 val on = tab == index
-                Box(Modifier.weight(1f).heightIn(min = 36.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.cardBg else Color.Transparent)
+                Box(Modifier.weight(1f).heightIn(min = 36.dp).clip(Corners.controlShape).background(if (on) c.cardBg else Color.Transparent)
                     .clickable(role = Role.Tab) { tab = index }.semantics { selected = on }.testTag("icon-picker-tab-$index"),
                     contentAlignment = Alignment.Center) {
                     Text(label, style = rnText(14, if (on) 700 else 500), color = if (on) c.text else c.secondaryText)
@@ -88,7 +88,7 @@ internal fun IconPickerSheet(title: String, current: String?, dismiss: () -> Uni
             }
         }
         if (tab == 1) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val shape = RoundedCornerShape(10.dp)
+            val shape = Corners.controlShape
             Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart) {
                 if (typed.isEmpty()) Text(t("iconPicker.typeEmoji"), style = rnText(15, 400), color = c.secondaryText)
@@ -109,7 +109,7 @@ internal fun IconPickerSheet(title: String, current: String?, dismiss: () -> Uni
                 for (line in cells.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     for (icon in line) {
                         val on = icon == current
-                        val shape = RoundedCornerShape(10.dp)
+                        val shape = Corners.controlShape
                         Box(Modifier.size(cell).clip(shape).background(if (on) c.tint.copy(alpha = .16f) else c.inputBg)
                             .then(if (on) Modifier.rnBorder(1.5.dp, c.tint, shape) else Modifier)
                             .clickable(role = Role.Button) { choose(icon) }

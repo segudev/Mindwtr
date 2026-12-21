@@ -144,12 +144,12 @@ export function QuickCaptureSheetPickers({
             accessibilityLabel={t('common.close')}
           />
           <View style={[styles.pickerCard, { backgroundColor: tc.cardBg, borderColor: tc.border }]}>
-            <Text style={[styles.pickerTitle, { color: tc.text }]} accessibilityRole="header">{t('taskEdit.contextsLabel')}</Text>
+            <Text style={[styles.pickerTitle, { color: tc.text }]} accessibilityRole="header">{t('taskEdit.tagsLabel')}</Text>
             <TextInput
               ref={contextInputRef}
               value={contextQuery}
               onChangeText={onContextQueryChange}
-              placeholder={t('taskEdit.contextsPlaceholder')}
+              placeholder={t('taskEdit.tagsPlaceholder')}
               placeholderTextColor={tc.secondaryText}
               style={[styles.pickerInput, { backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }]}
               onSubmitEditing={onSubmitContextQuery}
@@ -186,7 +186,7 @@ export function QuickCaptureSheetPickers({
             <FlatList
               style={[styles.pickerList, { borderColor: tc.border }]}
               accessibilityRole="list"
-              accessibilityLabel={t('taskEdit.contextsLabel')}
+              accessibilityLabel={t('taskEdit.tagsLabel')}
               contentContainerStyle={styles.pickerListContent}
               data={filteredContexts}
               keyExtractor={(token) => token}

@@ -107,7 +107,7 @@ describe('native saves keep a change synced while the draft was open', () => {
         expect(host.getInboxProcessingStep({ sessionId, taskId: 'inbox-a', step: 'later', edit: { type: 'setPickedDate', field: 'startTime', day: '2026-10-05' } }))
             .toMatchObject({ ok: true });
 
-        await syncedChange('inbox-a', { contexts: ['@synced'] });
+        await syncedChange('inbox-a', { tags: ['#synced'] });
         return host.commitInboxProcessingStep({ sessionId, taskId: 'inbox-a', step: 'later', decision: { choice: 'fileIt' }, requestId: generateUUID() });
     };
 
@@ -115,13 +115,13 @@ describe('native saves keep a change synced while the draft was open', () => {
         const info = vi.spyOn(logger, 'logInfo');
         expect(await processInbox(true)).toMatchObject({ ok: true });
         expect(info).toHaveBeenCalledWith('Native Process Inbox saved onto a synced change', expect.objectContaining({
-            context: expect.objectContaining({ releaseCheck: 'v1.3.8/native-draft-merge', fields: 'contexts' }),
+            context: expect.objectContaining({ releaseCheck: 'v1.3.8/native-draft-merge', fields: 'tags' }),
         }));
 
         const task = stored('inbox-a');
         expect(task.description).toBe('My note');
         expect(task.startTime).toBe('2026-10-05');
-        expect(task.contexts).toEqual(['@synced']);
+        expect(task.tags).toEqual(['#synced']);
     });
 
     it('still ends a Process Inbox step on a synced change when the host does not opt in', async () => {

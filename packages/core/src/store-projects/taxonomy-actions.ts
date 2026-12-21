@@ -1,3 +1,4 @@
+import { changeTagRules } from '../tag-rules';
 import { ensureDeviceId, getNextDataChangeAt, persist } from '../store-helpers';
 import { planTaxonomyEffect, selectTaxonomyScope, taxonomyDestination,
     type TaxonomyAction, type TaxonomyKind } from '../taxonomy-policy';
@@ -8,7 +9,7 @@ import { normalizeProjectLifecycleFields } from '../project-status';
 import { clearDerivedCache } from '../store-settings';
 import type { PreparedTaxonomy, PreparedAreaAuthority, PreparedTaskEditResult } from '../store-types';
 import type { ProjectActionContext, TaxonomyActions } from './shared';
-import { addSavedTaxonomyToken } from '../taxonomy-catalog';
+import { addSavedTaxonomyToken, normalizeTaxonomyToken } from '../taxonomy-catalog';
 import { logInfo } from '../logger';
 
 const same = taskEditValuesEqual;
@@ -32,7 +33,7 @@ export const createTaxonomyActions = ({ set, get, debouncedSave, flushPendingSav
             const tasks = state._allTasks.map((row) => taskChanges.get(row) ?? row);
             const projects = kind === 'tag'
                 ? state._allProjects.map((row) => projectChanges.get(row) ?? row) : state._allProjects;
-            const settings = { ...device.settings, taxonomy: effect.catalogue!.after };
+            const settings = { ...device.settings, ...(kind === 'tag' && action !== 'create' ? changeTagRules(device.settings, name, to) : {}), taxonomy: effect.catalogue!.after };
             persist(set, debouncedSave, state, { tasks,
                 ...(kind === 'tag' ? { projects } : {}),
                 settings });
@@ -61,12 +62,13 @@ export const createTaxonomyActions = ({ set, get, debouncedSave, flushPendingSav
             context: { releaseCheck: 'v1.3.7/saved-taxonomy', operation: 'create', taxonomyKind: kind, outcome: 'persisted' } });
     };
     return {
-        addContext: (name) => add('context', name),
+        // Contexts are tags in this fork: the context actions act on the tag of the same name.
+        addContext: (name) => add('tag', name),
         addTag: (name) => add('tag', name),
         deleteTag: async (name) => run('tag', 'delete', name, null),
         renameTag: async (name, to) => run('tag', 'rename', name, to),
-        deleteContext: async (name) => run('context', 'delete', name, null),
-        renameContext: async (name, to) => run('context', 'rename', name, to),
+        deleteContext: async (name) => run('tag', 'delete', name, null),
+        renameContext: async (name, to) => run('tag', 'rename', name, normalizeTaxonomyToken('tag', to) || to),
         commitPreparedTaxonomy: async (input: PreparedTaxonomy, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> => {
             let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
                 error: 'Prepared taxonomy changed; refresh Manage' };
@@ -101,6 +103,7 @@ export const createTaxonomyActions = ({ set, get, debouncedSave, flushPendingSav
                 const projects = durable.projects.map((row) => changedProjects.get(row.id) ?? row);
                 let settings = input.deviceIdToInitialize
                     ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings;
+                if (request.kind === 'tag' && request.action !== 'create') settings = { ...settings, ...changeTagRules(settings, request.name, request.to) };
                 if (effect.catalogue) settings = { ...settings, taxonomy: effect.catalogue.after };
                 const freshTasks = tasks.map((row) => normalizeTaskForLoad(row));
                 const freshProjects = projects.map(normalizeProjectLifecycleFields);

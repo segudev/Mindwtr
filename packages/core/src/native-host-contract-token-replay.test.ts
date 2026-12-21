@@ -6,12 +6,14 @@ import type { AppData, Task } from './types';
 
 const T0 = '2026-09-01T00:00:00.000Z';
 const task = (id = 'edit'): Task => ({
-    id, title: id, status: 'next', contexts: ['@old'], tags: ['#old'], description: 'Before',
+    id, title: id, status: 'next', contexts: [], tags: ['#old'], description: 'Before',
     priority: 'urgent', energyLevel: 'high', timeEstimate: '30min', dueDate: '2026-10-01',
     createdAt: T0, updatedAt: T0, rev: 7,
 });
-const tokenCases = (['contexts', 'tags'] as const).flatMap((field) => {
-    const prefix = field === 'contexts' ? '@' : '#';
+// Contexts are tags in this fork: the contexts field is always empty and a contexts patch folds into tags,
+// so the exact-replay token cases run on tags.
+const tokenCases = (['tags'] as const).flatMap((field) => {
+    const prefix = '#';
     return [
         { field, raw: `${prefix}${prefix}office, ${prefix}office`, expected: [`${prefix}office`, `${prefix}office`] },
         { field, raw: '', expected: [] },
@@ -80,7 +82,7 @@ describe('native token draft exact replay', () => {
     });
 
     it('replays both partial token fields after the process-local receipt is evicted', async () => {
-        const input = { id: 'edit', base: { contexts: '@old', tags: '#old' }, patch: { contexts: '@@office, @office', tags: '##work, #work' } };
+        const input = { id: 'edit', base: { contexts: '', tags: '#old' }, patch: { contexts: '@@office, @office', tags: '##work, #work' } };
         expect(await host.saveTaskDraft(input)).toMatchObject({ ok: true });
         const saved = stored();
         useTaskStore.setState({ _allTasks: [...useTaskStore.getState()._allTasks, ...Array.from({ length: 50 }, (_, index) => task(`filler-${index}`))] });
@@ -94,8 +96,8 @@ describe('native token draft exact replay', () => {
         expect(saveData).not.toHaveBeenCalled();
     });
 
-    it.each((['contexts', 'tags'] as const).flatMap((field) => {
-        const prefix = field === 'contexts' ? '@' : '#';
+    it.each((['tags'] as const).flatMap((field) => {
+        const prefix = '#';
         return [
             { field, change: 'content', current: [`${prefix}other`, `${prefix}office`, `${prefix}home`] },
             { field, change: 'order', current: [`${prefix}home`, `${prefix}office`, `${prefix}office`] },
@@ -103,7 +105,7 @@ describe('native token draft exact replay', () => {
             { field, change: 'repeated prefix', current: [`${prefix}${prefix}office`, `${prefix}office`, `${prefix}home`] },
         ];
     }))('refuses a different current $field $change after restart without normalizing or overwriting it', async ({ field, current }) => {
-        const prefix = field === 'contexts' ? '@' : '#';
+        const prefix = '#';
         const input = { id: 'edit', base: { [field]: `${prefix}old` }, patch: { [field]: `${prefix}${prefix}office, ${prefix}office, ${prefix}home` } };
         expect(await host.saveTaskDraft(input)).toMatchObject({ ok: true });
         expect((await useTaskStore.getState().updateTask('edit', { [field]: current })).success).toBe(true);
@@ -129,8 +131,8 @@ describe('native token draft exact replay', () => {
         const info = vi.spyOn(logger, 'logInfo');
         const input = {
             id: 'edit',
-            base: { contexts: '@old', ...(field === 'description' ? { description: 'Before' } : {}) },
-            patch: { contexts: '@@office, @office', ...(field === 'description' ? { description: 'Requested notes' } : {}) },
+            base: { tags: '#old', ...(field === 'description' ? { description: 'Before' } : {}) },
+            patch: { tags: '##office, #office', ...(field === 'description' ? { description: 'Requested notes' } : {}) },
             ...(field === 'checklist' ? { checklist: { base: [], value: [{ id: 'item', title: 'Requested item', isCompleted: false }] } } : {}),
         };
         expect(await host.saveTaskDraft(input)).toMatchObject({ ok: true });
@@ -148,11 +150,11 @@ describe('native token draft exact replay', () => {
     });
 
     it('finishes failed persistence once, then replays after restart without another token write', async () => {
-        const input = { id: 'edit', base: { contexts: '@old', tags: '#old' }, patch: { contexts: '@@office, @office', tags: '##work, #work' } };
+        const input = { id: 'edit', base: { contexts: '', tags: '#old' }, patch: { contexts: '@@office, @office', tags: '##work, #work' } };
         saveData.mockRejectedValue(new Error('disk unavailable'));
         expect(await host.saveTaskDraft(input)).toMatchObject({ ok: false, error: { code: 'SAVE_FAILED' } });
         const applied = stored();
-        expect(applied).toMatchObject({ contexts: ['@office', '@office'], tags: ['#work', '#work'] });
+        expect(applied).toMatchObject({ contexts: [], tags: ['#work', '#work', '#office'] });
         saveData.mockImplementation(persist);
         saveData.mockClear();
         expect(await host.saveTaskDraft(input)).toMatchObject({ ok: true });

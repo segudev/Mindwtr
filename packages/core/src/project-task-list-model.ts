@@ -46,6 +46,7 @@ export type ProjectTaskListModel = {
 };
 
 export type ProjectTaskListModelInput = {
+    resolveTags?: (task: Task) => { tags: string[] };
 
     project: Pick<Project, 'id' | 'status'> & { tagIds?: readonly string[] }
         & Partial<Pick<Project, 'isSequential' | 'perSectionFlow'>>;
@@ -123,9 +124,11 @@ export function selectProjectTaskListTasks(
 export function buildProjectTaskListModel(input: ProjectTaskListModelInput): ProjectTaskListModel {
     const { project, statusFilter, criteria, searchQuery, sortBy, reorderMode, completedCollapsed, collapsedSectionIds, showEmptySections, t } = input;
     const referenceSearchPredicate = createReferenceSearchPredicate(statusFilter === 'reference' ? searchQuery : '');
+    const match = (task: Task) => input.resolveTags && (criteria.tags?.length || criteria.excludedTags?.length)
+        ? { ...task, tags: input.resolveTags(task).tags } : task;
     const listSelections = { criteria, searchQuery: statusFilter === 'reference' ? '' : searchQuery };
     const filteredTasks = input.tasks.filter((task) => (
-        referenceSearchPredicate(task) && taskMatchesFilterSelections(task, listSelections)
+        referenceSearchPredicate(task) && taskMatchesFilterSelections(match(task), listSelections)
     ));
 
     let orderedTasks: Task[];
@@ -160,7 +163,7 @@ export function buildProjectTaskListModel(input: ProjectTaskListModelInput): Pro
             if (task.deletedAt || task.status !== 'reference') return false;
             const inProject = task.projectId === project.id
                 || (projectTagSet.size > 0 && (task.tags || []).some((tag) => projectTagSet.has(String(tag).toLowerCase())));
-            return inProject && taskMatchesFilterSelections(task, referenceSelections);
+            return inProject && taskMatchesFilterSelections(match(task), referenceSelections);
         });
         referenceTasks = sortBy === 'default'
             ? sortProjectTasksByOrder(matchingReferences)

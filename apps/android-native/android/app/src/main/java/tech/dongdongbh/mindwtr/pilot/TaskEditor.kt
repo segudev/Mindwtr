@@ -1,11 +1,5 @@
 package tech.dongdongbh.mindwtr.pilot
 
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Switch
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -674,7 +668,7 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
                             val starLabel = blocked ?: if (star.getBoolean("queued")) {
                                 if (focused) "$actionLabel. ${t("agenda.focusWhenAvailable")}" else t("agenda.focusWhenAvailable")
                             } else actionLabel
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp))
+                            Box(Modifier.size(48.dp).clip(CircleShape)
                                 .clickable(enabled = starEnabled, role = Role.Button) { editFields(mapOf("focusedToday" to !focused)) }
                                 .semantics { contentDescription = starLabel; selected = focused; if (!starEnabled) disabled() }
                                 .testTag("task-edit-focus-star"), contentAlignment = Alignment.Center) {
@@ -698,7 +692,7 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
                         }
                         for ((isRows, group) in rowGroups(visible) { it in ROW_FIELDS }) {
                             if (isRows) {
-                                val shape = RoundedCornerShape(10.dp)
+                                val shape = Corners.controlShape
                                 Column(Modifier.widthIn(max = ROW_MAX_WIDTH_DP.dp).fillMaxWidth().padding(bottom = 12.dp)
                                     .clip(shape).background(c.cardBg)) {
                                     group.forEachIndexed { index, id ->
@@ -747,6 +741,21 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
     when (picker) {
         "schedule" -> ScheduleSheet(model, editor, locked, { pickDate = it },
             { pickerReturn = "schedule"; picker = it }) { picker = null }
+        "sheet:tags" -> {
+            val sources = listOf("contexts", "tags").mapNotNull { id ->
+                suggestions[id]?.takeIf { it.text == editor.input(id) }
+            }
+            val options = sources.flatMap { it.browse }
+            UniversalTagPicker("editor", options.filter { it.selected }.map { it.token },
+                sources.flatMap { source -> source.quick.map { it.first } } + options.map { it.token },
+                locked || sources.size != 2, { picker = null }) { token, _ ->
+                // Contexts are tags in this fork: an @token is saved as its #token.
+                val tag = if (token.startsWith("@")) "#" + token.drop(1) else token
+                val source = suggestions.getValue("tags")
+                val option = source.browse.find { it.token == tag } ?: TokenBrowseOption(tag, false, tag)
+                editInput("tags", source.toggledToken(option))
+            }
+        }
         "project", "area", "destination" -> PickerDialog(t(when (picker) {
             "project" -> "taskEdit.projectLabel"
             "area" -> "taskEdit.areaLabel"
@@ -918,7 +927,7 @@ private fun EditorField(model: InboxViewModel, editor: TaskEditor, id: String, l
             if (shown != null && shown.quick.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((token, selected, text) in shown.quick) {
-                    Chip(selected, !locked, token, { editInput(id, text) }, shape = RoundedCornerShape(14.dp), horizontal = 10, toggle = true) { color ->
+                    Chip(selected, !locked, token, { editInput(id, text) }, shape = Corners.controlShape, horizontal = 10, toggle = true) { color ->
                         Text(token, style = rnText(13, 500), color = color)
                     }
                 }
@@ -1005,7 +1014,7 @@ internal fun QuickDateChips(fieldLabel: String, chips: List<QuickDate>, enabled:
     val c = LocalTheme.current.colors
     FlowRow(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (chip in chips) {
-            val shape = RoundedCornerShape(999.dp)
+            val shape = Corners.controlShape
             Box(Modifier.weight(1f).widthIn(min = 92.dp).heightIn(min = minHeight.dp).clip(shape).background(if (chip.selected) c.tint else c.filterBg)
                 .rnBorder(1.dp, if (chip.selected) c.tint else c.border, shape)
                 .semantics { contentDescription = "$fieldLabel: ${chip.label}" }
@@ -1112,7 +1121,7 @@ private fun Reminders(model: InboxViewModel, editor: TaskEditor, locked: Boolean
     val on = options.any { it.getBoolean("selected") && !it.isNull("value") }
     val label = reminders.getString("repeatLabel")
     val value = reminders.getString("repeatValueLabel")
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(if (on) c.filterBg else c.cardBg)
         .rnBorder(1.dp, if (expanded || on) c.tint else c.border, shape)
         .clickable(enabled = !locked, role = Role.Button) { expanded = !expanded }.semantics { contentDescription = "$label: $value" }
@@ -1226,7 +1235,7 @@ private fun TypedInput(coreValue: String, description: String, enabled: Boolean,
 @Composable
 private fun SmallTextButton(text: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Box(Modifier.padding(start = 8.dp).heightIn(min = 44.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Box(Modifier.clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape).padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -1269,14 +1278,14 @@ private fun CollapsibleSection(editorId: String, section: EditorSection, content
             Text(title, style = rnText(15, 600), color = c.text, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
             section.help?.let { help ->
 
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { helpOpen = !helpOpen }
+                Box(Modifier.size(40.dp).clip(Corners.controlShape).clickable(role = Role.Button) { helpOpen = !helpOpen }
                     .semantics { contentDescription = help.getString("label"); stateDescription = t(if (helpOpen) "markdown.collapse" else "markdown.expand") }
                     .testTag("contextual-help-${section.id}"), contentAlignment = Alignment.Center) {
                     Icon(Lucide.CircleHelp, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
                 }
             }
             Spacer(Modifier.weight(1f))
-            if (section.filledCount > 0) Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.filterBg).padding(horizontal = 8.dp, vertical = 2.dp)) {
+            if (section.filledCount > 0) Box(Modifier.clip(Corners.controlShape).background(c.filterBg).padding(horizontal = 8.dp, vertical = 2.dp)) {
                 Text("${section.filledCount}", style = rnText(12, 600), color = c.secondaryText)
             }
         }
@@ -1331,7 +1340,7 @@ private fun DescriptionPreview(model: InboxViewModel, editor: TaskEditor, follow
     val draftKey = draftJson(editor.fullDraft()) + editor.checklistNow + editor.attachments.orEmpty()
     LaunchedEffect(editor.id, draftKey, busy, failedAction) { if (!busy && failedAction == null) readTaskView() }
     val view = taskView?.takeIf { it.getString("id") == editor.id }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Box(modifier.heightIn(min = 44.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape).padding(12.dp).testTag("task-description-preview")) {
         val blocks = view?.menuObjects("rows")?.firstOrNull { it.getString("type") == "description" }?.menuObjects("blocks").orEmpty()
         view?.let { MarkdownBlocks(blocks, it.getJSONObject("markdownLabels"), follow) }
@@ -1358,7 +1367,7 @@ private fun DescriptionFullscreen(model: InboxViewModel, editor: TaskEditor, loc
             draft.sync(editor.text("description"))
             val store = { text: String -> editText("description", text) }
             if (editing) Box(Modifier.weight(1f).padding(16.dp)) {
-                val shape = RoundedCornerShape(10.dp)
+                val shape = Corners.controlShape
                 MarkdownInput(draft, store, !locked, t("taskEdit.descriptionPlaceholder"), t("taskEdit.descriptionLabel"),
                     NOTES_STYLE.copy(color = if (!locked) c.text else c.secondaryText), Modifier.fillMaxWidth().heightIn(min = 240.dp),
                     { field -> Box(Modifier.fillMaxWidth().heightIn(min = 240.dp).clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).padding(12.dp)) { field() } },
@@ -1377,7 +1386,7 @@ private fun TokenInput(value: String, onChange: (String) -> Unit, placeholder: S
                        description: String, tag: String, commit: () -> Unit, trailing: @Composable () -> Unit) {
     val c = LocalTheme.current.colors
     val focusManager = LocalFocusManager.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     val reveal = remember { BringIntoViewRequester() }
     val viewport = LocalFormViewport.current
     var focused by remember { mutableStateOf(false) }
@@ -1421,7 +1430,7 @@ private fun EditorInput(value: String, onChange: (String) -> Unit, placeholder: 
     if (canvas) LaunchedEffect(Unit) { if (value.isEmpty() && enabled) notesFocus.requestFocus() }
     val c = LocalTheme.current.colors
     val focusManager = LocalFocusManager.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
 
 
     val reveal = remember { BringIntoViewRequester() }
@@ -1443,7 +1452,7 @@ private fun EditorInput(value: String, onChange: (String) -> Unit, placeholder: 
         if (typed.text != value) onChange(typed.text)
         assist?.changed(before, typed, { field }, rewrite)
     }, enabled = enabled, singleLine = singleLine,
-        textStyle = (if (titleModel != null) rnText(24, 600, 30, -0.4f) else if (canvas) NOTES_STYLE else rnText(16, 400)).copy(color = if (enabled) c.text else c.secondaryText),
+        textStyle = (if (titleModel != null) editorTitleStyle else if (canvas) NOTES_STYLE else rnText(16, 400)).copy(color = if (enabled) c.text else c.secondaryText),
         visualTransformation = markdown ?: VisualTransformation.None,
         onTextLayout = { assist?.textLayout?.invoke(it) },
         cursorBrush = SolidColor(c.tint),
@@ -1469,7 +1478,7 @@ private fun EditorInput(value: String, onChange: (String) -> Unit, placeholder: 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Chip(active: Boolean, enabled: Boolean, description: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                 shape: RoundedCornerShape = RoundedCornerShape(16.dp), compact: Boolean = false, horizontal: Int = if (compact) 10 else 12,
+                 shape: RoundedCornerShape = Corners.floatingShape, compact: Boolean = false, horizontal: Int = if (compact) 10 else 12,
                  toggle: Boolean = false, longPress: Pair<String, () -> Unit>? = null, content: @Composable (androidx.compose.ui.graphics.Color) -> Unit) {
     val c = LocalTheme.current.colors
     Row(modifier.fade(if (enabled || active) 1f else 0.6f).heightIn(min = 44.dp).clip(shape).background(if (active) c.tint else c.filterBg).rnBorder(1.dp, if (active) c.tint else c.border, shape)
@@ -1489,7 +1498,7 @@ private fun Chip(active: Boolean, enabled: Boolean, description: String, onClick
 @Composable
 internal fun DateButton(text: String, label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Box(modifier.clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = "$label: $text" }.padding(12.dp)) {
         Text(text, style = rnText(14, 400), color = c.text)
@@ -1500,7 +1509,7 @@ internal fun DateButton(text: String, label: String, enabled: Boolean, modifier:
 @Composable
 internal fun SmallButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Corners.controlShape
     Box(Modifier.padding(start = 8.dp).size(44.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Box(Modifier.clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape).padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -1513,7 +1522,7 @@ internal fun SmallButton(icon: ImageVector, description: String, enabled: Boolea
 @Composable
 internal fun SwitchRow(label: String, hint: String, on: Boolean, enabled: Boolean, onToggle: () -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
     Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(if (on) c.filterBg else c.cardBg).rnBorder(1.dp, if (on) c.tint else c.border, shape)
         .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = { onToggle() }).padding(12.dp)) {
         Text(label, style = rnText(13, 600), color = c.text)
@@ -1526,11 +1535,11 @@ internal fun SwitchRow(label: String, hint: String, on: Boolean, enabled: Boolea
 private fun SuggestionMenu(matches: List<Pair<String, String>>, enabled: Boolean, choose: (String) -> Unit) {
     val theme = LocalTheme.current
     val c = theme.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Corners.controlShape
 
     val reveal = remember { BringIntoViewRequester() }
     LaunchedEffect(matches) { reveal.bringIntoView() }
-    Column(Modifier.bringIntoViewRequester(reveal).padding(top = 8.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)) {
+    Column(Modifier.bringIntoViewRequester(reveal).padding(top = 8.dp).fillMaxWidth().clip(Corners.floatingShape).background(c.cardBg).rnBorder(1.dp, c.border, Corners.floatingShape)) {
         matches.forEachIndexed { index, (value, text) ->
             Text(value, style = rnText(14, 500), color = c.text, modifier = Modifier.fillMaxWidth()
                 .clickable(enabled = enabled, role = Role.Button) { choose(text) }
@@ -1548,7 +1557,7 @@ private fun WaitingPrompt(model: InboxViewModel, text: String, locked: Boolean) 
     BackHandler { closeWaitingPrompt() }
     Box(Modifier.fillMaxSize().background(theme.pickerScrim).pointerInput(Unit) { detectTapGestures { closeWaitingPrompt() } }.padding(20.dp),
         contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .pointerInput(Unit) { detectTapGestures { } }.padding(16.dp)) {
             val title = t("process.waitingFor")
@@ -1619,7 +1628,7 @@ private fun MonthlyCustomDialog(model: InboxViewModel, editor: TaskEditor, locke
     BackHandler(onBack = dismiss)
     Box(Modifier.fillMaxSize().background(theme.pickerScrim).pointerInput(Unit) { detectTapGestures { dismiss() } }.imePadding().padding(20.dp)
         .semantics { testTagsAsResourceId = true }, contentAlignment = Alignment.Center) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.floatingShape
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(16.dp).testTag("monthly-custom")) {
             Text(t("recurrence.customTitle"), style = rnText(16, 700), color = c.text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
@@ -1668,7 +1677,7 @@ private fun MonthlyCustomDialog(model: InboxViewModel, editor: TaskEditor, locke
                         val description = if (day == -1) t("recurrence.lastDayOfMonth") else t("recurrence.onDayOfMonth").replace("{day}", "$day")
                         Box(Modifier.weight(1f).heightIn(min = 44.dp).selectable(on, enabled = !locked, role = Role.Button) { set(state.toggleDay(day)) }
                             .semantics { contentDescription = description }.testTag("monthly-custom-day-$day").padding(2.dp)) {
-                            val cell = RoundedCornerShape(12.dp)
+                            val cell = Corners.controlShape
                             Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(cell).background(if (on) c.tint else c.cardBg).rnBorder(1.dp, if (on) c.tint else c.border, cell),
                                 contentAlignment = Alignment.Center) {
                                 Text(if (day == -1) t("recurrence.ordinal.last") else "$day", style = rnText(12, 600), color = if (on) c.onTint else c.text, maxLines = 1)
@@ -1706,7 +1715,7 @@ internal fun PickerDialog(title: String, dismiss: () -> Unit, search: (@Composab
     val c = LocalTheme.current.colors
     PickerSheet(title, dismiss, clear, canClear) {
         search?.let { Box(Modifier.padding(bottom = 12.dp)) { it() } }
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.controlShape
         Column(Modifier.heightIn(max = 360.dp).fillMaxWidth().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)
             .verticalScroll(rememberScrollState()).padding(vertical = 4.dp), content = items)
     }
@@ -1990,7 +1999,7 @@ private fun EditorFieldSheet(model: InboxViewModel, editor: TaskEditor, fieldId:
 internal val NOTES_STYLE = rnText(16, 400, 26)
 
 private val BADGE_AND_CANVAS_FIELDS = setOf(
-    "project", "area", "status", "tags", "checklist", "description", "startTime", "dueDate", "recurrence"
+    "project", "area", "status", "tags", "contexts", "checklist", "description", "startTime", "dueDate", "recurrence"
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -2003,7 +2012,7 @@ private fun EditorBadges(editor: TaskEditor, locked: Boolean, open: (String) -> 
     val start = dates.getValue("startTime").takeIf { it.value.isNotBlank() }
     val due = dates.getValue("dueDate").takeIf { it.value.isNotBlank() }
     TaskBadges(start?.summary, due?.summary, editor.text("status"), project?.title.orEmpty(), area?.title.orEmpty(),
-        editor.input("tags").trim(), locked, editor.view.fields.dateIssue.isNotEmpty(), "editor") {
+        listOf(editor.input("contexts"), editor.input("tags")).filter { it.isNotBlank() }.joinToString(", "), locked, editor.view.fields.dateIssue.isNotEmpty(), "editor") {
         open(if (it == "tags") "sheet:tags" else it)
     }
 }
@@ -2024,20 +2033,16 @@ internal fun TaskBadges(start: String?, due: String?, status: String, project: S
             id == "schedule" && dateIssue -> c.danger
             else -> c.tint
         }
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Corners.controlShape
         Box(Modifier.heightIn(min = 48.dp).clip(shape).clickable(enabled = !locked, role = Role.Button) {
             focus.clearFocus()
             open(id)
         }.testTag("$prefix-badge-$id").semantics {
             contentDescription = if (set) "$label, $value" else label
         }, contentAlignment = Alignment.Center) {
-            Row(Modifier.clip(shape).then(if (set) Modifier.background(c.filterBg) else Modifier.drawBehind {
-                val stroke = 1.4.dp.toPx()
-                drawRoundRect(c.secondaryText.copy(alpha = 0.65f), Offset(stroke, stroke),
-                    Size(size.width - 2 * stroke, size.height - 2 * stroke), CornerRadius(11.dp.toPx()),
-                    style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx()))))
-            }).heightIn(min = 36.dp).padding(horizontal = 11.dp, vertical = 6.dp),
+            Row(Modifier.clip(shape).background(if (set && !theme.isEink) color.copy(alpha = 0.09f) else c.filterBg)
+                .then(if (theme.isEink) Modifier.rnBorder(1.dp, c.border, shape) else Modifier)
+                .heightIn(min = 36.dp).padding(horizontal = 11.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
                 Text(value.ifBlank { label }, color = color, style = rnText(14, 500, 19),
@@ -2048,8 +2053,7 @@ internal fun TaskBadges(start: String?, due: String?, status: String, project: S
     FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         badge("schedule", if (start == null && due != null) Lucide.Flag else Lucide.CalendarDays, t("calendar.date"), date)
         badge("status", STATUS_ICONS[status] ?: Lucide.CircleDot, t("taskEdit.statusLabel"), t("status.$status"))
-        badge("project", Lucide.Folder, t("taskEdit.projectLabel"), project)
-        badge("area", Lucide.Layers, t("taskEdit.areaLabel"), area)
+        badge("destination", Lucide.Folder, t("task.destination"), listOf(area, project).filter { it.isNotBlank() }.joinToString(" › "))
         badge("tags", Lucide.Tag, t("taskEdit.tagsLabel"), tags)
     }
 }
@@ -2074,18 +2078,34 @@ private fun ScheduleSheet(model: InboxViewModel, editor: TaskEditor, locked: Boo
                 for (id in listOf("startTime", "dueDate")) {
                     val selected = target == id
                     val date = fields.dates.getValue(id)
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    Column(Modifier.weight(1f).clip(Corners.controlShape)
                         .background(if (selected) c.filterBg else c.cardBg)
                         .clickable(role = Role.RadioButton) { target = id }
                         .semantics { this.selected = selected }.padding(12.dp)) {
-                        Text(editorRowLabel(id), style = rnText(14, 600), color = if (selected) c.tint else c.text)
+                        Text(t(if (id == "startTime") "taskEdit.when" else "calendar.deadline"), style = rnText(14, 600), color = if (selected) c.tint else c.text)
                         Text(date.summary, style = rnText(13, 400), color = c.secondaryText)
+                    }
+                }
+            }
+            if (target == "startTime" && editor.text("status") in listOf("next", "inbox", "someday")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (status in listOf("next", "someday")) {
+                        val label = t(if (status == "next") "filters.anyTime" else "status.someday")
+                        SmallTextButton(label, label, !locked) {
+                            editFields(mapOf("startTime" to "", "focusedToday" to false, "status" to status))
+                            dismiss()
+                        }
                     }
                 }
             }
             key(target) {
                 SchedulePicker(part.pickerDate.takeIf { part.value.isNotEmpty() }, part.pickerTime.takeIf { part.hasTime }, !locked,
-                    pick = { editDraft(JSONObject().put("type", "pickDate").put("field", target).put("date", it)) },
+                    pick = { day ->
+                        if (target == "startTime" && editor.text("status") in listOf("next", "inbox", "someday")) {
+                            editFields(mapOf("status" to "next", "focusedToday" to (day == pickedDayToday())))
+                        }
+                        editDraft(JSONObject().put("type", "pickDate").put("field", target).put("date", day))
+                    },
                     setTime = { editDraft(JSONObject().put("type", "pickTime").put("field", target).put("time", it)) },
                     clearTime = { setDate(target, part.dateOnly) })
             }
@@ -2114,5 +2134,31 @@ internal fun ScheduleToggle(label: String, checked: Boolean, enabled: Boolean, t
         .heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = rnText(16, 500), color = LocalTheme.current.colors.text, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+@Composable
+internal fun UniversalTagPicker(scope: String, chosen: List<String>, known: List<String>, locked: Boolean,
+                                dismiss: () -> Unit, toggle: (String, Boolean) -> Unit) {
+    var query by rememberSaveable(scope) { mutableStateOf("") }
+    val label = t("taskEdit.tagsLabel")
+    val needle = query.trim()
+    val name = needle.trimStart('@', '#').trim()
+    val fresh = (if (needle.startsWith("@")) "@" else "#") + name
+    val choices = (chosen + known).distinctBy { it.lowercase() }
+    val create = name.isNotEmpty() && fresh.length <= 500 && !fresh.contains(',') && choices.none { it.equals(fresh, true) }
+    fun select(token: String) {
+        if (locked) return
+        toggle(token, token in chosen)
+        query = ""
+    }
+    PickerDialog(label, dismiss, search = {
+        ModalInput(query, t("common.search"), label, Modifier.testTag("$scope-tags"), enabled = !locked,
+            onDone = { if (create) select(fresh) else choices.find { it.equals(fresh, true) }?.let { select(it) } }) { query = it }
+    }) {
+        if (create) PickerItem("+ $fresh") { select(fresh) }
+        choices.filter { it.contains(needle, ignoreCase = true) }.forEach { token ->
+            PickerItem(token, selected = token in chosen) { select(token) }
+        }
     }
 }
