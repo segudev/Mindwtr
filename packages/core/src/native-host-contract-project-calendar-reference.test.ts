@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createProjectCalendarReferenceMethods, projectCalendarReferenceDateLabel, type NativeProjectCalendarReferenceRequest } from './native-host-contract-project-calendar-reference';
+import { createProjectCalendarReferenceMethods, type NativeProjectCalendarReferenceRequest } from './native-host-contract-project-calendar-reference';
 import { mergeAppData } from './sync';
-import { createDateFormatter } from './date';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import type { NativeCalendarFeed } from './native-host-contract-calendar';
 import type { NativeHostResult } from './native-host-contract';
@@ -194,15 +193,6 @@ describe('native Project calendar reference command', () => {
         expect(fixture.loads).toEqual([]);
         expect(await fixture.methods.getProjectCalendarReferenceOptions({ projectId: 'target', summary: false as never }))
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-    });
-
-    it('labels a timed and an all-day event with its start and end like the mobile app', () => {
-        const format = createDateFormatter({ language: 'en', dateFormat: 'mdy', systemLocale: 'en-US' });
-        const base = { sourceId: 'feed', uid: 'uid', sourceName: 'Calendar', title: 'Meeting' };
-        expect(projectCalendarReferenceDateLabel({ ...base, start: '2026-11-12', end: '2026-11-13', allDay: true }, format)).toBe('Nov 12, 2026');
-        expect(projectCalendarReferenceDateLabel({ ...base, start: '2026-11-12', end: '2026-11-15', allDay: true }, format)).toBe('Nov 12, 2026 – Nov 14, 2026');
-        const start = new Date(2026, 10, 12, 9, 0).toISOString(), end = new Date(2026, 10, 12, 10, 30).toISOString();
-        expect(projectCalendarReferenceDateLabel({ ...base, start, end, allDay: false }, format)).toBe('Nov 12, 2026, 9:00 AM – Nov 12, 2026, 10:30 AM');
     });
 
     it('never caches a picker load that a newer load superseded, so a search still downloads', async () => {

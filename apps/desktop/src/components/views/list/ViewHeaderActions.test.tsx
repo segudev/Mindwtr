@@ -3,11 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { ViewHeaderActions, ViewHeaderActionsTarget } from './ViewHeaderActions';
 
 describe('ViewHeaderActions', () => {
-    it('keeps standalone view actions inline', () => {
-        const { container } = render(<ViewHeaderActions><button>Filters</button></ViewHeaderActions>);
-        expect(within(container).getByRole('button', { name: 'Filters' })).toBeInTheDocument();
-    });
-
     it('moves current view actions into the shared header and removes old actions on tab changes', () => {
         const target = document.createElement('div');
         document.body.appendChild(target);

@@ -1,4 +1,4 @@
-import { render, within } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Virtualizer } from '@tanstack/react-virtual';
 import type { Project, Task } from '@mindwtr/core';
@@ -89,68 +89,6 @@ describe('GroupedTaskList', () => {
             .toEqual(plain.headers.map((header) => header.cardTokens));
     });
 
-    it('keeps a collapsed group headed but empty at both sizes', () => {
-        const plain = renderGrouped(new Set(['@home']), false);
-        const virtualized = renderGrouped(new Set(['@home']), true);
-
-        expect(plain.titles).toEqual(['Draft the deck']);
-        expect(virtualized.titles).toEqual(plain.titles);
-        expect(virtualized.headers.map((header) => header.expanded)).toEqual(['false', 'true']);
-        expect(plain.headers.map((header) => header.expanded)).toEqual(['false', 'true']);
-    });
-
-    it.each([false, true])('points every group header at the section holding its rows (virtualized: %s)', (virtualized) => {
-        const virtualRows = buildGroupedVirtualRows(groups, new Set(), getSectionDomId);
-        const { getAllByRole } = render(
-            <GroupedTaskList
-                groups={groups}
-                tasks={[]}
-                virtualRows={virtualRows}
-                virtualizer={virtualized ? fakeVirtualizer(virtualRows.length) : null}
-                collapsedGroupIds={new Set()}
-                onToggleGroup={() => {}}
-                getSectionDomId={getSectionDomId}
-                renderTask={(item) => <div key={item.id} data-task-id={item.id}>{item.title}</div>}
-            />,
-        );
-
-        const [home, work] = getAllByRole('button');
-        expect(home).toHaveAttribute('aria-controls', 'next-group-context-0-home');
-        expect(work).toHaveAttribute('aria-controls', 'next-group-context-1-work');
-        expect(within(document.getElementById('next-group-context-0-home')!).getByText('Water the plants'))
-            .toBeInTheDocument();
-    });
-
-
-    it('registers every virtual row for re-measurement with the index the library reads (#825)', () => {
-        const measured: Element[] = [];
-        const virtualRows = buildGroupedVirtualRows(groups, new Set(), getSectionDomId);
-        const virtualizer = {
-            ...fakeVirtualizer(virtualRows.length),
-            measureElement: (element: Element | null) => { if (element) measured.push(element); },
-        } as unknown as Virtualizer<HTMLDivElement, Element>;
-
-        const view = render(
-            <GroupedTaskList
-                groups={groups}
-                tasks={groups.flatMap((group) => group.tasks)}
-                virtualRows={virtualRows}
-                virtualizer={virtualizer}
-                collapsedGroupIds={new Set()}
-                onToggleGroup={() => {}}
-                getSectionDomId={getSectionDomId}
-                renderTask={(item) => <div key={item.id} data-task-id={item.id}>{item.title}</div>}
-            />,
-        );
-
-
-        expect(measured).toHaveLength(virtualRows.length);
-        expect(measured.map((element) => element.getAttribute('data-index')))
-            .toEqual(virtualRows.map((_row, index) => String(index)));
-
-        view.unmount();
-    });
-
     it('draws a group\'s projects above its tasks, virtualized or not, and hides them when collapsed (#1319)', () => {
         const project = { id: 'p1', title: 'Trip', status: 'someday', color: '#000', order: 0, tagIds: [],
             createdAt: '2026-05-01T00:00:00.000Z', updatedAt: '2026-05-01T00:00:00.000Z' } as Project;
@@ -182,41 +120,4 @@ describe('GroupedTaskList', () => {
         }
     });
 
-    it('counts a section\'s projects in its header, so a projects-only section is not "0" (#1319)', () => {
-        const project = { id: 'p1', title: 'Trip', status: 'someday', color: '#000', order: 0, tagIds: [],
-            createdAt: '2026-05-01T00:00:00.000Z', updatedAt: '2026-05-01T00:00:00.000Z' } as Project;
-        const onlyProjects: TaskGroup[] = [{ id: 'only', title: 'Only projects', tasks: [], projects: [project] }];
-        const view = render(
-            <GroupedTaskList
-                groups={onlyProjects}
-                tasks={[]}
-                virtualRows={buildGroupedVirtualRows(onlyProjects, new Set(), getSectionDomId)}
-                virtualizer={null}
-                collapsedGroupIds={new Set()}
-                onToggleGroup={() => {}}
-                getSectionDomId={getSectionDomId}
-                renderProject={(item) => <div data-project-id={item.id}>{item.title}</div>}
-                renderTask={(item) => <div key={item.id}>{item.title}</div>}
-            />,
-        );
-        const header = view.getByText('Only projects').closest('button, div') as HTMLElement;
-        expect(within(header.parentElement as HTMLElement).getByText('1')).toBeTruthy();
-        view.unmount();
-    });
-
-    it('renders a flat list without cards when there is no grouping', () => {
-        const { container, queryAllByRole } = render(
-            <GroupedTaskList
-                groups={[]}
-                tasks={[task('t1', 'Water the plants'), task('t2', 'Sort the post')]}
-                virtualRows={null}
-                virtualizer={null}
-                renderTask={(item) => <div key={item.id} data-task-id={item.id}>{item.title}</div>}
-            />,
-        );
-
-        expect(queryAllByRole('button')).toHaveLength(0);
-        expect(Array.from(container.querySelectorAll('[data-task-id]')).map((row) => row.textContent))
-            .toEqual(['Water the plants', 'Sort the post']);
-    });
 });

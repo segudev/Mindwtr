@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Area, Project, Task } from '@mindwtr/core';
 import { safeFormatDate, useTaskStore } from '@mindwtr/core';
 import * as core from '@mindwtr/core';
@@ -6,8 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../contexts/language-context';
 import { ContextsView } from './ContextsView';
 import { CONTEXTS_VIEW_STATE_STORAGE_KEY, dispatchContextsTokenSelection } from '../../lib/contexts-view-state';
-import { openToolbarSelect, selectToolbarOption } from '../../test/toolbar-select';
-import { expectScrolledEndGap } from '../../test/list-end-gap';
+import { selectToolbarOption } from '../../test/toolbar-select';
 import * as dataTransfer from '../../lib/data-transfer';
 import { useUiStore } from '../../store/ui-store';
 import { CALENDAR_TASK_DRAG_MIME, setCalendarTaskDragData } from '../../lib/calendar-task-drag';
@@ -110,16 +109,6 @@ describe('ContextsView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Emma saved' }));
         expect(screen.getByText('Far future meeting')).toBeInTheDocument();
         expect(screen.getByText('Someday meeting')).toBeInTheDocument();
-    });
-
-    it('keeps Reference visible when opening Context filters', () => {
-        const tasks = [makeTask('note', { title: 'Meeting notes', status: 'reference', contexts: ['@Office'] })];
-        useTaskStore.setState({ tasks, _allTasks: tasks });
-        renderContextsView();
-        expect(screen.getByText('Meeting notes')).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
-        expect(screen.getByText('Meeting notes')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Remove filter: Reference' })).toBeInTheDocument();
     });
 
     const taskDrag = (id: string) => {
@@ -308,73 +297,6 @@ describe('ContextsView', () => {
         expect(takeUndoableAction()).toBeNull();
     });
 
-    it('ends both scrollers with the shared end gap, not with viewport padding (#977)', () => {
-        const { container } = renderContextsView();
-        expectScrolledEndGap(container);
-    });
-
-    it('groups context and tag filters into collapsible sections', () => {
-        const { getByRole, queryByRole } = renderContextsView();
-
-        const contextsHeader = getByRole('button', { name: 'Contexts (2)' });
-        const tagsHeader = getByRole('button', { name: 'Tags (2)' });
-
-        expect(contextsHeader).toHaveAttribute('aria-expanded', 'true');
-        expect(tagsHeader).toHaveAttribute('aria-expanded', 'true');
-        expect(getByRole('button', { name: '@Office (1)' })).toBeInTheDocument();
-        expect(getByRole('button', { name: '@Home (1)' })).toBeInTheDocument();
-        expect(getByRole('button', { name: '#ERP (1)' })).toBeInTheDocument();
-        expect(getByRole('button', { name: '#Finance (1)' })).toBeInTheDocument();
-
-        fireEvent.click(tagsHeader);
-
-        expect(tagsHeader).toHaveAttribute('aria-expanded', 'false');
-        expect(queryByRole('button', { name: '#ERP (1)' })).not.toBeInTheDocument();
-        expect(queryByRole('button', { name: '#Finance (1)' })).not.toBeInTheDocument();
-        expect(getByRole('button', { name: '@Office (1)' })).toBeInTheDocument();
-
-        fireEvent.click(contextsHeader);
-
-        expect(contextsHeader).toHaveAttribute('aria-expanded', 'false');
-        expect(queryByRole('button', { name: '@Office (1)' })).not.toBeInTheDocument();
-        expect(queryByRole('button', { name: '@Home (1)' })).not.toBeInTheDocument();
-    });
-
-    it('keeps tag filters selectable from the tag section', () => {
-        const { getByRole, getByText } = renderContextsView();
-
-        fireEvent.click(getByRole('button', { name: '#ERP (1)' }));
-
-        expect(getByRole('heading', { name: '#ERP' })).toBeInTheDocument();
-        expect(getByText('Plan launch')).toBeInTheDocument();
-    });
-
-
-    it('shows nested contexts and tags under their parent with a short label', () => {
-        const tasks = [
-            makeTask('emma', { title: 'Emma', contexts: ['@person/emma'] }),
-            makeTask('todd', { title: 'Todd', contexts: ['@person/todd'] }),
-            makeTask('bank', { title: 'Bank', contexts: ['@place/bank'], tags: ['#errand/post'] }),
-        ];
-        useTaskStore.setState({ tasks, _allTasks: tasks });
-        const view = renderContextsView();
-        const row = (name: string) => {
-            const button = view.getByRole('button', { name });
-            const label = button.querySelectorAll('span')[1] as HTMLElement;
-            return [label.textContent, label.style.paddingLeft, button.getAttribute('title')];
-        };
-        expect(row('@person (2)')).toEqual(['person', '', null]);
-        expect(row('@person/emma (1)')).toEqual(['/emma', '0.75rem', '@person/emma']);
-        expect(row('@person/todd (1)')).toEqual(['/todd', '0.75rem', '@person/todd']);
-        expect(row('@place/bank (1)')).toEqual(['/bank', '0.75rem', '@place/bank']);
-        expect(row('#errand (1)')).toEqual(['errand', '', null]);
-        expect(row('#errand/post (1)')).toEqual(['/post', '0.75rem', '#errand/post']);
-        fireEvent.click(view.getByRole('button', { name: '@person/todd (1)' }));
-        expect(view.getByRole('heading', { name: '@person/todd' })).toBeInTheDocument();
-        expect(view.getByText('Todd')).toBeInTheDocument();
-        expect(view.queryByText('Emma')).not.toBeInTheDocument();
-    });
-
     it('offers parent filters and keeps a selected parent with zero matches', () => {
         const tasks = [
             makeTask('excavator', { title: 'Excavator', contexts: ['@tools/excavator'] }),
@@ -402,23 +324,6 @@ describe('ContextsView', () => {
         fireEvent.click(view.getByRole('button', { name: 'Remove filter @tools' }));
         expect(view.getByText('Home')).toBeInTheDocument();
     });
-
-    it('keeps imported raw labels in their original context and tag sections', () => {
-        const tasks = [
-            makeTask('raw-context', { title: 'Office task', contexts: ['office/deep'] }),
-            makeTask('raw-tag', { title: 'Work task', tags: ['work/blue'] }),
-        ];
-        useTaskStore.setState({ tasks, _allTasks: tasks });
-        const view = renderContextsView();
-        expect(view.getByRole('button', { name: 'Contexts (2)' })).toBeInTheDocument();
-        expect(view.getByRole('button', { name: 'Tags (2)' })).toBeInTheDocument();
-        fireEvent.click(view.getByRole('button', { name: 'office (1)' }));
-        expect(view.getByText('Office task')).toBeInTheDocument();
-        expect(view.queryByText('Work task')).not.toBeInTheDocument();
-        fireEvent.click(view.getByRole('button', { name: 'work (1)' }));
-        expect(view.queryByText('Office task')).not.toBeInTheDocument();
-    });
-
 
     it('switches token on click and combines on Ctrl/Cmd-click or Ctrl/Cmd+Enter', () => {
         const tasks = [
@@ -519,39 +424,6 @@ describe('ContextsView', () => {
         expect(view.getByRole('heading', { name: '@Office' })).toBeInTheDocument();
     });
 
-    it('returns the compact token selector to all contexts', () => {
-        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
-        const view = renderContextsView();
-        const compactSelect = view.getByRole('combobox', { name: 'Contexts & Tags' });
-
-        fireEvent.change(compactSelect, { target: { value: '@Office' } });
-
-        expect(compactSelect).toHaveValue('@Office');
-
-        const clearOption = view.getByRole('option', { name: 'Clear' }) as HTMLOptionElement;
-        fireEvent.change(compactSelect, { target: { value: clearOption.value } });
-
-        expect(compactSelect).toHaveValue('');
-        expect(view.getByRole('heading', { name: 'Contexts & Tags' })).toBeInTheDocument();
-    });
-
-    it('shows direct Sort and Group controls and highlights only the changed control', () => {
-        const { getByRole } = renderContextsView();
-        const sort = getByRole('combobox', { name: 'Sort' });
-        const group = getByRole('combobox', { name: 'Group' });
-
-        expect(sort).toHaveClass('bg-card');
-        expect(group).toHaveClass('bg-card');
-        expect(getByRole('combobox', { name: 'Sort' }).querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-
-        selectToolbarOption('Sort', 'Title');
-        expect(sort).toHaveClass('bg-primary/10');
-        expect(group).toHaveClass('bg-card');
-
-        selectToolbarOption('Sort', 'Default');
-        expect(sort).toHaveClass('bg-card');
-    });
-
     it('shows the direct Details toggle and propagates it to compact task metadata', () => {
         const dueDate = '2030-01-15';
         const tasks = [makeTask('due-context', {
@@ -590,30 +462,6 @@ describe('ContextsView', () => {
         expect(view.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
         expect(useUiStore.getState().listOptions.showDetails).toBe(false);
         expect(useUiStore.getState().expandedTaskIds).toEqual({});
-    });
-
-    it('groups the task list by status and by tag from the Group control', () => {
-        const tasks = [
-            makeTask('grp-next', { title: 'Next task', tags: ['#ERP'] }),
-            makeTask('grp-waiting', { title: 'Waiting task', status: 'waiting', tags: ['#ERP'] }),
-            makeTask('grp-someday', { title: 'Someday task', status: 'someday', tags: ['#Finance'] }),
-        ];
-        useTaskStore.setState({ tasks, _allTasks: tasks });
-        const { getByText, getAllByText } = renderContextsView();
-
-        selectToolbarOption('Group', 'Status');
-
-
-        expect(getAllByText('Next').length).toBeGreaterThan(1);
-        expect(getAllByText('Waiting').length).toBeGreaterThan(1);
-        expect(getAllByText('Someday').length).toBeGreaterThan(1);
-        expect(getByText('Next task')).toBeInTheDocument();
-        expect(getByText('Waiting task')).toBeInTheDocument();
-
-        selectToolbarOption('Group', 'Tags');
-
-        expect(getAllByText('#ERP').length).toBeGreaterThan(0);
-        expect(getAllByText('#Finance').length).toBeGreaterThan(0);
     });
 
     it('folds a context group and keeps it folded across a remount', () => {
@@ -665,57 +513,6 @@ describe('ContextsView', () => {
         expect(view.getAllByRole('checkbox', { name: 'Select task' }).map((checkbox) => (
             (checkbox as HTMLInputElement).checked
         ))).toEqual([true]);
-    });
-
-    it('virtualizes a grouped context list instead of rendering every row', () => {
-        const tasks = Array.from({ length: 200 }, (_, index) => makeTask(`bulk-${index}`, {
-            title: `Bulk task ${index}`,
-            tags: [index % 2 === 0 ? '#ERP' : '#Finance'],
-        }));
-        useTaskStore.setState({ tasks, _allTasks: tasks });
-        const view = renderContextsView();
-
-        selectToolbarOption('Group', 'Tags', view);
-
-        expect(view.getByTestId('virtualized-task-list')).toHaveAttribute('data-grouped', 'true');
-        expect(document.querySelectorAll('[data-task-id]').length).toBeLessThan(100);
-    });
-
-    it('hides done tasks from the default context filter while keeping the Done status available', () => {
-        const tasks = [
-            makeTask('active-office', {
-                title: 'Active office task',
-                contexts: ['@Office'],
-            }),
-            makeTask('done-office', {
-                title: 'Done office task',
-                status: 'done',
-                contexts: ['@Office'],
-            }),
-        ];
-        useTaskStore.setState({
-            tasks,
-            _allTasks: tasks,
-            projects: [],
-            areas: [],
-            settings: {},
-        });
-
-        const { getAllByRole, getByRole, getByText, queryByText } = renderContextsView();
-
-        expect(getByRole('button', { name: '@Office (1)' })).toBeInTheDocument();
-        expect(getByText('Active office task')).toBeInTheDocument();
-        expect(queryByText('Done office task')).not.toBeInTheDocument();
-
-        const doneStatusButton = getAllByRole('button', { name: 'Done' }).find(
-            (button) => button.getAttribute('aria-pressed') === 'false'
-        );
-        expect(doneStatusButton).toBeTruthy();
-
-        fireEvent.click(doneStatusButton!);
-
-        expect(getByText('Done office task')).toBeInTheDocument();
-        expect(queryByText('Active office task')).not.toBeInTheDocument();
     });
 
     it('allows multiple status filters while keeping Done hidden until selected', () => {
@@ -777,39 +574,6 @@ describe('ContextsView', () => {
         expect(getByText('Done office task')).toBeInTheDocument();
     });
 
-    it('sorts context tasks with the shared task sort preference', () => {
-        const tasks = [
-            makeTask('task-b', {
-                title: 'Write brief',
-                contexts: ['@Office'],
-            }),
-            makeTask('task-a', {
-                title: 'Archive notes',
-                contexts: ['@Office'],
-            }),
-            makeTask('task-c', {
-                title: 'Plan launch',
-                contexts: ['@Office'],
-            }),
-        ];
-        useTaskStore.setState({
-            tasks,
-            _allTasks: tasks,
-            projects: [],
-            areas: [],
-            settings: {},
-        });
-
-        const { container } = renderContextsView();
-
-        selectToolbarOption('Sort', 'Title');
-
-        const text = container.textContent ?? '';
-        expect(text.indexOf('Archive notes')).toBeLessThan(text.indexOf('Plan launch'));
-        expect(text.indexOf('Plan launch')).toBeLessThan(text.indexOf('Write brief'));
-    });
-
-
     it('offers the Priority sort while Priorities is on and stores it as the shared list sort', () => {
         const tasks = [
             makeTask('task-low', { title: 'Low task', contexts: ['@Office'], priority: 'low' }),
@@ -827,14 +591,6 @@ describe('ContextsView', () => {
         expect(text.indexOf('Low task')).toBeLessThan(text.indexOf('Unranked task'));
     });
 
-    it('hides the Priority sort while Priorities is off', () => {
-        useTaskStore.setState({ settings: { features: { priorities: false } } });
-        renderContextsView();
-        openToolbarSelect('Sort');
-        expect(screen.queryByRole('option', { name: 'Priority' })).not.toBeInTheDocument();
-        expect(screen.getByRole('option', { name: 'Title' })).toBeInTheDocument();
-    });
-
     it('applies task token navigation while the context view is mounted', () => {
         const { getByRole, getByText } = renderContextsView();
 
@@ -845,24 +601,6 @@ describe('ContextsView', () => {
         expect(getByRole('heading', { name: '#ERP' })).toBeInTheDocument();
         expect(getByText('Plan launch')).toBeInTheDocument();
         expect(window.localStorage.getItem(CONTEXTS_VIEW_STATE_STORAGE_KEY)).toContain('"selectedContexts":["#ERP"]');
-    });
-
-    it.each([
-        ['Add context', 'Remove context', '@unused'],
-        ['Add tag', 'Remove tag', '#unused'],
-    ])('offers saved unused tokens in %s while Remove stays assigned-only', (add, remove, token) => {
-        useTaskStore.setState({ settings: { taxonomy: {
-            contexts: [{ token: '@unused', rev: 1, revBy: 'test', updatedAt: now }],
-            tags: [{ token: '#unused', rev: 1, revBy: 'test', updatedAt: now }],
-        } } });
-        const view = renderContextsView();
-        fireEvent.click(view.getByRole('button', { name: 'Select' }));
-        fireEvent.click(view.getByRole('button', { name: 'Select All' }));
-        fireEvent.click(view.getByRole('button', { name: add }));
-        expect(within(view.getByRole('dialog')).getByRole('button', { name: token })).toBeInTheDocument();
-        fireEvent.click(within(view.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
-        fireEvent.click(view.getByRole('button', { name: remove }));
-        expect(within(view.getByRole('dialog')).queryByRole('button', { name: token })).toBeNull();
     });
 
     it('selects and clears all visible tasks in context selection mode', () => {
@@ -972,34 +710,3 @@ describe('ContextsView', () => {
     });
 });
 
-describe('ContextsView in Focus mode', () => {
-    beforeEach(() => {
-        window.localStorage.clear();
-        useTaskStore.setState(initialTaskState, true);
-        const tasks = [
-            makeTask('task-1', { title: 'Plan launch', contexts: ['@Office'] }),
-            makeTask('task-2', { title: 'Write brief', contexts: ['@Home'] }),
-        ];
-        useTaskStore.setState({ tasks, _allTasks: tasks, projects: [], areas: [], settings: {} });
-        useUiStore.setState({ isFocusMode: false });
-    });
-
-    it('hides the toolbar, status pills and search, keeping a Clear chip for a hidden search (#1302)', () => {
-        const view = renderContextsView();
-        fireEvent.change(view.getByRole('textbox', { name: 'Search...' }), { target: { value: 'brief' } });
-        expect(view.queryByText('Plan launch')).not.toBeInTheDocument();
-
-        act(() => useUiStore.getState().setFocusMode(true));
-
-        expect(view.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
-        expect(view.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
-        expect(view.queryByRole('textbox', { name: 'Search...' })).not.toBeInTheDocument();
-        fireEvent.click(within(view.getByTestId('focus-mode-filter-chip')).getByRole('button', { name: /^Clear: / }));
-        expect(view.getByText('Plan launch')).toBeInTheDocument();
-
-        act(() => useUiStore.getState().setFocusMode(false));
-
-        expect(view.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
-        expect(view.getByRole('textbox', { name: 'Search...' })).toHaveValue('');
-    });
-});

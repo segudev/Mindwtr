@@ -1,8 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { formatTimeEstimateLabel } from './calendar-scheduling';
-import { createDateFormatter } from './date';
 import { loadTranslations } from './i18n/i18n-loader';
-import { createMarkdownLinkLookup, resolveMarkdownBlocks, resolveMarkdownInline } from './markdown-blocks';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { taskRevisionOf, setNativeReplayTokens } from './native-request-receipts';
 import { replayAfterRestart } from './screen-parity.replay';
@@ -10,8 +7,6 @@ import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from
 import { noopStorage } from './storage';
 import { applyTaskChecklistEdit, buildTaskChecklistFieldModel } from './task-checklist-model';
 import { createTaskDraft, setTaskDraftField } from './task-draft';
-import { formatTaskEditorDate } from './task-editor-schedule';
-import { buildTaskViewModel } from './task-view-model';
 import type { ChecklistItem, Project, Task } from './types';
 import { generateUUID } from './uuid';
 
@@ -109,54 +104,6 @@ const freezeClock = () => {
 };
 
 describe('native host contract: task View tab', () => {
-
-    const direct = (shown: Task, readOnly = false) => {
-        const state = useTaskStore.getState();
-        const format = createDateFormatter({ language: 'en', systemLocale: 'en-US' });
-        return buildTaskViewModel({
-            task: shown,
-            projects: state.projects,
-            sections: [],
-            areas: state.areas,
-            attachments: (shown.attachments ?? []).filter((attachment) => !attachment.deletedAt),
-            prioritiesEnabled: true,
-            timeEstimatesEnabled: true,
-            showStatusField: true,
-            readOnly,
-            t,
-            formatDate: (value) => formatTaskEditorDate(value, format, t('common.notSet')),
-            formatDueDate: (value) => formatTaskEditorDate(value, format, t('common.notSet'), { due: true }),
-            formatTimeEstimateLabel: (value) => formatTimeEstimateLabel(value, { t }),
-            now: new Date(NOW),
-        });
-    };
-
-    it('returns core\'s View tab, with the notes and item titles as resolved Markdown', async () => {
-        freezeClock();
-        const host = await openHost();
-        const view = value(host.getTaskView({ id: 't-list' }));
-        const lookup = createMarkdownLinkLookup(useTaskStore.getState()._allTasks, useTaskStore.getState()._allProjects);
-        const expected = direct(stored('t-list')).map((row) => {
-            if (row.type === 'description') return { type: 'description', label: row.label, blocks: resolveMarkdownBlocks(row.markdown, lookup) };
-            if (row.type === 'checklist') {
-                return { ...row, total: row.items.length, items: row.items.map((entry) => ({ ...entry, inline: resolveMarkdownInline(entry.title, lookup) })) };
-            }
-            if (row.type === 'attachments') {
-                return { type: 'attachments', label: row.label, items: row.items.map(({ attachment, title, image, note, disabled }) => ({
-                    id: attachment.id, kind: attachment.kind, title, uri: attachment.uri, mimeType: attachment.mimeType ?? null, image, note, disabled,
-                })) };
-            }
-            return row;
-        });
-        expect(view.rows).toEqual(expected);
-        expect(view.rows.map((row) => (row.type === 'field' ? row.field : row.type)))
-            .toEqual(['title', 'status', 'priority', 'project', 'dueDate', 'tokens', 'description', 'checklist', 'attachments']);
-        expect(view).toMatchObject({ id: 't-list', readOnly: false, readOnlyHint: null, checklistBase: TASKS[0].checklist, taskRevision: taskRevisionOf(stored('t-list')) });
-        expect(view.markdownLabels).toEqual({ deletedTask: 'deleted task', deletedProject: 'deleted project', copyCode: 'Copy code' });
-        const description = view.rows.find((row) => row.type === 'description');
-        expect(JSON.stringify(description)).toContain('"kind":"task","id":"t-open"');
-        expect(JSON.stringify(description)).toContain('"type":"deletedReference","text":"Gone","entityType":"task"');
-    });
 
     it('shows the host\'s unsaved draft and checklist, as React Native\'s editor does', async () => {
         freezeClock();

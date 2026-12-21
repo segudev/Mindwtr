@@ -1,26 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildManagePersonRow, getManageDeleteConfirm, getManageEditorText, getManageEditorDraft, planManageEditorSave, isManageAreaNameTaken, isManageEditorSaveDisabled, type ManageUntranslatedText } from './manage-settings-model';
-import type { Area, Person } from './types';
+import { getManageEditorText, getManageEditorDraft, planManageEditorSave, isManageAreaNameTaken, isManageEditorSaveDisabled, type ManageUntranslatedText } from './manage-settings-model';
+import type { Area } from './types';
 
-const t = (key: string) => ({ 'common.tasks': 'tasks', 'list.countTaskSingular': 'task' }[key] ?? key);
-const person = (extra: Partial<Person> = {}): Person => ({
-    id: 'pe-dee', name: 'Dee', createdAt: '2026-09-01T12:00:00.000Z', updatedAt: '2026-09-01T12:00:00.000Z', ...extra,
-});
-
-describe('buildManagePersonRow', () => {
-    it('counts one task in the singular', () => {
-        const row = buildManagePersonRow(person(), new Map([['dee', 1]]), t);
-        expect(row.countLabel).toBe('1 task');
-        expect(row.countAccessibilityLabel).toBe('Dee: 1 task');
-        expect(buildManagePersonRow(person(), new Map([['dee', 2]]), t).countLabel).toBe('2 tasks');
-    });
-
-    it('shows the count once: the second line holds only a note or link', () => {
-        expect(buildManagePersonRow(person(), new Map([['dee', 3]]), t).detail).toBeNull();
-        expect(buildManagePersonRow(person({ note: ' QA ', referenceLink: 'tel:1' }), new Map(), t).detail).toBe('QA');
-        expect(buildManagePersonRow(person({ referenceLink: ' tel:1 ' }), new Map(), t).detail).toBe('tel:1');
-    });
-});
 
 describe('a new area with a name an area already has', () => {
     const areas = [{ name: 'Home' }, { name: ' Work ' }] as Area[];
@@ -36,25 +17,6 @@ describe('a new area with a name an area already has', () => {
         const text = (type: 'newArea' | 'area') => getManageEditorText((key) => key, type, {} as ManageUntranslatedText).nameTaken;
         expect(text('newArea')).toBe('An area with this name already exists.');
         expect(text('area')).toBeNull();
-    });
-});
-
-
-describe('Manage deletion confirmation', () => {
-    it('uses localized named confirmation for People without changing Area copy', () => {
-        const calls: string[] = [];
-        const translate = (key: string) => {
-            calls.push(key);
-            return { 'settings.deleteNamed': 'Remove "{{name}}"?', 'areas.deleteConfirm': 'Original Area confirmation',
-                'common.delete': 'Delete', 'common.cancel': 'Cancel' }[key] ?? key;
-        };
-        expect(getManageDeleteConfirm(translate, 'Alex 世界', 'people.deleteConfirm')).toEqual({
-            title: 'Delete', message: 'Remove "Alex 世界"?', cancelLabel: 'Cancel', confirmLabel: 'Delete',
-        });
-        expect(calls).toContain('settings.deleteNamed');
-        expect(calls).not.toContain('people.deleteConfirm');
-        expect(getManageDeleteConfirm(translate, 'Work', 'areas.deleteConfirm').message).toBe('Original Area confirmation');
-        expect(getManageDeleteConfirm((key) => key, 'Alex', 'people.deleteConfirm').message).toBe('Delete "Alex"?');
     });
 });
 

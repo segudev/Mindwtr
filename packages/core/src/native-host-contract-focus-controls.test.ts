@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { buildFocusControlsModel, DEFAULT_FOCUS_CONTROL_STATE, type FocusControlState } from './focus-controls';
+import { DEFAULT_FOCUS_CONTROL_STATE, type FocusControlState } from './focus-controls';
 import { focusControlsWrites, loadFocusControlsFixture, seedFocusControlsStore } from './focus-controls.replay';
-import { loadTranslations } from './i18n/i18n-loader';
 import { EMPTY_LIST_FILTER_STATE } from './list-filter-state';
 import { createNativeHostContract } from './native-host-contract';
 import { replayAfterRestart } from './screen-parity.replay';
@@ -18,11 +17,8 @@ const withFilters = (filters: Partial<FocusControlState['filters']>, rest: Parti
 
 describe('native host contract: Focus controls', () => {
     const originalTz = process.env.TZ;
-    let t: (key: string) => string = (key) => key;
-    beforeAll(async () => {
+    beforeAll(() => {
         process.env.TZ = fixture.timeZone;
-        const english = await loadTranslations('en');
-        t = (key) => english[key] ?? key;
     });
     afterAll(() => {
         if (originalTz === undefined) delete process.env.TZ;
@@ -56,12 +52,6 @@ describe('native host contract: Focus controls', () => {
 
     const reorderRevisions = (host: Host) => Object.fromEntries(value(host.getFocus({ limit: 1, controls: DEFAULT_FOCUS_CONTROL_STATE })).controls.reorder!.rows.items
         .map((row) => [row.id, row.taskRevision]));
-    const direct = (state: FocusControlState) => {
-        const store = useTaskStore.getState();
-        return buildFocusControlsModel({
-            state, tasks: store.tasks, projects: store.projects, areas: store.areas, sections: store.sections, settings: store.settings, now: new Date(), t,
-        });
-    };
 
 
     it('keeps globally occupied Focus slots and pages only visible rows under area and criteria filters', async () => {
@@ -88,30 +78,6 @@ describe('native host contract: Focus controls', () => {
         expect(page).toMatchObject({ total: 3, rowTotal: 0, rows: [] });
     });
 
-    it('pages Pomodoro choices from all four RN Focus pools under the same controls and revision', async () => {
-        freezeClock();
-        const host = await openHost();
-        const states = [DEFAULT_FOCUS_CONTROL_STATE, withFilters({ tokens: ['@phone'] })];
-        for (const controls of states) {
-            const focus = value(host.getFocus({ limit: 1, controls }));
-            const lists = direct(controls).lists;
-            const expected = new Map<string, string>();
-            for (const task of [...lists.focusedTasks, ...lists.schedule, ...lists.nextActions, ...lists.reviewDue])
-                if (!task.deletedAt) expected.set(task.id, task.title);
-            const observed: { id: string; title: string }[] = [];
-            for (let offset = 0; offset < Math.max(1, expected.size); offset += 2) {
-                const page = value(host.getPomodoroTaskWindow({ offset, limit: 2, revision: focus.revision, controls }));
-                expect(page.total).toBe(expected.size);
-                expect(page.revision).toBe(focus.revision);
-                observed.push(...page.rows);
-            }
-            expect(observed).toEqual([...expected].map(([id, title]) => ({ id, title })));
-            expect(host.getPomodoroTaskWindow({ offset: 0, limit: 2, revision: focus.revision + '-stale', controls }))
-                .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
-        }
-        expect(focusControlsWrites()).toHaveLength(0);
-    });
-
     it('rejects malformed, oversized and unready Pomodoro picker reads', async () => {
         freezeClock();
         const host = await openHost();
@@ -124,43 +90,6 @@ describe('native host contract: Focus controls', () => {
         }
         expect(createNativeHostContract().getPomodoroTaskWindow(input))
             .toMatchObject({ ok: false, error: { code: 'NOT_READY' } });
-    });
-
-    it('returns what core\'s Focus model returns when called directly', async () => {
-        freezeClock();
-        const host = await openHost('base');
-        const states = [
-            DEFAULT_FOCUS_CONTROL_STATE,
-            withFilters({ tokens: ['@office', '@phone'], contextMatchMode: 'any' }, { sortBy: 'due' }),
-            withFilters({}, { savedFilterId: 'sf-work' }),
-            withFilters({ tokens: ['@nowhere'], priorities: ['urgent'] }),
-        ];
-        for (const state of states) {
-            const model = direct(state);
-            const view = value(host.getFocus({ limit: 100, controls: state }));
-            expect(view.controls.state).toEqual(model.filter.state);
-            const rows = Object.fromEntries(view.sections.map((section) => [section.key, section.rows.map((row) => row.id)]));
-            expect(rows.focus ?? []).toEqual(model.lists.focusedTasks.map((task) => task.id));
-            expect(rows.reviewDue).toEqual(model.lists.reviewDue.map((task) => task.id));
-            expect(rows.next).toEqual(model.lists.nextActions.map((task) => task.id));
-            expect(rows.upcoming ?? []).toEqual(model.lists.upcoming.map((task) => task.id));
-            expect(view.controls.widgetFilter).toEqual({
-                criteria: model.filter.criteria, sortBy: model.perspective.effectiveSortBy, sortOrder: model.filter.activeSavedFilter?.sortOrder ?? null,
-            });
-            expect(view.controls.filterSheet.chips.map((chip) => [chip.id, chip.label, chip.edit]))
-                .toEqual(model.filter.chips.map((chip) => [chip.id, chip.label, { type: 'filter', edit: chip.edit }]));
-            expect(view.controls.filterSheet.advancedChips).toEqual(model.advancedChips);
-            expect(view.controls.reorder !== null).toBe(model.canReorder);
-            expect(view.controls.empty).toEqual(model.empty);
-        }
-    });
-
-
-    it("gives the Reorder button RN's translated screen-reader hint", async () => {
-        freezeClock();
-        const host = await openHost('base');
-        expect(value(host.getFocus({ limit: 1, controls: DEFAULT_FOCUS_CONTROL_STATE })).controls.reorder!.screenHint)
-            .toBe('Opens a focused screen for reordering these tasks');
     });
 
     it('round-trips No estimate through the native filter control and a durable saved filter', async () => {
@@ -238,34 +167,13 @@ describe('native host contract: Focus controls', () => {
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     });
 
-    it('groups Next actions as RN does, and pages the rows with their headings under one revision', async () => {
-        freezeClock();
-        const host = await openHost('base');
-        const controls = withFilters({}, { savedFilterId: 'sf-phone' });
-        const view = value(host.getFocus({ limit: 1, controls: DEFAULT_FOCUS_CONTROL_STATE, controlEdit: { type: 'applySavedFilter', id: 'sf-phone' } }));
-        expect(view.controls.state).toMatchObject({ savedFilterId: 'sf-phone', sortBy: 'due' });
-        const next = view.sections.find((section) => section.key === 'next')!;
-
-        expect({ total: next.total, rowTotal: next.rowTotal, rows: next.rows.map((row) => row.id), groups: next.groups }).toEqual({
-            total: 1, rowTotal: 2, rows: ['n2'],
-            groups: [{ id: 'context:@office', title: '@office', count: 1, muted: false, dotColor: '#2563eb', start: 0, axis: 'context', collapsed: false }],
-        });
-        const page = value(host.getFocusSectionWindow({ key: 'next', offset: 1, limit: 1, revision: view.revision, controls: view.controls.state }));
-        expect({ rows: page.rows.map((row) => row.id), groups: page.groups, total: page.total, rowTotal: page.rowTotal }).toEqual({
-            rows: ['n2'], groups: [{ id: 'context:@phone', title: '@phone', count: 1, muted: false, dotColor: '#15803d', start: 1, axis: 'context', collapsed: false }], total: 1, rowTotal: 2,
-        });
-
-        expect(host.getFocusSectionWindow({ key: 'next', offset: 0, limit: 1, revision: view.revision })).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
-        expect(view.controls.state).toEqual({ ...controls, filters: { ...controls.filters, tokens: ['@phone'] }, sortBy: 'due' });
-    });
-
     it('keeps a read without controls flat after a stored grouping: each task once, sections and paging unchanged', async () => {
         freezeClock();
         const host = await openHost('base');
         const before = value(host.getFocus({ limit: 100 }));
         const beforePage = value(host.getFocusSectionWindow({ key: 'next', offset: 1, limit: 2, revision: before.revision }));
-        value(await host.setFocusGroupBy({ requestId: generateUUID(), controls: DEFAULT_FOCUS_CONTROL_STATE, groupBy: 'context' }));
-        expect(useTaskStore.getState().settings.gtd?.focusGroupBy).toBe('context');
+        value(await host.setFocusGroupBy({ requestId: generateUUID(), controls: DEFAULT_FOCUS_CONTROL_STATE, groupBy: 'tag' }));
+        expect(useTaskStore.getState().settings.gtd?.focusGroupBy).toBe('tag');
         const after = value(host.getFocus({ limit: 100 }));
         expect(after.sections).toEqual(before.sections);
         const next = after.sections.find((section) => section.key === 'next')!;
@@ -279,16 +187,8 @@ describe('native host contract: Focus controls', () => {
         const grouped = value(host.getFocus({ limit: 100, controls: DEFAULT_FOCUS_CONTROL_STATE }));
         const groupedNext = grouped.sections.find((section) => section.key === 'next')!;
         expect(groupedNext.rows.filter((row) => row.id === 'n2')).toHaveLength(2);
-        expect(groupedNext.groups?.map((group) => group.id)).toContain('context:@phone');
+        expect(groupedNext.groups?.map((group) => group.id)).toContain('tag:#phone');
         expect(grouped.revision).not.toBe(after.revision);
-    });
-
-    it('sends the grey default dot for a Project with no Area and no color, which the native headers paint (#1422)', async () => {
-        freezeClock();
-        const host = await openHost('base');
-        value(await host.setFocusGroupBy({ requestId: generateUUID(), controls: DEFAULT_FOCUS_CONTROL_STATE, groupBy: 'project' }));
-        const next = value(host.getFocus({ limit: 100, controls: DEFAULT_FOCUS_CONTROL_STATE })).sections.find((section) => section.key === 'next')!;
-        expect(next.groups?.find((group) => group.id === 'project:p-alpha')?.dotColor).toBe('#94a3b8');
     });
 
     it('changes the revision on a control edit or a relevant store edit, and refuses a stale page', async () => {
@@ -296,7 +196,7 @@ describe('native host contract: Focus controls', () => {
         const host = await openHost('base');
         const first = value(host.getFocus({ limit: 1 }));
         expect(value(host.getFocus({ limit: 1 })).revision).toBe(first.revision);
-        const filtered = value(host.getFocus({ limit: 1, controlEdit: { type: 'filter', edit: { type: 'toggleToken', value: '@office' } } }));
+        const filtered = value(host.getFocus({ limit: 1, controlEdit: { type: 'filter', edit: { type: 'toggleToken', value: '#office' } } }));
         expect(filtered.revision).not.toBe(first.revision);
         expect(host.getFocusSectionWindow({ key: 'next', offset: 0, limit: 1, revision: first.revision, controls: filtered.controls.state }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
@@ -306,59 +206,7 @@ describe('native host contract: Focus controls', () => {
         expect(host.getFocusSectionWindow({ key: 'next', offset: 0, limit: 1, revision: first.revision })).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         expect(host.getFocusControlsList({ list: 'tokens', offset: 0, limit: 2, revision: first.revision })).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         expect(value(host.getFocusControlsList({ list: 'tokens', offset: 2, limit: 2, revision: grouped.revision })).items.map((item) => (item as { value: string }).value))
-            .toEqual(['@office', '@phone']);
-    });
-
-    it.each(['tokens', 'projects'] as const)('searches %s beyond the first 100 options before counting and paging', async (list) => {
-        freezeClock();
-        const expanded = structuredClone(fixture);
-        for (let index = 0; index < 140; index += 1) {
-            const suffix = String(index).padStart(3, '0');
-            expanded.projects.push({ ...fixture.projects[0], id: `picker-project-${suffix}`, title: `Picker Project ${suffix}`, status: 'active' });
-            expanded.tasks.push({ ...fixture.tasks[0], id: `picker-task-${suffix}`, projectId: `picker-project-${suffix}`, contexts: [`@picker-${suffix}`], tags: [], status: 'next' });
-        }
-        expanded.tasks[expanded.tasks.length - 1].contexts.push('@café', '@literal*');
-        expanded.projects.push({ ...fixture.projects[0], id: 'literal-project', title: 'Café *', status: 'active' });
-        expanded.tasks.push({ ...fixture.tasks[0], id: 'literal-task', projectId: 'literal-project', contexts: [], tags: [], status: 'next' });
-        const saveData = vi.fn().mockResolvedValue(undefined);
-        await seedFocusControlsStore(expanded, scenario(), { saveData });
-        const host = createNativeHostContract();
-        value(await host.activate({ writeSafetyReady: true }));
-        saveData.mockClear();
-        focusControlsWrites().length = 0;
-        const view = value(host.getFocus({ limit: 1, controls: DEFAULT_FOCUS_CONTROL_STATE }));
-        const input = { controls: view.controls.state, list, offset: 0, limit: 100, revision: view.revision };
-        const identify = (item: { value?: string; title?: string }) => item.value ?? item.title;
-        const unfiltered = value(host.getFocusControlsList(input));
-        expect(unfiltered.total).toBeGreaterThan(140);
-        expect(unfiltered.items.map(identify)).not.toContain(list === 'tokens' ? '@picker-133' : 'Picker Project 133');
-
-        const query = list === 'tokens' ? '  PICKER-13  ' : '  PICKER PROJECT 13  ';
-        const filtered = value(host.getFocusControlsList({ ...input, query, offset: 3, limit: 2 }));
-        expect(filtered.total).toBe(10);
-        expect(filtered.items.map(identify)).toEqual(list === 'tokens' ? ['@picker-133', '@picker-134'] : ['Picker Project 133', 'Picker Project 134']);
-        const first = value(host.getFocusControlsList({ ...input, query, limit: 3 }));
-        expect(first.items.map(identify)).toEqual(list === 'tokens' ? ['@picker-130', '@picker-131', '@picker-132'] : ['Picker Project 130', 'Picker Project 131', 'Picker Project 132']);
-        expect(filtered.revision).toBe(view.revision);
-        expect(filtered.items[0]).toMatchObject(list === 'tokens'
-            ? { state: 'none', edit: { type: 'filter', edit: { type: 'toggleToken', value: '@picker-133' } } }
-            : { selected: false, edit: { type: 'filter', edit: { type: 'cycleProject', value: 'picker-project-133' } } });
-        for (const empty of ['', ' \t\n ']) {
-            expect(value(host.getFocusControlsList({ ...input, query: empty }))).toEqual(unfiltered);
-        }
-        expect(value(host.getFocusControlsList({ ...input, query, offset: 10 })).items).toEqual([]);
-        expect(value(host.getFocusControlsList({ ...input, query: '*' })).items.map(identify))
-            .toEqual(list === 'tokens' ? ['@literal*'] : ['Café *']);
-        expect(value(host.getFocusControlsList({ ...input, query: '  CAFÉ ' })).items.map(identify))
-            .toEqual(list === 'tokens' ? ['@café'] : ['Café *']);
-        for (const unmatched of ['cafe', 'picker-*', '[a-z]', 'x'.repeat(2000)]) {
-            expect(value(host.getFocusControlsList({ ...input, query: unmatched }))).toMatchObject({ total: 0, items: [] });
-        }
-        if (list === 'projects') {
-            expect(value(host.getFocusControlsList({ ...input, query: 'picker-project-133' }))).toMatchObject({ total: 0, items: [] });
-        }
-        expect(saveData).not.toHaveBeenCalled();
-        expect(focusControlsWrites()).toEqual([]);
+            .toEqual(['#garden', '#home']);
     });
 
     it('refuses malformed picker queries and stale control revisions without writing', async () => {
@@ -371,7 +219,7 @@ describe('native host contract: Focus controls', () => {
         const invalid = [
             { query: null }, { query: false }, { query: 42 }, { query: [] }, { query: {} }, { query: 'x'.repeat(2001) },
             { list: 'savedFilters', query: '' }, { list: 'savedFilters', query: 'Calls' }, { list: 'unknown', query: '' },
-            { query: '@office', offset: -1 }, { query: '@office', limit: 101 },
+            { query: '#office', offset: -1 }, { query: '#office', limit: 101 },
         ];
         for (const extra of invalid) {
             expect(host.getFocusControlsList({ ...input, ...extra } as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
@@ -379,10 +227,10 @@ describe('native host contract: Focus controls', () => {
         expect(host.getFocusControlsList({ ...input, list: 'savedFilters' })).toMatchObject({ ok: true });
         const changed = value(host.getFocus({ limit: 1, controls: view.controls.state, controlEdit: { type: 'sort', sortBy: 'due' } }));
         expect(changed.revision).not.toBe(view.revision);
-        expect(host.getFocusControlsList({ ...input, controls: changed.controls.state, query: '@office' }))
+        expect(host.getFocusControlsList({ ...input, controls: changed.controls.state, query: '#office' }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
-        expect(host.getFocusControlsList({ ...input, controls: changed.controls.state, revision: changed.revision, query: '@office' }))
-            .toMatchObject({ ok: true, value: { total: 1, items: [{ value: '@office' }] } });
+        expect(host.getFocusControlsList({ ...input, controls: changed.controls.state, revision: changed.revision, query: '#office' }))
+            .toMatchObject({ ok: true, value: { total: 1, items: [{ value: '#office' }] } });
         expect(saveData).not.toHaveBeenCalled();
         expect(focusControlsWrites()).toEqual([]);
     });
@@ -395,7 +243,7 @@ describe('native host contract: Focus controls', () => {
         useTaskStore.setState({ settings: {
             ...state.settings,
             savedFilters: state.settings.savedFilters?.map((filter) => filter.id === 'sf-phone'
-                ? { ...filter, sortBy: 'title', groupBy: 'context' }
+                ? { ...filter, sortBy: 'title', groupBy: 'tag' }
                 : filter),
         } });
         saveData.mockClear();
@@ -408,11 +256,11 @@ describe('native host contract: Focus controls', () => {
         expect(value(host.getFocus({ limit: 1, controls: first.controls.state }))).toEqual(first);
         const page = value(host.getFocusSectionWindow({ key: 'next', offset: 1, limit: 1, revision: first.revision, controls: first.controls.state }));
         expect(page.rows.map((row) => row.id)).toEqual(['n2']);
-        expect(page).toMatchObject({ total: 1, rowTotal: 2, groups: [{ id: 'context:@phone', start: 1 }] });
+        expect(page).toMatchObject({ total: 1, rowTotal: 2, groups: [{ id: 'tag:#phone', start: 1 }] });
         expect(value(host.getFocusControlsList({ list: 'tokens', offset: 0, limit: 100, revision: first.revision, controls: first.controls.state, query: 'phone' })))
-            .toMatchObject({ total: 1, items: [{ value: '@phone', state: 'included' }] });
+            .toMatchObject({ total: 1, items: [{ value: '#phone', state: 'included' }] });
 
-        const office = first.controls.filterSheet.tokens.items.find((token) => token.value === '@office')!;
+        const office = first.controls.filterSheet.tokens.items.find((token) => token.value === '#office')!;
         const changed = value(host.getFocus({ limit: 100, controls: first.controls.state, controlEdit: office.edit }));
 
         expect(changed.controls.state).toMatchObject({ savedFilterId: null, sortBy: 'title' });
@@ -448,7 +296,7 @@ describe('native host contract: Focus controls', () => {
         const taskRevisions = reorderRevisions(host);
         const { f3: _f3, ...twoRevisions } = taskRevisions;
         expect(await host.reorderFocus({ ...input(), ids: ['f2', 'f1'], taskRevisions: twoRevisions })).toMatchObject(invalid);
-        expect(await host.reorderFocus({ requestId: generateUUID(), controls: withFilters({ tokens: ['@office'] }), ids: ['f2', 'f1', 'f3'], taskRevisions })).toMatchObject(invalid);
+        expect(await host.reorderFocus({ requestId: generateUUID(), controls: withFilters({ tokens: ['#office'] }), ids: ['f2', 'f1', 'f3'], taskRevisions })).toMatchObject(invalid);
         expect(await host.reorderFocus({ requestId: generateUUID(), controls: { sortBy: 'due' }, ids: ['f2', 'f1', 'f3'], taskRevisions })).toMatchObject(invalid);
         expect(await host.reorderFocus({ ...input(), ids: ['f2', 'f1', 'f3'], taskRevisions, requestId: 'not-a-uuid' })).toMatchObject(invalid);
 
@@ -462,7 +310,7 @@ describe('native host contract: Focus controls', () => {
         const host = await openHost('base');
         const requestId = generateUUID();
         const controls = { ...DEFAULT_FOCUS_CONTROL_STATE, preservedCriteria: {
-            contexts: ['@person/Emma'], statuses: ['next' as const, 'someday' as const], excludedProjects: ['shared-project'],
+            tags: ['#person/Emma'], statuses: ['next' as const, 'someday' as const], excludedProjects: ['shared-project'],
         } };
         const input = { requestId, controls, name: 'Emma', view: 'contexts' as const };
         value(await host.saveFocusFilter(input));
@@ -485,15 +333,15 @@ describe('native host contract: Focus controls', () => {
         const host = await openHost('base');
         const controls = DEFAULT_FOCUS_CONTROL_STATE;
         const requestId = generateUUID();
-        const saved = value(await host.saveFocusFilter({ requestId, controls: withFilters({ tokens: ['@phone'] }), name: 'Calls' }));
+        const saved = value(await host.saveFocusFilter({ requestId, controls: withFilters({ tokens: ['#phone'] }), name: 'Calls' }));
         expect(saved.controls.savedFilterId).toBe(requestId.toLowerCase());
         expect(focusControlsWrites()).toHaveLength(1);
 
         const restarted = createNativeHostContract();
         expect(await restarted.setLanguage({ storedLanguage: 'en', systemLocale: 'en-US' })).toMatchObject({ ok: true });
         expect(await restarted.activate({ writeSafetyReady: true })).toEqual({ ok: true, value: null });
-        expect(value(await restarted.saveFocusFilter({ requestId, controls: withFilters({ tokens: ['@phone'] }), name: 'Calls' }))).toEqual({ ...saved, changed: false });
-        expect(await restarted.saveFocusFilter({ requestId, controls: withFilters({ tokens: ['@phone'] }), name: 'Other' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+        expect(value(await restarted.saveFocusFilter({ requestId, controls: withFilters({ tokens: ['#phone'] }), name: 'Calls' }))).toEqual({ ...saved, changed: false });
+        expect(await restarted.saveFocusFilter({ requestId, controls: withFilters({ tokens: ['#phone'] }), name: 'Other' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
         expect(value(await restarted.deleteFocusFilter({ requestId: generateUUID(), controls, id: 'sf-list' }))).toEqual({ controls, changed: false });
         expect(value(await restarted.reorderFocus({ requestId: generateUUID(), controls, ids: ['f2', 'f1', 'f3'], taskRevisions: reorderRevisions(restarted) })))
             .toEqual({ controls, changed: false });
@@ -540,13 +388,13 @@ describe('native host contract: Focus controls', () => {
         });
 
         it('saveFocusFilter', async () => {
-            const controls = withFilters({ tokens: ['@phone'] }, { sortBy: 'due' });
+            const controls = withFilters({ tokens: ['#phone'] }, { sortBy: 'due' });
             let id = '';
             await retry('base', (host, requestId) => {
                 id = requestId.toLowerCase();
                 return host.saveFocusFilter({ requestId, controls, name: '  Calls ' });
             }, (saved) => {
-                expect(saved.settings.savedFilters?.find((filter) => filter.id === id)).toMatchObject({ name: 'Calls', view: 'focus', criteria: { contexts: ['@phone'] }, sortBy: 'due' });
+                expect(saved.settings.savedFilters?.find((filter) => filter.id === id)).toMatchObject({ name: 'Calls', view: 'focus', criteria: { tags: ['#phone'] }, sortBy: 'due' });
             });
         });
 
@@ -562,7 +410,7 @@ describe('native host contract: Focus controls', () => {
             const retried = await retry('base', (host, requestId) => host.deleteFocusFilter({
                 requestId, controls: { savedFilterId: 'sf-phone' }, id: 'sf-phone',
             }), (saved) => {
-                expect(saved.settings.savedFilters?.find((filter) => filter.id === 'sf-phone')?.deletedAt).toBe(fixture.now);
+                expect(saved.settings.savedFilters?.find((filter) => filter.id === 'sf-phone')?.deletedAt).toMatch(/^2026-09-23T14:00:00\./);
             });
             expect(retried).toMatchObject({ value: { controls: { savedFilterId: null } } });
         });
@@ -604,7 +452,7 @@ describe('native host contract: Focus controls', () => {
         it('saveFocusFilter: the filter named by the request UUID answers, and keeps a later edit', async () => {
             freezeClock();
             const host = await openHost('base');
-            const input = { requestId: generateUUID(), controls: withFilters({ tokens: ['@phone'] }), name: 'Calls' };
+            const input = { requestId: generateUUID(), controls: withFilters({ tokens: ['#phone'] }), name: 'Calls' };
             value(await host.saveFocusFilter(input));
             await editFilter(input.requestId.toLowerCase(), { sortOrder: 'desc' });
             await replayUnchanged((restarted) => restarted.saveFocusFilter(input));

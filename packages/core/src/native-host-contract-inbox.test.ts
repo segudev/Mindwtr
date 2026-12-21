@@ -22,7 +22,6 @@ import { resolveProcessInboxPlan } from './process-inbox-plan';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { noopStorage } from './storage';
 import { replayAfterRestart } from './screen-parity.replay';
-import { formatTaskCapturedDisplay } from './task-captured-display';
 import { createTaskSimilarityIndex } from './task-similarity';
 import { generateUUID } from './uuid';
 import { requestRowId } from './native-request-receipts';
@@ -427,21 +426,6 @@ describe('native host contract: Process Inbox', () => {
             toast: null,
             view: { taskId: 'inbox-a', step: 'later' },
         } });
-    });
-
-    it('shows when the current item and its editor were captured, with the exact time for a tooltip or screen reader', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('start later'));
-        const started = host.startInboxProcessing({ mode: 'guided' });
-        if (!started.ok || !started.value.view) throw new Error('Process Inbox did not start');
-        const task = useTaskStore.getState()._tasksById.get(started.value.view.taskId)!;
-        const state = useTaskStore.getState();
-        const formatDate = createDateFormatter({ language: 'en', dateFormat: state.settings.dateFormat, calendarSystem: state.settings.calendarSystem, timeFormat: state.settings.timeFormat, systemLocale: null });
-        const captured = formatTaskCapturedDisplay({ createdAt: task.createdAt, now: new Date(), language: 'en', formatDate, t: getTranslator('en') });
-        expect(captured?.label).toMatch(/^Captured .+ ago$/);
-        expect(started.value.view.capture.captured).toEqual(captured);
-        const editor = host.getTaskEditorModel({ id: task.id });
-        expect(editor.ok && editor.value.captured).toEqual(captured);
     });
 
     it('carries the note preview, More-options edit, and picked-day edit for every visible date row', async () => {

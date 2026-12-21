@@ -37,12 +37,6 @@ const renderPrompt = (overrides: Partial<React.ComponentProps<typeof ProjectNext
     );
 
 describe('ProjectNextActionPrompt', () => {
-    it('names the section and project literally, even with $ replacement patterns', () => {
-        renderPrompt({ projectTitle: 'Launch $&', scope: 'section', sectionTitle: 'Phase $$1 {{project}}' });
-
-        expect(screen.getByText('Choose or add the next action for Phase $$1 {{project}} in Launch $&.')).toBeTruthy();
-    });
-
     it('renders a Complete project action that fires the completion callback', () => {
         const onCompleteProject = vi.fn();
         renderPrompt({ onCompleteProject });

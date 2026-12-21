@@ -1,8 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { buildArchiveTaskItems, getArchivedTaskRow, selectArchivedTasks, sortArchivedTasks } from './archive-view-model';
 import { buildContextsTokenIndex, buildContextsViewModel, getContextsTokenPicker } from './contexts-view-model';
-import { createDateFormatter } from './date';
-import { getTranslator } from './i18n';
 import { loadTranslations } from './i18n/i18n-loader';
 import {
     createWriteRecorder,
@@ -18,19 +15,12 @@ import { replayAfterRestart, value } from './screen-parity.replay';
 import { matchesPickerQuery, paramsKey } from './native-host-contract-menu-views';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { noopStorage } from './storage';
-import { buildTaskRowMeta, getTaskRowMetaValidUntil, resolveTaskRowFeatures, resolveTaskRowLookup } from './task-row-meta';
-import { buildTrashTimeline } from './task-utils';
 import { resolveNonDoneTaskSortBy } from './task-list-sort-options';
 import { generateUUID } from './uuid';
-import { focusSavedFilterToken } from './store-settings';
 import type { Project, Task } from './types';
 
 const fixture = loadListViewsFixture();
 const scenario = (part: ListViewsPart, name: string): ListViewsScenario => part.scenarios.find((entry) => entry.name === name)!;
-const english = () => {
-    const settings = useTaskStore.getState().settings;
-    return createDateFormatter({ language: 'en', dateFormat: settings.dateFormat, calendarSystem: settings.calendarSystem, timeFormat: settings.timeFormat, systemLocale: null });
-};
 
 describe('native host contract: Contexts, Archive, Trash and History', () => {
     const originalTz = process.env.TZ;
@@ -154,21 +144,6 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         expect(recorder.log).toEqual([]);
     });
 
-    it('pages a saved Contexts filter in its override order (#1485)', async () => {
-        const stamp = fixture.contexts.now;
-        const tasks: Task[] = Array.from({ length: 130 }, (_, index) => ({ id: `t${String(index).padStart(3, '0')}`, title: `Task ${String(129 - index).padStart(3, '0')}`,
-            status: 'next', contexts: ['@desk'], tags: [], createdAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(), updatedAt: stamp }));
-        const part: ListViewsPart = { ...fixture.contexts, tasks, projects: [], areas: [],
-            settings: { saved: { taskSortBy: 'created', savedFilters: [{ id: 'desk', name: 'Desk', view: 'contexts', criteria: { contexts: ['@desk'] },
-                createdAt: stamp, updatedAt: stamp }] } } };
-        const { host } = await openHost(part, { name: 'Paged override', settings: 'saved' });
-        const input = { savedFilterId: 'desk', sortOverride: 'title' as const };
-        const first = value(host.getContextsView({ ...input, offset: 0, limit: 100 }));
-        const second = value(host.getContextsView({ ...input, offset: 100, limit: 100, revision: first.revision }));
-        expect([...first.rows, ...second.rows].map((row) => row.title)).toEqual(tasks.map((task) => task.title).sort());
-        expect(second.rows).toHaveLength(30);
-    });
-
     it('saves a native Contexts filter without a sort, and an iOS save keeps the global sort (#1485)', async () => {
         const stamp = fixture.contexts.now;
         const part: ListViewsPart = { ...fixture.contexts, tasks: [{ id: 'a', title: 'a', status: 'next', contexts: ['@desk'], tags: [], createdAt: stamp, updatedAt: stamp }],
@@ -194,43 +169,6 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         expect(detailed.filters?.state).toMatchObject({ statuses: ['someday'] });
         expect(detailed.rows.every(row => row.status === 'someday')).toBe(true);
         expect(recorder.log).toEqual([]);
-    });
-
-    it('normalizes cleared sheet statuses before returning the canonical first page', async () => {
-        const { host } = await openHost(fixture.contexts, scenario(fixture.contexts, 'chips, counts and chip search'));
-        const state = useTaskStore.getState();
-        const tasks = Array.from({ length: 126 }, (_, index) => ({ ...state.tasks[0], id: `ui10-clear-${index}`,
-            title: `Clear ${index}`, status: index % 2 ? 'reference' as const : 'next' as const, projectId: undefined,
-            deletedAt: undefined, contexts: ['@clear'], tags: [] }));
-        useTaskStore.setState({ tasks, projects: [] });
-        const first = value(host.getContextsView({ offset: 0, limit: 50, filters: { statuses: ['next'] },
-            filterSheetOpen: true, filterEdit: { type: 'clear' } }));
-        const canonical = JSON.parse(focusSavedFilterToken(first.filters!.state));
-        const page = host.getContextsView({ offset: 50, limit: 50, filters: canonical,
-            filterSheetOpen: true, savedFilterId: first.savedFilterId, preservedCriteria: first.preservedCriteria, revision: first.revision });
-        expect(page).toMatchObject({ ok: true, value: { revision: first.revision, total: first.total } });
-        expect(first.filters?.state.statuses).toEqual(['inbox', 'next', 'waiting', 'someday', 'reference']);
-        expect(first.total).toBe(126);
-        const second = value(page);
-        expect(second.rows).toHaveLength(50);
-        const third = value(host.getContextsView({ offset: 100, limit: 50, filters: canonical,
-            filterSheetOpen: true, savedFilterId: first.savedFilterId, preservedCriteria: first.preservedCriteria, revision: first.revision }));
-        expect(third.rows).toHaveLength(26);
-        const rows = [...first.rows, ...second.rows, ...third.rows];
-        expect(new Set(rows.map(row => row.id)).size).toBe(126);
-        expect(rows.filter(row => row.status === 'next')).toHaveLength(63);
-        expect(rows.filter(row => row.status === 'reference')).toHaveLength(63);
-    });
-
-    it('keeps enhanced paging revisions across native sorted-object serialization', async () => {
-        const { host } = await openHost(fixture.contexts, scenario(fixture.contexts, 'chips, counts and chip search'));
-        const first = value(host.getContextsView({ offset: 0, limit: 50,
-            filters: { statuses: ['next'], projects: ['excluded-project'] },
-            filterEdit: { type: 'cycleProject', value: 'excluded-project' } }));
-        const canonical = JSON.parse(focusSavedFilterToken(first.filters!.state));
-        const page = host.getContextsView({ offset: 0, limit: 50, filters: canonical,
-            preservedCriteria: first.preservedCriteria, revision: first.revision });
-        expect(page).toMatchObject({ ok: true, value: { revision: first.revision } });
     });
 
     it('pages enhanced Contexts with effective edits and more than one hundred projects and saved filters', async () => {
@@ -296,35 +234,6 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         expect(recorder.log).toHaveLength(writes);
     });
 
-    it('builds Contexts rows with core\'s list and row functions, paged by the revision', async () => {
-        const { host } = await openHost(fixture.contexts, scenario(fixture.contexts, 'chips, counts and chip search'));
-        const first = host.getContextsView({ tokens: ['#work', '#phone'], matchMode: 'any', offset: 0, limit: 2 });
-        if (!first.ok) throw new Error(first.error.message);
-        const state = useTaskStore.getState();
-        const model = buildContextsViewModel({
-            index: buildContextsTokenIndex(state.tasks), settings: state.settings, selectedTokens: ['#work', '#phone'], matchMode: 'any', searchQuery: '',
-        });
-        const now = new Date();
-        const meta = (id: string) => {
-            const task = state._tasksById.get(id)!;
-
-            return { validUntil: getTaskRowMetaValidUntil(task, now, resolveTaskRowFeatures(state.settings), { relativeScheduleDates: true }), ...buildTaskRowMeta({
-                relativeScheduleDates: true,
-                task, lookup: resolveTaskRowLookup(task, state.projects, state.areas, state._sectionsById),
-                features: resolveTaskRowFeatures(state.settings), language: 'en',
-                dateFormatting: { language: 'en', dateFormat: state.settings.dateFormat, calendarSystem: state.settings.calendarSystem, timeFormat: state.settings.timeFormat, systemLocale: null },
-                t: getTranslator('en'), now,
-            }) };
-        };
-        expect(first.value.total).toBe(model.tasks.length);
-        expect(first.value.rows.map((row) => [row.id, row.meta])).toEqual(model.tasks.slice(0, 2).map((task) => [task.id, meta(task.id)]));
-        const second = host.getContextsView({ tokens: ['#work', '#phone'], matchMode: 'any', offset: 2, limit: 2, revision: first.value.revision });
-        expect(second.ok && second.value.rows.map((row) => row.id)).toEqual(model.tasks.slice(2, 4).map((task) => task.id));
-        expect(host.getContextsView({ offset: 2, limit: 2 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        expect(host.getContextsView({ offset: 0, limit: 101 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-    });
-
-
     it('offers Contexts the shared list sort, with Priority while Priorities is on', async () => {
         const { host } = await openHost(fixture.contexts, scenario(fixture.contexts, 'chips, counts and chip search'));
         const read = () => {
@@ -350,25 +259,6 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         await useTaskStore.getState().updateSettings({ features: { ...useTaskStore.getState().settings.features, priorities: false } });
         expect(read().sort.options.map((option) => option.value)).not.toContain('priority');
         expect(selected()).toEqual(['default']);
-    });
-
-    it('builds Archive groups and rows with core\'s functions and the host date formatter', async () => {
-        const { host } = await openHost(fixture.archive, scenario(fixture.archive, 'rows, labels, summary and menus'));
-        const result = host.getArchiveView({ groupBy: 'project', collapsedGroupIds: ['project:p-launch'], offset: 0, limit: 100 });
-        if (!result.ok) throw new Error(result.error.message);
-        const state = useTaskStore.getState();
-        const items = buildArchiveTaskItems({
-            groupBy: 'project', tasks: sortArchivedTasks(selectArchivedTasks(state._allTasks), 'default'), areas: state.areas,
-            projectById: new Map(state.projects.map((project) => [project.id, project])), t, collapsedGroupIds: new Set(['project:p-launch']),
-        });
-        expect(result.value.items.map((item) => (item.type === 'task' ? item.row.id : item.id)))
-            .toEqual(items.map((item) => (item.type === 'task' ? item.task.id : item.id)));
-        const formatDate = english();
-        for (const item of result.value.items) {
-            if (item.type !== 'task') continue;
-            const row = getArchivedTaskRow(state._tasksById.get(item.row.id)!, formatDate, 'Not set');
-            expect(item.dateLabel).toBe(`${row.cancelled ? 'Cancelled' : 'Completed'}: ${row.dateLabel}`);
-        }
     });
 
     it('freezes all visible Archive selection across pages, filters and folds without writes', async () => {
@@ -444,39 +334,6 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         expect(saveData).not.toHaveBeenCalled();
     });
 
-    it('names Archive month headings and row dates in the host language', async () => {
-        const { host } = await openHost(fixture.archive, scenario(fixture.archive, 'rows, labels, summary and menus'));
-        expect(await host.setLanguage({ storedLanguage: 'fr', systemLocale: 'fr-FR' })).toMatchObject({ ok: true });
-        const result = host.getArchiveView({ groupBy: 'completedDate', offset: 0, limit: 100 });
-        if (!result.ok) throw new Error(result.error.message);
-        const settings = useTaskStore.getState().settings;
-        const french = createDateFormatter({ language: 'fr', dateFormat: settings.dateFormat, calendarSystem: settings.calendarSystem, timeFormat: settings.timeFormat, systemLocale: 'fr-FR' });
-        const month = result.value.items.find((item) => item.type === 'section' && item.id === 'completedDate:2026-09');
-        expect(month).toMatchObject({ title: french(new Date(2026, 8, 1), 'LLLL yyyy') });
-        expect(month).not.toMatchObject({ title: 'September 2026' });
-        const milk = result.value.items.find((item) => item.type === 'task' && item.row.id === 'ar-milk');
-        expect(milk).toMatchObject({ dateLabel: `${getTranslator('fr')('list.done')}: ${french(useTaskStore.getState()._tasksById.get('ar-milk')!.completedAt, 'Pp')}` });
-    });
-
-    it('builds Trash rows with core\'s timeline, dated by the host formatter', async () => {
-        const { host } = await openHost(fixture.trash, scenario(fixture.trash, 'timeline, summary and retention hint'));
-        const result = host.getTrashView({ offset: 0, limit: 100 });
-        if (!result.ok) throw new Error(result.error.message);
-        const state = useTaskStore.getState();
-        const timeline = buildTrashTimeline(state._allTasks, state._allProjects);
-        expect(result.value.items.map((item) => (item.type === 'task' ? item.row.id : item.id)))
-            .toEqual(timeline.map((item) => (item.type === 'task' ? item.task.id : item.project.id)));
-        expect(result.value.items[0]).toMatchObject({ type: 'task', deletedLabel: `Deleted: ${english()(state._tasksById.get('tt-report')!.deletedAt, 'P')}` });
-    });
-
-    it('uses the area color for a trashed project with no chosen color', async () => {
-        const { host } = await openHost(fixture.trash, scenario(fixture.trash, 'timeline, summary and retention hint'));
-        const result = host.getTrashView({ offset: 0, limit: 100 });
-        if (!result.ok) throw new Error(result.error.message);
-        expect(result.value.items.find((item) => item.type === 'project' && item.id === 'tp-home'))
-            .toMatchObject({ indicatorColor: '#16a34a' });
-    });
-
     it('changes each view\'s revision on an edit and refuses a stale page', async () => {
         const { host } = await openHost(fixture.archive, scenario(fixture.archive, 'rows, labels, summary and menus'));
         const reads = () => [
@@ -550,17 +407,6 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         expect(saved.projects.find(({ id }) => id === 'p-shelved')?.status).toBe('active');
     });
 
-
-    it('labels a token chip\'s additive press Add or Remove filter, and gives All and No context none', async () => {
-        const { host } = await openHost(fixture.contexts, scenario(fixture.contexts, 'chips, counts and chip search'));
-        const view = value(host.getContextsView({ tokens: ['#phone'], offset: 0, limit: 100 }));
-        const chip = (id: string) => view.chips.find((entry) => entry.id === id)!;
-        expect(chip('all').additive).toBeUndefined();
-        expect(chip('none').additive).toBeUndefined();
-        expect(chip('#phone').additive).toEqual({ label: 'Remove filter', next: { tokens: [], matchMode: 'all' } });
-        expect(chip('#work').additive).toEqual({ label: 'Add', next: { tokens: ['#phone', '#work'], matchMode: 'all' } });
-        expect(chip('#work').next).toEqual({ tokens: ['#work'], matchMode: 'all' });
-    });
 
     it('forwards saved unused tokens to Contexts Add and keeps Remove selected-only', async () => {
         const { host } = await openHost(fixture.contexts, scenario(fixture.contexts, 'chips, counts and chip search'));

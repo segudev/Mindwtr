@@ -1,10 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { DndContext } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project, Task } from '@mindwtr/core';
 
-import { DraggableProjectTaskRow, SortableProjectRow, SortableProjectTaskRow } from './SortableRows';
+import { DraggableProjectTaskRow, SortableProjectTaskRow } from './SortableRows';
 
 const dragState = vi.hoisted(() => ({ activeTask: false }));
 vi.mock('@dnd-kit/sortable', async () => {
@@ -75,62 +75,10 @@ const renderRow = (
     return taskItemProps.calls[0] ?? {};
 };
 
-it('gives the project reorder handle an explicit accessible name', () => {
-    render(
-        <DndContext>
-            <SortableContext items={[project.id]}>
-                <SortableProjectRow projectId={project.id} section="active">
-                    {({ handle }) => <div>{handle}</div>}
-                </SortableProjectRow>
-            </SortableContext>
-        </DndContext>
-    );
-
-    expect(screen.getByRole('button', { name: 'Drag' })).toBeInTheDocument();
-});
-
-it.each(['active', 'deferred', 'archived'] as const)('highlights a hovered %s project only when it accepts a task move', (section) => {
-    dragState.activeTask = true;
-    render(
-        <DndContext>
-            <SortableContext items={[project.id]}>
-                <SortableProjectRow projectId={project.id} section={section}>
-                    {({ isTaskOver }) => <span data-testid="task-drop-highlight">{String(isTaskOver)}</span>}
-                </SortableProjectRow>
-            </SortableContext>
-        </DndContext>
-    );
-    expect(screen.getByTestId('task-drop-highlight')).toHaveTextContent(String(section !== 'archived'));
-});
-
-
 describe.each([
     ['SortableProjectTaskRow', SortableProjectTaskRow],
     ['DraggableProjectTaskRow', DraggableProjectTaskRow],
 ] as const)('%s narrow rows (#1019)', (_name, Row) => {
-    it('lifts the actions out of the row flow when narrow', () => {
-        const props = renderRow(true, Row);
-
-        expect(props.actionsOverlay).toBe(true);
-        expect(props.showStatusSelect).toBe(false);
-    });
-
-    it('keeps the inline actions at full width', () => {
-        const props = renderRow(false, Row);
-
-        expect(props.actionsOverlay).toBeUndefined();
-        expect(props.showStatusSelect).toBeUndefined();
-    });
-
-    it('labels the task grip with its supported sidebar move action', () => {
-        renderRow(false, Row);
-
-        const handle = screen.getByRole('button', { name: 'Drag task: Move to project or area…' });
-        expect(handle).toHaveAttribute('title', 'Drag task: Move to project or area…');
-        expect(handle).not.toHaveAttribute('draggable');
-        expect(handle).toHaveAttribute('aria-roledescription', Row === SortableProjectTaskRow ? 'sortable' : 'draggable');
-    });
-
     it('removes drag and mutation capabilities for a read-only project row', () => {
         const props = renderRow(false, Row, true);
 

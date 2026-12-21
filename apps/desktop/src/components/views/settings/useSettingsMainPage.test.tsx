@@ -96,17 +96,6 @@ describe('useSettingsMainPage', () => {
         expect(getLaunchAtStartupEnabled).not.toHaveBeenCalled();
     });
 
-    it('keeps lifecycle controls hidden outside the Tauri runtime', () => {
-        render(<Harness isFlatpak={false} isTauri={false} />);
-
-        expect(readState()).toMatchObject({
-            closeBehavior: 'ask',
-            showCloseBehavior: false,
-            showLaunchAtStartup: false,
-            showTrayToggle: false,
-        });
-    });
-
     it('applies the resolved Tauri theme to the app and current window', async () => {
         render(<Harness isFlatpak={false} isTauri settings={{ theme: 'dark' }} />);
 

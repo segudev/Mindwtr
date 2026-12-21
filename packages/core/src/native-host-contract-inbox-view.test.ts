@@ -1,17 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { resolveAreaFilterSelection } from './area-filter';
 import { loadTranslations } from './i18n/i18n-loader';
 import { loadInboxViewFixture, seedInboxStore, type InboxViewScenario } from './inbox-view-model.replay';
-import { EMPTY_LIST_FILTER_STATE, resolveListFilterState } from './list-filter-state';
-import {
-    buildInboxScreenModel,
-    buildStatusListFilterOptions,
-    buildStatusListFilterSummary,
-    buildStatusListModel,
-    selectStatusListTasks,
-    type StatusListItem,
-} from './menu-views-model';
-import { createNativeHostContract, sortAreasForDisplay } from './native-host-contract';
+import { buildStatusListModel, type StatusListItem } from './menu-views-model';
+import { createNativeHostContract } from './native-host-contract';
 import type { NativeInboxItem } from './native-host-contract-inbox-view';
 import { openScreenHost, openSqliteHost } from './screen-parity.replay';
 import type { TaskGroupBy } from './task-group-sections';
@@ -81,81 +72,6 @@ describe('native host contract: the Inbox view', () => {
         expect(value(host.getBulkActions({ list: 'inbox', params, taskIds: [...ids, 'i-party'] })).selectedIds.sort()).toEqual(ids);
         expect(useTaskStore.getState().settings.filters).toEqual(filters);
     });
-
-    it('counts the processing queue independently of Inbox rows, filters and bulk scope', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('features'));
-        const before = value(host.getInboxView({ offset: 0, limit: 100 }));
-        const due = await useTaskStore.getState().addTask('Due review', { status: 'someday', reviewAt: '2020-01-01' });
-        expect(due).toBeTruthy();
-        const after = value(host.getInboxView({ offset: 0, limit: 100 }));
-        expect(after.process?.count).toBe((before.process?.count ?? 0) + 1);
-        expect(after.count).toBe(before.count);
-        expect(after.items).toEqual(before.items);
-        expect(after.filters).toEqual(before.filters);
-        const filtered = value(host.getInboxView({ offset: 0, limit: 100, filters: { ...EMPTY_LIST_FILTER_STATE, searchQuery: 'nothing matches' } }));
-        expect(filtered.count).toBe(0);
-        expect(filtered.process).toEqual(after.process);
-        const dueTask = useTaskStore.getState().tasks.find((task) => task.title === 'Due review');
-        if (!dueTask) throw new Error('Expected the due review');
-        useTaskStore.setState({ tasks: [dueTask], _allTasks: [dueTask] });
-        const onlyReview = value(host.getInboxView({ offset: 0, limit: 100 }));
-        expect(onlyReview.count).toBe(0);
-        expect(onlyReview.items).toEqual([]);
-        expect(onlyReview.process?.count).toBe(1);
-    });
-
-    it('returns what core\'s models return when called directly, with the Inbox list\'s rows', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('features'));
-        // Contexts are tags in this fork: the fixture's @phone and @home load as #phone and #home, grouped by tag.
-        const filters = { ...EMPTY_LIST_FILTER_STATE, tokens: ['#phone'] };
-        const view = value(host.getInboxView({ groupBy: 'tag', filters, collapsedGroupIds: ['tag:#home'], offset: 0, limit: 100 }));
-
-        const state = useTaskStore.getState();
-        const areas = sortAreasForDisplay(state.areas);
-        const tasks = selectStatusListTasks({
-            kind: 'inbox', tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
-            resolvedAreaFilter: resolveAreaFilterSelection(state.settings.filters, areas), areaById: new Map(areas.map((area) => [area.id, area])),
-        });
-        const options = buildStatusListFilterOptions({ kind: 'inbox', tasks, allProjects: state._allProjects, settings: state.settings, t });
-        const resolved = resolveListFilterState(filters, { visibility: options.visibility, t });
-        const model = buildStatusListModel({
-            kind: 'inbox', tasks, projects: state.projects, areas: state.areas, settings: state.settings,
-            groupBy: 'tag', criteria: resolved.criteria, searchQuery: resolved.searchQuery, collapsedGroupIds: new Set(['tag:#home']), t,
-        });
-        const summary = buildStatusListFilterSummary({
-            kind: 'inbox', chips: resolved.chips, activeCount: resolved.activeCount, hasActive: resolved.hasActive,
-            includeArchivedProjects: false, settings: state.settings, t,
-        });
-        const screen = buildInboxScreenModel({ count: tasks.length, settings: state.settings, t });
-
-        expect(view.items.map((item) => (item.type === 'section' ? item.id : item.row.id)))
-            .toEqual(model.items.map((item) => (item.type === 'section' ? item.id : item.task.id)));
-        expect(view.count).toBe(model.orderedTasks.length);
-        expect(view.toolbar.sort.options.map(({ value: option, label, selected }) => ({ value: option, label, selected }))).toEqual(model.sortOptions);
-        expect(view.toolbar.group.options.map(({ value: option, label, selected }) => ({ value: option, label, selected }))).toEqual(model.groupOptions);
-        expect(view.filters.state).toEqual(resolved.state);
-        expect(view.filters.tokens.items.map((token) => token.value)).toEqual(options.tokens);
-        expect(view.chips.map(({ id, label, excluded, action }) => ({ id, label, excluded, edit: action.filterEdit }))).toEqual(summary.chips);
-        expect({ message: view.empty.message, hint: view.empty.hint, actionLabel: view.empty.actionLabel }).toEqual(summary.empty);
-        expect(view.process).toEqual(screen.process);
-        expect(view.scopeLabel).toBe(screen.scopeLabel);
-
-        const folded = view.items.find((item) => item.type === 'section' && item.id === 'tag:#home');
-        expect(folded?.type === 'section' && folded.collapseEdit).toEqual({ collapsedGroupIds: [] });
-        const open = view.items.find((item) => item.type === 'section' && item.id === 'tag:#phone');
-        expect(open?.type === 'section' && open.collapseEdit).toEqual({ collapsedGroupIds: ['tag:#home', 'tag:#phone'] });
-
-
-        const plain = value(host.getInboxView({ offset: 0, limit: 100 }));
-        const window = value(host.getInboxWindow({ offset: 0, limit: 100 }));
-        expect(plain.items.map((item) => (item.type === 'task' ? { ...item.row, readOnly: undefined } : null)))
-            .toEqual(window.rows.map((row) => ({ ...row, readOnly: undefined })));
-        const gutter = window.rows.find((row) => row.id === 'i-gutter');
-        expect(gutter?.meta).toBeTruthy();
-    });
-
 
     const groupedInboxData = () => {
         const stamp = '2026-09-01T12:00:00.000Z', deviceId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';

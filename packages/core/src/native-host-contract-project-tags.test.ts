@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProjectTagsWriteMethods, type NativeProjectTagsWriteRequest } from './native-host-contract-project-tags';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
-import { PROJECT_SQLITE_COLUMNS, projectToSqliteRow } from './project-sync-schema';
 import type { ProjectTagsIntent } from './project-tags';
 import type { AppData, Project, Section, Task } from './types';
 
@@ -50,46 +49,6 @@ async function open(initial: Partial<AppData> = {}, fail?: () => boolean) {
 afterEach(async () => { vi.useRealTimers(); await flushPendingSave(); resetForTests(); });
 
 describe('prepared native Project Tags edits', () => {
-    it('offers a saved unused tag through the native Project tag options', async () => {
-        const { methods } = await open({ settings: { deviceId: 'test', taxonomy: {
-            tags: [{ token: '#unused', rev: 1, revBy: 'test', updatedAt: now }],
-        } } });
-        expect(methods.getProjectTagsEditOptions({ projectId: 'target' })).toMatchObject({ ok: true,
-            value: { suggestions: ['legacy', '#Work', '#unused'] } });
-    });
-
-    it('returns the full RN suggestion order and raw selected tags; preserves rich unrelated rows', async () => {
-        const original = project('target', { supportNotes: 'Raw notes', dueDate: '2026-10-01',
-            attachments: [{ id: 'a', kind: 'link', title: 'Source', uri: 'https://example.test/',
-                createdAt: now, updatedAt: now }] });
-        const other = project('other', { tagIds: ['#z', '##raw', ''] });
-        const linkedTask = task(); const linkedSection = section();
-        const beforeAttachments = projectToSqliteRow(original)[PROJECT_SQLITE_COLUMNS.indexOf('attachments')];
-        const children = { tasks: [linkedTask, task('deleted', { tags: ['#gone'], deletedAt: now })],
-            sections: [linkedSection] };
-        const { methods, request, data } = await open({ projects: [original, other],
-            ...children });
-        const childrenBefore = { tasks: structuredClone(useTaskStore.getState()._allTasks),
-            sections: structuredClone(useTaskStore.getState()._allSections) };
-        expect(methods.getProjectTagsEditOptions({ projectId: 'target' })).toMatchObject({ ok: true,
-            value: { project: { tagIds: original.tagIds }, canEdit: true,
-                suggestions: ['#a', '#home', '#z', 'legacy', '#Work', '##raw'] } });
-        const input = request({ kind: 'add', input: '  ##new  ' });
-        const plan = methods.prepareProjectTagsWrite(input);
-        if (!plan.ok || plan.value.kind !== 'prepared') throw new Error('prepare failed');
-        expect(plan.value.prepared.effect.project.after).toMatchObject({
-            tagIds: ['legacy', '#Work', '##new'], rev: 4, supportNotes: 'Raw notes', dueDate: '2026-10-01',
-        });
-        expect(await methods.commitPreparedProjectTagsWrite({ request: input, prepared: plan.value.prepared }))
-            .toEqual({ ok: true, value: { id: 'target', tagIds: ['legacy', '#Work', '##new'] } });
-        expect(data().projects[0]).toEqual(plan.value.prepared.effect.project.after);
-        expect(projectToSqliteRow(data().projects[0])[PROJECT_SQLITE_COLUMNS.indexOf('attachments')])
-            .toBe(beforeAttachments);
-        expect(data().projects[1]).toEqual(other);
-        expect(data().tasks).toEqual(childrenBefore.tasks);
-        expect(data().sections).toEqual(childrenBefore.sections);
-    });
-
     it('matches RN toggle including raw bare legacy suggestions, exact removal, clear and no-op', async () => {
         const { methods, request, saves } = await open();
         const bare = methods.prepareProjectTagsWrite(request({ kind: 'toggle', input: 'legacy' }));

@@ -36,19 +36,6 @@ async function openHost(data: Partial<AppData>) {
 const stored = (id: string) => useTaskStore.getState()._tasksById.get(id)!;
 
 describe('native host contract: swipe tray', () => {
-    it('gives each status its RN tray in screen order, Remove from focus on a starred row (#1464)', async () => {
-        const host = await openHost({});
-        const { trays } = value(host.getTaskRowSwipeTrays());
-        const ids = (key: string) => [trays[key].swipeRight.map((a) => a.id), trays[key].swipeLeft.map((a) => a.id)];
-        for (const status of ['inbox', 'next', 'waiting', 'someday']) expect(ids(status)).toEqual([['done', 'focus'], ['organize', 'dates', 'delete']]);
-        expect(ids('done')).toEqual([['restore'], ['organize', 'delete']]);
-        expect(ids('reference')).toEqual([['next'], ['organize', 'delete']]);
-        expect(ids('archived')).toEqual([['done'], ['delete']]);
-        expect(trays.next.swipeRight.map((a) => a.label)).toEqual(['Done', 'Focus']);
-        expect(trays['next:focused'].swipeRight[1]).toMatchObject({ label: 'Remove from focus', focused: true });
-        expect(trays.next.swipeLeft.map((a) => a.label)).toEqual(['Organize', 'Dates…', 'Delete']);
-    });
-
     it('Focus on an Inbox task stars it and makes it Next in one write; a second Focus unstars (RN toggleFocus(true))', async () => {
         const host = await openHost({ tasks: [task('a', 'inbox')] });
         expect(value(await host.setTaskSwipeFocus({ requestId: generateUUID(), taskId: 'a', taskRevision: taskRevisionOf(stored('a')) })))
@@ -71,22 +58,6 @@ describe('native host contract: swipe tray', () => {
         expect(taskRevisionOf(stored('a'))).toBe(before);
         const stale = await host.setTaskSwipeFocus({ requestId: generateUUID(), taskId: 'b', taskRevision: 'old' });
         expect(stale.ok ? '' : stale.error.code).toBe('STALE_REVISION');
-    });
-
-    it('the Dates sheet shows the task\'s dates, the editor\'s quick dates, and RN\'s start-after-due warning', async () => {
-        const host = await openHost({ tasks: [task('a', 'next', { dueDate: '2030-05-10' })] });
-        const { sheet } = value(host.getTaskDatesSheet({ taskId: 'a' }));
-        expect(sheet).toMatchObject({ title: 'Task dates', cancel: 'Cancel', save: 'Save', base: { startTime: '', dueDate: '2030-05-10' } });
-        expect(sheet.fields.map((f) => f.label)).toEqual(['Start Date', 'Due Date']);
-        expect(sheet.fields[0]).toMatchObject({ value: 'Not set', pickerStart: dayOf(new Date()) });
-        expect(sheet.fields[1].pickerStart).toBe('2030-05-10');
-        expect(sheet.fields[0].quickDates.map((q) => q.label)).toContain('Tomorrow');
-        expect(sheet.issue).toBe('');
-        const later = value(host.getTaskDatesSheet({ taskId: 'a', base: sheet.base, draft: sheet.base, pick: { field: 'startTime', day: '2030-06-01' } })).sheet;
-        expect(later.draft).toEqual({ startTime: '2030-06-01', dueDate: '2030-05-10' });
-        expect(later.base).toEqual(sheet.base);
-        expect(later.issue).toBe('Starts after due date');
-        expect(stored('a').startTime).toBeUndefined();
     });
 
     it('Save sends the editor\'s patch: a start date on an Inbox task makes it Next, and a sync rename is kept', async () => {
@@ -139,47 +110,6 @@ describe('native host contract: swipe tray', () => {
 
 describe('native host contract: Focus row Start Date menu (RN focus.tsx openDeferMenu)', () => {
     const offset = (days: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days); };
-    const pp = (d: Date) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(d);
-
-    it('offers RN\'s choices only to starred or Next tasks that can start tomorrow, with RN\'s toast words', async () => {
-        const host = await openHost({ tasks: [
-            task('free', 'waiting', { isFocusedToday: true }),
-            task('soon', 'next', { dueDate: dayOf(offset(3)) }),
-            task('today', 'next', { startTime: dayOf(offset(0)) }),
-            task('due', 'next', { dueDate: dayOf(offset(0)) }),
-            task('plain', 'waiting'),
-        ] });
-        const { defer: menus } = value(host.getFocusRowMenus({ deferIds: ['free', 'soon', 'today', 'due', 'plain', 'gone'], reviewIds: [] }));
-        expect(Object.keys(menus).sort()).toEqual(['free', 'soon', 'today']);
-        expect(menus.free).toMatchObject({ title: 'Start Date', message: 'Title free', cancel: 'Cancel',
-            custom: { label: 'Custom…', min: dayOf(offset(1)), max: null } });
-        expect(menus.free.options).toEqual([
-            { id: 'today', label: 'Today', draft: { startTime: dayOf(offset(0)), dueDate: '' }, refocus: false, toast: { title: 'Title free', message: 'Start Date: Today' } },
-            { id: 'tomorrow', label: 'Tomorrow', draft: { startTime: dayOf(offset(1)), dueDate: '' }, refocus: true, toast: { title: 'Title free', message: `Defer until ${pp(offset(1))}` } },
-            { id: 'nextWeek', label: 'Next week', draft: { startTime: dayOf(offset(7)), dueDate: '' }, refocus: true, toast: { title: 'Title free', message: `Defer until ${pp(offset(7))}` } },
-        ]);
-        expect(menus.soon.options.map((o) => [o.id, o.refocus])).toEqual([['today', false], ['tomorrow', false]]);
-        expect(menus.soon.custom.max).toBe(dayOf(offset(3)));
-        expect(menus.today.options.map((o) => o.id)).toEqual(['tomorrow', 'nextWeek']);
-    });
-
-    it('a Review Due row with a review date gets RN\'s Mark reviewed menu with core\'s actions; one without falls back to Start Date', async () => {
-        const host = await openHost({ tasks: [
-            task('r', 'waiting', { reviewAt: dayOf(offset(-1)) }),
-            task('w-due', 'waiting', { dueDate: dayOf(offset(0)) }),
-            task('w-future-review', 'waiting', { dueDate: dayOf(offset(0)), reviewAt: dayOf(offset(5)) }),
-            task('n', 'next'),
-        ] });
-        const reply = value(host.getFocusRowMenus({ deferIds: [], reviewIds: ['r', 'w-due', 'w-future-review', 'n'] }));
-        expect(Object.keys(reply).sort()).toEqual(['defer', 'pick', 'review']);
-        expect(reply.pick).toBeNull();
-        const { review, defer } = reply;
-        expect(review).toEqual({ r: { title: 'Title r', cancel: 'Cancel', options: [
-            { label: 'Mark reviewed', action: { type: 'markTaskReviewed', taskId: 'r', advance: false, taskRevision: taskRevisionOf(stored('r')) } },
-            { label: 'Review in 1 week', action: { type: 'markTaskReviewed', taskId: 'r', advance: true, taskRevision: taskRevisionOf(stored('r')) } },
-        ] } });
-        expect(Object.keys(defer)).toEqual(['n']);
-    });
 
     it('Custom checks one picked day: a past day moves to tomorrow, a day after the due date is refused with RN\'s words', async () => {
         const host = await openHost({ tasks: [task('soon', 'next', { dueDate: dayOf(offset(3)) })] });

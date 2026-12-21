@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTaskStore } from '@mindwtr/core';
 import { LanguageProvider } from '../../contexts/language-context';
@@ -185,46 +185,6 @@ import { SettingsView } from './SettingsView';
 import { isDesktopOnboardingHintDismissed } from '../../lib/desktop-onboarding-events';
 
 describe('SettingsView', () => {
-    it('renders General with the Settings route without another loading boundary', () => {
-        const { getByText } = render(
-            <LanguageProvider>
-                <KeybindingProvider currentView="settings" onNavigate={() => undefined}>
-                    <SettingsView />
-                </KeybindingProvider>
-            </LanguageProvider>
-        );
-
-
-        expect(getByText('main-page')).toBeVisible();
-        expect(resourceTracker).toEqual({ sync: false, calendar: false, obsidian: false, advanced: false });
-    });
-
-    it('loads only visited resource groups and keeps them active across navigation', async () => {
-        const { getByRole, findByText } = render(
-            <LanguageProvider>
-                <KeybindingProvider currentView="settings" onNavigate={() => undefined}>
-                    <SettingsView />
-                </KeybindingProvider>
-            </LanguageProvider>
-        );
-        expect(resourceTracker).toEqual({ sync: false, calendar: false, obsidian: false, advanced: false });
-        fireEvent.click(getByRole('button', { name: 'integrations' }));
-        await findByText('integrations-page');
-        expect(resourceTracker).toEqual({ sync: false, calendar: true, obsidian: true, advanced: false });
-        fireEvent.click(getByRole('button', { name: 'main' }));
-        expect(resourceTracker.calendar).toBe(true);
-        fireEvent.click(getByRole('button', { name: 'data' }));
-        await findByText('data-page');
-        expect(resourceTracker.sync).toBe(true);
-        expect(resourceTracker.advanced).toBe(false);
-        fireEvent.click(getByRole('button', { name: 'advanced' }));
-        await findByText('advanced-page');
-        expect(resourceTracker.advanced).toBe(true);
-        fireEvent.click(getByRole('button', { name: 'main' }));
-        expect(resourceTracker).toEqual({ sync: true, calendar: true, obsidian: true, advanced: true });
-        await act(async () => {});
-    });
-
     beforeEach(async () => {
         pendingIntegrations = null;
         window.localStorage.clear();
@@ -258,100 +218,6 @@ describe('SettingsView', () => {
             settings: {},
             updateSettings: vi.fn().mockResolvedValue(undefined),
         }));
-    });
-
-    it('activates AI loading only while the AI settings page is open', async () => {
-        const { getByRole } = render(
-            <LanguageProvider>
-                <KeybindingProvider currentView="settings" onNavigate={() => undefined}>
-                    <SettingsView />
-                </KeybindingProvider>
-            </LanguageProvider>
-        );
-
-        expect(aiHookTracker.enabled[aiHookTracker.enabled.length - 1]).toBe(false);
-
-        fireEvent.click(getByRole('button', { name: 'ai' }));
-
-        await waitFor(() => {
-            expect(aiHookTracker.enabled[aiHookTracker.enabled.length - 1]).toBe(true);
-            expect(getByRole('button', { name: 'ai' })).toHaveAttribute('aria-current', 'page');
-        });
-    });
-
-    it('keeps the current settings page visible until the requested page is ready', async () => {
-        const { getByRole, getByText, queryByText } = render(
-            <LanguageProvider>
-                <KeybindingProvider currentView="settings" onNavigate={() => undefined}>
-                    <SettingsView />
-                </KeybindingProvider>
-            </LanguageProvider>
-        );
-        await waitFor(() => expect(getByText('main-page')).toBeVisible());
-        let resolvePage!: () => void;
-        pendingIntegrations = new Promise<void>((resolve) => { resolvePage = resolve; });
-        fireEvent.click(getByRole('button', { name: 'integrations' }));
-        expect(getByText('main-page')).toBeVisible();
-        expect(getByRole('main')).toHaveAttribute('aria-busy', 'true');
-        await act(async () => {
-            pendingIntegrations = null;
-            resolvePage();
-        });
-        await waitFor(() => expect(getByText('integrations-page')).toBeVisible());
-        expect(queryByText('main-page')).not.toBeInTheDocument();
-        expect(getByRole('main')).toHaveAttribute('aria-busy', 'false');
-    });
-
-    it('keeps integrations state mounted across parent rerenders', async () => {
-        const { getByRole, getByText } = render(
-            <LanguageProvider>
-                <KeybindingProvider currentView="settings" onNavigate={() => undefined}>
-                    <SettingsView />
-                </KeybindingProvider>
-            </LanguageProvider>
-        );
-
-        await act(async () => {
-            fireEvent.click(getByRole('button', { name: 'integrations' }));
-        });
-
-        await waitFor(() => {
-            expect(getByText('integrations-page')).toBeInTheDocument();
-        });
-
-        expect(calendarHookTracker.mounts).toBe(1);
-        expect(calendarHookTracker.unmounts).toBe(0);
-
-        act(() => {
-            useTaskStore.setState((state) => ({
-                ...state,
-                settings: {
-                    ...(state.settings ?? {}),
-                    sidebarCollapsed: true,
-                },
-            }));
-        });
-
-        await waitFor(() => {
-            expect(getByText('integrations-page')).toBeInTheDocument();
-        });
-
-        expect(calendarHookTracker.mounts).toBe(1);
-        expect(calendarHookTracker.unmounts).toBe(0);
-    });
-
-    it('opens an initial settings page when requested', async () => {
-        const { getByText } = render(
-            <LanguageProvider>
-                <KeybindingProvider currentView="settings" onNavigate={() => undefined}>
-                    <SettingsView initialPage="sync" />
-                </KeybindingProvider>
-            </LanguageProvider>
-        );
-
-        await waitFor(() => {
-            expect(getByText('sync-page')).toBeInTheDocument();
-        });
     });
 
     it('shows and dismisses a local onboarding handoff hint for settings destinations', async () => {

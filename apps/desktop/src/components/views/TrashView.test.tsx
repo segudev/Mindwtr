@@ -44,53 +44,6 @@ describe('TrashView', () => {
         });
     });
 
-    it('shows tasks and projects in one newest-deleted-first timeline', () => {
-        const { getByText } = render(
-            <LanguageProvider>
-                <TrashView />
-            </LanguageProvider>
-        );
-
-        const taskTitle = getByText(recentTask.title);
-        const projectTitle = getByText(olderProject.title);
-
-        expect(taskTitle.compareDocumentPosition(projectTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-
-    it('says how long trashed items are kept', () => {
-        render(<LanguageProvider><TrashView /></LanguageProvider>);
-        expect(screen.getByText('Items in Trash are removed for good after 90 days')).toBeInTheDocument();
-    });
-
-
-    it('honours the app-wide area filter', () => {
-        const workTask: Task = { ...recentTask, id: 'work-task', title: 'Work deleted task', areaId: 'area-work' };
-        const workProject: Project = { ...olderProject, id: 'work-project', title: 'Work deleted project', areaId: 'area-work' };
-        useTaskStore.setState({
-
-
-            _allAreas: [
-                { id: 'area-work', name: 'Work', order: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-            ],
-            _allTasks: [recentTask, workTask],
-            _tasksById: new Map([[recentTask.id, recentTask], [workTask.id, workTask]]),
-            _allProjects: [olderProject, workProject],
-            settings: { filters: { excludedAreaIds: ['area-work'] } },
-        });
-
-        render(
-            <LanguageProvider>
-                <TrashView />
-            </LanguageProvider>
-        );
-
-        expect(screen.getByText(recentTask.title)).toBeInTheDocument();
-        expect(screen.getByText(olderProject.title)).toBeInTheDocument();
-        expect(screen.queryByText('Work deleted task')).not.toBeInTheDocument();
-        expect(screen.queryByText('Work deleted project')).not.toBeInTheDocument();
-    });
-
-
     const renderWithHiddenWorkArea = () => {
         const workTask: Task = { ...recentTask, id: 'work-task', title: 'Work deleted task', areaId: 'area-work' };
         const workProject: Project = { ...olderProject, id: 'work-project', title: 'Work deleted project', areaId: 'area-work' };

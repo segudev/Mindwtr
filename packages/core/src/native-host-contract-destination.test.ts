@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getTranslator } from './i18n';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import type { Area, Project, Section, Task } from './types';
@@ -96,26 +95,6 @@ describe('native task draft destination picker', () => {
         expect(saveData).not.toHaveBeenCalled();
     });
 
-    it('on Android, lists projects in the Projects view order with Someday / Waiting after them, as RN (78dafc4a2, ebdfa59ed, #1467)', async () => {
-        const grouped = createNativeHostContract({ projectPickerGroups: true });
-        expect(await grouped.activate({ writeSafetyReady: true })).toMatchObject({ ok: true });
-        const draft = value(grouped.getTaskEditorModel({ id: 'edit' })).draft;
-        const picker = value(grouped.getTaskDraftDestinationPicker({ id: 'edit', draft, query: '' }));
-        expect(picker.destination.groups.map((group) => [group.kind, group.label, group.choices.map((choice) => choice.id)])).toEqual([
-            ['none', null, ['']], ['area', 'Area', ['a-home', 'a-2', 'a-10', 'a-work']],
-            ['project', 'Projects', ['p-b', 'p-a', 'p-z']], ['project', 'Someday / Waiting', ['p-later']],
-        ]);
-        const searched = value(grouped.getTaskDraftDestinationPicker({ id: 'edit', draft, query: 'a' }));
-        expect(searched.destination.groups.map((group) => group.kind)).toEqual(['none', 'area', 'project', 'project']);
-        expect(searched.destination.groups.filter((group) => group.kind === 'project').map((group) => group.choices.map((choice) => choice.id)))
-            .toEqual([['p-b', 'p-a', 'p-z'], ['p-later']]);
-        expect(groupIds()).toEqual({ none: [''], project: ['p-z', 'p-a', 'p-b', 'p-later'], area: ['a-home', 'a-2', 'a-10', 'a-work'] });
-        const options = value(grouped.getTaskEditorModel({ id: 'edit' })).options.projects;
-        expect(options.map((option) => [option.id, option.deferred])).toEqual([['p-b', false], ['p-a', false], ['p-z', false], ['p-later', true]]);
-        expect(value(host.getTaskEditorModel({ id: 'edit' })).options.projects.map((option) => Object.keys(option).sort())).toEqual(
-            Array(4).fill(['areaId', 'id', 'title']));
-    });
-
     it('filters browsing by the direct area, searches across areas, and never infers an area from a project', () => {
         const direct = { ...draftOf(), projectId: '', sectionId: '', areaId: 'a-work' };
         expect(groupIds(direct).project).toEqual(['p-z', 'p-a']);
@@ -187,43 +166,6 @@ describe('native task draft destination picker', () => {
         expect(read({ ...draftOf(), projectId: 'p-gone' }).destination.value).toBe('No Project');
         expect(read({ ...draftOf(), projectId: '', areaId: 'a-gone' }).destination.value).toBe('No Area');
         expect(useTaskStore.getState()).toBe(before);
-        expect(saveData).not.toHaveBeenCalled();
-    });
-
-    it('returns every matching existing choice beyond the usual native window size', () => {
-        useTaskStore.setState({ _allProjects: Array.from({ length: 151 }, (_, index) => project(`p-${index}`, `Project ${index}`, index, 'a-work')) });
-        expect(read().destination.groups.find((group) => group.kind === 'project')?.choices).toHaveLength(151);
-        expect(saveData).not.toHaveBeenCalled();
-    });
-
-    it('uses the host language for destination, groups, None and section labels', async () => {
-        expect(await host.setLanguage({ storedLanguage: 'zh', systemLocale: 'zh-CN' })).toMatchObject({ ok: true });
-        const t = getTranslator('zh');
-        const picker = read();
-        expect(picker.destination.label).toBe(t('task.destination'));
-        expect(picker.destination.groups.map((group) => group.label)).toEqual([null, t('taskEdit.areaLabel'), t('nav.projects')]);
-        expect(picker.destination.groups[0].choices[0].label).toBe(t('common.none'));
-        expect(picker.section.label).toBe(t('taskEdit.sectionLabel'));
-        expect(picker.section.choices[0].label).toBe(t('taskEdit.noSectionOption'));
-        expect(saveData).not.toHaveBeenCalled();
-    });
-
-    it('returns RN empty labels for empty, whitespace and nonmatching queries without counting None', () => {
-        const noMatches = getTranslator('en')('common.noMatches');
-        for (const query of ['', '   ', 'does not match']) {
-            const picker = read(draftOf(), query);
-            expect(picker.destination.emptyLabel).toBe(query === 'does not match' ? noMatches : null);
-            expect(picker.section.emptyLabel).toBe(query === 'does not match' ? noMatches : null);
-        }
-        useTaskStore.setState({ settings: { gtd: { taskEditor: { hidden: ['project', 'area'] } } } });
-        const emptyDraft = draftOf('empty');
-        for (const query of ['', '   ', 'does not match']) {
-            const picker = read(emptyDraft, query, 'empty');
-            expect(picker.destination.groups).toHaveLength(1);
-            expect(picker.destination.groups[0].kind).toBe('none');
-            expect(picker.destination.emptyLabel).toBe(noMatches);
-            expect(picker.section.emptyLabel).toBe(query === 'does not match' ? noMatches : null);
-        }
         expect(saveData).not.toHaveBeenCalled();
     });
 

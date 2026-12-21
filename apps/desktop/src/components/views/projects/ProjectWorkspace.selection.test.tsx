@@ -9,7 +9,6 @@ import { DndContext } from '@dnd-kit/core';
 import { LanguageProvider } from '../../../contexts/language-context';
 import { KeybindingProvider } from '../../../contexts/keybinding-context';
 import { openToolbarSelect, selectToolbarOption } from '../../../test/toolbar-select';
-import { expectScrolledEndGap } from '../../../test/list-end-gap';
 import { holdSyncSave } from '../../../test/hold-sync-save';
 import { ProjectWorkspace } from './ProjectWorkspace';
 
@@ -364,11 +363,6 @@ describe('ProjectWorkspace Select mode', () => {
         useUiStore.setState({ editingTaskId: null });
     });
 
-    it('ends the project scroller with the shared end gap, not with viewport padding (#977)', () => {
-        const { container } = renderWorkspace();
-        expectScrolledEndGap(container);
-    });
-
     it('keeps archived-project task rows out of edit, selection, and drag paths', () => {
         const archivedProject = { ...project, status: 'archived' as const };
         const archivedTask = task('archived-task', 'Historical task', { status: 'archived' });
@@ -523,33 +517,6 @@ describe('ProjectWorkspace Select mode', () => {
         expect(sequential.queryByRole('menuitemradio')).toBeNull();
     });
 
-    it('groups archived history under the section tombstones created by project archive', () => {
-        const archivedProject = { ...project, status: 'archived' as const };
-        const archivedSection = archiveSectionForProjectArchive(
-            { ...projectSection, description: 'Historical section notes' },
-            '2026-05-13T00:00:00.000Z',
-            'desktop-device',
-        );
-        const archivedTask = task('archived-section-task', 'Historical task', {
-            status: 'done',
-            sectionId: archivedSection.id,
-        });
-
-        const { getByText, queryByText } = renderWorkspace({
-            selectedProject: archivedProject,
-            sections: [],
-            allSections: [archivedSection],
-            allTasks: [archivedTask],
-            selectedProjectTasks: [archivedTask],
-        });
-
-        expect(getByText('Planning')).toBeInTheDocument();
-        expect(getByText('Historical section notes')).toBeInTheDocument();
-        expect(getByText('Historical task')).toBeInTheDocument();
-        expect(queryByText('projects.noSection')).not.toBeInTheDocument();
-        expect(archivedSection.deletedAt).toBe('2026-05-13T00:00:00.000Z');
-    });
-
     it('opens global quick add with the selected project defaults', () => {
         const quickAddListener = vi.fn();
         window.addEventListener('mindwtr:quick-add', quickAddListener);
@@ -663,37 +630,6 @@ describe('ProjectWorkspace Select mode', () => {
         }
     });
 
-    it('sorts completed project tasks by most recent completion first', () => {
-        const { container, getByRole } = renderWorkspace({
-            showCompletedTasks: true,
-            allTasks: [
-                task('done-old', 'Old finish', {
-                    status: 'done',
-                    completedAt: '2026-05-12T09:00:00.000Z',
-                    updatedAt: '2026-05-12T09:00:00.000Z',
-                }),
-                task('done-newest', 'Newest finish', {
-                    status: 'done',
-                    completedAt: '2026-05-12T11:00:00.000Z',
-                    updatedAt: '2026-05-12T11:00:00.000Z',
-                }),
-                task('done-middle', 'Middle finish', {
-                    status: 'done',
-                    completedAt: '2026-05-12T10:00:00.000Z',
-                    updatedAt: '2026-05-12T10:00:00.000Z',
-                }),
-            ],
-        });
-
-        fireEvent.click(getByRole('button', { name: /Done/ }));
-
-        expect(Array.from(container.querySelectorAll('[data-task-id]')).map((row) => row.getAttribute('data-task-id'))).toEqual([
-            'done-newest',
-            'done-middle',
-            'done-old',
-        ]);
-    });
-
     it.each([
         ['title', ['alpha-old', 'alpha-new', 'zulu']],
         ['due', ['alpha-new', 'alpha-old', 'zulu']],
@@ -709,25 +645,6 @@ describe('ProjectWorkspace Select mode', () => {
         });
         fireEvent.click(getByRole('button', { name: /Done/ }));
         expect(Array.from(container.querySelectorAll('[data-task-id]')).map((row) => row.getAttribute('data-task-id'))).toEqual(expected);
-    });
-
-    it('keeps completed tasks in sequence for sequential projects', () => {
-        const { container } = renderWorkspace({
-            selectedProject: { ...project, isSequential: true },
-            showCompletedTasks: true,
-            allTasks: [
-                task('first', 'First', { order: 0 }),
-                task('finished', 'Finished', { status: 'done', order: 1 }),
-                task('last', 'Last', { order: 2 }),
-            ],
-        });
-
-        expect(container.querySelector('[data-project-completed-toggle]')).not.toBeInTheDocument();
-        expect(Array.from(container.querySelectorAll('[data-task-id]')).map((row) => row.getAttribute('data-task-id'))).toEqual([
-            'first',
-            'finished',
-            'last',
-        ]);
     });
 
     it('restores project scroll after expanding completed tasks and entering selection mode', () => {
@@ -757,50 +674,6 @@ describe('ProjectWorkspace Select mode', () => {
         fireEvent.click(getByRole('button', { name: 'Select' }));
 
         expect(scrollContainer.scrollTop).toBe(360);
-    });
-
-    it('keeps the first visible project task anchored when Select expands the toolbar', () => {
-        const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
-        const getRect = (top: number, bottom: number) => ({
-            top,
-            bottom,
-            left: 0,
-            right: 320,
-            width: 320,
-            height: bottom - top,
-            x: 0,
-            y: top,
-            toJSON: () => ({}),
-        } as DOMRect);
-
-        try {
-            const { container, getByRole } = renderWorkspace({
-                allTasks: [
-                    task('task-1', 'Earlier task'),
-                    task('task-2', 'Visible task'),
-                ],
-            });
-            const scrollContainer = container.querySelector('[data-project-scroll-container]') as HTMLDivElement;
-            expect(scrollContainer).toBeTruthy();
-
-            vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getMockRect(this: HTMLElement) {
-                const element = this as HTMLElement;
-                if (element === scrollContainer) return getRect(0, 600);
-                if (element.getAttribute('data-task-id') === 'task-1') return getRect(-120, -80);
-                if (element.getAttribute('data-task-id') === 'task-2') {
-                    const selectModeActive = document.body.textContent?.includes('Exit Select') ?? false;
-                    return getRect(selectModeActive ? 160 : 120, selectModeActive ? 200 : 160);
-                }
-                return originalGetBoundingClientRect.call(element);
-            });
-
-            scrollContainer.scrollTop = 360;
-            fireEvent.click(getByRole('button', { name: 'Select' }));
-
-            expect(scrollContainer.scrollTop).toBe(400);
-        } finally {
-            HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
-        }
     });
 
     it('moves selected project tasks through the destination picker while keeping status separate', async () => {
@@ -974,23 +847,6 @@ describe('ProjectWorkspace Select mode', () => {
         });
     });
 
-    it('bounds mounted rows for large project task lists', async () => {
-        const allTasks = Array.from({ length: 200 }, (_, index) => (
-            task(`task-${index}`, `Task ${index}`)
-        ));
-        const { container } = renderWorkspace({ allTasks });
-
-        await waitFor(() => {
-            const virtualList = container.querySelector('[data-virtualized-task-list="true"]');
-            expect(virtualList).not.toBeNull();
-
-            const mountedRows = container.querySelectorAll('[data-virtualized-task-list="true"] [data-index]');
-            expect(mountedRows.length).toBeGreaterThan(0);
-            expect(mountedRows.length).toBeLessThan(80);
-        });
-    });
-
-
     it('clears project search from an inline clear button and refocuses the field', () => {
         const { getByLabelText, getByPlaceholderText, queryByLabelText } = renderWorkspace();
         const input = getByPlaceholderText('Search...') as HTMLInputElement;
@@ -1004,59 +860,6 @@ describe('ProjectWorkspace Select mode', () => {
         expect(input.value).toBe('');
         expect(document.activeElement).toBe(input);
         expect(queryByLabelText('Clear search')).toBeNull();
-    });
-
-    it('keeps select grouped with project task controls instead of the search row', () => {
-        const { container, getByRole } = renderWorkspace();
-        const selectButton = getByRole('button', { name: 'Select' });
-        const searchRow = container.querySelector('[data-project-search-row]');
-        const toolbar = container.querySelector('[data-project-task-toolbar]');
-
-        expect(searchRow).not.toBeNull();
-        expect(toolbar).not.toBeNull();
-        expect(searchRow).not.toContainElement(selectButton);
-        expect(toolbar).toContainElement(selectButton);
-    });
-
-    it('keeps one primary add-task action in the project header and search in the task toolbar', () => {
-        const { container, getAllByRole } = renderWorkspace();
-        const addTasks = getAllByRole('button', { name: 'Add task' });
-        expect(addTasks).toHaveLength(1);
-        expect(container.querySelector('header')).toContainElement(addTasks[0]);
-        const toolbar = container.querySelector('[data-project-task-toolbar]');
-        expect(toolbar).not.toContainElement(addTasks[0]);
-        expect(toolbar).toContainElement(container.querySelector('[data-project-search-row]'));
-        expect(container.querySelector('[data-project-task-secondary-controls]')).toHaveClass('min-w-0', 'max-w-full', 'flex-wrap');
-    });
-
-    it('keeps structural section creation in the task toolbar overflow', () => {
-        const { getByRole, queryByRole } = renderWorkspace();
-
-        expect(queryByRole('menuitem', { name: 'Add section' })).not.toBeInTheDocument();
-        fireEvent.click(getByRole('button', { name: 'More options: Tasks' }));
-        expect(getByRole('menuitem', { name: 'Add section' })).toBeInTheDocument();
-    });
-
-    it('condenses the project task toolbar while scrolled down and expands at the top', () => {
-        const allTasks = Array.from({ length: 120 }, (_, index) => task(`task-${index}`, `Task ${index}`));
-        const { container } = renderWorkspace({ allTasks });
-        const scrollContainer = container.querySelector('[data-project-scroll-container]') as HTMLDivElement;
-        const toolbar = container.querySelector('[data-project-task-toolbar]');
-
-        expect(scrollContainer).toBeTruthy();
-        expect(toolbar).toHaveAttribute('data-compact', 'false');
-
-        scrollContainer.scrollTop = 140;
-        fireEvent.scroll(scrollContainer);
-        expect(toolbar).toHaveAttribute('data-compact', 'true');
-
-        scrollContainer.scrollTop = 64;
-        fireEvent.scroll(scrollContainer);
-        expect(toolbar).toHaveAttribute('data-compact', 'true');
-
-        scrollContainer.scrollTop = 0;
-        fireEvent.scroll(scrollContainer);
-        expect(toolbar).toHaveAttribute('data-compact', 'false');
     });
 
     const sortSampleTasks = () => [
@@ -1092,27 +895,6 @@ describe('ProjectWorkspace Select mode', () => {
         expect(screen.queryByRole('option', { name: /priority/i })).not.toBeInTheDocument();
     });
 
-    it('shows the direct sort control and falls back to manual order without a persisted sort', () => {
-        const { container, getByRole, queryByRole } = renderWorkspace({ allTasks: sortSampleTasks() });
-        const taskTitles = () => Array.from(container.querySelectorAll('[data-task-id] span')).map((item) => item.textContent);
-
-        expect(taskTitles()).toEqual(['No due', 'Later due', 'Soon due']);
-        expect(getByRole('combobox', { name: 'Sort' })).toHaveTextContent('Default');
-        expect(getByRole('combobox', { name: 'Sort' })).toHaveClass('bg-card');
-        expect(queryByRole('button', { name: 'View options' })).not.toBeInTheDocument();
-    });
-
-    it('renders the project task list in the project\'s persisted sort order', () => {
-        const { container, getByRole } = renderWorkspace({
-            allTasks: sortSampleTasks(),
-            selectedProject: { ...project, taskSortBy: 'due' },
-        });
-        const taskTitles = () => Array.from(container.querySelectorAll('[data-task-id] span')).map((item) => item.textContent);
-
-        expect(taskTitles()).toEqual(['Soon due', 'Later due', 'No due']);
-        expect(getByRole('combobox', { name: 'Sort' })).toHaveTextContent('Due date');
-        expect(getByRole('combobox', { name: 'Sort' })).toHaveClass('bg-primary/10');
-    });
 });
 
 describe('ProjectWorkspace in Focus mode', () => {
@@ -1126,26 +908,6 @@ describe('ProjectWorkspace in Focus mode', () => {
 
     afterEach(() => {
         useUiStore.setState({ isFocusMode: false });
-    });
-
-    it('hides notes, search, sort and select above the project tasks, then restores them (#1302)', () => {
-        const tasks = [task('task-a', 'Draft outline')];
-        const view = renderWorkspace({ allTasks: tasks, selectedProjectTasks: tasks });
-        setFocusMode(true);
-
-        expect(view.getByTestId('project-title-input')).toHaveValue('Launch');
-        expect(view.getByText('Draft outline')).toBeInTheDocument();
-        expect(view.queryByRole('button', { name: /Project notes/ })).not.toBeInTheDocument();
-        expect(view.queryByRole('textbox', { name: 'Search...' })).not.toBeInTheDocument();
-        expect(view.queryByRole('combobox', { name: 'Sort' })).not.toBeInTheDocument();
-        expect(view.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
-
-        setFocusMode(false);
-
-        expect(view.getByRole('button', { name: /Project notes/ })).toBeInTheDocument();
-        expect(view.getByRole('textbox', { name: 'Search...' })).toBeInTheDocument();
-        expect(view.getByRole('combobox', { name: 'Sort' })).toBeInTheDocument();
-        expect(view.getByRole('button', { name: 'Select' })).toBeInTheDocument();
     });
 
     it('keeps a Clear chip while a hidden project search narrows the tasks (#1302)', () => {

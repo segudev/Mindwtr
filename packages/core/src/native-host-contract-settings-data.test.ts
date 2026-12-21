@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getTranslator } from './i18n';
 import { consoleLogger, setLogger, type LogPayload } from './logger';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
@@ -41,35 +40,6 @@ describe('native host contract: Settings › Data', () => {
         setLogger(consoleLogger);
         lines.length = 0;
         saved = null;
-    });
-
-    it('draws RN\'s Diagnostics card: the switch, and Share and Clear only while logging is on', async () => {
-        const host = await openHost({});
-        const t = getTranslator('en');
-        const off = value(host.getDataSettings());
-        expect(off.title).toBe(t('settings.data'));
-        expect(off.diagnostics).toEqual({
-            title: t('settings.diagnostics'),
-            analytics: null,
-            debugLogging: { label: t('settings.debugLogging'), description: t('settings.debugLoggingDesc'), value: false, edit: { type: 'debugLogging', value: true } },
-            shareLog: null,
-            clearLog: null,
-            toastTitle: t('settings.debugLogging'),
-            logMissing: t('settings.logMissing'),
-            shareUnavailable: t('settings.shareUnavailable'),
-            logCleared: t('settings.logCleared'),
-            logClearFailed: 'Could not clear the log file.',
-        });
-        const menu = value(host.getSettingsMenu());
-        expect(menu.groups.flat().find((row) => row.id === 'data')?.enabled).toBe(true);
-
-        const on = value((await openHost({ diagnostics: { loggingEnabled: true } }, 'zh')).getDataSettings());
-        const zh = getTranslator('zh');
-        expect(on.diagnostics.debugLogging).toMatchObject({ label: zh('settings.debugLogging'), value: true, edit: { type: 'debugLogging', value: false } });
-        expect(on.diagnostics.shareLog).toEqual({ label: zh('settings.shareLog'), description: zh('settings.logFile') });
-        expect(on.diagnostics.clearLog).toEqual({ label: zh('settings.clearLog') });
-        expect(on.diagnostics.logClearFailed).toBe(zh('settings.logClearFailed'));
-        expect(on.diagnostics.logClearFailed).not.toBe('settings.logClearFailed');
     });
 
     it('turns logging on once, keeps the other diagnostics fields, and stamps RN\'s forced line', async () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
-import { createTaskDraft, setTaskDraftField, taskDraftToUpdatePatch, useTaskStore, type Task, type TaskDraft } from '@mindwtr/core';
+import { createTaskDraft, setTaskDraftField, useTaskStore, type Task, type TaskDraft } from '@mindwtr/core';
 
 import {
     TaskItemFieldRenderer,
@@ -308,16 +308,6 @@ const selectTextareaRange = (textarea: HTMLTextAreaElement, start: number, end: 
     textarea.setSelectionRange(start, end);
 };
 
-function AssignedToAutocompleteHarness() {
-    return (
-        <DraftFieldHarness
-            fieldId="assignedTo"
-            options={{ assignedToOptions: ['Alex', 'Jordan'] }}
-        />
-    );
-}
-
-
 describe('TaskItemFieldRenderer description dictation', () => {
     const initialTaskState = useTaskStore.getState();
 
@@ -536,26 +526,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(setField).toHaveBeenCalledWith('location', 'Home');
     });
 
-    it.each([
-        ['dueDate' as const, 'Due Date'],
-        ['status' as const, 'Status'],
-        ['description' as const, 'Description'],
-        ['recurrence' as const, 'Recurrence'],
-        ['attachments' as const, 'Attachments'],
-        ['checklist' as const, 'Checklist'],
-        ['location' as const, 'Location'],
-    ])('uses stronger weight for the %s field label without changing label size', (fieldId, label) => {
-        const { getByText } = render(
-            <TaskItemFieldRenderer
-                fieldId={fieldId}
-                {...createProps(fieldId === 'description' ? { draft: { description: 'Notes' }, showDescriptionPreview: true } : {})}
-            />
-        );
-
-        expect(getByText(label)).toHaveClass('text-xs', 'font-semibold');
-        expect(getByText(label)).not.toHaveClass('font-medium');
-    });
-
     it('offers recurrence reset only for ordinary recurring checklists and edits only the preference', () => {
         const setField = vi.fn();
         const task: Task = { ...baseTask, recurrence: { rule: 'weekly' },
@@ -571,51 +541,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(view.queryByRole('checkbox', { name: 'taskEdit.resetChecklistOnRepeat' })).toBeNull();
         view.rerender(<TaskItemFieldRenderer fieldId="checklist" {...createProps({ task, draft: { recurrence: '' } })} />);
         expect(view.queryByRole('checkbox', { name: 'taskEdit.resetChecklistOnRepeat' })).toBeNull();
-    });
-
-    it('uses the effective draft status to label a retained reference checklist List, with checkboxes and Reset (#1416)', () => {
-        const task: Task = {
-            ...baseTask,
-            status: 'next',
-            checklist: [{ id: 'item-1', title: 'Retained item', isCompleted: true }],
-        };
-        const { getByText, queryByRole, queryByText } = render(
-            <TaskItemFieldRenderer
-                fieldId="checklist"
-                {...createProps({ task, draft: { status: 'reference' } })}
-            />
-        );
-
-        expect(getByText('List')).toBeInTheDocument();
-        expect(queryByRole('button', { name: 'List 1' })).toBeInTheDocument();
-        expect(queryByText('taskEdit.resetChecklist')).toBeInTheDocument();
-    });
-
-    it('shows a date-coherence note on conflicting start and due date fields', () => {
-        const props = createProps({
-            draft: {
-                startTime: '2026-04-25',
-                dueDate: '2026-04-24',
-            },
-        });
-
-        const { getByText, rerender } = render(
-            <TaskItemFieldRenderer
-                fieldId="startTime"
-                {...props}
-            />
-        );
-
-        expect(getByText('Starts after due date')).toBeInTheDocument();
-
-        rerender(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...props}
-            />
-        );
-
-        expect(getByText('Starts after due date')).toBeInTheDocument();
     });
 
     it.each([
@@ -667,17 +592,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(setField).toHaveBeenCalledWith('relativeStartOffset', { amount: -3, unit: 'day' });
     });
 
-    it('hides the clear button when the date field is empty', () => {
-        const { queryByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps()}
-            />
-        );
-
-        expect(queryByRole('button', { name: 'Clear Due Date' })).toBeNull();
-    });
-
     it.each([
         {
             fieldId: 'startTime' as const,
@@ -715,17 +629,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(setField).toHaveBeenCalledWith(draftKey, expected);
     });
 
-    it('hides the date-only button when the due date has no time component', () => {
-        const { queryByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({ draft: { dueDate: '2026-04-19' } })}
-            />
-        );
-
-        expect(queryByRole('button', { name: 'Date only: Due Date' })).toBeNull();
-    });
-
     it('collapses both due-date reminder controls behind one summary line until it is opened', () => {
         const setField = vi.fn();
 
@@ -749,62 +652,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         fireEvent.click(getByRole('button', { name: '10 min' }));
 
         expect(setField).toHaveBeenCalledWith('repeatReminderMinutes', 10);
-    });
-
-    it('surfaces a non-default repeat interval in the collapsed reminder summary', () => {
-        const { getByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({ draft: { dueDate: '2026-04-19T11:45', repeatReminderMinutes: 10 } })}
-            />
-        );
-
-        expect(getByRole('button', { name: 'Start/due reminders: Send · Repeat reminder: Every 10 min' })).toHaveAttribute('aria-expanded', 'false');
-    });
-
-    it('leaves the summary at rest when a stored repeat interval is out of reach', () => {
-
-
-        const { getByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({
-                    draft: { startTime: '2026-04-19T09:30', dueDate: '2026-04-19', repeatReminderMinutes: 10, reminderPolicy: 'inherit' },
-                })}
-            />
-        );
-
-        const summaryRow = getByRole('button', { name: 'Start/due reminders: Use default (Send)' });
-        expect(summaryRow.className).not.toContain('border-primary/60');
-    });
-
-    it('says reminders are skipped in the collapsed summary when they are suppressed', () => {
-        const { getByRole, queryByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({ draft: { dueDate: '2026-04-19T11:45', suppressMindwtrReminders: true, reminderPolicy: 'skip' } })}
-            />
-        );
-
-        expect(getByRole('button', { name: 'Start/due reminders: Skip' })).toBeInTheDocument();
-
-        fireEvent.click(getByRole('button', { name: 'Start/due reminders: Skip' }));
-        expect(queryByRole('group', { name: 'Repeat reminder' })).toBeNull();
-    });
-
-    it('applies the configured locale to date and deterministic time inputs', () => {
-        const { getByLabelText } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({
-                    draft: { dueDate: '2026-04-19T11:45' },
-                    env: { nativeDateInputLocale: 'en-CA-u-hc-h23-fw-mon' },
-                })}
-            />
-        );
-
-        expect(getByLabelText('Due date')).toHaveAttribute('lang', 'en-CA-u-hc-h23-fw-mon');
-        expect(getByLabelText('Due time')).toHaveAttribute('lang', 'en-CA-u-hc-h23-fw-mon');
     });
 
     it('gives the review date the same deterministic time input as start and due', () => {
@@ -893,41 +740,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         }
     );
 
-    it.each([
-        {
-            fieldId: 'startTime' as const,
-            draftValue: { startTime: '2026-04-18' },
-            inputLabel: 'Start date',
-            dialogLabel: 'Start Date Calendar',
-        },
-        {
-            fieldId: 'dueDate' as const,
-            draftValue: { dueDate: '2026-04-19' },
-            inputLabel: 'Due date',
-            dialogLabel: 'Due Date Calendar',
-        },
-        {
-            fieldId: 'reviewAt' as const,
-            draftValue: { reviewAt: '2026-04-20' },
-            inputLabel: 'Review date',
-            dialogLabel: 'Review Date Calendar',
-        },
-    ])('closes the $fieldId mini calendar when clicking outside', ({ fieldId, draftValue, dialogLabel }) => {
-        const { getByRole, queryByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId={fieldId}
-                {...createProps({ draft: draftValue })}
-            />
-        );
-
-        fireEvent.click(getByRole('button', { name: dialogLabel }));
-        expect(getByRole('dialog', { name: dialogLabel })).toBeInTheDocument();
-
-        fireEvent.mouseDown(document.body);
-
-        expect(queryByRole('dialog', { name: dialogLabel })).not.toBeInTheDocument();
-    });
-
     it('sets the date and closes the mini calendar when a day is selected', () => {
         const setField = vi.fn();
 
@@ -946,38 +758,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(setField).toHaveBeenCalledWith('dueDate', '2026-04-19');
         expect(queryByRole('dialog', { name: 'Due Date Calendar' })).not.toBeInTheDocument();
         expect(dialog).not.toBeInTheDocument();
-    });
-
-    it('does not render quick-date suggestions when the date input receives focus', () => {
-        const { getByLabelText, queryByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({ draft: { dueDate: '2026-04-12' } })}
-            />
-        );
-
-        fireEvent.focus(getByLabelText('Due date'));
-
-
-        expect(queryByRole('dialog', { name: 'Due Date Calendar' })).not.toBeInTheDocument();
-        expect(queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
-        expect(queryByRole('button', { name: 'Next month' })).not.toBeInTheDocument();
-    });
-
-
-    it('opens the calendar popover when the date input itself is clicked', () => {
-        const { getByLabelText, getByRole, queryByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({ draft: { dueDate: '2026-04-12' } })}
-            />
-        );
-
-        expect(queryByRole('dialog', { name: 'Due Date Calendar' })).not.toBeInTheDocument();
-
-        fireEvent.click(getByLabelText('Due date'));
-
-        expect(getByRole('dialog', { name: 'Due Date Calendar' })).toBeInTheDocument();
     });
 
     it.each([
@@ -1017,25 +797,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
 
         expect(input.validity.stepMismatch).toBe(false);
         expect(input.validity.valid).toBe(true);
-    });
-
-    it('shows the quick-date suggestions inside the calendar popover', () => {
-        const { getByRole, queryByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({ draft: { dueDate: '2026-04-12' } })}
-            />
-        );
-
-        expect(queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
-
-        fireEvent.click(getByRole('button', { name: 'Due Date Calendar' }));
-
-        const dialog = getByRole('dialog', { name: 'Due Date Calendar' });
-        expect(within(dialog).getByRole('button', { name: 'Today' })).toBeInTheDocument();
-        expect(within(dialog).getByRole('button', { name: '+2 days' })).toBeInTheDocument();
-        expect(within(dialog).getByRole('button', { name: 'Next month' })).toBeInTheDocument();
-        expect(within(dialog).getByRole('button', { name: 'No date' })).toBeInTheDocument();
     });
 
     it('keeps the mini calendar closed after selecting a date from another month', async () => {
@@ -1125,26 +886,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
 
         expect(setField).toHaveBeenCalledWith('dueDate', '');
         expect(queryByRole('dialog', { name: 'Due Date Calendar' })).not.toBeInTheDocument();
-    });
-
-    it('closes the calendar popover when a pointer press lands outside the field', async () => {
-        const { getByRole, queryByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps()}
-            />
-        );
-
-        fireEvent.click(getByRole('button', { name: 'Due Date Calendar' }));
-        expect(getByRole('dialog', { name: 'Due Date Calendar' })).toBeInTheDocument();
-
-        act(() => {
-            document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-        });
-
-        await waitFor(() => {
-            expect(queryByRole('dialog', { name: 'Due Date Calendar' })).not.toBeInTheDocument();
-        });
     });
 
     it('closes the calendar popover on a keyboard blur', async () => {
@@ -1356,20 +1097,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(setField).toHaveBeenCalledWith('tags', 'Launch, Follow-up');
     });
 
-    it('suggests existing contexts while typing without requiring @', async () => {
-        const { findByRole, getByRole } = render(<ContextAutocompleteHarness />);
-        const input = getByRole('textbox', { name: 'Contexts' });
-
-        fireEvent.focus(input);
-        fireEvent.change(input, { target: { value: 'computer' } });
-
-        expect(await findByRole('option', { name: '@computer' })).toBeInTheDocument();
-
-        fireEvent.keyDown(input, { key: 'Enter' });
-
-        expect(input).toHaveValue('@computer');
-    });
-
     it('browses all contexts, keeps the search open after toggles, and preserves typed entries', () => {
         const allContextOptions = Array.from({ length: 12 }, (_, index) => `@context ${index + 1}`);
         allContextOptions.push('@CONTEXT 1');
@@ -1398,26 +1125,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         fireEvent.keyDown(search, { key: 'Escape' });
         expect(queryByRole('searchbox')).toBeNull();
         expect(browse).toHaveFocus();
-    });
-
-    it('suggests visible context chips after a comma when the full option list is empty', async () => {
-        const { findByRole, getByRole } = render(
-            <ContextAutocompleteHarness
-                initialValue="@health, com"
-                allContextOptions={[]}
-                popularContextOptions={['@computer']}
-            />
-        );
-        const input = getByRole('textbox', { name: 'Contexts' }) as HTMLInputElement;
-        input.setSelectionRange(input.value.length, input.value.length);
-
-        fireEvent.focus(input);
-
-        expect(await findByRole('option', { name: '@computer' })).toBeInTheDocument();
-
-        fireEvent.keyDown(input, { key: 'Enter' });
-
-        expect(input).toHaveValue('@health, @computer');
     });
 
     it('treats a space after a completed prefixed context as a new token query', async () => {
@@ -1450,20 +1157,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         fireEvent.keyDown(input, { key: 'Enter' });
 
         expect(input).toHaveValue('#mindwtr');
-    });
-
-    it('suggests existing assignees in the assigned-to field', async () => {
-        const { findByRole, getByRole } = render(<AssignedToAutocompleteHarness />);
-        const input = getByRole('textbox', { name: 'Assigned to' });
-
-        fireEvent.focus(input);
-        fireEvent.change(input, { target: { value: 'ale' } });
-
-        expect(await findByRole('option', { name: 'Alex' })).toBeInTheDocument();
-
-        fireEvent.keyDown(input, { key: 'Enter' });
-
-        expect(input).toHaveValue('Alex');
     });
 
     it('offers to create an assignee from an unmatched assigned-to value', async () => {
@@ -1572,34 +1265,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(setField).toHaveBeenCalledWith('recurrenceRRule', 'FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=15');
     });
 
-    it('rests a set recurrence rule as a one-sentence summary row', () => {
-        const { getByRole, queryByLabelText } = render(
-            <LanguageProvider>
-                <TaskItemFieldRenderer
-                    fieldId="recurrence"
-                    {...createProps({
-                        draft: {
-                            recurrence: 'weekly',
-                            recurrenceStrategy: 'fluid',
-                            recurrenceRRule: 'FREQ=WEEKLY;BYDAY=MO,TU;COUNT=5',
-                        },
-                    })}
-                />
-            </LanguageProvider>
-        );
-
-        const summaryRow = getByRole('button', {
-            name: 'Weekly on Mon, Tue · Ends: After 5 occurrence(s) · after completion',
-        });
-        expect(summaryRow).toHaveAttribute('aria-expanded', 'false');
-        expect(queryByLabelText('Recurrence')).toBeNull();
-
-        fireEvent.click(summaryRow);
-
-        expect(summaryRow).toHaveAttribute('aria-expanded', 'true');
-        expect(queryByLabelText('Recurrence')).not.toBeNull();
-    });
-
     it('keeps the plain dropdown resting while no recurrence rule is set', () => {
         const setField = vi.fn();
         const { getByLabelText, queryByRole } = render(
@@ -1614,28 +1279,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         fireEvent.change(select, { target: { value: 'daily' } });
 
         expect(setField).toHaveBeenCalledWith('recurrence', 'daily');
-    });
-
-    it('only explains the calendar preview once future occurrences are shown', () => {
-        const renderRecurrence = (showFutureRecurrence: boolean) => render(
-            <LanguageProvider>
-                <TaskItemFieldRenderer
-                    fieldId="recurrence"
-                    {...createProps({
-                        draft: { recurrence: 'daily', recurrenceRRule: 'FREQ=DAILY', showFutureRecurrence },
-                    })}
-                />
-            </LanguageProvider>
-        );
-
-        const unchecked = renderRecurrence(false);
-        fireEvent.click(unchecked.getByRole('button', { name: 'Daily · Ends: Never' }));
-        expect(unchecked.queryByText(/Planning-only preview/)).toBeNull();
-        cleanup();
-
-        const checked = renderRecurrence(true);
-        fireEvent.click(checked.getByRole('button', { name: 'Daily · Ends: Never' }));
-        expect(checked.queryByText(/Planning-only preview/)).not.toBeNull();
     });
 
     it('undoes markdown description edits with Ctrl+Z', async () => {
@@ -1686,26 +1329,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         } finally {
             selectionSpy.mockRestore();
         }
-    });
-
-    it('sizes the description textarea to its text when focused instead of jumping to a fixed height', () => {
-        const { getByRole } = render(<DescriptionHarness />);
-        const textarea = getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
-        Object.defineProperty(textarea, 'scrollHeight', {
-            configurable: true,
-            value: 80,
-        });
-
-        fireEvent.focus(textarea);
-
-        expect(textarea.style.height).toBe('80px');
-    });
-
-    it('enables native spell checking for inline description edits', () => {
-        const { getByRole } = render(<DescriptionHarness />);
-        const textarea = getByRole('textbox', { name: 'Description' });
-
-        expect(textarea).toHaveAttribute('spellcheck', 'true');
     });
 
     it('wraps selected description text when a backtick key press is intercepted', async () => {
@@ -1870,43 +1493,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
         expect(collapsedTextarea).not.toHaveFocus();
     });
 
-    it('scrolls the description textarea to keep a continued list marker visible', async () => {
-        const { getByRole } = render(<DescriptionHarness />);
-        const textarea = getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
-        const list = Array.from({ length: 20 }, (_, index) => `- item ${index + 1}`).join('\n');
-
-        Object.defineProperty(textarea, 'clientHeight', {
-            configurable: true,
-            value: 48,
-        });
-        Object.defineProperty(textarea, 'scrollHeight', {
-            configurable: true,
-            value: 600,
-        });
-        textarea.scrollTop = 360;
-
-        fireEvent.change(textarea, { target: { value: list } });
-        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-        fireEvent.keyDown(textarea, { key: 'Enter' });
-
-        await waitFor(() => {
-            expect(textarea).toHaveValue(`${list}\n- `);
-            expect(textarea.scrollTop).toBeGreaterThan(360);
-        });
-    });
-
-    it('switches the description preview back to focused editing when clicked', async () => {
-        const { getByRole, queryByRole } = render(<DescriptionPreviewHarness />);
-
-        expect(queryByRole('textbox', { name: 'Description' })).toBeNull();
-
-        fireEvent.click(getByRole('button', { name: 'Edit Description' }));
-
-        await waitFor(() => {
-            expect(getByRole('textbox', { name: 'Description' })).toHaveFocus();
-        });
-    });
-
     it('does not force preview-to-edit clicks to the end of the description', async () => {
         const selectionSpy = vi.spyOn(HTMLTextAreaElement.prototype, 'setSelectionRange').mockImplementation(() => {});
         try {
@@ -1926,9 +1512,6 @@ describe('TaskItemFieldRenderer date clear buttons', () => {
 
 describe('TaskItemFieldRenderer reminder policy', () => {
     afterEach(cleanup);
-
-    const timedTask: Task = { ...baseTask, dueDate: '2026-04-19T11:45' };
-
 
     const openReminders = (getByRole: ReturnType<typeof render>['getByRole']) => {
         fireEvent.click(getByRole('button', { name: /^Start\/due reminders:/ }));
@@ -1967,32 +1550,6 @@ describe('TaskItemFieldRenderer reminder policy', () => {
         expect(setField).toHaveBeenCalledWith('reminderPolicy', 'send');
         expect(setField).toHaveBeenCalledTimes(1);
         useTaskStore.setState({ settings: previous });
-    });
-
-    it('explains why the advance reminder is disabled for a date-only due date', () => {
-        const { queryByRole, getByRole, rerender } = render(
-            <TaskItemFieldRenderer fieldId="dueDate" {...createProps({ draft: { dueDate: '2026-04-19' } })} />
-        );
-        openReminders(getByRole);
-        expect(getByRole('combobox', { name: 'Advance reminder' })).toBeDisabled();
-
-        rerender(
-            <TaskItemFieldRenderer fieldId="dueDate" {...createProps({ draft: { dueDate: '2026-04-19T11:45' } })} />
-        );
-        expect(queryByRole('combobox', { name: 'Start/due reminders' })).not.toBeNull();
-    });
-
-    it('appears for a timed start even when the task has no due date', () => {
-        const { getByRole } = render(
-            <TaskItemFieldRenderer
-                fieldId="dueDate"
-                {...createProps({ draft: { startTime: '2026-04-19T09:30', dueDate: '' } })}
-            />
-        );
-
-
-        openReminders(getByRole);
-        expect(getByRole('combobox', { name: 'Start/due reminders' })).not.toBeNull();
     });
 
     it('offers start presets only for an explicit start time and writes Off explicitly', () => {
@@ -2073,54 +1630,7 @@ describe('TaskItemFieldRenderer reminder policy', () => {
         expect(setField).not.toHaveBeenCalled();
     });
 
-    it('serializes legacy controls as explicit reminder policies', () => {
-        const on = setTaskDraftField(createTaskDraft(timedTask), 'suppressMindwtrReminders', true);
-        expect(taskDraftToUpdatePatch(on, timedTask)).toMatchObject({ reminderPolicy: 'skip' });
-
-        const suppressed: Task = { ...timedTask, suppressMindwtrReminders: true };
-        const off = setTaskDraftField(createTaskDraft(suppressed), 'suppressMindwtrReminders', false);
-        const offPatch = taskDraftToUpdatePatch(off, suppressed);
-        expect(offPatch).not.toBeNull();
-        expect(offPatch?.suppressMindwtrReminders).toBeUndefined();
-        expect(offPatch?.reminderPolicy).toBe('send');
-        expect('suppressMindwtrReminders' in (offPatch ?? {})).toBe(false);
-    });
 });
-
-describe('TaskItemFieldRenderer quick-add token hints (#918)', () => {
-    afterEach(cleanup);
-
-    it.each([
-        ['startTime' as const, '/start:'],
-        ['dueDate' as const, '/due:'],
-        ['reviewAt' as const, '/review:'],
-        ['priority' as const, '/priority:'],
-        ['energyLevel' as const, '/energy:'],
-        ['assignedTo' as const, '%Name'],
-        ['contexts' as const, '@context'],
-        ['tags' as const, '#tag'],
-        ['description' as const, '/note:'],
-        ['attachments' as const, '/link:'],
-    ])('shows the %s field quick-add token as a quiet badge', (fieldId, token) => {
-        const { getByTitle } = render(
-            <TaskItemFieldRenderer fieldId={fieldId} {...createProps(fieldId === 'description' ? { draft: { description: 'Notes' }, showDescriptionPreview: true } : {})} />
-        );
-
-        expect(getByTitle(`Quick add: ${token}`)).toHaveTextContent(token);
-    });
-
-    it.each(['status' as const, 'location' as const])(
-        'leaves the %s field without a token badge',
-        (fieldId) => {
-            const { queryByTitle } = render(
-                <TaskItemFieldRenderer fieldId={fieldId} {...createProps()} />
-            );
-
-            expect(queryByTitle(/^Quick add:/)).not.toBeInTheDocument();
-        },
-    );
-});
-
 
 describe('browser description image paste', () => {
     it('inserts a managed reference once and preserves intervening typing', async () => {

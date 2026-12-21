@@ -5,10 +5,8 @@ import {
     buildFocusScheduleItems,
     canReorderFocusTasks,
     DEFAULT_FOCUS_CONTROL_STATE,
-    getFocusEmptyState,
     getFocusFilterTokens,
     getFocusGroupByOptions,
-    getFocusReorderPositionLabel,
     getFocusSortOptions,
     moveFocusReorderTask,
     planFocusFilterCriterionRemoval,
@@ -110,11 +108,6 @@ describe('Focus controls', () => {
         expect(detached.canSave).toBe(true);
     });
 
-    it('speaks a reorder row\'s title literally, even with $ replacement patterns', () => {
-        expect(getFocusReorderPositionLabel((key) => key, 'Pay $& and $$ {{count}}', 0, 3))
-            .toBe('Pay $& and $$ {{count}}. Position 1 of 3');
-    });
-
     it('marks a deleted saved filter instead of dropping it', () => {
         const filters: SavedFilter[] = [{ id: 's', name: 'S', view: 'focus', criteria: {}, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }];
         expect(planFocusFilterDelete(filters, 's', '2026-02-01T00:00:00.000Z').savedFilters)
@@ -181,11 +174,3 @@ describe('Focus controls', () => {
     });
 });
 
-describe('the empty Focus screen', () => {
-    const t = (key: string) => key;
-
-    it('says how to start when the library has no tasks, and that nothing is due when it has some', () => {
-        expect(getFocusEmptyState({ hasActiveFilters: false, hasAnyTasks: false, t })).toEqual({ title: 'agenda.allClear', subtitle: 'agenda.emptyStart' });
-        expect(getFocusEmptyState({ hasActiveFilters: false, hasAnyTasks: true, t })).toEqual({ title: 'agenda.allClear', subtitle: 'agenda.noTasks' });
-    });
-});

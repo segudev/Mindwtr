@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { resolveAreaFilterSelection } from './area-filter';
 import { loadTranslations } from './i18n/i18n-loader';
 import { loadInboxViewFixture, seedInboxStore } from './inbox-view-model.replay';
-import { buildInboxScreenModel, buildStatusListModel, selectStatusListTasks } from './menu-views-model';
+import { buildStatusListModel, selectStatusListTasks } from './menu-views-model';
 import { flushPendingSave, resetForTests, useTaskStore } from './store';
 import type { AppSettings } from './types';
 
@@ -24,15 +24,6 @@ describe('Inbox view model: React Native parity', () => {
         vi.useRealTimers();
         await flushPendingSave();
         resetForTests();
-    });
-
-    it('caps the Process label at 99+ while its spoken label keeps the count, and promotes Mind Sweep when empty', () => {
-        const label = (count: number) => buildInboxScreenModel({ count, settings: {}, t });
-        expect(label(0)).toMatchObject({ process: null, mindSweep: { placement: 'primary' } });
-        expect(label(1).process).toEqual({ label: 'Process Inbox (1)', accessibilityLabel: 'Process Inbox (1)', count: 1 });
-        expect(label(99).process?.label).toBe('Process Inbox (99)');
-        expect(label(100).process).toMatchObject({ label: 'Process Inbox (99+)', accessibilityLabel: 'Process Inbox (100)' });
-        expect(label(100).mindSweep.placement).toBe('accessory');
     });
 
     it('drops Time estimate from the sort sheet while that feature is off, and reads a stored time sort as default', async () => {

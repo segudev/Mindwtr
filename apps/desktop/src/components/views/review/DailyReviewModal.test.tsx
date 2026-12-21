@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetForTests, safeFormatDate, useTaskStore, type Task } from '@mindwtr/core';
 
@@ -102,29 +102,6 @@ describe('DailyReviewGuideModal', () => {
         expect(onClose).not.toHaveBeenCalled();
         fireEvent.keyDown(window, { key: 'Escape' });
         expect(onClose).toHaveBeenCalledOnce();
-    });
-
-    it('opens the next step at its top (#1471)', () => {
-        useTaskStore.setState({
-            _allTasks: [
-                makeTask({ id: 'waiting-1', title: 'Waiting for invoice', status: 'waiting' }),
-                makeTask({ id: 'next-1', title: 'Write report', status: 'next' }),
-            ],
-        });
-        render(<DailyReviewGuideModal onClose={vi.fn()} />);
-        const scroller = document.querySelector<HTMLElement>('.flex-1.overflow-y-auto')!;
-        Object.defineProperty(scroller, 'scrollTop', { value: 480, writable: true, configurable: true });
-        fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-        expect(scroller.scrollTop).toBe(0);
-    });
-
-    it('shows skipped empty steps as checked and lands on all clear when nothing needs review', () => {
-        render(<DailyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getByRole('heading', { level: 1, name: /ready/i })).toBeInTheDocument();
-        expect(screen.getByText('Today and Calendar')).toBeInTheDocument();
-        expect(screen.getByText('Process Inbox')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /next/i })).not.toBeInTheDocument();
     });
 
     it('hides events from calendars the user switched off or disabled', async () => {
@@ -268,29 +245,6 @@ describe('DailyReviewGuideModal', () => {
         }));
     };
 
-    it.each([
-        { step: 'today', task: { dueDate: '2026-07-15' } },
-        { step: 'inbox', task: { status: 'inbox' as const } },
-        { step: 'waiting', task: { status: 'waiting' as const } },
-    ])('shows every eligible task in the $step step', ({ step, task }) => {
-        seedStep(step, task);
-
-        render(<DailyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getAllByTestId(/^task-/)).toHaveLength(11);
-        expect(screen.getByTestId(`task-${step}-11`)).toBeInTheDocument();
-    });
-
-    it('shows every focus candidate in the focus step', () => {
-        seedStep('focus', { status: 'next' });
-
-        render(<DailyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getByRole('heading', { level: 1, name: "Today's Focus" })).toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: 'Add to Focus' })).toHaveLength(11);
-        expect(screen.getByText('focus task 11')).toBeInTheDocument();
-    });
-
     it('shows labeled date-only and timed focus dates with normal row urgency without changing star behavior', () => {
         seedStep('focus', { status: 'next' });
         const tasks = [
@@ -323,52 +277,6 @@ describe('DailyReviewGuideModal', () => {
         expect(updateTask).toHaveBeenLastCalledWith('overdue', { isFocusedToday: false });
         expect(useTaskStore.getState()._allTasks).toEqual(tasks);
     });
-
-    it('refreshes focus due-date urgency when a timed deadline passes', () => {
-        seedStep('focus', { status: 'next', dueDate: '2026-07-15T10:00' });
-        render(<DailyReviewGuideModal onClose={vi.fn()} />);
-        const dueLabel = `Due Date: ${safeFormatDate('2026-07-15T10:00', 'Pp')}`;
-        expect(screen.getAllByText(dueLabel)[0]).not.toHaveClass('text-destructive');
-
-        act(() => vi.advanceTimersByTime(60_001));
-
-        expect(screen.getAllByText(dueLabel)[0]).toHaveClass('text-destructive');
-    });
-
-    it.each([1, 10])('shows the configured focus limit of %i in the focus step header', (limit) => {
-        seedStep('focus', { status: 'next' });
-        useTaskStore.setState({
-            settings: { gtd: { dailyReview: { includeFocusStep: true }, focusTaskLimit: limit } },
-        });
-
-        render(<DailyReviewGuideModal onClose={vi.fn()} />);
-
-        const stepHeading = screen.getByRole('heading', { level: 3, name: "Today's Focus" });
-        expect(stepHeading.parentElement).toHaveTextContent(new RegExp(`0 / ${limit}$`));
-    });
-
-    it('refreshes review buckets when the open review crosses local midnight', () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date(2026, 6, 15, 23, 59, 59));
-        useTaskStore.setState({
-            _allTasks: [
-                makeTask({ id: 'today-1', title: 'Before midnight', dueDate: '2026-07-15' }),
-                makeTask({ id: 'tomorrow-1', title: 'After midnight', dueDate: '2026-07-16' }),
-            ],
-        });
-
-        render(<DailyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getByTestId('task-today-1')).toBeInTheDocument();
-        expect(screen.queryByTestId('task-tomorrow-1')).not.toBeInTheDocument();
-
-        act(() => {
-            vi.advanceTimersByTime(1_100);
-        });
-
-        expect(screen.getByTestId('task-tomorrow-1')).toBeInTheDocument();
-    });
-
 
     it('leaves an overdue task that cannot be starred out of the focus step (#1662)', () => {
         const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();

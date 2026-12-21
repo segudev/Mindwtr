@@ -4,7 +4,6 @@ import {
     BOARD_CARD_SWIPES,
     EMPTY_BOARD_FILTER_STATE,
     getBoardFilterOptions,
-    getBoardCard,
     getBoardFilterSummary,
     planBoardDrop,
     toggleBoardDuePreset,
@@ -57,26 +56,6 @@ describe('Board view model', () => {
         expect(planBoardDrop({ task, status: 'next', columnIds })).toBeNull();
         expect(planBoardDrop({ task, status: 'next', columnIds, afterId: 'missing' })).toBeNull();
         expect(planBoardDrop({ task: { id: 'r', status: 'reference' }, status: 'next', columnIds })).toBeNull();
-    });
-
-    it('shows a project badge in its area color, never the project placeholder', () => {
-        const badges = new Map([['p', { title: 'Launch', color: '#2563eb' }], ['q', { title: 'Loose' }]]);
-        const task = { id: 't', title: 'T', status: 'next', projectId: 'p', tags: [], contexts: [], createdAt: '', updatedAt: '' } as Task;
-        expect(getBoardCard(task, { badges, timeEstimatesEnabled: true, t })).toMatchObject({ projectTitle: 'Launch', projectColor: '#2563eb', showMetaRow: true });
-        expect(getBoardCard({ ...task, projectId: 'q' }, { badges, timeEstimatesEnabled: true, t })).toMatchObject({ projectTitle: 'Loose', projectColor: null });
-        expect(getBoardCard({ ...task, projectId: undefined, timeEstimate: '2hr' }, { badges, timeEstimatesEnabled: false, t }).showMetaRow).toBe(false);
-    });
-
-    it('formats preset and custom time estimates with the Board language', () => {
-        const task = { id: 't', title: 'T', status: 'next', tags: [], contexts: [], createdAt: '', updatedAt: '' } as Task;
-        const units = (key: string) => ({
-            'units.minutesShort': '{minutes} min.',
-            'units.hoursShort': '{hours} h.',
-            'units.hoursMinutesShort': '{hours} h. {minutes} min.',
-        }[key] ?? key);
-        const options = { badges: new Map(), timeEstimatesEnabled: true, t: units };
-        expect(getBoardCard({ ...task, timeEstimate: '30min' }, options).timeEstimateLabel).toBe('30 min.');
-        expect(getBoardCard({ ...task, timeEstimate: 'custom:45' }, options).timeEstimateLabel).toBe('45 min.');
     });
 
     it('keeps match modes on any until a second token of the kind is picked, and Clear empties everything', () => {

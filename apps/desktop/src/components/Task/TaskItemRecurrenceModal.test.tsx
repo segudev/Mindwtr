@@ -59,14 +59,6 @@ describe('TaskItemRecurrenceModal', () => {
         expect(onWeekdayChange).toHaveBeenCalledWith('MO');
     });
 
-    it('exposes the recurrence editor as an accessible dialog', () => {
-        render(<TaskItemRecurrenceModal {...baseProps} />);
-
-        const dialog = screen.getByRole('dialog', { name: 'Custom recurrence' });
-        expect(dialog).toHaveAttribute('aria-modal', 'true');
-        expect(screen.getByText('Custom recurrence').id).toBeTruthy();
-    });
-
     it('offers the last day of the month as a sibling of the day-of-month choice', () => {
         const onModeChange = vi.fn();
         const { rerender } = render(

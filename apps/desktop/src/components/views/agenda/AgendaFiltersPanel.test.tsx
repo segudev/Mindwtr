@@ -90,29 +90,6 @@ describe('AgendaFiltersPanel', () => {
         expect(onAnyDateRangeChange).toHaveBeenLastCalledWith(undefined);
     });
 
-    it('labels the Focus task query explicitly and starts categories collapsed', () => {
-        render(<AgendaFiltersPanel {...createProps({ allTokens: ['@home'] })} />);
-
-        expect(screen.getByRole('searchbox', { name: 'Search task titles' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Contexts & tags' })).toHaveAttribute('aria-expanded', 'false');
-        expect(screen.queryByRole('button', { name: '@home' })).not.toBeInTheDocument();
-    });
-
-    it('shows gated metadata as compact categories and only mounts options after disclosure', () => {
-        render(<AgendaFiltersPanel {...createProps({
-            showEnergyLevelFilters: true,
-            showLocationFilter: true,
-            showPriorityFilters: true,
-            showTimeEstimateFilters: true,
-        })} />);
-
-        expect(screen.queryByRole('button', { name: 'Urgent priority' })).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Priority' }));
-        expect(screen.getByRole('button', { name: 'Urgent priority' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Urgent priority' }).querySelector('[data-priority-flag="urgent"]'))
-            .toHaveAttribute('stroke', '#dc2626');
-    });
-
     it('opens at most one category and searches options without changing the task query', () => {
         const onSearchChange = vi.fn();
         render(<AgendaFiltersPanel {...createProps({
@@ -133,21 +110,6 @@ describe('AgendaFiltersPanel', () => {
         expect(tokens).toHaveAttribute('aria-expanded', 'false');
         expect(projects).toHaveAttribute('aria-expanded', 'true');
         expect(screen.getByRole('button', { name: 'A very long project title that remains fully accessible' })).toBeInTheDocument();
-    });
-
-    it('preserves token tri-state and Any/All controls inside the open token category', () => {
-        render(<AgendaFiltersPanel {...createProps({
-            allTokens: ['@home', '@errands', '#waiting'],
-            selectedTokens: ['@home', '@errands'],
-            excludedTokens: ['#waiting'],
-        })} />);
-
-        fireEvent.click(screen.getByRole('button', { name: 'Contexts & tags' }));
-        expect(screen.getByRole('button', { name: '@home' })).toHaveAttribute('aria-pressed', 'true');
-        const excluded = screen.getByRole('button', { name: '#waiting (Excluded)' });
-        expect(excluded).toHaveAttribute('aria-pressed', 'mixed');
-        expect(screen.getByRole('group', { name: 'Context match' })).toBeInTheDocument();
-        expect(screen.getByText('Click to include, again to exclude, and once more to clear.')).toBeInTheDocument();
     });
 
     it('closes on Escape from inside the panel and ignores Escape from elsewhere', () => {

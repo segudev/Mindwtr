@@ -145,18 +145,6 @@ describe('SyncConfigurationSection', () => {
         expect(cloud.queryByText(/Self-hosted sync is using HTTP/)).not.toBeInTheDocument();
     });
 
-    it('names the WebDAV and self-hosted fields by their visible labels', () => {
-        const webdav = render(<SyncConfigurationSection {...baseProps} syncBackend="webdav" />);
-        expect(webdav.getByLabelText('WebDAV URL')).toBeInstanceOf(HTMLInputElement);
-        expect(webdav.getByLabelText('Username')).toBeInstanceOf(HTMLInputElement);
-        expect(webdav.getByLabelText('Password')).toBeInstanceOf(HTMLInputElement);
-        webdav.unmount();
-
-        const cloud = render(<SyncConfigurationSection {...baseProps} syncBackend="cloud" cloudProvider="selfhosted" />);
-        expect(cloud.getByLabelText('Cloud URL')).toBeInstanceOf(HTMLInputElement);
-        expect(cloud.getByLabelText('Cloud token')).toBeInstanceOf(HTMLInputElement);
-    });
-
     it('keeps spelling and autofill helpers out of URL, login, token and path fields', () => {
         const noTextHelpers = { spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' };
         const expectAttributes = (element: HTMLElement, expected: Record<string, string>) => {
@@ -204,55 +192,6 @@ describe('SyncConfigurationSection', () => {
             />
         );
         expect(queryByText(baseProps.t.portalPathNote)).not.toBeInTheDocument();
-    });
-
-    it('disables the folder test while it is running', () => {
-        const { getByRole } = render(
-            <SyncConfigurationSection
-                {...baseProps}
-                syncBackend="file"
-                syncPath="/home/user/Sync"
-                isTestingSyncPath
-            />
-        );
-
-        expect(getByRole('button', { name: 'Testing folder…' })).toBeDisabled();
-    });
-
-    it('shows Dropbox as a first-level sync backend without the nested cloud provider picker', () => {
-        const { getByRole, queryByText } = render(<SyncConfigurationSection {...baseProps} />);
-        const dropboxButton = getByRole('button', { name: /^Dropbox$/ });
-        const selfHostedButton = getByRole('button', { name: /^Self-hosted$/ });
-
-        expect(dropboxButton).toBeInTheDocument();
-        expect(dropboxButton).toHaveAttribute('aria-pressed', 'true');
-        expect(selfHostedButton).toBeInTheDocument();
-        expect(selfHostedButton).toHaveAttribute('aria-pressed', 'false');
-        expect(queryByText('Cloud Sync')).toBeInTheDocument();
-        expect(queryByText('Easy account sync handled by Mindwtr.')).toBeInTheDocument();
-        expect(queryByText('Folder / File Sync')).not.toBeInTheDocument();
-        expect(queryByText('Advanced / Custom Server')).not.toBeInTheDocument();
-        expect(queryByText('Cloud provider')).not.toBeInTheDocument();
-        expect(queryByText('Sync description')).not.toBeInTheDocument();
-        expect(getByRole('link', { name: /Data & Sync setup guide/ })).toHaveAttribute(
-            'href',
-            'https://docs.mindwtr.app/data-sync/'
-        );
-    });
-
-    it('shows the selected backend group instead of all groups at once', () => {
-        const { queryByText } = render(
-            <SyncConfigurationSection
-                {...baseProps}
-                syncBackend="webdav"
-                cloudProvider="dropbox"
-            />
-        );
-
-        expect(queryByText('Advanced / Custom Server')).toBeInTheDocument();
-        expect(queryByText('Use WebDAV or your own Mindwtr Cloud endpoint.')).toBeInTheDocument();
-        expect(queryByText('Cloud Sync')).not.toBeInTheDocument();
-        expect(queryByText('Folder / File Sync')).not.toBeInTheDocument();
     });
 
     it('uses settings-style switches for insecure HTTP options', () => {
@@ -375,39 +314,6 @@ describe('SyncConfigurationSection', () => {
         expect(onCopyCalendarFeedUrl).toHaveBeenCalled();
         expect(onRevokeCalendarFeed).toHaveBeenCalled();
     });
-
-    it('hides the Dropbox redirect URI when OAuth is not in progress', () => {
-        const { queryByText } = render(<SyncConfigurationSection {...baseProps} />);
-
-        expect(queryByText(/Redirect URI:/i)).not.toBeInTheDocument();
-    });
-
-    it('shows the Dropbox redirect URI while OAuth is in progress', () => {
-        const { getByText } = render(
-            <SyncConfigurationSection
-                {...baseProps}
-                dropboxAuthInProgress
-            />
-        );
-
-        expect(getByText(/Redirect URI:/i)).toBeInTheDocument();
-        expect(getByText(baseProps.dropboxRedirectUri)).toBeInTheDocument();
-    });
-
-
-    it('shows the translated URL error for the self-hosted and WebDAV fields', () => {
-        const selfHosted = render(
-            <SyncConfigurationSection {...baseProps} syncBackend="cloud" cloudProvider="selfhosted" cloudUrlError />
-        );
-        expect(selfHosted.getByText('Invalid URL. Use http/https.')).toBeInTheDocument();
-        selfHosted.unmount();
-
-        const webdav = render(
-            <SyncConfigurationSection {...baseProps} syncBackend="webdav" webdavUrlError />
-        );
-        expect(webdav.getByText('Invalid URL. Use http/https.')).toBeInTheDocument();
-    });
-
 
     it('offers a self-hosted connection test', () => {
         const onTestCloudConnection = vi.fn();

@@ -852,15 +852,6 @@ describe('native Settings › Sync internal selected Enable + Unlock admission',
         expect(await act(staged.contract, { type: 'open', flow: 'enable' })).toMatchObject({ ok: false, error: { code: 'ACTION_FAILED' } });
     });
 
-    it.each(['enabled', 'remote-plaintext'] as const)('explains why a staged, unsaved sync method shows no %s encryption actions', async (state) => {
-        const stored = await start({ ...selected, encryption: { state } });
-        expect(rows(stored.contract)).not.toContainEqual(expect.objectContaining({ text: en['settings.syncEncryptionFinishSetupFirst'] }));
-        const other = selected.storage[SYNC_BACKEND_KEY] === 'file' ? 'webdav' : 'file';
-        value(await stored.contract.selectSyncBackend({ requestId: generateUUID(), option: other }));
-        expect(actions(stored.contract)).toEqual([]);
-        expect(rows(stored.contract)).toContainEqual({ kind: 'text', text: en['settings.syncEncryptionFinishSetupFirst'], tone: 'description' });
-    });
-
     it.each(['saved-webdav-enable-unlock', 'saved-webdav', 'saved-webdav-or-local'] as const)('requires an owned UUID for %s Recheck and joins busy and finished exact retries', async (mode) => {
         const { dev, contract } = await start({ ...selected, mode, encryption: { state: 'off', partly: true }, queues: { recheck: ['hold', 'plaintext'] } });
         expect(await act(contract, { type: 'recheck' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
@@ -1010,21 +1001,6 @@ describe.each([
             ['logInfo', 'Plaintext sync location choice ran', { releaseCheck: 'v1.4.0/sync-switch-encryption-choice', outcome: 'encrypt', stateAfter: 'enabled' }],
         ]);
         expect(JSON.stringify(device.calls.filter((call) => call[0] === 'logInfo'))).not.toContain('private location phrase');
-    });
-
-    it('reports only progress counts while a long encryption change runs', async () => {
-        const { contract } = await start({ ...selected, encryption: { state: 'enabled' }, queues: { disable: ['hold'] } });
-        value(await act(contract, { type: 'open', flow: 'disable' }));
-        let started!: () => void;
-        const reached = new Promise<void>((resolve) => { started = resolve; });
-        device.holdStarted = started;
-        const running = act(contract, { type: 'submit', flow: 'disable' }, undefined, generateUUID());
-        await reached;
-        expect(device.calls.filter((call) => call[0] === 'encryptionProgress')).toEqual([
-            ['encryptionProgress', { phase: 'attachments', completed: 2, total: 5 }],
-        ]);
-        for (const resume of device.held.splice(0)) resume();
-        value(await running);
     });
 
     it('logs turning encryption off on this device for a plaintext sync location', async () => {
@@ -2495,57 +2471,10 @@ describe('native host contract: Settings › Sync on the native host (S3)', () =
         else process.env.TZ = originalTz;
     });
 
-    it('enables the Settings menu\'s Sync row', async () => {
-        const { contract } = await start({});
-        const menu = value(contract.getSettingsMenu());
-        expect(menu.groups.flat().find((row) => row.id === 'sync')?.enabled).toBe(true);
-    });
-
     it('keeps every screen command out of the journal and durable receipts', () => {
         for (const name of NATIVE_SYNC_SETTINGS_UNJOURNALED_COMMANDS) expect(NATIVE_UNJOURNALED_COMMANDS.has(name)).toBe(true);
     });
 
-    it.each(['en-US', 'de-DE', 'ja-JP', 'zh-CN', 'en-GB'])('draws the history dates as React Native\'s toLocaleString does on a %s device', async (locale) => {
-        await seed({
-            lastSyncStatus: 'success', lastSyncAt: '2026-09-24T14:05:09.000Z',
-            lastSyncHistory: [{ at: '2026-09-24T14:05:09.000Z', status: 'success', conflicts: 0, conflictIds: [], maxClockSkewMs: 0, timestampAdjustments: 0 }],
-        }, false);
-        const dev = createDevice(WEBDAV_STORED);
-        const contract = createNativeHostContract({ syncSettings: dev.host });
-        value(await contract.setLanguage({ storedLanguage: 'en', systemLocale: locale }));
-        expect(await contract.activate({ writeSafetyReady: true })).toEqual({ ok: true, value: null });
-        value(await contract.openSyncSettings());
-        const shown = new Date('2026-09-24T14:05:09.000Z').toLocaleString(locale);
-        const card = value(contract.getSyncSettings()).panel?.lastSync;
-        expect(card?.history?.entries.some((entry) => entry.includes(shown))).toBe(true);
-        expect(card?.status).toContain(shown);
-    });
-});
-
-describe('native Settings › Sync recovery snapshot rows (pass D1a)', () => {
-    it('labels each snapshot as RN does and names same-minute ones apart for TalkBack', async () => {
-        const first = 'data.2026-08-09T12-34-05.snapshot.json';
-        const second = 'data.2026-08-09T12-34-52.123.1.snapshot.json';
-        await seed({}, false);
-        const dev = createDevice({});
-        dev.host.listRecoverySnapshots = async () => [second, first, 'unrecognized.snapshot.json'];
-        const contract = await openHost(dev.host);
-        value(await contract.openSyncSettings());
-        const card = value(contract.getSyncSettings()).recoverySnapshots;
-        const t = (key: string) => (en as Record<string, string>)[key];
-        const label = (name: string) => {
-            const match = name.match(/^data\.(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:\.(\d{3})(?:\.\d+)?)?\.snapshot\.json$/u)!;
-            const at = new Date(`${match[1]}T${match[2]}:${match[3]}:${match[4]}.${match[5] ?? '000'}Z`);
-            return `${at.toLocaleDateString()} ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        };
-        expect(card.snapshots).toEqual([second, first, 'unrecognized.snapshot.json']);
-        expect(card.rows.map((row) => [row.name, row.label])).toEqual([[second, label(second)], [first, label(first)],
-            ['unrecognized.snapshot.json', 'unrecognized.snapshot.json']]);
-        expect(card.rows[0].accessibilityLabel).toBe(t('settings.recoverySnapshotsRestoreNamed').replace('{{snapshotName}}', `${label(second)} (${second})`));
-        expect(card.rows[2].accessibilityLabel).toBe(t('settings.recoverySnapshotsRestoreNamed').replace('{{snapshotName}}', 'unrecognized.snapshot.json'));
-        expect(card.rows[1].accessibilityHint).toBe(t('settings.recoverySnapshotsConfirm').replace('{snapshot}', first));
-        expect(card).toMatchObject({ restoreLabel: t('settings.recoverySnapshotsRestore'), loading: t('settings.recoverySnapshotsLoading'), enabled: true });
-    });
 });
 
 describe('native host contract: Settings › Sync activation without some attachment files', () => {

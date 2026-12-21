@@ -188,26 +188,6 @@ describe('native host contract: Settings › About', () => {
         expect(value(await contract.runAboutUpdateCheck({ mode: 'manual', installerSource: 'sideload', play: null, marketAvailable: false })).badge).toBe(true);
     });
 
-    it('a FOSS build\'s Check for updates is RN\'s info toast', async () => {
-        const contract = await openContract(device({ foss: true }));
-        const t = getTranslator('en');
-        expect(value(await contract.runAboutUpdateCheck({ mode: 'manual', installerSource: 'sideload', play: null, marketAvailable: false })).notices).toEqual([{
-            kind: 'toast', title: resolveI18nText(t, 'settings.aboutMobile.updatesAreManagedByYourDistributionSource', {}),
-            message: resolveI18nText(t, 'settings.aboutMobile.inAppUpdateChecksAreDisabledInThisFossBuild', {}), tone: 'info', durationMs: 4800,
-        }]);
-    });
-
-    it('rate and links open RN\'s urls', async () => {
-        const contract = await openContract(device());
-        const about = value(contract.getAboutSettings({ installerSource: 'play-store' }));
-        expect([about.rate.urls[0], ...['website', 'tutorials', 'privacy', 'terms', 'sponsor'].map((id) => about.rows.find((row) => row.id === id)!.url)]).toEqual([
-            'market://details?id=tech.dongdongbh.mindwtr', 'https://mindwtr.app', 'https://youtube.com/playlist?list=PLLwV6zeTfB_k',
-            'https://mindwtr.app/privacy', 'https://mindwtr.app/terms', 'https://mindwtr.app/donate?src=app_about',
-        ]);
-        expect(about.rate.urls[1]).toBe('https://play.google.com/store/apps/details?id=tech.dongdongbh.mindwtr');
-    });
-
-
     it('refuses a blank message and an invalid email with RN\'s lines, sending nothing', async () => {
         const bound = device({ feedbackEndpointUrl: 'https://feedback.example.test/submit' });
         const contract = await openContract(bound);

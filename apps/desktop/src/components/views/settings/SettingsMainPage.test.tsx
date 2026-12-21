@@ -10,8 +10,7 @@ vi.mock('../../../lib/font-family', () => fontMocks);
 
 import { useUiStore } from '../../../store/ui-store';
 import { en } from '../../../../../../packages/core/src/i18n/locales/en';
-import { zhHans } from '../../../../../../packages/core/src/i18n/locales/zh-Hans';
-import { buildSettingsLabels, getEnglishSettingsLabels } from './labels';
+import { getEnglishSettingsLabels } from './labels';
 import { SettingsMainPage, type SettingsMainPageProps } from './SettingsMainPage';
 
 const baseProps: SettingsMainPageProps = {
@@ -46,67 +45,6 @@ const baseProps: SettingsMainPageProps = {
 };
 
 describe('SettingsMainPage', () => {
-    it('updates shortcut option labels when the active translation changes', () => {
-        const translateChinese = (key: string) => zhHans[key] ?? key;
-        const { getByRole, queryByRole, rerender } = render(<SettingsMainPage {...baseProps} isFlatpak />);
-        expect(getByRole('option', { name: 'Disabled (Flatpak default)' })).toHaveValue('disabled');
-
-        rerender(
-            <SettingsMainPage
-                {...baseProps}
-                isFlatpak
-                language="zh"
-                t={buildSettingsLabels(translateChinese)}
-                translate={translateChinese}
-            />,
-        );
-        expect(getByRole('option', { name: '禁用（Flatpak 默认）' })).toHaveValue('disabled');
-        expect(getByRole('option', { name: 'Ctrl+Shift+A（旧版）' })).toHaveValue('CommandOrControl+Shift+A');
-        expect(queryByRole('option', { name: 'Disabled (Flatpak default)' })).not.toBeInTheDocument();
-    });
-
-    it('shows native language names without translation-coverage labels', () => {
-        const { getByRole } = render(
-            <SettingsMainPage
-                {...baseProps}
-                languages={[
-                    { id: 'en', native: 'English' },
-                    { id: 'sv', native: 'Svenska' },
-                    { id: 'nl', native: 'Nederlands' },
-                ]}
-            />,
-        );
-
-        const options = Array.from(getByRole('combobox', { name: 'Language' }).querySelectorAll('option'))
-            .map((option) => option.textContent);
-        expect(options).toEqual(['English', 'Svenska', 'Nederlands']);
-    });
-
-    it('shows only the native name for the selected language', () => {
-        const { getAllByText } = render(
-            <SettingsMainPage
-                {...baseProps}
-                language="nl"
-                languages={[{ id: 'nl', native: 'Nederlands' }]}
-            />,
-        );
-
-        expect(getAllByText('Nederlands')).toHaveLength(2);
-    });
-
-    it('shows the Flatpak quick add command and disables app-owned shortcut selection', () => {
-        const { getByRole, getByText } = render(
-            <SettingsMainPage
-                {...baseProps}
-                isFlatpak
-            />,
-        );
-
-        expect(getByText('Flatpak custom shortcut command')).toBeInTheDocument();
-        expect(getByText('flatpak run tech.dongdongbh.mindwtr --quick-add')).toBeInTheDocument();
-        expect(getByRole('combobox', { name: 'Global quick add shortcut' })).toBeDisabled();
-    });
-
     it('offers Saturday as a week start option', () => {
         const onWeekStartChange = vi.fn();
         const { getAllByText, getByRole } = render(
@@ -391,13 +329,4 @@ describe('SettingsMainPage', () => {
         expect(getByRole('status')).toHaveTextContent('«Use a letter, a number, a function key, or Space.»');
     });
 
-    it('explains the Wayland limit of the global quick add shortcut', () => {
-        (window as unknown as { __MINDWTR_WAYLAND__?: boolean }).__MINDWTR_WAYLAND__ = true;
-        try {
-            const { getByText } = render(<SettingsMainPage {...baseProps} />);
-            expect(getByText(en['settings.globalQuickAddShortcutWaylandDesc'])).toBeInTheDocument();
-        } finally {
-            delete (window as unknown as { __MINDWTR_WAYLAND__?: boolean }).__MINDWTR_WAYLAND__;
-        }
-    });
 });

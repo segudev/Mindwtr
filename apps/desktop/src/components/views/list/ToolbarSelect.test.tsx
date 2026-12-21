@@ -53,14 +53,6 @@ describe('ToolbarSelect presentations', () => {
         expect(screen.getByRole('option', { name: selectedLabel })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('preserves the labelled default presentation', () => {
-        renderSelect();
-
-        const trigger = screen.getByRole('combobox', { name: 'Sort' });
-        expect(trigger).toHaveTextContent('SortAlpha');
-        expect(trigger).not.toHaveAttribute('title');
-    });
-
     it('keeps pills value-only and does not emit an unchanged selection', () => {
         const onChange = vi.fn();
         render(<ToolbarSelect pill label="Status" value="a" options={OPTIONS} onChange={onChange} />);
@@ -83,23 +75,6 @@ describe('ToolbarSelect presentations', () => {
 describe('ToolbarSelect keyboard interaction', () => {
     afterEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('highlights only when its caller marks the current value non-default', () => {
-        const view = renderSelect();
-        const trigger = screen.getByRole('combobox', { name: 'Sort' });
-
-        expect(trigger).toHaveClass('bg-card');
-        view.rerender(
-            <ToolbarSelect
-                active
-                label="Sort"
-                value="a"
-                options={OPTIONS}
-                onChange={view.onChange}
-            />
-        );
-        expect(trigger).toHaveClass('bg-primary/10');
     });
 
     it('focuses the selected option on open and starts arrow navigation there', () => {

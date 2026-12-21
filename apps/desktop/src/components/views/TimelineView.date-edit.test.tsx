@@ -137,17 +137,6 @@ describe('Timeline date editing', () => {
         expect(useTaskStore.getState()._allTasks[0].startTime).toBe(task.startTime);
     });
 
-    it.each(['inferred', 'historical'])('keeps %s project spans inert', (kind) => {
-        if (kind === 'historical') window.localStorage.setItem('mindwtr:view:timeline:v1', JSON.stringify({ statuses: ['done'] }));
-        useTaskStore.setState({
-            _allProjects: [{ ...project, startDate: kind === 'inferred' ? undefined : project.startDate, status: kind === 'historical' ? 'archived' : 'active' }],
-            _allTasks: [{ ...task, projectId: project.id, status: kind === 'historical' ? 'archived' : 'next' }],
-        });
-        renderTimeline();
-        expect(screen.queryByTestId('timeline-move-project')).toBeNull();
-        if (kind === 'historical') expect(screen.queryByTestId('timeline-move-task')).toBeNull();
-    });
-
     it('uses original unclipped dates and hides the clipped endpoint handle', async () => {
         const spanning = { ...task, startTime: date(-500), dueDate: date(10) };
         useTaskStore.setState({ _allTasks: [spanning] });

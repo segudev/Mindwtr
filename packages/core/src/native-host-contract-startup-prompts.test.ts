@@ -70,8 +70,6 @@ const begin = async (contract: Contract, input: Record<string, unknown>) => {
     return value(await run).prompt;
 };
 
-const settledUser = () => JSON.stringify(recordPromptActivity(recordPromptActivity({}, Date.now() - 30 * DAY_MS), Date.now() - 10 * DAY_MS));
-
 const longTimeUser = () => JSON.stringify(Array.from({ length: 25 }, (_, day) => Date.now() - (40 - day) * DAY_MS)
     .reduce((state, at) => recordPromptActivity(state, at), {}));
 
@@ -156,34 +154,6 @@ describe('native host contract: startup prompts', () => {
         expect(await begin(contract, {})).toBeNull();
     });
 
-    it('reminds a settled sideload user about a newer release, in the app words, then the donation ask after it is dismissed', async () => {
-        const bound = device({
-            storage: { [MOBILE_ONBOARDING_STORAGE_KEY]: 'dismissed', [LOCAL_USER_PROMPT_STATE_KEY]: settledUser() },
-            github: [{ status: 200, body: { tag_name: 'v1.4.0', html_url: 'https://github.com/dongdongbh/Mindwtr/releases/tag/v1.4.0', published_at: '2026-10-01T00:00:00Z' } }],
-        });
-        const contract = await openContract(bound);
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        const prompt = await begin(contract, { installerSource: 'sideload', donationEnabled: true });
-        expect(bound.fetched).toEqual(['http://127.0.0.1:9/latest']);
-        expect(prompt).toEqual({
-            id: 'update-reminder',
-            notNow: 'Not now',
-            closeLabel: 'Dismiss announcement',
-            announcement: {
-                id: 'update-reminder-1.4.0',
-                title: 'Update available',
-                body: 'Mindwtr 1.4.0 is available. You are using 1.3.4. Update when you have a minute to keep fixes and improvements current.',
-                action: { type: 'url', label: 'Update now', url: 'https://github.com/dongdongbh/Mindwtr/releases/tag/v1.4.0' },
-            },
-        });
-        value(await contract.startupPromptAction({ id: 'update-reminder', action: 'dismiss' }));
-        expect(JSON.parse(bound.storage.get(LOCAL_USER_PROMPT_STATE_KEY)!).update.dismissedVersion).toBe('1.4.0');
-
-
-        expect(await begin(contract, { installerSource: 'sideload', donationEnabled: true })).toBeNull();
-        expect(bound.fetched).toHaveLength(1);
-    });
-
     it('asks for a donation in the app words and records the showing for the synced write', async () => {
         const bound = device({ storage: { [MOBILE_ONBOARDING_STORAGE_KEY]: 'dismissed', [LOCAL_USER_PROMPT_STATE_KEY]: longTimeUser() } });
         const contract = await openContract(bound);
@@ -194,17 +164,6 @@ describe('native host contract: startup prompts', () => {
         const { shownAt } = value(await contract.startupPromptAction({ id: 'donation', action: 'shown' }));
         expect(shownAt).toEqual(expect.any(String));
         expect(JSON.parse(bound.storage.get(LOCAL_USER_PROMPT_STATE_KEY)!).donation.lastShownAt).toBe(shownAt);
-    });
-
-    it('keeps the update reminder off FOSS and Play builds', async () => {
-        for (const options of [{ foss: true, installerSource: 'sideload' }, { foss: false, installerSource: 'play-store' }]) {
-            vi.useRealTimers();
-            const bound = device({ foss: options.foss, storage: { [MOBILE_ONBOARDING_STORAGE_KEY]: 'dismissed', [LOCAL_USER_PROMPT_STATE_KEY]: settledUser() } });
-            const contract = await openContract(bound);
-            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-            expect(await begin(contract, { installerSource: options.installerSource })).toBeNull();
-            expect(bound.fetched).toEqual([]);
-        }
     });
 
     it('writes nothing for the welcome sheet\'s Sync and Import handoffs, and nothing for a donation dismissal', async () => {

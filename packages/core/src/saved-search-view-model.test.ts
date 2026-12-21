@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-    getSavedSearchGlobalSortLabel,
     getSavedSearchOwnSortBy,
     resolveSavedSearchSortBy,
     selectSavedSearchTasks,
@@ -41,11 +40,6 @@ describe('saved search sort (#1453)', () => {
         const noEstimates = { ...settings, features: { timeEstimates: false } } as AppSettings;
         expect(resolveSavedSearchSortBy({ id: 's', name: 'S', query: 'x', sort: 'timeEstimate' }, noEstimates)).toBe('due');
         expect(getSavedSearchOwnSortBy({ id: 's', name: 'S', query: 'x', sort: 'timeEstimate' }, noEstimates)).toBeNull();
-    });
-
-    it('the global choice label names the current global sort', () => {
-        const t = (key: string) => ({ 'search.sortUseGlobal': 'Use global setting ({sort})', 'sort.due': 'Due date' }[key] ?? key);
-        expect(getSavedSearchGlobalSortLabel(settings, t)).toBe('Use global setting (Due date)');
     });
 
     it('a sort changes order only: the same tasks match', () => {

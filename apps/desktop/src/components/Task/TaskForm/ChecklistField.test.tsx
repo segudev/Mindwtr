@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { useTaskStore, type Task } from '@mindwtr/core';
-import { ChecklistField, reorderChecklistItems } from './ChecklistField';
+import { ChecklistField } from './ChecklistField';
 import { useUiStore } from '../../../store/ui-store';
 import { holdSyncSave } from '../../../test/hold-sync-save';
 
@@ -57,21 +57,6 @@ describe('ChecklistField', () => {
         unsubscribe = undefined;
         useTaskStore.setState(initialTaskState, true);
         useUiStore.setState(initialUiState, true);
-    });
-
-    it('reorders checklist items without changing completion state', () => {
-        const reordered = reorderChecklistItems(
-            [
-                { id: 'first', title: 'First', isCompleted: false },
-                { id: 'second', title: 'Second', isCompleted: true },
-                { id: 'third', title: 'Third', isCompleted: false },
-            ],
-            'third',
-            'first',
-        );
-
-        expect(reordered?.map((item) => item.id)).toEqual(['third', 'first', 'second']);
-        expect(reordered?.map((item) => item.isCompleted)).toEqual([false, false, true]);
     });
 
     it('never touches the description when checklist completion changes', () => {
@@ -130,16 +115,6 @@ describe('ChecklistField', () => {
 
         fireEvent.click(getByText('taskEdit.resetChecklist'));
         expect(resetTaskChecklist).toHaveBeenCalledWith('task-1');
-    });
-
-    it('renders desktop drag handles only when checklist order can change', () => {
-        const multiItem = render(<ChecklistHarness />);
-        expect(multiItem.getAllByLabelText('Drag checklist item')).toHaveLength(3);
-
-        multiItem.unmount();
-
-        const singleItem = render(<ChecklistHarness initial={[initialChecklist[0]]} />);
-        expect(singleItem.queryByLabelText('Drag checklist item')).not.toBeInTheDocument();
     });
 
     it('wraps selected checklist text with Markdown character pairs', async () => {

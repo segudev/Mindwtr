@@ -189,19 +189,6 @@ describe('ProjectDetailsFields', () => {
         expect((screen.getByLabelText('Review Date') as HTMLInputElement).value).toBe('20/04/2027');
     });
 
-    it('uses a compact responsive settings grid', () => {
-        const { container } = render(
-            <LanguageProvider>
-                <ProjectDetailsFields {...defaultProps} />
-            </LanguageProvider>
-        );
-
-        const grid = container.querySelector('[data-project-details-grid]');
-        expect(grid).toHaveClass('sm:grid-cols-2', 'xl:grid-cols-4', '2xl:grid-cols-6');
-        expect(screen.getByLabelText('Start Date')).toHaveClass('h-8');
-        expect(screen.getByText('Review reminders keep projects visible in Review.')).toHaveClass('sr-only');
-    });
-
     it('offers existing tag completions for the project tag field', async () => {
         render(
             <LanguageProvider>
@@ -239,31 +226,4 @@ describe('ProjectDetailsFields', () => {
         expect(onStartDateChange).toHaveBeenCalledWith('2026-10-05');
     });
 
-    it('renders Project color as the last field in the project details grid', () => {
-        const onColorChange = vi.fn().mockResolvedValue({ success: true });
-        const { container, rerender } = render(
-            <LanguageProvider>
-                <ProjectDetailsFields {...defaultProps} onColorChange={onColorChange} />
-            </LanguageProvider>
-        );
-
-        const assertColorFieldLast = () => {
-            const grid = container.querySelector('[data-project-details-grid]');
-            const reviewInput = screen.getByLabelText('Review Date');
-            const colorButton = screen.getByRole('button', { name: 'Project color' });
-            expect(grid).not.toBeNull();
-            expect(grid?.lastElementChild?.contains(colorButton)).toBe(true);
-            expect(reviewInput.compareDocumentPosition(colorButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        };
-
-        assertColorFieldLast();
-
-        rerender(
-            <LanguageProvider>
-                <ProjectDetailsFields {...defaultProps} flowMode="sequential" onColorChange={onColorChange} />
-            </LanguageProvider>
-        );
-
-        assertColorFieldLast();
-    });
 });

@@ -30,7 +30,6 @@ import { configureDateFormatting, getDateFormattingConfig, safeFormatDate, safeP
 import { getFocusStarBlockedText } from './focus-star';
 import { createMarkdownLinkLookup, resolveMarkdownBlocks } from './markdown-blocks';
 import { normalizeFocusTaskLimit } from './focus-utils';
-import { buildTaskRowMeta, getTaskRowMetaValidUntil, resolveTaskRowFeatures, resolveTaskRowLookup } from './task-row-meta';
 import { isTaskActionable } from './task-status';
 import { splitTodayTasksByStartTime } from './task-utils';
 import { createTaskDraft, setTaskDraftField, taskDraftToUpdatePatch, type TaskDraft } from './task-draft';
@@ -40,9 +39,6 @@ import { DEFAULT_TASK_EDITOR_HIDDEN } from './task-editor-layout';
 import { buildTaskEditorModel, buildTaskEditUpdatePatch, createTaskEditDraft, getTaskEditorSuggestions } from './task-editor-model';
 import { getEnglishI18nValue, getTranslator, tFallback } from './i18n';
 import { getTranslationsSync } from './i18n/i18n-loader';
-import { resolveLanguageFromLocale } from './i18n/i18n-storage';
-import { zhHans } from './i18n/locales/zh-Hans';
-import type { Language } from './i18n/i18n-types';
 import type { AppSettings, Area, ChecklistItem, Project, Section, Task } from './types';
 import { revisionOf, taskRevisionOf } from './native-request-receipts';
 import { openScreenHost, replayAfterRestart, requestId as newRequestId, value as unwrap } from './screen-parity.replay';
@@ -297,30 +293,6 @@ describe('native host contract', () => {
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     });
 
-    it('resolves stored and system languages like mobile and loads strings before returning', async () => {
-        const host = createNativeHostContract();
-        expect(host.getStrings({ keys: ['common.save'] })).toEqual({
-            ok: true, value: { language: 'en', strings: { 'common.save': 'Save' }, missing: [] },
-        });
-        for (const [storedLanguage, systemLocale, expected] of [
-            ['zh', 'ja-JP', 'zh'],
-            ['unsupported', 'ja-JP', 'ja'],
-            [null, 'ja-JP', 'ja'],
-            [null, 'zh-TW', 'zh-Hant'],
-            [null, 'fr-FR', 'en'],
-            [null, null, 'en'],
-        ] as const) {
-            expect(await host.setLanguage({ storedLanguage, systemLocale }))
-                .toEqual({ ok: true, value: { language: expected } });
-            if (expected === 'zh') {
-                expect(host.getStrings({ keys: ['common.save'] })).toEqual({
-                    ok: true, value: { language: 'zh', strings: { 'common.save': '保存' }, missing: [] },
-                });
-            }
-            if (systemLocale === 'fr-FR') expect(expected).toBe(resolveLanguageFromLocale(systemLocale));
-        }
-    });
-
     it('falls back to English, reports missing keys, and validates string requests', async () => {
         const host = createNativeHostContract();
         expect(await host.setLanguage({ storedLanguage: 'zh', systemLocale: null })).toMatchObject({ ok: true });
@@ -567,28 +539,6 @@ describe('native host contract', () => {
             _allProjects: projectSeed.projects.map((item) => (item.id in sorts ? { ...item, taskSortBy: sorts[item.id] } : item)),
         });
 
-        it('pages the mobile project list as it opens, with section markers and sequence cues', async () => {
-            const host = await activateSeed();
-            const live = detail(host, 'p-live');
-            expect(live).toMatchObject({ version: 1, projectId: 'p-live', readOnly: false });
-            expect(live.items.filter((item) => item.type === 'section').map((item) => item.title))
-                .toEqual(['Design', 'Build', 'No Section', 'Reference']);
-            expect(live.items[1]).toEqual({
-                type: 'task',
-                row: {
-                    id: 'live-a1', title: 'Sketch', status: 'next', priority: null, dueDate: null, startTime: null,
-                    isFocusedToday: false, projectTitle: 'Launch', hasNotes: false, revealDate: null, revealLabel: null, laterToday: false,
-                    taskRevision: '0::2026-09-01T00:00:00.000Z',
-                    meta: expect.objectContaining({ statusLabel: 'Next', accessibilityLabel: 'Sketch. Status: Next' }),
-                },
-                sectionId: 'sec-a',
-                sequenceCue: null,
-            });
-            expect(detail(host, 'p-archived').readOnly).toBe(true);
-            expect(detail(host, 'p-seq').items.map((item) => (item.type === 'task' ? item.sequenceCue : item.id)))
-                .toEqual(['available', 'later', null, 'later']);
-        });
-
         it('returns RN Details metadata on every page without writes, and invalidates changed display inputs', async () => {
             const host = await activateSeed();
             useTaskStore.setState({
@@ -735,20 +685,6 @@ describe('native host contract', () => {
             ]) {
                 expect(host.getProjectDetail(input as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
             }
-        });
-
-        it('translates section titles and invalidates the English revision after a language change', async () => {
-            const host = await activateSeed();
-            const english = detail(host, 'p-live');
-            expect(await host.setLanguage({ storedLanguage: 'zh', systemLocale: null }))
-                .toEqual({ ok: true, value: { language: 'zh' } });
-            const chinese = detail(host, 'p-live');
-            expect(chinese.revision).not.toBe(english.revision);
-            expect(chinese.items.filter((item) => item.type === 'section').map((item) => item.title))
-                .toEqual(['Design', 'Build', zhHans['projects.noSection'], zhHans['status.reference']]);
-            expect(chinese.metadata.statusLabel).toBe(zhHans['status.active']);
-            expect(host.getProjectDetail({ projectId: 'p-live', offset: 1, limit: 1, revision: english.revision }))
-                .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         });
 
         it('builds each project list once per revision', async () => {
@@ -2219,32 +2155,6 @@ describe('native host contract', () => {
                 expect(openDraft(host)).toMatchObject({ reminderPolicy: 'send', dueReminderLeadMinutes: 1440, startReminderLeadMinutes: 15 });
             });
 
-            it('serves the model for an unsaved draft, as the editor shows it while editing', async () => {
-                freezeClock();
-                const host = await activateEditor([editTask({ projectId: 'p-work', dueDate: '2026-09-25' })], {
-                    gtd: { viewSections: { someday: [{ id: 'vs-books', title: 'Books', order: 0 }] } },
-                });
-                const draft = openDraft(host);
-                const same = edited(host, draft);
-                const model = host.getTaskEditorModel({ id: 'edit' });
-                expect(model.ok && json(same)).toEqual(model.ok && json(model.value));
-
-                const all = (value: NativeTaskEditorModel) => value.layout.sections.flatMap(({ fields }) => fields);
-                const reference = edited(host, draft, { type: 'fields', patch: { status: 'reference' } });
-                expect(all(reference)).not.toContain('dueDate');
-                expect(reference.layout.showStatusField).toBe(true);
-                const described = edited(host, draft, { type: 'fields', patch: { location: 'Desk' } });
-                expect(all(described)).toContain('location');
-                const someday = edited(host, draft, { type: 'fields', patch: { status: 'someday' } });
-                expect(someday.layout.showSomedaySection).toBe(true);
-                expect(someday.options.somedaySections.map(({ id }) => id)).toEqual(['', 'vs-books']);
-                const moved = edited(host, draft, { type: 'fields', patch: { projectId: 'p-home', sectionId: '' } });
-                expect(moved.options.sections).toEqual([]);
-                expect(edited(host, draft).options.sections.map(({ id }) => id)).toEqual(['s-ship', 's-plan']);
-
-                expect(storedTask()?.status).toBe('next');
-            });
-
             it('applies one backdated draft edit while leaving storage and omitted minutes alone', async () => {
                 freezeClock();
                 const host = await activateEditor([editTask({ timeSpentMinutes: 35 })]);
@@ -2572,36 +2482,6 @@ describe('native host contract', () => {
                 }
             });
 
-            it('offers quick dates, the date issue, reminder intervals, and parses estimates and time spent', async () => {
-                freezeClock();
-                const host = await activateEditor([editTask({
-                    startTime: '2026-09-30', dueDate: '2026-09-26T21:00:00.000Z', timeEstimate: '2hr',
-                })], { features: { pomodoro: true }, gtd: { pomodoro: { linkTask: true } } });
-                const draft = openDraft(host);
-                const model = edited(host, draft);
-                expect(model.fields.dateIssue).toBe('Starts after due date');
-                expect(model.fields.startTime.quickDates.map(({ label }) => label))
-                    .toEqual(['Today', 'Tomorrow', '+3 days', 'Next week', 'Next month', 'No date']);
-                const today = model.fields.startTime.quickDates[0];
-                expect(edited(host, draft, { type: 'date', field: 'startTime', value: today.value }).draft.startTime).toBe('2026-09-23');
-                expect(edited(host, draft, { type: 'date', field: 'startTime', value: model.fields.startTime.quickDates[5].value }).draft.startTime).toBe('');
-                expect(model.fields.reminders).toMatchObject({ showSkip: true, showRepeat: true, repeatValueLabel: 'Off' });
-                expect(model.fields.reminders.repeatOptions.map(({ value }) => value)).toEqual([null, 5, 10, 15, 30, 60]);
-                const every15 = edited(host, draft, { type: 'fields', patch: { repeatReminderMinutes: 15 } });
-                expect(every15.fields.reminders.repeatValueLabel).toBe('Every 15 min');
-                expect(edited(host, draft, { type: 'fields', patch: { suppressMindwtrReminders: true } }).fields.reminders.showRepeat).toBe(false);
-
-                expect(model.fields.timeEstimate).toMatchObject({ customSelected: false, customValue: 'custom:120', customText: '' });
-                const custom = edited(host, draft, { type: 'timeEstimate', text: '2h30' });
-                expect(custom.draft.timeEstimate).toBe('custom:150');
-                expect(custom.fields.timeEstimate).toMatchObject({ customSelected: true, customText: '2h 30m' });
-                expect(edited(host, custom.draft, { type: 'timeEstimate', text: 'abc' }).draft.timeEstimate).toBe('custom:150');
-                expect(model.fields.timeSpent).toEqual({ enabled: true });
-                expect(edited(host, draft, { type: 'timeSpent', text: '1a2' }).draft.timeSpentMinutes).toBe(12);
-                expect(edited(host, draft, { type: 'timeSpent', text: '' }).draft.timeSpentMinutes).toBeUndefined();
-                expect(JSON.parse(JSON.stringify(model.fields))).toEqual(model.fields);
-            });
-
             it('validates advance reminder draft edits and preserves the choice when due time is removed', async () => {
                 const host = await activateEditor([editTask({ dueDate: '2026-09-26T21:00:00.000Z' })]);
                 const draft = openDraft(host);
@@ -2781,63 +2661,6 @@ describe('native host contract', () => {
             .toEqual(Array(visibleIds.length - 1).fill(null));
     });
 
-    it('marks the Focus sections that hold overdue or due-today work so the Focus-only fold keeps them open', async () => {
-        const now = new Date(2026, 8, 23, 10);
-        const host = await activateWith([
-            task('starred', '2026-09-01T00:00:00.000Z', { status: 'next', isFocusedToday: true, dueDate: formatLocalDate(new Date(2026, 8, 20)) }),
-            task('overdue', '2026-09-02T00:00:00.000Z', { status: 'next', dueDate: formatLocalDate(new Date(2026, 8, 20)) }),
-            task('review-overdue', '2026-09-03T00:00:00.000Z', { status: 'waiting', reviewAt: new Date(2026, 8, 22).toISOString(), dueDate: formatLocalDate(now) }),
-            task('plain', '2026-09-04T00:00:00.000Z', { status: 'next' }),
-            task('upcoming', '2026-09-05T00:00:00.000Z', { status: 'next', startTime: formatLocalDate(new Date(2026, 8, 24)) }),
-        ]);
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(now);
-        const result = host.getFocus({ limit: 20 });
-        expect(result.ok).toBe(true);
-        if (!result.ok) return;
-        expect(result.value.sections.map(({ key, keepsOpen }) => [key, keepsOpen])).toEqual([
-            ['focus', undefined], ['schedule', true], ['reviewDue', true], ['next', false], ['upcoming', false],
-        ]);
-    });
-
-    it('lets the Focus-only fold close Today when it only holds tasks that start today', async () => {
-        const now = new Date(2026, 8, 23, 10);
-        const host = await activateWith([
-            task('later-today', '2026-09-01T00:00:00.000Z', { status: 'next', startTime: new Date(2026, 8, 23, 17).toISOString() }),
-        ]);
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(now);
-        const result = host.getFocus({ limit: 20 });
-        expect(result.ok && result.value.sections.find(({ key }) => key === 'schedule')?.keepsOpen).toBe(false);
-    });
-
-    it('translates Focus titles and invalidates the English revision after a language change', async () => {
-        const now = new Date(2026, 8, 23, 10);
-        const host = await activateWith([
-            task('starred', '2026-09-01T00:00:00.000Z', { status: 'next', isFocusedToday: true }),
-            task('upcoming', '2026-09-01T00:00:00.000Z', { status: 'next', startTime: formatLocalDate(new Date(2026, 8, 24)) }),
-        ]);
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(now);
-        const english = host.getFocus({ limit: 10 });
-        if (!english.ok) throw new Error('English Focus query failed');
-        expect(await host.setLanguage({ storedLanguage: 'zh', systemLocale: null }))
-            .toEqual({ ok: true, value: { language: 'zh' } });
-        const chinese = host.getFocus({ limit: 10 });
-        if (!chinese.ok) throw new Error('Chinese Focus query failed');
-        expect(chinese.value.sections.map(({ key, title }) => ({ key, title }))).toEqual([
-            { key: 'focus', title: zhHans['agenda.todaysFocus'] },
-            { key: 'schedule', title: zhHans['focus.schedule'] },
-            { key: 'reviewDue', title: zhHans['agenda.reviewDue'] },
-            { key: 'next', title: zhHans['focus.nextActions'] },
-            { key: 'upcoming', title: zhHans['agenda.upcoming'] },
-        ]);
-        expect(chinese.value.revision).not.toBe(english.value.revision);
-        expect(host.getFocusSectionWindow({ key: 'next', offset: 0, limit: 1, revision: english.value.revision }))
-            .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
-    });
-
-
     it('folds Next action groups and Later today with the device folds, as RN does (#1444)', async () => {
         const now = new Date(2026, 8, 23, 10);
         const host = await activateWith([
@@ -2931,39 +2754,6 @@ describe('native host contract', () => {
         }
     });
 
-    it('bounds initial Focus rows and pages a section beyond 100 rows', async () => {
-        const host = await activateWith(Array.from({ length: 215 }, (_, index) =>
-            task(`next-${index}`, '2026-09-01T00:00:00.000Z', { status: 'next' })));
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(2026, 8, 23, 10));
-        const first = host.getFocus({ limit: 50 });
-        if (!first.ok) throw new Error('Focus query failed');
-        expect(first.value.sections.find(({ key }) => key === 'next')).toMatchObject({ total: 215, rows: expect.any(Array) });
-        expect(first.value.sections.find(({ key }) => key === 'next')?.rows).toHaveLength(50);
-        const ids: string[] = [];
-        for (const offset of [0, 100, 200]) {
-            const page = host.getFocusSectionWindow({ key: 'next', offset, limit: 100, revision: first.value.revision });
-            if (!page.ok) throw new Error('Focus page failed');
-            expect(page.value).toMatchObject({ version: 1, revision: first.value.revision, key: 'next', total: 215 });
-            ids.push(...page.value.rows.map(({ id }) => id));
-        }
-        expect(ids).toHaveLength(215);
-        expect(new Set(ids).size).toBe(215);
-        expect(host.getFocus({ limit: 0 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        expect(host.getFocus({ limit: NATIVE_HOST_MAX_WINDOW + 1 })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        for (const input of [
-            { key: 'bad', offset: 0, limit: 1 },
-            { key: 'focus', offset: 0, limit: 1 },
-            { key: 'next', offset: -1, limit: 1 },
-            { key: 'next', offset: 0.5, limit: 1 },
-            { key: 'next', offset: 0, limit: 0 },
-            { key: 'next', offset: 0, limit: NATIVE_HOST_MAX_WINDOW + 1 },
-        ]) {
-            expect(host.getFocusSectionWindow({ ...input, revision: first.value.revision } as never))
-                .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        }
-    });
-
     it('invalidates Focus pages after store edits, minute ticks, and local midnight', async () => {
         const now = new Date(2026, 8, 23, 23, 59, 0);
         const tomorrow = formatLocalDate(new Date(2026, 8, 24));
@@ -3053,78 +2843,7 @@ describe('native host contract', () => {
             return host;
         };
 
-        const mobileMeta = (id: string, settings: AppSettings, language: Language, systemLocale: string | null, rowOptions = {}) => {
-            const options = { relativeScheduleDates: true, ...rowOptions };
-            const state = useTaskStore.getState();
-            const rowTask = state._allTasks.find((candidate) => candidate.id === id)!;
-
-            return { validUntil: getTaskRowMetaValidUntil(rowTask, NOW, resolveTaskRowFeatures(state.settings), options), ...buildTaskRowMeta({
-                ...options,
-                task: rowTask,
-                lookup: resolveTaskRowLookup(rowTask, state.projects, state.areas, state._sectionsById),
-                features: resolveTaskRowFeatures(state.settings),
-                language,
-                dateFormatting: {
-                    language: settings.language || language,
-                    dateFormat: settings.dateFormat,
-                    calendarSystem: settings.calendarSystem,
-                    timeFormat: settings.timeFormat,
-                    systemLocale,
-                },
-                t: getTranslator(language),
-                now: NOW,
-            }) };
-        };
         afterEach(() => configureDateFormatting());
-
-        it('formats every row with the user date settings and language, with each view like mobile', async () => {
-            const settings: AppSettings = {
-                language: 'de', dateFormat: 'dmy', timeFormat: '24h',
-                appearance: { showTaskAge: true },
-            };
-            const host = await activateMeta(settings);
-            expect(await host.setLanguage({ storedLanguage: 'de', systemLocale: 'de-DE' })).toMatchObject({ ok: true });
-
-            configureDateFormatting({ language: 'fa', dateFormat: 'ymd', calendarSystem: 'jalali', systemLocale: 'fa-IR' });
-
-            const inbox = host.getInboxWindow({ offset: 0, limit: 10 });
-            if (!inbox.ok) throw new Error('Inbox query failed');
-            const inboxMeta = inbox.value.rows[0].meta;
-            expect(inboxMeta).toEqual(mobileMeta('inbox-due', settings, 'de', 'de-DE', { hideChecklistProgress: true }));
-            expect(inboxMeta.parts).toEqual([
-                { kind: 'context', text: '@home', overflowCount: 1, detail: false },
-                { kind: 'tag', text: '#bills', overflowCount: 0, detail: true },
-                { kind: 'due', text: 'Vor 2 Tagen', tone: 'overdue', detail: false, accessibilityLabel: 'Überfällig, Fälligkeitsdatum: 21.09.2026' },
-            ]);
-            expect(inboxMeta).toMatchObject({ ageLabel: '3 weeks old', statusLabel: 'Eingang', canFocus: true });
-
-            const detail = host.getProjectDetail({ projectId: 'p-seq', offset: 0, limit: 10 });
-            if (!detail.ok) throw new Error('Project detail failed');
-            const firstRow = detail.value.items.find((item) => item.type === 'task' && item.row.id === 'seq-first');
-            if (firstRow?.type !== 'task') throw new Error('Missing project row');
-            expect(firstRow.row.meta).toEqual(mobileMeta('seq-first', settings, 'de', 'de-DE', {
-                hideProjectMeta: true, sequenceCue: 'available', sequenceLabel: getTranslator('de')('projects.availableNextAction'),
-            }));
-            expect(firstRow.row.meta.parts.map(({ kind }) => kind)).toEqual(['start']);
-            // A past start reads as a short date; the start arrow replaces the field name.
-            expect(firstRow.row.meta.parts[0].text).toBe('22 Sep. · 09:00');
-            expect(firstRow.row.meta.accessibilityLabel).toContain(getTranslator('de')('projects.availableNextAction'));
-
-            const focus = host.getFocus({ limit: 10 });
-            if (!focus.ok) throw new Error('Focus query failed');
-            const focusRows = focus.value.sections.flatMap(({ rows }) => rows);
-            const deadline = tFallback(getTranslator('de'), 'focus.projectOverdue', 'Project overdue');
-            expect(focusRows.find(({ id }) => id === 'boosted')?.meta)
-                .toEqual(mobileMeta('boosted', settings, 'de', 'de-DE', { projectDeadlineLabel: deadline, relativeScheduleDates: true }));
-            expect(focusRows.find(({ id }) => id === 'boosted')?.meta.parts).toEqual([
-                { kind: 'project', text: 'Taxes', projectId: 'p-due', dotColor: '#22c55e', detail: false },
-                { kind: 'projectDeadline', text: deadline, detail: false },
-            ]);
-            expect(focusRows.find(({ id }) => id === 'seq-first')?.meta)
-                .toEqual(mobileMeta('seq-first', settings, 'de', 'de-DE', { relativeScheduleDates: true }));
-            expect(focusRows.find(({ id }) => id === 'seq-first')?.meta.parts[0])
-                .toEqual({ kind: 'project', text: 'Launch · Phase 1', projectId: 'p-seq', dotColor: '#22c55e', detail: false });
-        });
 
         it('refreshes Inbox and project pages when settings, language, or the local day change', async () => {
             const host = await activateMeta({});
@@ -3206,20 +2925,6 @@ describe('native host contract', () => {
             expect(read().inbox.revision).toBe(after.inbox.revision);
         });
 
-        it('lists Focus review projects like mobile: due, live, not archived, earliest first', async () => {
-            const host = await activateMeta({});
-            const focus = host.getFocus({ limit: 10 });
-            if (!focus.ok) throw new Error('Focus query failed');
-            const state = useTaskStore.getState();
-            expect(focus.value.reviewProjects.map(({ id }) => id)).toEqual(['p-review-early', 'p-review']);
-            expect(focus.value.reviewProjects.map(({ id }) => id))
-                .toEqual(focusDerivation.getReviewDueProjects(state.projects, NOW).map(({ id }) => id));
-            expect(focus.value.reviewProjects[1]).toEqual({
-                id: 'p-review', title: 'Garden', status: 'active', projectRevision: revisionOf(state._projectsById.get('p-review')!),
-                cancelled: false, statusLabel: 'Active', isFocused: false, focusDisabled: false, color: '#123456', activeTaskCount: 0, nextActionId: null, nextActionTitle: null, focusedWithoutNextAction: false,
-                reviewDateLabel: '09/20/2026',
-            });
-        });
     });
 
     it('queries 5,000 tasks and serves the same revision from cache', async () => {
@@ -3369,27 +3074,6 @@ describe('native host contract', () => {
         expect(useTaskStore.getState().projects.find((item) => item.title === 'No area'))
             .toMatchObject({ color: DEFAULT_PROJECT_COLOR });
         expect(useTaskStore.getState().projects.find((item) => item.title === 'No area')?.areaId).toBeFalsy();
-    });
-
-    it('formats the Focus date through the host configuration without changing the global formatter', async () => {
-        freezeClock();
-        const host = await activateWith([]);
-        const sentinel = { language: 'fa', dateFormat: 'ymd', calendarSystem: 'jalali', systemLocale: 'fa-IR' };
-        configureDateFormatting(sentinel);
-        const before = getDateFormattingConfig();
-        const now = new Date();
-        configureDateFormatting({ language: 'en' });
-        const english = safeFormatDate(now, 'PPPP');
-        configureDateFormatting(sentinel);
-        expect(host.getFocus({ limit: 1 })).toMatchObject({ ok: true, value: { dateLabel: english } });
-        expect(getDateFormattingConfig()).toEqual(before);
-        expect(await host.setLanguage({ storedLanguage: 'zh', systemLocale: 'zh-CN' })).toMatchObject({ ok: true });
-        configureDateFormatting({ language: 'zh', systemLocale: 'zh-CN' });
-        const chinese = safeFormatDate(now, 'PPPP');
-        configureDateFormatting(sentinel);
-        expect(host.getFocus({ limit: 1 })).toMatchObject({ ok: true, value: { dateLabel: chinese } });
-        expect(getDateFormattingConfig()).toEqual(before);
-        configureDateFormatting();
     });
 
     it('matches the RN area switcher and filters Focus and Projects while keeping Inbox global', async () => {

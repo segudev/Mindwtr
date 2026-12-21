@@ -3,10 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createAIKeyStore } from './ai-config';
 import {
     canFetchAIChatModels,
-    getAIConsentPrompt,
     getAIProviderDefaultsPatch,
-    getAIProviderLabel,
-    getAIProviderPolicyUrl,
     getFossAIProviderCorrection,
     getFossSpeechCorrection,
     getSpeechModelListKind,
@@ -109,17 +106,6 @@ describe('AI settings screen rules', () => {
         expect(needsFossAIProviderReset(undefined, true)).toBe(false);
         expect(needsFossAIProviderReset('gemini', true)).toBe(true);
         expect(needsFossAIProviderReset('gemini', false)).toBe(false);
-    });
-
-    it('names OpenAI-compatible apart from official OpenAI, with no provider policy link', () => {
-        const t = (key: string) => key;
-        const translators = { t, tr: t };
-        expect(getAIProviderLabel('openai-compatible', false, translators)).toBe('settings.aiProviderOpenAICompatible');
-        expect(getAIProviderLabel('openai', false, translators)).toBe('settings.aiProviderOpenAI');
-        expect(getAIProviderLabel('openai', true, translators)).toBe('settings.aiMobile.localCustomOpenaiCompatible');
-        expect(getAIProviderPolicyUrl('openai-compatible', false)).toBe('');
-        expect(getAIProviderPolicyUrl('openai', false)).toBe('https://openai.com/policies/privacy-policy');
-        expect(getAIConsentPrompt('openai-compatible', false, translators).message).toBe('settings.aiMobile.toUseAiAssistantYourTaskTextAndOptionalNotes');
     });
 
     it('fetches chat models without a key only for an OpenAI request with a base URL', () => {

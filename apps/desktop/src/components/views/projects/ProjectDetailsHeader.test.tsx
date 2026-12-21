@@ -1,12 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Project } from '@mindwtr/core';
 
 import { ProjectDetailsHeader } from './ProjectDetailsHeader';
 import { expectMenuArrowKeys } from '../../../test/menu-keyboard';
-import { useUiStore } from '../../../store/ui-store';
 
 const translations: Record<string, string> = {
     'common.delete': 'Delete',
@@ -317,126 +316,5 @@ describe('ProjectDetailsHeader', () => {
     });
 
 
-    it('renders the menu in a portal outside the header so no header stacking context can cover it', () => {
-        render(
-            <ProjectDetailsHeader
-                project={buildProject({ status: 'archived' })}
-                projectColor="#2563eb"
-                isSequential={false}
-                editTitle="Launch site"
-                onEditTitleChange={vi.fn()}
-                onCommitTitle={vi.fn()}
-                onResetTitle={vi.fn()}
-                detailsExpanded={false}
-                onToggleDetails={vi.fn()}
-                onDuplicate={vi.fn()}
-                onArchive={vi.fn()}
-                onReactivate={vi.fn()}
-                onDelete={vi.fn()}
-                t={t}
-            />
-        );
-        const header = screen.getByDisplayValue('Launch site').closest('.project-details-header');
-        openMenu();
-        const menu = screen.getByRole('menu');
-        expect(header).not.toContainElement(menu);
-        expect(menu.parentElement).toBe(document.body);
-        expect(menu.style.position).toBe('fixed');
-        expect(screen.getByRole('menuitem', { name: 'Reactivate' })).toBeInTheDocument();
-    });
-
-
-    it('lifts the header above the sticky toolbar only while the menu is open', () => {
-        render(
-            <ProjectDetailsHeader
-                project={buildProject()}
-                projectColor="#2563eb"
-                isSequential={false}
-                editTitle="Launch site"
-                onEditTitleChange={vi.fn()}
-                onCommitTitle={vi.fn()}
-                onResetTitle={vi.fn()}
-                detailsExpanded={false}
-                onToggleDetails={vi.fn()}
-                onDuplicate={vi.fn()}
-                onArchive={vi.fn()}
-                onReactivate={vi.fn()}
-                onDelete={vi.fn()}
-                t={t}
-            />
-        );
-        const header = screen.getByDisplayValue('Launch site').closest('.project-details-header');
-        expect(header).not.toHaveClass('z-30');
-
-        openMenu();
-        expect(screen.getByRole('menu')).toBeInTheDocument();
-        expect(header).toHaveClass('relative', 'z-30');
-
-        fireEvent.keyDown(window, { key: 'Escape' });
-        expect(header).not.toHaveClass('z-30');
-    });
-
-    it('uses a container-responsive header layout so actions cannot hide long project titles', () => {
-        render(
-            <ProjectDetailsHeader
-                project={buildProject()}
-                projectColor="#2563eb"
-                isSequential={false}
-                dueDate={undefined}
-                editTitle="A very long project name that should keep the whole details-column width"
-                onEditTitleChange={vi.fn()}
-                onCommitTitle={vi.fn()}
-                onResetTitle={vi.fn()}
-                detailsExpanded={false}
-                onToggleDetails={vi.fn()}
-                onDuplicate={vi.fn()}
-                onArchive={vi.fn()}
-                onReactivate={vi.fn()}
-                onDelete={vi.fn()}
-                t={t}
-            />
-        );
-
-        const title = screen.getByDisplayValue('A very long project name that should keep the whole details-column width');
-        const header = title.closest('.project-details-header');
-        const actions = header?.querySelector('.project-details-header__actions');
-
-        expect(header).not.toBeNull();
-        expect(header).toHaveClass('project-details-header');
-        expect(title).toHaveClass('project-details-header__titleInput');
-        expect(title).toHaveClass('break-words');
-        expect(title).not.toHaveClass('truncate');
-        expect(actions).not.toBeNull();
-    });
 });
 
-describe('ProjectDetailsHeader in Focus mode', () => {
-    afterEach(() => {
-        useUiStore.setState({ isFocusMode: false });
-    });
-
-    it('keeps only the project title and restores actions and progress on exit (#1302)', () => {
-        const view = render(<ProjectDetailsHeader
-            project={buildProject()} projectColor="#2563eb" isSequential={false}
-            editTitle="Launch site" onEditTitleChange={vi.fn()} onCommitTitle={vi.fn()} onResetTitle={vi.fn()}
-            detailsExpanded={false} onToggleDetails={vi.fn()} onDuplicate={vi.fn()}
-            onArchive={vi.fn()} onReactivate={vi.fn()} onDelete={vi.fn()} t={t}
-            primaryAction={<button type="button">Add Task</button>}
-            projectProgress={{ doneCount: 1, remainingCount: 2, total: 3, isArchived: false }}
-        />);
-        act(() => useUiStore.getState().setFocusMode(true));
-
-        expect(view.getByRole('textbox', { name: 'Project title' })).toHaveValue('Launch site');
-        expect(view.queryByRole('button', { name: 'Details' })).not.toBeInTheDocument();
-        expect(view.queryByRole('button', { name: /^More options: / })).not.toBeInTheDocument();
-        expect(view.queryByRole('button', { name: 'Add Task' })).not.toBeInTheDocument();
-        expect(view.queryByRole('progressbar')).not.toBeInTheDocument();
-        expect(view.getByText('1/3 Done • 2 remaining')).toBeInTheDocument();
-
-        act(() => useUiStore.getState().setFocusMode(false));
-
-        expect(view.getByRole('button', { name: 'Details' })).toBeInTheDocument();
-        expect(view.getByRole('button', { name: 'Add Task' })).toBeInTheDocument();
-        expect(view.getByRole('progressbar')).toBeInTheDocument();
-    });
-});

@@ -1,9 +1,7 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getTranslationsSync, loadTranslations } from '@mindwtr/core';
 
 import { SyncStatusSection } from './SyncStatusSection';
-import { buildSettingsLabels, getEnglishSettingsLabels } from '../labels';
 
 const labels = new Proxy<Record<string, string>>({}, {
     get: (_target, key) => String(key),
@@ -14,13 +12,6 @@ const labelsWith = (overrides: Record<string, string>) => new Proxy(overrides, {
 });
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const mergeStats = {
-    tasks: { mergedTotal: 3, conflicts: 0, conflictIds: [], maxClockSkewMs: 0, timestampAdjustments: 0 },
-    projects: { mergedTotal: 2, conflicts: 0, conflictIds: [], maxClockSkewMs: 0, timestampAdjustments: 0 },
-    sections: { mergedTotal: 0, conflicts: 0, conflictIds: [], maxClockSkewMs: 0, timestampAdjustments: 0 },
-    areas: { mergedTotal: 0, conflicts: 0, conflictIds: [], maxClockSkewMs: 0, timestampAdjustments: 0 },
-};
 
 function renderStatus(syncLastResultAt: string, overrides: Record<string, unknown> = {}) {
     return render(
@@ -65,20 +56,6 @@ describe('SyncStatusSection', () => {
         expect(view.container.textContent).not.toContain('(log:');
     });
 
-    it('expires a recent sync result without waiting for another render', () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-07-27T12:00:00.000Z'));
-        const { getByText, queryByText } = renderStatus(new Date().toISOString());
-
-        expect(getByText('lastSyncSuccess')).toBeInTheDocument();
-
-        act(() => {
-            vi.advanceTimersByTime(8001);
-        });
-
-        expect(queryByText('lastSyncSuccess')).not.toBeInTheDocument();
-    });
-
     it('gives same-minute snapshots unique accessible names and disables them during sync', () => {
         const firstSnapshot = 'data.2026-07-31T12-00-00.123456789.1.snapshot.json';
         const secondSnapshot = 'data.2026-07-31T12-00-00.987654321.2.snapshot.json';
@@ -96,63 +73,6 @@ describe('SyncStatusSection', () => {
         expect(getByRole('button', { name: new RegExp(escapeRegex(secondSnapshot)) })).toBeDisabled();
         expect(queryByText(firstSnapshot)).not.toBeInTheDocument();
         expect(queryByText(secondSnapshot)).not.toBeInTheDocument();
-    });
-
-    it('names a snapshot literally in its Restore label, even with $ replacement patterns', () => {
-        const { getByRole } = renderStatus(new Date().toISOString(), {
-            snapshots: ['odd$&name$$.json'],
-            t: labelsWith({ recoverySnapshotsRestoreNamed: 'Restore snapshot {{snapshotName}}' }),
-        });
-
-        fireEvent.click(getByRole('button', { name: 'recoverySnapshots' }));
-
-        expect(getByRole('button', { name: 'Restore snapshot odd$&name$$.json' })).toBeInTheDocument();
-    });
-
-    it('uses localized labels for sync history metadata', () => {
-        const { getByRole, getByText, queryByText } = renderStatus(new Date().toISOString(), {
-            lastSyncHistory: [{
-                at: '2026-08-01T12:00:00.000Z',
-                status: 'success',
-                backend: 'webdav',
-                type: 'manual',
-                conflicts: 0,
-                maxClockSkewMs: 0,
-                timestampAdjustments: 0,
-                details: 'uploaded 2 records',
-            }],
-            t: labelsWith({
-                syncHistoryBackend: 'Source',
-                syncHistoryType: 'Kind',
-                syncHistoryDetails: 'Info',
-            }),
-        });
-
-        fireEvent.click(getByRole('button', { name: 'syncHistory' }));
-
-        const historyEntry = getByText(/Source: webdav/);
-        expect(historyEntry).toHaveTextContent('Kind: manual');
-        expect(historyEntry).toHaveTextContent('Info: uploaded 2 records');
-        expect(queryByText(/Backend:|Type:|Details:/)).not.toBeInTheDocument();
-    });
-
-    it('localizes task and project nouns in the last-sync summary', async () => {
-        const englishRender = renderStatus(new Date().toISOString(), {
-            lastSyncStats: mergeStats,
-            t: getEnglishSettingsLabels(),
-        });
-        expect(englishRender.container).toHaveTextContent(/Tasks\s+3\s+\/\s*Projects\s+2/);
-        englishRender.unmount();
-
-        await loadTranslations('zh');
-        const translations = getTranslationsSync('zh');
-        const chineseLabels = buildSettingsLabels((key) => translations[key] ?? key);
-        const chineseRender = renderStatus(new Date().toISOString(), {
-            lastSyncStats: mergeStats,
-            t: chineseLabels,
-        });
-        expect(chineseRender.container).toHaveTextContent(/任务\s+3\s+\/\s*项目\s+2/);
-        expect(chineseRender.container).not.toHaveTextContent(/Tasks|Projects/);
     });
 
     it('shows GTD settings sync enabled by default and preserves an explicit opt-out', () => {

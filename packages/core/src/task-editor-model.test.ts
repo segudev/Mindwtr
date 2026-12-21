@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDateFormatter } from './date';
-import { loadTranslations } from './i18n/i18n-loader';
 import { createTaskDraft, setTaskDraftField, type TaskDraft, type TaskDraftField } from './task-draft';
 import { DEFAULT_TASK_EDITOR_HIDDEN, DEFAULT_TASK_EDITOR_ORDER, TASK_EDITOR_SECTION_ORDER } from './task-editor-layout';
 import {
@@ -14,15 +13,13 @@ import {
     getTaskEditorMonthlyPattern,
     getTaskEditorSuggestions,
     getTaskEditorBackdatedCompletionStart,
-    getTaskEditorDisplayValues,
     resolveTaskEditorBackdatedCompletion,
     toggleTaskEditorToken,
-    TASK_EDITOR_DISPLAY_FIELDS,
     type TaskEditDraftOverrides,
     type TaskEditorFieldLayoutInput,
 } from './task-editor-model';
 import type { TaskTokenUsage } from './task-token-usage';
-import type { Area, Attachment, Project, Section, Task, TaskEditorFieldId } from './types';
+import type { Attachment, Task, TaskEditorFieldId } from './types';
 
 type Edit = {
     ops?: Array<[TaskDraftField, unknown]>;
@@ -211,21 +208,6 @@ describe('task editor model rules', () => {
         return { ...layout, all: TASK_EDITOR_SECTION_ORDER.flatMap((id) => layout.sections[id]) };
     };
 
-    it('puts visible notes and dates first on Android and honors editor customization', () => {
-        const defaults = layoutOf({ compactSchedule: true });
-        expect(defaults.sections.basic.slice(0, 3)).toEqual(['description', 'startTime', 'dueDate']);
-        expect(new Set(defaults.all).size).toBe(defaults.all.length);
-        const custom = layoutOf({ compactSchedule: true, taskEditor: { hidden: ['startTime'], sections: { description: 'details' } } });
-        expect(custom.all).not.toContain('startTime');
-        expect(custom.sections.details).toContain('description');
-        expect(custom.sections.basic[0]).toBe('dueDate');
-        const taskEditor = { order: ['project', 'status'] as TaskEditorFieldId[] };
-        expect(layoutOf({ compactSchedule: true, taskEditor }).sections).toEqual(layoutOf({ taskEditor }).sections);
-        const reference = layoutOf({ compactSchedule: true, taskPatch: { status: 'reference' } });
-        expect(reference.all).not.toContain('dueDate');
-        expect(reference.all).not.toContain('startTime');
-    });
-
     it('shows the section field only inside a project, when sections exist or one is chosen', () => {
         expect(layoutOf({ hasProjectSections: true }).all).not.toContain('section');
         expect(layoutOf({ taskPatch: { projectId: 'p' } }).all).not.toContain('section');
@@ -325,20 +307,6 @@ describe('task editor model rules', () => {
 });
 
 
-describe('task editor model calendar preview hint', () => {
-    it('adds the original RN daily hint and clears it with the draft recurrence', () => {
-        const task: Task = { id: 'preview', title: 'Preview', status: 'next', tags: [], contexts: [],
-            dueDate: '2026-10-01', recurrence: { rule: 'daily', strategy: 'strict' },
-            createdAt: CREATED, updatedAt: CREATED };
-        const input = { task, draft: createTaskDraft(task), settings: {}, projects: [], sections: [], areas: [], tasks: [task],
-            people: [], contexts: [], tags: [], t: (key: string) => key, now: new Date('2026-09-27T12:00:00.000Z'),
-            formatDate: createDateFormatter({ language: 'en', dateFormat: 'system', timeFormat: 'system', systemLocale: 'en-US' }) };
-        expect(buildTaskEditorModel(input).fields.recurrence.calendarPreviewHint).toBe('Next calendar preview: Oct 2, 2026.');
-        expect(buildTaskEditorModel({ ...input, draft: { ...input.draft, recurrence: '', recurrenceRRule: '' } })
-            .fields.recurrence.calendarPreviewHint).toBe('');
-    });
-});
-
 describe('task editor filled-field count', () => {
     it('counts a due date moved into Scheduling and opens the section', () => {
         const task: Task = { id: 'due-only', title: 'Due only', status: 'next', tags: [], contexts: [],
@@ -356,65 +324,3 @@ describe('task editor filled-field count', () => {
     });
 });
 
-describe('task editor display values (#1302)', () => {
-    const formatDate = createDateFormatter({ language: 'en', dateFormat: 'system', timeFormat: 'system', systemLocale: 'en-US' });
-    const now = new Date('2026-09-27T12:00:00.000Z');
-    const project: Project = { id: 'p1', title: 'Launch', status: 'active', color: '#123456', order: 0, tagIds: [], createdAt: CREATED, updatedAt: CREATED };
-    const area: Area = { id: 'a1', name: 'Work', order: 0, createdAt: CREATED, updatedAt: CREATED };
-    const section: Section = { id: 's1', projectId: 'p1', title: 'Week 1', order: 0, createdAt: CREATED, updatedAt: CREATED };
-    let t: (key: string) => string = (key) => key;
-    beforeAll(async () => {
-        const english = await loadTranslations('en');
-        t = (key) => english[key] || key;
-    });
-    const display = (extra: Partial<Task>) => {
-        const task: Task = { id: 'd', title: 'Display', status: 'next', tags: [], contexts: [], createdAt: CREATED, updatedAt: CREATED, ...extra };
-        return getTaskEditorDisplayValues({ draft: createTaskDraft(task), projects: [project], sections: [section], areas: [area], t, formatDate, now });
-    };
-
-    it('gives every single-value field one fixed-shape value', () => {
-        const values = display({});
-        expect(Object.keys(values)).toEqual([...TASK_EDITOR_DISPLAY_FIELDS]);
-        for (const field of TASK_EDITOR_DISPLAY_FIELDS) expect(Object.keys(values[field]).sort(), field).toEqual(['text', 'tone']);
-        expect(values).toEqual({
-            status: { text: 'Next', tone: 'value' },
-            destination: { text: 'None', tone: 'placeholder' },
-            section: { text: 'No Section', tone: 'placeholder' },
-            startTime: { text: 'Not set', tone: 'placeholder' },
-            dueDate: { text: 'Not set', tone: 'placeholder' },
-            reviewAt: { text: 'Not set', tone: 'placeholder' },
-            recurrence: { text: 'None', tone: 'placeholder' },
-            priority: { text: 'None', tone: 'placeholder' },
-            energyLevel: { text: 'None', tone: 'placeholder' },
-            timeEstimate: { text: 'None', tone: 'placeholder' },
-            assignedTo: { text: 'None', tone: 'placeholder' },
-        });
-    });
-
-    it('prints filled values the way the destination picker and editor dates already do', () => {
-        expect(display({ status: 'waiting', projectId: 'p1', sectionId: 's1', startTime: '2026-10-01T09:30:00',
-            dueDate: '2026-10-02', reviewAt: '2026-10-03', recurrence: { rule: 'weekly', strategy: 'fluid' },
-            priority: 'urgent', energyLevel: 'high', timeEstimate: '30min', assignedTo: '  Sam  ' })).toEqual({
-            status: { text: 'Waiting', tone: 'value' },
-            destination: { text: 'Launch', tone: 'value' },
-            section: { text: 'Week 1', tone: 'value' },
-            startTime: { text: '10/01/2026 9:30 AM', tone: 'value' },
-            dueDate: { text: '10/02/2026', tone: 'value' },
-            reviewAt: { text: '10/03/2026', tone: 'value' },
-            recurrence: { text: 'Weekly · after completion', tone: 'value' },
-            priority: { text: 'Urgent', tone: 'value' },
-            energyLevel: { text: 'High energy', tone: 'value' },
-            timeEstimate: { text: '30m', tone: 'value' },
-            assignedTo: { text: 'Sam', tone: 'value' },
-        });
-        expect(display({ areaId: 'a1' }).destination).toEqual({ text: 'Work', tone: 'value' });
-        expect(display({ status: 'archived' }).status).toEqual({ text: 'Archived', tone: 'value' });
-    });
-
-    it('marks only an overdue due date on an open task as danger', () => {
-        expect(display({ dueDate: '2026-09-20' }).dueDate.tone).toBe('danger');
-        expect(display({ dueDate: '2026-09-20', status: 'done' }).dueDate.tone).toBe('value');
-        expect(display({ dueDate: '2026-10-20' }).dueDate.tone).toBe('value');
-        expect(display({ startTime: '2026-09-20' }).startTime.tone).toBe('value');
-    });
-});

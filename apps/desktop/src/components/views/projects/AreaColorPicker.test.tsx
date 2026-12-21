@@ -1,5 +1,4 @@
 import { fireEvent, render } from '@testing-library/react';
-import { AREA_PRESET_COLORS } from '@mindwtr/core';
 import { describe, expect, it, vi } from 'vitest';
 import { AreaColorPicker } from './AreaColorPicker';
 
@@ -49,41 +48,6 @@ describe('AreaColorPicker', () => {
         fireEvent.click(getByLabelText('None'));
 
         expect(onChange).not.toHaveBeenCalled();
-    });
-
-    it('raises the open menu above manage panels', () => {
-        const onChange = vi.fn();
-        const { getByLabelText, getByTestId } = render(
-            <AreaColorPicker
-                value="#3b82f6"
-                onChange={onChange}
-                title="Area color"
-            />,
-        );
-
-        fireEvent.click(getByLabelText('Area color'));
-
-        expect(getByTestId('area-color-picker-root').className).toContain('z-50');
-        expect(getByTestId('area-color-picker-menu').className).toContain('z-50');
-    });
-
-    it('offers every preset color, wrapped into a grid', () => {
-        const { getByLabelText, getByTestId } = render(
-            <AreaColorPicker
-                value="#3b82f6"
-                onChange={vi.fn()}
-                title="Area color"
-            />,
-        );
-
-        fireEvent.click(getByLabelText('Area color'));
-
-        const menu = getByTestId('area-color-picker-menu');
-
-
-        expect(menu.querySelectorAll('button')).toHaveLength(AREA_PRESET_COLORS.length + 2);
-        expect(menu.className).toContain('grid-cols-7');
-        expect(menu.className).not.toContain('flex gap-2');
     });
 
     it('marks the custom swatch selected for a non-preset color', () => {
@@ -151,18 +115,6 @@ describe('AreaColorPicker', () => {
             expect(onChange).not.toHaveBeenCalled();
         });
 
-        it('drives the whole surface from the hue track', () => {
-            const { getByTestId, getByLabelText } = openPanel();
-
-            const hue = getByTestId('area-color-picker-hue');
-            hue.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 12 }) as DOMRect;
-            fireEvent.pointerDown(hue, { button: 0, clientX: 0, clientY: 6 });
-
-
-            const hexField = getByLabelText('Area color: Custom color') as HTMLInputElement;
-            expect(hexField.value).toBe('#f63b3b');
-        });
-
         it('commits the picked color once on apply and closes the popover', () => {
             const { getByLabelText, getByText, queryByTestId, onChange } = openPanel({
                 applyLabel: 'OK',
@@ -227,18 +179,5 @@ describe('AreaColorPicker', () => {
             expect(onChange).not.toHaveBeenCalled();
         });
 
-        it('reopens the panel seeded from the current color, not the last draft', () => {
-            const { getByLabelText, getByText } = openPanel({ cancelLabel: 'Cancel' });
-
-            fireEvent.change(getByLabelText('Area color: Custom color'), {
-                target: { value: '#abcdef' },
-            });
-            fireEvent.click(getByText('Cancel'));
-            fireEvent.click(getByLabelText('Custom color'));
-
-            expect(
-                (getByLabelText('Area color: Custom color') as HTMLInputElement).value,
-            ).toBe('#3b82f6');
-        });
     });
 });

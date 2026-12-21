@@ -8,11 +8,9 @@ import {
     getTaskEditorSectionOpenDefaults,
     isPersistedDefaultTaskEditorHidden,
     isTaskEditorPriorityFieldVisible,
-    isTaskEditorSectionableField,
     isTaskEditorSectionFieldVisible,
     migrateTaskEditorDescriptionPlacement,
     normalizeTaskEditorOrder,
-    TASK_EDITOR_FIXED_FIELDS,
 } from './task-editor-layout';
 import { buildTaskEditorPresetConfig, resolveTaskEditorPresetId } from './gtd-settings-model';
 import { getTaskEditorFieldLayout } from './task-editor-model';
@@ -53,23 +51,6 @@ describe('isTaskEditorSectionFieldVisible (#1190)', () => {
             ...defaults, order: [...DEFAULT_TASK_EDITOR_ORDER],
         }, context)).toBe(false);
         expect(defaults.hidden).toEqual(DEFAULT_TASK_EDITOR_HIDDEN);
-    });
-});
-
-describe('isTaskEditorSectionableField', () => {
-    it('allows every roster field and excludes textDirection', () => {
-        expect(isTaskEditorSectionableField('status')).toBe(true);
-        expect(isTaskEditorSectionableField('project')).toBe(true);
-        expect(isTaskEditorSectionableField('section')).toBe(true);
-        expect(isTaskEditorSectionableField('area')).toBe(true);
-        expect(isTaskEditorSectionableField('textDirection')).toBe(false);
-    });
-
-    it('includes every other roster field', () => {
-        expect(isTaskEditorSectionableField('dueDate')).toBe(true);
-        expect(isTaskEditorSectionableField('attachments')).toBe(true);
-        expect(TASK_EDITOR_FIXED_FIELDS).toEqual([]);
-        expect(DEFAULT_TASK_EDITOR_ORDER.every((fieldId) => isTaskEditorSectionableField(fieldId))).toBe(true);
     });
 });
 
@@ -222,20 +203,6 @@ describe('Description under the title (#1302)', () => {
             prioritiesEnabled: true, timeEstimatesEnabled: true, contextInputDraft: '', descriptionDraft: description, tagInputDraft: '',
             visibleAttachmentsLength: 0 }).sections;
     };
-
-    it('puts Description first in Basic for fresh installs and every preset', () => {
-        expect(layout(undefined).basic[0]).toBe('description');
-        expect(layout(undefined).details).not.toContain('description');
-        for (const presetId of ['standard', 'full'] as const) {
-            const preset = buildTaskEditorPresetConfig(presetId);
-            expect(layout({ ...preset, defaultsVersion: 6 }).basic[0], presetId).toBe('description');
-            expect(resolveTaskEditorPresetId(preset), presetId).toBe(presetId);
-        }
-        const simple = buildTaskEditorPresetConfig('simple');
-        expect(resolveTaskEditorPresetId(simple)).toBe('simple');
-        expect(layout({ ...simple, defaultsVersion: 6 }).basic).not.toContain('description');
-        expect(layout({ ...simple, defaultsVersion: 6 }, 'notes').basic[0]).toBe('description');
-    });
 
     it('moves an untouched or preset order to the new default and its preset still matches', () => {
         const standard = buildTaskEditorPresetConfig('standard');

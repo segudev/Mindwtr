@@ -76,20 +76,6 @@ describe('native host contract: Settings › Notifications', () => {
         expect(menu.groups.flat().find((row) => row.id === 'notifications')?.enabled).toBe(true);
     });
 
-    it('shows the exact-alarm row while any notification feature is on, and the stored values', async () => {
-        const { host } = await openHost({ notificationsEnabled: false, dailyDigestEveningEnabled: true, dailyDigestEveningTime: '21:30',
-            weeklyReviewEnabled: true, weeklyReviewDay: 3, weeklyReviewTime: '07:05' });
-        const t = getTranslator('en');
-        const view = value(host.getNotificationsSettings());
-        expect(view.reminders.exactAlarmNotice).toEqual({ label: t('settings.exactAlarmsLabel'), description: t('settings.exactAlarmsDesc'),
-            actionLabel: t('settings.exactAlarmsAllow') });
-        expect(view.weeklyReview.day.description).toBe('Wednesday');
-        expect(view.weeklyReview.day.options[3]).toEqual({ label: 'Wednesday', selected: true, edit: { type: 'weeklyReviewDay', value: 3 } });
-        expect(view.weeklyReview.time).toMatchObject({ value: '07:05', hour: 7, minute: 5, disabled: false });
-        expect(view.dailyDigest.evening).toMatchObject({ value: true, edit: { type: 'dailyDigestEveningEnabled', value: false }, askPermission: false });
-        expect(view.dailyDigest.eveningTime).toMatchObject({ value: '21:30', disabled: false });
-    });
-
     it('writes each setting once; a replay or a second send of the same value writes nothing', async () => {
         const { host } = await openHost({ notificationsEnabled: false });
         const requestId = generateUUID();

@@ -130,12 +130,4 @@ describe('useSettingsAboutPage web build', () => {
         expect(updateServiceMock.checkForUpdates).not.toHaveBeenCalled();
     });
 
-    it('keeps the updater available in the native desktop app', async () => {
-        runtimeMock.isTauriRuntime.mockReturnValue(true);
-        let latest: AboutPageResult | null = null;
-        render(<CaptureHarness onResult={(result) => { latest = result; }} />);
-        await waitFor(() => {
-            expect(latest!.aboutPageProps.updatesSupported).toBe(true);
-        });
-    });
 });

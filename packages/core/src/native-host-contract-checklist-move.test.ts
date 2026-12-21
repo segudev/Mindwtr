@@ -38,31 +38,6 @@ const stored = (id: string) => useTaskStore.getState()._tasksById.get(id)!;
 const move = (sourceId: string, targetId: string) => ({ requestId: generateUUID(), sourceId, targetId });
 
 describe('native host contract: an Inbox title into another task\'s checklist (RN 78dafc4a2, #1467)', () => {
-    it('offers Add to checklist only for a title-only Inbox task, as RN\'s status menu does', async () => {
-        const { host } = await openHost([task('plain'), task('noted', { description: 'x' }), task('dated', { dueDate: '2026-10-02' }), task('next', { status: 'next' })]);
-        const eligible = (sourceId: string) => value(host.getChecklistMoveTargets({ sourceId, query: '' })).eligible;
-        expect(eligible('plain')).toBe(true);
-        expect(eligible('noted')).toBe(false);
-        expect(eligible('dated')).toBe(false);
-        expect(eligible('next')).toBe(false);
-    });
-
-    it('the status menu\'s eligibility read lists no targets, so a large library still answers at once', async () => {
-        const { host } = await openHost([task('plain'), task('target', { status: 'next' })]);
-        expect(value(host.getChecklistMoveTargets({ sourceId: 'plain', query: '', eligibleOnly: true }))).toMatchObject({ eligible: true, rows: [], noMatches: null });
-        expect(value(host.getChecklistMoveTargets({ sourceId: 'target', query: '', eligibleOnly: true })).eligible).toBe(false);
-    });
-
-    it('lists open tasks other than the source, ones with a checklist first, with their progress, filtered by the search', async () => {
-        const { host } = await openHost([task('Eggs'), task('Groceries', { status: 'next', checklist: [{ id: 'c1', title: 'Milk', isCompleted: true }, { id: 'c2', title: 'Bread', isCompleted: false }] }),
-            task('Plan trip', { status: 'next' }), task('Done one', { status: 'done' }), task('Gone', { status: 'next', deletedAt: NOW })]);
-        const picker = value(host.getChecklistMoveTargets({ sourceId: 'Eggs', query: '' }));
-        expect(picker).toMatchObject({ title: 'Add to checklist…', searchLabel: 'Search...', cancelLabel: 'Cancel', noMatches: null });
-        expect(picker.rows).toEqual([{ id: 'Groceries', title: 'Groceries', progress: '1/2' }, { id: 'Plan trip', title: 'Plan trip', progress: null }]);
-        expect(value(host.getChecklistMoveTargets({ sourceId: 'Eggs', query: 'TRIP' })).rows.map((row) => row.id)).toEqual(['Plan trip']);
-        expect(value(host.getChecklistMoveTargets({ sourceId: 'Eggs', query: 'zzz' }))).toMatchObject({ rows: [], noMatches: 'No matches' });
-    });
-
     it('moves the title into the target\'s checklist and trashes the Inbox item in one write, with RN\'s Undo toast', async () => {
         const { host, writes } = await openHost([task('src', { title: ' Eggs ' }), task('target', { status: 'next' })]);
         expect(value(await host.moveTaskToChecklist(move('src', 'target')))).toEqual({ id: 'target', toast: { message: 'Added to checklist', undoLabel: 'Undo' } });

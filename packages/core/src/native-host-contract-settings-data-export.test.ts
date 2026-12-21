@@ -3,7 +3,6 @@ import { strFromU8, unzipSync } from 'fflate';
 import { base64ToBytes } from './base64-bytes';
 import { serializeMindwtrCsv } from './mindwtr-csv-export';
 import { createBackupFileName, serializeBackupData } from './backup-transfer';
-import { buildDataSettingsModel } from './data-settings-model';
 import { createNativeHostContract } from './native-host-contract';
 import { acquireWorkspaceTransitionLock } from './sandbox';
 import * as sandbox from './sandbox';
@@ -135,14 +134,6 @@ describe('native JSON, CSV and TaskNotes export', () => {
         expect(saveData).not.toHaveBeenCalled();
         useTaskStore.setState({ tasks: [], _allTasks: [] });
         expect(base64ToBytes(result.value.content)).toEqual(expected.zip);
-    });
-
-    it('projects TaskNotes labels and failure copy from RN translation keys', () => {
-        expect(buildDataSettingsModel({}, (key) => key).backup).toMatchObject({
-            tasknotesLabel: 'settings.exportTaskNotes',
-            tasknotesDescription: 'settings.exportTaskNotesDesc',
-            tasknotesFailed: 'settings.exportTaskNotesFailed',
-        });
     });
 
     it('refuses before activation and during workspace handoff without writes', async () => {

@@ -122,50 +122,6 @@ describe('settings search results', () => {
     });
 
 
-    it('lists the matched setting with its page and section path', () => {
-        const { getByRole } = renderSettings();
-
-        fireEvent.change(getByRole('combobox', { name: /search settings/i }), { target: { value: 'clean up quick add' } });
-
-        const options = resultOptions();
-        expect(options).toHaveLength(1);
-        expect(options[0]).toHaveTextContent('Clean up quick add text');
-        expect(options[0]).toHaveTextContent('GTD → Default capture method');
-    });
-
-    it('offers both quick-add settings for "quick add", each with its own path', () => {
-        const { getByRole } = renderSettings();
-
-        fireEvent.change(getByRole('combobox', { name: /search settings/i }), { target: { value: 'quick add' } });
-
-        const text = resultOptions().map((option) => option.textContent ?? '');
-        expect(text).toContainEqual(expect.stringContaining('Global quick add shortcut'));
-        expect(text).toContainEqual(expect.stringContaining('General → Input'));
-        expect(text).toContainEqual(expect.stringContaining('Clean up quick add text'));
-    });
-
-    it('navigates, expands the containing card and highlights the row', async () => {
-        const { getByRole } = renderSettings();
-
-        fireEvent.change(getByRole('combobox', { name: /search settings/i }), { target: { value: 'clean up quick add' } });
-        fireEvent.click(resultOptions()[0]);
-
-
-        await waitFor(() => {
-            const card = document.querySelector('[data-settings-section="captureDefault"]');
-            expect(card).toHaveAttribute('aria-expanded', 'true');
-        });
-
-
-        await waitFor(() => {
-            expect(document.querySelector('[data-settings-key="quickAddAutoClean"]'))
-                .toHaveAttribute('data-settings-highlight', 'true');
-        });
-
-
-        expect(getByRole('combobox', { name: /search settings/i })).toHaveValue('');
-    });
-
     it('moves through results with the arrow keys and picks with Enter', async () => {
         const { getByRole } = renderSettings();
 

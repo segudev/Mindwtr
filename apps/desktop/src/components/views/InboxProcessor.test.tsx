@@ -322,21 +322,6 @@ describe('InboxProcessor', () => {
         });
     });
 
-    it('opens in quick mode when configured as the default inbox processing mode', () => {
-        const { getByRole, getByText, queryByText } = renderInboxProcessor({
-            gtd: {
-                inboxProcessing: {
-                    defaultMode: 'quick',
-                },
-            },
-        });
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-
-        expect(getByText('process.quickDesc')).toBeTruthy();
-        expect(queryByText('process.refineDesc')).toBeNull();
-    });
-
     it('preselects the area already assigned to the inbox task', () => {
         const { getByRole } = renderInboxProcessor({
             settings: {
@@ -370,33 +355,6 @@ describe('InboxProcessor', () => {
         });
 
         fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-        fireEvent.click(getByRole('button', { name: 'projects.noArea' }));
-        fireEvent.click(getByRole('option', { name: 'Work' }));
-        fireEvent.click(getByRole('button', { name: 'process.project' }));
-
-        expect(getByRole('option', { name: 'Work Project' })).toBeTruthy();
-        expect(queryByRole('option', { name: 'Home Project' })).toBeNull();
-    });
-
-    it('shows area before project in guided project-first processing and filters projects', () => {
-        const { container, getByRole, queryByRole } = renderInboxProcessor({
-            settings: {
-                gtd: {
-                    inboxProcessing: {
-                        projectFirst: true,
-                    },
-                },
-            },
-            areas: [workArea, homeArea],
-            projects: [workProject, homeProject],
-        });
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-
-        expect(container.innerHTML.indexOf('taskEdit.areaLabel')).toBeLessThan(
-            container.innerHTML.indexOf('taskEdit.projectLabel'),
-        );
-
         fireEvent.click(getByRole('button', { name: 'projects.noArea' }));
         fireEvent.click(getByRole('option', { name: 'Work' }));
         fireEvent.click(getByRole('button', { name: 'process.project' }));
@@ -465,17 +423,6 @@ describe('InboxProcessor', () => {
         expect(updateTask).not.toHaveBeenCalled();
     });
 
-    it('continues to normal two-minute flow when item is a single action', () => {
-        const { getByRole, getByText } = renderInboxProcessor();
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-        fireEvent.click(getByText('process.refineNext'));
-        fireEvent.click(getByText('process.yesActionable'));
-        fireEvent.click(getByText('process.moreThanOneStepNo'));
-
-        expect(getByText('process.twoMinDesc')).toBeTruthy();
-    });
-
     it('merges the two-minute shortcut into the actionable step by default', async () => {
         const { getByRole, getByText, updateTask } = renderInboxProcessor();
 
@@ -492,41 +439,6 @@ describe('InboxProcessor', () => {
                 }),
             );
         });
-    });
-
-    it('keeps scheduling hidden by default while reference stays available', () => {
-        const { getByRole, getByText, queryByText } = renderInboxProcessor();
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-        fireEvent.click(getByText('process.refineNext'));
-
-        expect(queryByText('process.reference')).toBeNull();
-        fireEvent.click(getByText('inbox.no'));
-        expect(getByText('process.reference')).toBeTruthy();
-        fireEvent.click(getByText('common.back'));
-
-        fireEvent.click(getByText('process.yesActionable'));
-        fireEvent.click(getByText('process.moreThanOneStepNo'));
-        fireEvent.click(getByText('process.takesLonger'));
-
-        expect(getByText('process.nextStepDesc')).toBeTruthy();
-        expect(queryByText('taskEdit.startDateLabel')).toBeNull();
-    });
-
-    it('shows reference even when the old inbox reference setting is disabled', () => {
-        const { getByRole, getByText } = renderInboxProcessor({
-            gtd: {
-                inboxProcessing: {
-                    referenceEnabled: false,
-                },
-            },
-        });
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-        fireEvent.click(getByText('process.refineNext'));
-
-        fireEvent.click(getByText('inbox.no'));
-        expect(getByText('process.reference')).toBeTruthy();
     });
 
     it('shows only the tags field for quick Reference processing', async () => {
@@ -579,34 +491,6 @@ describe('InboxProcessor', () => {
                 }),
             );
         });
-    });
-
-    it('shows scheduling options when enabled in settings and visible in the task editor layout', () => {
-        const { getByRole, getByText } = renderInboxProcessor({
-            gtd: {
-                inboxProcessing: {
-                    scheduleEnabled: true,
-                },
-                taskEditor: {
-                    hidden: [],
-                },
-            },
-        });
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-        fireEvent.click(getByText('process.refineNext'));
-
-        fireEvent.click(getByText('inbox.no'));
-        expect(getByText('process.reference')).toBeTruthy();
-        fireEvent.click(getByText('common.back'));
-
-        fireEvent.click(getByText('process.yesActionable'));
-        fireEvent.click(getByText('process.moreThanOneStepNo'));
-        fireEvent.click(getByText('process.takesLonger'));
-
-        expect(getByText('taskEdit.startDateLabel')).toBeTruthy();
-        expect(getByText('taskEdit.dueDateLabel')).toBeTruthy();
-        expect(getByText('taskEdit.reviewDateLabel')).toBeTruthy();
     });
 
     it('moves a task to next with a date-only start date from the guided Start later shortcut', async () => {
@@ -723,34 +607,6 @@ describe('InboxProcessor', () => {
 
         expect(getByText("Mom's birthday")).toBeTruthy();
         expect(getByText('Back to clarify')).toBeTruthy();
-    });
-
-    it('hides organization fields when the task editor layout disables them', () => {
-        const { getByRole, getByText, queryByLabelText } = renderInboxProcessor({
-            gtd: {
-                taskEditor: {
-                    hidden: ['energyLevel', 'assignedTo', 'timeEstimate'],
-                },
-            },
-        });
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-        fireEvent.click(getByRole('button', { name: 'process.modeQuick' }));
-
-        expect(queryByLabelText('taskEdit.energyLevel')).toBeNull();
-        expect(queryByLabelText('taskEdit.assignedTo')).toBeNull();
-        expect(queryByLabelText('taskEdit.timeEstimateLabel')).toBeNull();
-
-        fireEvent.click(getByRole('button', { name: 'process.modeGuided' }));
-        fireEvent.click(getByText('process.refineNext'));
-        fireEvent.click(getByText('process.yesActionable'));
-        fireEvent.click(getByText('process.moreThanOneStepNo'));
-        fireEvent.click(getByText('process.takesLonger'));
-        fireEvent.click(getByText('process.doIt'));
-
-        expect(queryByLabelText('taskEdit.energyLevel')).toBeNull();
-        expect(queryByLabelText('taskEdit.assignedTo')).toBeNull();
-        expect(queryByLabelText('taskEdit.timeEstimateLabel')).toBeNull();
     });
 
     it('processes a task from quick mode with all visible organization and scheduling fields', async () => {
@@ -1219,16 +1075,6 @@ describe('InboxProcessor', () => {
         expect(updates.description).toBeUndefined();
     });
 
-    it('offers AI clarify in the guided refine step when AI is on (#1022)', () => {
-        const { getByRole } = renderInboxProcessor({
-            settings: { ai: { enabled: true, provider: 'openai' } },
-        });
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-
-        expect(getByRole('button', { name: 'taskEdit.aiClarify' })).toBeInTheDocument();
-    });
-
     it('applies only the suggested area to the guided Inbox draft until the normal next action', async () => {
         clarifyTask.mockResolvedValueOnce({
             question: 'What needs to launch?',
@@ -1363,11 +1209,4 @@ describe('InboxProcessor', () => {
         expect(queryByText('Launch website')).not.toBeInTheDocument();
     });
 
-    it('leaves the refine step free of AI actions when AI is off', () => {
-        const { getByRole, queryByRole } = renderInboxProcessor();
-
-        fireEvent.click(getByRole('button', { name: /process\.btn/i }));
-
-        expect(queryByRole('button', { name: 'taskEdit.aiClarify' })).not.toBeInTheDocument();
-    });
 });

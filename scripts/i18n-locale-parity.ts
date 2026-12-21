@@ -25,6 +25,7 @@ const localeTargets = Object.entries(LOCALES).map(([locale, descriptor]) => ({
     path: `packages/core/src/i18n/locales/${descriptor.file}.ts`,
 
     fullParity: descriptor.translatedKeyFloor === 'all',
+    keyFloor: typeof descriptor.translatedKeyFloor === 'number' ? descriptor.translatedKeyFloor : 0,
     mixedEnglishChecked: isMixedEnglishChecked(descriptor, englishKeys.length),
     englishResidueChecked: isEnglishResidueChecked(descriptor),
 }));
@@ -88,6 +89,11 @@ for (const target of localeTargets) {
     const moduleExports = await import(modulePath);
     const dictionary = resolveDictionary(moduleExports);
     const localeKeys = new Set(Object.keys(dictionary));
+
+    if (localeKeys.size < target.keyFloor) {
+        problemCount += 1;
+        console.log(`${target.locale}: ${localeKeys.size} translated keys, below the floor of ${target.keyFloor} in i18n-locales.ts`);
+    }
 
     const unknownKeys = Object.keys(dictionary).filter((key) => !englishKeySet.has(key));
     const mirroredEnglishKeys = Object.keys(dictionary)

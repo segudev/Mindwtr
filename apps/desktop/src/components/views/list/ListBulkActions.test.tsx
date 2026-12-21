@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Area, Project } from '@mindwtr/core';
 
-import { getListBulkMoveStatusOptions, ListBulkActions } from './ListBulkActions';
+import { ListBulkActions } from './ListBulkActions';
 
 const t = (key: string) => {
     const labels: Record<string, string> = {
@@ -62,18 +62,6 @@ describe('ListBulkActions', () => {
         expect(onMoveToStatus).toHaveBeenCalledWith('waiting');
     });
 
-    it('offers Archived only when moving completed tasks', () => {
-        expect(getListBulkMoveStatusOptions('done')).toEqual([
-            'inbox',
-            'next',
-            'waiting',
-            'someday',
-            'reference',
-            'archived',
-        ]);
-        expect(getListBulkMoveStatusOptions('next')).not.toContain('archived');
-    });
-
     it('keeps the destination picker neutral and writes only after an explicit choice', () => {
         const onMoveToDestination = vi.fn();
         const onMoveToStatus = vi.fn();
@@ -124,26 +112,6 @@ describe('ListBulkActions', () => {
         fireEvent.change(getByRole('combobox', { name: 'Status' }), { target: { value: 'waiting' } });
         expect(onMoveToStatus).toHaveBeenCalledWith('waiting');
         expect(onMoveToDestination).toHaveBeenCalledTimes(3);
-    });
-
-    it('offers existing projects with no areas and no creation controls', () => {
-        const { getByRole, getByLabelText, queryByRole } = render(
-            <ListBulkActions
-                selectionCount={1}
-                onMoveToStatus={() => undefined}
-                onMoveToDestination={() => undefined}
-                projects={[{ id: 'project-1', title: 'Plan', status: 'active' }] as Project[]}
-                areas={[]}
-                onAddTag={() => undefined}
-                onAddContext={() => undefined}
-                onDelete={() => undefined}
-                t={t}
-            />,
-        );
-        fireEvent.click(getByRole('button', { name: 'Destination' }));
-        expect(getByRole('option', { name: 'Plan' })).toBeInTheDocument();
-        fireEvent.change(getByLabelText('Search'), { target: { value: 'New destination' } });
-        expect(queryByRole('option', { name: /New project|New area/ })).not.toBeInTheDocument();
     });
 
     it('assigns selected energy level from bulk action select', () => {

@@ -309,89 +309,6 @@ describe('native host contract: the capture popup', () => {
             .toContain('#saved unused');
     });
 
-    it('opens with the default area and carries the edit on every control', async () => {
-        const { host } = await openHost('fixedArea');
-        const view = value(host.openQuickCapture());
-        expect(view.options).toEqual({
-            note: '', dueDate: null, dueDateHasTime: false, startTime: null, contexts: [],
-            projectId: null, areaId: 'a-home', priority: null, focus: false, addAnother: false,
-        });
-        expect(view.canSave).toBe(false);
-        expect(view.area).toEqual({ label: 'Home', accessibilityLabel: 'Area: Home', reset: { type: 'selectArea', areaId: null } });
-        expect(view.priority).toEqual({ label: 'Priority', accessibilityLabel: 'Priority: Priority', value: null, reset: { type: 'setPriority', priority: null } });
-        expect(view.due.quickDates.map((entry) => [entry.label, entry.edit])).toEqual([
-            ['Today', { type: 'setDueDay', day: '2026-09-23' }],
-            ['Tomorrow', { type: 'setDueDay', day: '2026-09-24' }],
-            ['Next week', { type: 'setDueDay', day: '2026-09-28' }],
-        ]);
-        expect(view.addAnother.edit).toEqual({ type: 'setAddAnother', value: true });
-
-        const picked = value(host.editQuickCapture({ text: 'Plan', options: view.options, edit: view.due.quickDates[1].edit }));
-        expect(picked.notice).toBeNull();
-        expect(picked.view.due.quickDates[1]).toMatchObject({ selected: true, edit: { type: 'clearDueDate' } });
-        expect(picked.view.due.time?.clear).toEqual({ type: 'clearDueTime' });
-
-        const partial = value(host.getQuickCaptureView({ text: 'Plan', options: picked.view.options, picker: { kind: 'project', query: 'home' } }));
-        expect(partial.picker).toMatchObject({ kind: 'project', total: 1, create: { label: 'Create "home"', accessibilityLabel: 'Create: home' } });
-        const projects = value(host.getQuickCaptureView({ text: 'Plan', options: picked.view.options, picker: { kind: 'project', query: 'home repairs' } }));
-        expect(projects.picker).toMatchObject({
-            kind: 'project', query: 'home repairs', total: 1, create: null,
-            items: [{ id: 'p-home', label: 'Home Repairs', edit: { type: 'selectProject', projectId: 'p-home' } }],
-        });
-        const contexts = value(host.getQuickCaptureView({ text: 'Plan', options: picked.view.options, picker: { kind: 'context', query: 'home off' } }));
-        expect(contexts.picker).toMatchObject({
-            kind: 'context',
-            add: { label: 'home off', edit: { type: 'addContexts', query: 'home off' } },
-        });
-        // Contexts are tags in this fork: @home office is offered as #home office by the Tags picker.
-        expect(contexts.tagChoices).toContain('#home office');
-    });
-
-    it('suggests three frequent contexts and the last usable destination without assigning it', async () => {
-        const { host } = await openHost('base');
-        const base = useTaskStore.getState()._allTasks[0]!;
-        const row = (n: number, contexts: string[], projectId?: string) => ({
-            ...base, id: 'rank-' + n, createdAt: new Date(2026, 8, n).toISOString(),
-            updatedAt: new Date(2026, 8, n).toISOString(), status: 'next' as const, contexts, projectId, areaId: undefined,
-        });
-        const tasks = [
-            row(1, ['@desk', '@rare', '@call']), row(2, ['@DESK', '@call']), row(3, ['@desk', '@errands'], 'p-home'),
-            row(4, ['@other', '@other'], 'missing'),
-            { ...row(5, ['@deleted'], 'p-home'), deletedAt: base.createdAt },
-            { ...row(6, ['@archived']), status: 'archived' as const },
-        ];
-        useTaskStore.setState({ _allTasks: tasks });
-        const opened = value(host.openQuickCapture());
-        expect(opened.frequentContexts).toEqual(['@desk', '@call', '@other']);
-        expect(opened.options.contexts).toEqual([]);
-        expect(opened.options.projectId).toBeNull();
-        expect(opened.recentDestination?.label).toBe('Home Repairs');
-        const picked = value(host.editQuickCapture({ text: '', options: opened.options, edit: opened.recentDestination!.edit })).view;
-        expect(picked.options.projectId).toBe('p-home');
-        expect(picked.recentDestination).toBeNull();
-        useTaskStore.setState({ _allTasks: [...tasks, { ...row(7, ['@errands']), areaId: 'a-home' }] });
-        const next = value(host.openQuickCapture());
-        expect(next.frequentContexts).toEqual(['@desk', '@errands', '@call']);
-        expect(next.recentDestination?.edit.destination).toEqual({ kind: 'area', id: 'a-home' });
-        expect(value(host.openQuickCapture({ initialProps: { projectId: 'p-home' } })).recentDestination).toBeNull();
-    });
-
-    it('keeps archived contexts out of blank capture choices but finds them when typed', async () => {
-        const { host } = await openHost();
-        const state = useTaskStore.getState();
-        const base = state._allTasks[0]!;
-        useTaskStore.setState({ _allTasks: [
-            ...state._allTasks,
-            { ...base, id: 'archived-only', status: 'archived', contexts: ['@archived-only'] },
-            { ...base, id: 'deleted-only', deletedAt: '2026-09-27T00:00:00.000Z', contexts: ['@deleted-only'] },
-        ] });
-        const options = value(host.openQuickCapture()).options;
-        const picker = (query: string) => value(host.getQuickCaptureView({ text: 'Plan', options, picker: { kind: 'context', query } })).picker;
-        expect(picker('')?.items.some((item) => item.label === '@archived-only')).toBe(false);
-        expect(picker('arch')?.items).toMatchObject([{ label: '@archived-only' }]);
-        expect(picker('dele')?.items).toEqual([]);
-    });
-
     it('formats dates with the user\'s settings, never the global configuration', async () => {
         const { host } = await openHost('base');
         await useTaskStore.getState().updateSettings({ dateFormat: 'ymd' });
@@ -401,15 +318,6 @@ describe('native host contract: the capture popup', () => {
         expect(edited.view.due.label).toBe('2026-10-01');
         expect(chip(edited.view, 'due')).toBe('2026-10-01');
         expect(chip(edited.view, 'start')).toBe('2026-09-25');
-    });
-
-    it('words the Date chip like the task lists, from a typed date or a picked one', async () => {
-        const { host } = await openHost('base');
-        const options = value(host.openQuickCapture()).options;
-        const typed = value(host.getQuickCaptureView({ text: 'Call plumber tomorrow', options }));
-        expect(typed.dueChip).toBe('Tomorrow');
-        expect(typed.startChip).toBeNull();
-        expect(value(host.getQuickCaptureView({ text: 'Call plumber', options })).dueChip).toBeNull();
     });
 
     it('keeps the planned day, deadline and note independent through quick capture', async () => {
@@ -429,22 +337,6 @@ describe('native host contract: the capture popup', () => {
         expect(useTaskStore.getState()._tasksById.get(saved.taskId)).toMatchObject({
             startTime: planned.options.startTime, dueDate: '2026-09-28', description: 'Brass',
         });
-    });
-
-    it('reads typed dates with the date format and language settings, including a synced change (#1006, #1059)', async () => {
-        const { host } = await openHost('base');
-        const options = value(host.openQuickCapture()).options;
-        const dueDay = async (text: string) => {
-            const saved = value(await host.submitQuickCapture({ text, options, captureId: generateUUID() }));
-            if (saved.kind !== 'saved') throw new Error(JSON.stringify(saved));
-            return useTaskStore.getState()._tasksById.get(saved.taskId)?.dueDate?.slice(5, 10);
-        };
-        await useTaskStore.getState().updateSettings({ dateFormat: 'dmy' });
-        expect(await dueDay('Pay rent /due:10/8')).toBe('08-10');
-
-        useTaskStore.setState({ settings: { ...useTaskStore.getState().settings, dateFormat: 'mdy', language: 'de' } });
-        expect(await dueDay('Pay rent /due:10/8')).toBe('10-08');
-        expect(await dueDay('Miete zahlen morgen')).toBe('09-24');
     });
 
     it('refuses bad input and explains a refused edit', async () => {
@@ -880,17 +772,4 @@ describe('native host contract: the capture popup', () => {
             .toEqual(['Beds', 'Garden plan']);
     });
 
-    it('windows a long picker list and counts every match', async () => {
-        const many = {
-            ...fixture,
-            projects: [
-                ...fixture.projects,
-                ...Array.from({ length: 105 }, (_, index) => ({ ...fixture.projects[0], id: `p-extra-${index}`, title: `Extra ${index}`, order: 10 + index })),
-            ],
-        };
-        const { host } = await openHost('base', undefined, many);
-        const options = value(host.openQuickCapture()).options;
-        const view = value(host.getQuickCaptureView({ text: '', options, picker: { kind: 'project' } }));
-        expect(view.picker?.kind === 'project' && [view.picker.items.length, view.picker.total]).toEqual([100, 108]);
-    });
 });

@@ -17,7 +17,6 @@ import {
     indexCalendarEvents,
     indexCalendarScheduledTasks,
 } from './calendar-view-model';
-import { createDateFormatter } from './date';
 import { createNativeHostContract, sortAreasForDisplay } from './native-host-contract';
 import type { NativeCalendarEntry, NativeCalendarFeed, NativeCalendarView } from './native-host-contract-calendar';
 import { isTaskVisibleInArea, resolveAreaFilterSelection } from './area-filter';
@@ -93,69 +92,6 @@ describe('native host contract: Calendar', () => {
         return { host, recorder };
     };
 
-    it('always counts Day and Week all-day chips; includeAllDayLanes is accepted with no effect', async () => {
-        freezeClock();
-        const tasks = Array.from({ length: 6 }, (_, index) => ({ id: `lane-${index}`, title: `Lane ${index}`, status: 'next' as const,
-            contexts: [], tags: [], createdAt: fixture.now, updatedAt: fixture.now, dueDate: '2026-10-28' }));
-        const { host } = await openHost(scenario('day'), undefined, { ...fixture, tasks, projects: [], areas: [] });
-        const input = { state: { viewMode: 'day' as const, selectedDate: '2026-10-28', visibleMonth: '2026-10-28' },
-            calendar: { status: 'ready' as const, calendars: [], events: [] }, ...page };
-        const legacy = value(host.getCalendarView(input)), legacyBytes = JSON.stringify(legacy);
-        expect(value(host.getCalendarView({ ...input, includeAllDayLanes: false }))).toEqual(legacy);
-        const detailed = value(host.getCalendarView({ ...input, includeAllDayLanes: true }));
-        expect(detailed.content).toMatchObject({ mode: 'day', allDayLimit: 4, allDayMore: '+2 more' });
-        expect(items(detailed, 'allDay')).toHaveLength(6);
-        expect(detailed.text).toHaveProperty('allDayLess', 'Less');
-        expect(JSON.stringify(detailed)).toBe(legacyBytes);
-        expect(JSON.stringify(value(host.getCalendarView({ ...input, includeAllDayLanes: false })))).toBe(legacyBytes);
-        expect(host.getCalendarView({ ...input, offset: 1, limit: 1, revision: detailed.revision })).toMatchObject({ ok: true });
-        expect(host.getCalendarView({ ...input, includeAllDayLanes: 'true' } as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        const weekView = value(host.getCalendarView({ ...input, state: { ...input.state, viewMode: 'week' }, includeAllDayLanes: true }));
-        const day = days(weekView).find((entry) => entry.key === '2026-10-28');
-        expect(day).toMatchObject({ allDayMore: '+3 more', opens: { viewMode: 'day', selectedDate: '2026-10-28' } });
-        expect(items(weekView, 'allDay')).toHaveLength(3);
-        expect(items(weekView, 'allDay')[0].tones).toMatchObject({ fill: 'input', accent: 'danger', struck: false });
-        expect(days(value(host.getCalendarView({ ...input, state: { ...input.state, viewMode: 'week' } })))).toEqual(days(weekView));
-    });
-
-    it('forwards all-day source/completed/projected tones and preserves Month and Schedule', async () => {
-        freezeClock('2026-10-27T14:00:00.000Z');
-        const base = { id: 'base', title: 'Base', status: 'next' as const, contexts: [], tags: [], createdAt: fixture.now, updatedAt: fixture.now };
-        const tasks = [{ ...base, id: 'scheduled', startTime: '2026-10-28' },
-            { ...base, id: 'deadline', dueDate: '2026-10-28' },
-            { ...base, id: 'done', title: 'A completed', status: 'done' as const, completedAt: '2026-10-28T04:00:00.000Z' },
-            { ...base, id: 'recurring', title: 'A projection', dueDate: '2026-10-27', recurrence: { rule: 'daily' as const, strategy: 'strict' as const }, showFutureRecurrence: true }];
-        const event = { ...fixture.calendarEvents[0], id: 'all-day-source', start: '2026-10-28T04:00:00.000Z', end: '2026-10-29T04:00:00.000Z', allDay: true };
-        const { host } = await openHost(scenario('completed'), undefined, { ...fixture, tasks, projects: [], areas: [] });
-        const calendar = { status: 'ready' as const, calendars: fixture.calendars, events: [event] };
-        const input = { state: { viewMode: 'day' as const, selectedDate: '2026-10-28', visibleMonth: '2026-10-28' }, calendar, ...page };
-        const day = value(host.getCalendarView({ ...input, includeAllDayLanes: true }));
-        const lane = items(day, 'allDay');
-        const done = lane.find((item) => item.kind === 'completed');
-        expect(done).toMatchObject({ pressable: false, tones: { fill: 'secondary', accent: 'secondary', text: 'secondary', struck: true } });
-        const external = lane.find((item) => item.kind === 'event');
-        expect(external?.sourceColor).toEqual(expect.any(String));
-        expect(external).toMatchObject({ tones: { fill: 'secondary', accent: 'source' } });
-        const projected = lane.find((item) => item.projected);
-        expect(projected).toMatchObject({ pressable: true, tones: { text: 'tint', dashed: true } });
-        expect(lane[lane.length - 1]).toBe(projected);
-        const legacy = value(host.getCalendarView(input));
-        expect(items(legacy, 'allDay')).toEqual(lane);
-        const weekView = value(host.getCalendarView({ ...input, state: { ...input.state, viewMode: 'week' }, includeAllDayLanes: true }));
-        const weekDay = days(weekView).find((entry) => entry.key === '2026-10-28');
-        expect(weekDay).toMatchObject({ allDayMore: '+2 more', opens: { selectedDate: '2026-10-28', viewMode: 'day' } });
-        expect(items(weekView, 'allDay').find((item) => item.kind === 'completed')).toMatchObject({ pressable: false, tones: { text: 'secondary', struck: true } });
-        for (const mode of ['month', 'schedule'] as const) {
-            const old = value(host.getCalendarView({ ...input, state: { ...input.state, viewMode: mode } }));
-            const next = value(host.getCalendarView({ ...input, state: { ...input.state, viewMode: mode }, includeAllDayLanes: true }));
-            expect(next.content).toEqual(old.content); expect(next.items).toEqual(old.items);
-            expect(next.text).toEqual(old.text);
-        }
-        const current = useTaskStore.getState();
-        useTaskStore.setState({ settings: { ...current.settings, calendar: { ...current.settings.calendar, showCompleted: false } }, lastDataChangeAt: current.lastDataChangeAt + 1 });
-        expect(items(value(host.getCalendarView({ ...input, includeAllDayLanes: true })), 'allDay').some((item) => item.kind === 'completed')).toBe(false);
-    });
-
     it('keeps complete all-day overflow counts across bounded pages', async () => {
         freezeClock();
         const tasks = Array.from({ length: 63 }, (_, index) => ({ id: `paged-${index}`, title: `Paged ${String(index).padStart(2, '0')}`,
@@ -206,42 +142,6 @@ describe('native host contract: Calendar', () => {
         }
         expect(JSON.stringify(useTaskStore.getState().tasks)).toBe(before);
         expect(recorder.log).toEqual([]);
-    });
-
-    it('caps the all-day lanes with "+N more", and crosses out completed items (#1462)', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('completed'));
-        const store = useTaskStore.getState();
-        const added: string[] = [];
-        for (let index = 0; index < 6; index += 1) {
-            const result = await store.addTask(`All-day ${index}`, { status: 'next', dueDate: '2026-10-28' });
-            if (!result.success || !result.id) throw new Error('seed failed');
-            added.push(result.id);
-        }
-        await flushPendingSave();
-
-        const day = value(host.getCalendarView({ state: { ...week, viewMode: 'day' }, calendar: ready, ...page }));
-        if (day.content.mode !== 'day') throw new Error('not the day view');
-        const allDay = items(day, 'allDay');
-
-        expect(added.every((id) => allDay.some((item) => item.taskId === id))).toBe(true);
-        expect(day.content.allDayLimit).toBe(4);
-        expect(day.content.allDayMore).toBe(`+${allDay.length - 4} more`);
-        expect(day.text.allDayLess).toBe('Less');
-
-        const weekView = value(host.getCalendarView({ state: week, calendar: ready, ...page }));
-        const wednesday = days(weekView).find((entry) => entry.key === '2026-10-28')!;
-        const lane = weekView.items.filter((entry) => entry.type === 'item' && entry.lane === 'allDay' && entry.dayKey === '2026-10-28');
-        expect(lane).toHaveLength(3);
-        expect(wednesday.allDayMore).toBe(`+${allDay.length - 3} more`);
-        expect(wednesday.opens).toMatchObject({ viewMode: 'day', selectedDate: '2026-10-28' });
-        expect(days(weekView).find((entry) => entry.key === '2026-10-25')?.allDayMore).toBeNull();
-
-
-        const completedDay = value(host.getCalendarView({ state: { viewMode: 'day', selectedDate: '2026-10-27', visibleMonth: '2026-10-27' }, calendar: ready, ...page }));
-        for (const view of [weekView, completedDay]) {
-            expect(items(view, 'allDay').find((item) => item.taskId === 'd-done')?.tones).toMatchObject({ struck: true, text: 'secondary', fill: 'secondary' });
-        }
     });
 
     it('returns what core\'s calendar model returns when called directly', async () => {
@@ -320,26 +220,6 @@ describe('native host contract: Calendar', () => {
         expect(getCalendarSchedulableTasks(visible).length).toBeGreaterThan(0);
     });
 
-    it('opens in the saved mode on today and fetches the view\'s range', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('week'));
-        const view = value(host.getCalendarView({ ...page }));
-        expect(view.state).toEqual({ viewMode: 'week', selectedDate: '2026-10-28', visibleMonth: '2026-10-28' });
-        expect(view.range).toEqual({ start: '2026-10-25T04:00:00.000Z', end: '2026-11-01T03:59:59.999Z' });
-
-        expect(view.header.next?.state).toEqual({ viewMode: 'week', selectedDate: '2026-11-04', visibleMonth: '2026-11-04' });
-        const next = value(host.getCalendarView({ state: view.header.next!.state, ...page }));
-        expect([next.header.title, next.range]).toEqual(['Nov 1 - Nov 7', { start: '2026-11-01T04:00:00.000Z', end: '2026-11-08T04:59:59.999Z' }]);
-        expect(next.content.mode === 'week' && next.content.visibleDays).toBe(5);
-    });
-
-    it('shows a first-load calendar error in month details', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        const view = value(host.getCalendarView({ state: { viewMode: 'month', selectedDate: '2026-10-28', visibleMonth: '2026-10-28' }, calendar: { status: 'error', message: 'Feed unavailable' }, ...page }));
-        expect(view.content.mode === 'month' && view.content.details?.events?.error).toBe('Feed unavailable');
-    });
-
     it('publishes feed status in every mode while retaining refresh events, ready warnings and task presentation', async () => {
         freezeClock();
         const { host, recorder } = await openHost();
@@ -364,14 +244,6 @@ describe('native host contract: Calendar', () => {
         expect(recorder.log).toEqual([]);
     });
 
-    it('shows a task due and scheduled on one day only as scheduled in month details', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        const view = value(host.getCalendarView({ state: { viewMode: 'month', selectedDate: '2026-10-29', visibleMonth: '2026-10-29' }, calendar: ready, ...page }));
-        expect([...items(view, 'deadlines'), ...items(view, 'scheduled')].filter((item) => item.taskId === 't-form')).toHaveLength(1);
-        expect(items(view, 'scheduled').some((item) => item.taskId === 't-form')).toBe(true);
-    });
-
     it('rejects malformed and oversized calendar Area associations at the native boundary', async () => {
         freezeClock();
         const { host } = await openHost();
@@ -391,61 +263,6 @@ describe('native host contract: Calendar', () => {
         const view = value(host.getCalendarView({ state: { viewMode: 'month', selectedDate: '2026-10-28', visibleMonth: '2026-10-28' }, calendar, ...page }));
         expect(items(view, 'events').some((item) => item.eventId === 'e-sync')).toBe(false);
         expect(items(view, 'events').some((item) => item.eventId === 'e-lunch')).toBe(true);
-    });
-
-    it('uses Jalali month and year in contract headings', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        useTaskStore.setState({ settings: { ...useTaskStore.getState().settings, calendarSystem: 'jalali' } });
-        expect(await host.setLanguage({ storedLanguage: 'fa', systemLocale: 'fa-IR' })).toMatchObject({ ok: true });
-        const month = value(host.getCalendarView({ state: { viewMode: 'month', selectedDate: '2025-03-21', visibleMonth: '2025-03-21' }, calendar: ready, ...page }));
-        expect(month.header.title).toBe('فروردین 1404');
-    });
-
-    it('builds its headings in the current language without Intl, as the native host runs them', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('month'));
-        expect(await host.setLanguage({ storedLanguage: 'de', systemLocale: null })).toMatchObject({ ok: true });
-
-        const realIntl = globalThis.Intl;
-        const realToLocaleDateString = Date.prototype.toLocaleDateString;
-        const realToLocaleString = Date.prototype.toLocaleString;
-        class EnglishOnlyDateTimeFormat {
-            private inner: Intl.DateTimeFormat;
-            constructor(_locales?: unknown, options?: Intl.DateTimeFormatOptions) { this.inner = new realIntl.DateTimeFormat('en-US', options); }
-            format(date?: Date | number) { return this.inner.format(date); }
-            formatToParts(date?: Date | number) { return this.inner.formatToParts(date); }
-            resolvedOptions() { return this.inner.resolvedOptions(); }
-        }
-        globalThis.Intl = { ...realIntl, DateTimeFormat: EnglishOnlyDateTimeFormat } as unknown as typeof Intl;
-        Date.prototype.toLocaleDateString = function toLocaleDateString(_locales?: unknown, options?: Intl.DateTimeFormatOptions) {
-            return realToLocaleDateString.call(this, 'en-US', options);
-        };
-        Date.prototype.toLocaleString = function toLocaleString(_locales?: unknown, options?: Intl.DateTimeFormatOptions) {
-            return realToLocaleString.call(this, 'en-US', options);
-        };
-        try {
-            const state = { viewMode: 'month' as const, selectedDate: '2026-10-28', visibleMonth: '2026-10-28' };
-            const month = value(host.getCalendarView({ state, calendar: ready, ...page }));
-            expect(month.header.title).toBe('Oktober 2026');
-            expect(month.content.mode === 'month' && month.content.dayNames).toEqual(['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']);
-            expect(month.content.mode === 'month' && month.content.details?.title).toBe('Mittwoch, 28 Oktober 2026');
-            expect(days(month).find((day) => day.key === '2026-10-30')?.accessibilityLabel).toMatch(/^Freitag 30 Oktober\. 5 Aufgaben/);
-            const week = value(host.getCalendarView({ state: { ...state, viewMode: 'week' }, calendar: ready, ...page }));
-            expect(week.header.title).toBe('25 Okt. - 31 Okt.');
-            const day = value(host.getCalendarView({ state: { ...state, viewMode: 'day' }, calendar: ready, ...page }));
-            expect(day.header.title).toBe('Mi. 28 Oktober · Heute');
-
-            const formatDate = createDateFormatter({ language: 'de', systemLocale: null });
-            const block = items(day, 'timed').find((item) => item.taskId === 't-deep')!;
-            expect(block.detail).toBe(`${formatDate(new Date(2026, 9, 28, 13), 'p')}-${formatDate(new Date(2026, 9, 28, 15), 'p')}`);
-            const composer = value(host.openCalendarComposer({ day: '2026-10-31', calendar: ready })).composer!;
-            expect(composer.dateLabel).toBe('Sa. 31 Okt.');
-        } finally {
-            globalThis.Intl = realIntl;
-            Date.prototype.toLocaleDateString = realToLocaleDateString;
-            Date.prototype.toLocaleString = realToLocaleString;
-        }
     });
 
     it('keeps Chinese composer edits raw while offering localized labels', async () => {

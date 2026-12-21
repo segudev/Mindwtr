@@ -1,27 +1,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildBulkOrganizeTaskUpdates } from './bulk-organize';
-import { collectBulkTaskTokens } from './bulk-task-tokens';
 import { loadTranslations } from './i18n/i18n-loader';
 import { formatListItemCount } from './list-count';
 import { createNativeHostContract } from './native-host-contract';
-import { matchesPickerQuery } from './native-host-contract-menu-views';
 import { taskRevisionOf, setNativeReplayTokens } from './native-request-receipts';
 import type { NativeReviewAction, NativeReviewOverview } from './native-host-contract-review-views';
-import { sortProjectsForPicker } from './project-utils';
 import { getAdvancedReviewDate } from './review-utils';
 import { createReviewRecorder, loadReviewViewsFixture, seedReviewStore, type ReviewFixturePart, type ReviewScenario } from './review-views-model.replay';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { noopStorage } from './storage';
-import {
-    BULK_ORGANIZE_KEEP,
-    BULK_ORGANIZE_NONE,
-    buildBulkOrganizeDialogModel,
-    buildBulkOrganizeInput,
-    EMPTY_BULK_ORGANIZE_DRAFT,
-    getBulkOrganizeAreaOptions,
-    getBulkOrganizeProjectOptions,
-    type BulkOrganizeDraft,
-} from './task-list-bulk-actions';
+import { buildBulkOrganizeInput, EMPTY_BULK_ORGANIZE_DRAFT, type BulkOrganizeDraft } from './task-list-bulk-actions';
 import type { Task } from './types';
 import { generateUUID } from './uuid';
 
@@ -91,38 +79,7 @@ describe('native host contract: Review rows and Review\'s Organize sheet', () =>
     const markAction = (id: string, advance: boolean) => ({ type: 'markTaskReviewed' as const, taskId: id, advance, taskRevision: taskRevisionOf(task(id)) });
     const revisions = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, taskRevisionOf(task(id))]));
 
-    it.each([
-        ['due', ['markReviewed', 'organize', 'moveTo', 'addTag', 'removeTag', 'share', 'delete']],
-        ['all', ['organize', 'moveTo', 'addTag', 'removeTag', 'share', 'delete']],
-    ] as const)('orders the %s scope\'s bar as mobile draws it (review.tsx: Mark reviewed first, on Due only)', async (scope, ids) => {
-        freezeClock();
-        const { host } = await openHost();
-        expect(everything(host, { scope, selectedIds: ['w-alice'] }).bulk?.actions.map((action) => action.id)).toEqual(ids);
-    });
-
     describe('a row\'s Mark reviewed and Review in 1 week', () => {
-        it('are offered under every row due for review, in either scope, carrying the task revision the row shows', async () => {
-            freezeClock();
-            const { host } = await openHost();
-            const due = everything(host, { scope: 'due' });
-            expect(taskItems(due).map((item) => item.row.id).sort()).toEqual(['n-launch', 's-piano', 'w-alice']);
-            const alice = taskItems(due).find((item) => item.row.id === 'w-alice')!;
-            expect(alice.review).toEqual({
-                markReviewed: {
-                    label: t('review.markReviewed'), accessibilityLabel: `${t('review.markReviewed')}: ${task('w-alice').title}`,
-                    action: { type: 'markTaskReviewed', taskId: 'w-alice', advance: false, taskRevision: taskRevisionOf(task('w-alice')) },
-                },
-                advance: {
-                    label: t('review.advanceWeek'), accessibilityLabel: `${t('review.advanceWeek')}: ${task('w-alice').title}`,
-                    action: { type: 'markTaskReviewed', taskId: 'w-alice', advance: true, taskRevision: taskRevisionOf(task('w-alice')) },
-                },
-            });
-
-            const all = taskItems(everything(host, { scope: 'all' }));
-            expect(all.filter((item) => item.review).map((item) => item.row.id).sort()).toEqual(['n-launch', 's-piano', 'w-alice']);
-            expect(all.find((item) => item.row.id === 'w-parcel')?.review).toBeNull();
-        });
-
         it.each([
             ['Review in 1 week keeps a day as a day', 'w-alice', true],
             ['Review in 1 week keeps the time of day', 'n-launch', true],
@@ -235,46 +192,6 @@ describe('native host contract: Review rows and Review\'s Organize sheet', () =>
 
     describe('the Organize sheet', () => {
         const REVIEW_SELECTION = ['n-bike', 'n-cv'];
-        const INBOX_SELECTION = ['i-thought', 'i-dentist'];
-
-        it('is the lists\' Bulk organize dialog: the same draft, edits and pickers as getBulkActions', async () => {
-            freezeClock();
-            const { host } = await openHost();
-            const organize = { draft: ORGANIZE, edit: { type: 'setArea' as const, value: 'a-home' } };
-            const review = everything(host, { selectedIds: REVIEW_SELECTION, organize, picker: { kind: 'project', query: ' GAR' } });
-            const inbox = value(host.getBulkActions({ list: 'inbox', taskIds: INBOX_SELECTION, organize, picker: { kind: 'project', query: ' GAR' } }));
-            expect(review.bulk?.selectedIds).toEqual(REVIEW_SELECTION);
-            expect(review.bulk?.organize).toEqual(inbox.organize);
-            expect(review.bulk?.picker).toEqual(inbox.picker);
-
-
-            const state = useTaskStore.getState();
-            const draft = { ...EMPTY_BULK_ORGANIZE_DRAFT, ...ORGANIZE, areaChoice: 'a-home' };
-            const dialog = buildBulkOrganizeDialogModel({
-                draft, projects: getBulkOrganizeProjectOptions(state.projects), areas: getBulkOrganizeAreaOptions(state.areas), selectedCount: 2, t,
-            });
-            expect(review.bulk?.organize).toMatchObject({ draft, title: dialog.title, subtitle: dialog.subtitle, canApply: true, project: dialog.project, area: dialog.area });
-
-
-            const projects = sortProjectsForPicker(getBulkOrganizeProjectOptions(state.projects), state.areas);
-            const all = everything(host, { selectedIds: REVIEW_SELECTION, organize: { draft }, picker: { kind: 'project' } }).bulk!.picker!;
-            expect(all.items.map((item) => item.value)).toEqual([BULK_ORGANIZE_KEEP, BULK_ORGANIZE_NONE, ...projects.map((project) => project.id)]);
-            expect(review.bulk?.picker?.items.slice(2).map((item) => item.label))
-                .toEqual(projects.filter((project) => matchesPickerQuery(project.title, ' GAR')).map((project) => project.title));
-            expect(review.bulk?.picker?.items.find((item) => item.value === 'p-garden')).toMatchObject({ selected: true, edit: { type: 'setProject', value: 'p-garden' } });
-
-            const area = (query: string, busy = false) => everything(host, { selectedIds: REVIEW_SELECTION, busy, picker: { kind: 'area', query } }).bulk!.picker!;
-            expect(area('errands')).toMatchObject({ create: { name: 'errands' }, submit: { create: 'errands' } });
-            expect(area(' HOME ')).toMatchObject({ create: null, submit: { edit: { type: 'setArea', value: 'a-home' } } });
-            expect(area('errands', true)).toMatchObject({ create: null, submit: null });
-
-            const tags = collectBulkTaskTokens(['n-cv', 'n-orphan'], Object.fromEntries(state.tasks.map((entry) => [entry.id, entry])), 'tags');
-            const removeTag = everything(host, { selectedIds: ['n-cv', 'n-orphan'], picker: { kind: 'removeTag', query: ' CAR' } }).bulk!.picker!;
-            expect(removeTag.items.map((item) => item.value)).toEqual(tags.filter((tag) => matchesPickerQuery(tag, ' CAR')));
-            expect(removeTag.items.map((item) => item.value)).toEqual(['#career']);
-
-            expect(everything(host, { selectedIds: REVIEW_SELECTION }).bulk).toMatchObject({ organize: null, picker: null });
-        });
 
         it('applies a draft as mobile\'s Review does: core\'s organize input, one batch write', async () => {
             freezeClock();

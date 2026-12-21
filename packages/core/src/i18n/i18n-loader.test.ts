@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { SUPPORTED_LANGUAGES } from './i18n-constants';
 import { getTranslationsSync, loadTranslations } from './i18n-loader';
 
 describe('i18n-loader sync fallback', () => {
@@ -108,4 +110,11 @@ describe('i18n-loader sync fallback', () => {
         expect(cs['task.updateFailed']).toBeTruthy();
         expect(cs['task.updateFailed']).not.toBe(en['task.updateFailed']);
     });
+});
+
+it('declares every supported language to the native iOS locale resolver', () => {
+    const plist = readFileSync(new URL('../../../../apps/ios-native/App/Info.plist', import.meta.url), 'utf8');
+    const localizations = plist.match(/<key>CFBundleLocalizations<\/key>\s*<array>([\s\S]*?)<\/array>/)?.[1] ?? '';
+    const declared = [...localizations.matchAll(/<string>([^<]+)<\/string>/g)].map((match) => match[1]);
+    expect(declared.sort()).toEqual(SUPPORTED_LANGUAGES.map((code) => code === 'zh' ? 'zh-Hans' : code).sort());
 });

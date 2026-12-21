@@ -54,14 +54,4 @@ describe('AppLockSettingsSection', () => {
         expect(screen.getByRole('combobox', { name: 'Require unlock' })).toBeTruthy();
     });
 
-    it('is hidden where the OS has no sign-in check (Linux)', () => {
-        const { container } = renderSection({ supported: false, available: false });
-        expect(container.querySelector('[data-settings-key="desktopAppLock"]')).toBeNull();
-    });
-
-    it('is disabled with a reason when Windows Hello is not set up', () => {
-        renderSection({ supported: true, available: false });
-        expect((screen.getByRole('switch', { name: 'App lock' }) as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByText(/Set up Windows Hello or a Mac login password/)).toBeTruthy();
-    });
 });

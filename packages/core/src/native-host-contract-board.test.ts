@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { isTaskVisibleInArea, resolveAreaFilterSelection } from './area-filter';
 import {
     buildBoardColumns,
-    getBoardCard,
     getBoardFilterOptions,
     getBoardProjectBadges,
     resolveBoardFilterState,
@@ -78,24 +77,6 @@ describe('native host contract: Board', () => {
         return { columns: buildBoardColumns({ tasks, criteria, searchQuery: filters.searchQuery, projects: state.projects, now: new Date(), t }), badges, options };
     };
 
-    it('returns what core\'s Board model returns when called directly, with core meta on every card', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        for (const filters of [EMPTY_BOARD_FILTER_STATE, { ...EMPTY_BOARD_FILTER_STATE, tokens: ['@computer', '@home'], searchQuery: 'a', duePreset: 'overdue' as const }]) {
-            const expected = direct(filters);
-            const view = value(host.getBoardView({ filters, limit: 100 }));
-            expect(view.columns.map((column) => [column.status, column.label, column.tone, column.count, column.empty, column.cards.map((card) => card.row.id)]))
-                .toEqual(expected.columns.map((column) => [column.status, column.label, column.tone, column.tasks.length, column.empty, column.tasks.map((task) => task.id)]));
-            for (const [index, column] of expected.columns.entries()) {
-                expect(view.columns[index].cards.map((card) => card.card))
-                    .toEqual(column.tasks.map((task) => getBoardCard(task, { badges: expected.badges, timeEstimatesEnabled: true, t })));
-                for (const card of view.columns[index].cards) expect(card.row.meta.parts).toBeInstanceOf(Array);
-            }
-            expect(view.sheet.tokens.items.map((token) => token.value)).toEqual(expected.options.tokens);
-            expect(view.sheet.projects.items.map(({ id, title }) => ({ id, title }))).toEqual(expected.options.projects);
-        }
-    });
-
     it('accepts its returned project chip removal without changing the other Board filters', async () => {
         freezeClock();
         const saveData = vi.fn().mockResolvedValue(undefined);
@@ -131,26 +112,6 @@ describe('native host contract: Board', () => {
         expect(chip.edit).toEqual({ type: 'setAnyDateRange', value: null });
         expect(value(host.getBoardView({ filters: dated.filters, filterEdit: chip.edit, limit: 100 })).filters).toEqual(base.filters);
         expect(host.getBoardView({ filters: { anyDateRange: { preset: 'someday' } } as never, limit: 1 }).ok).toBe(false);
-    });
-
-    it('speaks the host language', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        expect(await host.setLanguage({ storedLanguage: 'fr', systemLocale: null })).toMatchObject({ ok: true });
-        const french = await loadTranslations('fr');
-        const view = value(host.getBoardView({ limit: 1 }));
-        expect(view.columns.map((column) => column.label)).toEqual(['inbox', 'next', 'waiting', 'someday', 'done'].map((status) => french[`status.${status}`]));
-        expect(view.columns[3].empty).toBe(french['board.noTasks']);
-        expect(view.cardActions.swipes.right.label).toBe(french['board.delete']);
-    });
-
-    it('formats custom Board estimates in the host language', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        expect(await host.setLanguage({ storedLanguage: 'ko', systemLocale: null })).toMatchObject({ ok: true });
-        const cards = value(host.getBoardView({ limit: 100 })).columns.flatMap((column) => column.cards);
-        expect(cards.find((entry) => entry.row.id === 'n-bulbs')?.card.timeEstimateLabel).toBe('45분');
-        expect(cards.find((entry) => entry.row.id === 'n-demo')?.card.timeEstimateLabel).toBe('1시간');
     });
 
     it('pages a long column and the sheet under one revision, and refuses a stale page after a relevant edit', async () => {

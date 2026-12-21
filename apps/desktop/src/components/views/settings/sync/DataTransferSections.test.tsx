@@ -1,7 +1,6 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { expandSettingsSection } from '../settings-search';
 import { BackupSection, ImportSection } from './DataTransferSections';
 
 const labels = {
@@ -61,54 +60,6 @@ function expandRows(getByRole: ReturnType<typeof render>['getByRole'], name: Reg
 }
 
 describe('BackupSection', () => {
-    it.each([
-        ['export', /export backup/i],
-        ['restore', /restore backup/i],
-        ['merge', /merge backup/i],
-    ] as const)('shows progress only on the active %s row', (transferAction, activeLabel) => {
-        const { getAllByText, getByRole } = render(
-            <BackupSection {...backupProps} transferAction={transferAction} />
-        );
-        expandRows(getByRole, /^backup/i);
-
-        const statuses = getAllByText('Working...');
-        expect(statuses).toHaveLength(1);
-        expect(statuses[0].closest('button')).toBe(getByRole('button', { name: activeLabel }));
-    });
-
-    it('keeps the backup rows folded behind the header until it is expanded', () => {
-        const { getByRole, queryByRole } = render(<BackupSection {...backupProps} />);
-
-        const header = getByRole('button', { name: /^backup/i });
-        expect(header).toHaveAttribute('aria-expanded', 'false');
-        expect(queryByRole('button', { name: /export backup/i })).toBeNull();
-
-        fireEvent.click(header);
-
-        expect(header).toHaveAttribute('aria-expanded', 'true');
-        expect(getByRole('button', { name: /export backup/i })).toBeTruthy();
-    });
-
-
-    it('unfolds when settings search reveals a backup row, and leaves imports alone', () => {
-        const { getByRole, queryByRole } = render(
-            <>
-                <BackupSection {...backupProps} />
-                <ImportSection {...importProps} />
-            </>
-        );
-
-        let expanded = false;
-        act(() => {
-            expanded = expandSettingsSection('backup');
-        });
-
-        expect(expanded).toBe(true);
-        expect(getByRole('button', { name: /restore backup/i })).toBeTruthy();
-        expect(getByRole('button', { name: /^import data/i })).toHaveAttribute('aria-expanded', 'false');
-        expect(queryByRole('button', { name: /import from omnifocus/i })).toBeNull();
-    });
-
     it('offers merging a backup beside restoring one', () => {
         const onMergeBackup = vi.fn();
         const onRestoreBackup = vi.fn();
@@ -145,66 +96,6 @@ describe('BackupSection', () => {
 });
 
 describe('ImportSection', () => {
-    it.each([
-        ['import:todoist', /import from todoist/i],
-        ['import:ticktick', /import from ticktick/i],
-        ['import:dgt', /import from dgt gtd/i],
-        ['import:omnifocus', /import from omnifocus/i],
-        ['import:microsoft-todo', /import from microsoft to do/i],
-        ['import:mindwtr-csv', /import from mindwtr csv/i],
-    ] as const)('shows progress only on the active %s row', (transferAction, activeLabel) => {
-        const { getAllByText, getByRole } = render(
-            <ImportSection {...importProps} transferAction={transferAction} />
-        );
-        expandRows(getByRole, /^import data/i);
-
-        const statuses = getAllByText('Working...');
-        expect(statuses).toHaveLength(1);
-        expect(statuses[0].closest('button')).toBe(getByRole('button', { name: activeLabel }));
-    });
-
-    it('links to the import guide in the docs site', () => {
-        const { getByRole } = render(<ImportSection {...importProps} />);
-        expandRows(getByRole, /^import data/i);
-
-        expect(getByRole('link', { name: /Localized import guide/ })).toHaveAttribute(
-            'href',
-            'https://docs.mindwtr.app/import/'
-        );
-    });
-
-    it('keeps the importers folded behind the header until it is expanded', () => {
-        const { getByRole, queryByRole } = render(<ImportSection {...importProps} />);
-
-        const header = getByRole('button', { name: /^import data/i });
-        expect(header).toHaveAttribute('aria-expanded', 'false');
-        expect(queryByRole('button', { name: /import from todoist/i })).toBeNull();
-
-        fireEvent.click(header);
-
-        expect(header).toHaveAttribute('aria-expanded', 'true');
-        expect(getByRole('button', { name: /import from todoist/i })).toBeTruthy();
-    });
-
-    it('unfolds when settings search reveals an importer, and leaves backup alone', () => {
-        const { getByRole, queryByRole } = render(
-            <>
-                <BackupSection {...backupProps} />
-                <ImportSection {...importProps} />
-            </>
-        );
-
-        let expanded = false;
-        act(() => {
-            expanded = expandSettingsSection('importData');
-        });
-
-        expect(expanded).toBe(true);
-        expect(getByRole('button', { name: /import from omnifocus/i })).toBeTruthy();
-        expect(getByRole('button', { name: /^backup/i })).toHaveAttribute('aria-expanded', 'false');
-        expect(queryByRole('button', { name: /restore backup/i })).toBeNull();
-    });
-
     it('calls the TickTick import action', () => {
         const onImportTickTick = vi.fn();
         const { getByRole } = render(

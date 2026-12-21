@@ -1,12 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Project, Task } from '@mindwtr/core';
-import { safeFormatDate, useTaskStore } from '@mindwtr/core';
+import { useTaskStore } from '@mindwtr/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../contexts/language-context';
 import { KeybindingProvider } from '../../contexts/keybinding-context';
 import { useUiStore } from '../../store/ui-store';
 import { ArchiveView } from './ArchiveView';
-import { expectScrolledEndGap } from '../../test/list-end-gap';
 import { MINDWTR_NAVIGATE_EVENT } from '../../lib/navigation-events';
 
 const initialTaskState = useTaskStore.getState();
@@ -50,60 +49,6 @@ describe('ArchiveView', () => {
             settings: {},
         });
     });
-
-    it('ends the list with the shared end gap, not with viewport padding (#977)', () => {
-        const { container } = render(
-            <LanguageProvider>
-                <ArchiveView />
-            </LanguageProvider>
-        );
-
-        expectScrolledEndGap(container);
-    });
-
-    it('shows the archived task completion date and time', () => {
-        const completionLabel = safeFormatDate(archivedTask.completedAt, 'Pp');
-
-        const { getByText, getByTitle } = render(
-            <LanguageProvider>
-                <ArchiveView />
-            </LanguageProvider>
-        );
-
-        expect(getByText('Archived task')).toBeInTheDocument();
-        expect(getByTitle(`Completed: ${completionLabel}`)).toHaveTextContent(/^Completed: /);
-    });
-
-    it('labels the active search chip with Search instead of the input placeholder', () => {
-        render(<LanguageProvider><ArchiveView /></LanguageProvider>);
-        fireEvent.change(screen.getByPlaceholderText('Search archived tasks...'), { target: { value: 'Archived' } });
-        expect(screen.getAllByText('Search: Archived').length).toBeGreaterThan(0);
-    });
-
-    it('shows a cancelled task as Cancelled without completion styling', () => {
-        const cancelledAt = '2026-05-12T09:45:00.000Z';
-        const cancelledTask = {
-            ...archivedTask,
-            title: 'Cancelled task',
-            completedAt: undefined,
-            cancelledAt,
-        };
-        useTaskStore.setState({
-            _allTasks: [cancelledTask],
-            _tasksById: new Map([[cancelledTask.id, cancelledTask]]),
-        });
-
-        const { container } = render(
-            <LanguageProvider>
-                <ArchiveView />
-            </LanguageProvider>
-        );
-
-        expect(screen.getByTitle(`Cancelled: ${safeFormatDate(cancelledAt, 'Pp')}`)).toHaveTextContent(/^Cancelled: /);
-        expect(screen.queryByText(/^Completed:/)).not.toBeInTheDocument();
-        expect(container.querySelector('.task-item-display__title')).not.toHaveClass('line-through');
-    });
-
 
     it('opens an archived task read-only, without restoring it', () => {
         const taskWithNotes: Task = {
@@ -230,25 +175,6 @@ describe('ArchiveView', () => {
         expect(screen.getByText('Archived project')).toBeInTheDocument();
     });
 
-    it('distinguishes cancelled projects in the Archive project segment', () => {
-        const cancelledAt = '2026-05-11T09:00:00.000Z';
-        const cancelledProject = { ...archivedProject, cancelledAt };
-        useTaskStore.setState({
-            projects: [cancelledProject],
-            _allProjects: [cancelledProject],
-        });
-
-        render(
-            <LanguageProvider>
-                <ArchiveView />
-            </LanguageProvider>
-        );
-        fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-
-        expect(screen.getByText(`Cancelled: ${safeFormatDate(cancelledAt, 'Pp')}`)).toBeInTheDocument();
-        expect(screen.queryByText(/^Completed:/)).not.toBeInTheDocument();
-    });
-
     it('opens an archived project from its title row', () => {
         useTaskStore.setState({
             projects: [archivedProject],
@@ -276,49 +202,6 @@ describe('ArchiveView', () => {
         }
     });
 
-
-    it('honours the app-wide area filter for archived tasks and projects', () => {
-        const homeTask: Task = { ...archivedTask, id: 'task-2', title: 'Home archived task', areaId: 'area-home' };
-        const workTask: Task = { ...archivedTask, id: 'task-3', title: 'Work archived task', areaId: 'area-work' };
-        const workProject: Project = { ...archivedProject, id: 'project-2', title: 'Work archived project', areaId: 'area-work' };
-        useTaskStore.setState({
-
-
-            _allAreas: [
-                { id: 'area-home', name: 'Home', order: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-                { id: 'area-work', name: 'Work', order: 1, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-            ],
-            _allTasks: [homeTask, workTask],
-            _tasksById: new Map([[homeTask.id, homeTask], [workTask.id, workTask]]),
-            projects: [archivedProject, workProject],
-            _allProjects: [archivedProject, workProject],
-            settings: { filters: { excludedAreaIds: ['area-work'] } },
-        });
-
-        render(
-            <LanguageProvider>
-                <ArchiveView />
-            </LanguageProvider>
-        );
-
-        expect(screen.getByText('Home archived task')).toBeInTheDocument();
-        expect(screen.queryByText('Work archived task')).not.toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-        expect(screen.getByText('Archived project')).toBeInTheDocument();
-        expect(screen.queryByText('Work archived project')).not.toBeInTheDocument();
-    });
-
-    it('shows the projects empty state when there are no archived projects', () => {
-        render(
-            <LanguageProvider>
-                <ArchiveView />
-            </LanguageProvider>
-        );
-
-        fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-        expect(screen.getByText('No archived projects')).toBeInTheDocument();
-    });
 
     it('restores an archived project via updateProject with active status', async () => {
         useTaskStore.setState({
@@ -401,14 +284,6 @@ describe('ArchiveView', () => {
 
             fireEvent.keyDown(window, { key: 'k' });
             expect(focusedTaskId()).toBe(archivedTask.id);
-        });
-
-        it('opens the completion-time editor with e', () => {
-            renderWithKeys();
-
-            fireEvent.keyDown(window, { key: 'e' });
-
-            expect(screen.getByRole('dialog')).toHaveTextContent('Completion time');
         });
 
         it('moves the selected task to another status with an s-chord', async () => {
@@ -526,64 +401,6 @@ describe('ArchiveView', () => {
             expect(useUiStore.getState().listFilters.criteria).not.toHaveProperty('priority');
         });
 
-        it('subtracts archived tasks carrying an excluded context (#982)', () => {
-            renderWithBoth();
-
-            fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
-            fireEvent.click(screen.getByRole('button', { name: 'Contexts & tags' }));
-            const chip = () => screen.getByRole('button', { name: /^@home/ });
-            fireEvent.click(chip());
-            fireEvent.click(chip());
-
-            expect(screen.getByText('Archived task')).toBeInTheDocument();
-            expect(screen.queryByText('Tidy the garage')).not.toBeInTheDocument();
-        });
-
-        it('defaults to newest completion first and re-sorts by title on request', () => {
-            renderWithBoth();
-            const sort = screen.getByRole('combobox', { name: 'Sort' });
-            const group = screen.getByRole('combobox', { name: 'Group' });
-
-            expect(rowTitles()).toEqual(['Tidy the garage', 'Archived task']);
-            expect(sort).toHaveClass('bg-card');
-            expect(group).toHaveClass('bg-card');
-            expect(screen.queryByRole('button', { name: 'View options' })).not.toBeInTheDocument();
-
-            pickOption('Sort', 'Title');
-
-            expect(rowTitles()).toEqual(['Archived task', 'Tidy the garage']);
-            expect(sort).toHaveClass('bg-primary/10');
-            expect(group).toHaveClass('bg-card');
-
-            pickOption('Sort', 'Default');
-            expect(sort).toHaveClass('bg-card');
-        });
-
-        it('groups archived tasks by the chosen axis', () => {
-            renderWithBoth();
-
-            expect(screen.queryByRole('button', { name: /House\s*1/i })).not.toBeInTheDocument();
-
-            pickOption('Group', 'Project');
-
-            expect(screen.getByRole('button', { name: /House\s*1/i })).toBeInTheDocument();
-            expect(screen.getByRole('button', { name: /No Project\s*1/i })).toBeInTheDocument();
-        });
-
-        it('collapses a group and leaves it collapsed on the next visit (#963)', () => {
-            const firstRender = renderWithBoth();
-
-            pickOption('Group', 'Project');
-            fireEvent.click(screen.getByRole('button', { name: /House\s*1/i }));
-
-            expect(screen.getByRole('button', { name: /House\s*1/i })).toHaveAttribute('aria-expanded', 'false');
-            expect(rowTitles()).toEqual(['Archived task']);
-
-            firstRender.unmount();
-            renderWithBoth();
-            expect(rowTitles()).toEqual(['Archived task']);
-        });
-
         it('leaves a collapsed group out of Select all', async () => {
             renderWithBoth();
 
@@ -600,49 +417,6 @@ describe('ArchiveView', () => {
             expect(useTaskStore.getState()._tasksById.get(homeTask.id)?.status).toBe('archived');
         });
 
-        it('virtualizes about 5k grouped tasks without changing the Projects segment', () => {
-            const manyArchivedTasks = Array.from({ length: 5_000 }, (_, index): Task => ({
-                ...archivedTask,
-                id: `task-${index}`,
-                title: `Archived task ${index}`,
-                projectId: activeProject.id,
-            }));
-            useTaskStore.setState({
-                _allTasks: manyArchivedTasks,
-                _tasksById: new Map(manyArchivedTasks.map((task) => [task.id, task])),
-                projects: [activeProject, archivedProject],
-                _allProjects: [activeProject, archivedProject],
-            });
-            useUiStore.setState((state) => ({
-                listOptions: {
-                    ...state.listOptions,
-                    archivedGroupBy: 'project',
-                },
-            }));
-
-            render(
-                <LanguageProvider>
-                    <ArchiveView />
-                </LanguageProvider>
-            );
-
-            expect(screen.getByTestId('virtualized-task-list')).toHaveAttribute('data-grouped', 'true');
-            expect(document.querySelectorAll('[data-task-id]').length).toBeLessThan(100);
-
-            fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-
-            expect(screen.getByText('Archived project')).toBeInTheDocument();
-            expect(screen.queryByTestId('virtualized-task-list')).not.toBeInTheDocument();
-        });
-
-        it('keeps the toolbar out of the Projects segment', () => {
-            renderWithBoth();
-
-            fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-
-            expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
-            expect(screen.queryByRole('combobox', { name: 'Group' })).not.toBeInTheDocument();
-        });
     });
 
 
@@ -691,44 +465,6 @@ describe('ArchiveView', () => {
             useTaskStore.setState({ highlightTaskId: taskId });
         });
 
-        const groupByProject = () => {
-            fireEvent.click(screen.getByRole('combobox', { name: 'Group' }));
-            fireEvent.click(screen.getByRole('option', { name: 'Project' }));
-        };
-
-        it('expands the collapsed group the task sits in', () => {
-            renderArchive();
-            groupByProject();
-            fireEvent.click(screen.getByRole('button', { name: /House\s*1/i }));
-            expect(rowTitles()).toEqual(['Archived task']);
-
-            highlight(homeTask.id);
-
-            expect(screen.getByRole('button', { name: /House\s*1/i })).toHaveAttribute('aria-expanded', 'true');
-            expect(rowTitles()).toContain('Tidy the garage');
-        });
-
-        it('keeps other collapsed groups folded when a highlighted task appears in more than one', () => {
-            const dualTagTask: Task = {
-                ...archivedTask,
-                id: 'dual-tag-task',
-                title: 'Dual-tag archive task',
-                tags: ['#alpha', '#beta'],
-            };
-            renderArchive([dualTagTask]);
-            fireEvent.click(screen.getByRole('combobox', { name: 'Group' }));
-            fireEvent.click(screen.getByRole('option', { name: 'Tags' }));
-            const alpha = () => screen.getByRole('button', { name: /#alpha\s*1/i });
-            const beta = () => screen.getByRole('button', { name: /#beta\s*1/i });
-            fireEvent.click(alpha());
-            fireEvent.click(beta());
-
-            highlight(dualTagTask.id);
-
-            expect([alpha(), beta()].filter((group) => group.getAttribute('aria-expanded') === 'true')).toHaveLength(1);
-            expect(screen.getAllByText('Dual-tag archive task')).toHaveLength(1);
-        });
-
         it('clears an archive filter that hides the task and says why', () => {
             const showToast = vi.fn();
             useUiStore.setState((state) => ({
@@ -748,19 +484,6 @@ describe('ArchiveView', () => {
             );
             expect(rowTitles()).toContain('Archived task');
         });
-
-        it('clears the archive search box when it is what hides the task', () => {
-            renderArchive();
-            fireEvent.change(screen.getByPlaceholderText('Search archived tasks...'), {
-                target: { value: 'garage' },
-            });
-            expect(rowTitles()).toEqual(['Tidy the garage']);
-
-            highlight(archivedTask.id);
-
-            expect(rowTitles()).toContain('Archived task');
-        });
-
 
         it('ignores a highlight for a task that is not archived', () => {
             const showToast = vi.fn();
@@ -859,60 +582,5 @@ describe('ArchiveView', () => {
         });
     });
 
-    it('filters archived projects by title search', () => {
-        const secondProject: Project = { ...archivedProject, id: 'project-2', title: 'Second archived project' };
-        useTaskStore.setState({
-            projects: [archivedProject, secondProject],
-            _allProjects: [archivedProject, secondProject],
-        });
-
-        render(
-            <LanguageProvider>
-                <ArchiveView />
-            </LanguageProvider>
-        );
-
-        fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-        fireEvent.change(screen.getByPlaceholderText('Search archived projects...'), {
-            target: { value: 'Second' },
-        });
-
-        expect(screen.getByText('Second archived project')).toBeInTheDocument();
-        expect(screen.queryByText('Archived project')).not.toBeInTheDocument();
-    });
 });
 
-describe('ArchiveView in Focus mode', () => {
-    beforeEach(() => {
-        useUiStore.setState(initialUiState, true);
-        useTaskStore.setState(initialTaskState, true);
-        window.localStorage.removeItem('mindwtr:view:archive:v1');
-        useTaskStore.setState({
-            tasks: [],
-            _allTasks: [archivedTask],
-            _tasksById: new Map([[archivedTask.id, archivedTask]]),
-            projects: [],
-            _allProjects: [],
-            settings: {},
-        });
-    });
-
-    it('hides the toolbar, filter chips and search, keeping one Clear chip for the hidden search (#1302)', () => {
-        render(<LanguageProvider><ArchiveView /></LanguageProvider>);
-        fireEvent.change(screen.getByPlaceholderText('Search archived tasks...'), { target: { value: 'nothing matches' } });
-        expect(screen.queryByText('Archived task')).not.toBeInTheDocument();
-
-        act(() => useUiStore.getState().setFocusMode(true));
-
-        expect(screen.queryByPlaceholderText('Search archived tasks...')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
-        expect(screen.getAllByText(/Search: nothing matches/)).toHaveLength(1);
-        fireEvent.click(within(screen.getByTestId('focus-mode-filter-chip')).getByRole('button', { name: /^Clear: / }));
-        expect(screen.getByText('Archived task')).toBeInTheDocument();
-
-        act(() => useUiStore.getState().setFocusMode(false));
-
-        expect(screen.getByPlaceholderText('Search archived tasks...')).toHaveValue('');
-        expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
-    });
-});

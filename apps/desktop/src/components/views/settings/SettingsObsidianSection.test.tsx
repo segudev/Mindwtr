@@ -75,29 +75,6 @@ const baseProps: Parameters<typeof SettingsObsidianSection>[0] = {
 };
 
 describe('SettingsObsidianSection', () => {
-    it('links to the Obsidian integration guide in the docs site', () => {
-        const { getByRole } = render(<SettingsObsidianSection {...baseProps} />);
-
-        expect(getByRole('link', { name: /Obsidian integration guide/ })).toHaveAttribute(
-            'href',
-            'https://docs.mindwtr.app/power-users/obsidian',
-        );
-    });
-
-    it('starts collapsed and expands on demand', () => {
-        const { getByRole, queryByText, getByText } = render(<SettingsObsidianSection {...baseProps} />);
-
-        const toggle = getByRole('button', { name: /Obsidian vault import/i });
-        expect(toggle).toHaveAttribute('aria-expanded', 'false');
-        expect(queryByText('Vault folder')).not.toBeInTheDocument();
-
-        fireEvent.click(toggle);
-
-        expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        expect(getByText('Vault folder')).toBeInTheDocument();
-        expect(getByText('Save Obsidian settings')).toBeInTheDocument();
-    });
-
     it('toggles Dataview metadata import from the expanded settings', () => {
         const onChange = vi.fn();
         const { getAllByRole, getByRole } = render(

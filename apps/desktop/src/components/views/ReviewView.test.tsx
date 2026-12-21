@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { act, render, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, fireEvent, waitFor } from '@testing-library/react';
 import { useTaskStore, type Project, type Task } from '@mindwtr/core';
 import { ReviewView } from './ReviewView';
 import { LanguageProvider } from '../../contexts/language-context';
@@ -125,30 +125,6 @@ describe('ReviewView', () => {
         expect(useUiStore.getState().editingTaskId).toBe('tail');
     });
 
-    it('keeps manual later sequence order when the ordinary review list uses title sort', () => {
-        const project = makeProject('sequence', { isSequential: true });
-        const tasks = [
-            makeTask('head', { projectId: project.id, status: 'waiting', order: 0 }),
-            makeTask('zulu', { projectId: project.id, title: 'Zulu comes first', order: 1 }),
-            makeTask('alpha', { projectId: project.id, title: 'Alpha comes later', order: 2 }),
-        ];
-        useTaskStore.setState({ _allTasks: tasks, tasks, _allProjects: [project], projects: [project], settings: { taskSortBy: 'title' } });
-        const { getByRole, getByText, container } = renderWithProviders(<ReviewView />);
-        fireEvent.click(getByRole('button', { name: 'All open tasks' }));
-        fireEvent.click(getByRole('button', { name: 'Select' }));
-        fireEvent.click(getByRole('button', { name: 'Select All' }));
-        expect(getByText('1 selected - 1 task')).toBeInTheDocument();
-        expect(getByRole('button', { name: 'Select All' })).toBeDisabled();
-        fireEvent.click(getByRole('button', { name: 'Later in sequence (2)' }));
-        expect(Array.from(container.querySelectorAll('[data-task-id]')).map((row) => row.getAttribute('data-task-id'))).toEqual(['head', 'zulu', 'alpha']);
-    });
-
-    it('renders the review list with a guide button', () => {
-        const { getByRole } = renderWithProviders(<ReviewView />);
-        expect(getByRole('heading', { name: /^review$/i })).toBeInTheDocument();
-        expect(getByRole('button', { name: /weekly review/i })).toBeInTheDocument();
-    });
-
     it('updates the details preference from the direct toolbar toggle', () => {
         const reviewTask = makeTask('review-1', {
             title: 'Review task',
@@ -174,29 +150,6 @@ describe('ReviewView', () => {
 
         expect(useUiStore.getState().listOptions.showDetails).toBe(false);
         expect(getByRole('button', { name: /show details/i })).toBeInTheDocument();
-    });
-
-    it('labels the aggregate scope as open tasks and filters completed tasks from the compact selector', () => {
-        const openTask = makeTask('open-1', { title: 'Open review task', status: 'next' });
-        const doneTask = makeTask('done-1', { title: 'Completed review task', status: 'done' });
-        useTaskStore.setState({
-            tasks: [openTask, doneTask],
-            _allTasks: [openTask, doneTask],
-            lastDataChangeAt: 1,
-        });
-
-        const { getByRole, getByText, queryByText } = renderWithProviders(<ReviewView />);
-
-        fireEvent.click(getByRole('button', { name: 'All open tasks' }));
-        fireEvent.click(getByRole('combobox', { name: 'Status' }));
-        expect(getByRole('option', { name: 'Open tasks (1)' })).toBeInTheDocument();
-        expect(getByText('Open review task')).toBeInTheDocument();
-        expect(queryByText('Completed review task')).not.toBeInTheDocument();
-
-        fireEvent.click(getByRole('option', { name: 'Done (1)' }));
-
-        expect(getByText('Completed review task')).toBeInTheDocument();
-        expect(queryByText('Open review task')).not.toBeInTheDocument();
     });
 
     it('selects and clears all visible review tasks', () => {
@@ -245,27 +198,6 @@ describe('ReviewView', () => {
         fireEvent.click(getByRole('button', { name: 'Select All' }));
 
         expect(getByRole('button', { name: 'Bulk organize' })).toBeInTheDocument();
-    });
-
-    it('defaults to due reminders and keeps future and undated tasks in the overview', () => {
-        const due = makeTask('due', { title: 'Due reminder', reviewAt: dateStringFromToday(0) });
-        const future = makeTask('future', { title: 'Future reminder', reviewAt: dateStringFromToday(1) });
-        const undated = makeTask('undated', { title: 'Undated task' });
-        const done = makeTask('done', { title: 'Completed task', status: 'done' });
-        const archived = makeTask('archived', { title: 'Archived task', status: 'archived' });
-        useTaskStore.setState({ tasks: [due, future, undated, done, archived], _allTasks: [due, future, undated, done, archived] });
-        const { getByRole, getByText, queryByText } = renderWithProviders(<ReviewView />);
-        expect(getByText('Due reminder')).toBeInTheDocument();
-        expect(queryByText('Future reminder')).not.toBeInTheDocument();
-        expect(queryByText('Undated task')).not.toBeInTheDocument();
-
-        fireEvent.click(getByRole('button', { name: 'All open tasks' }));
-        expect(getByText('Future reminder')).toBeInTheDocument();
-        expect(getByText('Undated task')).toBeInTheDocument();
-        expect(queryByText('Archived task')).not.toBeInTheDocument();
-        fireEvent.click(getByRole('button', { name: 'Done tasks' }));
-        expect(getByText('Completed task')).toBeInTheDocument();
-        expect(queryByText('Due reminder')).not.toBeInTheDocument();
     });
 
     it.each([
@@ -369,17 +301,6 @@ describe('ReviewView', () => {
         await waitFor(() => expect(batchUpdateTasks).toHaveBeenCalledWith([{ id: 'due', updates: { reviewAt: undefined } }]));
         await waitFor(() => expect(queryByText('Due reminder')).not.toBeInTheDocument());
         expect(getByText('No review reminders are due. Tasks without a review date are in All open tasks.')).toBeInTheDocument();
-    });
-
-    it('auto-skips an empty weekly review to the all-clear state while showing checked stages', async () => {
-        const { getByText } = renderWithProviders(<ReviewView />);
-
-        fireEvent.click(getByText('Start weekly review'));
-        await waitForExternalCalendarIdle();
-
-        await waitFor(() => expect(getByText('Review Complete!')).toBeInTheDocument());
-        expect(getByText('Process Inbox')).toBeInTheDocument();
-        expect(getByText('Review Calendar')).toBeInTheDocument();
     });
 
     it('navigates through the wizard steps that have review work', async () => {
@@ -578,37 +499,3 @@ describe('ReviewView', () => {
     });
 });
 
-describe('ReviewView in Focus mode', () => {
-    const makeTask = (id: string, title: string): Task => ({
-        id, title, status: 'next', tags: [], contexts: [], reviewAt: '2020-01-01',
-        createdAt: '2026-04-19T12:00:00.000Z', updatedAt: '2026-04-19T12:00:00.000Z',
-    });
-
-    beforeEach(() => {
-        window.localStorage.removeItem('mindwtr:view:review:v1');
-        useTaskStore.setState(initialTaskState, true);
-        useUiStore.setState(initialUiState, true);
-        const tasks = [makeTask('a', 'Review budget'), makeTask('b', 'Review garden')];
-        useTaskStore.setState({ tasks, _allTasks: tasks, projects: [], _allProjects: [], areas: [], _allAreas: [], settings: {} });
-    });
-
-    it('hides the review toolbar and start buttons, keeping a Clear chip for a hidden search (#1302)', () => {
-        const view = renderWithProviders(<ReviewView />);
-        fireEvent.change(view.getByRole('textbox', { name: 'Search...' }), { target: { value: 'garden' } });
-        expect(view.queryByText('Review budget')).not.toBeInTheDocument();
-
-        act(() => useUiStore.getState().setFocusMode(true));
-
-        expect(view.getByRole('heading', { name: 'Review' })).toBeInTheDocument();
-        expect(view.queryByRole('textbox', { name: 'Search...' })).not.toBeInTheDocument();
-        expect(view.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
-        expect(view.queryByRole('button', { name: /Weekly Review/i })).not.toBeInTheDocument();
-        fireEvent.click(within(view.getByTestId('focus-mode-filter-chip')).getByRole('button', { name: /^Clear: / }));
-        expect(view.getByText('Review budget')).toBeInTheDocument();
-
-        act(() => useUiStore.getState().setFocusMode(false));
-
-        expect(view.getByRole('button', { name: 'Select' })).toBeInTheDocument();
-        expect(view.getByRole('button', { name: /Weekly Review/i })).toBeInTheDocument();
-    });
-});

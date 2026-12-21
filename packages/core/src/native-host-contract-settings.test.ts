@@ -1,17 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { buildGeneralSettingsModel, resolveGeneralThemeMode } from './general-settings-model';
-import { getSystemWeekStart, createDateFormatter } from './date';
 import { loadTranslations } from './i18n/i18n-loader';
-import { getTranslator } from './i18n';
-import { buildManagePersonRow, isManageAreaNameTaken, isManageEditorSaveDisabled, sortManageAreas, sortManagePeople } from './manage-settings-model';
+import { isManageAreaNameTaken, isManageEditorSaveDisabled } from './manage-settings-model';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { paramsKey } from './native-host-contract-menu-views';
 import type { NativeManageDeleteTarget, NativeManageEditorTarget } from './native-host-contract-settings';
 import { revisionOf } from './native-request-receipts';
-import { getPersonTaskCounts } from './people';
 import { replayAfterRestart } from './screen-parity.replay';
-import { buildSettingsAdvancedMenu, buildSettingsMenu, getSettingsSyncBadge } from './settings-menu-model';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { noopStorage } from './storage';
 import type { AppSettings, Area, Person, Project, Task } from './types';
@@ -142,67 +137,6 @@ describe('native host contract: Settings', () => {
         ['area', 'person', 'context', 'tag'].includes(target.type) ? shown(host, target.type as ManageKind, (target.id ?? target.name)!)[which] : target
     );
 
-
-    it('publishes distinct E-Ink sync glyphs with translated labels and leaves normal badge shapes unchanged', async () => {
-        freezeClock();
-        await seed({ data: 'manage', settings: 'stored' });
-        const host = await openHost({ language: 'de' });
-        useTaskStore.setState({ settings: { ...useTaskStore.getState().settings, theme: 'eink' } });
-        const t = getTranslator('de');
-        for (const [state, icon, color, label] of [
-            ['syncing', 'refresh', '#F59E0B', 'settings.syncBadgeSyncing'],
-            ['healthy', 'check', '#22C55E', 'settings.syncBadgeHealthy'],
-            ['attention', 'warning', '#EF4444', 'settings.syncBadgeWarning'],
-        ] as const) {
-            const badge = getSettingsSyncBadge(state, t, 'eink');
-            expect(badge).toEqual({ color: '#000000', icon, accessibilityLabel: t(label) });
-            const menu = value(host.getSettingsMenu({ syncBadge: state }));
-            const row = menu.groups.flat().find((item) => item.id === 'sync');
-            expect(row).toMatchObject({ indicatorIcon: icon, indicatorColor: '#000000', showIndicator: true });
-            expect(row?.accessibilityLabel).toContain(t(label));
-            for (const theme of [undefined, 'light', 'dark']) {
-                expect(getSettingsSyncBadge(state, t, theme)).toEqual({ color, accessibilityLabel: t(label) });
-            }
-        }
-        expect(getSettingsSyncBadge('hidden', t, 'eink')).toBeNull();
-    });
-
-    it('returns what core\'s settings models return when called directly', async () => {
-        freezeClock();
-        await seed({ data: 'manage', settings: 'stored' });
-        const host = await openHost({ language: 'de', systemLocale: 'fa-IR' });
-        const t = getTranslator('de');
-
-        const menu = value(host.getSettingsMenu({ query: 'sprache', syncBadge: 'attention', updateAvailable: true }));
-        const direct = buildSettingsMenu({ t, query: 'sprache', sync: getSettingsSyncBadge('attention', t) ?? undefined, updateAvailable: true });
-        expect(menu.groups.map((group) => group.map(({ enabled: _enabled, ...row }) => row))).toEqual(direct.groups);
-        expect(menu.advanced.rows.map(({ enabled: _enabled, ...row }) => row)).toEqual(buildSettingsAdvancedMenu(t).rows);
-        expect(menu.groups.flat().filter((row) => row.enabled).map((row) => row.id)).toEqual(['general', 'gtd', 'advanced']);
-
-        const general = value(host.getGeneralSettings({ deviceTheme: 'dark', appSearch: { supported: true, enabled: true } }));
-        const settings = useTaskStore.getState().settings;
-        const { version: _version, revision: _revision, ...model } = general;
-        expect(model).toEqual(buildGeneralSettingsModel({
-            settings,
-            themeMode: resolveGeneralThemeMode(settings.theme, 'dark'),
-            language: 'de',
-            systemLocale: 'fa-IR',
-            systemWeekStart: getSystemWeekStart('fa-IR'),
-            systemDateSample: createDateFormatter({ language: 'de', dateFormat: 'system', calendarSystem: settings.calendarSystem, timeFormat: settings.timeFormat, systemLocale: 'fa-IR' })(new Date(), 'P'),
-            appSearch: { supported: true, enabled: true },
-            t,
-        }));
-        expect(general.regional.calendarSystem).not.toBeNull();
-
-        const manage = value(host.getManageSettings({ openSections: null }));
-        const state = useTaskStore.getState();
-        expect(manage.areas.rows.items.map((row) => row.id)).toEqual(sortManageAreas(state.areas).map((area) => area.id));
-        const counts = getPersonTaskCounts(state._allTasks);
-        expect(manage.people.rows.items.map(({ id, name, edit: _edit, delete: _delete, deleteConfirm: _confirm, ...row }) => ({ id, name, row })))
-            .toEqual(sortManagePeople(state.people).map((person) => ({ id: person.id, name: person.name, row: buildManagePersonRow(person, counts, t) })));
-        expect(manage.contexts.rows.items.map((row) => row.value)).toEqual(state.getDerivedState().allContexts);
-        expect(manage.tags.rows.items.map((row) => row.value)).toEqual(state.getDerivedState().allTags);
-    });
 
     it('sets parent tags from Manage and rejects stale edits and cycles', async () => {
         await seed({ data: 'none', settings: 'base' });

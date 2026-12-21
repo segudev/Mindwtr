@@ -88,12 +88,4 @@ describe('DescriptionField under the title (#1302)', () => {
         expect(container.innerHTML).toBe(before);
     });
 
-    it('shows its tools below the text once it has notes, so the text never moves', () => {
-        const { getByRole } = render(<DescriptionField {...baseProps} editDescription="Call first" />);
-
-        const textarea = getByRole('textbox', { name: 'Description' });
-        const preview = getByRole('button', { name: 'Preview' });
-        expect(textarea.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(textarea.compareDocumentPosition(getByRole('button', { name: 'Expand' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
 });

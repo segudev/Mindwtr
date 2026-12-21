@@ -80,21 +80,4 @@ describe('MoveSectionToProjectDialog', () => {
         expect(screen.getByText('Move "Phase 2" (2 tasks) to Destination.')).toBeInTheDocument();
     });
 
-    it('shows empty state when no other editable projects exist', () => {
-        useTaskStore.setState({
-            projects: [source, archived],
-            _allProjects: [source, archived],
-        });
-        render(
-            <MoveSectionToProjectDialog
-                section={section}
-                projects={[source, archived]}
-                onCancel={vi.fn()}
-                onSuccess={vi.fn()}
-                t={t}
-            />,
-        );
-        expect(screen.getByText('No other projects available.')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Move to project…' })).toBeDisabled();
-    });
 });

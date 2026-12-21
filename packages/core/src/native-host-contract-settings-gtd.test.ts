@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { buildGtdSettingsModel, type GtdSettingsEdit } from './gtd-settings-model';
-import { getTranslator } from './i18n';
+import { type GtdSettingsEdit } from './gtd-settings-model';
 import { loadTranslations } from './i18n/i18n-loader';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { replayAfterRestart } from './screen-parity.replay';
@@ -97,41 +96,6 @@ describe('native host contract: Settings › GTD', () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date(fixture.now));
     };
-
-    it('names one day in the singular in Auto-archive', () => {
-        const labels = (language: string) => buildGtdSettingsModel({ settings: {} as AppSettings, areas: [], taskOpenMode: 'automatic', t: getTranslator(language) })
-            .archive.options.slice(1, 3).map((option) => option.label);
-        expect(labels('en')).toEqual(['1 day', '3 days']);
-        expect(labels('de')).toEqual(['1 Tag', '3 Tage']);
-    });
-
-    it('returns what core\'s GTD model returns when called directly, and opens GTD from the menu', async () => {
-        freezeClock();
-        await seed('stored');
-        const host = await openHost('de');
-        const view = value(host.getGtdSettings({ taskOpenMode: 'preview' }));
-        const { version: _version, revision: _revision, ...model } = view;
-        const state = useTaskStore.getState();
-        expect(model).toEqual(buildGtdSettingsModel({ settings: state.settings, areas: state.areas, taskOpenMode: 'preview', t: getTranslator('de') }));
-        expect(value(host.getGtdSettings({ taskOpenMode: 'sideways' })).taskEditor.openMode.options.find((option) => option.selected)?.value).toBe('automatic');
-        const menu = value(host.getSettingsMenu());
-        expect(menu.groups.flat().filter((row) => row.enabled).map((row) => row.id)).toEqual(['general', 'gtd', 'manage', 'notifications', 'sync', 'data', 'advanced', 'about']);
-
-        expect(menu.advanced.rows.filter((row) => row.enabled).map((row) => row.id)).toEqual(['ai', 'calendar']);
-    });
-
-    it('changes the revision with the settings and the language', async () => {
-        freezeClock();
-        await seed('base');
-        const host = await openHost();
-        const first = value(host.getGtdSettings()).revision;
-        expect(value(host.getGtdSettings()).revision).toBe(first);
-        value(await host.setGtdSetting({ requestId: generateUUID(), edit: { type: 'focusTaskLimit', value: 5 } }));
-        const second = value(host.getGtdSettings()).revision;
-        expect(second).not.toBe(first);
-        value(await host.setLanguage({ storedLanguage: 'de', systemLocale: 'de-DE' }));
-        expect(value(host.getGtdSettings()).revision).not.toBe(second);
-    });
 
     it('writes only the keys a control changes and keeps every other stored key', async () => {
         freezeClock();

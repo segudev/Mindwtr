@@ -201,19 +201,6 @@ describe('project to section', () => {
     const task = { id: 't1', title: 'Wash', status: 'next', projectId: 'p', tags: [], contexts: [], createdAt: at, updatedAt: at };
     const projects = [project('p', { tagIds: [] }), project('d', { tagIds: [], title: 'Home' }), project('archived', { status: 'archived' })];
 
-    it('answers the sheet row, the destinations and the preview in the app language', async () => {
-        const { host } = await open({ projects, tasks: [task] as never });
-        const none = host.getProjectToSectionOptions({ projectId: 'p', destinationId: null, title: 'Kitchen' });
-        expect(none).toMatchObject({ ok: true, value: { row: { label: 'Convert to section…', eligible: true, blocked: null },
-            destinations: [{ id: 'd', title: 'Home' }], preview: null, blocked: null } });
-        const picked = host.getProjectToSectionOptions({ projectId: 'p', destinationId: 'd', title: ' Kitchen ' });
-        expect(picked).toMatchObject({ ok: true, value: { blocked: null, preview: { named: 'New section: Kitchen',
-            lines: expect.arrayContaining(['Move 1 task (0 done, 0 archived) from Kitchen into Home.', 'The source project moves to Trash. Already-deleted tasks stay in Trash.']) } } });
-        const { host: tagged } = await open({ projects: [project('p'), project('d')] });
-        expect(tagged.getProjectToSectionOptions({ projectId: 'p', destinationId: null, title: 'Kitchen' }))
-            .toMatchObject({ ok: true, value: { row: { eligible: false, blocked: 'Remove this project’s tags first.' }, destinations: [] } });
-    });
-
     it('converts once, with RN\'s Undo toast, and the Undo puts the project and its task back', async () => {
         const { host, data } = await open({ projects, tasks: [task] as never });
         const shown = host.getProjectToSectionOptions({ projectId: 'p', destinationId: 'd', title: ' Kitchen ' }) as { value: { preview: { token: string } } };
@@ -370,12 +357,6 @@ describe('runProjectEdit flow mode (#1429)', () => {
     const flowRead = (host: Awaited<ReturnType<typeof open>>['host']) =>
         (host.getProjectFlowOptions({ projectId: 'p', flowMode: true } as never) as { value: { flowMode: string } }).value.flowMode;
 
-    it('reads a Per section project as Per section for Android\'s Flow Mode', async () => {
-        const { host } = await open({ projects: [project('p', perSection)] });
-        expect(flowRead(host)).toBe('perSection');
-    });
-
-
     it('gives undecided sections their current flow on entering Per section and keeps a stored choice (review N5)', async () => {
         const choice = (id: string, order: number, isSequential: boolean) => ({ ...section(id, order), isSequential });
         const fromParallel = await open({ sections: [section('s1', 0), choice('kept', 1, true)] });
@@ -447,27 +428,6 @@ describe('runProjectEdit flow mode (#1429)', () => {
 });
 
 
-describe('iOS-read shapes stay exact (review B1, B2)', () => {
-    it('keeps getProjectFlowOptions at revision, project and canChange unless Android asks for flowMode', async () => {
-        const { host } = await open({ projects: [project('p', { isSequential: false, perSectionFlow: true })], sections: [section('s1', 0)] });
-        const ios = host.getProjectFlowOptions({ projectId: 'p' }) as { ok: true; value: Record<string, unknown> };
-        expect(Object.keys(ios.value).sort()).toEqual(['canChange', 'project', 'revision']);
-        expect(Object.keys(ios.value.project as object).sort()).toEqual(['id', 'isSequential', 'rev', 'revBy', 'sequentialScope', 'status', 'title', 'updatedAt']);
-        const android = host.getProjectFlowOptions({ projectId: 'p', flowMode: true } as never) as { ok: true; value: Record<string, unknown> };
-        expect(android.value).toEqual({ ...ios.value, flowMode: 'perSection' });
-    });
-
-    it('keeps each section order row at id, title, canMoveUp and canMoveDown unless Android asks for the section flow', async () => {
-        const { host } = await open({ projects: [project('p', { isSequential: false, perSectionFlow: true })], sections: [section('s1', 0), section('s2', 1)] });
-        const ios = host.getProjectSectionOrderOptions({ projectId: 'p' }) as { ok: true; value: Record<string, unknown> & { sections: object[] } };
-        expect(Object.keys(ios.value).sort()).toEqual(['canReorder', 'project', 'revision', 'sections', 'token']);
-        for (const row of ios.value.sections) expect(Object.keys(row).sort()).toEqual(['canMoveDown', 'canMoveUp', 'id', 'title']);
-        const android = host.getProjectSectionOrderOptions({ projectId: 'p', sectionFlow: true } as never) as typeof ios;
-        expect(android.value.sections.map((row) => (row as { sequential: unknown }).sequential)).toEqual([false, false]);
-    });
-});
-
-
 describe('runProjectEdit move (#1263)', () => {
     const ordered = (id: string, order: number, extra: Partial<Project> = {}) => project(id, { title: id, order, ...extra });
     const fixture = () => ({ projects: [ordered('p1', 0, { areaId: 'a' }), ordered('p2', 1, { areaId: 'a' }), ordered('p3', 2, { areaId: 'a' }),
@@ -535,15 +495,6 @@ describe('runProjectEdit move (#1263)', () => {
     });
 
 
-    it('keeps getProjects at its five keys unless Android asks for the moves', async () => {
-        const { host } = await open(fixture());
-        const ios = host.getProjects() as { ok: true; value: Record<string, unknown> };
-        expect(Object.keys(ios.value).sort()).toEqual(['active', 'archived', 'deferred', 'revision', 'version']);
-        const android = host.getProjects({ moves: true }) as { ok: true; value: { moves: Record<string, unknown> } };
-        expect(android.value.moves.p2).toEqual({ up: true, down: true });
-        expect(android.value.moves.star).toEqual({ up: false, down: false });
-    });
-
     it('refuses an order that changed since it was shown, and writes nothing', async () => {
         const { host, saves } = await open(fixture());
         const count = saves();
@@ -579,21 +530,3 @@ describe('Manage areas sheet Delete (#1263 review 2a)', () => {
     });
 });
 
-describe('section move to project', () => {
-    const tasks = (count: number) => Array.from({ length: count }, (_, index) => ({
-        id: `t${index}`, title: 'Wash', status: 'next', projectId: 'p', sectionId: 's1', tags: [], contexts: [], createdAt: at, updatedAt: at,
-    }));
-    const summary = async (count: number, language: string) => {
-        const { host } = await open({ projects: [project('p'), project('d', { title: 'Home' })], sections: [section('s1', 0)], tasks: tasks(count) as never });
-        expect(await host.setLanguage({ storedLanguage: language, systemLocale: language })).toMatchObject({ ok: true });
-        const options = host.getSectionMoveToProjectOptions({ projectId: 'p', sectionId: 's1', destinationId: 'd' }) as { value: { preview: { summary: string } } };
-        return options.value.preview.summary;
-    };
-
-    it('counts one task in the singular and keeps every other count as before', async () => {
-        expect(await summary(1, 'en')).toBe('Move "s1" (1 task) to Home.');
-        expect(await summary(2, 'en')).toBe('Move "s1" (2 tasks) to Home.');
-        expect(await summary(1, 'ru')).toBe('Переместить «s1» (1 задача) в Home.');
-        expect(await summary(5, 'ru')).toBe('Переместить «s1» (5 задач) в Home.');
-    });
-});

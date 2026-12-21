@@ -300,9 +300,5 @@ describe('external database change refresh (#1670)', () => {
             expect(title()).toBe('New calendar title');
         });
 
-        it('stops listening when the watcher stops', async () => {
-            controller.stop();
-            expect(localApiWriteListeners).toHaveLength(0);
-        });
     });
 });

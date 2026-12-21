@@ -16,7 +16,7 @@ A key a locale has not translated renders as the English copy, not as anything m
 
 1. Open the language file (for example `vi.ts` for Vietnamese or `fr.ts` for French).
 2. Add or update keys in `<lang>Overrides`. Keep the keys in the same order as `en.ts`, and keep the file's existing line format. Do not reformat lines you did not translate; a reformat hides your real changes in a 2,500-line diff.
-3. For a new language, start with one entry in `i18n-locales.ts`. `Language`, `SUPPORTED_LANGUAGES`, the loader's dispatch, both apps' language pickers, and the parity rosters all derive from that table. Also add entries to `DATE_LOCALE_BY_LANGUAGE` and `LOCALE_TAG_BY_LANGUAGE` in `date.ts`, `translationsByLocale` in `locale-parity.test.ts`, and `compactWidgetLocales` in `apps/mobile/plugins/android-widget-locales.js`. The widget entry supplies the Android launcher's Compact picker label and description. Add a mirrored-English allow-list in `locale-quality.ts` if the locale needs one.
+3. For a new language, start with one entry in `i18n-locales.ts`. `Language`, `SUPPORTED_LANGUAGES`, the loader's dispatch, both apps' language pickers, and the parity rosters all derive from that table. Also add entries to `DATE_LOCALE_BY_LANGUAGE` and `LOCALE_TAG_BY_LANGUAGE` in `date.ts`, and `compactWidgetLocales` in `apps/mobile/plugins/android-widget-locales.js`. The widget entry supplies the Android launcher's Compact picker label and description. Add a mirrored-English allow-list in `locale-quality.ts` if the locale needs one.
 4. If you touched any `starter.*` string, regenerate the seed table. `starter-seed-strings.ts` is generated and must not be hand-edited; `bun run i18n:check` fails with "starter-seed-strings.ts: out of date" until you run:
 
 ```bash

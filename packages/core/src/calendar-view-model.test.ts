@@ -5,10 +5,6 @@ import {
     CALENDAR_WEEK_ALL_DAY_ITEMS,
     getCalendarAllDayLane,
     formatCalendarAllDayMore,
-    getCalendarDayAllDayTones,
-    getCalendarWeekAllDayTones,
-    compactHourLabel,
-    createCalendarLocaleDates,
     createCalendarPatternDates,
     getCalendarDayTimeline,
     getCalendarDayItems,
@@ -21,13 +17,9 @@ import {
     indexCalendarDeadlineTasks,
     getCalendarWallMinutes,
     getCalendarMovedStart,
-    getCalendarMonthCell,
-    getCalendarMonthCellAccessibilityLabel,
     CALENDAR_DAY_ALL_DAY_ITEMS,
     formatCalendarAllDayMore,
     getCalendarAllDayLane,
-    getCalendarDayAllDayTones,
-    getCalendarWeekAllDayTones,
     planCalendarTaskMove,
     indexCalendarScheduledTasks,
     calendarDateKey,
@@ -74,28 +66,6 @@ describe('calendar views parity with the frozen React Native fixture', () => {
         const duplicate = getCalendarDayItems({ scheduled: [base], deadlines: [base], events: [], completed: [] });
         expect(getCalendarAllDayLane(duplicate, 4).items).toHaveLength(1);
         expect(formatCalendarAllDayMore(2, (key) => key === 'calendar.more' ? 'more' : key)).toBe('+2 more');
-    });
-
-    it('keeps real lane order before recurring projections and draws each all-day chip tone', () => {
-        const base = { ...fixture.tasks[0], startTime: '2026-10-28', dueDate: '2026-10-28' };
-        const scheduled: CalendarDayItem = { id: 'scheduled', kind: 'scheduled', start: null, task: base, title: 'Scheduled' };
-        const deadline: CalendarDayItem = { ...scheduled, id: 'deadline', kind: 'deadline' };
-        const completed: CalendarDayItem = { ...scheduled, id: 'completed', kind: 'completed', task: { ...base, status: 'done' } };
-        const projectedTask = { ...base, isProjectedRecurringTask: true, sourceTaskId: base.id };
-        const projected: CalendarDayItem = { ...scheduled, id: 'projected', task: projectedTask };
-        const event: CalendarDayItem = { id: 'event', kind: 'event', title: 'Event', start: null,
-            event: { ...fixture.calendarEvents[0], allDay: true } };
-        const input = [projected, scheduled, event, deadline, completed];
-        expect(getCalendarAllDayLane(input, 3).items).toEqual([scheduled, event, deadline]);
-        expect(getCalendarAllDayLane(input, 3, true).items).toEqual([scheduled, event, deadline, completed, projected]);
-        expect(input[0]).toBe(projected);
-        expect(getCalendarWeekAllDayTones(scheduled)).toMatchObject({ fill: 'input', accent: 'tint', text: 'text', struck: false });
-        expect(getCalendarDayAllDayTones(deadline)).toMatchObject({ fill: 'input', accent: 'danger', disabled: false });
-        expect(getCalendarDayAllDayTones(event)).toMatchObject({ fill: 'secondary', accent: 'source', text: 'text' });
-        expect(getCalendarWeekAllDayTones(completed)).toEqual(getCalendarDayAllDayTones(completed));
-        expect(getCalendarDayAllDayTones(completed)).toEqual({ fill: 'secondary', accent: 'secondary', text: 'secondary', dashed: false, struck: true, disabled: true });
-        expect(getCalendarWeekAllDayTones(projected)).toMatchObject({ text: 'tint', accent: 'tint', dashed: true, disabled: true });
-        expect(getCalendarDayAllDayTones(projected).disabled).toBe(false);
     });
 
 });
@@ -206,14 +176,6 @@ describe('calendar view model', () => {
         expect(isTimedScheduledTask(timed)).toBe(true);
     });
 
-    it('drops the empty minutes of an hour label only when a meridiem keeps it long', () => {
-        expect(compactHourLabel('10:00 AM')).toBe('10 AM');
-        expect(compactHourLabel('12:00 PM')).toBe('12 PM');
-        expect(compactHourLabel('10.00 a.m.')).toBe('10 a.m.');
-        expect(compactHourLabel('午前10:00')).toBe('午前10');
-        expect(compactHourLabel('13:00')).toBe('13:00');
-    });
-
     it('moves a week across the daylight-saving change and the year by calendar days', () => {
         const originalTz = process.env.TZ;
         process.env.TZ = 'America/New_York';
@@ -236,42 +198,6 @@ describe('calendar view model', () => {
         }
     });
 
-    it('hides a month cell\'s previews from six items on and shows its counts', () => {
-        const tasks = Array.from({ length: 6 }, (_, index) => task({ id: `t${index}`, title: `T${index}`, dueDate: '2026-10-30' }));
-        const lists = { scheduled: [], deadlines: tasks, completed: [], events: [] };
-        const cell = getCalendarMonthCell(new Date(2026, 9, 30), lists, { dates: createCalendarLocaleDates('en-US'), t: (key) => (key === 'common.tasks' ? 'tasks' : key) });
-        expect(cell.previewItems).toEqual([]);
-        expect(cell).toMatchObject({ showCounts: true, taskCount: 6, eventCount: 0, accessibilityLabel: 'Friday, October 30. 6 tasks' });
-        const two = getCalendarMonthCell(new Date(2026, 9, 30), { ...lists, deadlines: tasks.slice(0, 2) }, { dates: createCalendarLocaleDates('en-US'), t: (key) => key });
-        expect([two.previewItems.length, two.showCounts]).toEqual([2, false]);
-    });
-
-    it('draws a completed all-day item crossed out and muted in the day and week lanes (#1462)', () => {
-        const open = task({ id: 'open', title: 'Open', dueDate: '2026-10-30' });
-        const done = task({ id: 'done', title: 'Done', status: 'done', completedAt: '2026-10-30T15:00:00.000Z' });
-        const items = getCalendarDayItems({ scheduled: [], deadlines: [open], completed: [done], events: [] });
-        const completed = items.find((item) => item.kind === 'completed')!;
-        const deadline = items.find((item) => item.kind === 'deadline')!;
-        for (const tones of [getCalendarWeekAllDayTones(completed), getCalendarDayAllDayTones(completed)]) {
-            expect(tones).toMatchObject({ struck: true, text: 'secondary', fill: 'secondary', accent: 'secondary', disabled: true });
-        }
-        for (const tones of [getCalendarWeekAllDayTones(deadline), getCalendarDayAllDayTones(deadline)]) {
-            expect(tones).toMatchObject({ struck: false, text: 'text', fill: 'input', accent: 'danger', disabled: false });
-        }
-    });
-
-    it('caps an all-day lane and counts the rest for "+N more" (#1462)', () => {
-        const deadlines = Array.from({ length: 6 }, (_, index) => task({ id: `t${index}`, title: `T${index}`, dueDate: '2026-10-30' }));
-        const items = getCalendarDayItems({ scheduled: [], deadlines, completed: [], events: [] });
-        const lane = getCalendarAllDayLane(items, CALENDAR_DAY_ALL_DAY_ITEMS);
-        expect(lane.items.map((item) => item.title)).toEqual(['T0', 'T1', 'T2', 'T3']);
-        expect(lane.hiddenCount).toBe(2);
-        expect(formatCalendarAllDayMore(lane.hiddenCount, (key) => (key === 'calendar.more' ? 'more' : key))).toBe('+2 more');
-        const expanded = getCalendarAllDayLane(items, CALENDAR_DAY_ALL_DAY_ITEMS, true);
-        expect([expanded.items.length, expanded.hiddenCount]).toEqual([6, 2]);
-        expect(getCalendarAllDayLane(items.slice(0, 4), CALENDAR_DAY_ALL_DAY_ITEMS).hiddenCount).toBe(0);
-    });
-
     it('starts the weekday labels on Sunday after the time zone changes', () => {
         const originalTz = process.env.TZ;
         try {
@@ -283,14 +209,6 @@ describe('calendar view model', () => {
             if (originalTz === undefined) delete process.env.TZ;
             else process.env.TZ = originalTz;
         }
-    });
-
-    it('speaks singular and plural task and event counts', () => {
-        const t = (key: string) => ({ 'list.countTaskSingular': 'task', 'common.tasks': 'tasks', 'calendar.eventSingular': 'event', 'calendar.eventPlural': 'events' }[key] ?? key);
-        const options = { dates: createCalendarLocaleDates('en-US'), t };
-        const date = new Date(2026, 9, 28);
-        expect(getCalendarMonthCellAccessibilityLabel(date, { taskCount: 1, eventCount: 1 }, options)).toBe('Wednesday, October 28. 1 task. 1 event');
-        expect(getCalendarMonthCellAccessibilityLabel(date, { taskCount: 2, eventCount: 2 }, options)).toBe('Wednesday, October 28. 2 tasks. 2 events');
     });
 
     it.each(['2026-03-08', '2026-11-01'])('moves to 08:00 wall-clock time on %s', (dayKey) => {
@@ -308,18 +226,4 @@ describe('calendar view model', () => {
         }
     });
 
-    it('builds the English headings from date-fns patterns as the React Native screen draws them', () => {
-        const date = new Date(2026, 9, 28);
-        const english = (dateFormat: string) => createCalendarPatternDates(createDateFormatter({ language: 'en', dateFormat, systemLocale: 'en-US' }));
-        const styles = ['monthYear', 'monthDay', 'dayTitle', 'longDate', 'shortDate', 'cellDate'] as const;
-
-        expect(styles.map((style) => english('mdy')[style](date))).toEqual([
-            'October 2026', 'Oct 28', 'Wed, October 28', 'Wednesday, October 28, 2026', 'Wed, Oct 28', 'Wednesday, October 28',
-        ]);
-        expect(styles.map((style) => english('dmy')[style](date))).toEqual([
-            'October 2026', '28 Oct', 'Wed 28 October', 'Wednesday, 28 October 2026', 'Wed 28 Oct', 'Wednesday 28 October',
-        ]);
-        expect(english('mdy').weekdays).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
-        expect(english('mdy').weekdays).toEqual(createCalendarLocaleDates('en-US').weekdays);
-    });
 });

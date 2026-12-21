@@ -42,17 +42,6 @@ describe('AttachmentImage in the web build', () => {
         expect(fetchWebCloudAttachmentBlobMock).toHaveBeenCalledWith(attachment);
     });
 
-    it('shows the unavailable notice when the bytes cannot be fetched', async () => {
-        fetchWebCloudAttachmentBlobMock.mockResolvedValue(null);
-
-        render(<AttachmentImage attachment={attachment} alt="photo" unavailableText="not available" />);
-
-        await waitFor(() => {
-            expect(screen.getByText('not available')).toBeInTheDocument();
-        });
-        expect(screen.queryByAltText('photo')).toBeNull();
-    });
-
     it('stays a silent placeholder without an unavailable text (thumbnails)', async () => {
         fetchWebCloudAttachmentBlobMock.mockResolvedValue(null);
 

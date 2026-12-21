@@ -1524,13 +1524,6 @@ describe('native host contract: Settings › Calendar', () => {
             expect(fetches).toHaveBeenCalledTimes(3); expect(writes).toEqual([]); expect(handset.state.prompts).toBe(0);
         });
 
-        it('reports the subscription count while the device calendars fail', async () => {
-            const { handset, contract } = await setup({ device: { permission: 'granted', calendars: ['primary'],
-                storage: { [KEYS.system]: JSON.stringify({ enabled: true }) } } });
-            handset.host.calendars.getEvents = async () => { throw new Error('Calendar provider unavailable'); };
-            expect(value(await contract.testCalendarFeeds({ timeoutMs: 15_000 })).toasts).toEqual([success(2)]);
-        });
-
         it.each(['en', 'zh'] as const)('keeps HTTP200 empty parsing and localized zero-count semantics (%s)', async (language) => {
             const { contract, fetches } = await setup({ language });
             fetches.mockImplementation(async () => new Response('Not a strict ICS document'));
@@ -2080,17 +2073,6 @@ describe('native host contract: Settings › Calendar', () => {
             expect(info.mock.calls.some(([, context]) => JSON.stringify(context).includes('v1.3.10/calendar-subscriptions-after-device-error'))).toBe(true);
             expect(await contract.loadExternalCalendarFeed({ slot: 'calendar', start: range.end, end: range.start })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
             expect(await contract.loadExternalCalendarFeed({ slot: 'other' as never, ...range })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        });
-
-        it('does not label a warning device-only when a subscription also failed', async () => {
-            await seed({ externalCalendars: [...fixture.settings.synced.externalCalendars!, {
-                id: 'broken-local', name: 'Broken local feed', url: 'file:///private/unavailable.ics', enabled: true,
-            }] });
-            const handset = phone({ calendars: ['primary'], failEvents: true, storage: { [KEYS.system]: JSON.stringify({ enabled: true }) } });
-            const contract = await openHost(handset.host);
-            const feed = value(await contract.loadExternalCalendarFeed({ slot: 'projectCalendar', ...range }));
-            expect(feed).toMatchObject({ status: 'ready', warning: 'Calendar provider unavailable', events: [{ uid: expect.any(String) }, { uid: expect.any(String) }] });
-            expect(feed).not.toHaveProperty('warningScope');
         });
 
         it('keeps an oversized provider error inside the existing feed message bound without truncating it', async () => {

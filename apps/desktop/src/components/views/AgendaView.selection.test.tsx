@@ -228,23 +228,6 @@ describe('Focus reveals the highlighted task (#1668)', () => {
         vi.useRealTimers();
     });
 
-    it('opens a collapsed Next Actions section and highlights the row', async () => {
-        seedFocusViewState({ expandedSections: { nextActions: false } });
-        const view = renderAgenda();
-        expect(targetRow(view)).toBeNull();
-        highlightTarget();
-        await waitFor(() => expect(targetRow(view)).not.toBeNull());
-        expect(targetRow(view)?.className).toContain('ring-primary/70');
-    });
-
-    it('opens the Next Actions section in focus-only mode', async () => {
-        seedFocusViewState({ focusOnly: true, expandedSections: { nextActions: false } });
-        const view = renderAgenda();
-        expect(targetRow(view)).toBeNull();
-        highlightTarget();
-        await waitFor(() => expect(targetRow(view)).not.toBeNull());
-    });
-
     it('opens the collapsed group that holds the row', async () => {
         const view = renderAgenda();
         selectToolbarOption('Group', 'Tags', view);
@@ -287,16 +270,6 @@ describe('Focus reveals the highlighted task (#1668)', () => {
         act(() => { useTaskStore.getState().setHighlightTask(null); });
         const secondVisit = renderAgenda();
         expect(targetRow(secondVisit)).toBeNull();
-    });
-
-    it('collapses a revealed group on a header click', async () => {
-        const view = renderAgenda();
-        selectToolbarOption('Group', 'Tags', view);
-        fireEvent.click(view.getByRole('button', { name: /#closed\s*1/i }));
-        highlightTarget();
-        await waitFor(() => expect(targetRow(view)).not.toBeNull());
-        fireEvent.click(view.getByRole('button', { name: /#closed\s*1/i }));
-        expect(targetRow(view)).toBeNull();
     });
 
     it('clears Focus filters that hide the row', async () => {

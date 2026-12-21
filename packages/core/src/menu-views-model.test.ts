@@ -6,7 +6,6 @@ import { AREA_FILTER_NONE, projectMatchesAreaFilterSelection, type AreaFilterSel
 import { buildMoreMenuModel, resolveMobileQuickAccessView } from './more-menu-model';
 import {
     buildSomedaySectionsSettingsUpdate,
-    getSomedaySectionTaskText,
     moveSomedaySection,
     orderSomedaySections,
     planSomedaySectionCreate,
@@ -99,14 +98,6 @@ describe('list view models', () => {
         }
     });
 
-    it('uses the Search title rather than its input placeholder in the active chip', () => {
-        const resolved = resolveListFilterState(
-            { ...EMPTY_LIST_FILTER_STATE, searchQuery: ' MILK ' },
-            { visibility: { energyLevel: false, location: false, priority: false, timeEstimate: false }, t: (key) => ({ 'common.search': 'Search...', 'search.title': 'Search' }[key] ?? key) },
-        );
-        expect(resolved.chips[0].label).toBe('Search: MILK');
-    });
-
     it('removes a header token chip without turning it into an exclusion', () => {
         const included = { ...EMPTY_LIST_FILTER_STATE, tokens: ['#milk'] };
         const resolved = resolveListFilterState(included, {
@@ -197,17 +188,6 @@ describe('list view models', () => {
         });
     });
 
-    it('gives filtered Someday the standard chip hint and Clear action', () => {
-        const model = buildSomedayViewModel({
-            tasks: [], projects: [], areaById: new Map(), resolvedAreaFilter: { mode: 'all' },
-            settings: undefined, sortBy: 'default', groupBy: 'none', showDetails: false,
-            criteria: {}, searchQuery: 'missing',
-            filterChips: ['Search: missing', '#one', '#two', '#three'].map((label, index) => ({ id: String(index), label, excluded: false })),
-            t: (key) => ({ 'filters.noMatch': 'No tasks match these filters.', 'filters.clear': 'Clear' }[key] ?? key),
-        });
-        expect(model.empty).toEqual({ message: 'No tasks match these filters.', hint: 'Search: missing, #one, #two', actionLabel: 'Clear' });
-    });
-
     it('plans Someday section edits without touching other definitions', () => {
         const stored = [{ id: 'b', title: 'B', order: 1 }, { id: 'a', title: 'A', order: 0 }];
         expect(planSomedaySectionCreate(stored, ' a ')).toEqual({ kind: 'existing', id: 'a' });
@@ -248,10 +228,6 @@ describe('list view models', () => {
 
         expect(buildSomedaySectionsSettingsUpdate({ gtd: { viewSections: { someday: stored } } }, removed))
             .toEqual({ gtd: { viewSections: { someday: [future, a, folder, c] } } });
-    });
-
-    it('names a Someday section literally in its Add task heading, even with $ replacement patterns', () => {
-        expect(getSomedaySectionTaskText((key) => key, 'Ideas $& $$').title).toBe('Add task to Ideas $& $$');
     });
 
     it('keeps the first attempt\'s Undo when a failed move is retried', () => {

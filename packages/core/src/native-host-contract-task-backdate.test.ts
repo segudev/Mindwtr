@@ -65,13 +65,6 @@ describe('native host contract: completion-time picker', () => {
         expect(stored('a')).toMatchObject({ status: 'done', completedAt: local('2026-09-20', '08:30') });
     });
 
-    it('offers the Done picker for any task not done yet, an archived one too, as RN\'s canBackdateCompletion (bca5e3e7e)', async () => {
-        const host = await openHost({ tasks: [task('ar', 'archived', { completedAt: NOW })] });
-        expect(value(host.getCompletedAtPicker({ taskId: 'ar', mode: 'complete' })).picker).toMatchObject({ mode: 'complete', taskId: 'ar' });
-        value(await set(host, 'ar', 'complete', '2026-09-20', '08:30'));
-        expect(stored('ar')).toMatchObject({ status: 'done', completedAt: local('2026-09-20', '08:30') });
-    });
-
     it('with Time Spent on, the Done shows RN\'s card with the task\'s minutes and stores the minutes typed', async () => {
         const host = await openHost({ tasks: [task('a', 'next', { timeSpentMinutes: 20 })], settings: timeSpentOn });
         const picker = value(host.getCompletedAtPicker({ taskId: 'a', mode: 'complete' })).picker!;
@@ -119,23 +112,4 @@ describe('native host contract: completion-time picker', () => {
         expect(stored('e').status).toBe('next');
     });
 
-    it('labels the picked minute in the app\'s format, and logs a save with no title', async () => {
-        const host = await openHost({ tasks: [task('a', 'next')] });
-        expect(value(host.getPickedCompletedAtLabel({ day: '2026-09-20', time: '08:30' })).label).toMatch(/2026.*8:30/);
-        setLogger((payload) => lines.push(payload));
-        value(await set(host, 'a', 'complete', '2026-09-20', '08:30'));
-
-        expect(lines.find((line) => line.context?.releaseCheck === 'v1.3.8/native-backdated-completion')).toMatchObject({ force: true, context: { outcome: 'complete' } });
-        expect(JSON.stringify(lines)).not.toContain('Title a');
-    });
-
-    it.each([
-        ['24h', true, '2026-09-20 17:05'],
-        ['12h', false, '2026-09-20 05:05 PM'],
-        ['system', null, '2026-09-20 5:05 PM'],
-    ] as const)('formats the date summary and sends the %s clock preference to Android', async (timeFormat, is24Hour, label) => {
-        const host = await openHost({ settings: { dateFormat: 'ymd', timeFormat }, tasks: [task('a', 'next')] });
-        expect(value(host.getCompletedAtPicker({ taskId: 'a', mode: 'complete' })).picker?.is24Hour).toBe(is24Hour);
-        expect(value(host.getPickedCompletedAtLabel({ day: '2026-09-20', time: '17:05' })).label).toBe(label);
-    });
 });

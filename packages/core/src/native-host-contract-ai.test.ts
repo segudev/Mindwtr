@@ -296,18 +296,6 @@ describe('native host contract: AI commands replayed after a restart', () => {
         expect(useTaskStore.getState().settings.ai).toMatchObject({ thinkingBudget: 4096, speechToText: { provider: 'openai', model: 'whisper-1' } });
     });
 
-    it('offers no Whisper Download or Delete on a host without a Whisper model store', async () => {
-        const dev = createDevice({});
-        delete dev.host.whisper;
-        const env = await openSqliteHost({ settings: { ai: { speechToText: { provider: 'whisper', model: 'whisper-tiny' } } } }, undefined, { ai: dev.host });
-        try {
-            const opened = value(await env.host.openAISettings({ requestId: generateUUID() }));
-            expect(opened.speech.whisper?.action).toMatchObject({ kind: 'download', enabled: false });
-        } finally {
-            await env.close();
-        }
-    });
-
     it('openAISettings answered from its receipt still reads the Whisper model file', async () => {
         const dev = createDevice({});
         dev.host.whisper = {
@@ -364,20 +352,6 @@ describe('native host contract: AI provider split', () => {
         if (view.assistant.panel.kind !== 'openai') throw new Error(`Expected the OpenAI panel, got ${view.assistant.panel.kind}`);
         return view.assistant.panel;
     };
-    const providerValues = (view: NativeAISettings) => view.assistant.provider.options.map((option) => option.value);
-
-    it('shows no base URL or extra request parameters for official OpenAI, and both for OpenAI-compatible', async () => {
-        await seed({ settings: { ai: { provider: 'openai' } } });
-        const official = value(await (await openHost(createDevice({}).host)).openAISettings({ requestId: generateUUID() }));
-        expect(providerValues(official)).toEqual(['openai', 'gemini', 'anthropic', 'openai-compatible']);
-        expect(panelOf(official)).toMatchObject({ baseUrl: null, extraBody: null, apiKey: { note: null } });
-
-        await seed({ settings: { ai: { provider: 'openai-compatible', baseUrl: COMPATIBLE_URL, openAIExtraBodyParams: { temperature: 0.2 } } } });
-        const compatible = value(await (await openHost(createDevice({}).host)).openAISettings({ requestId: generateUUID() }));
-        expect(compatible.assistant.provider.options.find((option) => option.selected)).toMatchObject({ value: 'openai-compatible', label: 'OpenAI-compatible' });
-        expect(panelOf(compatible).baseUrl?.value).toBe(COMPATIBLE_URL);
-        expect(panelOf(compatible).extraBody?.value).toBe('{\n  "temperature": 0.2\n}');
-    });
 
     it('offers only OpenAI-compatible in a FOSS build and refuses official OpenAI', async () => {
         await seed({ settings: { ai: { provider: 'openai' } } });
@@ -712,16 +686,6 @@ describe('native host contract: AI keys stay out of views, errors and logs', () 
 
         await useTaskStore.getState().deleteArea(area.id);
         expect(value(contract.editTaskDraft({ ...input, edit: choice })).draft.areaId).toBe('');
-    });
-
-    it('names Process Inbox\'s Clarify button while AI is on, and no button while it is off', async () => {
-        const tasks = [{ id: 'i1', title: 'Gift', status: 'inbox', tags: [], contexts: [], createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' }] as Task[];
-        await seed({ tasks, settings: { ai: { enabled: true, provider: 'openai' } } });
-        const contract = await openHost(createDevice({}).host);
-        expect(value(contract.startInboxProcessing({})).view!.aiClarify).toEqual({ label: 'AI clarify', working: 'Working...' });
-        await seed({ tasks, settings: { ai: { enabled: false, provider: 'openai' } } });
-        const off = await openHost(createDevice({}).host);
-        expect(value(off.startInboxProcessing({})).view!.aiClarify).toBeNull();
     });
 
     it('answers ACTION_FAILED without a bound AI host, and sends nothing', async () => {

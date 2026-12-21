@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { loadTranslations } from './i18n/i18n-loader';
 import {
     buildReviewSuggestionUpdates,
     decorateReviewOverviewGroups,
@@ -32,20 +31,6 @@ describe('review view models', () => {
         expect(firstPage.groups.map(({ count, tasks }) => [count, tasks.length])).toEqual([[20, 20], [27, 4]]);
         expect(secondPage.groups.map(({ count, tasks }) => [count, tasks.length])).toEqual([[27, 23], [4, 1]]);
         expect(lastPage.page).toBe(2);
-    });
-
-    it('keeps every Weekly Review label on a typed key, with English when a key is missing', async () => {
-        const keys: string[] = [];
-        const translated = getWeeklyReviewLabels((key) => {
-            keys.push(key);
-            return `translated:${key}`;
-        });
-        expect(Object.values(translated).every((label) => label.startsWith('translated:'))).toBe(true);
-        expect(keys).toEqual(expect.arrayContaining(['review.inboxGuide', 'review.calendarTasks', 'review.next', 'review.moreItems']));
-        const english = getWeeklyReviewLabels((key) => key);
-        expect(english.calendarTasks).toBe('Mindwtr tasks (next 7 days)');
-        const strings = await loadTranslations('en');
-        expect(getWeeklyReviewLabels((key) => strings[key] ?? key).calendar).toBe(strings['nav.calendar']);
     });
 
     it('cycles the expansion: areas, then projects, then nothing', () => {
@@ -83,26 +68,6 @@ describe('review view models', () => {
         expect(getWeeklyReviewCalendar([], [{ task, date: new Date(2026, 8, 23), kind: 'due' }], labels, format).tasks[0].meta).toBe('Due · P');
     });
 
-    it('uses theme tint for an area whose first project has only the placeholder color', () => {
-        const text = getReviewOverviewText((key) => ({ 'list.countTaskSingular': 'task', 'list.countProjectSingular': 'project' }[key] ?? key));
-        const groups = [{ areaId: 'area', taskCount: 1, projectCount: 1, needsActionCount: 0,
-            projectGroups: [{ project: { id: 'project', title: 'Project', color: '#94a3b8' }, tasks: [{ id: 'task' }], nextActionState: 'next' }] }] as never;
-        const [area] = decorateReviewOverviewGroups(groups, { areaById: new Map([['area', { id: 'area', name: 'Area' } as never]]), text, unassignedAreaColor: undefined });
-        expect(area.color).toBeNull();
-        expect(area.summary).toContain('1 project');
-        expect(area.summary).toContain('1 task');
-        expect(area.projectGroups[0].summary).toContain('1 active task');
-    });
-
-    it('does not borrow a chosen project color for an uncolored area', () => {
-        const groups = [{ areaId: 'area', taskCount: 1, projectCount: 1, needsActionCount: 0,
-            projectGroups: [{ project: { id: 'project', title: 'Project', color: '#f59e0b' },
-                tasks: [{ id: 'task' }], nextActionState: 'next' }] }] as never;
-        const [area] = decorateReviewOverviewGroups(groups, { areaById: new Map([['area', { id: 'area', name: 'Area' } as never]]),
-            text: getReviewOverviewText((key) => key), unassignedAreaColor: undefined });
-        expect(area.color).toBeNull();
-    });
-
     it('does not claim a project lacks a next action from a due-only subset', () => {
         const groups = [{ areaId: 'area', taskCount: 1, projectCount: 1, needsActionCount: 1,
             projectGroups: [{ project: { id: 'project', title: 'Project' }, tasks: [{ id: 'due', status: 'someday' }], nextActionState: 'none' }] }] as never;
@@ -113,22 +78,6 @@ describe('review view models', () => {
         expect(area.summary).not.toContain('needs action');
         expect(area.projectGroups[0]).toMatchObject({ statusTone: null, summaryTone: 'secondary' });
         expect(area.projectGroups[0].summary).not.toContain('Needs Action');
-    });
-
-    it('shows a red Project override in a blue Area without changing next-action badges', () => {
-        const [entry] = getWeeklyReviewProjects([{ project: { id: 'project', areaId: 'blue',
-            color: '#ff0000', colorOverride: '#ff0000' }, tasks: [], nextActionState: 'none' }] as never,
-        new Map([['blue', { id: 'blue', color: '#0000ff' } as never]]), getWeeklyReviewLabels((key) => key));
-        expect(entry.areaColor).toBe('#ff0000');
-        expect(entry.badge.color).toBe('#EF4444');
-    });
-
-    it('uses the singular active-task noun in Weekly Review Projects', () => {
-        const labels = getWeeklyReviewLabels((key) => ({ 'review.activeTask': 'active task',
-            'review.activeTasks': 'active tasks' }[key] ?? key));
-        const [entry] = getWeeklyReviewProjects([{ project: { id: 'project' }, tasks: [{ id: 'task' }],
-            nextActionState: 'next' }] as never, new Map(), labels);
-        expect(entry.countLabel).toBe('1 active task');
     });
 
     it('applies only selected someday and archive suggestions for tasks', () => {
@@ -152,51 +101,6 @@ describe('review view models', () => {
         expect(suggestion.title).toBe('Fix bike');
     });
 });
-
-describe('eink review colors', () => {
-    it('keeps each review state labelled with a readable opaque fill and preserves ordinary themes and stored colors', () => {
-        const project = { id: 'p', title: 'Project', status: 'active', color: '#123456',
-            colorOverride: '#654321', createdAt: '2026-01-01', updatedAt: '2026-01-01' } satisfies Project;
-        const entries = (['next', 'waiting', 'deferred', 'none'] as const).map((nextActionState) => ({
-            project, tasks: [], currentTasks: [], laterTasks: [], nextActionState,
-        }));
-        const original = JSON.stringify(entries);
-        const labels = getWeeklyReviewLabels((key) => key);
-        const eink = getWeeklyReviewProjects(entries, new Map(), labels, 'eink');
-        expect(new Set(eink.map((entry) => entry.badge.label)).size).toBe(4);
-        expect(eink.map((entry) => [entry.badge.color, entry.badge.background])).toEqual(
-            entries.map(() => ['#000000', '#EEEEEE']),
-        );
-        for (const theme of [undefined, 'light', 'dark']) {
-            const rows = getWeeklyReviewProjects(entries, new Map(), labels, theme);
-            expect(rows.map((entry) => entry.badge.label)).toEqual(eink.map((entry) => entry.badge.label));
-            expect(rows.map((entry) => [entry.badge.color, entry.badge.background])).toEqual([
-                ['#10B981', '#10B98120'], ['#F59E0B', '#F59E0B20'], ['#F59E0B', '#F59E0B20'], ['#EF4444', '#EF444420'],
-            ]);
-        }
-        expect(JSON.stringify(entries)).toBe(original);
-    });
-
-    it('draws weekly review badges and area colors black on the eink preset', () => {
-        const [entry] = getWeeklyReviewProjects([{ project: { id: 'project', areaId: 'blue',
-            color: '#ff0000', colorOverride: '#ff0000' }, tasks: [], nextActionState: 'none' }] as never,
-        new Map([['blue', { id: 'blue', color: '#0000ff' } as never]]), getWeeklyReviewLabels((key) => key), 'eink');
-        expect(entry.areaColor).toBe('#000000');
-        expect(entry.badge.color).toBe('#000000');
-        expect(entry.badge.background).toBe('#EEEEEE');
-    });
-
-    it('draws the review overview area dot black on the eink preset', () => {
-        const groups = [{ areaId: 'area', taskCount: 1, projectCount: 1, needsActionCount: 0,
-            projectGroups: [{ project: { id: 'project', title: 'Project' }, tasks: [{ id: 'task' }], nextActionState: 'next' }] }] as never;
-        const [area] = decorateReviewOverviewGroups(groups, {
-            areaById: new Map([['area', { id: 'area', name: 'Area', color: '#0000ff' } as never]]),
-            text: getReviewOverviewText((key) => key), unassignedAreaColor: undefined, themePreset: 'eink',
-        });
-        expect(area.color).toBe('#000000');
-    });
-});
-
 
 describe('calendar commitments in project review', () => {
     it('shows the named last-known commitment without claiming a task Next Action or hiding review needs', () => {

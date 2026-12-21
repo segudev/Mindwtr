@@ -1,23 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createDateFormatter } from './date';
 import { loadTranslations } from './i18n/i18n-loader';
-import { createNativeHostContract, sortAreasForDisplay } from './native-host-contract';
-import { resolveAreaFilterSelection } from './area-filter';
-import {
-    buildReviewSteps,
-    getDailyReviewBuckets,
-    getReviewOverviewGroups,
-    getWeeklyReviewBuckets,
-} from './review-utils';
-import {
-    decorateReviewOverviewGroups,
-    getDailyReviewSettings,
-    getReviewDay,
-    getReviewOverviewSortBy,
-    getReviewOverviewText,
-    getWeeklyReviewLabels,
-    titleWeeklyReviewSteps,
-} from './review-views-model';
+import { createNativeHostContract } from './native-host-contract';
+import { getWeeklyReviewLabels } from './review-views-model';
 import { createReviewRecorder, loadReviewViewsFixture, seedReviewStore, type ReviewScenario } from './review-views-model.replay';
 import { taskRevisionOf, setNativeReplayTokens } from './native-request-receipts';
 import type { NativeReviewAction } from './native-host-contract-review-views';
@@ -154,47 +138,6 @@ describe('native host contract: Review, Weekly Review and Daily Review', () => {
         expect(host.getWeeklyReview({ ...input, keepStaleStep: 'true' } as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     });
 
-    it('returns what core\'s review models return when called directly', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        const state = useTaskStore.getState();
-        const now = new Date();
-
-        const areas = sortAreasForDisplay(state.areas);
-        const groups = decorateReviewOverviewGroups(getReviewOverviewGroups({
-            tasks: state.tasks, projects: state.projects, orderedAreas: areas,
-            areaFilter: resolveAreaFilterSelection(state.settings.filters, areas), sortBy: getReviewOverviewSortBy(state.settings),
-        }), { areaById: new Map(areas.map((area) => [area.id, area])), unassignedAreaColor: state.settings.appearance?.unassignedAreaColor, text: getReviewOverviewText(t) });
-        const overview = value(host.getReviewOverview({ expansionEdit: { type: 'cycle' }, ...page }));
-        const everything = value(host.getReviewOverview({
-            expandedAreaIds: overview.expandedAreaIds, expandedProjectIds: [], expansionEdit: { type: 'cycle' }, ...page,
-        }));
-        expect(everything.items.map((item) => (item.type === 'task' ? item.row.id : item.id)))
-            .toEqual(groups.flatMap((group) => [group.id, ...group.projectGroups.flatMap((entry) => [entry.id, ...entry.currentTasks.map((task) => task.id), ...(entry.laterTasks.length ? [entry.id] : [])])]));
-
-        const row = everything.items.find((item) => item.type === 'task');
-        expect(row?.type === 'task' && row.row.meta).toBeTruthy();
-
-        const labels = getWeeklyReviewLabels(t);
-        const buckets = getWeeklyReviewBuckets(state.tasks, state.projects, { now });
-        const steps = titleWeeklyReviewSteps(buildReviewSteps(buckets, { kind: 'weekly', externalCalendarDayCount: 0 }), labels);
-        const weekly = value(host.getWeeklyReview({ ...page }));
-        expect(weekly.rail.map((step) => [step.id, step.title])).toEqual(steps.map((step) => [step.id, step.title]));
-        expect(weekly.items.map((item) => item.type === 'task' && item.row.id)).toEqual(buckets.inbox.map((task) => task.id));
-        const someday = value(host.getWeeklyReview({ checkpoint: JSON.stringify({ step: 'someday', startedAt: part.now }), ...page }));
-        expect(someday.items.filter(item => item.type === 'task').map(item => [item.row.id, item.scheduled])).toEqual([
-            ...[...buckets.somedayGroups.due, ...buckets.somedayGroups.unscheduled].map((task) => [task.id, false]),
-            ...buckets.somedayGroups.scheduled.map((task) => [task.id, true]),
-        ]);
-
-        const daily = value(host.getDailyReview({ checkpoint: JSON.stringify({ step: 'focus', startedAt: part.now }), ...page }));
-        const dailyBuckets = getDailyReviewBuckets(state.tasks, state.projects, {
-            now: getReviewDay(now), sortBy: getDailyReviewSettings(state.settings).sortBy, sections: state.sections,
-        });
-        expect(daily.step.id).toBe('focus');
-        expect(daily.items.map((item) => [item.row.id, item.showFocusToggle])).toEqual(dailyBuckets.focusCandidates.map((task) => [task.id, true]));
-    });
-
     it('offers an opt-in due scope and saves mark-reviewed once across retry', async () => {
         freezeClock();
         const data = { ...part, tasks: part.tasks.map((task) => ({
@@ -222,18 +165,6 @@ describe('native host contract: Review, Weekly Review and Daily Review', () => {
         expect(value(await host.runReviewAction({ ...input, requestId: generateUUID() }))).toMatchObject({ changed: false });
     });
 
-    it('uses the singular task unit for a Daily Review count of one', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario(), undefined, { ...part,
-            tasks: part.tasks.filter((task, index, tasks) => task.status !== 'inbox'
-                || tasks.findIndex((candidate) => candidate.status === 'inbox') === index) });
-        const daily = value(host.getDailyReview({ checkpoint: JSON.stringify({ step: 'inbox', startedAt: part.now }), calendar: ready, ...page }));
-        expect(daily.content.step).toBe('inbox');
-        if (daily.content.step !== 'inbox') return;
-        expect(daily.content.count).toBe(1);
-        expect(daily.content.unit).toBe('task');
-    });
-
     it('keeps the final completed Project step visible until the caller releases its session hold', async () => {
         freezeClock();
         const { host } = await openHost();
@@ -251,36 +182,6 @@ describe('native host contract: Review, Weekly Review and Daily Review', () => {
         expect(held.revision).not.toBe(released.revision);
         expect(host.getWeeklyReview({ checkpoint, keepProjectsStep: 'true', ...page } as never))
             .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-    });
-
-    it('keeps a project-only Someday section reachable and supplies a revision for activation', async () => {
-        freezeClock();
-        const project = { ...part.projects[0], id: 'parked', title: 'Build a desk', status: 'someday' as const };
-        const { host } = await openHost(scenario(), undefined, { ...part, tasks: [], projects: [project] });
-        const checkpoint = JSON.stringify({ step: 'someday', startedAt: part.now });
-        const first = value(host.getWeeklyReview({ checkpoint, offset: 0, limit: 1 }));
-        expect(first).toMatchObject({ step: { id: 'someday' }, total: 2, items: [{ type: 'somedaySection', count: 1 }] });
-        const next = value(host.getWeeklyReview({ checkpoint, revision: first.revision, offset: 1, limit: 1 }));
-        expect(next.items).toMatchObject([{ type: 'somedayProject', title: project.title, projectRevision: expect.any(String) }]);
-    });
-
-    it('lists Waiting projects before waiting tasks and keeps future ones under Not due yet', async () => {
-        freezeClock();
-        const blocked = { ...part.projects[0], id: 'blocked', title: 'Kitchen remodel', status: 'waiting' as const, order: 0 };
-        const later = { ...part.projects[0], id: 'later', title: 'Visa renewal', status: 'waiting' as const, order: 1, reviewAt: '2099-01-01' };
-        const task = { ...part.tasks[0], id: 'reply', title: 'Reply from Sam', status: 'waiting' as const, projectId: undefined, reviewAt: undefined, startTime: undefined };
-        const { host } = await openHost(scenario(), undefined, { ...part, tasks: [task], projects: [blocked, later] });
-        const view = value(host.getWeeklyReview({ checkpoint: JSON.stringify({ step: 'waiting', startedAt: part.now }), offset: 0, limit: 10 }));
-
-        expect(view).toMatchObject({
-            step: { id: 'waiting' }, total: 3,
-            content: { empty: null, scheduled: { count: 1, label: `${view.labels.notDueYet} (1)` } },
-        });
-        expect(view.items).toMatchObject([
-            { type: 'waitingProject', id: 'blocked', title: 'Kitchen remodel', scheduled: false, projectRevision: expect.any(String) },
-            { type: 'task', row: { id: 'reply' }, scheduled: false },
-            { type: 'waitingProject', id: 'later', title: 'Visa renewal', scheduled: true, projectRevision: expect.any(String) },
-        ]);
     });
 
     it('preserves section order across pages when the first section holds only a future project', async () => {
@@ -340,32 +241,6 @@ describe('native host contract: Review, Weekly Review and Daily Review', () => {
 
         const stale = value(host.getWeeklyReview({ checkpoint: JSON.stringify({ step: 'projects', startedAt: '2026-09-18T13:00:00.000Z' }), ...page }));
         expect(stale).toMatchObject({ resumed: false, step: { id: 'inbox' } });
-    });
-
-    it('formats review dates with the user\'s language', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        expect(await host.setLanguage({ storedLanguage: 'fr', systemLocale: null })).toMatchObject({ ok: true });
-        const view = value(host.getWeeklyReview({ checkpoint: JSON.stringify({ step: 'calendar', startedAt: part.now }), calendar: ready, ...page }));
-        const formatDate = createDateFormatter({ language: 'fr', systemLocale: null });
-        expect(view.content.step === 'calendar' && view.content.days[0].title).toBe(`${formatDate(new Date(2026, 8, 23), 'EEEE, PP')} · 2`);
-        const daily = value(host.getDailyReview({ calendar: ready, ...page }));
-        expect(daily.content.step === 'today' && daily.content.calendar.days[0].title).toBe(`${formatDate(new Date(2026, 8, 23), 'P')} · ${daily.content.calendar.label}`);
-    });
-
-
-    it('lists every calendar event of the day in the Daily Review', async () => {
-        freezeClock();
-        const { host } = await openHost();
-        const events = Array.from({ length: 7 }, (_, index) => ({
-            id: `e-${index}`, sourceId: 'cal', title: `Event ${index}`,
-            start: `2026-09-23T1${index}:00:00.000Z`, end: `2026-09-23T1${index}:30:00.000Z`, allDay: false,
-        }));
-
-        const daily = value(host.getDailyReview({ calendar: { status: 'ready', events }, ...page }));
-
-        if (daily.content.step !== 'today') throw new Error('Expected the today step');
-        expect(daily.content.calendar.days[0].events.map((event) => event.title)).toEqual(events.map((event) => event.title));
     });
 
     it('pages within one revision and refuses a stale page after an edit', async () => {

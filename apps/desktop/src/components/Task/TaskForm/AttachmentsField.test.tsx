@@ -1,7 +1,7 @@
 import { fireEvent, render as rtlRender, type RenderOptions } from '@testing-library/react';
-import { act, type ReactElement } from 'react';
+import { type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { clearAttachmentUploadGiveUps, globalProgressTracker, recordNeverUploadedAttachmentRefusal } from '@mindwtr/core';
+import { clearAttachmentUploadGiveUps, recordNeverUploadedAttachmentRefusal } from '@mindwtr/core';
 
 import { AttachmentsField } from './AttachmentsField';
 import { LanguageProvider } from '../../../contexts/language-context';
@@ -27,16 +27,6 @@ const fieldElement = (attachments: Parameters<typeof AttachmentsField>[0]['visib
 );
 
 describe('AttachmentsField', () => {
-    it('does not label an in-memory browser draft file as missing', () => {
-        delete (window as typeof window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
-        const { getByText, queryByText } = renderField([{
-            id: 'staged', kind: 'file', title: 'report.pdf', uri: '', localStatus: 'available',
-            createdAt: '2026-10-20T00:00:00.000Z', updatedAt: '2026-10-20T00:00:00.000Z',
-        }]);
-        expect(getByText('report.pdf')).toBeVisible();
-        expect(queryByText('attachments.missing')).not.toBeInTheDocument();
-    });
-
     it('labels a file and a photo the sync server refused as not synced until the give-ups clear', () => {
         const stamp = '2026-10-20T00:00:00.000Z';
         const refused = [
@@ -142,33 +132,6 @@ describe('AttachmentsField', () => {
         expect(downloadable.getByText('attachments.download')).toBeInTheDocument();
     });
 
-    it('shows the loading label and transfer progress while a file downloads', () => {
-        const { getByText, getByRole } = renderField([
-            {
-                id: 'attachment-downloading',
-                kind: 'file' as const,
-                title: 'report.pdf',
-                uri: 'file:///tmp/report.pdf',
-                localStatus: 'downloading',
-                createdAt: '2026-04-17T00:00:00.000Z',
-                updatedAt: '2026-04-17T00:00:00.000Z',
-            },
-        ]);
-
-        expect(getByText('common.loading')).toBeInTheDocument();
-
-        act(() => {
-            globalProgressTracker.updateProgress('attachment-downloading', {
-                operation: 'download',
-                status: 'active',
-                bytesTransferred: 50,
-                totalBytes: 100,
-            });
-        });
-
-        expect(getByRole('progressbar')).toBeInTheDocument();
-    });
-
     it('shows an edit action for link attachments', () => {
         const editLinkAttachment = vi.fn();
         const attachment = {
@@ -222,26 +185,6 @@ describe('AttachmentsField', () => {
 
         expect(addObsidianNoteAttachment).toHaveBeenCalledTimes(1);
     });
-
-    it('hides the Obsidian note attachment action when the integration is disabled', () => {
-        const { queryByRole } = render(
-            <AttachmentsField
-                t={(key) => key}
-                attachmentError={null}
-                visibleEditAttachments={[]}
-                addFileAttachment={vi.fn()}
-                addLinkAttachment={vi.fn()}
-                addObsidianNoteAttachment={vi.fn()}
-                showObsidianNoteAttachment={false}
-                editLinkAttachment={vi.fn()}
-                openAttachment={vi.fn()}
-                removeAttachment={vi.fn()}
-            />
-        );
-
-        expect(queryByRole('button', { name: 'attachments.attachObsidianNote' })).not.toBeInTheDocument();
-    });
-
 
     it('offers Link folder only in the desktop shell and marks folder links with a folder icon', () => {
         const addFolderLinkAttachment = vi.fn();

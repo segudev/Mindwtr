@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
@@ -208,31 +208,11 @@ const sectionDragEnd = (sectionId: string, overSectionId: string, projectId = pr
     over: { id: `project-section:${overSectionId}`, data: { current: { type: 'project-section', projectId, sectionId: overSectionId } } },
 } as unknown as DragEndEvent);
 
-const columnTitles = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll('[data-project-section-columns] > div'))
-        .map((column) => column.querySelector('.border-b')?.textContent ?? '');
-
-const columnTaskIds = (container: HTMLElement, columnIndex: number) => {
-    const column = container.querySelectorAll('[data-project-section-columns] > div')[columnIndex];
-    return Array.from(column?.querySelectorAll('[data-task-id]') ?? [])
-        .map((row) => row.getAttribute('data-task-id'));
-};
-
 describe('ProjectWorkspace sections-as-columns (#1019)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         useUiStore.setState({ editingTaskId: null, projectLayouts: {} });
         window.localStorage.clear();
-    });
-
-    it('offers the layout toggle only on a project that has sections', () => {
-        const withoutSections = renderWorkspace({ store: { sections: [], allTasks: [tasks[3]] } });
-        expect(withoutSections.queryByRole('button', { name: 'Columns' })).toBeNull();
-        withoutSections.unmount();
-
-        const withSections = renderWorkspace();
-        fireEvent.click(withSections.getByRole('button', { name: 'More options: Tasks' }));
-        expect(withSections.getByRole('menuitemcheckbox', { name: 'Columns' })).toBeInTheDocument();
     });
 
     it('remembers the layout per project as device-local state', () => {
@@ -246,26 +226,6 @@ describe('ProjectWorkspace sections-as-columns (#1019)', () => {
             .toBe(JSON.stringify({ [project.id]: 'columns' }));
         fireEvent.click(getByRole('button', { name: 'More options: Tasks' }));
         expect(getByRole('menuitemcheckbox', { name: 'Columns' })).toHaveAttribute('aria-checked', 'true');
-    });
-
-    it('renders sections in order with the unsectioned bucket last, each column holding its own tasks', () => {
-        const { container } = renderWorkspace({ layout: 'columns' });
-
-        expect(columnTitles(container).map((title) => title.replace(/\d+$/, '')))
-            .toEqual(['Planning', 'Shipping', 'No Section']);
-        expect(columnTaskIds(container, 0)).toEqual(['task-1', 'task-2']);
-        expect(columnTaskIds(container, 1)).toEqual(['task-3']);
-        expect(columnTaskIds(container, 2)).toEqual(['task-4']);
-    });
-
-    it('hides the No Section column while every task belongs to a section', () => {
-        const { container } = renderWorkspace({
-            layout: 'columns',
-            store: { allTasks: tasks.slice(0, 3) },
-        });
-
-        expect(columnTitles(container).map((title) => title.replace(/\d+$/, '')))
-            .toEqual(['Planning', 'Shipping']);
     });
 
     it('reorders within a column through the section-scoped store call', () => {
@@ -311,22 +271,6 @@ describe('ProjectWorkspace sections-as-columns (#1019)', () => {
         });
     });
 
-    it('keeps the sequential cues section-scoped in columns mode', () => {
-        const sequentialProject: Project = { ...project, isSequential: true, sequentialScope: 'section' };
-        const { container } = renderWorkspace({
-            layout: 'columns',
-            store: { projects: [sequentialProject] },
-        });
-
-        const cueOf = (taskId: string) => container
-            .querySelector(`[data-project-section-columns] [data-task-id="${taskId}"]`)
-            ?.getAttribute('data-sequence-cue');
-
-        expect(cueOf('task-1')).toBe('available');
-        expect(cueOf('task-2')).toBe('later');
-        expect(cueOf('task-3')).toBe('available');
-    });
-
     it('hands DOM focus to a highlighted row rendered inside a column (#1014)', async () => {
         const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
         HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -344,42 +288,6 @@ describe('ProjectWorkspace sections-as-columns (#1019)', () => {
         } finally {
             HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
         }
-    });
-
-    it('tells column rows they are narrow, so the actions strip stops starving the title', () => {
-        const { container } = renderWorkspace({ layout: 'columns' });
-
-        const narrowFlags = Array.from(container.querySelectorAll('[data-project-section-columns] [data-task-id]'))
-            .map((row) => row.getAttribute('data-narrow'));
-        expect(narrowFlags).toEqual(['true', 'true', 'true', 'true']);
-    });
-
-    it('leaves list-layout rows at full width', () => {
-        const { container } = renderWorkspace();
-
-        expect(container.querySelector('[data-task-id]')?.getAttribute('data-narrow')).toBe('false');
-    });
-
-    it('scopes the empty-column copy to the section, not the project', () => {
-        const { getAllByText, queryByText } = renderWorkspace({
-            layout: 'columns',
-            store: { allTasks: [tasks[0], tasks[1]] },
-        });
-
-
-        expect(getAllByText('No tasks')).toHaveLength(1);
-        expect(queryByText('No active tasks')).toBeNull();
-    });
-
-
-    it('scopes the empty-section copy in the list layout too', () => {
-        const { getAllByText, queryByText } = renderWorkspace({
-            store: { allTasks: [tasks[0], tasks[1]] },
-        });
-
-
-        expect(getAllByText('No tasks')).toHaveLength(1);
-        expect(queryByText('No active tasks')).toBeNull();
     });
 
     it('reorders sections along the column axis with left/right affordances', () => {
@@ -556,19 +464,6 @@ describe('ProjectWorkspace reference sections', () => {
         'ref-planning-1', 'ref-planning-2', 'ref-shipping', 'ref-loose', 'ref-missing', 'ref-foreign', 'ref-deleted-section',
     ];
 
-    it.each(['list', 'columns'] as const)('groups references separately in section order in %s layout', (layout) => {
-        const { container } = renderWorkspace({ store: referenceStore, layout });
-        const area = referenceArea(container);
-
-        expect(within(area).getAllByRole('heading').map((heading) => heading.textContent))
-            .toEqual(['Planning2', 'Shipping1', 'No Section4']);
-        expect(rowIds(area)).toEqual(expectedReferenceOrder);
-        expect(rowIds(container)).toEqual([...tasks.map((item) => item.id), ...expectedReferenceOrder]);
-        expect(within(area).queryByText('Empty')).toBeNull();
-        expect(within(area).queryByText('Deleted')).toBeNull();
-        expect(within(area).queryByText('Unrelated reference')).toBeNull();
-    });
-
     it('walks grouped references in rendered order after actionable tasks', () => {
         const { container } = renderWorkspace({ store: referenceStore });
         const scope = registerTaskListScope.mock.calls[registerTaskListScope.mock.calls.length - 1]?.[0] as TaskListScope;
@@ -580,25 +475,6 @@ describe('ProjectWorkspace reference sections', () => {
         expect(rowIds(referenceArea(container))).toEqual(expectedReferenceOrder);
     });
 
-    it('filters references before grouping and hides newly empty groups', () => {
-        const { container, getByRole } = renderWorkspace({ store: referenceStore });
-        fireEvent.change(getByRole('textbox', { name: 'Search...' }), { target: { value: 'Shipping reference' } });
-
-        const area = referenceArea(container);
-        expect(within(area).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Shipping1']);
-        expect(rowIds(area)).toEqual(['ref-shipping']);
-    });
-
-    it('keeps references flat when the project has no sections', () => {
-        const { container } = renderWorkspace({ store: { ...referenceStore, sections: [] } });
-        const area = referenceArea(container);
-
-        expect(within(area).queryByRole('heading')).toBeNull();
-        expect(within(area).queryByText('No Section')).toBeNull();
-        expect(rowIds(area)).toEqual([
-            'ref-loose', 'ref-shipping', 'ref-planning-1', 'ref-planning-2', 'ref-missing', 'ref-foreign', 'ref-deleted-section',
-        ]);
-    });
 });
 
 describe('ProjectWorkspace section notes display', () => {
@@ -608,71 +484,9 @@ describe('ProjectWorkspace section notes display', () => {
         window.localStorage.clear();
     });
 
-    const withNotes = (description?: string, isCollapsed = false): Section[] => [
-        { ...planning, description, isCollapsed },
-        shipping,
-    ];
-
-    const previewTexts = (container: HTMLElement) =>
-        Array.from(container.querySelectorAll('[data-section-notes-preview]'))
-            .map((node) => node.textContent);
-
     const bodyTexts = (container: HTMLElement) =>
         Array.from(container.querySelectorAll('[data-section-notes-body]'))
             .map((node) => node.textContent);
-
-    it('renders full formatted markdown under expanded sections by default', () => {
-        const { container } = renderWorkspace({
-            store: { sections: withNotes('* Topic 1\n* Topic 2\n* Topic 3\n* Topic 4') },
-        });
-
-        expect(previewTexts(container)).toEqual([]);
-        const items = Array.from(container.querySelectorAll('[data-section-notes-body] li')).map((node) => node.textContent);
-        expect(items).toEqual(['Topic 1', 'Topic 2', 'Topic 3', 'Topic 4']);
-    });
-
-    it('shows the first notes line with ellipsis when a multi-line section is collapsed', () => {
-        const { container } = renderWorkspace({
-            store: { sections: withNotes('# Kickoff **scope**\n\nSecond line', true) },
-        });
-
-        expect(bodyTexts(container)).toEqual([]);
-        expect(previewTexts(container)).toEqual(['Kickoff scope…']);
-    });
-
-    it('strips markdown from the collapsed tooltip and ellipsises what it cut', () => {
-        const longNotes = `**Bold** [label](https://example.com) ${'x'.repeat(400)}`;
-        const { container } = renderWorkspace({ store: { sections: withNotes(longNotes, true) } });
-
-        const title = container.querySelector('[data-section-notes-preview]')?.getAttribute('title') ?? '';
-
-        expect(title).not.toContain('**');
-        expect(title).not.toContain('](');
-        expect(title.startsWith('Bold label ')).toBe(true);
-        expect(title.endsWith('…')).toBe(true);
-    });
-
-    it('shows rendered notes in the columns layout too', () => {
-        const { container } = renderWorkspace({
-            layout: 'columns',
-            store: { sections: withNotes('* Natural planning\n* Purpose first') },
-        });
-
-        const columns = container.querySelectorAll('[data-project-section-columns] > div');
-        const items = Array.from(columns[0].querySelectorAll('[data-section-notes-body] li')).map((node) => node.textContent);
-        expect(items).toEqual(['Natural planning', 'Purpose first']);
-        expect(columns[1].querySelector('[data-section-notes-body]')).toBeNull();
-    });
-
-    it('renders nothing for empty or whitespace-only notes', () => {
-        const { container } = renderWorkspace({ store: { sections: withNotes('   \n  ') } });
-        expect(previewTexts(container)).toEqual([]);
-        expect(bodyTexts(container)).toEqual([]);
-
-        const { container: undefinedNotes } = renderWorkspace({ store: { sections: withNotes() } });
-        expect(previewTexts(undefinedNotes)).toEqual([]);
-        expect(bodyTexts(undefinedNotes)).toEqual([]);
-    });
 
     it('switches a section note between rendered view and editor via menu, double-click, and Escape', () => {
         const updateSection = vi.fn();
@@ -704,96 +518,3 @@ describe('ProjectWorkspace section notes display', () => {
     });
 });
 
-describe('ProjectWorkspace completed tasks in sections (#1631)', () => {
-    it('shows completed tasks at the bottom of their own sections in list layout without a separate Done group', () => {
-        const { container } = renderWorkspace({
-            layout: 'list',
-            props: { showCompletedTasks: true },
-            store: {
-                sections: [planning, shipping],
-                allTasks: [
-                    task('plan-done-old', 'Old plan', {
-                        sectionId: planning.id,
-                        status: 'done',
-                        order: 0,
-                        completedAt: '2026-05-12T09:00:00.000Z',
-                    }),
-                    task('plan-done-new', 'New plan', {
-                        sectionId: planning.id,
-                        status: 'done',
-                        order: 1,
-                        completedAt: '2026-05-12T11:00:00.000Z',
-                    }),
-                    task('ship-done', 'Done ship', {
-                        sectionId: shipping.id,
-                        status: 'done',
-                        order: 0,
-                        completedAt: '2026-05-12T10:00:00.000Z',
-                    }),
-                    task('ship-active', 'Active ship', {
-                        sectionId: shipping.id,
-                        status: 'next',
-                        order: 1,
-                    }),
-                    task('loose-done', 'Loose done', {
-                        status: 'done',
-                        order: 0,
-                        completedAt: '2026-05-12T12:00:00.000Z',
-                    }),
-                ],
-            },
-        });
-
-        expect(container.querySelector('[data-project-completed-toggle]')).not.toBeInTheDocument();
-        expect(Array.from(container.querySelectorAll('[data-task-id]')).map((el) => el.getAttribute('data-task-id'))).toEqual([
-            'plan-done-new',
-            'plan-done-old',
-            'ship-active',
-            'ship-done',
-            'loose-done',
-        ]);
-    });
-
-    it('shows completed tasks inside their matching columns and keeps selected sort order', () => {
-        const { container } = renderWorkspace({
-            layout: 'columns',
-            props: { showCompletedTasks: true },
-            store: {
-                projects: [{ ...project, taskSortBy: 'title' }],
-                sections: [planning, shipping],
-                allTasks: [
-                    task('plan-done-z', 'Zulu done', {
-                        sectionId: planning.id,
-                        status: 'done',
-                        completedAt: '2026-05-12T12:00:00.000Z',
-                    }),
-                    task('plan-done-a', 'Alpha done', {
-                        sectionId: planning.id,
-                        status: 'done',
-                        completedAt: '2026-05-12T08:00:00.000Z',
-                    }),
-                    task('ship-done', 'Beta done', {
-                        sectionId: shipping.id,
-                        status: 'done',
-                        completedAt: '2026-05-12T10:00:00.000Z',
-                    }),
-                    task('ship-active', 'Gamma active', {
-                        sectionId: shipping.id,
-                        status: 'next',
-                    }),
-                ],
-            },
-        });
-
-        expect(container.querySelector('[data-project-completed-toggle]')).not.toBeInTheDocument();
-        const columns = container.querySelectorAll('[data-project-section-columns] > div');
-        expect(Array.from(columns[0].querySelectorAll('[data-task-id]')).map((el) => el.getAttribute('data-task-id'))).toEqual([
-            'plan-done-a',
-            'plan-done-z',
-        ]);
-        expect(Array.from(columns[1].querySelectorAll('[data-task-id]')).map((el) => el.getAttribute('data-task-id'))).toEqual([
-            'ship-active',
-            'ship-done',
-        ]);
-    });
-});

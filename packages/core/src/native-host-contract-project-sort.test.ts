@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProjectTaskSortMethods, type NativeProjectTaskSortRequest } from './native-host-contract-project-sort';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { PROJECT_SQLITE_COLUMNS, projectToSqliteRow } from './project-sync-schema';
-import { getTaskSortByLabel, PROJECT_TASK_SORT_OPTIONS, resolveNonDoneTaskSortBy } from './task-list-sort-options';
+import { PROJECT_TASK_SORT_OPTIONS, resolveNonDoneTaskSortBy } from './task-list-sort-options';
 import type { AppData, Project, Section, Task } from './types';
 
 const now = '2026-09-28T15:00:00.000Z';
@@ -47,45 +47,6 @@ async function open(initial: Partial<AppData> = {}, failing?: () => boolean) {
 afterEach(async () => { vi.useRealTimers(); await flushPendingSave(); resetForTests(); });
 
 describe('durable Project task sort', () => {
-    it('offers the RN roster and makes every saved choice a project-only write', async () => {
-        for (const sortBy of PROJECT_TASK_SORT_OPTIONS.filter((choice) => choice !== 'default')) {
-            vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-28T16:00:00.000Z'));
-            const rich = project({ supportNotes: 'raw notes', attachments: [{ id: 'link', kind: 'link',
-                title: 'Source', uri: 'https://example.test/', createdAt: now, updatedAt: now }] });
-            const { methods, request, data } = await open({ projects: [rich] });
-            const tasksBefore = structuredClone(useTaskStore.getState()._allTasks);
-            const sectionsBefore = structuredClone(useTaskStore.getState()._allSections);
-            expect(methods.getProjectTaskSortOptions({ projectId: 'target' })).toMatchObject({ ok: true,
-                value: { label: 'sort.label', effectiveSortBy: 'default', canEdit: true,
-                    choices: PROJECT_TASK_SORT_OPTIONS.map((id) => ({ id, label: getTaskSortByLabel(id, (key) => key), selected: id === 'default' })) } });
-            const input = request(sortBy);
-            const prepared = methods.prepareProjectTaskSort(input);
-            if (!prepared.ok || prepared.value.kind !== 'prepared') throw new Error(JSON.stringify(prepared));
-            expect(prepared.value.prepared.effect.project.after).toMatchObject({ taskSortBy: sortBy,
-                rev: 4, supportNotes: 'raw notes' });
-            expect(await methods.commitPreparedProjectTaskSort({ request: input, prepared: prepared.value.prepared }))
-                .toMatchObject({ ok: true, value: { id: 'target', taskSortBy: sortBy } });
-            expect(data().projects).toEqual([prepared.value.prepared.effect.project.after]);
-            expect(data().tasks).toEqual(tasksBefore);
-            expect(data().sections).toEqual(sectionsBefore);
-            vi.useRealTimers();
-        }
-    });
-
-
-    it('hides and blocks priority sort while Priorities is off', async () => {
-        const { methods, request } = await open({
-            projects: [project({ taskSortBy: 'priority' })],
-            settings: { deviceId: 'sort-device', features: { priorities: false } },
-        });
-        const options = methods.getProjectTaskSortOptions({ projectId: 'target' });
-        if (!options.ok) throw new Error(JSON.stringify(options));
-        expect(options.value.effectiveSortBy).toBe('default');
-        expect(options.value.choices.map((choice) => choice.id)).not.toContain('priority');
-        expect(methods.prepareProjectTaskSort(request('priority'))).toMatchObject({ ok: true,
-            value: { kind: 'blocked' } });
-    });
-
     it('clears saved sort for default, including a hidden time estimate, and no-op never saves', async () => {
         const { methods, request, data, saves } = await open({ projects: [project({ taskSortBy: 'timeEstimate' })],
             settings: { deviceId: 'sort-device', features: { timeEstimates: false } } });

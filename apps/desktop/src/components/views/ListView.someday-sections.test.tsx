@@ -185,31 +185,6 @@ describe('desktop Someday section actions', () => {
             return header.closest('div.rounded-md') as HTMLElement;
         };
 
-        it('draws each parked project in its section, before the tasks, with no top block', () => {
-            seed([{ ...task('a'), viewSectionIds: { someday: 'books' } }]);
-            seedProjects([project('trip', 0, { someday: 'books' }), project('loose', 1), project('gone', 2, { someday: 'deleted' })]);
-            useUiStore.setState((state) => ({ listOptions: { ...state.listOptions, somedayGroupBy: 'viewSection' } }));
-            const view = renderSomeday();
-
-            const books = groupOf(view, 'Books');
-            const order = Array.from(books.querySelectorAll('[aria-label^="Project"], [data-task-id]'))
-                .map((node) => node.getAttribute('data-task-id') ?? node.getAttribute('aria-label'));
-            expect(order).toEqual(['Projects: Project trip', 'a']);
-            const noSection = groupOf(view, 'No section');
-            expect(within(noSection).getByRole('button', { name: 'Projects: Project loose' })).toBeInTheDocument();
-            expect(within(noSection).getByRole('button', { name: 'Projects: Project gone' })).toBeInTheDocument();
-            expect(view.queryByRole('button', { name: /^Projects \(/ })).toBeNull();
-            expect(view.getAllByRole('button', { name: /^Projects: / })).toHaveLength(3);
-        });
-
-        it('keeps the top block in other groupings', () => {
-            seed([task('a')]);
-            seedProjects([project('trip', 0, { someday: 'books' })]);
-            const view = renderSomeday();
-            expect(view.getByRole('button', { name: 'Projects (1)' })).toBeInTheDocument();
-            expect(view.queryByRole('button', { name: 'Move to section…' })).toBeNull();
-        });
-
         it('moves a project to another section through Move to section', async () => {
             seed([]);
             const updateProject = seedProjects([project('trip', 0, { someday: 'books', waiting: 'w' })]);

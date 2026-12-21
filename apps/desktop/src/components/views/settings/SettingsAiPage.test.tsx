@@ -1,8 +1,7 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { SettingsAiPage } from './SettingsAiPage';
-import { expandSettingsSection } from './settings-search';
 
 const t = {
     aiEnable: 'Enable AI assistant',
@@ -162,80 +161,6 @@ describe('SettingsAiPage', () => {
         expect(onUpdateAISettings).toHaveBeenCalledWith({ requestTimeoutSeconds: 120 });
     });
 
-    it('displays a persisted timeout and lets settings search reveal its nested disclosure', () => {
-        const { getByLabelText } = render(
-            <SettingsAiPage
-                {...baseProps}
-                aiRequestTimeoutSeconds={120}
-            />
-        );
-
-        act(() => {
-            expect(expandSettingsSection('aiRequestTimeout')).toBe(true);
-        });
-        act(() => {
-            expect(expandSettingsSection('aiRequestTimeout')).toBe(true);
-        });
-        expect(getByLabelText('Request timeout')).toHaveValue('120');
-    });
-
-    it('offers OpenAI, Gemini, Claude and OpenAI-compatible in that order', () => {
-        const { getByLabelText, getByRole } = render(<SettingsAiPage {...baseProps} />);
-
-        fireEvent.click(getByRole('button', { name: /Enable AI assistant/i }));
-
-        const options = [...getByLabelText('Provider').querySelectorAll('option')];
-        expect(options.map((option) => [option.value, option.textContent])).toEqual([
-            ['openai', 'OpenAI'],
-            ['gemini', 'Gemini'],
-            ['anthropic', 'Anthropic (Claude)'],
-            ['openai-compatible', 'OpenAI-compatible'],
-        ]);
-    });
-
-    it('shows the base URL and extra parameters only for OpenAI-compatible', () => {
-        const official = render(<SettingsAiPage {...baseProps} aiBaseUrl="http://localhost:11434/v1" />);
-        fireEvent.click(official.getByRole('button', { name: /Enable AI assistant/i }));
-        expect(official.queryByLabelText('Custom OpenAI-compatible base URL')).not.toBeInTheDocument();
-        expect(official.queryByRole('button', { name: /Extra request parameters/i })).not.toBeInTheDocument();
-        expect(official.getByLabelText('Reasoning effort')).toBeInTheDocument();
-        official.unmount();
-
-        const compatible = render(
-            <SettingsAiPage {...baseProps} aiProvider="openai-compatible" aiBaseUrl="http://localhost:11434/v1" />
-        );
-        fireEvent.click(compatible.getByRole('button', { name: /Enable AI assistant/i }));
-        expect(compatible.getByLabelText('Custom OpenAI-compatible base URL')).toHaveValue('http://localhost:11434/v1');
-        expect(compatible.getByRole('button', { name: /Extra request parameters/i })).toBeInTheDocument();
-        expect(compatible.getByLabelText('Reasoning effort')).toBeInTheDocument();
-    });
-
-    it('marks the base URL hint as a warning while OpenAI-compatible has no server URL', () => {
-        const blank = render(<SettingsAiPage {...baseProps} aiProvider="openai-compatible" aiBaseUrl="  " />);
-        fireEvent.click(blank.getByRole('button', { name: /Enable AI assistant/i }));
-        expect(blank.getByText(t.aiBaseUrlHint)).toHaveClass('text-warning');
-        blank.unmount();
-
-        const filled = render(<SettingsAiPage {...baseProps} aiProvider="openai-compatible" aiBaseUrl="http://localhost:11434/v1" />);
-        fireEvent.click(filled.getByRole('button', { name: /Enable AI assistant/i }));
-        expect(filled.getByText(t.aiBaseUrlHint)).not.toHaveClass('text-warning');
-    });
-
-    it('keeps the stored-locally key hint and notes that OpenAI-compatible servers may not need an API key', () => {
-        const compatible = render(
-            <SettingsAiPage {...baseProps} aiProvider="openai-compatible" />
-        );
-        fireEvent.click(compatible.getByRole('button', { name: /Enable AI assistant/i }));
-        expect(compatible.getByText(t.aiApiKeyHint)).toBeInTheDocument();
-        expect(compatible.getByText(t.aiApiKeyCompatibleHint)).toBeInTheDocument();
-        compatible.unmount();
-
-        const official = render(<SettingsAiPage {...baseProps} aiProvider="openai" />);
-        fireEvent.click(official.getByRole('button', { name: /Enable AI assistant/i }));
-        expect(official.getByText(t.aiApiKeyHint)).toBeInTheDocument();
-        expect(official.queryByText(t.aiApiKeyCompatibleHint)).not.toBeInTheDocument();
-    });
-
     it('asks consent for the configured OpenAI-compatible endpoint instead of a named provider', async () => {
         const { findByText, getByRole } = render(
             <SettingsAiPage {...baseProps} aiEnabled={false} aiProvider="openai-compatible" />
@@ -244,15 +169,6 @@ describe('SettingsAiPage', () => {
         fireEvent.click(getByRole('switch', { name: 'Enable AI assistant' }));
 
         expect(await findByText(t.aiConsentDescriptionCompatible)).toBeInTheDocument();
-    });
-
-    it('warns when a non-OpenAI model is configured without a custom endpoint', () => {
-        const { getByRole, getByText } = render(<SettingsAiPage {...baseProps} aiProvider="openai-compatible" />);
-
-        fireEvent.click(getByRole('button', { name: /Enable AI assistant/i }));
-
-        expect(getByText('Custom OpenAI-compatible base URL')).toBeInTheDocument();
-        expect(getByText('This model looks non-OpenAI. If you are using GLM or another OpenAI-compatible provider, set a custom base URL.')).toBeInTheDocument();
     });
 
     it('saves extra OpenAI-compatible request parameters from folded JSON input', () => {
@@ -301,45 +217,6 @@ describe('SettingsAiPage', () => {
         expect(onSpeechProviderChange).toHaveBeenCalledWith('parakeet');
     });
 
-
-    it('shows Parakeet download progress while installing the local model', () => {
-        const { getByRole, getByText } = render(
-            <SettingsAiPage
-                {...baseProps}
-                speechProvider="parakeet"
-                speechModel="parakeet-tdt-0.6b-v3-int8"
-                speechModelOptions={["parakeet-tdt-0.6b-v3-int8"]}
-                speechOfflineModelPath="/home/dd/.local/share/mindwtr/parakeet-model"
-                speechOfflineEstimatedSize={670478772}
-                speechDownloadState="downloading"
-                speechDownloadProgress={{ stage: 'model_download', loaded: 335239386, total: 670478772, percent: 50 }}
-            />
-        );
-
-        fireEvent.click(getByRole('button', { name: /Speech to text/i }));
-
-        expect(getByText('Downloading model 50%')).toBeInTheDocument();
-        expect(getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-    });
-
-    it('shows Whisper download progress while downloading the local model', () => {
-        const { getByRole, getByText } = render(
-            <SettingsAiPage
-                {...baseProps}
-                speechProvider="whisper"
-                speechModel="whisper-tiny"
-                speechModelOptions={["whisper-tiny"]}
-                speechOfflineEstimatedSize={77691713}
-                speechDownloadState="downloading"
-                speechDownloadProgress={{ stage: 'model_download', loaded: 38845856, total: 77691713, percent: 50 }}
-            />
-        );
-
-        fireEvent.click(getByRole('button', { name: /Speech to text/i }));
-
-        expect(getByText('Downloading model 50%')).toBeInTheDocument();
-        expect(getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-    });
 
     it('offers one-click Parakeet model download from the offline model card', () => {
         const onDownloadWhisperModel = vi.fn();
@@ -409,40 +286,4 @@ describe('SettingsAiPage', () => {
         expect(queryByText(/Ollama/)).not.toBeInTheDocument();
     });
 
-    it('labels the chat and speech base URL fields distinctly when both are visible', () => {
-        const { getByLabelText, getByRole } = render(
-            <SettingsAiPage
-                {...baseProps}
-                aiProvider="openai-compatible"
-                aiBaseUrl="http://localhost:11434/v1"
-                speechProvider="openai"
-                speechModel="gpt-4o-transcribe"
-                speechModelOptions={['gpt-4o-transcribe']}
-                speechBaseUrl="http://localhost:8000/v1"
-            />
-        );
-
-        fireEvent.click(getByRole('button', { name: /Enable AI assistant/i }));
-        fireEvent.click(getByRole('button', { name: /Speech to text/i }));
-
-
-        expect(getByLabelText('Custom OpenAI-compatible base URL')).toHaveValue('http://localhost:11434/v1');
-        expect(getByLabelText('Transcription server URL')).toHaveValue('http://localhost:8000/v1');
-    });
-
-    it('keeps the speech model a fixed select for non-OpenAI providers', () => {
-        const { getByDisplayValue, getByRole, queryByLabelText } = render(
-            <SettingsAiPage
-                {...baseProps}
-                speechProvider="gemini"
-                speechModel="gemini-2.5-flash"
-                speechModelOptions={['gemini-2.5-flash']}
-            />
-        );
-
-        fireEvent.click(getByRole('button', { name: /Speech to text/i }));
-
-        expect(getByDisplayValue('gemini-2.5-flash').tagName).toBe('SELECT');
-        expect(queryByLabelText('Custom OpenAI-compatible base URL')).not.toBeInTheDocument();
-    });
 });

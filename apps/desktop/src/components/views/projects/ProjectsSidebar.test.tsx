@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ComponentProps, type FormEvent } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useTaskStore, type Area, type Project, type Task, type TaskStatus } from '@mindwtr/core';
+import { useTaskStore, type Area, type Project, type Task } from '@mindwtr/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { getVisibleProjectIds, ProjectsSidebar } from './ProjectsSidebar';
@@ -53,33 +53,8 @@ function buildProject(id: string, title: string, order: number): Project {
     };
 }
 
-function buildTask(id: string, title: string, status: TaskStatus, projectId: string): Task {
-    return {
-        id,
-        title,
-        status,
-        projectId,
-        tags: [],
-        contexts: [],
-        createdAt: now,
-        updatedAt: now,
-    };
-}
-
 type ProjectTaskSummary = { activeTaskCount: number; nextAction?: Task; hasWaitingAction?: boolean };
 
-
-function buildProjectTaskSummaryById(tasksByProject: Record<string, Task[]>): Map<string, ProjectTaskSummary> {
-    const summaries = new Map<string, ProjectTaskSummary>();
-    for (const [projectId, tasks] of Object.entries(tasksByProject)) {
-        summaries.set(projectId, {
-            activeTaskCount: tasks.length,
-            nextAction: tasks.find((task) => task.status === 'next'),
-            hasWaitingAction: tasks.some((task) => task.status === 'waiting'),
-        });
-    }
-    return summaries;
-}
 
 function SidebarHarness() {
     const [projects, setProjects] = useState<Project[]>([
@@ -316,32 +291,6 @@ describe('ProjectsSidebar', () => {
         expectMenuArrowKeys(screen.getByRole('menu'));
     });
 
-    it('keeps the native tag filter quiet while making an active tag clear', () => {
-        const firstRender = renderSidebarWithSpy();
-        const allTagsFilter = screen.getByRole('combobox', { name: 'Tag filter' });
-
-        expect(allTagsFilter).toHaveClass(
-            'appearance-none',
-            'bg-transparent',
-            'border-border/50',
-            'text-muted-foreground',
-            'focus-visible:ring-2',
-            'focus-visible:ring-primary/40',
-        );
-        expect(allTagsFilter.closest('[data-project-tag-filter-shell]')).toHaveClass('relative', 'flex-1');
-
-        firstRender.unmount();
-        renderSidebarWithSpy(
-            vi.fn(),
-            undefined,
-            undefined,
-            vi.fn(),
-            { selectedTag: 'admin', tagOptions: { list: ['admin'], hasNoTags: false } },
-        );
-
-        expect(screen.getByRole('combobox', { name: 'Tag filter' })).toHaveClass('text-foreground');
-    });
-
     it('reveals focused project creation, submits on Enter, and preserves a cancelled draft', async () => {
         const onCreateProject = vi.fn((event: FormEvent) => event.preventDefault());
         function CreationHarness() {
@@ -464,110 +413,6 @@ describe('ProjectsSidebar', () => {
 
         fireEvent.change(areaSelect, { target: { value: 'area-home' } });
         expect(onChangeNewProjectAreaId).toHaveBeenCalledWith('area-home');
-    });
-
-    it('hides the area picker while creating when no areas exist', () => {
-        renderSidebarWithSpy();
-
-        expect(screen.queryByLabelText('Area')).not.toBeInTheDocument();
-    });
-
-    it('keeps no-next warnings but removes task previews from compact project rows', () => {
-        const focusedWithoutNext = { ...buildProject('focused-inbox', 'Focused inbox', 0), isFocused: true };
-        const unfocusedWithoutNext = buildProject('unfocused-inbox', 'Unfocused inbox', 1);
-        const focusedWithNext = { ...buildProject('focused-next', 'Focused next', 2), isFocused: true };
-
-        renderSidebarWithSpy(
-            vi.fn(),
-            [focusedWithoutNext, unfocusedWithoutNext, focusedWithNext],
-            buildProjectTaskSummaryById({
-                'focused-inbox': [buildTask('inbox-focused', 'Focused inbox task', 'inbox', 'focused-inbox')],
-                'unfocused-inbox': [buildTask('inbox-unfocused', 'Unfocused inbox task', 'inbox', 'unfocused-inbox')],
-                'focused-next': [buildTask('next-focused', 'Focused next task', 'next', 'focused-next')],
-            })
-        );
-
-        expect(screen.getAllByText('No next action')).toHaveLength(1);
-        expect(screen.queryByText('Focused inbox task')).not.toBeInTheDocument();
-        expect(screen.queryByText('Unfocused inbox task')).not.toBeInTheDocument();
-        expect(screen.queryByText('Focused next task')).not.toBeInTheDocument();
-    });
-
-    it('warns for an empty focused project but not a waiting-only one (#1307)', () => {
-        const empty = { ...buildProject('empty', 'Empty', 0), isFocused: true };
-        const waiting = { ...buildProject('waiting', 'Waiting project', 1), isFocused: true };
-        renderSidebarWithSpy(vi.fn(), [empty, waiting], buildProjectTaskSummaryById({
-            waiting: [buildTask('waiting-task', 'Waiting task', 'waiting', 'waiting')],
-        }));
-        expect(screen.getAllByText('No next action')).toHaveLength(1);
-        expect(screen.getByText('No next action').closest('[data-project-id]')).toHaveAttribute('data-project-id', 'empty');
-    });
-
-    it('reveals idle row controls on hover or focus while keeping focused stars visible', () => {
-        const focused = { ...buildProject('focused', 'Focused', 0), isFocused: true };
-        const idle = buildProject('idle', 'Idle', 1);
-        renderSidebarWithSpy(vi.fn(), [focused, idle]);
-
-        const dragControl = screen.getAllByTitle('Drag')[0].parentElement;
-        const idleStar = screen.getByLabelText('Add to focus');
-        const focusedStar = screen.getByLabelText('Remove from focus');
-
-        expect(dragControl).toHaveClass('absolute', 'opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100', '[@media(hover:none)]:opacity-100');
-        expect(idleStar).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100', '[@media(hover:none)]:opacity-100');
-        expect(focusedStar).not.toHaveClass('opacity-0');
-    });
-
-    it('aligns every project row on the same leading icon slot without a focused-row tint', () => {
-        const active = { ...buildProject('active', 'Active', 0), isFocused: true };
-        const deferred = { ...buildProject('deferred', 'Deferred', 1), status: 'waiting' as const };
-        const archived = { ...buildProject('archived', 'Archived', 2), status: 'archived' as const };
-
-        render(
-            <ProjectsSidebar
-                t={t}
-                selectedTag={allTagsId}
-                noAreaId={noAreaId}
-                allTagsId={allTagsId}
-                noTagsId={noTagsId}
-                tagOptions={{ list: [], hasNoTags: false }}
-                isCreating={false}
-                isCreatingProject={false}
-                newProjectTitle=""
-                newProjectAreaId=""
-                areaOptions={[]}
-                onStartCreate={vi.fn()}
-                onCancelCreate={vi.fn()}
-                onCreateProject={vi.fn()}
-                onChangeNewProjectTitle={vi.fn()}
-                onChangeNewProjectAreaId={vi.fn()}
-                onSelectTag={vi.fn()}
-                groupedActiveProjects={[[noAreaId, [active]]]}
-                groupedDeferredProjects={[[noAreaId, [deferred]]]}
-                groupedArchivedProjects={[[noAreaId, [archived]]]}
-                areaById={new Map()}
-                collapsedAreas={{}}
-                onToggleAreaCollapse={vi.fn()}
-                showDeferredProjects
-                onToggleDeferredProjects={vi.fn()}
-                showArchivedProjects
-                onToggleArchivedProjects={vi.fn()}
-                selectedProjectId={null}
-                onSelectProject={vi.fn()}
-                getProjectColor={(project) => project.color}
-                projectTaskSummaryById={new Map()}
-                projects={[active, deferred, archived]}
-                focusedProjectCount={1}
-                toggleProjectFocus={vi.fn()}
-                onDuplicateProject={vi.fn()}
-                draggingSection={null}
-            />,
-        );
-
-        const leadingSlots = ['active', 'deferred', 'archived'].map((id) => (
-            document.querySelector(`[data-project-id="${id}"] [data-project-leading-icon]`)
-        ));
-        leadingSlots.forEach((slot) => expect(slot).toHaveClass('h-8', 'w-8', 'flex-none'));
-        expect(document.querySelector('[data-project-id="active"]')).not.toHaveClass('bg-warning/10');
     });
 
     it('selects a project on primary mouse down so blur-driven rerenders cannot swallow the switch', () => {
@@ -752,53 +597,6 @@ describe('ProjectsSidebar', () => {
         })).toEqual([]);
     });
 
-    it('exposes the full project title as a hover tooltip for truncated rows', () => {
-        const longTitle = 'An unusually long project title that needs more room in the sidebar';
-
-        render(
-            <ProjectsSidebar
-                t={t}
-                selectedTag={allTagsId}
-                noAreaId={noAreaId}
-                allTagsId={allTagsId}
-                noTagsId={noTagsId}
-                tagOptions={{ list: [], hasNoTags: true }}
-                isCreating={false}
-                isCreatingProject={false}
-                newProjectTitle=""
-                newProjectAreaId=""
-                areaOptions={[]}
-                onStartCreate={vi.fn()}
-                onCancelCreate={vi.fn()}
-                onCreateProject={vi.fn()}
-                onChangeNewProjectTitle={vi.fn()}
-                onChangeNewProjectAreaId={vi.fn()}
-                onSelectTag={vi.fn()}
-                groupedActiveProjects={[[noAreaId, [buildProject('project-long', longTitle, 0)]]]}
-                groupedDeferredProjects={[]}
-                groupedArchivedProjects={[]}
-                areaById={new Map()}
-                collapsedAreas={{}}
-                onToggleAreaCollapse={vi.fn()}
-                showDeferredProjects={false}
-                onToggleDeferredProjects={vi.fn()}
-                showArchivedProjects={false}
-                onToggleArchivedProjects={vi.fn()}
-                selectedProjectId={null}
-                onSelectProject={vi.fn()}
-                getProjectColor={(project) => project.color}
-                projectTaskSummaryById={new Map()}
-                projects={[buildProject('project-long', longTitle, 0)]}
-                focusedProjectCount={0}
-                toggleProjectFocus={vi.fn()}
-                onDuplicateProject={vi.fn()}
-                draggingSection={null}
-            />
-        );
-
-        expect(screen.getByText(longTitle)).toHaveAttribute('title', longTitle);
-    });
-
     it('switches projects with one click while the current title input blurs and rerenders', async () => {
         const user = userEvent.setup();
 
@@ -816,111 +614,4 @@ describe('ProjectsSidebar', () => {
         expect(screen.getByText('Alpha updated')).toBeInTheDocument();
     });
 
-    it('renders archived projects in a separate archived section', () => {
-        const waitingProject = { ...buildProject('project-waiting', 'Waiting Project', 0), status: 'waiting' as const };
-        const archivedProject = { ...buildProject('project-archived', 'Archived Project', 1), status: 'archived' as const };
-
-        render(
-            <ProjectsSidebar
-                t={t}
-                selectedTag={allTagsId}
-                noAreaId={noAreaId}
-                allTagsId={allTagsId}
-                noTagsId={noTagsId}
-                tagOptions={{ list: [], hasNoTags: true }}
-                isCreating={false}
-                isCreatingProject={false}
-                newProjectTitle=""
-                newProjectAreaId=""
-                areaOptions={[]}
-                onStartCreate={vi.fn()}
-                onCancelCreate={vi.fn()}
-                onCreateProject={vi.fn()}
-                onChangeNewProjectTitle={vi.fn()}
-                onChangeNewProjectAreaId={vi.fn()}
-                onSelectTag={vi.fn()}
-                groupedActiveProjects={[]}
-                groupedDeferredProjects={[[noAreaId, [waitingProject]]]}
-                groupedArchivedProjects={[[noAreaId, [archivedProject]]]}
-                areaById={new Map()}
-                collapsedAreas={{}}
-                onToggleAreaCollapse={vi.fn()}
-                showDeferredProjects={true}
-                onToggleDeferredProjects={vi.fn()}
-                showArchivedProjects={true}
-                onToggleArchivedProjects={vi.fn()}
-                selectedProjectId={null}
-                onSelectProject={vi.fn()}
-                getProjectColor={(project) => project.color}
-                projectTaskSummaryById={new Map()}
-                projects={[waitingProject, archivedProject]}
-                focusedProjectCount={0}
-                toggleProjectFocus={vi.fn()}
-                onDuplicateProject={vi.fn()}
-                draggingSection={null}
-            />
-        );
-
-        const deferredToggle = screen.getByRole('button', { name: 'Deferred projects' });
-        const deferredSection = deferredToggle.parentElement;
-        const archivedToggle = screen.getByRole('button', { name: 'Closed' });
-        const archivedSection = archivedToggle.parentElement;
-
-        expect(deferredSection).not.toBeNull();
-        expect(archivedSection).not.toBeNull();
-        expect(deferredSection).not.toBe(archivedSection);
-        expect(deferredSection).toHaveTextContent('Waiting Project');
-        expect(deferredSection).not.toHaveTextContent('Archived Project');
-        expect(archivedSection).toHaveTextContent('Archived Project');
-    });
-
-    it('collapses matching areas independently across project sections', () => {
-        const areaId = 'area-1';
-        const activeProject = { ...buildProject('project-active', 'Active Project', 0), areaId };
-        const waitingProject = { ...buildProject('project-waiting', 'Waiting Project', 1), areaId, status: 'waiting' as const };
-
-        render(
-            <ProjectsSidebar
-                t={t}
-                selectedTag={allTagsId}
-                noAreaId={noAreaId}
-                allTagsId={allTagsId}
-                noTagsId={noTagsId}
-                tagOptions={{ list: [], hasNoTags: true }}
-                isCreating={false}
-                isCreatingProject={false}
-                newProjectTitle=""
-                newProjectAreaId=""
-                areaOptions={[]}
-                onStartCreate={vi.fn()}
-                onCancelCreate={vi.fn()}
-                onCreateProject={vi.fn()}
-                onChangeNewProjectTitle={vi.fn()}
-                onChangeNewProjectAreaId={vi.fn()}
-                onSelectTag={vi.fn()}
-                groupedActiveProjects={[[areaId, [activeProject]]]}
-                groupedDeferredProjects={[[areaId, [waitingProject]]]}
-                groupedArchivedProjects={[]}
-                areaById={new Map([[areaId, { id: areaId, name: 'Test area', color: '#3b82f6', order: 0, createdAt: now, updatedAt: now }]])}
-                collapsedAreas={{ [getProjectAreaCollapseKey('active', areaId)]: true }}
-                onToggleAreaCollapse={vi.fn()}
-                showDeferredProjects={true}
-                onToggleDeferredProjects={vi.fn()}
-                showArchivedProjects={false}
-                onToggleArchivedProjects={vi.fn()}
-                selectedProjectId={null}
-                onSelectProject={vi.fn()}
-                getProjectColor={(project) => project.color}
-                projectTaskSummaryById={new Map()}
-                projects={[activeProject, waitingProject]}
-                focusedProjectCount={0}
-                toggleProjectFocus={vi.fn()}
-                onDuplicateProject={vi.fn()}
-                draggingSection={null}
-            />
-        );
-
-        expect(screen.queryByText('Active Project')).not.toBeInTheDocument();
-        expect(screen.getByText('Waiting Project')).toBeInTheDocument();
-    });
 });

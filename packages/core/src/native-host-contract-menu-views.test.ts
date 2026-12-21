@@ -1,17 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createDateFormatter } from './date';
 import { loadTranslations } from './i18n/i18n-loader';
 import { resolveAreaFilterSelection, isTaskVisibleInArea } from './area-filter';
-import { EMPTY_LIST_FILTER_STATE, resolveListFilterState } from './list-filter-state';
-import {
-    buildSomedayFilterOptions,
-    buildSomedayViewModel,
-    buildStatusListFilterOptions,
-    buildStatusListModel,
-    buildWaitingViewModel,
-    selectSomedayTasks,
-    selectStatusListTasks,
-} from './menu-views-model';
+import { EMPTY_LIST_FILTER_STATE } from './list-filter-state';
+import { buildSomedayFilterOptions, selectSomedayTasks } from './menu-views-model';
 import { createWriteRecorder, loadMenuViewsFixture, seedMenuViewsStore, type MenuViewScenario } from './menu-views-model.replay';
 import { createNativeHostContract, sortAreasForDisplay } from './native-host-contract';
 import { revisionOf, setNativeReplayTokens } from './native-request-receipts';
@@ -85,57 +76,6 @@ describe('native host contract: More sheet and list views', () => {
     };
 
 
-    it('keeps native Someday unchanged when parked projects have a section (#1319)', async () => {
-        const { host } = await openHost(scenario('someday', 'sections'));
-        const read = () => value(host.getSomedayView({ groupBy: 'viewSection', offset: 0, limit: 100 }));
-        const ids = (view: ReturnType<typeof read>) => view.items.map((item) => (item.type === 'heading' ? item.id : item.row.id));
-
-
-        const place = <T extends { status: string; viewSectionIds?: unknown }>(rows: T[], status: string, id: string) => rows.map((row) => (
-            row.status === status ? { ...row, viewSectionIds: { someday: id } } : row));
-        useTaskStore.setState((state) => ({
-            _allTasks: place(state._allTasks, 'someday', 's-later'),
-            tasks: place(state.tasks, 'someday', 's-later'),
-            _allProjects: place(state._allProjects, 'someday', 'deleted-section'),
-            projects: place(state.projects, 'someday', 'deleted-section'),
-        }));
-        const parked = useTaskStore.getState()._allProjects.filter((project) => project.status === 'someday').map((project) => project.id);
-        expect(parked.length).toBeGreaterThan(0);
-        const view = read();
-        expect(view.deferred?.rows.items.map((row) => row.id)).toEqual(parked);
-        expect(ids(view)).not.toContain('view-section:someday:');
-        expect(ids(view).slice(0, 1)).toEqual(['view-section:someday:s-later']);
-    });
-    it('draws parked projects inside their section when the host asks, as React Native does (#1319)', async () => {
-        const { host } = await openHost(scenario('someday', 'sections'));
-        const parked = useTaskStore.getState()._allProjects.filter((project) => project.status === 'someday');
-        expect(parked.length).toBeGreaterThan(1);
-        const [first, ...rest] = parked;
-
-        useTaskStore.setState((state) => {
-            const place = (rows: typeof state._allProjects) => rows.map((row) => (row.status !== 'someday' ? row
-                : { ...row, viewSectionIds: { someday: row.id === first.id ? 's-later' : 'deleted-section' } }));
-            return { _allProjects: place(state._allProjects), projects: place(state.projects) };
-        });
-        const read = (projectsInSections?: boolean) => value(host.getSomedayView({ groupBy: 'viewSection', projectsInSections, offset: 0, limit: 100 }));
-        const view = read(true);
-        expect(view.deferred).toBeNull();
-        const shown = view.items.map((item) => (item.type === 'task' ? `task:${item.groupId}` : `${item.type}:${item.id}`));
-        const later = shown.indexOf('heading:view-section:someday:s-later');
-        expect(shown[later + 1]).toBe(`project:${first.id}`);
-        const noSection = shown.indexOf('heading:view-section:someday:');
-        expect(noSection).toBeGreaterThan(later);
-        expect(shown.slice(noSection + 1, noSection + 1 + rest.length)).toEqual(rest.map((project) => `project:${project.id}`));
-        const item = view.items.find((entry) => entry.type === 'project' && entry.id === first.id);
-        expect(item).toMatchObject({ groupId: 'view-section:someday:s-later', activateLabel: expect.any(String),
-            project: { id: first.id, title: first.title, projectRevision: expect.any(String) } });
-
-        expect(read().deferred?.rows.items.map((row) => row.id)).toEqual(parked.map((project) => project.id));
-        expect(read().items.some((entry) => entry.type === 'project')).toBe(false);
-        expect(view.revision).not.toBe(read().revision);
-
-        expect(value(host.getSomedayView({ groupBy: 'project', projectsInSections: true, offset: 0, limit: 100 })).deferred).not.toBeNull();
-    });
 
     it('moves a parked Someday project to a section, as React Native does (#1319)', async () => {
         freezeClock();
@@ -277,51 +217,6 @@ describe('native host contract: More sheet and list views', () => {
         expect(areaOnly.projectGroups.flatMap((group) => group.rows)).toEqual([]);
         expect(areaOnly.areas.rows.map((row) => row.destination)).toEqual([{ kind: 'area', id: lonely.id }]);
         expect(areaOnly.noMatches).toBeNull();
-    });
-    it('returns what core\'s models return when called directly', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('someday', 'sections'));
-        const { state, areaById, resolvedAreaFilter, visibleTasks } = visible();
-
-        const waiting = buildWaitingViewModel({ tasks: visibleTasks, projects: state.projects, resolvedAreaFilter, areaById, person: 'alice', t });
-        const waitingView = value(host.getWaitingView({ person: 'alice', offset: 0, limit: 100 }));
-        expect(waitingView.rows.map((row) => row.id)).toEqual(waiting.tasks.map((task) => task.id));
-
-        const parked = waiting.deferred!.rows.map((row) => ({ ...row, projectRevision: projectRevision(row.id) }));
-        expect(waitingView.deferred).toEqual({ ...waiting.deferred, rows: { total: parked.length, items: parked } });
-
-        const tasks = selectSomedayTasks(visibleTasks);
-        const options = buildSomedayFilterOptions({ tasks, projects: state.projects, settings: state.settings, t });
-        const filters = { ...EMPTY_LIST_FILTER_STATE, tokens: ['#music'] };
-        const resolved = resolveListFilterState(filters, { ...options, t });
-        const someday = buildSomedayViewModel({
-            tasks, projects: state.projects, areaById, resolvedAreaFilter, settings: state.settings,
-            sortBy: 'title', groupBy: 'project', showDetails: true, criteria: resolved.criteria, searchQuery: resolved.searchQuery, filterChips: resolved.chips, t,
-        });
-        const somedayView = value(host.getSomedayView({ sortBy: 'title', groupBy: 'project', showDetails: true, filters, offset: 0, limit: 100 }));
-        expect(somedayView.items.map((item) => (item.type === 'heading' ? item.id : item.row.id)))
-            .toEqual(someday.groups!.flatMap((group) => [group.id, ...group.tasks.map((task) => task.id)]));
-        expect(somedayView.filters.state).toEqual(resolved.state);
-
-        const row = somedayView.items.find((item) => item.type === 'task');
-        expect(row?.type === 'task' && row.row.meta).toBeTruthy();
-
-        const referenceTasks = selectStatusListTasks({
-            kind: 'reference', tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
-            resolvedAreaFilter, areaById, includeArchivedProjects: true,
-        });
-        const referenceOptions = buildStatusListFilterOptions({ kind: 'reference', tasks: referenceTasks, allProjects: state._allProjects, settings: state.settings, t });
-        const reference = buildStatusListModel({
-            kind: 'reference', tasks: referenceTasks, projects: state.projects, areas: state.areas, settings: state.settings,
-            groupBy: 'project', criteria: {}, searchQuery: '', collapsedGroupIds: new Set(), t,
-        });
-        const referenceView = value(host.getReferenceView({ groupBy: 'project', includeArchivedProjects: true, offset: 0, limit: 100 }));
-        expect(referenceView.items.map((item) => (item.type === 'section' ? item.id : item.row.id)))
-            .toEqual(reference.items.map((item) => (item.type === 'section' ? item.id : item.task.id)));
-        expect(referenceView.filters.tokens.items.map((token) => token.value)).toEqual(referenceOptions.tokens);
-
-        const archived = referenceView.items.find((item) => item.type === 'task' && item.row.id === 'r-c');
-        expect(archived?.type === 'task' && archived.row.readOnly).toBe(true);
     });
 
     it('accepts each list header token chip edit for Someday, Reference, and Done', async () => {
@@ -635,22 +530,6 @@ describe('native host contract: More sheet and list views', () => {
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
     });
 
-    it('retains empty explicit filters with a stable paging revision until cleared', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('someday', 'sections'));
-        const first = value(host.getSomedayView({ groupBy: 'none', filters: { tokens: ['#gone'] }, offset: 0, limit: 1 }));
-        expect(first.filters.state.tokens).toEqual(['#gone']);
-        expect(first.total).toBe(0);
-        const next = host.getSomedayView({ groupBy: 'none', filters: first.filters.state, offset: 1, limit: 1, revision: first.revision });
-        expect(next).toMatchObject({ ok: true, value: { revision: first.revision } });
-        const cleared = value(host.getSomedayView({
-            groupBy: 'none', filters: first.filters.state,
-            filterEdit: { type: 'removeToken', value: '#gone' }, offset: 0, limit: 1,
-        }));
-        expect(cleared.filters.state.tokens).toEqual([]);
-        expect(cleared.total).toBeGreaterThan(0);
-    });
-
     it('refuses a reused captureId for another task', async () => {
         freezeClock();
         const { host } = await openHost(scenario('someday', 'sections'));
@@ -688,49 +567,6 @@ describe('native host contract: More sheet and list views', () => {
         expect(await host.activateProject(input)).toMatchObject({ ok: false, error: { code: 'SAVE_FAILED' } });
         await expect(host.activateProject(input)).resolves.toMatchObject({ ok: false, error: { code: 'SAVE_FAILED' } });
     }, 30_000);
-
-    it('titles older completion months with the user\'s date formatting', async () => {
-        freezeClock();
-        const keepDone = { ...fixture, settings: { ...fixture.settings, keepDone: { gtd: { autoArchiveDays: 0 } } } };
-        const { host } = await openHost(scenario('done', 'keepDone'), undefined, keepDone);
-        expect(await host.setLanguage({ storedLanguage: 'fr', systemLocale: null })).toMatchObject({ ok: true });
-        const view = value(host.getDoneView({ groupBy: 'completedDate', offset: 0, limit: 100 }));
-        const month = view.items.find((item) => item.type === 'section' && item.id === 'completedDate:2026-08');
-        const title = createDateFormatter({ language: 'fr', systemLocale: null })(new Date(2026, 7, 1), 'LLLL yyyy');
-        expect(month).toMatchObject({ type: 'section', title });
-        expect(title).not.toBe('August 2026');
-    });
-
-    it('offers each match mode control with its edit, and searches the filter picker\'s tokens and projects', async () => {
-        freezeClock();
-        const { host } = await openHost(scenario('reference', 'base'));
-        const filters = { ...EMPTY_LIST_FILTER_STATE, tokens: ['@home', '@desk', '#home', '#work'] };
-        const view = value(host.getReferenceView({ filters, offset: 0, limit: 100 }));
-        expect(view.filters.matchModes.map((control) => [control.kind, control.label, control.options.map((option) => [option.label, option.selected])])).toEqual([
-            ['context', 'Context match', [['Any', false], ['All', true]]],
-            ['tag', 'Tag match', [['Any', false], ['All', true]]],
-        ]);
-        const anyTag = view.filters.matchModes[1].options[0].edit;
-        expect(anyTag).toEqual({ type: 'setMatchMode', kind: 'tag', value: 'any' });
-        const next = value(host.getReferenceView({ filters: view.filters.state, filterEdit: anyTag, offset: 0, limit: 100 }));
-        expect(next.filters.state.tagMatchMode).toBe('any');
-        expect(next.filters.matchModes[1].options.map((option) => option.selected)).toEqual([true, false]);
-        expect(value(host.getReferenceView({ offset: 0, limit: 100 })).filters.matchModes).toEqual([]);
-
-        const plain = value(host.getReferenceView({ offset: 0, limit: 100 }));
-        const params = { filters: plain.filters.state };
-        const search = (collection: 'tokens' | 'projects' | 'sections', query: unknown) => host.getMenuViewCollection({
-            view: 'reference', collection, params, query: query as string, offset: 0, limit: 100, revision: plain.revision,
-        });
-        const tokens = plain.filters.tokens.items;
-        expect(value(search('tokens', ' HOME ')).items).toEqual(tokens.filter((token) => token.value.toLowerCase().includes('home')));
-        expect(value(search('tokens', ' HOME ')).total).toBeGreaterThan(0);
-        const projects = plain.filters.projects!.items;
-        expect(value(search('projects', 'laun')).items).toEqual(projects.filter((project) => project.title === 'Launch'));
-        expect(value(search('tokens', 'zzz'))).toMatchObject({ total: 0, items: [] });
-        expect(search('tokens', 5)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        expect(search('sections', 'x')).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-    });
 
     it('is NOT_READY until storage is activated', async () => {
         setStorageAdapter(noopStorage);

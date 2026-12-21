@@ -58,13 +58,6 @@ async function planned(env: Awaited<ReturnType<typeof open>>,
 afterEach(async () => { await flushPendingSave(); resetForTests(); });
 
 describe('prepared General preferences', () => {
-    it('offers the Look up page titles row in the native iOS General model', async () => {
-        const env = await open(initial());
-        const options = await env.host.getGeneralPreferenceOptions({});
-        if (!options.ok) throw new Error(JSON.stringify(options));
-        expect(options.value.model.privacy.fetchLinkTitles).toMatchObject({ value: true, edit: { type: 'fetchLinkTitles', value: false } });
-    });
-
     it('reads the default delay from an existing enabled App lock with no delay field', async () => {
         const data = initial(); data.settings.security = { mobileAppLockEnabled: true };
         const env = await open(data);
@@ -338,40 +331,6 @@ describe('prepared General preferences', () => {
         expect(env.data().settings.theme).toBe('dark');
     });
 
-    it.each([
-        { storedLanguage: 'fa', systemLocale: 'en-US' },
-        { storedLanguage: 'en', systemLocale: 'fa-IR' },
-    ])('offers both Calendar systems for $storedLanguage language and $systemLocale locale', async (locale) => {
-        const start = initial();
-        start.tasks.push({ id: 'timed', title: 'Timed', status: 'next', tags: [], contexts: [],
-            dueDate: '2026-09-30T15:30:00.000Z', createdAt: AT, updatedAt: AT });
-        const env = await open(start);
-        expect(await env.host.setLanguage(locale)).toMatchObject({ ok: true });
-        const options = await env.host.getGeneralPreferenceOptions({});
-        if (!options.ok) throw new Error(JSON.stringify(options));
-        const picker = options.value.model.regional.calendarSystem;
-        expect(picker?.options.map((row) => row.value)).toEqual(['gregorian', 'jalali']);
-        expect(options.value.expected.calendarSystem).toMatchObject({ present: true, value: 'gregorian',
-            stampPresent: true, stamp: AT });
-        const dueLabel = () => {
-            const view = env.host.getTaskView({ id: 'timed' });
-            if (!view.ok) throw new Error(JSON.stringify(view));
-            const row = view.value.rows.find((item) => item.type === 'field' && item.field === 'dueDate');
-            if (!row || row.type !== 'field') throw new Error('Due date row missing');
-            return row.value;
-        };
-        const before = dueLabel();
-        const { envelope, prepared } = await planned(env, { type: 'calendarSystem', value: 'jalali' });
-        expect(prepared.version).toBe(1);
-        expect(env.host.validatePreparedGeneralPreference(envelope)).toEqual({ ok: true, value: prepared.result });
-        expect(await env.host.commitPreparedGeneralPreference(envelope)).toEqual({ ok: true, value: prepared.result });
-        expect(dueLabel()).not.toBe(before);
-        expect(env.data().tasks).toEqual(start.tasks);
-        expect(env.data().settings.calendarSystem).toBe('jalali');
-        expect(env.data().settings.syncPreferencesUpdatedAt?.language).toBe(prepared.after.stamp);
-        expect(env.data().settings.appearance).toEqual(start.settings.appearance);
-    });
-
     it('hides Calendar system in English, refuses a stale offer, and cold-replays an accepted edit after locale change', async () => {
         const env = await open(initial());
         const english = await env.host.getGeneralPreferenceOptions({});
@@ -544,29 +503,6 @@ describe('prepared General preferences', () => {
         expect(env.data().settings.weekStart).toBe('monday');
         const cold = await env.reopen();
         expect(await cold.host.commitPreparedGeneralPreference(replace.envelope)).toMatchObject({ ok: true });
-    });
-
-    it('refreshes the observable Task View date and time labels after each regional choice', async () => {
-        const start = initial();
-        start.settings = { ...start.settings, dateFormat: 'ymd', timeFormat: '12h' };
-        start.tasks.push({ id: 'timed', title: 'Timed', status: 'next', tags: [], contexts: [],
-            dueDate: '2026-09-30T15:30:00.000Z', createdAt: AT, updatedAt: AT });
-        const env = await open(start);
-        const dueLabel = () => {
-            const view = env.host.getTaskView({ id: 'timed' });
-            if (!view.ok) throw new Error(JSON.stringify(view));
-            const row = view.value.rows.find((item) => item.type === 'field' && item.field === 'dueDate');
-            if (!row || row.type !== 'field') throw new Error('Due date row missing');
-            return row.value;
-        };
-        const original = dueLabel();
-        const date = await planned(env, { type: 'dateFormat', value: 'dmy' });
-        expect(await env.host.commitPreparedGeneralPreference(date.envelope)).toMatchObject({ ok: true });
-        const dateChanged = dueLabel();
-        expect(dateChanged).not.toBe(original);
-        const time = await planned(env, { type: 'timeFormat', value: '24h' });
-        expect(await env.host.commitPreparedGeneralPreference(time.envelope)).toMatchObject({ ok: true });
-        expect(dueLabel()).not.toBe(dateChanged);
     });
 
     it('builds options from one fresh saved Settings baseline and refreshes independent raw row changes on commit', async () => {

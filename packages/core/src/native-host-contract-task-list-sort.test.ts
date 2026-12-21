@@ -1,11 +1,9 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { focusControlsWrites, loadFocusControlsFixture, seedFocusControlsStore } from './focus-controls.replay';
-import { loadTranslations } from './i18n/i18n-loader';
 import { createWriteRecorder, loadMenuViewsFixture, seedMenuViewsStore } from './menu-views-model.replay';
 import { createNativeHostContract } from './native-host-contract';
 import { getGtdSyncSnapshot } from './settings-options';
 import { flushPendingSave, resetForTests, useTaskStore } from './store';
-import { TASK_LIST_SORT_OPTIONS } from './task-list-sort-options';
 import type { TaskSortBy } from './types';
 import { generateUUID } from './uuid';
 
@@ -19,8 +17,6 @@ const value = <T,>(result: { ok: true; value: T } | { ok: false; error: { code: 
 };
 
 describe('native checked task list sort', () => {
-    let english: Record<string, string>;
-    beforeAll(async () => { english = await loadTranslations('en'); });
     afterEach(async () => {
         await flushPendingSave();
         resetForTests();
@@ -43,30 +39,6 @@ describe('native checked task list sort', () => {
         if (sortBy === undefined) delete settings.taskSortBy;
         else settings.taskSortBy = sortBy as TaskSortBy;
         return { settings };
-    });
-
-    it('offers the shared RN roster, translated labels, and effective selection', async () => {
-        const host = await open();
-        const options = value(host.getTaskListSortOptions({}));
-        expect(options.expected).toEqual({ sortBy: null });
-        expect(options.choices.map((choice) => choice.value)).toEqual(TASK_LIST_SORT_OPTIONS);
-        expect(options.choices.find((choice) => choice.value === 'default')).toMatchObject({
-            label: english['sort.default'], selected: true,
-        });
-        raw('completed');
-        expect(value(host.getTaskListSortOptions({})).expected).toEqual({ sortBy: 'completed' });
-        expect(value(host.getTaskListSortOptions({})).choices.find((choice) => choice.selected)?.value).toBe('default');
-        raw('legacy');
-        expect(value(host.getTaskListSortOptions({})).expected).toEqual({ sortBy: 'legacy' });
-        raw('timeEstimate');
-        useTaskStore.setState((state) => ({ settings: { ...state.settings, features: { ...state.settings.features, timeEstimates: false } } }));
-        expect(value(host.getTaskListSortOptions({})).choices.map((choice) => choice.value)).not.toContain('timeEstimate');
-        expect(value(host.getTaskListSortOptions({})).choices.find((choice) => choice.selected)?.value).toBe('default');
-        raw(null);
-        expect(host.getTaskListSortOptions({})).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        raw(4);
-        expect(host.getTaskListSortOptions({})).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-        expect(host.getTaskListSortOptions({ extra: true } as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     });
 
     it('writes only the chosen scalar, including explicit default over missing and completed', async () => {

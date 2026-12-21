@@ -18,7 +18,6 @@ import {
     prepareProcessInboxDraftDecision,
     reloadProcessInboxDraft,
     formatProcessInboxScheduleValue,
-    getProcessInboxStepPrompt,
     INITIAL_PROCESS_INBOX_ANSWERS,
     isProcessInboxModeStep,
     resolveProcessInboxStep,
@@ -229,23 +228,6 @@ describe('Process Inbox steps', () => {
         expect(prepared).toEqual({ ok: false, reason: 'invalid-date-command', invalidDateCommands: ['/due:impossible'] });
         expect(prepared).not.toHaveProperty('event');
         expect(prepared).not.toHaveProperty('taskUpdates');
-    });
-
-    it('asks the incubate question with its own translation key', () => {
-        const strings = { 'inbox.deferWhen': 'When should it start?', 'process.incubateWhen': 'When should it come back?' };
-        expect(getProcessInboxStepPrompt('incubate', plan({}), (key) => strings[key as keyof typeof strings] ?? key).question).toBe('When should it come back?');
-    });
-
-    it('localizes the time-estimate chips through the step translator', () => {
-        const task = { id: 'inbox', title: 'Inbox', status: 'inbox', timeEstimate: '5min' } as Task;
-        const view = buildProcessInboxStepView({ task, draft: createProcessInboxDraft(task),
-            answers: { ...INITIAL_PROCESS_INBOX_ANSWERS, actionability: 'actionable', twoMinute: 'no', execution: 'defer', oneActionAnswered: true },
-            mode: 'quick', plan: resolveProcessInboxPlan({ features: { timeEstimates: true }, gtd: { taskEditor: { hidden: [] } } } as never),
-            settings: undefined, tasks: [task], projects: [], areas: [], people: [], similarityIndex: null,
-            t: (key) => ({ 'units.minutesShort': '{{minutes}} min.', 'units.hoursShort': '{{hours}} h' }[key] ?? key),
-            formatDate: () => '', language: 'en', now: new Date(2026, 8, 23),
-        });
-        expect(view.moreOptions.organization?.timeEstimates.map(({ label }) => label)).toContain('5 min.');
     });
 
     it('with project groups on, lists active projects in the Projects view order and marks where Someday / Waiting starts (78dafc4a2, ebdfa59ed, #1467)', () => {

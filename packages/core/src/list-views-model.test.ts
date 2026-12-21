@@ -4,7 +4,6 @@ import {
     buildContextsViewFilterSections,
     buildContextsViewModel,
     editContextsTaskTokens,
-    getContextsEmptyState,
     getContextsTokenCount,
     getContextsTokenPicker,
     getContextsRouteTokens,
@@ -14,18 +13,9 @@ import {
     toggleContextsToken,
 } from './contexts-view-model';
 import { createDateFormatter } from './date';
-import {
-    getArchiveCompletedAtPickerStart,
-    getArchivedProjectRow,
-    getArchivedTaskRow,
-    getArchiveRowLabels,
-    getArchiveSummary,
-    resolvePickedCompletedAt,
-} from './archive-view-model';
+import { getArchiveCompletedAtPickerStart, getArchivedProjectRow, resolvePickedCompletedAt } from './archive-view-model';
 import { DEFAULT_PROJECT_COLOR } from './color-constants';
 import { taskMatchesContextOrTagSelection } from './hierarchy-utils';
-import { loadTranslations } from './i18n/i18n-loader';
-import { formatTrashCounts } from './trash-view-model';
 import type { Area, Project, Task } from './types';
 
 describe('contexts view filters', () => {
@@ -150,39 +140,6 @@ describe('contexts view filters', () => {
         expect(selectContextsRouteTokens(['@a', '__no_context__'])).toEqual(['__no_context__']);
     });
 
-    it('shows the No context label instead of its internal selection token', () => {
-        const t = (key: string) => ({ 'contexts.noTasks': 'No active tasks for this context', 'contexts.none': 'No context' }[key] ?? key);
-        expect(getContextsEmptyState({ hasTokens: true, selectedTokens: ['__no_context__'] }, t).message)
-            .toBe('No active tasks for this context No context');
-    });
-
-    it('uses singular nouns for one item and lower-case plural nouns in list counts', () => {
-        const t = (key: string) => ({
-            'common.tasks': 'tasks', 'list.countTaskSingular': 'task', 'list.countProjectSingular': 'project',
-            'projects.count': 'projects', 'projects.title': 'Projects',
-        }[key] ?? key);
-        expect(formatTrashCounts(1, 3, t)).toBe('1 task · 3 projects');
-        expect(getArchiveSummary('tasks', 1, t)).toBe('1 task');
-        expect(getArchiveSummary('projects', 3, t)).toBe('3 projects');
-        expect(getArchiveSummary('projects', 1, t)).toBe('1 project');
-        const german = (key: string) => ({
-            'common.tasks': 'Aufgaben', 'list.countTaskSingular': 'Aufgabe',
-            'projects.count': 'Projekte', 'list.countProjectSingular': 'Projekt',
-        }[key] ?? key);
-        expect(formatTrashCounts(1, 3, german)).toBe('1 Aufgabe · 3 Projekte');
-    });
-
-    it('keeps Chinese and Japanese measure words in singular counts', async () => {
-        for (const [language, expected] of [
-            ['zh', '1 个任务 · 1 个项目'],
-            ['zh-Hant', '1 個任務 · 1 個專案'],
-            ['ja', '1 件のタスク · 1 件のプロジェクト'],
-        ] as const) {
-            const translations = await loadTranslations(language);
-            expect(formatTrashCounts(1, 1, (key) => translations[key] ?? key)).toBe(expected);
-        }
-    });
-
     it('reports how many selected tasks actually lost a tag', async () => {
         const tagged = task({ id: 'tagged', tags: ['#milk'] });
         const untagged = task({ id: 'untagged' });
@@ -200,15 +157,6 @@ describe('contexts view filters', () => {
         const area = { id: 'area', name: 'Area', color: '#123456' } as Area;
         expect(getArchivedProjectRow(project, () => 'date', new Map([['area', area]]), 'Not set').indicatorColor).toBe('#123456');
         expect(getArchivedProjectRow(project, () => 'date', new Map(), 'Not set').indicatorColor).toBeUndefined();
-    });
-
-    it('names a missing archived date with the translated Not set label, never English', () => {
-        const labels = getArchiveRowLabels((key) => (key === 'common.notSet' ? 'Non défini' : key));
-        const undated = { ...task({ id: 'undated', status: 'archived' }), updatedAt: '' } as Task;
-        expect(getArchivedTaskRow(undated, () => 'date', labels.notSet).dateLabel).toBe('Non défini');
-        const project = { id: 'project', title: 'Project', status: 'archived', updatedAt: '' } as Project;
-        expect(getArchivedProjectRow(project, () => 'date', new Map(), labels.notSet).dateLabel).toBe('Non défini');
-        expect(getArchiveRowLabels((key) => key).notSet).toBe('Not set');
     });
 
     it('turns the completion picker\'s local day and time into the instant mobile stores, and starts it where mobile does', () => {

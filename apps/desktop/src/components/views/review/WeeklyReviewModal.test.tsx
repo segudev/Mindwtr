@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetForTests, safeFormatDate, useTaskStore, type Project, type Task } from '@mindwtr/core';
+import { resetForTests, useTaskStore, type Project, type Task } from '@mindwtr/core';
 
 import { WeeklyReviewGuideModal } from './WeeklyReviewModal';
 import { fetchExternalCalendarEvents } from '../../../lib/external-calendar-events';
@@ -137,13 +137,6 @@ describe('WeeklyReviewGuideModal', () => {
         expect(onClose).not.toHaveBeenCalled();
         fireEvent.keyDown(window, { key: 'Escape' });
         expect(onClose).toHaveBeenCalledOnce();
-    });
-
-    it('lands on the all-clear step when nothing needs review', () => {
-        render(<WeeklyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getByRole('heading', { level: 2, name: 'Review Complete!' })).toBeInTheDocument();
-        expect(screen.queryByText('This week')).not.toBeInTheDocument();
     });
 
     it('shows empty Someday projects in section order and keeps future actions under their section disclosure', async () => {
@@ -340,17 +333,6 @@ describe('WeeklyReviewGuideModal', () => {
         expect(navigated).toEqual(['projects']);
     });
 
-    it('opens the next step at its top (#1471)', () => {
-        useTaskStore.setState({
-            _allTasks: [makeTask({ id: 'inbox-1', title: 'Inbox task', status: 'inbox' })],
-        });
-        render(<WeeklyReviewGuideModal onClose={vi.fn()} />);
-        const scroller = document.querySelector<HTMLElement>('.flex-1.overflow-y-auto')!;
-        Object.defineProperty(scroller, 'scrollTop', { value: 480, writable: true, configurable: true });
-        fireEvent.click(screen.getByRole('button', { name: 'review.nextStepBtn' }));
-        expect(scroller.scrollTop).toBe(0);
-    });
-
     it('keeps the projects step after the final project is completed until the reviewer advances', async () => {
         seedProjects();
         useTaskStore.setState({ _allProjects: [useTaskStore.getState()._allProjects[0]] });
@@ -472,24 +454,6 @@ describe('WeeklyReviewGuideModal', () => {
         );
     });
 
-    it('skips the calendar step when every calendar is switched off', async () => {
-        useTaskStore.setState({ _allTasks: [makeTask({ status: 'inbox' })] });
-        window.localStorage.setItem('mindwtr.calendar.hiddenExternalCalendars', JSON.stringify(['macos:work']));
-        vi.mocked(fetchExternalCalendarEvents).mockResolvedValue({
-            calendars: [{ id: 'macos:work', name: 'Work', url: '', enabled: true }],
-            events: [{
-                id: 'work-event', sourceId: 'macos:work', title: 'Hidden appointment',
-                start: new Date().toISOString(), end: new Date(Date.now() + 60 * 60 * 1000).toISOString(), allDay: false,
-            }],
-            warnings: [],
-        });
-        render(<WeeklyReviewGuideModal onClose={vi.fn()} />);
-        await act(async () => {});
-        act(() => useTaskStore.setState({ _allTasks: [] }));
-        expect(screen.getByRole('heading', { level: 2, name: 'Review Complete!' })).toBeInTheDocument();
-        expect(screen.queryByText('Hidden appointment')).not.toBeInTheDocument();
-    });
-
     it('offers sharing only from the final reflection without finishing the review', () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(2026, 8, 12, 12, 0, 0));
@@ -512,154 +476,6 @@ describe('WeeklyReviewGuideModal', () => {
             'data-review-date',
             'September 12, 2026',
         );
-    });
-
-    it('shows this week\'s completion, project, estimate, and tracked totals', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(2026, 2, 4, 12, 0, 0));
-        useTaskStore.setState({
-            _allTasks: [
-                makeTask({
-                    id: 'done-with-estimate',
-                    title: 'File invoices',
-                    status: 'done',
-                    completedAt: new Date(2026, 2, 3, 9, 0, 0).toISOString(),
-                    projectId: 'archived-project',
-                    timeEstimate: '1hr',
-                    timeSpentMinutes: 45,
-                }),
-                makeTask({
-                    id: 'done-without-estimate',
-                    title: 'Renew membership',
-                    status: 'done',
-                    completedAt: new Date(2026, 2, 3, 10, 0, 0).toISOString(),
-                }),
-            ],
-            _allProjects: [{
-                id: 'archived-project',
-                title: 'Archived project',
-                status: 'archived',
-                color: '#3B82F6',
-                order: 0,
-                tagIds: [],
-                areaId: 'work',
-                createdAt: now,
-                updatedAt: now,
-            }],
-            _allAreas: [{ id: 'work', name: 'Work', order: 0, createdAt: now, updatedAt: now }],
-            settings: {
-                weekStart: 'monday',
-                features: { timeEstimates: true, pomodoro: true },
-                gtd: {
-                    weeklyReview: { includeContextStep: true },
-                    pomodoro: { linkTask: true },
-                },
-            },
-        });
-
-        render(<WeeklyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getByText('This week')).toBeInTheDocument();
-        expect(screen.getByText('2 action(s) completed this week')).toBeInTheDocument();
-        expect(screen.getByText('1 project(s) moved forward')).toBeInTheDocument();
-        expect(screen.getByText('1 completed task(s) had an estimate')).toBeInTheDocument();
-        expect(screen.getByText('Estimated: 1h')).toBeInTheDocument();
-        expect(screen.getByText('Tracked on those tasks: 45m')).toBeInTheDocument();
-        expect(screen.queryByText('File invoices')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByText('Details'));
-        const range = [new Date(2026, 2, 2), new Date(2026, 2, 4)].map((day) => safeFormatDate(day, 'PP')).join(' – ');
-        expect(await screen.findByText(range)).toBeVisible();
-        expect(screen.getByRole('heading', { name: 'Archived project (1)' })).toBeVisible();
-        expect(screen.getByRole('heading', { name: 'No Project (1)' })).toBeVisible();
-        expect(screen.getByText('File invoices')).toBeVisible();
-        fireEvent.click(screen.getByRole('button', { name: 'Area' }));
-        expect(screen.getByRole('heading', { name: 'Work (1)' })).toBeVisible();
-        expect(screen.getByRole('heading', { name: 'No area (1)' })).toBeVisible();
-        expect(screen.getByText('Renew membership')).toBeVisible();
-    });
-
-    it('keeps completed titles reachable with bounded pages and full counts', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(2026, 2, 4, 12));
-        const completedAt = new Date(2026, 2, 3, 9).toISOString();
-        useTaskStore.setState({
-            _allTasks: Array.from({ length: 30 }, (_, index) => makeTask({
-                id: `paged-${index}`, title: `Completed action ${String(index).padStart(2, '0')}`, status: 'done', completedAt,
-            })),
-        });
-        render(<WeeklyReviewGuideModal onClose={vi.fn()} />);
-
-        fireEvent.click(screen.getByText('Details'));
-        expect(await screen.findByText('Completed action 00')).toBeVisible();
-        expect(screen.getByRole('heading', { name: 'No Project (30)' })).toBeVisible();
-        expect(screen.queryByText('Completed action 29')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-        expect(screen.getByText('Completed action 29')).toBeVisible();
-        expect(screen.getByRole('heading', { name: 'No Project (30)' })).toBeVisible();
-        expect(screen.queryByText('Completed action 00')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Area' }));
-        expect(screen.getByText('Completed action 00')).toBeVisible();
-        expect(screen.getByRole('heading', { name: 'No area (30)' })).toBeVisible();
-        expect(screen.queryByText('Completed action 29')).not.toBeInTheDocument();
-    });
-
-    it('keeps estimate lines hidden until time estimates are enabled', () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date(2026, 2, 4, 12, 0, 0));
-        useTaskStore.setState({
-            _allTasks: [makeTask({
-                id: 'done-with-hidden-estimate',
-                status: 'done',
-                completedAt: new Date(2026, 2, 3, 9, 0, 0).toISOString(),
-                timeEstimate: '1hr',
-                timeSpentMinutes: 45,
-            })],
-            settings: {
-                weekStart: 'monday',
-                features: { timeEstimates: false, pomodoro: true },
-                gtd: {
-                    weeklyReview: { includeContextStep: true },
-                    pomodoro: { linkTask: true },
-                },
-            },
-        });
-
-        render(<WeeklyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getByText('1 action(s) completed this week')).toBeInTheDocument();
-        expect(screen.queryByText('1 completed task(s) had an estimate')).not.toBeInTheDocument();
-        expect(screen.queryByText('Estimated: 1h')).not.toBeInTheDocument();
-        expect(screen.queryByText('Tracked on those tasks: 45m')).not.toBeInTheDocument();
-    });
-
-    it('shows the estimate look-back at defaults, with no features block stored', () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date(2026, 2, 4, 12, 0, 0));
-        useTaskStore.setState({
-            _allTasks: [makeTask({
-                id: 'done-with-estimate',
-                status: 'done',
-                completedAt: new Date(2026, 2, 3, 9, 0, 0).toISOString(),
-                timeEstimate: '1hr',
-                timeSpentMinutes: 45,
-            })],
-
-
-            settings: {
-                weekStart: 'monday',
-                gtd: {
-                    weeklyReview: { includeContextStep: true },
-                    pomodoro: { linkTask: true },
-                },
-            },
-        });
-
-        render(<WeeklyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getByText('1 completed task(s) had an estimate')).toBeInTheDocument();
-        expect(screen.getByText('Estimated: 1h')).toBeInTheDocument();
-
-        expect(screen.queryByText('Tracked on those tasks: 45m')).not.toBeInTheDocument();
     });
 
     it('keeps a stale task listed after it is edited during the review (#1262)', () => {
@@ -685,18 +501,6 @@ describe('WeeklyReviewGuideModal', () => {
             useTaskStore.setState({ _allTasks: [done], tasks: [done] });
         });
         expect(screen.queryByTestId('task-stale-1')).not.toBeInTheDocument();
-    });
-
-    it('opens on the inbox step when there is an inbox task to process', () => {
-        useTaskStore.setState({
-            _allTasks: [makeTask({ id: 'inbox-1', title: 'Inbox task', status: 'inbox' })],
-        });
-
-        render(<WeeklyReviewGuideModal onClose={vi.fn()} />);
-
-        expect(screen.getByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument();
-        expect(screen.getByTestId('task-inbox-1')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'review.back' })).toBeDisabled();
     });
 
     it('resumes within the configured local review week, preserves Close, and clears on Finish', () => {

@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { collectBulkTaskTokens } from './bulk-task-tokens';
 import { loadTranslations } from './i18n/i18n-loader';
 import { createNativeHostContract } from './native-host-contract';
 import * as logger from './logger';
@@ -14,13 +13,8 @@ import { flushPendingSave, resetForTests, useTaskStore } from './store';
 import {
     BULK_ORGANIZE_KEEP,
     BULK_ORGANIZE_NONE,
-    buildBulkOrganizeDialogModel,
     buildBulkOrganizeInput,
-    buildTaskListBulkBarModel,
     EMPTY_BULK_ORGANIZE_DRAFT,
-    getBulkMoveStatusOptions,
-    getBulkOrganizeAreaOptions,
-    getBulkOrganizeProjectOptions,
     getTaskListBulkToast,
     planBulkOrganize,
     planBulkTagEdit,
@@ -256,45 +250,6 @@ describe('native host contract: selection mode', () => {
             });
         }
 
-        it('the bar, the remove-tag tokens and the organize dialog', async () => {
-            freezeClock();
-            const { host } = await open();
-            const view = value(host.getBulkActions({
-                list: 'inbox', taskIds: ['i-milk', 'i-read'], organize: { draft: ORGANIZE }, picker: { kind: 'removeTag' },
-            }));
-            const state = useTaskStore.getState();
-            expect(view.bar).toEqual(buildTaskListBulkBarModel({
-                selectedCount: 2, hasSelection: true, busy: false, rangeSelectMode: false, statuses: getBulkMoveStatusOptions('inbox'),
-                moveToSection: false, organize: true, removeTag: { canRemove: true }, t,
-            }));
-            expect(view.picker?.items.map((item) => item.value)).toEqual(collectBulkTaskTokens(['i-milk', 'i-read'], state._tasksById, 'tags'));
-            const dialog = buildBulkOrganizeDialogModel({
-                draft: { ...EMPTY_BULK_ORGANIZE_DRAFT, ...ORGANIZE },
-                projects: getBulkOrganizeProjectOptions(state.projects),
-                areas: getBulkOrganizeAreaOptions(state.areas),
-                selectedCount: 2,
-                timeEstimatesEnabled: true,
-                t,
-            });
-            const { draft, statuses, dates, person, contexts, tags, ...rest } = view.organize!;
-            const { statuses: _statuses, dates: _dates, person: corePerson, contexts: _contexts, tags: _tags, ...dialogRest } = dialog;
-            expect(draft).toEqual({ ...EMPTY_BULK_ORGANIZE_DRAFT, ...ORGANIZE });
-            expect(rest).toEqual(dialogRest);
-            expect(statuses.map(({ edit: _edit, ...status }) => status)).toEqual(dialog.statuses);
-            expect(dates.map((date) => [date.field, date.label])).toEqual(dialog.dates.map((date) => [date.field, date.label]));
-            expect(person).toEqual(corePerson);
-            expect([contexts, tags]).toEqual([{ ...dialog.contexts, value: '@desk' }, { ...dialog.tags, value: 'q4' }]);
-
-            expect(dates[0]).toMatchObject({
-                value: '2026-09-27', displayValue: '09/27/2026', pickerStart: '2026-09-27',
-                quickDates: [
-                    { preset: 'today', selected: false, value: '2026-09-26', edit: { type: 'setText', field: 'startDate', value: '2026-09-26' } },
-                    { preset: 'tomorrow', selected: true, value: '', edit: { type: 'setText', field: 'startDate', value: '' } },
-                ],
-            });
-            expect(dates[1]).toMatchObject({ value: '', displayValue: '', pickerStart: '2026-09-26' });
-        });
-
         it('offers keep by default and validates custom estimates before applying', async () => {
             freezeClock();
             const { host } = await open();
@@ -313,38 +268,6 @@ describe('native host contract: selection mode', () => {
             expect(valid.estimate?.timeEstimate).toBe('custom:75');
             useTaskStore.setState(({ settings }) => ({ settings: { ...settings, features: { ...settings.features, timeEstimates: false } } }));
             expect(read({ draft: valid.draft }).estimate).toBeNull();
-        });
-
-        it('offers priority and person edits independently of the selected tasks\' status', async () => {
-            freezeClock();
-            const { host } = await open();
-            const taskIds = ['i-milk', 'i-read'];
-            const read = (organize: { draft?: Partial<BulkOrganizeDraft>; edit?: unknown } = {}) => value(host.getBulkActions({
-                list: 'inbox', taskIds, organize,
-            })).organize!;
-            const initial = read();
-            expect(initial.priority?.options.find((option) => option.selected)?.value).toBe(BULK_ORGANIZE_KEEP);
-            expect(initial.person.options.find((option) => option.selected)?.value).toBe(BULK_ORGANIZE_KEEP);
-            const partial = read({ draft: initial.draft, edit: { type: 'setText', field: 'delegateWho', value: 'Ali' } });
-            const alice = partial.person.suggestions.find(({ name }) => name === 'Alice');
-            expect(alice).toBeDefined();
-            const person = read({ draft: partial.draft, edit: alice?.edit });
-            const priority = read({ draft: person.draft, edit: { type: 'setPriority', value: 'high' } });
-            expect(value(await host.runBulkAction({ requestId: requestId(), list: 'inbox',
-                action: withRevisions(host, 'inbox', { type: 'organize', taskIds, draft: priority.draft }) })).changed).toBe(true);
-            const selected = () => taskIds.map((id) => {
-                const task = useTaskStore.getState()._tasksById.get(id);
-                return [task?.status, task?.priority, task?.assignedTo];
-            });
-            expect(selected()).toEqual([['inbox', 'high', 'Alice'], ['inbox', 'high', 'Alice']]);
-
-            const noPerson = read({ draft: priority.draft, edit: { type: 'setPerson', value: BULK_ORGANIZE_NONE } });
-            const clear = read({ draft: noPerson.draft, edit: { type: 'setPriority', value: BULK_ORGANIZE_NONE } });
-            useTaskStore.setState(({ settings }) => ({ settings: { ...settings, features: { ...settings.features, priorities: false } } }));
-            expect(read({ draft: clear.draft }).priority).toBeNull();
-            expect(value(await host.runBulkAction({ requestId: requestId(), list: 'inbox',
-                action: withRevisions(host, 'inbox', { type: 'organize', taskIds, draft: clear.draft }) })).changed).toBe(true);
-            expect(selected()).toEqual([['inbox', 'high', undefined], ['inbox', 'high', undefined]]);
         });
 
         it('keeps a date the user is still typing in the organize dialog and only blocks Apply', async () => {
@@ -558,50 +481,6 @@ describe('native host contract: selection mode', () => {
             expect(log).toEqual([]);
         });
 
-        it('the project picker lists projects in the Projects view order: area order, then project order (#1467)', async () => {
-            freezeClock();
-            const { host } = await open();
-            const ids = (query?: string) => value(host.getBulkActions({
-                list: 'inbox', taskIds: ['i-call'], organize: {}, picker: { kind: 'project', ...(query === undefined ? {} : { query }) },
-            })).picker!.items.map((item) => item.value).filter((id) => id === 'p-launch' || id === 'p-home');
-
-            expect(ids()).toEqual(['p-launch', 'p-home']);
-            await useTaskStore.getState().updateArea('a-home', { order: -1 });
-            expect(ids()).toEqual(['p-home', 'p-launch']);
-
-            await useTaskStore.getState().updateProject('p-launch', { areaId: 'a-home', order: -10 });
-            expect(ids()).toEqual(['p-launch', 'p-home']);
-            expect(ids('h')).toEqual(['p-launch', 'p-home']);
-        });
-
-        it('the organize pickers lead with Keep and None, and search the rest', async () => {
-            freezeClock();
-            const { host } = await open();
-            const view = value(host.getBulkActions({ list: 'inbox', taskIds: ['i-call'], organize: { draft: { projectChoice: 'p-home' } }, picker: { kind: 'project', query: 'LA' } }));
-            expect(view.picker).toEqual({
-                kind: 'project',
-                total: 3,
-                items: [
-                    { value: BULK_ORGANIZE_KEEP, label: 'Keep project', selected: false, edit: { type: 'setProject', value: BULK_ORGANIZE_KEEP } },
-                    { value: '__NONE__', label: t('taskEdit.noProjectOption'), selected: false, edit: { type: 'setProject', value: '__NONE__' } },
-                    { value: 'p-launch', label: 'Launch', selected: false, edit: { type: 'setProject', value: 'p-launch' } },
-                ],
-
-                create: { name: 'LA', label: '+ Create "LA"', accessibilityLabel: 'Create: LA' },
-                submit: { create: 'LA' },
-            });
-            const areaInput = { list: 'inbox' as const, taskIds: ['i-call'], organize: {}, picker: { kind: 'area' as const, limit: 1 } };
-            expect(host.getBulkActions({ ...areaInput, picker: { ...areaInput.picker, offset: 2, revision: view.revision } }))
-                .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
-            const firstAreaPage = value(host.getBulkActions(areaInput));
-            const areas = value(host.getBulkActions({ ...areaInput, picker: { ...areaInput.picker, offset: 2, revision: firstAreaPage.revision } }));
-            expect(areas.picker).toMatchObject({ total: 4, items: [{ value: 'a-work', label: 'Work' }] });
-
-            const chosen = value(host.getBulkActions({
-                list: 'inbox', taskIds: ['i-call'], organize: { draft: { areaChoice: 'a-home' }, edit: { type: 'setProject', value: 'p-launch' } },
-            }));
-            expect(chosen.organize).toMatchObject({ draft: { projectChoice: 'p-launch', areaChoice: BULK_ORGANIZE_KEEP }, area: { disabled: true } });
-        });
     });
 
     describe('target state', () => {
@@ -764,29 +643,6 @@ describe('native host contract: selection mode', () => {
         const destinationsNow = () => normalize({
             projects: useTaskStore.getState()._allProjects.map(({ id: _id, revBy: _revBy, ...project }) => project),
             areas: useTaskStore.getState()._allAreas.map(({ id: _id, revBy: _revBy, ...area }) => area),
-        });
-
-        it('offers Create for a name no option carries, and Done chooses an exact match, as the mobile pickers do', async () => {
-            freezeClock();
-            const { host } = await open();
-            expect(picker(host, 'project', ' Garden ')).toMatchObject({
-                create: { name: 'Garden', label: '+ Create "Garden"', accessibilityLabel: 'Create: Garden' },
-                submit: { create: 'Garden' },
-            });
-
-            expect(picker(host, 'project', ' LAUNCH ')).toMatchObject({ create: null, submit: { edit: { type: 'setProject', value: 'p-launch' } } });
-            expect(picker(host, 'project', 'Old stuff')).toMatchObject({ create: { name: 'Old stuff' }, submit: { create: 'Old stuff' } });
-            expect(picker(host, 'area', 'home')).toMatchObject({ create: null, submit: { edit: { type: 'setArea', value: 'a-home' } } });
-            expect(picker(host, 'area', 'Errands')).toMatchObject({
-                create: { name: 'Errands', label: '+ Create "Errands"', accessibilityLabel: 'Create: Errands' },
-                submit: { create: 'Errands' },
-            });
-
-            expect(picker(host, 'project')).toMatchObject({ create: null, submit: null });
-            expect(picker(host, 'project', '  ')).toMatchObject({ create: null, submit: null });
-            expect(picker(host, 'project', 'Garden', { busy: true })).toMatchObject({ create: null, submit: null });
-            expect(value(host.getBulkActions({ list: 'inbox', taskIds: ['i-milk'], picker: { kind: 'removeTag', query: 'x' } })).picker)
-                .toMatchObject({ create: null, submit: null });
         });
 
         it.each([

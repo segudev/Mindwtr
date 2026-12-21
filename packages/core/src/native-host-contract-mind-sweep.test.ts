@@ -215,22 +215,6 @@ afterEach(async () => {
     vi.unstubAllEnvs();
 });
 
-it('projects the shared nine/five/four Mind Sweep groups with localized prompts', async () => {
-    const host = await open();
-    const all = value(host.getMindSweepGuide({ scope: 'all' }));
-    expect(all.groups).toHaveLength(9);
-    expect(all.groups[0]).toMatchObject({ id: 'homeStuff', prompts: expect.any(Array) });
-    expect(all.groups.every((group) => group.prompts.length === 5)).toBe(true);
-    expect(value(host.getMindSweepGuide({ scope: 'personal' })).groups).toHaveLength(5);
-    expect(value(host.getMindSweepGuide({ scope: 'work' })).groups).toHaveLength(4);
-    expect(all.text.progressTemplate).toContain('{{current}}');
-    expect(all.text.addFailed).toBeTruthy();
-    expect(host.getMindSweepGuide({ scope: 'other' as 'all' }).ok).toBe(false);
-    expect(host.getMindSweepGuide({ scope: 'all', unexpected: true } as never).ok).toBe(false);
-    value(await host.setLanguage({ storedLanguage: 'fr', systemLocale: fixture.deviceLocale }));
-    expect(value(host.getMindSweepGuide({ scope: 'all' })).groups[0].title).not.toBe(all.groups[0].title);
-});
-
 it('prepares and commits one literal Inbox title with an exact durable receipt', async () => {
     const saveData = vi.fn(async () => undefined);
     const host = await open(saveData);

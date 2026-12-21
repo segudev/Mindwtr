@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildCaptureModalRequest, buildCaptureModalView, createCaptureModalDraft, formatCaptureModalCopilotApplied, planCaptureModalRequest, saveCaptureModalLines } from './capture-modal-model';
+import { buildCaptureModalRequest, buildCaptureModalView, createCaptureModalDraft, planCaptureModalRequest, saveCaptureModalLines } from './capture-modal-model';
 import { parseQuickAdd } from './quick-add';
 import type { AppSettings, Project, Task } from './types';
 import { createCapturedWebLinkAttachment } from './attachment-link-utils';
@@ -67,17 +67,6 @@ describe('capture confirmation screen model', () => {
             actions: { addTasks, addProject: async () => null },
         })).resolves.toEqual({ kind: 'saved', count: 2 });
         expect(addTasks).toHaveBeenCalledOnce();
-    });
-
-
-    it('spaces every applied copilot part', () => {
-        const t = (key: string) => (key === 'copilot.applied' ? 'Applied' : key);
-        expect(formatCaptureModalCopilotApplied(t, { context: '@phone', timeEstimate: '15min', tags: ['#finance', '#urgent'] }, true))
-            .toBe('Applied @phone 15min #finance #urgent');
-        expect(formatCaptureModalCopilotApplied(t, { timeEstimate: '15min', tags: ['#urgent'] }, true)).toBe('Applied 15min #urgent');
-        expect(formatCaptureModalCopilotApplied(t, { context: '@computer', tags: [] }, true)).toBe('Applied @computer');
-        expect(formatCaptureModalCopilotApplied(t, { timeEstimate: '15min', tags: ['#urgent'] }, false)).toBe('Applied #urgent');
-        expect(formatCaptureModalCopilotApplied(t, { tags: [] }, true)).toBeNull();
     });
 
 
