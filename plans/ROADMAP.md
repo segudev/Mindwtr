@@ -13,7 +13,7 @@ Decided 21 December 2026. Replaces plans 136 and 137, which stay in git history.
 
 ## Order of work
 
-- [ ] **1. Consolidate.** Merge `perf/android-startup` into `design/sleek-system`, build, test, then move `main` there. The memory reading that once rose to 182 MB was repeated on December 21 with 5,000 tasks: 114 MB with the startup work, 129 MB without. Delete the merged branches and extra worktrees. Reinstall on the Pixel.
+- [x] **1. Consolidate.** Merge `perf/android-startup` into `design/sleek-system`, build, test, then move `main` there. The memory reading that once rose to 182 MB was repeated on December 21 with 5,000 tasks: 114 MB with the startup work, 129 MB without. Delete the merged branches and extra worktrees. Reinstall on the Pixel.
 - [x] **2. Finish the test cleanup** in [plan 138](138-test-pruning.md), phases 1 to 3.
 - [ ] **3. Use the app for a week without redesigning.** Write down what annoys you, by screen.
 - [ ] **4. Fix what the week turned up**, most frequent annoyance first.
