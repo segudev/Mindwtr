@@ -1,74 +1,7 @@
 {
  "provenance": {
   "command": "cd apps/mobile && MINDWTR_CAPTURE_QUICK_CAPTURE=1 MINDWTR_CAPTURE_QUICK_CAPTURE_COMMIT=$(git rev-parse HEAD) bunx vitest run components/quick-capture-sheet/quick-capture-parity.test.tsx",
-  "capturedAt": "5918b6c98f3d5d245c1462ac4117b9c73e4af521",
-  "recaptured": [
-   {
-    "commit": "1243565d0ae9df2c4d8bf0b7d99c50dfd08504b2",
-    "reason": "Correction pass 1 (maintainer 2026-09-24: fix the RN bugs found): the popup saves what it shows, so a preset project it dropped, a hidden preset priority and cleared preset fields are not saved; a batch checks every line before any write. Renamed scenarios describe the fixed behavior.",
-    "scenarios": [
-     "with Priorities off a preset priority is not saved",
-     "a capture preset by the project screen",
-     "an archived preset project is dropped and the area is kept",
-     "a preset project deleted elsewhere is not saved; the task goes to the area the popup shows",
-     "a bad line refuses the whole batch before any project is created"
-    ]
-   },
-   {
-    "commit": "9aae5be6976a5e3b163bdf2b074164755fdb6f7d",
-    "reason": "#1452 (accepted): a capture with a start date and no chosen status is created as Next, the same as adding a start date to an Inbox task.",
-    "scenarios": [
-     "date commands without natural-language dates and with a default time",
-     "due date chips, a picked date and time, and clearing them"
-    ]
-   },
-   {
-    "commit": "8defee9b4e4dd5840aa36b2bebd6b992a6b0dbae",
-    "reason": "#1559: actual RN component capture of explicit destination precedence and retained unavailable contextual targets",
-    "scenarios": [
-     "the project picker: search, select, create and reset",
-     "the area picker: search, select, create and reset",
-     "an unavailable archived contextual project is retained and capture cannot save",
-     "an unavailable deleted contextual project is retained and capture cannot save"
-    ]
-   },
-   {
-    "commit": "8defee9b4e4dd5840aa36b2bebd6b992a6b0dbae",
-    "reason": "#1559: actual RN Destination control replaces duplicate project/area preview chips; explicit selection and missing-context behavior preserved",
-    "scenarios": [
-     "context, tag, person, project, status and focus tokens",
-     "new, archived and area project tokens",
-     "tokens stripped with auto-clean",
-     "the project picker: search, select, create and reset",
-     "the area picker: search, select, create and reset",
-     "an Add another burst knows the multi-word context capture 1 created",
-     "save and edit opens the created task",
-     "a capture preset by the project screen",
-     "a preset project is kept through an Add another burst",
-     "the fixed default area",
-     "several lines ask first, then create one task per line",
-     "a bad line refuses the whole batch before any project is created",
-     "an unavailable archived contextual project is retained and capture cannot save",
-     "an unavailable deleted contextual project is retained and capture cannot save"
-    ]
-   }
-  ],
-  "amendments": [
-   {
-    "reason": "#1559: explicit destination picker selection including None overrides inline destination; preview and saved destination agree.",
-    "scenarios": [
-     "the project picker: search, select, create and reset",
-     "the area picker: search, select, create and reset"
-    ]
-   },
-   {
-    "reason": "#1559: unavailable explicit contextual project IDs remain selected and Save stays disabled until another destination is chosen; original inputs/actions preserved.",
-    "scenarios": [
-     "an unavailable archived contextual project is retained and capture cannot save",
-     "an unavailable deleted contextual project is retained and capture cannot save"
-    ]
-   }
-  ]
+  "capturedAt": "ab3ba7d762d3be657c10807cb52d55af3ed71ece"
  },
  "timeZone": "America/New_York",
  "now": "2026-09-23T14:00:00.000Z",
@@ -1360,7 +1293,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1408,7 +1341,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1456,7 +1389,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1504,7 +1437,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1552,7 +1485,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1600,7 +1533,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1650,7 +1583,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1698,7 +1631,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1777,7 +1710,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1830,15 +1763,15 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
-       "tone": "default"
-      },
-      {
        "id": "tag:#finance",
        "kind": "tag",
        "value": "#finance",
+       "tone": "default"
+      },
+      {
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       },
       {
@@ -1852,7 +1785,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1921,7 +1854,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -1987,16 +1920,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@home office",
-       "kind": "context",
-       "value": "@home office",
+       "id": "tag:#home office",
+       "kind": "tag",
+       "value": "#home office",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2036,8 +1969,8 @@
       "Plan launch",
       {
        "status": "next",
-       "contexts": [
-        "@home office"
+       "tags": [
+        "#home office"
        ],
        "projectId": "p-launch",
        "isFocusedToday": true,
@@ -2051,8 +1984,8 @@
         "title": "Plan launch",
         "initialProps": {
          "status": "next",
-         "contexts": [
-          "@home office"
+         "tags": [
+          "#home office"
          ],
          "projectId": "p-launch",
          "isFocusedToday": true,
@@ -2085,7 +2018,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2155,7 +2088,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2211,7 +2144,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2281,7 +2214,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2337,7 +2270,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2418,7 +2351,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2466,7 +2399,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2529,7 +2462,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2592,7 +2525,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2673,7 +2606,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2729,7 +2662,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2792,7 +2725,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2855,7 +2788,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2925,7 +2858,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -2975,7 +2908,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3031,7 +2964,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3118,7 +3051,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3174,7 +3107,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3261,7 +3194,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3317,7 +3250,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3398,7 +3331,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3482,7 +3415,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3587,7 +3520,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3650,7 +3583,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3713,7 +3646,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3783,7 +3716,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3864,7 +3797,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3912,7 +3845,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -3960,7 +3893,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4024,7 +3957,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4119,7 +4052,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4167,7 +4100,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4215,7 +4148,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4310,7 +4243,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4373,7 +4306,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4436,7 +4369,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4515,7 +4448,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4601,7 +4534,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Urgent"
@@ -4680,7 +4613,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4759,7 +4692,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -4845,7 +4778,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Low"
@@ -4942,7 +4875,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -5002,22 +4935,22 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
-       "tone": "default"
-      },
-      {
        "id": "tag:#finance",
        "kind": "tag",
        "value": "#finance",
+       "tone": "default"
+      },
+      {
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -5058,11 +4991,9 @@
       {
        "status": "inbox",
        "dueDate": "2026-09-24",
-       "contexts": [
-        "@phone"
-       ],
        "tags": [
-        "#finance"
+        "#finance",
+        "#phone"
        ],
        "projectId": "p-launch",
        "areaId": "<undefined>"
@@ -5076,11 +5007,9 @@
         "initialProps": {
          "status": "inbox",
          "dueDate": "2026-09-24",
-         "contexts": [
-          "@phone"
-         ],
          "tags": [
-          "#finance"
+          "#finance",
+          "#phone"
          ],
          "projectId": "p-launch",
          "areaId": "<undefined>"
@@ -5112,7 +5041,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -5160,7 +5089,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -5208,7 +5137,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -5264,7 +5193,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -5318,7 +5247,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Launch",
       "area": "No Area",
       "priority": "Priority"
@@ -5366,7 +5295,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Launch",
       "area": "No Area",
       "priority": "Priority"
@@ -5430,7 +5359,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -5494,7 +5423,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -5565,7 +5494,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -5629,7 +5558,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -5697,7 +5626,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -5765,7 +5694,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -5829,7 +5758,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -5897,7 +5826,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -5974,7 +5903,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Kitchen remodel",
       "area": "No Area",
       "priority": "Priority"
@@ -6038,7 +5967,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Kitchen remodel",
       "area": "No Area",
       "priority": "Priority"
@@ -6111,7 +6040,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -6175,7 +6104,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -6248,7 +6177,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -6318,7 +6247,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "Priority"
@@ -6415,7 +6344,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -6471,7 +6400,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -6527,7 +6456,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -6599,7 +6528,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -6678,7 +6607,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -6757,7 +6686,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -6829,7 +6758,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -6907,7 +6836,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "Priority"
@@ -6979,7 +6908,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "Priority"
@@ -7058,7 +6987,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "Priority"
@@ -7142,7 +7071,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Garden",
       "priority": "Priority"
@@ -7214,7 +7143,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7286,7 +7215,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7366,7 +7295,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7444,7 +7373,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Work",
       "priority": "Priority"
@@ -7516,7 +7445,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Work",
       "priority": "Priority"
@@ -7596,7 +7525,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7693,7 +7622,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7741,7 +7670,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7789,7 +7718,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7819,9 +7748,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -7846,7 +7777,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7876,7 +7807,7 @@
       "context": {
        "query": "ph",
        "items": [
-        "@phone"
+        "#phone"
        ],
        "addable": true,
        "loading": false
@@ -7901,7 +7832,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "phone",
+      "contexts": "@phone",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7933,9 +7864,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -7960,7 +7893,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "phone",
+      "contexts": "@phone",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8015,7 +7948,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "phone +2",
+      "contexts": "@phone, @desk, #errands",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8028,8 +7961,8 @@
      "areaId": null,
      "contexts": [
       "@phone",
-      "@errands",
-      "@desk"
+      "@desk",
+      "#errands"
      ],
      "focus": {
       "on": false,
@@ -8049,9 +7982,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -8076,7 +8011,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "phone +2",
+      "contexts": "@phone, @desk, #errands",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8089,8 +8024,8 @@
      "areaId": null,
      "contexts": [
       "@phone",
-      "@errands",
-      "@desk"
+      "@desk",
+      "#errands"
      ],
      "focus": {
       "on": false,
@@ -8110,7 +8045,7 @@
       "context": {
        "query": "home office",
        "items": [
-        "@home office"
+        "#home office"
        ],
        "addable": true,
        "loading": false
@@ -8135,7 +8070,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "phone +3",
+      "contexts": "@phone, @desk, #errands, #home office",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8148,9 +8083,9 @@
      "areaId": null,
      "contexts": [
       "@phone",
-      "@errands",
       "@desk",
-      "@home office"
+      "#errands",
+      "#home office"
      ],
      "focus": {
       "on": false,
@@ -8170,9 +8105,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -8197,7 +8134,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "errands +2",
+      "contexts": "@desk, #errands, #home office",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8209,9 +8146,9 @@
      "priority": null,
      "areaId": null,
      "contexts": [
-      "@errands",
       "@desk",
-      "@home office"
+      "#errands",
+      "#home office"
      ],
      "focus": {
       "on": false,
@@ -8231,9 +8168,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -8258,7 +8197,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "errands +2",
+      "contexts": "@desk, #errands, #home office",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8270,9 +8209,9 @@
      "priority": null,
      "areaId": null,
      "contexts": [
-      "@errands",
       "@desk",
-      "@home office"
+      "#errands",
+      "#home office"
      ],
      "focus": {
       "on": false,
@@ -8310,7 +8249,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "errands +2",
+      "contexts": "@desk, #errands, #home office",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8322,91 +8261,9 @@
      "priority": null,
      "areaId": null,
      "contexts": [
-      "@errands",
       "@desk",
-      "@home office"
-     ],
-     "focus": {
-      "on": false,
-      "canFocus": true,
-      "disabledReason": "Max 3 focus item(s)",
-      "label": "Add to today's focus"
-     },
-     "addAnother": false,
-     "expanded": true,
-     "moreLabel": "Hide options",
-     "quickDates": [
-      {
-       "label": "Today",
-       "selected": false
-      },
-      {
-       "label": "Tomorrow",
-       "selected": false
-      },
-      {
-       "label": "Next week",
-       "selected": false
-      }
-     ],
-     "customDate": {
-      "label": "Custom",
-      "accessibilityLabel": "Due Date: Due Date"
-     },
-     "dueTimeChip": null,
-     "pickers": {
-      "project": null,
-      "area": null,
-      "context": null,
-      "priority": null
-     },
-     "bulk": null
-    }
-   },
-   {
-    "writes": [],
-    "toasts": [],
-    "navigation": [],
-    "closed": false,
-    "highlight": null,
-    "sheet": {
-     "text": "Errands run @phone",
-     "note": "",
-     "saveEnabled": true,
-     "saveAndEditEnabled": true,
-     "preview": [
-      {
-       "id": "title",
-       "kind": "title",
-       "label": "Title",
-       "value": "Errands run",
-       "tone": "default"
-      },
-      {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
-       "tone": "default"
-      }
-     ],
-     "labels": {
-      "due": "Due Date",
-      "dueTime": "Change time",
-      "contexts": "errands +2",
-      "project": "Project",
-      "area": "No Area",
-      "priority": "Priority"
-     },
-     "dueDate": null,
-     "showDueTime": false,
-     "projectSelected": false,
-     "prioritiesEnabled": true,
-     "priority": null,
-     "areaId": null,
-     "contexts": [
-      "@errands",
-      "@desk",
-      "@home office"
+      "#errands",
+      "#home office"
      ],
      "focus": {
       "on": false,
@@ -8465,16 +8322,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "errands +2",
+      "contexts": "@desk, #errands, #home office",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8486,9 +8343,9 @@
      "priority": null,
      "areaId": null,
      "contexts": [
-      "@errands",
       "@desk",
-      "@home office"
+      "#errands",
+      "#home office"
      ],
      "focus": {
       "on": false,
@@ -8521,16 +8378,7 @@
      "pickers": {
       "project": null,
       "area": null,
-      "context": {
-       "query": "",
-       "items": [
-        "@computer",
-        "@home office",
-        "@phone"
-       ],
-       "addable": false,
-       "loading": false
-      },
+      "context": null,
       "priority": null
      },
      "bulk": null
@@ -8556,16 +8404,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "errands +1",
+      "contexts": "@desk, #errands, #home office",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8577,8 +8425,9 @@
      "priority": null,
      "areaId": null,
      "contexts": [
-      "@errands",
-      "@home office"
+      "@desk",
+      "#errands",
+      "#home office"
      ],
      "focus": {
       "on": false,
@@ -8614,9 +8463,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -8646,16 +8497,108 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "#errands, #home office",
+      "project": "Project",
+      "area": "No Area",
+      "priority": "Priority"
+     },
+     "dueDate": null,
+     "showDueTime": false,
+     "projectSelected": false,
+     "prioritiesEnabled": true,
+     "priority": null,
+     "areaId": null,
+     "contexts": [
+      "#errands",
+      "#home office"
+     ],
+     "focus": {
+      "on": false,
+      "canFocus": true,
+      "disabledReason": "Max 3 focus item(s)",
+      "label": "Add to today's focus"
+     },
+     "addAnother": false,
+     "expanded": true,
+     "moreLabel": "Hide options",
+     "quickDates": [
+      {
+       "label": "Today",
+       "selected": false
+      },
+      {
+       "label": "Tomorrow",
+       "selected": false
+      },
+      {
+       "label": "Next week",
+       "selected": false
+      }
+     ],
+     "customDate": {
+      "label": "Custom",
+      "accessibilityLabel": "Due Date: Due Date"
+     },
+     "dueTimeChip": null,
+     "pickers": {
+      "project": null,
+      "area": null,
+      "context": {
+       "query": "",
+       "items": [
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
+       ],
+       "addable": false,
+       "loading": false
+      },
+      "priority": null
+     },
+     "bulk": null
+    }
+   },
+   {
+    "writes": [],
+    "toasts": [],
+    "navigation": [],
+    "closed": false,
+    "highlight": null,
+    "sheet": {
+     "text": "Errands run @phone",
+     "note": "",
+     "saveEnabled": true,
+     "saveAndEditEnabled": true,
+     "preview": [
+      {
+       "id": "title",
+       "kind": "title",
+       "label": "Title",
+       "value": "Errands run",
+       "tone": "default"
+      },
+      {
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
+       "tone": "default"
+      }
+     ],
+     "labels": {
+      "due": "Due Date",
+      "dueTime": "Change time",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8724,16 +8667,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8779,9 +8722,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -8811,16 +8756,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8894,16 +8839,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "waiting room",
+      "contexts": "#waiting room",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8915,7 +8860,7 @@
      "priority": null,
      "areaId": null,
      "contexts": [
-      "@waiting room"
+      "#waiting room"
      ],
      "focus": {
       "on": false,
@@ -8951,9 +8896,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -8983,16 +8930,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "waiting room",
+      "contexts": "#waiting room",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9004,7 +8951,7 @@
      "priority": null,
      "areaId": null,
      "contexts": [
-      "@waiting room"
+      "#waiting room"
      ],
      "focus": {
       "on": false,
@@ -9063,16 +9010,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9141,16 +9088,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9196,9 +9143,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -9228,16 +9177,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "computer",
+      "contexts": "@computer",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9285,9 +9234,11 @@
       "context": {
        "query": "",
        "items": [
-        "@computer",
-        "@home office",
-        "@phone"
+        "#finance",
+        "#phone",
+        "#work",
+        "#computer",
+        "#home office"
        ],
        "addable": false,
        "loading": false
@@ -9317,16 +9268,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "computer",
+      "contexts": "@computer",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9384,11 +9335,13 @@
       "Errands run",
       {
        "status": "inbox",
-       "contexts": [
-        "@phone",
-        "@computer"
+       "tags": [
+        "#phone"
        ],
-       "areaId": "<undefined>"
+       "areaId": "<undefined>",
+       "contexts": [
+        "@computer"
+       ]
       }
      ],
      [
@@ -9398,11 +9351,13 @@
         "title": "Errands run",
         "initialProps": {
          "status": "inbox",
-         "contexts": [
-          "@phone",
-          "@computer"
+         "tags": [
+          "#phone"
          ],
-         "areaId": "<undefined>"
+         "areaId": "<undefined>",
+         "contexts": [
+          "@computer"
+         ]
         }
        }
       ]
@@ -9431,7 +9386,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9479,7 +9434,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9527,7 +9482,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9599,7 +9554,7 @@
      "labels": {
       "due": "09/24/2026",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9663,7 +9618,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9735,7 +9690,7 @@
      "labels": {
       "due": "09/28/2026",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9807,7 +9762,7 @@
      "labels": {
       "due": "09/28/2026, 3:30 PM",
       "dueTime": "3:30 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9879,7 +9834,7 @@
      "labels": {
       "due": "09/23/2026, 3:30 PM",
       "dueTime": "3:30 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9951,7 +9906,7 @@
      "labels": {
       "due": "10/05/2026, 3:30 PM",
       "dueTime": "3:30 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10023,7 +9978,7 @@
      "labels": {
       "due": "10/05/2026",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10095,7 +10050,7 @@
      "labels": {
       "due": "10/05/2026, 8:05 AM",
       "dueTime": "8:05 AM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10159,7 +10114,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10231,7 +10186,7 @@
      "labels": {
       "due": "09/23/2026, 7:00 AM",
       "dueTime": "7:00 AM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10303,7 +10258,7 @@
      "labels": {
       "due": "10/09/2026, 7:00 AM",
       "dueTime": "7:00 AM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10389,7 +10344,7 @@
      "labels": {
       "due": "10/09/2026, 7:00 AM",
       "dueTime": "7:00 AM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10488,7 +10443,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10544,7 +10499,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10600,7 +10555,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10672,7 +10627,7 @@
      "labels": {
       "due": "09/23/2026",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10769,7 +10724,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10817,7 +10772,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10865,7 +10820,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10913,7 +10868,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -10977,7 +10932,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11041,7 +10996,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11138,7 +11093,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11186,7 +11141,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11241,7 +11196,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11289,7 +11244,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11360,7 +11315,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11445,7 +11400,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11542,7 +11497,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11605,7 +11560,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11668,7 +11623,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11747,7 +11702,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11842,7 +11797,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11905,7 +11860,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -11968,7 +11923,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12047,7 +12002,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12144,7 +12099,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12192,7 +12147,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12245,16 +12200,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@deep work",
-       "kind": "context",
-       "value": "@deep work",
+       "id": "tag:#deep work",
+       "kind": "tag",
+       "value": "#deep work",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12307,16 +12262,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@deep work",
-       "kind": "context",
-       "value": "@deep work",
+       "id": "tag:#deep work",
+       "kind": "tag",
+       "value": "#deep work",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12385,16 +12340,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@deep work",
-       "kind": "context",
-       "value": "@deep work",
+       "id": "tag:#deep work",
+       "kind": "tag",
+       "value": "#deep work",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12471,16 +12426,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@deep work",
-       "kind": "context",
-       "value": "@deep work",
+       "id": "tag:#deep work",
+       "kind": "tag",
+       "value": "#deep work",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Launch",
       "area": "No Area",
       "priority": "Priority"
@@ -12556,16 +12511,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@deep work",
-       "kind": "context",
-       "value": "@deep work",
+       "id": "tag:#deep work",
+       "kind": "tag",
+       "value": "#deep work",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "09/24/2026",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Launch",
       "area": "No Area",
       "priority": "Priority"
@@ -12621,8 +12576,8 @@
       "plan review",
       {
        "status": "inbox",
-       "contexts": [
-        "@deep work"
+       "tags": [
+        "#deep work"
        ],
        "areaId": "<undefined>",
        "projectId": "p-launch",
@@ -12636,8 +12591,8 @@
         "title": "plan review",
         "initialProps": {
          "status": "inbox",
-         "contexts": [
-          "@deep work"
+         "tags": [
+          "#deep work"
          ],
          "areaId": "<undefined>",
          "projectId": "p-launch",
@@ -12660,7 +12615,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12713,16 +12668,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@deep work",
-       "kind": "context",
-       "value": "@deep work",
+       "id": "tag:#deep work",
+       "kind": "tag",
+       "value": "#deep work",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12762,8 +12717,8 @@
       "write notes",
       {
        "status": "inbox",
-       "contexts": [
-        "@deep work"
+       "tags": [
+        "#deep work"
        ],
        "areaId": "<undefined>"
       }
@@ -12775,8 +12730,8 @@
         "title": "write notes",
         "initialProps": {
          "status": "inbox",
-         "contexts": [
-          "@deep work"
+         "tags": [
+          "#deep work"
          ],
          "areaId": "<undefined>"
         }
@@ -12797,7 +12752,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12845,7 +12800,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12893,7 +12848,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12941,7 +12896,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -12994,16 +12949,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@deep work",
-       "kind": "context",
-       "value": "@deep work",
+       "id": "tag:#deep work",
+       "kind": "tag",
+       "value": "#deep work",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13043,8 +12998,8 @@
       "last one",
       {
        "status": "inbox",
-       "contexts": [
-        "@deep work"
+       "tags": [
+        "#deep work"
        ],
        "areaId": "<undefined>"
       }
@@ -13056,8 +13011,8 @@
         "title": "last one",
         "initialProps": {
          "status": "inbox",
-         "contexts": [
-          "@deep work"
+         "tags": [
+          "#deep work"
          ],
          "areaId": "<undefined>"
         }
@@ -13086,7 +13041,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13136,7 +13091,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13184,7 +13139,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13253,7 +13208,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13301,7 +13256,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13357,7 +13312,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13405,7 +13360,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13474,7 +13429,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13524,7 +13479,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13572,7 +13527,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13625,16 +13580,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@focus",
-       "kind": "context",
-       "value": "@focus",
+       "id": "tag:#focus",
+       "kind": "tag",
+       "value": "#focus",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13701,16 +13656,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@focus",
-       "kind": "context",
-       "value": "@focus",
+       "id": "tag:#focus",
+       "kind": "tag",
+       "value": "#focus",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13763,16 +13718,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@focus",
-       "kind": "context",
-       "value": "@focus",
+       "id": "tag:#focus",
+       "kind": "tag",
+       "value": "#focus",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13812,8 +13767,8 @@
       "y time",
       {
        "status": "inbox",
-       "contexts": [
-        "@focus"
+       "tags": [
+        "#focus"
        ],
        "areaId": "<undefined>"
       }
@@ -13825,8 +13780,8 @@
         "title": "y time",
         "initialProps": {
          "status": "inbox",
-         "contexts": [
-          "@focus"
+         "tags": [
+          "#focus"
          ],
          "areaId": "<undefined>"
         }
@@ -13847,7 +13802,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13900,16 +13855,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@focus time",
-       "kind": "context",
-       "value": "@focus time",
+       "id": "tag:#focus time",
+       "kind": "tag",
+       "value": "#focus time",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -13949,8 +13904,8 @@
       "z",
       {
        "status": "inbox",
-       "contexts": [
-        "@focus time"
+       "tags": [
+        "#focus time"
        ],
        "areaId": "<undefined>"
       }
@@ -13962,8 +13917,8 @@
         "title": "z",
         "initialProps": {
          "status": "inbox",
-         "contexts": [
-          "@focus time"
+         "tags": [
+          "#focus time"
          ],
          "areaId": "<undefined>"
         }
@@ -13984,7 +13939,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -14034,7 +13989,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -14090,7 +14045,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -14178,7 +14133,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -14226,7 +14181,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -14274,7 +14229,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -14375,7 +14330,7 @@
      "labels": {
       "due": "09/30/2026",
       "dueTime": "Change time",
-      "contexts": "home +1",
+      "contexts": "@home, @Home",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14441,7 +14396,7 @@
      "labels": {
       "due": "09/30/2026",
       "dueTime": "Change time",
-      "contexts": "home +1",
+      "contexts": "@home, @Home",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14559,7 +14514,7 @@
      "labels": {
       "due": "09/30/2026, 5:00 PM",
       "dueTime": "5:00 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14607,7 +14562,7 @@
      "labels": {
       "due": "09/30/2026, 5:00 PM",
       "dueTime": "5:00 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14663,7 +14618,7 @@
      "labels": {
       "due": "09/30/2026, 5:00 PM",
       "dueTime": "5:00 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14738,7 +14693,7 @@
      "labels": {
       "due": "09/30/2026, 5:00 PM",
       "dueTime": "5:00 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14794,7 +14749,7 @@
      "labels": {
       "due": "09/30/2026, 5:00 PM",
       "dueTime": "5:00 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14869,7 +14824,7 @@
      "labels": {
       "due": "09/30/2026, 5:00 PM",
       "dueTime": "5:00 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14917,7 +14872,7 @@
      "labels": {
       "due": "09/30/2026, 5:00 PM",
       "dueTime": "5:00 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14973,7 +14928,7 @@
      "labels": {
       "due": "09/30/2026, 5:00 PM",
       "dueTime": "5:00 PM",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -15058,7 +15013,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Old stuff",
       "area": "No Area",
       "priority": "Priority"
@@ -15106,7 +15061,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Old stuff",
       "area": "No Area",
       "priority": "Priority"
@@ -15154,7 +15109,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Old stuff",
       "area": "No Area",
       "priority": "Priority"
@@ -15204,7 +15159,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -15252,7 +15207,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -15300,7 +15255,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -15350,7 +15305,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -15398,7 +15353,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -15446,7 +15401,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -15510,7 +15465,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -15580,7 +15535,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Launch",
       "area": "No Area",
       "priority": "Priority"
@@ -15644,7 +15599,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Home",
       "priority": "Priority"
@@ -15739,7 +15694,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Work",
       "priority": "Priority"
@@ -15787,7 +15742,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Work",
       "priority": "Priority"
@@ -15835,7 +15790,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Work",
       "priority": "Priority"
@@ -15899,7 +15854,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "Work",
       "priority": "Priority"
@@ -16000,7 +15955,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16053,16 +16008,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@errands",
-       "kind": "context",
-       "value": "@errands",
+       "id": "tag:#errands",
+       "kind": "tag",
+       "value": "#errands",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16115,16 +16070,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@errands",
-       "kind": "context",
-       "value": "@errands",
+       "id": "tag:#errands",
+       "kind": "tag",
+       "value": "#errands",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16182,16 +16137,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@errands",
-       "kind": "context",
-       "value": "@errands",
+       "id": "tag:#errands",
+       "kind": "tag",
+       "value": "#errands",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16244,16 +16199,16 @@
        "tone": "default"
       },
       {
-       "id": "context:@errands",
-       "kind": "context",
-       "value": "@errands",
+       "id": "tag:#errands",
+       "kind": "tag",
+       "value": "#errands",
        "tone": "default"
       }
      ],
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16306,8 +16261,8 @@
         "title": "Buy eggs",
         "initialProps": {
          "status": "inbox",
-         "contexts": [
-          "@errands"
+         "tags": [
+          "#errands"
          ],
          "areaId": "<undefined>"
         }
@@ -16346,7 +16301,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16402,7 +16357,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16458,7 +16413,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16526,7 +16481,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16574,7 +16529,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16653,7 +16608,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16716,7 +16671,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16779,7 +16734,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16854,7 +16809,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16904,7 +16859,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -16952,7 +16907,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "Contexts",
+      "contexts": "Tags",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"

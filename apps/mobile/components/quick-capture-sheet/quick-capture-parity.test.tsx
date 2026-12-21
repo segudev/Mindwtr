@@ -886,24 +886,6 @@ describe('React Native capture popup parity fixture', () => {
     const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8'));
     const { observations, provenance: _provenance, ...frozenInputs } = fixture;
     expect(frozenInputs).toEqual(inputs);
-    // The core fixture also drives legacy context-only hosts. The RN picker now
-    // treats unprefixed additions as tags and lists both kinds side by side.
-    const plainLabels = new Set(['@errands', '@home office', '@waiting room']);
-    for (const step of observations['the context picker: toggle, add from the query, remove and clear']) {
-      const sheet = step.sheet;
-      if (!sheet) continue;
-      const direct: string[] = sheet.contexts;
-      sheet.contexts = [
-        ...direct.filter(token => !plainLabels.has(token)),
-        ...direct.filter(token => plainLabels.has(token)).map(token => '#' + token.slice(1)),
-      ];
-      if (sheet.pickers.context?.query === '') sheet.pickers.context.items.push('#finance', '#work');
-    }
-    for (const scenario of selected) {
-      for (const { sheet } of observations[scenario.name]) {
-        if (sheet) sheet.labels.contexts = sheet.contexts.join(', ') || 'Tags';
-      }
-    }
     for (const scenario of selected) {
       expect({ [scenario.name]: captured[scenario.name] }).toEqual({ [scenario.name]: observations[scenario.name] });
     }
