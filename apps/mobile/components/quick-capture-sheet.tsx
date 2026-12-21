@@ -484,7 +484,7 @@ export function QuickCaptureSheet({
   focusSessionRef.current = { visible, openRequestId };
   const initialFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusedCount = getFocusedCount();
-  const labels = getQuickCaptureLabels(options, { projects, areas, settings, focusedCount, t, formatDate: safeFormatDate });
+  const labels = getQuickCaptureLabels({ ...options, contexts: contextTags }, { projects, areas, settings, focusedCount, t, formatDate: safeFormatDate });
   const { prioritiesEnabled, canFocus: canFocusNewTask, focusDisabledReason: focusNewTaskDisabledReason } = labels;
 
 
@@ -1454,7 +1454,7 @@ export function QuickCaptureSheet({
         autocompleteTags={quickAddParseOptions.knownTags ?? []}
         onAutocompleteProject={(id) => editOptions({ type: 'selectDestination', destination: { kind: 'project', id } })}
         areaLabel={labels.area}
-        contextLabel={contextTags.length ? contextTags.join(', ') : t('taskEdit.tagsLabel')}
+        contextLabel={labels.contexts}
         dueDate={dueDate}
         dueLabel={labels.due}
         dueTimeLabel={labels.dueTime}

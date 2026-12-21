@@ -384,8 +384,8 @@ export function getQuickCaptureLabels(
         due: dueDate ? formatDate(dueDate, options.dueDateHasTime ? 'Pp' : 'P') : t('taskEdit.dueDateLabel'),
         dueTime: dueDate && options.dueDateHasTime ? formatDate(dueDate, 'p') : t('calendar.changeTime'),
         contexts: options.contexts.length === 0
-            ? t('taskEdit.contextsLabel')
-            : `${options.contexts[0].replace(/^@+/, '')}${options.contexts.length > 1 ? ` +${options.contexts.length - 1}` : ''}`,
+            ? t('taskEdit.tagsLabel')
+            : `${options.contexts[0].replace(/^[@#]+/, '')}${options.contexts.length > 1 ? ` +${options.contexts.length - 1}` : ''}`,
         project: project ? project.title : t('taskEdit.projectLabel'),
         projectSelected: Boolean(project),
         area: options.areaId
@@ -781,7 +781,7 @@ export function buildQuickCaptureView(text: string, options: QuickCaptureOptions
             reset: { type: 'resetProject' },
         },
         area: { label: labels.area, accessibilityLabel: `${t('taskEdit.areaLabel')}: ${labels.area}`, reset: { type: 'selectArea', areaId: null } },
-        contexts: { label: labels.contexts, accessibilityLabel: `${t('taskEdit.contextsLabel')}: ${labels.contexts}`, reset: { type: 'clearContexts' } },
+        contexts: { label: labels.contexts, accessibilityLabel: `${t('taskEdit.tagsLabel')}: ${labels.contexts}`, reset: { type: 'clearContexts' } },
         priority: labels.prioritiesEnabled
             ? {
                 label: labels.priority,
@@ -903,7 +903,7 @@ export function buildQuickCaptureContextPicker(options: QuickCaptureOptions, con
     const trimmed = query.trim();
     const isSelected = (token: string) => options.contexts.some((item) => sameToken(item, token));
     return {
-        title: t('taskEdit.contextsLabel'),
+        title: t('taskEdit.tagsLabel'),
         placeholder: t('taskEdit.contextsPlaceholder'),
         clear: { label: t('common.clear'), edit: { type: 'clearContexts' } as QuickCaptureEdit },
 
