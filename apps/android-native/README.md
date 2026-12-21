@@ -71,6 +71,21 @@ cd apps/android-native/android
 ./gradlew :app:assembleDebug --offline
 ```
 
+For a smaller APK on ARM64 phones, run the following from `apps/android-native/android`.
+Omit the ABI property for a universal APK. The release variant uses the production app ID and requires release signing for installation.
+Use the isolated benchmark variant for device tests.
+
+```sh
+./gradlew -Pmindwtr.abis=arm64-v8a :app:assemblePlayRelease
+./gradlew -Pmindwtr.abis=arm64-v8a :app:assemblePlayBenchmark :app:assemblePlayBenchmarkSeed
+node --test ../scripts/locale-assets.test.mjs
+```
+
+Release and benchmark share R8 and resource shrinking. The debuggable seed APK only prepares the benchmark database.
+The bundle includes English and loads other dictionaries from the packaged `mindwtr-locales/` directory on demand.
+Keep that directory beside the bundle when testing it outside Android. The trace variant uses the main assets.
+A successful packaged bytecode load skips device compilation. A failed load still falls back to JavaScript source and rebuilds the cache.
+
 The build needs the Android NDK `27.1.12297006` and CMake `3.22.1` (SDK packages `ndk;27.1.12297006` and `cmake;3.22.1`): it compiles RN's File Sync lock C++ (`apps/mobile/modules/sync-file-lock/android/src/main/cpp`, pass S5) into `libsync-file-lock.so` for every ABI, as RN's build does. A F-Droid or IzzyOnDroid recipe for this app must install both (RN's recipe already builds native code). The build also regenerates `core-host.js` from current core source. Install only the resulting development APK (`android/app/build/outputs/apk/play/debug/app-play-debug.apk`; the FOSS channel's is `apk/foss/debug/app-foss-debug.apk`) into the isolated development package. A clean install creates an app-private SQLite checkpoint before core schema setup. On later launches, the first checkpoint is retained. The checkpoint file and its directory entry are synced before task writes. Every core data load is checked against storage row counts, including the load during contract activation. A failed check shows only the failure message and offers no command. A capture that fails keeps its draft locked to its exact retry (the same capture UUID).
 
 The checkpoint is a SQLite `VACUUM INTO` snapshot, so it includes committed WAL content. This development app has no other recoverable user data yet. It writes RN's diagnostics log, `files/logs/mindwtr.log`, with RN's rules from core's `diagnostics-log.ts` (the Debug logging switch or a forced line, RN's JSON line and sanitizer, the 500,000-byte cap, one write at a time) through Kotlin's `DiagnosticsLogFile`, one unbuffered append per line on the engine thread; every core log line also goes to logcat. It is not a tester build: a tester build needs upgrade and recovery validation and the remaining workflows before distribution.

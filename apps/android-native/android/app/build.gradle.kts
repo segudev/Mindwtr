@@ -98,6 +98,9 @@ android {
         getByName("debug") { launcherIdentity() }
 
         getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
             buildConfigField("boolean", "RN_STORAGE", "true")
             buildConfigField("String", "ANALYTICS_HEARTBEAT_URL", quoted(rnHeartbeatUrl))
@@ -119,9 +122,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
 
             buildConfigField("boolean", "RN_STORAGE", "false")
-            isMinifyEnabled = true
             isProfileable = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             buildConfigField("String", "ANALYTICS_HEARTBEAT_URL", "\"\"")
             buildConfigField("boolean", "DONATION_PROMPT", "false")
             launcherIdentity()
@@ -131,6 +132,7 @@ android {
         create("benchmarkSeed") {
             initWith(getByName("benchmark"))
             isDebuggable = true
+            isShrinkResources = false
             isMinifyEnabled = false
             launcherIdentity()
         }
@@ -312,11 +314,15 @@ val buildCoreBundle by tasks.registering(Exec::class) {
         fileTree(workingDir.resolve("packages/core/src")),
         fileTree(workingDir.resolve("apps/android-native/bundle")),
         workingDir.resolve("apps/android-native/scripts/build-bundle.mjs"),
+        workingDir.resolve("apps/android-native/scripts/locale-assets.mjs"),
+        workingDir.resolve("apps/android-native/scripts/android-host-table.mjs"),
+        workingDir.resolve("apps/android-native/scripts/lazy-chrono.mjs"),
         workingDir.resolve("bun.lock"),
         workingDir.resolve("package.json"),
         workingDir.resolve("packages/core/package.json"),
     )
     outputs.file("src/main/assets/core-host.js")
+    outputs.dir("src/main/assets/mindwtr-locales")
 }
 
 

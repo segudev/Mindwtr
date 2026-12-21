@@ -1941,6 +1941,12 @@ const activateAndVerify = async (adapter: ValidatedSqliteAdapter, recoveryLoad =
     await adapter.verifyActivation({
         tasks: loaded._allTasks, projects: loaded._allProjects, sections: loaded._allSections, areas: loaded._allAreas, people: loaded._allPeople,
     });
+    // Android renders Inbox through menuRead. Activation and recovery only
+    // need the verified store, not a second projection of its first 50 rows.
+    if (globalThis.__mindwtrHostPlatform === 'android') {
+        traceStep('');
+        return {};
+    }
     traceStep('js:inboxWindow');
     const inbox = unwrap(contract.getInboxWindow({ offset: 0, limit: 50 }));
     traceStep('');

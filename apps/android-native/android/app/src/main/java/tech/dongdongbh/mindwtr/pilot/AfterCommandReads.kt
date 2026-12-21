@@ -3,6 +3,11 @@ package tech.dongdongbh.mindwtr.pilot
 
 internal object AfterCommandReads {
 
+    private val taskOnly = setOf("saveDraft", "complete", "completeUndo", "taskFocus", "update", "capture", "captureLines")
+
+    fun taskTarget(kind: String, screen: Screen, needsFullRead: Boolean, projectsTab: Boolean): Screen? =
+        screen.takeIf { kind in taskOnly && !needsFullRead && (screen != Screen.Projects || projectsTab) }
+
     enum class Read { Search, Menu, Focus, Projects, AllLists }
 
 

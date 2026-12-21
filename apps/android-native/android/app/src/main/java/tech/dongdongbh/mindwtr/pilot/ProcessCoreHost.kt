@@ -184,6 +184,10 @@ internal object ProcessCoreHost {
             calendars = HostCalendars(app), documents = HostDocuments(app), syncLock = HostSyncLock(app),
             appSearch = HostAppSearch(app, app.getString(R.string.mindwtr_link_scheme)),
             gmail = (gmail ?: GmailAuthorization(app).also { gmail = it })::call, gmailReceipts = HostGmailReceipts(if (sandbox) Workspace.dir(app, "GmailCapture", true) else File(app.filesDir, "GmailCapture")),
+            localeAsset = { name ->
+                require(name.matches(Regex("[a-zA-Z-]+")))
+                app.assets.open("mindwtr-locales/$name.json").bufferedReader().use { it.readText() }
+            },
             voice = HostVoice.forApp(app)::call, dropbox = dropbox(app))
     }
 

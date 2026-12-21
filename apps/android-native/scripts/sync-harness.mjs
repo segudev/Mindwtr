@@ -7,7 +7,7 @@ import { argon2id } from '@noble/hashes/argon2.js';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer, request as httpRequest } from 'node:http';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 import vm from 'node:vm';
@@ -65,6 +65,10 @@ export const hostDevice = async ({
     };
     const statement = (sql, run, json = '') => { fault(sql, 'before', json); const result = run(); fault(sql, 'after', json); return result; };
     const bridge = {
+        localeAsset: guarded((name) => {
+            if (!/^[a-zA-Z-]+$/.test(name)) throw new Error('Invalid locale');
+            return readFileSync(resolve(dirname(bundle), 'mindwtr-locales', name + '.json'), 'utf8');
+        }),
         sqlRun: guarded((sql, json) => statement(sql, () => { database.prepare(sql).all(...params(json)); return null; }, json)),
         sqlAll: guarded((sql, json) => statement(sql, () => JSON.stringify(database.prepare(sql).all(...params(json))), json)),
         sqlExec: guarded((sql) => statement(sql, () => { database.exec(sql); return null; })),

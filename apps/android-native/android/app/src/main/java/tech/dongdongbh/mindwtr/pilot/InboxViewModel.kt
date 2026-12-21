@@ -157,6 +157,8 @@ private class EditorDrafts(private val dir: File) {
     fun deleteExcept(key: String?) { dir.listFiles()?.forEach { if (it.name != "editor-$key.json") it.delete() } }
 }
 
+// Enough for the initial viewport. Subsequent reads keep the normal page size.
+internal const val FIRST_PAGE = 16
 private const val PAGE = 50
 
 const val RELATIVE_AMOUNT = "relativeAmount"
@@ -185,7 +187,7 @@ private const val VIEW_WINDOW = 100
 private class Stepped(val view: EditorModel, val checklist: String?, val focusId: String?)
 
 
-private data class Depth(val focus: Map<String, Int>, val project: String?, val projectItems: Int, val controls: String)
+private data class Depth(val focus: Map<String, Int>, val project: String?, val projectItems: Int, val controls: String, val initial: Boolean = false)
 
 
 private class Lists(val focus: FocusView?, val projects: ProjectsView?, val projectId: String?, val project: ProjectDetail?, val areas: AreaFilter)
@@ -490,6 +492,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
     override fun onCleared() {
+        cleared = true
         ProcessCoreHost.unlistenSync(syncListener)
         entries.close()
         routeWrites.shutdown()
@@ -512,7 +515,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         ProcessCoreHost.listenSync(syncListener)
         viewModelScope.launch { while (true) { kotlinx.coroutines.delay(ARCHIVE_RETENTION_MS); runArchiveRetention() } }
         saved["projectRequestId"] = projectRequestId
-        val at = depth()
+        val at = depth().copy(initial = true)
         val savedDraft = editorKey?.let(drafts::read)
         drafts.deleteExcept(if (savedDraft != null) editorKey else null)
         if (savedDraft == null) keepKey(null)
@@ -544,14 +547,19 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 val lastRoute = if (freshStart && harnessStart.isEmpty() && entries.head == null) runCatching { runtime.sessionRestoreRead().optJSONObject("route") }
                     .onFailure { Log.w(CoreHost.TAG, "Last screen not read ${failureForLog(it)}") }.getOrNull() else null
 
+                // Resolve the common restored Inbox before projecting the default Focus tab.
+                // An incoming intent still wins if it arrives during the read.
+                val restoreInbox = lastRoute?.optString("pathname") == "/inbox"
+                val initialTab = if (restoreInbox) Screen.Inbox else screen
                 val lists = try {
-                    read(runtime, at, screen)
+                    read(runtime, at, initialTab)
                 } catch (failure: Throwable) {
 
                     ProcessCoreHost.failure?.let { pending -> ui { host = runtime; restore(pending, storedProcessing, storedCapture); keepRoutes() }; return@Thread }
                     throw failure
                 }
 
+                val firstInbox = if (restoreInbox) runCatching { menu.readInitialInbox(runtime) }.getOrNull() else null
                 val sheet = runCatching { menu.readSheet(runtime) }.getOrNull()
 
                 val restored = savedDraft?.let { draft ->
@@ -559,15 +567,17 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                         .onFailure { Log.w(CoreHost.TAG, "Editor draft not restored ${failureForLog(it)}") }.getOrNull()
                 }
                 ui {
+                    if (restoreInbox && entries.head == null) show(Screen.Inbox)
                     host = runtime; showLists(lists, ++issued); writable = true; loading = false
+                    initialFocus = lists.focus
 
                     if (screen == Screen.Focus && lists.focus == null) refreshFocus()
                     if (screen == Screen.Projects && lists.projects == null) refreshProjects()
                     if (slowStart) logSlowStart(runtime, "boot")
 
 
-                    ProcessCoreHost.aboutStartup(runtime)
-                    prompts.start(runtime)
+                    // Fully drawn is not guaranteed for locked or interrupted launches.
+                    main.postDelayed({ startSecondaryFeatures() }, SYNC_FALLBACK_MS)
 
                     voice.refreshDefault()
                     if (screen != Screen.Inbox) ProcessCoreHost.startDeferredSync()
@@ -580,13 +590,13 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     if (reopenProcessing != null) resumeProcessing(reopenProcessing) else processingStore.delete()
                     if (reopenCapture != null) resumeCapture(reopenCapture) else captureStore.delete()
 
-                    menu.start(sheet)
+                    menu.start(sheet, firstInbox)
                     captureModal.resume()
 
-                    if (entries.head == null) lastRoute?.let { entries.openRestored(it.getString("pathname"), it.optJSONObject("params") ?: JSONObject()) }
+                    if (!restoreInbox && entries.head == null) lastRoute?.let { entries.openRestored(it.getString("pathname"), it.optJSONObject("params") ?: JSONObject()) }
                     keepRoutes()
-
                     menu.settings.transfer.leftover()
+
                     search?.let { current ->
                         readSearch()
 
@@ -626,10 +636,30 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
+    private var secondaryStarted = false
+    private var cleared = false
+
+    private fun startSecondaryFeatures() {
+        val runtime = host ?: return
+        if (secondaryStarted || cleared || !writable) return
+        secondaryStarted = true
+        ProcessCoreHost.aboutStartup(runtime)
+        prompts.start(runtime)
+    }
+
+    internal var rowCompositions = 0
+    internal var rowRecompositions = 0
+
     fun contentShown() {
-        if (focus == null) refreshFocus()
-        if (projects == null) refreshProjects()
+        if (BuildConfig.BUILD_TYPE == "benchmark") {
+            fun report(stage: String) {
+                Log.i(CoreHost.TAG, "Row work stage=$stage created=$rowCompositions recomposed=$rowRecompositions")
+            }
+            report("drawn")
+            main.postDelayed({ if (!cleared) report("settled") }, 2000L)
+        }
         ProcessCoreHost.contentShown()
+        startSecondaryFeatures()
     }
 
 
@@ -1189,6 +1219,18 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
+    private var initialFocus: FocusView? = null
+
+    internal fun needsFocusReadOnResume(): Boolean {
+        val first = initialFocus
+        initialFocus = null
+        return first == null || first !== focus || first.needsExpansion(focusView)
+    }
+
+    private fun FocusView.needsExpansion(state: FocusViewState) = sections.any {
+        state.shows(it.key, it.keepsOpen) && it.rows.size < minOf(it.rowTotal, PAGE)
+    }
+
     fun refreshFocus() {
 
         if (focus == null && busy) return menu.whenIdle(::refreshFocus)
@@ -1327,6 +1369,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun toggleFocusSection(key: String, shown: Map<String, Boolean>) {
         focusView = focusView.toggledSection(key, shown)
         focusView.save(prefs)
+        if (focus?.needsExpansion(focusView) == true) refreshFocus()
     }
 
 
@@ -1351,6 +1394,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun toggleFocusOnly() {
         focusView = focusView.toggledFocusOnly()
         focusView.save(prefs)
+        if (focus?.needsExpansion(focusView) == true) refreshFocus()
     }
 
     fun showAreaSheet(open: Boolean) { areaSheet = open }
@@ -2366,6 +2410,20 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
+    private fun refreshAfter(action: FailedAction, stale: Boolean) {
+        // A task-only write cannot change voice defaults or the area filter.
+        // Tabs re-read on resume, Home requests its project list on open.
+        val target = AfterCommandReads.taskTarget(action.kind, screen,
+            stale || search != null || menu.screen != null || menu.sheet || openProjectId != null,
+            menu.quickView == "projects")
+        when (target) {
+            Screen.Focus -> refreshFocus()
+            Screen.Projects -> refreshProjects()
+            Screen.Inbox -> menu.refresh()
+            null -> refreshAll()
+        }
+    }
+
     private fun refreshAll(synced: Boolean = false) {
         val at = depth()
         if (synced) {
@@ -2461,9 +2519,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    private fun readFocus(runtime: CoreHost, start: FocusView?, depth: Map<String, Int>, controls: String, edit: String = ""): FocusView {
+    private fun readFocus(runtime: CoreHost, start: FocusView?, depth: Map<String, Int>, controls: String, edit: String = "", initial: Boolean = false): FocusView {
         val folds = focusFolds().toString()
-        var view = start ?: FocusView.parse(runtime.focus(PAGE, controls, edit, folds))
+        var view = start ?: FocusView.parse(runtime.focus(if (initial) FIRST_PAGE else PAGE, controls, edit, folds))
         val state = view.state.toString()
         for ((key, want) in depth) {
             while (true) {
@@ -2485,7 +2543,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     private fun read(runtime: CoreHost, at: Depth, shown: Screen? = null) = Lists(
-        if (shown == null || shown == Screen.Focus) readFocus(runtime, null, at.focus, at.controls) else null,
+        if (shown == null || shown == Screen.Focus) readFocus(runtime, null, at.focus, at.controls, initial = at.initial) else null,
         if (shown == null || shown == Screen.Projects) ProjectsView.parse(runtime.projects(projectTagFilter)) else null,
         at.project,
         if (shown == null || shown == Screen.Projects) readOpen(runtime, at) else null,
@@ -2622,7 +2680,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             } finally {
                 ui {
                     busy = false
-                    if ((done || stale) && action != null) refreshAll()
+                    if ((done || stale) && action != null) refreshAfter(action, stale)
                     finished?.invoke()
                 }
             }

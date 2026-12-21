@@ -38,8 +38,8 @@ sealed class FocusRowMenu {
 }
 
 
-fun focusMenuIds(view: FocusView?): FocusMenuIds {
-    val sections = view?.sections.orEmpty()
+fun focusMenuIds(view: FocusView?, state: FocusViewState? = null): FocusMenuIds {
+    val sections = view?.sections.orEmpty().filter { state?.shows(it.key, it.keepsOpen) != false }
     fun rows(review: Boolean) = sections.flatMap { section -> if ((section.key == "reviewDue") == review) section.rows.map { it.id } else emptyList() }
         .toSet().toList().take(500)
     return FocusMenuIds(rows(review = false), rows(review = true))

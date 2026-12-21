@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +113,9 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Let the first page draw before expanding it. Later resumes and
+            // minute ticks still refresh time-sensitive sections.
+            if (model.needsFocusReadOnResume()) withFrameNanos { } else delay(60_000)
             while (true) {
                 model.refreshFocus()
                 delay(60_000)
@@ -120,9 +124,10 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
     }
     var rowMenu by remember { mutableStateOf<FocusRowMenu?>(null) }
     var rowMenus by remember { mutableStateOf<FocusRowMenus?>(null) }
-    val menuIds = remember(model.focus) { focusMenuIds(model.focus) }
+    val menuIds = remember(model.focus, model.focusView) { focusMenuIds(model.focus, model.focusView) }
     LaunchedEffect(menuIds, model.busy, model.failedAction) {
-        if (!model.busy && model.failedAction == null) model.readFocusRowMenus(menuIds) { rowMenus = it }
+        if (menuIds.defer.isEmpty() && menuIds.review.isEmpty()) rowMenus = null
+        else if (!model.busy && model.failedAction == null) model.readFocusRowMenus(menuIds) { rowMenus = it }
     }
     with(model) {
         val c = LocalTheme.current.colors
