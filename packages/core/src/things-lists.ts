@@ -137,8 +137,9 @@ export function getThingsMovePatch(
     const queuedStar = task.isFocusedToday && getThingsDay(task.startTime) > today ? { isFocusedToday: false } : {};
     const day = destination.startsWith('day:') ? destination.slice('day:'.length) : today;
     if (!DAY_KEY_PATTERN.test(day) || !safeParseDate(day)) return undefined;
+    const status = task.status === 'waiting' ? 'waiting' : 'next';
     if (destination === 'today' || destination.startsWith('day:')) {
-        return { status: 'next', startTime: getStartOnDay(task, day), ...(day > today ? leaveToday : queuedStar) };
+        return { status, startTime: getStartOnDay(task, day), ...(day > today ? leaveToday : queuedStar) };
     }
     switch (destination) {
         case 'inbox':
@@ -153,7 +154,7 @@ export function getThingsMovePatch(
         case 'evening': {
             const kept = getStartOnDay(task, today);
             const startTime = isTaskThisEvening({ startTime: kept }, today) ? kept : `${today}T${THINGS_EVENING_HOUR}:00`;
-            return { status: 'next', startTime, ...queuedStar };
+            return { status, startTime, ...queuedStar };
         }
         case 'anytime':
             return { status: 'next', startTime: undefined, ...leaveToday };

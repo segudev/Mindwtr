@@ -174,6 +174,13 @@ describe('patches', () => {
         }
     });
 
+    it('keeps a task waiting when only its date changes', () => {
+        for (const destination of ['today', 'evening', 'day:2026-10-25'] as const) {
+            expect(getThingsMovePatch(destination, task('a', { status: 'waiting' }), now)).toHaveProperty('status', 'waiting');
+            expect(getThingsMovePatch(destination, task('a', { status: 'someday' }), now)).toHaveProperty('status', 'next');
+        }
+    });
+
     it('promotes only inbox tasks when filing them', () => {
         for (const destination of ['project:p', 'area:a'] as const) {
             expect(getThingsMovePatch(destination, task('a', { status: 'inbox' }), now)).toHaveProperty('status', 'next');
