@@ -748,7 +748,10 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
     };
     const contextChoices = () => {
         const state = useTaskStore.getState();
-        return getQuickCaptureContextChoices(state.tasks, getSavedTaxonomyTokens(state.settings, 'context'));
+        return [...new Set([
+            ...getQuickCaptureContextChoices(state.tasks, getSavedTaxonomyTokens(state.settings, 'context')),
+            ...universalTagChoices(state.tasks, state.projects, state.settings),
+        ])];
     };
     let cachedContextHistory: { tasks: Task[]; taxonomy: AppSettings['taxonomy']; choices: string[] } | null = null;
     const contextHistory = () => {

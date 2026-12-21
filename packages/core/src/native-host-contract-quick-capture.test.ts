@@ -389,7 +389,6 @@ describe('native host contract: the capture popup', () => {
         const picker = (query: string) => value(host.getQuickCaptureView({ text: 'Plan', options, picker: { kind: 'context', query } })).picker;
         expect(picker('')?.items.some((item) => item.label === '@archived-only')).toBe(false);
         expect(picker('arch')?.items).toMatchObject([{ label: '@archived-only' }]);
-        expect(picker('@home office, arch')?.items).toMatchObject([{ label: '@archived-only' }]);
         expect(picker('dele')?.items).toEqual([]);
     });
 

@@ -1,7 +1,7 @@
 {
  "provenance": {
   "command": "cd apps/mobile && MINDWTR_CAPTURE_QUICK_CAPTURE=1 MINDWTR_CAPTURE_QUICK_CAPTURE_COMMIT=$(git rev-parse HEAD) bunx vitest run components/quick-capture-sheet/quick-capture-parity.test.tsx",
-  "capturedAt": "ab3ba7d762d3be657c10807cb52d55af3ed71ece"
+  "capturedAt": "188054d0d6c7ec7649b4c705388dac71e7ac87c0"
  },
  "timeZone": "America/New_York",
  "now": "2026-09-23T14:00:00.000Z",
@@ -7832,7 +7832,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@phone",
+      "contexts": "phone",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7893,7 +7893,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@phone",
+      "contexts": "phone",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -7948,7 +7948,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@phone, @desk, #errands",
+      "contexts": "phone +2",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8011,7 +8011,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@phone, @desk, #errands",
+      "contexts": "phone +2",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8070,7 +8070,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@phone, @desk, #errands, #home office",
+      "contexts": "phone +3",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8134,7 +8134,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@desk, #errands, #home office",
+      "contexts": "desk +2",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8197,7 +8197,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@desk, #errands, #home office",
+      "contexts": "desk +2",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8249,7 +8249,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@desk, #errands, #home office",
+      "contexts": "desk +2",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8331,7 +8331,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@desk, #errands, #home office",
+      "contexts": "desk +2",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8413,7 +8413,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@desk, #errands, #home office",
+      "contexts": "desk +2",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8506,7 +8506,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "#errands, #home office",
+      "contexts": "errands +1",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8848,7 +8848,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "#waiting room",
+      "contexts": "waiting room",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -8939,7 +8939,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "#waiting room",
+      "contexts": "waiting room",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9186,7 +9186,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@computer",
+      "contexts": "computer",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -9277,7 +9277,7 @@
      "labels": {
       "due": "Due Date",
       "dueTime": "Change time",
-      "contexts": "@computer",
+      "contexts": "computer",
       "project": "Project",
       "area": "No Area",
       "priority": "Priority"
@@ -14330,7 +14330,7 @@
      "labels": {
       "due": "09/30/2026",
       "dueTime": "Change time",
-      "contexts": "@home, @Home",
+      "contexts": "home +1",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"
@@ -14396,7 +14396,7 @@
      "labels": {
       "due": "09/30/2026",
       "dueTime": "Change time",
-      "contexts": "@home, @Home",
+      "contexts": "home +1",
       "project": "Home Repairs",
       "area": "No Area",
       "priority": "High"

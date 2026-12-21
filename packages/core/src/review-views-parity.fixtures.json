@@ -127,10 +127,10 @@
     "id": "n-launch",
     "title": "Draft launch post",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-21T12:00:00.000Z",
     "updatedAt": "2026-09-21T12:00:00.000Z",
     "projectId": "p-launch",
@@ -140,10 +140,10 @@
     "id": "n-demo",
     "title": "Record demo",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-21T12:00:00.000Z",
     "updatedAt": "2026-09-21T12:00:00.000Z",
     "projectId": "p-launch",
@@ -215,10 +215,10 @@
     "id": "n-passport",
     "title": "Renew passport",
     "status": "next",
-    "contexts": [
-     "@errands"
+    "contexts": [],
+    "tags": [
+     "#errands"
     ],
-    "tags": [],
     "createdAt": "2026-09-10T12:00:00.000Z",
     "updatedAt": "2026-09-10T12:00:00.000Z",
     "areaId": "a-home",
@@ -228,11 +228,11 @@
     "id": "n-rent",
     "title": "Pay rent",
     "status": "next",
-    "contexts": [
-     "@computer",
-     "@home"
+    "contexts": [],
+    "tags": [
+     "#computer",
+     "#home"
     ],
-    "tags": [],
     "createdAt": "2026-09-15T12:00:00.000Z",
     "updatedAt": "2026-09-15T12:00:00.000Z",
     "dueDate": "2026-09-23",
@@ -253,10 +253,10 @@
     "id": "n-logo",
     "title": "Sketch logo",
     "status": "next",
-    "contexts": [
-     "@computer"
+    "contexts": [],
+    "tags": [
+     "#computer"
     ],
-    "tags": [],
     "createdAt": "2026-09-19T12:00:00.000Z",
     "updatedAt": "2026-09-19T12:00:00.000Z",
     "projectId": "p-side"
@@ -265,10 +265,10 @@
     "id": "n-bike",
     "title": "Fix bike",
     "status": "next",
-    "contexts": [
-     "@errands"
+    "contexts": [],
+    "tags": [
+     "#errands"
     ],
-    "tags": [],
     "createdAt": "2026-08-01T12:00:00.000Z",
     "updatedAt": "2026-08-20T12:00:00.000Z"
    },
@@ -276,11 +276,10 @@
     "id": "n-cv",
     "title": "Update CV",
     "status": "next",
-    "contexts": [
-     "@computer"
-    ],
+    "contexts": [],
     "tags": [
-     "#career"
+     "#career",
+     "#computer"
     ],
     "createdAt": "2026-09-20T12:00:00.000Z",
     "updatedAt": "2026-09-20T12:00:00.000Z"
@@ -3531,12 +3530,12 @@
        false
       ],
       [
-       "n-van",
+       "n-pack",
        false,
        false
       ],
       [
-       "n-pack",
+       "n-van",
        false,
        false
       ],
@@ -4447,7 +4446,7 @@
       "Work",
       "2 projects · 2 tasks",
       "Launch",
-      "1 active task · Has Next Action",
+      "1 active task · Scheduled",
       "Vendor contract",
       "1 active task · Waiting",
       "Home",
@@ -4507,10 +4506,10 @@
        ]
       ],
       [
-       "Launch, 1 active task · Has Next Action",
+       "Launch, 1 active task · Scheduled",
        true,
        [
-        "#10b981"
+        "#f59e0b"
        ],
        [
         "#0f172a",
@@ -4726,7 +4725,7 @@
       "Work",
       "2 projects · 2 tasks",
       "Launch",
-      "1 active task · Has Next Action",
+      "1 active task · Scheduled",
       "Vendor contract",
       "1 active task · Waiting",
       "Home",
@@ -4786,10 +4785,10 @@
        ]
       ],
       [
-       "Launch, 1 active task · Has Next Action",
+       "Launch, 1 active task · Scheduled",
        true,
        [
-        "#10b981"
+        "#f59e0b"
        ],
        [
         "#0f172a",
@@ -4997,7 +4996,7 @@
       "Work",
       "2 projects · 2 tasks",
       "Launch",
-      "1 active task · Has Next Action",
+      "1 active task · Scheduled",
       "Vendor contract",
       "1 active task · Waiting",
       "Home",
@@ -5057,10 +5056,10 @@
        ]
       ],
       [
-       "Launch, 1 active task · Has Next Action",
+       "Launch, 1 active task · Scheduled",
        true,
        [
-        "#10b981"
+        "#f59e0b"
        ],
        [
         "#0f172a",

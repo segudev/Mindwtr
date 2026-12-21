@@ -27,7 +27,8 @@ import { buildQuickAddPreviewEntries, formatQuickAddHelp, parseQuickAdd, splitQu
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import type { StoreActionResult } from './store-types';
 import { getQuickDateLabel } from './task-editor-schedule';
-import { getRetainedTaskContexts, getTaskContextMatches } from './task-token-usage';
+import { getRetainedTaskContexts } from './task-token-usage';
+import { normalizeTaxonomyToken } from './taxonomy-catalog';
 import type { AppSettings, Area, Project, Section, Task, TaskPriority } from './types';
 
 
@@ -109,11 +110,21 @@ export const normalizeQuickCaptureContext = (token: string): string => {
 };
 
 
+// The capture picker holds tags: plain words become #tags, an explicit @ keeps a legacy context.
+const normalizeQuickCaptureLabel = (value: string): string =>
+    normalizeTaxonomyToken(/^[@＠]/.test(value.trim()) ? 'context' : 'tag', value);
+
+// Contexts first, then tags, matching the order the RN sheet shows.
+const orderLabels = (labels: readonly string[]): string[] => [
+    ...labels.filter((token) => !token.startsWith('#')),
+    ...labels.filter((token) => token.startsWith('#')),
+];
+
 export const parseQuickCaptureContextQuery = (value: string): string[] => {
     const seen = new Set<string>();
     const tokens: string[] = [];
     for (const part of value.split(',')) {
-        const normalized = normalizeQuickCaptureContext(part);
+        const normalized = normalizeQuickCaptureLabel(part);
         if (!normalized) continue;
         const key = normalized.toLowerCase();
         if (seen.has(key)) continue;
@@ -144,9 +155,11 @@ export function getQuickCaptureContextPicker(choices: readonly string[], query: 
     addable: boolean;
 } {
     const tokens = parseQuickCaptureContextQuery(query);
-    const filter = normalizeQuickCaptureContext(query.split(',').pop() ?? '').toLowerCase();
+    const filter = query.trim().toLowerCase();
     return {
-        items: filter ? getTaskContextMatches([...choices, ...history], filter, 8) : [...choices],
+        items: filter
+            ? [...new Set([...choices, ...history])].filter((token) => token.toLowerCase().includes(filter)).slice(0, 12)
+            : [...choices],
         addable: tokens.some((token) => !selected.some((chosen) => sameToken(chosen, token))),
     };
 }
@@ -270,7 +283,7 @@ export function applyQuickCaptureEdit(
                 ...options,
                 contexts: options.contexts.some((item) => sameToken(item, edit.value))
                     ? options.contexts.filter((item) => !sameToken(item, edit.value))
-                    : [...options.contexts, edit.value],
+                    : orderLabels([...options.contexts, edit.value]),
             });
         case 'removeContext':
             return done({ ...options, contexts: options.contexts.filter((item) => !sameToken(item, edit.value)) });
@@ -283,7 +296,7 @@ export function applyQuickCaptureEdit(
                 const resolved = choices.find((item) => sameToken(item, token)) ?? token;
                 if (!contexts.some((item) => sameToken(item, resolved))) contexts.push(resolved);
             }
-            return done({ ...options, contexts });
+            return done({ ...options, contexts: orderLabels(contexts) });
         }
         case 'setPriority':
             return done({ ...options, priority: edit.priority });
@@ -574,8 +587,13 @@ export function buildQuickCaptureRequest(
                     taskProps.description = parsedNote && parsedNote !== note ? `${note}\n${parsedNote}` : note;
                 }
 
-                if (options.contexts.length > 0) {
-                    taskProps.contexts = Array.from(new Set([...(taskProps.contexts ?? []), ...options.contexts]));
+                const pickedTags = options.contexts.filter((token) => token.startsWith('#'));
+                const pickedContexts = options.contexts.filter((token) => !token.startsWith('#'));
+                if (pickedContexts.length > 0) {
+                    taskProps.contexts = Array.from(new Set([...(taskProps.contexts ?? []), ...pickedContexts]));
+                }
+                if (pickedTags.length > 0) {
+                    taskProps.tags = Array.from(new Set([...(taskProps.tags ?? []), ...pickedTags]));
                 }
                 if (prioritiesEnabled && options.priority) taskProps.priority = options.priority;
                 if (pickedDueDate) taskProps.dueDate = pickedDueDate;

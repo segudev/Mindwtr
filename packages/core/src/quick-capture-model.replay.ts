@@ -31,6 +31,8 @@ import {
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { generateUUID } from './uuid';
+import { universalTagChoices } from './hierarchy-utils';
+import { getSavedTaxonomyTokens } from './taxonomy-catalog';
 import type { AppSettings, Area, Project, Task, TaskPriority } from './types';
 
 type Picker = 'project' | 'area' | 'context' | 'priority';
@@ -541,7 +543,14 @@ export async function replayQuickCaptureScenario(input: {
             case 'clearDue': edit(current, { type: 'clearDueDate' }); break;
             case 'openPicker':
                 current.open = action[1];
-                if (action[1] === 'context') current.choices = getQuickCaptureContextChoices(store().tasks, scenario.initialProps?.contexts);
+                if (action[1] === 'context') {
+                    const { tasks, projects, settings } = store();
+                    current.choices = [...new Set([
+                        ...getQuickCaptureContextChoices(tasks, scenario.initialProps?.contexts),
+                        ...getSavedTaxonomyTokens(settings, 'context'),
+                        ...universalTagChoices(tasks, projects, settings),
+                    ])];
+                }
                 break;
             case 'closePicker':
                 current.open = null;

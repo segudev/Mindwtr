@@ -78,14 +78,15 @@ describe('capture popup parity with the frozen React Native fixture', () => {
 });
 
 describe('capture popup model', () => {
-    it('matches the current comma-separated context while keeping Add semantics', () => {
-        const choices = ['@home'];
-        const history = ['@archived'];
-        expect(getQuickCaptureContextPicker(choices, '@home, arch', [], history)).toEqual({
-            items: ['@archived'], addable: true,
+    // Contexts are tags in this fork: the picker filters on the whole query, like the RN sheet.
+    it('filters choices and history on the query while keeping Add semantics', () => {
+        const choices = ['#home'];
+        const history = ['#archived'];
+        expect(getQuickCaptureContextPicker(choices, 'arch', [], history)).toEqual({
+            items: ['#archived'], addable: true,
         });
-        expect(getQuickCaptureContextPicker(choices, '@home, ', [], history)).toEqual({
-            items: ['@home'], addable: true,
+        expect(getQuickCaptureContextPicker(choices, '', [], history)).toEqual({
+            items: ['#home'], addable: false,
         });
     });
     const context = {
@@ -98,19 +99,21 @@ describe('capture popup model', () => {
         expect(normalizeQuickCaptureContext(' @Work ')).toBe('@Work');
         expect(normalizeQuickCaptureContext('＠home')).toBe('@home');
         expect(normalizeQuickCaptureContext('@@')).toBe('');
-        expect(parseQuickCaptureContextQuery(' @work,home,@Work,, ＠errands ')).toEqual(['@work', '@home', '@errands']);
+        // Contexts are tags in this fork: plain words become #tags, an explicit @ stays a context.
+        expect(parseQuickCaptureContextQuery(' @work,home,@Work,, ＠errands ')).toEqual(['@work', '#home', '@errands']);
 
-        expect(edit({ ...options, contexts: ['@home'] }, { type: 'addContexts', query: 'phone, HOME, desk' }).contexts)
-            .toEqual(['@home', '@Phone', '@desk']);
+        expect(edit({ ...options, contexts: ['#home'] }, { type: 'addContexts', query: 'phone, HOME, desk' }).contexts)
+            .toEqual(['#home', '#phone', '#desk']);
     });
 
     it('offers keyboard submit for an already-selected context without duplicating it', () => {
-        const selected = { ...options, contexts: ['@Phone'] };
-        const picker = buildQuickCaptureContextPicker(selected, context, ' phone ', ['@Phone']);
+        // Contexts are tags in this fork.
+        const selected = { ...options, contexts: ['#Phone'] };
+        const picker = buildQuickCaptureContextPicker(selected, context, ' phone ', ['#Phone']);
         expect(picker.add).toBeNull();
         expect(picker.submit).toEqual({ type: 'addContexts', query: ' phone ' });
-        expect(edit(selected, picker.submit!).contexts).toEqual(['@Phone']);
-        expect(buildQuickCaptureContextPicker(selected, context, ' @@, ', ['@Phone']).submit).toBeNull();
+        expect(edit(selected, picker.submit!).contexts).toEqual(['#Phone']);
+        expect(buildQuickCaptureContextPicker(selected, context, ' @@, ', ['#Phone']).submit).toBeNull();
     });
 
     it('keeps a chosen time when the day changes, and clears it to local midnight', () => {
