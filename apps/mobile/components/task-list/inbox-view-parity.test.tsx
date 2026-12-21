@@ -134,13 +134,13 @@ const projects: Project[] = [
 ];
 const INBOX_IDS = ['i-dentist', 'i-milk', 'i-party', 'i-gutter', 'i-article', 'i-seeds', 'i-orphan', 'i-removed'];
 const tasks: Task[] = [
-  task('i-dentist', 'Call dentist', 'inbox', '20', { contexts: ['@phone'], tags: ['#health'], priority: 'high' }),
-  task('i-milk', 'Buy milk', 'inbox', '21', { contexts: ['@errands'], dueDate: '2026-09-25' }),
+  task('i-dentist', 'Call dentist', 'inbox', '20', { tags: ['#health', '#phone'], priority: 'high' }),
+  task('i-milk', 'Buy milk', 'inbox', '21', { tags: ['#errands'], dueDate: '2026-09-25' }),
   task('i-party', 'Plan launch party', 'inbox', '18', {
     projectId: 'p-launch', tags: ['#work'], energyLevel: 'low', startTime: '2026-09-30',
   }),
   task('i-gutter', 'Fix gutter', 'inbox', '19', {
-    projectId: 'p-home', contexts: ['@home', '@phone'], timeEstimate: '30min', description: 'Before winter',
+    projectId: 'p-home', tags: ['#home', '#phone'], timeEstimate: '30min', description: 'Before winter',
     checklist: [{ id: 'c1', title: 'Ladder', isCompleted: true }, { id: 'c2', title: 'Gloves', isCompleted: false }],
   }),
   task('i-article', 'Read article', 'inbox', '22', { areaId: 'a-home', tags: ['#reading'], location: 'Library' }),
@@ -150,7 +150,7 @@ const tasks: Task[] = [
   task('i-parked', 'Parked capture', 'inbox', '15', { projectId: 'p-spanish' }),
   task('i-removed', 'Removed project capture', 'inbox', '15', { projectId: 'p-gone' }),
   task('i-deleted', 'Deleted capture', 'inbox', '15', { deletedAt: at('21') }),
-  task('n-a', 'Draft launch post', 'next', '19', { projectId: 'p-launch', contexts: ['@phone'] }),
+  task('n-a', 'Draft launch post', 'next', '19', { projectId: 'p-launch', tags: ['#phone'] }),
   task('d-a', 'Filed taxes', 'done', '15', { completedAt: '2026-09-23T10:00:00.000Z' }),
 ];
 
@@ -190,12 +190,12 @@ export const scenarios: InboxViewScenario[] = [
     name: 'inbox: toolbar, grouping and sort',
     settings: 'base',
     actions: [
-      ['group', 'context'],
-      ['collapse', 'context:@phone'],
+      ['group', 'tag'],
+      ['collapse', 'tag:#phone'],
       ['group', 'area'],
       ['collapse', 'general'],
-      ['group', 'context'],
-      ['collapse', 'context:@phone'],
+      ['group', 'tag'],
+      ['collapse', 'tag:#phone'],
       ['group', 'project'],
       ['group', 'tag'],
       ['group', 'none'],
@@ -208,12 +208,12 @@ export const scenarios: InboxViewScenario[] = [
     name: 'inbox: filters, chips and the filtered empty state',
     settings: 'features',
     actions: [
-      ['filter', 'token', '@phone'],
-      ['filter', 'token', '@home'],
-      ['matchMode', 'context', 'any'],
-      ['filter', 'token', '@phone'],
+      ['filter', 'token', '#phone'],
+      ['filter', 'token', '#home'],
+      ['matchMode', 'tag', 'any'],
+      ['filter', 'token', '#phone'],
       ['filter', 'token', '#work'],
-      ['clearChip', 'excluded-token:@phone'],
+      ['clearChip', 'excluded-token:#phone'],
       ['filter', 'priority', 'high'],
       ['filter', 'energy', 'low'],
       ['clearFilters'],

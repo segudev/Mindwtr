@@ -239,7 +239,7 @@ const tasks: Task[] = [
   task('w-parked', 'Parked wait', 'waiting', '09', { projectId: 'p-vendor', assignedTo: 'Erin' }),
   task('w-deleted', 'Deleted wait', 'waiting', '09', { deletedAt: at('21'), assignedTo: 'Frank' }),
   task('s-a', 'Learn piano', 'someday', '01', {
-    viewSectionIds: { someday: 's-later' }, contexts: ['@home'], tags: ['#music'], priority: 'low',
+    viewSectionIds: { someday: 's-later' }, tags: ['#music', '#home'], priority: 'low',
   }),
   task('s-b', 'Write a novel', 'someday', '05', {
     projectId: 'p-home', viewSectionIds: { someday: 's-ideas' }, tags: ['music'], timeEstimate: '2hr', dueDate: '2026-12-01',
@@ -247,18 +247,18 @@ const tasks: Task[] = [
   task('s-c', 'Visit Japan', 'someday', '08', { areaId: 'a-work', viewSectionIds: { someday: 'gone-section' } }),
   task('s-d', 'Garden redesign', 'someday', '03', { projectId: 'p-launch', energyLevel: 'high', description: 'A big plan' }),
   task('s-deleted', 'Old someday', 'someday', '02', { deletedAt: at('21') }),
-  task('r-a', 'Wifi password', 'reference', '02', { areaId: 'a-home', tags: ['#home', 'router'], contexts: ['@home'] }),
+  task('r-a', 'Wifi password', 'reference', '02', { areaId: 'a-home', tags: ['#home', 'router'] }),
   task('r-b', 'Style guide', 'reference', '04', { projectId: 'p-launch', tags: ['#work'], description: 'Brand colors' }),
   task('r-c', 'Archived notes', 'reference', '06', { projectId: 'p-old', tags: ['#work'] }),
-  task('r-d', 'Loose note', 'reference', '07', { contexts: ['@desk'] }),
+  task('r-d', 'Loose note', 'reference', '07', { tags: ['#desk'] }),
   task('r-e', 'Gone reference', 'reference', '07', { projectId: 'p-gone' }),
   task('d-a', 'Filed taxes', 'done', '15', {
-    completedAt: '2026-09-23T10:00:00.000Z', projectId: 'p-launch', contexts: ['@office'], priority: 'high',
+    completedAt: '2026-09-23T10:00:00.000Z', projectId: 'p-launch', tags: ['#office'], priority: 'high',
   }),
   task('d-b', 'Fixed sink', 'done', '14', { completedAt: '2026-09-22T13:00:00.000Z', projectId: 'p-home', tags: ['#home'] }),
   task('d-c', 'Old chore', 'done', '13', { completedAt: '2026-08-01T12:00:00.000Z', areaId: 'a-work' }),
   task('d-d', 'Undated finish', 'done', '12'),
-  task('d-f', 'Mailed forms', 'done', '16', { completedAt: '2026-09-19T12:00:00.000Z', tags: ['#work'], contexts: ['@office'] }),
+  task('d-f', 'Mailed forms', 'done', '16', { completedAt: '2026-09-19T12:00:00.000Z', tags: ['#work', '#office'] }),
   task('d-g', 'Undated recent finish', 'done', '21'),
   task('d-e', 'Archived done', 'done', '11', { completedAt: '2026-09-20T12:00:00.000Z', projectId: 'p-old' }),
 ];
@@ -268,7 +268,7 @@ const somedaySections = [
   { id: 's-empty', title: 'Travel', order: 2 },
 ];
 const savedSearches = [
-  { id: 'ss-calls', name: 'Calls', query: '@phone' },
+  { id: 'ss-calls', name: 'Calls', query: '#phone' },
   { id: 'ss-home', name: 'Home stuff', query: '#home' },
 ];
 const settingsVariants: Record<string, AppSettings> = {
@@ -454,7 +454,6 @@ export const scenarios: MenuViewScenario[] = [
     actions: [
       ['collapse', 'a-home'],
       ['group', 'none'],
-      ['group', 'context'],
       ['group', 'project'],
       ['group', 'tag'],
       ['includeArchived', true],
@@ -489,8 +488,8 @@ export const scenarios: MenuViewScenario[] = [
       ['sort', 'title'],
       ['sort', 'default'],
       ['group', 'project'],
-      ['group', 'context'],
-      ['filter', 'token', '@office'],
+      ['group', 'tag'],
+      ['filter', 'token', '#office'],
       ['filter', 'priority', 'high'],
       ['clearFilters'],
       ['filter', 'search', 'sink'],
