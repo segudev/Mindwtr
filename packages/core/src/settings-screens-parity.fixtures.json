@@ -1,57 +1,9 @@
 {
  "provenance": {
   "command": "cd apps/mobile && MINDWTR_CAPTURE_SETTINGS_SCREENS=1 TZ=UTC bunx vitest run components/settings/settings.parity.test.tsx",
-  "capturedAt": "f24839ede33e3ad0be6bab6263369bee673497e1",
+  "capturedAt": "bef3a819a2253184b1b44413e2ca1bf9b837f8bf",
   "sourceState": "Every file under apps/ was at HEAD except this harness. packages/core held the new settings models and contract block, which no React Native code imported yet.",
-  "device": "The device is stubbed: navigator.language and Intl.DateTimeFormat().resolvedOptions().locale are the scenario systemLocale, and Date.prototype.toLocaleDateString is core's System short date (createDateFormatter with dateFormat system) for that locale and the stored settings.",
-  "recaptured": [
-   {
-    "base": "3788823be",
-    "command": "cd apps/mobile && TZ=UTC bunx vitest run components/settings/settings.parity.test.tsx, with the React Native settings fixes in place; only the observations below were replaced",
-    "observations": [
-     "general: theme picker, the last pick (the stored theme again): no settings write. Its 'repeat' marker is gone: React Native and the native host both skip a write that changes nothing.",
-     "manage: every people row: a count of one reads '1 task' ('1 Aufgabe' in German), and a person with no note or link shows the count once, beside the row.",
-     "manage: unassigned color and new areas, the new area 'home' while 'Home' exists: Save is off, so the editor stays open and nothing is written (it used to add nothing and recolor 'Home' grey)."
-    ]
-   },
-   {
-    "base": "470c46e39",
-    "command": "cd apps/mobile && MINDWTR_DUMP_SETTINGS_SCREENS=<file> TZ=UTC bunx vitest run components/settings/settings.parity.test.tsx, with the React Native accessibility fixes in place; only the observations below were replaced, and every other observation matched the frozen one",
-    "observations": [
-     "manage: every scenario that shows Areas, Contexts or Tags open (stored open sections, unreadable stored sections, toggling sections, unassigned color and new areas, editing areas, deleting an area, contexts and tags, empty lists, in German): only the accessibility labels changed. The pencil and trash buttons now name their item, 'Edit: <name>' and 'Delete: <name>' ('Bearbeiten: …' and 'Löschen: …' in German), and the unassigned row's pencil reads 'Edit: Unassigned'. Texts, writes, device writes and alerts are unchanged.",
-     "The section headers now carry a button role and their open state, and the General pickers' options a radio role and their chosen state; this fixture records neither, so no other observation changed."
-    ]
-   },
-   {
-    "base": "b54b88ee4d29572676d9ff2e330ec3f9d219cf09",
-    "command": "MINDWTR_DUMP_SETTINGS_SCREENS=<task-log>/settings-observations.json rtk bun run --cwd apps/mobile test components/settings/settings.parity.test.tsx; replaced only Manage texts and labels for the new explicit context/tag create affordances",
-    "observations": [
-     "Manage sections for Contexts and Tags append a New context/New tag label and Add button when open (localized in German). Frozen inputs, actions, writes, alerts, device writes and editor fields are unchanged."
-    ]
-   },
-   {
-    "base": "4f5ac3c79",
-    "command": "cd apps/mobile && MINDWTR_DUMP_SETTINGS_SCREENS=<file> TZ=UTC bunx vitest run components/settings/settings.parity.test.tsx, with the App Lock relock delay row in place (#1423); only the observations below were replaced, and every other observation matched the frozen one",
-    "observations": [
-     "general: stored values, task age and quick access, in German, and app lock after the successful enable: while App Lock is on, a 'Require unlock' row ('Entsperren verlangen' in German) showing 'Immediately' ('Sofort') follows the App lock row. Only texts changed.",
-     "general: app lock relock delay is a new scenario: the picker offers Immediately, After 1 minute, After 5 minutes and After 15 minutes; picking 5 minutes writes security.mobileAppLockRelockDelayMinutes 5 with App Lock kept on, and picking it again writes nothing."
-    ]
-   },
-   {
-    "base": "35a2c171e",
-    "command": "cd apps/mobile && MINDWTR_CAPTURE_SETTINGS_SCREENS=1 TZ=UTC bunx vitest run components/settings/settings.parity.test.tsx, with Indonesian added to the shared language list; only the observations below were replaced, and every other observation matched the frozen one",
-    "observations": [
-     "general: language: the language picker lists Bahasa Indonesia. Writes, alerts and device writes are unchanged."
-    ]
-   },
-   {
-    "base": "6ec77d9f9",
-    "command": "cd apps/mobile && MINDWTR_CAPTURE_SETTINGS_SCREENS=1 TZ=UTC bunx vitest run components/settings/settings.parity.test.tsx, with task editor defaultsVersion 6 (#1302); only the observations below were replaced, and they differ only by defaultsVersion 6 in their writes",
-    "observations": [
-     "manage: someday sections"
-    ]
-   }
-  ]
+  "device": "The device is stubbed: navigator.language and Intl.DateTimeFormat().resolvedOptions().locale are the scenario systemLocale, and Date.prototype.toLocaleDateString is core's System short date (createDateFormatter with dateFormat system) for that locale and the stored settings."
  },
  "now": "2026-09-24T14:00:00.000Z",
  "timeZone": "UTC",
@@ -1160,18 +1112,18 @@
    "actions": [
     [
      "renameValue",
-     "@phone"
+     "#phone"
     ],
     [
      "type",
-     "@office"
+     "#office"
     ],
     [
      "save"
     ],
     [
      "renameValue",
-     "@home"
+     "#home"
     ],
     [
      "save"
@@ -1189,7 +1141,7 @@
     ],
     [
      "renameValue",
-     "@town"
+     "#town"
     ],
     [
      "type",
@@ -1203,7 +1155,7 @@
     ],
     [
      "deleteValue",
-     "@office"
+     "#office"
     ],
     [
      "alert",
@@ -21877,17 +21829,18 @@
      "People",
      "4",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -21899,47 +21852,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -21948,6 +21869,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -21995,17 +21948,18 @@
      "People",
      "4",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -22017,47 +21971,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22066,6 +21988,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -22096,7 +22050,7 @@
       [
        null,
        "Name",
-       "@phone"
+       "#phone"
       ]
      ],
      "colors": [],
@@ -22124,17 +22078,18 @@
      "People",
      "4",
      "Contexts",
-     "5",
-     "@Alex",
-     "@home",
-     "@office",
-     "@phone",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "8",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#phone",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -22146,47 +22101,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @phone",
-      false
-     ],
-     [
-      "Delete: @phone",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22195,6 +22118,38 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #phone",
+      false
+     ],
+     [
+      "Delete: #phone",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -22225,7 +22180,7 @@
       [
        null,
        "Name",
-       "@office"
+       "#office"
       ]
      ],
      "colors": [],
@@ -22253,16 +22208,17 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -22274,39 +22230,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22315,6 +22247,30 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -22342,9 +22298,9 @@
     "editor": null,
     "writes": [
      [
-      "renameContext",
-      "@phone",
-      "@office"
+      "renameTag",
+      "#phone",
+      "#office"
      ]
     ],
     "device": [],
@@ -22362,16 +22318,17 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -22383,39 +22340,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22424,6 +22357,30 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -22454,7 +22411,7 @@
       [
        null,
        "Name",
-       "@home"
+       "#home"
       ]
      ],
      "colors": [],
@@ -22482,16 +22439,17 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -22503,39 +22461,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22544,6 +22478,30 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -22585,16 +22543,17 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -22606,39 +22565,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22647,6 +22582,30 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -22705,16 +22664,17 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
+     "#office",
+     "#town",
      "#urgent",
      "#web",
      "New tag",
@@ -22726,39 +22686,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22767,6 +22703,30 @@
      ],
      [
       "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -22825,17 +22785,18 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
      "#Later",
+     "#office",
+     "#town",
      "#web",
      "New tag",
      "Add"
@@ -22846,39 +22807,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22890,11 +22827,35 @@
       false
      ],
      [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
       "Edit: #Later",
       false
      ],
      [
       "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -22934,17 +22895,18 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
      "#Later",
+     "#office",
+     "#town",
      "#web",
      "New tag",
      "Add"
@@ -22955,39 +22917,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -22999,11 +22937,35 @@
       false
      ],
      [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
       "Edit: #Later",
       false
      ],
      [
       "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -23026,7 +22988,7 @@
       [
        null,
        "Name",
-       "@town"
+       "#town"
       ]
      ],
      "colors": [],
@@ -23054,17 +23016,18 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
      "#Later",
+     "#office",
+     "#town",
      "#web",
      "New tag",
      "Add"
@@ -23075,39 +23038,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -23119,123 +23058,11 @@
       false
      ],
      [
-      "Edit: #Later",
+      "Edit: #home",
       false
      ],
      [
-      "Delete: #Later",
-      false
-     ],
-     [
-      "Edit: #web",
-      false
-     ],
-     [
-      "Delete: #web",
-      false
-     ],
-     [
-      "New tag",
-      false
-     ]
-    ],
-    "fields": [],
-    "editor": {
-     "title": "Rename",
-     "inputs": [
-      [
-       null,
-       "Name",
-       ""
-      ]
-     ],
-     "colors": [],
-     "buttons": [
-      [
-       "Cancel",
-       "Save"
-      ],
-      true
-     ]
-    },
-    "writes": [],
-    "device": [],
-    "alerts": [],
-    "navigations": [],
-    "links": []
-   },
-   {
-    "texts": [
-     "Manage",
-     "Areas",
-     "3",
-     "Someday sections",
-     "3",
-     "People",
-     "4",
-     "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
-     "New context",
-     "Add",
-     "Tags",
-     "3",
-     "#garden",
-     "#Later",
-     "#web",
-     "New tag",
-     "Add"
-    ],
-    "labels": [
-     [
-      "Back",
-      false
-     ],
-     [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
-      "New context",
-      false
-     ],
-     [
-      "Edit: #garden",
-      false
-     ],
-     [
-      "Delete: #garden",
+      "Delete: #home",
       false
      ],
      [
@@ -23244,6 +23071,22 @@
      ],
      [
       "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -23294,17 +23137,18 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
      "#Later",
+     "#office",
+     "#town",
      "#web",
      "New tag",
      "Add"
@@ -23315,39 +23159,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -23359,11 +23179,156 @@
       false
      ],
      [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
       "Edit: #Later",
       false
      ],
      [
       "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
+      false
+     ],
+     [
+      "Edit: #web",
+      false
+     ],
+     [
+      "Delete: #web",
+      false
+     ],
+     [
+      "New tag",
+      false
+     ]
+    ],
+    "fields": [],
+    "editor": {
+     "title": "Rename",
+     "inputs": [
+      [
+       null,
+       "Name",
+       ""
+      ]
+     ],
+     "colors": [],
+     "buttons": [
+      [
+       "Cancel",
+       "Save"
+      ],
+      true
+     ]
+    },
+    "writes": [],
+    "device": [],
+    "alerts": [],
+    "navigations": [],
+    "links": []
+   },
+   {
+    "texts": [
+     "Manage",
+     "Areas",
+     "3",
+     "Someday sections",
+     "3",
+     "People",
+     "4",
+     "Contexts",
+     "0",
+     "No contexts",
+     "New context",
+     "Add",
+     "Tags",
+     "7",
+     "#Alex",
+     "#garden",
+     "#home",
+     "#Later",
+     "#office",
+     "#town",
+     "#web",
+     "New tag",
+     "Add"
+    ],
+    "labels": [
+     [
+      "Back",
+      false
+     ],
+     [
+      "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
+      false
+     ],
+     [
+      "Edit: #garden",
+      false
+     ],
+     [
+      "Delete: #garden",
+      false
+     ],
+     [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
+      "Edit: #Later",
+      false
+     ],
+     [
+      "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -23397,17 +23362,18 @@
      "People",
      "4",
      "Contexts",
-     "4",
-     "@Alex",
-     "@home",
-     "@office",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "7",
+     "#Alex",
      "#garden",
+     "#home",
      "#Later",
+     "#office",
+     "#town",
      "#web",
      "New tag",
      "Add"
@@ -23418,39 +23384,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @office",
-      false
-     ],
-     [
-      "Delete: @office",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -23462,11 +23404,35 @@
       false
      ],
      [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
       "Edit: #Later",
       false
      ],
      [
       "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #office",
+      false
+     ],
+     [
+      "Delete: #office",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -23489,7 +23455,7 @@
     "alerts": [
      [
       "Delete",
-      "Delete \"@office\"?",
+      "Delete \"#office\"?",
       [
        [
         "Cancel",
@@ -23515,16 +23481,17 @@
      "People",
      "4",
      "Contexts",
-     "3",
-     "@Alex",
-     "@home",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "6",
+     "#Alex",
      "#garden",
+     "#home",
      "#Later",
+     "#town",
      "#web",
      "New tag",
      "Add"
@@ -23535,31 +23502,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -23571,11 +23522,27 @@
       false
      ],
      [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
       "Edit: #Later",
       false
      ],
      [
       "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -23595,8 +23562,8 @@
     "editor": null,
     "writes": [
      [
-      "deleteContext",
-      "@office"
+      "deleteTag",
+      "#office"
      ]
     ],
     "device": [],
@@ -23614,16 +23581,17 @@
      "People",
      "4",
      "Contexts",
-     "3",
-     "@Alex",
-     "@home",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "3",
+     "6",
+     "#Alex",
      "#garden",
+     "#home",
      "#Later",
+     "#town",
      "#web",
      "New tag",
      "Add"
@@ -23634,31 +23602,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -23670,11 +23622,27 @@
       false
      ],
      [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
       "Edit: #Later",
       false
      ],
      [
       "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [
@@ -23723,16 +23691,17 @@
      "People",
      "4",
      "Contexts",
-     "3",
-     "@Alex",
-     "@home",
-     "@town",
+     "0",
+     "No contexts",
      "New context",
      "Add",
      "Tags",
-     "2",
+     "5",
+     "#Alex",
      "#garden",
+     "#home",
      "#Later",
+     "#town",
      "New tag",
      "Add"
     ],
@@ -23742,31 +23711,15 @@
       false
      ],
      [
-      "Edit: @Alex",
-      false
-     ],
-     [
-      "Delete: @Alex",
-      false
-     ],
-     [
-      "Edit: @home",
-      false
-     ],
-     [
-      "Delete: @home",
-      false
-     ],
-     [
-      "Edit: @town",
-      false
-     ],
-     [
-      "Delete: @town",
-      false
-     ],
-     [
       "New context",
+      false
+     ],
+     [
+      "Edit: #Alex",
+      false
+     ],
+     [
+      "Delete: #Alex",
       false
      ],
      [
@@ -23778,11 +23731,27 @@
       false
      ],
      [
+      "Edit: #home",
+      false
+     ],
+     [
+      "Delete: #home",
+      false
+     ],
+     [
       "Edit: #Later",
       false
      ],
      [
       "Delete: #Later",
+      false
+     ],
+     [
+      "Edit: #town",
+      false
+     ],
+     [
+      "Delete: #town",
       false
      ],
      [

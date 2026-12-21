@@ -1,27 +1,8 @@
 {
  "provenance": {
   "command": "cd apps/mobile && MINDWTR_CAPTURE_CAPTURE_MODAL=1 MINDWTR_CAPTURE_CAPTURE_MODAL_COMMIT=$(git rev-parse HEAD) TZ=UTC bunx vitest run tests/capture-modal.parity.test.tsx",
-  "capturedAt": "68cb12ba8f31f6d2b50b58aea8f68ada56c8aaf8",
-  "rendering": "Platform.OS is android. CaptureScreen renders under react-test-renderer with the real core store; timers are fake and each step advances them 1 s, so the copilot's 800 ms wait ends. The AI key is stored and required; createAIProvider answers from the scenario's suggestions.",
-  "recaptured": [
-   {
-    "commit": "d6a0c1a313409bc85dfe5a7e790d71adecb5e387",
-    "reason": "RN bugs fixed in core (maintainer: fix every RN bug found): the description field is saved as it shows it (dc190cc92), a bad line refuses the batch before any project is created (a0a1d75f5), and the Applied line spaces every part (d6a0c1a31).",
-    "scenarios": [
-     "a share with a subject, a body and a link; Save & edit opens the editor",
-     "an invalid date command warns and writes nothing, alone or in a line",
-     "the copilot: one part, then all, typing clears what was applied",
-     "the copilot with time estimates off: an estimate alone suggests nothing"
-    ]
-   },
-   {
-    "commit": "2946f8b54591c3d76acaf52834b72614de1b4ab4",
-    "reason": "#1358 (a3b4de291) added /estimate:45m to quickAdd.help; only the help text changed.",
-    "scenarios": [
-     "the syntax help and the fixed default area"
-    ]
-   }
-  ]
+  "capturedAt": "bef3a819a2253184b1b44413e2ca1bf9b837f8bf",
+  "rendering": "Platform.OS is android. CaptureScreen renders under react-test-renderer with the real core store; timers are fake and each step advances them 1 s, so the copilot's 800 ms wait ends. The AI key is stored and required; createAIProvider answers from the scenario's suggestions."
  },
  "timeZone": "UTC",
  "now": "2026-09-28T14:00:00.000Z",
@@ -774,12 +755,12 @@
       "Buy groceries",
       {
        "status": "inbox",
-       "description": "From store",
        "tags": [
         "#errands",
         "#home"
        ],
        "areaId": "<undefined>",
+       "description": "From store",
        "projectId": "<created-project:Shopping>"
       }
      ],
@@ -790,12 +771,12 @@
         "title": "Buy groceries",
         "initialProps": {
          "status": "inbox",
-         "description": "From store",
          "tags": [
           "#errands",
           "#home"
          ],
          "areaId": "<undefined>",
+         "description": "From store",
          "projectId": "<created-project:Shopping>"
         }
        }
@@ -892,9 +873,9 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
@@ -925,12 +906,12 @@
       "Plan trip",
       {
        "status": "inbox",
-       "description": "Book flights",
        "projectId": "p-launch",
-       "contexts": [
-        "@phone"
+       "tags": [
+        "#phone"
        ],
-       "areaId": "<undefined>"
+       "areaId": "<undefined>",
+       "description": "Book flights"
       }
      ],
      [
@@ -940,12 +921,12 @@
         "title": "Plan trip",
         "initialProps": {
          "status": "inbox",
-         "description": "Book flights",
          "projectId": "p-launch",
-         "contexts": [
-          "@phone"
+         "tags": [
+          "#phone"
          ],
-         "areaId": "<undefined>"
+         "areaId": "<undefined>",
+         "description": "Book flights"
         }
        }
       ]
@@ -1988,15 +1969,15 @@
        "tone": "default"
       },
       {
-       "id": "context:@phone",
-       "kind": "context",
-       "value": "@phone",
-       "tone": "default"
-      },
-      {
        "id": "tag:#finance",
        "kind": "tag",
        "value": "#finance",
+       "tone": "default"
+      },
+      {
+       "id": "tag:#phone",
+       "kind": "tag",
+       "value": "#phone",
        "tone": "default"
       }
      ],
@@ -2028,11 +2009,9 @@
       {
        "status": "inbox",
        "dueDate": "2026-09-29",
-       "contexts": [
-        "@phone"
-       ],
        "tags": [
-        "#finance"
+        "#finance",
+        "#phone"
        ],
        "projectId": "p-launch",
        "areaId": "<undefined>"
@@ -2046,11 +2025,9 @@
         "initialProps": {
          "status": "inbox",
          "dueDate": "2026-09-29",
-         "contexts": [
-          "@phone"
-         ],
          "tags": [
-          "#finance"
+          "#finance",
+          "#phone"
          ],
          "projectId": "p-launch",
          "areaId": "<undefined>"
@@ -2992,8 +2969,8 @@
          "size": 2048
         }
        ],
-       "description": "Scanned",
-       "areaId": "<undefined>"
+       "areaId": "<undefined>",
+       "description": "Scanned"
       }
      ],
      [
@@ -3016,8 +2993,8 @@
            "size": 2048
           }
          ],
-         "description": "Scanned",
-         "areaId": "<undefined>"
+         "areaId": "<undefined>",
+         "description": "Scanned"
         }
        }
       ]
@@ -4502,13 +4479,12 @@
       "predictMetadata",
       {
        "title": "Call the bank",
-       "contexts": [
-        "@computer",
-        "@home office",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#computer",
         "#finance",
+        "#home office",
+        "#phone",
         "#work"
        ]
       }
@@ -4689,13 +4665,12 @@
       "predictMetadata",
       {
        "title": "Call the bank today",
-       "contexts": [
-        "@computer",
-        "@home office",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#computer",
         "#finance",
+        "#home office",
+        "#phone",
         "#work"
        ]
       }
@@ -4849,13 +4824,12 @@
       "predictMetadata",
       {
        "title": "Call the bank",
-       "contexts": [
-        "@computer",
-        "@home office",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#computer",
         "#finance",
+        "#home office",
+        "#phone",
         "#work"
        ]
       }
@@ -5135,13 +5109,12 @@
       "predictMetadata",
       {
        "title": "Write memo",
-       "contexts": [
-        "@computer",
-        "@home office",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#computer",
         "#finance",
+        "#home office",
+        "#phone",
         "#work"
        ]
       }
@@ -5191,13 +5164,12 @@
       "predictMetadata",
       {
        "title": "Write memo now",
-       "contexts": [
-        "@computer",
-        "@home office",
-        "@phone"
-       ],
+       "contexts": [],
        "tags": [
+        "#computer",
         "#finance",
+        "#home office",
+        "#phone",
         "#work"
        ]
       }
@@ -5311,8 +5283,8 @@
        "status": "inbox",
        "dueDate": "2026-09-28T14:00:00.000Z",
        "areaId": "<undefined>",
-       "contexts": [
-        "@computer"
+       "tags": [
+        "#computer"
        ]
       }
      ],
@@ -5325,8 +5297,8 @@
          "status": "inbox",
          "dueDate": "2026-09-28T14:00:00.000Z",
          "areaId": "<undefined>",
-         "contexts": [
-          "@computer"
+         "tags": [
+          "#computer"
          ]
         }
        }
