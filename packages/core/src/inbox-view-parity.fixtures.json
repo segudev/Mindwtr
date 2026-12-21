@@ -1,7 +1,7 @@
 {
  "provenance": {
   "command": "cd apps/mobile && MINDWTR_CAPTURE_INBOX_VIEW=1 MINDWTR_CAPTURE_INBOX_VIEW_COMMIT=$(git rev-parse HEAD) bunx vitest run components/task-list/inbox-view-parity.test.tsx",
-  "capturedAt": "6bdf8e9cb9c462358da95e0f2d55bcccbe40e040",
+  "capturedAt": "07ae81c977eae5dc9dccaf306a8da4b6282313fe",
   "capturedAtNote": "Captured from HEAD's React Native code before any Inbox change: the harness and this fixture were the only changes in the checkout."
  },
  "timeZone": "America/New_York",
@@ -11,11 +11,10 @@
    "id": "i-dentist",
    "title": "Call dentist",
    "status": "inbox",
-   "contexts": [
-    "@phone"
-   ],
+   "contexts": [],
    "tags": [
-    "#health"
+    "#health",
+    "#phone"
    ],
    "createdAt": "2026-09-20T12:00:00.000Z",
    "updatedAt": "2026-09-20T12:00:00.000Z",
@@ -25,10 +24,10 @@
    "id": "i-milk",
    "title": "Buy milk",
    "status": "inbox",
-   "contexts": [
-    "@errands"
+   "contexts": [],
+   "tags": [
+    "#errands"
    ],
-   "tags": [],
    "createdAt": "2026-09-21T12:00:00.000Z",
    "updatedAt": "2026-09-21T12:00:00.000Z",
    "dueDate": "2026-09-25"
@@ -51,11 +50,11 @@
    "id": "i-gutter",
    "title": "Fix gutter",
    "status": "inbox",
-   "contexts": [
-    "@home",
-    "@phone"
+   "contexts": [],
+   "tags": [
+    "#home",
+    "#phone"
    ],
-   "tags": [],
    "createdAt": "2026-09-19T12:00:00.000Z",
    "updatedAt": "2026-09-19T12:00:00.000Z",
    "projectId": "p-home",
@@ -152,10 +151,10 @@
    "id": "n-a",
    "title": "Draft launch post",
    "status": "next",
-   "contexts": [
-    "@phone"
+   "contexts": [],
+   "tags": [
+    "#phone"
    ],
-   "tags": [],
    "createdAt": "2026-09-19T12:00:00.000Z",
    "updatedAt": "2026-09-19T12:00:00.000Z",
    "projectId": "p-launch"
@@ -1190,11 +1189,11 @@
    "actions": [
     [
      "group",
-     "context"
+     "tag"
     ],
     [
      "collapse",
-     "context:@phone"
+     "tag:#phone"
     ],
     [
      "group",
@@ -1206,11 +1205,11 @@
     ],
     [
      "group",
-     "context"
+     "tag"
     ],
     [
      "collapse",
-     "context:@phone"
+     "tag:#phone"
     ],
     [
      "group",
@@ -1245,22 +1244,22 @@
     [
      "filter",
      "token",
-     "@phone"
+     "#phone"
     ],
     [
      "filter",
      "token",
-     "@home"
+     "#home"
     ],
     [
      "matchMode",
-     "context",
+     "tag",
      "any"
     ],
     [
      "filter",
      "token",
-     "@phone"
+     "#phone"
     ],
     [
      "filter",
@@ -1269,7 +1268,7 @@
     ],
     [
      "clearChip",
-     "excluded-token:@phone"
+     "excluded-token:#phone"
     ],
     [
      "filter",
@@ -1526,10 +1525,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -1614,10 +1613,6 @@
       true
      ],
      [
-      "Context",
-      false
-     ],
-     [
       "Area",
       false
      ],
@@ -1635,8 +1630,8 @@
     "items": [
      [
       "section",
-      "context:@errands",
-      "@errands",
+      "tag:#errands",
+      "#errands",
       1,
       false,
       true,
@@ -1645,13 +1640,28 @@
      [
       "task",
       "i-milk",
-      "context:@errands",
+      "tag:#errands",
       false
      ],
      [
       "section",
-      "context:@home",
-      "@home",
+      "tag:#health",
+      "#health",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-dentist",
+      "tag:#health",
+      false
+     ],
+     [
+      "section",
+      "tag:#home",
+      "#home",
       1,
       false,
       true,
@@ -1660,13 +1670,13 @@
      [
       "task",
       "i-gutter",
-      "context:@home",
+      "tag:#home",
       false
      ],
      [
       "section",
-      "context:@phone",
-      "@phone",
+      "tag:#phone",
+      "#phone",
       2,
       false,
       true,
@@ -1675,20 +1685,50 @@
      [
       "task",
       "i-gutter",
-      "context:@phone",
+      "tag:#phone",
       false
      ],
      [
       "task",
       "i-dentist",
-      "context:@phone",
+      "tag:#phone",
       false
      ],
      [
       "section",
-      "context:none",
-      "No context",
-      5,
+      "tag:#reading",
+      "#reading",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-article",
+      "tag:#reading",
+      false
+     ],
+     [
+      "section",
+      "tag:#work",
+      "#work",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-party",
+      "tag:#work",
+      false
+     ],
+     [
+      "section",
+      "tag:none",
+      "No tags",
+      3,
       true,
       true,
       false
@@ -1696,31 +1736,19 @@
      [
       "task",
       "i-seeds",
-      "context:none",
+      "tag:none",
       false
      ],
      [
       "task",
       "i-removed",
-      "context:none",
+      "tag:none",
       false
      ],
      [
       "task",
       "i-orphan",
-      "context:none",
-      false
-     ],
-     [
-      "task",
-      "i-party",
-      "context:none",
-      false
-     ],
-     [
-      "task",
-      "i-article",
-      "context:none",
+      "tag:none",
       false
      ]
     ],
@@ -1730,7 +1758,7 @@
      "showHeader": false,
      "directControls": true,
      "sortByLabel": "Default",
-     "groupByLabel": "Context",
+     "groupByLabel": "Tags",
      "filterActiveCount": 0,
      "hasActiveFilters": false,
      "chips": [],
@@ -1741,7 +1769,7 @@
        null
       ],
       [
-       "Group: Context",
+       "Group: Tags",
        "",
        null
       ],
@@ -1774,10 +1802,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -1814,8 +1842,8 @@
     "items": [
      [
       "section",
-      "context:@errands",
-      "@errands",
+      "tag:#errands",
+      "#errands",
       1,
       false,
       true,
@@ -1824,13 +1852,28 @@
      [
       "task",
       "i-milk",
-      "context:@errands",
+      "tag:#errands",
       false
      ],
      [
       "section",
-      "context:@home",
-      "@home",
+      "tag:#health",
+      "#health",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-dentist",
+      "tag:#health",
+      false
+     ],
+     [
+      "section",
+      "tag:#home",
+      "#home",
       1,
       false,
       true,
@@ -1839,13 +1882,13 @@
      [
       "task",
       "i-gutter",
-      "context:@home",
+      "tag:#home",
       false
      ],
      [
       "section",
-      "context:@phone",
-      "@phone",
+      "tag:#phone",
+      "#phone",
       2,
       false,
       true,
@@ -1853,9 +1896,39 @@
      ],
      [
       "section",
-      "context:none",
-      "No context",
-      5,
+      "tag:#reading",
+      "#reading",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-article",
+      "tag:#reading",
+      false
+     ],
+     [
+      "section",
+      "tag:#work",
+      "#work",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-party",
+      "tag:#work",
+      false
+     ],
+     [
+      "section",
+      "tag:none",
+      "No tags",
+      3,
       true,
       true,
       false
@@ -1863,31 +1936,19 @@
      [
       "task",
       "i-seeds",
-      "context:none",
+      "tag:none",
       false
      ],
      [
       "task",
       "i-removed",
-      "context:none",
+      "tag:none",
       false
      ],
      [
       "task",
       "i-orphan",
-      "context:none",
-      false
-     ],
-     [
-      "task",
-      "i-party",
-      "context:none",
-      false
-     ],
-     [
-      "task",
-      "i-article",
-      "context:none",
+      "tag:none",
       false
      ]
     ],
@@ -1897,7 +1958,7 @@
      "showHeader": false,
      "directControls": true,
      "sortByLabel": "Default",
-     "groupByLabel": "Context",
+     "groupByLabel": "Tags",
      "filterActiveCount": 0,
      "hasActiveFilters": false,
      "chips": [],
@@ -1908,7 +1969,7 @@
        null
       ],
       [
-       "Group: Context",
+       "Group: Tags",
        "",
        null
       ],
@@ -1941,10 +2002,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -1976,7 +2037,7 @@
     "capture": [],
     "writes": [],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[\"context:@phone\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[\"tag:#phone\"]}"
     }
    },
    {
@@ -2107,10 +2168,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -2142,7 +2203,7 @@
     "capture": [],
     "writes": [],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[\"context:@phone\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[\"tag:#phone\"]}"
     }
    },
    {
@@ -2243,10 +2304,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -2278,15 +2339,15 @@
     "capture": [],
     "writes": [],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[\"context:@phone\"],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[\"tag:#phone\"],\"area\":[\"general\"]}"
     }
    },
    {
     "items": [
      [
       "section",
-      "context:@errands",
-      "@errands",
+      "tag:#errands",
+      "#errands",
       1,
       false,
       true,
@@ -2295,13 +2356,28 @@
      [
       "task",
       "i-milk",
-      "context:@errands",
+      "tag:#errands",
       false
      ],
      [
       "section",
-      "context:@home",
-      "@home",
+      "tag:#health",
+      "#health",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-dentist",
+      "tag:#health",
+      false
+     ],
+     [
+      "section",
+      "tag:#home",
+      "#home",
       1,
       false,
       true,
@@ -2310,13 +2386,13 @@
      [
       "task",
       "i-gutter",
-      "context:@home",
+      "tag:#home",
       false
      ],
      [
       "section",
-      "context:@phone",
-      "@phone",
+      "tag:#phone",
+      "#phone",
       2,
       false,
       true,
@@ -2324,9 +2400,39 @@
      ],
      [
       "section",
-      "context:none",
-      "No context",
-      5,
+      "tag:#reading",
+      "#reading",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-article",
+      "tag:#reading",
+      false
+     ],
+     [
+      "section",
+      "tag:#work",
+      "#work",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-party",
+      "tag:#work",
+      false
+     ],
+     [
+      "section",
+      "tag:none",
+      "No tags",
+      3,
       true,
       true,
       false
@@ -2334,31 +2440,19 @@
      [
       "task",
       "i-seeds",
-      "context:none",
+      "tag:none",
       false
      ],
      [
       "task",
       "i-removed",
-      "context:none",
+      "tag:none",
       false
      ],
      [
       "task",
       "i-orphan",
-      "context:none",
-      false
-     ],
-     [
-      "task",
-      "i-party",
-      "context:none",
-      false
-     ],
-     [
-      "task",
-      "i-article",
-      "context:none",
+      "tag:none",
       false
      ]
     ],
@@ -2368,7 +2462,7 @@
      "showHeader": false,
      "directControls": true,
      "sortByLabel": "Default",
-     "groupByLabel": "Context",
+     "groupByLabel": "Tags",
      "filterActiveCount": 0,
      "hasActiveFilters": false,
      "chips": [],
@@ -2379,7 +2473,7 @@
        null
       ],
       [
-       "Group: Context",
+       "Group: Tags",
        "",
        null
       ],
@@ -2412,10 +2506,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -2447,15 +2541,15 @@
     "capture": [],
     "writes": [],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[\"context:@phone\"],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[\"tag:#phone\"],\"area\":[\"general\"]}"
     }
    },
    {
     "items": [
      [
       "section",
-      "context:@errands",
-      "@errands",
+      "tag:#errands",
+      "#errands",
       1,
       false,
       true,
@@ -2464,13 +2558,28 @@
      [
       "task",
       "i-milk",
-      "context:@errands",
+      "tag:#errands",
       false
      ],
      [
       "section",
-      "context:@home",
-      "@home",
+      "tag:#health",
+      "#health",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-dentist",
+      "tag:#health",
+      false
+     ],
+     [
+      "section",
+      "tag:#home",
+      "#home",
       1,
       false,
       true,
@@ -2479,13 +2588,13 @@
      [
       "task",
       "i-gutter",
-      "context:@home",
+      "tag:#home",
       false
      ],
      [
       "section",
-      "context:@phone",
-      "@phone",
+      "tag:#phone",
+      "#phone",
       2,
       false,
       true,
@@ -2494,20 +2603,50 @@
      [
       "task",
       "i-gutter",
-      "context:@phone",
+      "tag:#phone",
       false
      ],
      [
       "task",
       "i-dentist",
-      "context:@phone",
+      "tag:#phone",
       false
      ],
      [
       "section",
-      "context:none",
-      "No context",
-      5,
+      "tag:#reading",
+      "#reading",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-article",
+      "tag:#reading",
+      false
+     ],
+     [
+      "section",
+      "tag:#work",
+      "#work",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-party",
+      "tag:#work",
+      false
+     ],
+     [
+      "section",
+      "tag:none",
+      "No tags",
+      3,
       true,
       true,
       false
@@ -2515,31 +2654,19 @@
      [
       "task",
       "i-seeds",
-      "context:none",
+      "tag:none",
       false
      ],
      [
       "task",
       "i-removed",
-      "context:none",
+      "tag:none",
       false
      ],
      [
       "task",
       "i-orphan",
-      "context:none",
-      false
-     ],
-     [
-      "task",
-      "i-party",
-      "context:none",
-      false
-     ],
-     [
-      "task",
-      "i-article",
-      "context:none",
+      "tag:none",
       false
      ]
     ],
@@ -2549,7 +2676,7 @@
      "showHeader": false,
      "directControls": true,
      "sortByLabel": "Default",
-     "groupByLabel": "Context",
+     "groupByLabel": "Tags",
      "filterActiveCount": 0,
      "hasActiveFilters": false,
      "chips": [],
@@ -2560,7 +2687,7 @@
        null
       ],
       [
-       "Group: Context",
+       "Group: Tags",
        "",
        null
       ],
@@ -2593,10 +2720,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -2628,7 +2755,7 @@
     "capture": [],
     "writes": [],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[],\"area\":[\"general\"]}"
     }
    },
    {
@@ -2768,10 +2895,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -2803,11 +2930,26 @@
     "capture": [],
     "writes": [],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[],\"area\":[\"general\"]}"
     }
    },
    {
     "items": [
+     [
+      "section",
+      "tag:#errands",
+      "#errands",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-milk",
+      "tag:#errands",
+      false
+     ],
      [
       "section",
       "tag:#health",
@@ -2821,6 +2963,42 @@
       "task",
       "i-dentist",
       "tag:#health",
+      false
+     ],
+     [
+      "section",
+      "tag:#home",
+      "#home",
+      1,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-gutter",
+      "tag:#home",
+      false
+     ],
+     [
+      "section",
+      "tag:#phone",
+      "#phone",
+      2,
+      false,
+      true,
+      false
+     ],
+     [
+      "task",
+      "i-gutter",
+      "tag:#phone",
+      false
+     ],
+     [
+      "task",
+      "i-dentist",
+      "tag:#phone",
       false
      ],
      [
@@ -2857,15 +3035,9 @@
       "section",
       "tag:none",
       "No tags",
-      5,
+      3,
       true,
       true,
-      false
-     ],
-     [
-      "task",
-      "i-milk",
-      "tag:none",
       false
      ],
      [
@@ -2883,12 +3055,6 @@
      [
       "task",
       "i-orphan",
-      "tag:none",
-      false
-     ],
-     [
-      "task",
-      "i-gutter",
       "tag:none",
       false
      ]
@@ -2943,10 +3109,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -2978,7 +3144,7 @@
     "capture": [],
     "writes": [],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[],\"area\":[\"general\"]}"
     }
    },
    {
@@ -3082,10 +3248,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -3117,7 +3283,7 @@
     "capture": [],
     "writes": [],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[],\"area\":[\"general\"]}"
     }
    },
    {
@@ -3221,10 +3387,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -3263,7 +3429,7 @@
      ]
     ],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[],\"area\":[\"general\"]}"
     }
    },
    {
@@ -3367,10 +3533,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -3409,7 +3575,7 @@
      ]
     ],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[],\"area\":[\"general\"]}"
     }
    },
    {
@@ -3513,10 +3679,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -3555,7 +3721,7 @@
      ]
     ],
     "stored": {
-     "mindwtr:view:group-collapse:inbox:v1": "{\"context\":[],\"area\":[\"general\"]}"
+     "mindwtr:view:group-collapse:inbox:v1": "{\"tag\":[],\"area\":[\"general\"]}"
     }
    }
   ],
@@ -3661,10 +3827,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -3749,10 +3915,6 @@
       true
      ],
      [
-      "Context",
-      false
-     ],
-     [
       "Area",
       false
      ],
@@ -3792,8 +3954,8 @@
      "hasActiveFilters": true,
      "chips": [
       [
-       "token:@phone",
-       "@phone",
+       "token:#phone",
+       "#phone",
        false
       ]
      ],
@@ -3819,8 +3981,8 @@
        null
       ],
       [
-       "Remove filter: @phone",
-       "@phone",
+       "Remove filter: #phone",
+       "#phone",
        null
       ],
       [
@@ -3842,15 +4004,15 @@
     ],
     "empty": {
      "message": "No tasks match these filters.",
-     "hint": "@phone",
+     "hint": "#phone",
      "actionLabel": "Clear"
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -3874,8 +4036,8 @@
      },
      "chips": [
       [
-       "token:@phone",
-       "@phone",
+       "token:#phone",
+       "#phone",
        false
       ]
      ],
@@ -3909,13 +4071,13 @@
      "hasActiveFilters": true,
      "chips": [
       [
-       "token:@phone",
-       "@phone",
+       "token:#phone",
+       "#phone",
        false
       ],
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ]
      ],
@@ -3941,13 +4103,13 @@
        null
       ],
       [
-       "Remove filter: @phone",
-       "@phone",
+       "Remove filter: #phone",
+       "#phone",
        null
       ],
       [
-       "Remove filter: @home",
-       "@home",
+       "Remove filter: #home",
+       "#home",
        null
       ],
       [
@@ -3969,15 +4131,15 @@
     ],
     "empty": {
      "message": "No tasks match these filters.",
-     "hint": "@phone, @home",
+     "hint": "#phone, #home",
      "actionLabel": "Clear"
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -4001,21 +4163,21 @@
      },
      "chips": [
       [
-       "token:@phone",
-       "@phone",
+       "token:#phone",
+       "#phone",
        false
       ],
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ]
      ],
      "activeCount": 2,
      "contextMatchMode": "all",
      "tagMatchMode": "all",
-     "showContextMatchMode": true,
-     "showTagMatchMode": false
+     "showContextMatchMode": false,
+     "showTagMatchMode": true
     },
     "capture": [],
     "writes": [],
@@ -4047,13 +4209,13 @@
      "hasActiveFilters": true,
      "chips": [
       [
-       "token:@phone",
-       "@phone",
+       "token:#phone",
+       "#phone",
        false
       ],
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ]
      ],
@@ -4079,13 +4241,13 @@
        null
       ],
       [
-       "Remove filter: @phone",
-       "@phone",
+       "Remove filter: #phone",
+       "#phone",
        null
       ],
       [
-       "Remove filter: @home",
-       "@home",
+       "Remove filter: #home",
+       "#home",
        null
       ],
       [
@@ -4107,15 +4269,15 @@
     ],
     "empty": {
      "message": "No tasks match these filters.",
-     "hint": "@phone, @home",
+     "hint": "#phone, #home",
      "actionLabel": "Clear"
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -4139,21 +4301,21 @@
      },
      "chips": [
       [
-       "token:@phone",
-       "@phone",
+       "token:#phone",
+       "#phone",
        false
       ],
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ]
      ],
      "activeCount": 2,
-     "contextMatchMode": "any",
-     "tagMatchMode": "all",
-     "showContextMatchMode": true,
-     "showTagMatchMode": false
+     "contextMatchMode": "all",
+     "tagMatchMode": "any",
+     "showContextMatchMode": false,
+     "showTagMatchMode": true
     },
     "capture": [],
     "writes": [],
@@ -4172,13 +4334,13 @@
      "hasActiveFilters": true,
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
-       "excluded-token:@phone",
-       "@phone",
+       "excluded-token:#phone",
+       "#phone",
        true
       ]
      ],
@@ -4204,13 +4366,13 @@
        null
       ],
       [
-       "Remove filter: @home",
-       "@home",
+       "Remove filter: #home",
+       "#home",
        null
       ],
       [
-       "Remove filter: @phone (Excluded)",
-       "@phone",
+       "Remove filter: #phone (Excluded)",
+       "#phone",
        null
       ],
       [
@@ -4232,15 +4394,15 @@
     ],
     "empty": {
      "message": "No tasks match these filters.",
-     "hint": "@home, @phone",
+     "hint": "#home, #phone",
      "actionLabel": "Clear"
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -4264,19 +4426,19 @@
      },
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
-       "excluded-token:@phone",
-       "@phone",
+       "excluded-token:#phone",
+       "#phone",
        true
       ]
      ],
      "activeCount": 2,
-     "contextMatchMode": "any",
-     "tagMatchMode": "all",
+     "contextMatchMode": "all",
+     "tagMatchMode": "any",
      "showContextMatchMode": false,
      "showTagMatchMode": false
     },
@@ -4285,9 +4447,16 @@
     "stored": {}
    },
    {
-    "items": [],
+    "items": [
+     [
+      "task",
+      "i-party",
+      null,
+      false
+     ]
+    ],
     "header": {
-     "count": 0,
+     "count": 1,
      "title": "Inbox",
      "showHeader": false,
      "directControls": true,
@@ -4297,8 +4466,8 @@
      "hasActiveFilters": true,
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
@@ -4307,8 +4476,8 @@
        false
       ],
       [
-       "excluded-token:@phone",
-       "@phone",
+       "excluded-token:#phone",
+       "#phone",
        true
       ]
      ],
@@ -4334,8 +4503,8 @@
        null
       ],
       [
-       "Remove filter: @home",
-       "@home",
+       "Remove filter: #home",
+       "#home",
        null
       ],
       [
@@ -4344,8 +4513,8 @@
        null
       ],
       [
-       "Remove filter: @phone (Excluded)",
-       "@phone",
+       "Remove filter: #phone (Excluded)",
+       "#phone",
        null
       ],
       [
@@ -4367,15 +4536,15 @@
     ],
     "empty": {
      "message": "No tasks match these filters.",
-     "hint": "@home, #work, @phone",
+     "hint": "#home, #work, #phone",
      "actionLabel": "Clear"
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -4399,8 +4568,8 @@
      },
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
@@ -4409,25 +4578,38 @@
        false
       ],
       [
-       "excluded-token:@phone",
-       "@phone",
+       "excluded-token:#phone",
+       "#phone",
        true
       ]
      ],
      "activeCount": 3,
-     "contextMatchMode": "any",
-     "tagMatchMode": "all",
+     "contextMatchMode": "all",
+     "tagMatchMode": "any",
      "showContextMatchMode": false,
-     "showTagMatchMode": false
+     "showTagMatchMode": true
     },
     "capture": [],
     "writes": [],
     "stored": {}
    },
    {
-    "items": [],
+    "items": [
+     [
+      "task",
+      "i-party",
+      null,
+      false
+     ],
+     [
+      "task",
+      "i-gutter",
+      null,
+      false
+     ]
+    ],
     "header": {
-     "count": 0,
+     "count": 2,
      "title": "Inbox",
      "showHeader": false,
      "directControls": true,
@@ -4437,8 +4619,8 @@
      "hasActiveFilters": true,
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
@@ -4469,8 +4651,8 @@
        null
       ],
       [
-       "Remove filter: @home",
-       "@home",
+       "Remove filter: #home",
+       "#home",
        null
       ],
       [
@@ -4497,15 +4679,15 @@
     ],
     "empty": {
      "message": "No tasks match these filters.",
-     "hint": "@home, #work",
+     "hint": "#home, #work",
      "actionLabel": "Clear"
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -4529,8 +4711,8 @@
      },
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
@@ -4540,10 +4722,10 @@
       ]
      ],
      "activeCount": 2,
-     "contextMatchMode": "any",
-     "tagMatchMode": "all",
+     "contextMatchMode": "all",
+     "tagMatchMode": "any",
      "showContextMatchMode": false,
-     "showTagMatchMode": false
+     "showTagMatchMode": true
     },
     "capture": [],
     "writes": [],
@@ -4562,8 +4744,8 @@
      "hasActiveFilters": true,
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
@@ -4599,8 +4781,8 @@
        null
       ],
       [
-       "Remove filter: @home",
-       "@home",
+       "Remove filter: #home",
+       "#home",
        null
       ],
       [
@@ -4632,15 +4814,15 @@
     ],
     "empty": {
      "message": "No tasks match these filters.",
-     "hint": "@home, #work, High",
+     "hint": "#home, #work, High",
      "actionLabel": "Clear"
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -4664,8 +4846,8 @@
      },
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
@@ -4680,10 +4862,10 @@
       ]
      ],
      "activeCount": 3,
-     "contextMatchMode": "any",
-     "tagMatchMode": "all",
+     "contextMatchMode": "all",
+     "tagMatchMode": "any",
      "showContextMatchMode": false,
-     "showTagMatchMode": false
+     "showTagMatchMode": true
     },
     "capture": [],
     "writes": [],
@@ -4702,8 +4884,8 @@
      "hasActiveFilters": true,
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
@@ -4744,8 +4926,8 @@
        null
       ],
       [
-       "Remove filter: @home",
-       "@home",
+       "Remove filter: #home",
+       "#home",
        null
       ],
       [
@@ -4782,15 +4964,15 @@
     ],
     "empty": {
      "message": "No tasks match these filters.",
-     "hint": "@home, #work, High",
+     "hint": "#home, #work, High",
      "actionLabel": "Clear"
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -4814,8 +4996,8 @@
      },
      "chips": [
       [
-       "token:@home",
-       "@home",
+       "token:#home",
+       "#home",
        false
       ],
       [
@@ -4835,10 +5017,10 @@
       ]
      ],
      "activeCount": 4,
-     "contextMatchMode": "any",
-     "tagMatchMode": "all",
+     "contextMatchMode": "all",
+     "tagMatchMode": "any",
      "showContextMatchMode": false,
-     "showTagMatchMode": false
+     "showTagMatchMode": true
     },
     "capture": [],
     "writes": [],
@@ -4945,10 +5127,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -5056,10 +5238,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -5176,10 +5358,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -5298,10 +5480,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -5418,10 +5600,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -5566,10 +5748,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -5703,10 +5885,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -5849,10 +6031,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -5935,10 +6117,6 @@
      [
       "No grouping",
       true
-     ],
-     [
-      "Context",
-      false
      ],
      [
       "Area",
@@ -6055,10 +6233,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -6201,10 +6379,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -6287,10 +6465,6 @@
      [
       "No grouping",
       true
-     ],
-     [
-      "Context",
-      false
      ],
      [
       "Area",
@@ -6434,10 +6608,10 @@
     },
     "filterSheet": {
      "tokens": [
-      "@errands",
-      "@home",
-      "@phone",
+      "#errands",
       "#health",
+      "#home",
+      "#phone",
       "#reading",
       "#work"
      ],
@@ -6598,10 +6772,6 @@
      [
       "No grouping",
       true
-     ],
-     [
-      "Context",
-      false
      ],
      [
       "Area",
@@ -6827,10 +6997,6 @@
       true
      ],
      [
-      "Context",
-      false
-     ],
-     [
       "Area",
       false
      ],
@@ -6985,8 +7151,8 @@
     },
     "filterSheet": {
      "tokens": [
-      "@phone",
-      "#health"
+      "#health",
+      "#phone"
      ],
      "projects": null,
      "timeEstimates": [
@@ -7067,10 +7233,6 @@
      [
       "No grouping",
       true
-     ],
-     [
-      "Context",
-      false
      ],
      [
       "Area",
@@ -7814,10 +7976,6 @@
      [
       "No grouping",
       true
-     ],
-     [
-      "Context",
-      false
      ],
      [
       "Area",
@@ -8567,10 +8725,6 @@
      [
       "No grouping",
       true
-     ],
-     [
-      "Context",
-      false
      ],
      [
       "Area",
