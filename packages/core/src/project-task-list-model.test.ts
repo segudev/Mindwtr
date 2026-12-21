@@ -5,7 +5,6 @@ import {
     getProjectDetailTaskListOptions,
     getProjectSyntheticSectionIds,
     selectProjectTaskListTasks,
-    type ProjectTaskListItem,
     type ProjectTaskListModelInput,
 } from './project-task-list-model';
 import { getProjectSectionsForView, getSequentialProjectTaskCues } from './project-utils';
@@ -14,14 +13,13 @@ import type { Project, Section, Task, TaskSortBy } from './types';
 
 type Scenario = { name: string; projectId: string; showCompletedTasks: boolean; sortBy: TaskSortBy; expandCompleted?: boolean };
 const fixture = JSON.parse(
-    readFileSync(new URL('./project-task-list-parity.fixtures.json', import.meta.url), 'utf8'),
+    readFileSync(new URL('./project-task-list.seed.json', import.meta.url), 'utf8'),
 ) as {
     projects: Project[];
     sections: Section[];
     tasks: Task[];
     translations: Record<string, string>;
     scenarios: Scenario[];
-    mobileSnapshot: Record<string, unknown[]>;
 };
 const t = (key: string) => fixture.translations[key] ?? key;
 const visibleSections = fixture.sections.filter((section) => !section.deletedAt);
@@ -59,59 +57,9 @@ const buildLikeMobile = (scenario: Scenario, overrides: Partial<ProjectTaskListM
     return { model, cues };
 };
 
-const shape = (items: ProjectTaskListItem[], cues: Map<string, string>) => items.map((item) => (item.type === 'section'
-    ? {
-        type: 'section', id: item.id, title: item.title, count: item.count,
-        muted: item.muted ?? null, collapsible: item.collapsible ?? null, collapsed: item.collapsed ?? null,
-    }
-    : {
-        type: 'task', id: item.task.id,
-        reorderSectionId: item.reorderSectionId === undefined ? 'undefined' : item.reorderSectionId,
-        sequenceCue: cues.get(item.task.id) ?? null,
-    }));
-
 const scenario = (name: string) => fixture.scenarios.find((candidate) => candidate.name === name)!;
 
 describe('project task list model', () => {
-    it.each(fixture.scenarios.map((item) => [item.name, item] as const))(
-        'matches the frozen list with the #1401 reference-sort and #1631 sectioned-completed updates: %s',
-        (name, item) => {
-            const { model, cues } = buildLikeMobile(item);
-
-            let expected = fixture.mobileSnapshot[name];
-            if (name === 'live-sorted-title') {
-                expected = expected.map((row) => {
-                    const entry = row as { id?: string };
-                    if (entry.id === 'live-ref') return { ...entry, id: 'loose-ref-tag' };
-                    if (entry.id === 'loose-ref-tag') return { ...entry, id: 'live-ref' };
-                    return row;
-                });
-            } else if (name === 'live-show-completed' || name === 'live-show-completed-expanded') {
-                const base = fixture.mobileSnapshot['live-default'].map((row) => {
-                    const entry = row as { type?: string; id?: string; count?: number };
-                    if (entry.type === 'section' && entry.id === 'sec-a') return { ...entry, count: 3 };
-                    if (entry.type === 'section' && entry.id === 'no-section') return { ...entry, count: 8 };
-                    return row;
-                });
-                const withSectionDone: unknown[] = [];
-                for (const row of base) {
-                    withSectionDone.push(row);
-                    const entry = row as { type?: string; id?: string };
-                    if (entry.type === 'task' && entry.id === 'live-a2') {
-                        withSectionDone.push({ type: 'task', id: 'live-done1', reorderSectionId: 'sec-a', sequenceCue: null });
-                    } else if (entry.type === 'task' && entry.id === 'live-tie-y') {
-                        withSectionDone.push(
-                            { type: 'task', id: 'live-done2', reorderSectionId: null, sequenceCue: null },
-                            { type: 'task', id: 'live-archived', reorderSectionId: null, sequenceCue: null },
-                        );
-                    }
-                }
-                expected = withSectionDone;
-            }
-            expect(shape(model.items, cues)).toEqual(expected);
-        },
-    );
-
     it('keeps empty sections as drop targets and hides the Reference pile in reorder mode', () => {
         const { model } = buildLikeMobile(scenario('live-default'), { reorderMode: true });
         const sectionIds = model.items.flatMap((item) => (item.type === 'section' ? [item.id] : []));

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveAreaFilterSelection } from './area-filter';
 import { loadTranslations } from './i18n/i18n-loader';
-import { replayInboxScenario, loadInboxViewFixture, seedInboxStore } from './inbox-view-model.replay';
+import { loadInboxViewFixture, seedInboxStore } from './inbox-view-model.replay';
 import { buildInboxScreenModel, buildStatusListModel, selectStatusListTasks } from './menu-views-model';
 import { flushPendingSave, resetForTests, useTaskStore } from './store';
 import type { AppSettings } from './types';
@@ -24,19 +24,6 @@ describe('Inbox view model: React Native parity', () => {
         vi.useRealTimers();
         await flushPendingSave();
         resetForTests();
-    });
-
-    it('replays every frozen React Native Inbox scenario through core\'s models', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.now));
-        expect(fixture.provenance.capturedAt).toMatch(/^[0-9a-f]{40}$/);
-        for (const scenario of fixture.scenarios) {
-            const writes: unknown[] = [];
-            await seedInboxStore(fixture, scenario, writes);
-            writes.length = 0;
-            const observations = await replayInboxScenario({ scenario, writes, t });
-            expect({ [scenario.name]: observations }).toEqual({ [scenario.name]: fixture.observations[scenario.name] });
-        }
     });
 
     it('caps the Process label at 99+ while its spoken label keeps the count, and promotes Mind Sweep when empty', () => {

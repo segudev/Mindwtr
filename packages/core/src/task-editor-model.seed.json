@@ -1,0 +1,2180 @@
+{
+ "timeZone": "America/New_York",
+ "now": "2026-09-23T10:00:00",
+ "tasks": [
+  {
+   "id": "inbox-bare",
+   "title": "Task inbox-bare",
+   "status": "inbox",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z"
+  },
+  {
+   "id": "next-full",
+   "title": "Task next-full",
+   "status": "next",
+   "tags": [
+    "#launch"
+   ],
+   "contexts": [
+    "@office",
+    "@phone"
+   ],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "projectId": "p-launch",
+   "sectionId": "s-plan",
+   "dueDate": "2026-09-25",
+   "startTime": "2026-09-24T09:30:00.000Z",
+   "priority": "high",
+   "energyLevel": "low",
+   "timeEstimate": "30min",
+   "description": "Brief",
+   "location": "HQ",
+   "reviewAt": "2026-09-30T08:00"
+  },
+  {
+   "id": "waiting-assigned",
+   "title": "Task waiting-assigned",
+   "status": "waiting",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "assignedTo": "Alex",
+   "areaId": "a-work"
+  },
+  {
+   "id": "waiting-open",
+   "title": "Task waiting-open",
+   "status": "waiting",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z"
+  },
+  {
+   "id": "someday-area",
+   "title": "Task someday-area",
+   "status": "someday",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "areaId": "a-life",
+   "reviewAt": "2026-10-01"
+  },
+  {
+   "id": "reference-full",
+   "title": "Task reference-full",
+   "status": "reference",
+   "tags": [],
+   "contexts": [
+    "@home"
+   ],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "projectId": "p-home",
+   "description": "Manual",
+   "location": "Shelf",
+   "checklist": [
+    {
+     "id": "c1",
+     "title": "Page 1",
+     "isCompleted": false
+    }
+   ],
+   "priority": "low"
+  },
+  {
+   "id": "reference-bare",
+   "title": "Task reference-bare",
+   "status": "reference",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z"
+  },
+  {
+   "id": "done-focused",
+   "title": "Task done-focused",
+   "status": "done",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "completedAt": "2026-09-22T15:00:00.000Z",
+   "projectId": "p-loose",
+   "isFocusedToday": true,
+   "timeSpentMinutes": 40
+  },
+  {
+   "id": "archived",
+   "title": "Task archived",
+   "status": "archived",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "completedAt": "2026-09-10T15:00:00.000Z",
+   "areaId": "a-work"
+  },
+  {
+   "id": "recur-daily",
+   "title": "Task recur-daily",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "recurrence": {
+    "rule": "daily",
+    "strategy": "fluid",
+    "rrule": "FREQ=DAILY;INTERVAL=3"
+   },
+   "dueDate": "2026-09-20"
+  },
+  {
+   "id": "recur-monthly-date",
+   "title": "Task recur-monthly-date",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "recurrence": {
+    "rule": "monthly",
+    "strategy": "strict",
+    "byMonthDay": [
+     15
+    ],
+    "rrule": "FREQ=MONTHLY;BYMONTHDAY=15",
+    "anchorDay": 15
+   },
+   "dueDate": "2026-09-15"
+  },
+  {
+   "id": "recur-monthly-days",
+   "title": "Task recur-monthly-days",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "recurrence": {
+    "rule": "monthly",
+    "strategy": "strict",
+    "byMonthDay": [
+     15,
+     30
+    ],
+    "rrule": "FREQ=MONTHLY;BYMONTHDAY=15,30"
+   },
+   "dueDate": "2026-09-15",
+   "showFutureRecurrence": true
+  },
+  {
+   "id": "recur-monthly-nth",
+   "title": "Task recur-monthly-nth",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "recurrence": {
+    "rule": "monthly",
+    "strategy": "strict",
+    "rrule": "FREQ=MONTHLY;BYDAY=2TU",
+    "completedOccurrences": 2
+   },
+   "startTime": "2026-09-08T10:00"
+  },
+  {
+   "id": "recur-monthly-last",
+   "title": "Task recur-monthly-last",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "recurrence": {
+    "rule": "monthly",
+    "strategy": "fluid",
+    "rrule": "FREQ=MONTHLY;BYDAY=-1FR;COUNT=4"
+   }
+  },
+  {
+   "id": "recur-weekly-legacy",
+   "title": "Task recur-weekly-legacy",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "recurrence": "weekly",
+   "relativeStartOffset": {
+    "amount": -2,
+    "unit": "day"
+   },
+   "dueDate": "2026-09-28"
+  },
+  {
+   "id": "estimates",
+   "title": "Task estimates",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "timeEstimate": "custom:45",
+   "priority": "urgent",
+   "repeatReminderMinutes": 15
+  },
+  {
+   "id": "legacy-estimate",
+   "title": "Task legacy-estimate",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "timeEstimate": "6hr",
+   "energyLevel": "medium"
+  },
+  {
+   "id": "orphan-section",
+   "title": "Task orphan-section",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "sectionId": "s-plan"
+  },
+  {
+   "id": "loose-project",
+   "title": "Task loose-project",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "projectId": "p-loose",
+   "viewSectionIds": {
+    "someday": "vs-1"
+   }
+  },
+  {
+   "id": "attachments",
+   "title": "Task attachments",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z",
+   "attachments": [
+    {
+     "id": "att-live",
+     "kind": "link",
+     "title": "att-live",
+     "uri": "https://example.com/att-live",
+     "createdAt": "2026-09-01T00:00:00.000Z",
+     "updatedAt": "2026-09-01T00:00:00.000Z"
+    },
+    {
+     "id": "att-gone",
+     "kind": "link",
+     "title": "att-gone",
+     "uri": "https://example.com/att-gone",
+     "createdAt": "2026-09-01T00:00:00.000Z",
+     "updatedAt": "2026-09-01T00:00:00.000Z",
+     "deletedAt": "2026-09-01T00:00:00.000Z"
+    }
+   ],
+   "checklist": [],
+   "suppressMindwtrReminders": true
+  },
+  {
+   "id": "empty-title",
+   "title": "",
+   "status": "next",
+   "tags": [],
+   "contexts": [],
+   "createdAt": "2026-09-01T00:00:00.000Z",
+   "updatedAt": "2026-09-01T00:00:00.000Z"
+  }
+ ],
+ "edits": {
+  "none": {},
+  "moveProject": {
+   "ops": [
+    [
+     "projectId",
+     "p-home"
+    ]
+   ]
+  },
+  "moveToArea": {
+   "ops": [
+    [
+     "projectId",
+     ""
+    ],
+    [
+     "sectionId",
+     ""
+    ],
+    [
+     "areaId",
+     "a-life"
+    ]
+   ]
+  },
+  "pickSection": {
+   "ops": [
+    [
+     "projectId",
+     "p-launch"
+    ],
+    [
+     "areaId",
+     ""
+    ],
+    [
+     "sectionId",
+     "s-ship"
+    ]
+   ]
+  },
+  "toReference": {
+   "ops": [
+    [
+     "status",
+     "reference"
+    ]
+   ]
+  },
+  "toWaiting": {
+   "ops": [
+    [
+     "status",
+     "waiting"
+    ]
+   ]
+  },
+  "toDone": {
+   "ops": [
+    [
+     "status",
+     "done"
+    ],
+    [
+     "completedAt",
+     "2026-09-20T10:00:00.000Z"
+    ],
+    [
+     "timeSpentMinutes",
+     25
+    ]
+   ]
+  },
+  "toInbox": {
+   "ops": [
+    [
+     "status",
+     "inbox"
+    ]
+   ]
+  },
+  "schedule": {
+   "ops": [
+    [
+     "dueDate",
+     "2026-10-05"
+    ],
+    [
+     "startTime",
+     "2026-10-01T08:00"
+    ],
+    [
+     "reviewAt",
+     "2026-10-03"
+    ],
+    [
+     "recurrence",
+     "monthly"
+    ],
+    [
+     "recurrenceStrategy",
+     "fluid"
+    ],
+    [
+     "recurrenceRRule",
+     "FREQ=MONTHLY;BYDAY=1MO"
+    ],
+    [
+     "showFutureRecurrence",
+     true
+    ],
+    [
+     "relativeStartOffset",
+     {
+      "amount": -1,
+      "unit": "week"
+     }
+    ]
+   ]
+  },
+  "clearSchedule": {
+   "ops": [
+    [
+     "dueDate",
+     ""
+    ],
+    [
+     "startTime",
+     ""
+    ],
+    [
+     "reviewAt",
+     ""
+    ],
+    [
+     "recurrence",
+     ""
+    ],
+    [
+     "recurrenceRRule",
+     ""
+    ],
+    [
+     "relativeStartOffset",
+     null
+    ]
+   ]
+  },
+  "metadata": {
+   "ops": [
+    [
+     "priority",
+     "low"
+    ],
+    [
+     "energyLevel",
+     "high"
+    ],
+    [
+     "timeEstimate",
+     "2hr"
+    ],
+    [
+     "assignedTo",
+     "  Sam  "
+    ],
+    [
+     "location",
+     " Desk "
+    ],
+    [
+     "contexts",
+     "@home, office"
+    ],
+    [
+     "tags",
+     "urgent, #x"
+    ],
+    [
+     "description",
+     "Notes"
+    ],
+    [
+     "repeatReminderMinutes",
+     30
+    ],
+    [
+     "suppressMindwtrReminders",
+     true
+    ],
+    [
+     "viewSectionIds",
+     {
+      "someday": "vs-2"
+     }
+    ]
+   ]
+  },
+  "clearMetadata": {
+   "ops": [
+    [
+     "priority",
+     ""
+    ],
+    [
+     "energyLevel",
+     ""
+    ],
+    [
+     "timeEstimate",
+     ""
+    ],
+    [
+     "assignedTo",
+     ""
+    ],
+    [
+     "location",
+     ""
+    ],
+    [
+     "contexts",
+     ""
+    ],
+    [
+     "tags",
+     ""
+    ],
+    [
+     "description",
+     ""
+    ],
+    [
+     "viewSectionIds",
+     null
+    ]
+   ]
+  },
+  "typing": {
+   "inputs": {
+    "contextInputDraft": "@typing",
+    "tagInputDraft": "  ",
+    "descriptionDraft": "   "
+   }
+  },
+  "overrides": {
+   "overrides": {
+    "title": "  Renamed  ",
+    "description": "Over",
+    "contexts": [
+     "@a",
+     "@b"
+    ],
+    "tags": [
+     "#t"
+    ]
+   }
+  },
+  "blankTitle": {
+   "ops": [
+    [
+     "title",
+     "   "
+    ]
+   ]
+  },
+  "lists": {
+   "checklist": "append",
+   "removeAttachments": true
+  },
+  "clearChecklist": {
+   "checklist": "clear"
+  }
+ },
+ "suggestions": {
+  "contexts": [
+   "@office",
+   "@home",
+   "@Errands",
+   "@phone",
+   "plain",
+   "@office-2",
+   "@outdoors"
+  ],
+  "contextUsage": [
+   {
+    "token": "@home",
+    "count": 3,
+    "lastUsedAt": 100
+   },
+   {
+    "token": "@office",
+    "count": 3,
+    "lastUsedAt": 200
+   },
+   {
+    "token": "@phone",
+    "count": 1,
+    "lastUsedAt": 300
+   },
+   {
+    "token": "@Errands",
+    "count": 5,
+    "lastUsedAt": 50
+   },
+   {
+    "token": "@outdoors",
+    "count": 1,
+    "lastUsedAt": 300
+   },
+   {
+    "token": "@office-2",
+    "count": 1,
+    "lastUsedAt": 10
+   },
+   {
+    "token": "@gym",
+    "count": 2,
+    "lastUsedAt": 400
+   }
+  ]
+ },
+ "patches": {
+  "inbox-bare|none": [],
+  "next-full|none": [],
+  "waiting-assigned|none": [],
+  "waiting-open|none": [],
+  "someday-area|none": [],
+  "reference-full|none": [],
+  "reference-bare|none": [],
+  "done-focused|none": [],
+  "archived|none": [],
+  "recur-daily|none": [],
+  "recur-monthly-date|none": [],
+  "recur-monthly-days|none": [],
+  "recur-monthly-nth|none": [],
+  "recur-monthly-last|none": [],
+  "recur-weekly-legacy|none": [],
+  "estimates|none": [],
+  "legacy-estimate|none": [],
+  "orphan-section|none": [
+   [
+    "sectionId",
+    "<undefined>"
+   ]
+  ],
+  "loose-project|none": [],
+  "attachments|none": [],
+  "empty-title|none": null,
+  "inbox-bare|moveProject": [
+   [
+    "projectId",
+    "p-home"
+   ]
+  ],
+  "inbox-bare|moveToArea": [
+   [
+    "areaId",
+    "a-life"
+   ]
+  ],
+  "inbox-bare|pickSection": [
+   [
+    "projectId",
+    "p-launch"
+   ],
+   [
+    "sectionId",
+    "s-ship"
+   ]
+  ],
+  "inbox-bare|toReference": [
+   [
+    "status",
+    "reference"
+   ]
+  ],
+  "inbox-bare|toWaiting": [
+   [
+    "status",
+    "waiting"
+   ]
+  ],
+  "inbox-bare|toDone": [
+   [
+    "status",
+    "done"
+   ],
+   [
+    "completedAt",
+    "2026-09-20T10:00:00.000Z"
+   ],
+   [
+    "timeSpentMinutes",
+    25
+   ]
+  ],
+  "inbox-bare|toInbox": [],
+  "inbox-bare|schedule": [
+   [
+    "dueDate",
+    "2026-10-05"
+   ],
+   [
+    "startTime",
+    "2026-10-01T08:00"
+   ],
+   [
+    "relativeStartOffset",
+    {
+     "amount": -1,
+     "unit": "week"
+    }
+   ],
+   [
+    "recurrence",
+    {
+     "rule": "monthly",
+     "strategy": "fluid",
+     "byDay": [
+      "1MO"
+     ],
+     "rrule": "FREQ=MONTHLY;BYDAY=1MO"
+    }
+   ],
+   [
+    "showFutureRecurrence",
+    true
+   ],
+   [
+    "reviewAt",
+    "2026-10-03"
+   ]
+  ],
+  "inbox-bare|clearSchedule": [],
+  "inbox-bare|metadata": [
+   [
+    "viewSectionIds",
+    {
+     "someday": "vs-2"
+    }
+   ],
+   [
+    "contexts",
+    [
+     "@home",
+     "@office"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#urgent",
+     "#x"
+    ]
+   ],
+   [
+    "description",
+    "Notes"
+   ],
+   [
+    "location",
+    "Desk"
+   ],
+   [
+    "timeEstimate",
+    "2hr"
+   ],
+   [
+    "priority",
+    "low"
+   ],
+   [
+    "energyLevel",
+    "high"
+   ],
+   [
+    "assignedTo",
+    "Sam"
+   ],
+   [
+    "repeatReminderMinutes",
+    30
+   ],
+   [
+    "reminderPolicy",
+    "skip"
+   ]
+  ],
+  "inbox-bare|clearMetadata": [],
+  "inbox-bare|typing": [],
+  "inbox-bare|overrides": [
+   [
+    "title",
+    "Renamed"
+   ],
+   [
+    "contexts",
+    [
+     "@a",
+     "@b"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#t"
+    ]
+   ],
+   [
+    "description",
+    "Over"
+   ]
+  ],
+  "inbox-bare|blankTitle": [],
+  "inbox-bare|lists": [
+   [
+    "attachments",
+    [
+     {
+      "id": "att-new",
+      "kind": "link",
+      "title": "att-new",
+      "uri": "https://example.com/att-new",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "updatedAt": "2026-09-01T00:00:00.000Z",
+      "deletedAt": "2026-09-23T14:00:00.000Z"
+     }
+    ]
+   ],
+   [
+    "checklist",
+    [
+     {
+      "id": "new",
+      "title": "New item",
+      "isCompleted": true
+     }
+    ]
+   ]
+  ],
+  "inbox-bare|clearChecklist": [],
+  "next-full|moveProject": [
+   [
+    "projectId",
+    "p-home"
+   ]
+  ],
+  "next-full|moveToArea": [
+   [
+    "projectId",
+    "<undefined>"
+   ],
+   [
+    "sectionId",
+    "<undefined>"
+   ],
+   [
+    "areaId",
+    "a-life"
+   ]
+  ],
+  "next-full|pickSection": [
+   [
+    "sectionId",
+    "s-ship"
+   ]
+  ],
+  "next-full|toReference": [
+   [
+    "status",
+    "reference"
+   ]
+  ],
+  "next-full|toWaiting": [
+   [
+    "status",
+    "waiting"
+   ]
+  ],
+  "next-full|toDone": [
+   [
+    "status",
+    "done"
+   ],
+   [
+    "completedAt",
+    "2026-09-20T10:00:00.000Z"
+   ],
+   [
+    "timeSpentMinutes",
+    25
+   ]
+  ],
+  "next-full|toInbox": [
+   [
+    "status",
+    "inbox"
+   ]
+  ],
+  "next-full|schedule": [
+   [
+    "dueDate",
+    "2026-10-05"
+   ],
+   [
+    "startTime",
+    "2026-10-01T08:00"
+   ],
+   [
+    "relativeStartOffset",
+    {
+     "amount": -1,
+     "unit": "week"
+    }
+   ],
+   [
+    "recurrence",
+    {
+     "rule": "monthly",
+     "strategy": "fluid",
+     "byDay": [
+      "1MO"
+     ],
+     "rrule": "FREQ=MONTHLY;BYDAY=1MO"
+    }
+   ],
+   [
+    "showFutureRecurrence",
+    true
+   ],
+   [
+    "reviewAt",
+    "2026-10-03"
+   ]
+  ],
+  "next-full|clearSchedule": [
+   [
+    "dueDate",
+    "<undefined>"
+   ],
+   [
+    "startTime",
+    "<undefined>"
+   ],
+   [
+    "reviewAt",
+    "<undefined>"
+   ]
+  ],
+  "next-full|metadata": [
+   [
+    "viewSectionIds",
+    {
+     "someday": "vs-2"
+    }
+   ],
+   [
+    "contexts",
+    [
+     "@home",
+     "@office"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#urgent",
+     "#x"
+    ]
+   ],
+   [
+    "description",
+    "Notes"
+   ],
+   [
+    "location",
+    "Desk"
+   ],
+   [
+    "timeEstimate",
+    "2hr"
+   ],
+   [
+    "priority",
+    "low"
+   ],
+   [
+    "energyLevel",
+    "high"
+   ],
+   [
+    "assignedTo",
+    "Sam"
+   ],
+   [
+    "repeatReminderMinutes",
+    30
+   ],
+   [
+    "reminderPolicy",
+    "skip"
+   ]
+  ],
+  "next-full|clearMetadata": [
+   [
+    "contexts",
+    []
+   ],
+   [
+    "tags",
+    []
+   ],
+   [
+    "description",
+    "<undefined>"
+   ],
+   [
+    "location",
+    "<undefined>"
+   ],
+   [
+    "timeEstimate",
+    "<undefined>"
+   ],
+   [
+    "priority",
+    "<undefined>"
+   ],
+   [
+    "energyLevel",
+    "<undefined>"
+   ]
+  ],
+  "next-full|typing": [],
+  "next-full|overrides": [
+   [
+    "title",
+    "Renamed"
+   ],
+   [
+    "contexts",
+    [
+     "@a",
+     "@b"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#t"
+    ]
+   ],
+   [
+    "description",
+    "Over"
+   ]
+  ],
+  "next-full|blankTitle": [],
+  "next-full|lists": [
+   [
+    "attachments",
+    [
+     {
+      "id": "att-new",
+      "kind": "link",
+      "title": "att-new",
+      "uri": "https://example.com/att-new",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "updatedAt": "2026-09-01T00:00:00.000Z",
+      "deletedAt": "2026-09-23T14:00:00.000Z"
+     }
+    ]
+   ],
+   [
+    "checklist",
+    [
+     {
+      "id": "new",
+      "title": "New item",
+      "isCompleted": true
+     }
+    ]
+   ]
+  ],
+  "next-full|clearChecklist": [],
+  "waiting-open|moveProject": [
+   [
+    "projectId",
+    "p-home"
+   ]
+  ],
+  "waiting-open|moveToArea": [
+   [
+    "areaId",
+    "a-life"
+   ]
+  ],
+  "waiting-open|pickSection": [
+   [
+    "projectId",
+    "p-launch"
+   ],
+   [
+    "sectionId",
+    "s-ship"
+   ]
+  ],
+  "waiting-open|toReference": [
+   [
+    "status",
+    "reference"
+   ]
+  ],
+  "waiting-open|toWaiting": [],
+  "waiting-open|toDone": [
+   [
+    "status",
+    "done"
+   ],
+   [
+    "completedAt",
+    "2026-09-20T10:00:00.000Z"
+   ],
+   [
+    "timeSpentMinutes",
+    25
+   ]
+  ],
+  "waiting-open|toInbox": [
+   [
+    "status",
+    "inbox"
+   ]
+  ],
+  "waiting-open|schedule": [
+   [
+    "dueDate",
+    "2026-10-05"
+   ],
+   [
+    "startTime",
+    "2026-10-01T08:00"
+   ],
+   [
+    "relativeStartOffset",
+    {
+     "amount": -1,
+     "unit": "week"
+    }
+   ],
+   [
+    "recurrence",
+    {
+     "rule": "monthly",
+     "strategy": "fluid",
+     "byDay": [
+      "1MO"
+     ],
+     "rrule": "FREQ=MONTHLY;BYDAY=1MO"
+    }
+   ],
+   [
+    "showFutureRecurrence",
+    true
+   ],
+   [
+    "reviewAt",
+    "2026-10-03"
+   ]
+  ],
+  "waiting-open|clearSchedule": [],
+  "waiting-open|metadata": [
+   [
+    "viewSectionIds",
+    {
+     "someday": "vs-2"
+    }
+   ],
+   [
+    "contexts",
+    [
+     "@home",
+     "@office"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#urgent",
+     "#x"
+    ]
+   ],
+   [
+    "description",
+    "Notes"
+   ],
+   [
+    "location",
+    "Desk"
+   ],
+   [
+    "timeEstimate",
+    "2hr"
+   ],
+   [
+    "priority",
+    "low"
+   ],
+   [
+    "energyLevel",
+    "high"
+   ],
+   [
+    "assignedTo",
+    "Sam"
+   ],
+   [
+    "repeatReminderMinutes",
+    30
+   ],
+   [
+    "reminderPolicy",
+    "skip"
+   ]
+  ],
+  "waiting-open|clearMetadata": [],
+  "waiting-open|typing": [],
+  "waiting-open|overrides": [
+   [
+    "title",
+    "Renamed"
+   ],
+   [
+    "contexts",
+    [
+     "@a",
+     "@b"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#t"
+    ]
+   ],
+   [
+    "description",
+    "Over"
+   ]
+  ],
+  "waiting-open|blankTitle": [],
+  "waiting-open|lists": [
+   [
+    "attachments",
+    [
+     {
+      "id": "att-new",
+      "kind": "link",
+      "title": "att-new",
+      "uri": "https://example.com/att-new",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "updatedAt": "2026-09-01T00:00:00.000Z",
+      "deletedAt": "2026-09-23T14:00:00.000Z"
+     }
+    ]
+   ],
+   [
+    "checklist",
+    [
+     {
+      "id": "new",
+      "title": "New item",
+      "isCompleted": true
+     }
+    ]
+   ]
+  ],
+  "waiting-open|clearChecklist": [],
+  "reference-full|moveProject": [],
+  "reference-full|moveToArea": [
+   [
+    "projectId",
+    "<undefined>"
+   ],
+   [
+    "areaId",
+    "a-life"
+   ]
+  ],
+  "reference-full|pickSection": [
+   [
+    "projectId",
+    "p-launch"
+   ],
+   [
+    "sectionId",
+    "s-ship"
+   ]
+  ],
+  "reference-full|toReference": [],
+  "reference-full|toWaiting": [
+   [
+    "status",
+    "waiting"
+   ]
+  ],
+  "reference-full|toDone": [
+   [
+    "status",
+    "done"
+   ],
+   [
+    "completedAt",
+    "2026-09-20T10:00:00.000Z"
+   ],
+   [
+    "timeSpentMinutes",
+    25
+   ]
+  ],
+  "reference-full|toInbox": [
+   [
+    "status",
+    "inbox"
+   ]
+  ],
+  "reference-full|schedule": [
+   [
+    "dueDate",
+    "2026-10-05"
+   ],
+   [
+    "startTime",
+    "2026-10-01T08:00"
+   ],
+   [
+    "relativeStartOffset",
+    {
+     "amount": -1,
+     "unit": "week"
+    }
+   ],
+   [
+    "recurrence",
+    {
+     "rule": "monthly",
+     "strategy": "fluid",
+     "byDay": [
+      "1MO"
+     ],
+     "rrule": "FREQ=MONTHLY;BYDAY=1MO"
+    }
+   ],
+   [
+    "showFutureRecurrence",
+    true
+   ],
+   [
+    "reviewAt",
+    "2026-10-03"
+   ]
+  ],
+  "reference-full|clearSchedule": [],
+  "reference-full|metadata": [
+   [
+    "viewSectionIds",
+    {
+     "someday": "vs-2"
+    }
+   ],
+   [
+    "contexts",
+    [
+     "@home",
+     "@office"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#urgent",
+     "#x"
+    ]
+   ],
+   [
+    "description",
+    "Notes"
+   ],
+   [
+    "location",
+    "Desk"
+   ],
+   [
+    "timeEstimate",
+    "2hr"
+   ],
+   [
+    "energyLevel",
+    "high"
+   ],
+   [
+    "assignedTo",
+    "Sam"
+   ],
+   [
+    "repeatReminderMinutes",
+    30
+   ],
+   [
+    "reminderPolicy",
+    "skip"
+   ]
+  ],
+  "reference-full|clearMetadata": [
+   [
+    "contexts",
+    []
+   ],
+   [
+    "description",
+    "<undefined>"
+   ],
+   [
+    "location",
+    "<undefined>"
+   ],
+   [
+    "priority",
+    "<undefined>"
+   ]
+  ],
+  "reference-full|typing": [],
+  "reference-full|overrides": [
+   [
+    "title",
+    "Renamed"
+   ],
+   [
+    "contexts",
+    [
+     "@a",
+     "@b"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#t"
+    ]
+   ],
+   [
+    "description",
+    "Over"
+   ]
+  ],
+  "reference-full|blankTitle": [],
+  "reference-full|lists": [
+   [
+    "attachments",
+    [
+     {
+      "id": "att-new",
+      "kind": "link",
+      "title": "att-new",
+      "uri": "https://example.com/att-new",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "updatedAt": "2026-09-01T00:00:00.000Z",
+      "deletedAt": "2026-09-23T14:00:00.000Z"
+     }
+    ]
+   ],
+   [
+    "checklist",
+    [
+     {
+      "id": "c1",
+      "title": "Page 1",
+      "isCompleted": false
+     },
+     {
+      "id": "new",
+      "title": "New item",
+      "isCompleted": true
+     }
+    ]
+   ]
+  ],
+  "reference-full|clearChecklist": [
+   [
+    "checklist",
+    []
+   ]
+  ],
+  "done-focused|moveProject": [
+   [
+    "projectId",
+    "p-home"
+   ]
+  ],
+  "done-focused|moveToArea": [
+   [
+    "projectId",
+    "<undefined>"
+   ],
+   [
+    "areaId",
+    "a-life"
+   ]
+  ],
+  "done-focused|pickSection": [
+   [
+    "projectId",
+    "p-launch"
+   ],
+   [
+    "sectionId",
+    "s-ship"
+   ]
+  ],
+  "done-focused|toReference": [
+   [
+    "status",
+    "reference"
+   ],
+   [
+    "completedAt",
+    "<undefined>"
+   ],
+   [
+    "isFocusedToday",
+    false
+   ]
+  ],
+  "done-focused|toWaiting": [
+   [
+    "status",
+    "waiting"
+   ],
+   [
+    "completedAt",
+    "<undefined>"
+   ]
+  ],
+  "done-focused|toDone": [
+   [
+    "completedAt",
+    "2026-09-20T10:00:00.000Z"
+   ],
+   [
+    "timeSpentMinutes",
+    25
+   ]
+  ],
+  "done-focused|toInbox": [
+   [
+    "status",
+    "inbox"
+   ],
+   [
+    "completedAt",
+    "<undefined>"
+   ],
+   [
+    "isFocusedToday",
+    false
+   ]
+  ],
+  "done-focused|schedule": [
+   [
+    "dueDate",
+    "2026-10-05"
+   ],
+   [
+    "startTime",
+    "2026-10-01T08:00"
+   ],
+   [
+    "relativeStartOffset",
+    {
+     "amount": -1,
+     "unit": "week"
+    }
+   ],
+   [
+    "recurrence",
+    {
+     "rule": "monthly",
+     "strategy": "fluid",
+     "byDay": [
+      "1MO"
+     ],
+     "rrule": "FREQ=MONTHLY;BYDAY=1MO"
+    }
+   ],
+   [
+    "showFutureRecurrence",
+    true
+   ],
+   [
+    "reviewAt",
+    "2026-10-03"
+   ]
+  ],
+  "done-focused|clearSchedule": [],
+  "done-focused|metadata": [
+   [
+    "viewSectionIds",
+    {
+     "someday": "vs-2"
+    }
+   ],
+   [
+    "contexts",
+    [
+     "@home",
+     "@office"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#urgent",
+     "#x"
+    ]
+   ],
+   [
+    "description",
+    "Notes"
+   ],
+   [
+    "location",
+    "Desk"
+   ],
+   [
+    "timeEstimate",
+    "2hr"
+   ],
+   [
+    "priority",
+    "low"
+   ],
+   [
+    "energyLevel",
+    "high"
+   ],
+   [
+    "assignedTo",
+    "Sam"
+   ],
+   [
+    "repeatReminderMinutes",
+    30
+   ],
+   [
+    "reminderPolicy",
+    "skip"
+   ]
+  ],
+  "done-focused|clearMetadata": [],
+  "done-focused|typing": [],
+  "done-focused|overrides": [
+   [
+    "title",
+    "Renamed"
+   ],
+   [
+    "contexts",
+    [
+     "@a",
+     "@b"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#t"
+    ]
+   ],
+   [
+    "description",
+    "Over"
+   ]
+  ],
+  "done-focused|blankTitle": [],
+  "done-focused|lists": [
+   [
+    "attachments",
+    [
+     {
+      "id": "att-new",
+      "kind": "link",
+      "title": "att-new",
+      "uri": "https://example.com/att-new",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "updatedAt": "2026-09-01T00:00:00.000Z",
+      "deletedAt": "2026-09-23T14:00:00.000Z"
+     }
+    ]
+   ],
+   [
+    "checklist",
+    [
+     {
+      "id": "new",
+      "title": "New item",
+      "isCompleted": true
+     }
+    ]
+   ]
+  ],
+  "done-focused|clearChecklist": [],
+  "recur-monthly-nth|moveProject": [
+   [
+    "projectId",
+    "p-home"
+   ]
+  ],
+  "recur-monthly-nth|moveToArea": [
+   [
+    "areaId",
+    "a-life"
+   ]
+  ],
+  "recur-monthly-nth|pickSection": [
+   [
+    "projectId",
+    "p-launch"
+   ],
+   [
+    "sectionId",
+    "s-ship"
+   ]
+  ],
+  "recur-monthly-nth|toReference": [
+   [
+    "status",
+    "reference"
+   ]
+  ],
+  "recur-monthly-nth|toWaiting": [
+   [
+    "status",
+    "waiting"
+   ]
+  ],
+  "recur-monthly-nth|toDone": [
+   [
+    "status",
+    "done"
+   ],
+   [
+    "completedAt",
+    "2026-09-20T10:00:00.000Z"
+   ],
+   [
+    "timeSpentMinutes",
+    25
+   ]
+  ],
+  "recur-monthly-nth|toInbox": [
+   [
+    "status",
+    "inbox"
+   ]
+  ],
+  "recur-monthly-nth|schedule": [
+   [
+    "dueDate",
+    "2026-10-05"
+   ],
+   [
+    "startTime",
+    "2026-10-01T08:00"
+   ],
+   [
+    "relativeStartOffset",
+    {
+     "amount": -1,
+     "unit": "week"
+    }
+   ],
+   [
+    "recurrence",
+    {
+     "rule": "monthly",
+     "strategy": "fluid",
+     "byDay": [
+      "1MO"
+     ],
+     "completedOccurrences": 2,
+     "rrule": "FREQ=MONTHLY;BYDAY=1MO"
+    }
+   ],
+   [
+    "showFutureRecurrence",
+    true
+   ],
+   [
+    "reviewAt",
+    "2026-10-03"
+   ]
+  ],
+  "recur-monthly-nth|clearSchedule": [
+   [
+    "startTime",
+    "<undefined>"
+   ],
+   [
+    "recurrence",
+    "<undefined>"
+   ]
+  ],
+  "recur-monthly-nth|metadata": [
+   [
+    "viewSectionIds",
+    {
+     "someday": "vs-2"
+    }
+   ],
+   [
+    "contexts",
+    [
+     "@home",
+     "@office"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#urgent",
+     "#x"
+    ]
+   ],
+   [
+    "description",
+    "Notes"
+   ],
+   [
+    "location",
+    "Desk"
+   ],
+   [
+    "timeEstimate",
+    "2hr"
+   ],
+   [
+    "priority",
+    "low"
+   ],
+   [
+    "energyLevel",
+    "high"
+   ],
+   [
+    "assignedTo",
+    "Sam"
+   ],
+   [
+    "repeatReminderMinutes",
+    30
+   ],
+   [
+    "reminderPolicy",
+    "skip"
+   ]
+  ],
+  "recur-monthly-nth|clearMetadata": [],
+  "recur-monthly-nth|typing": [],
+  "recur-monthly-nth|overrides": [
+   [
+    "title",
+    "Renamed"
+   ],
+   [
+    "contexts",
+    [
+     "@a",
+     "@b"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#t"
+    ]
+   ],
+   [
+    "description",
+    "Over"
+   ]
+  ],
+  "recur-monthly-nth|blankTitle": [],
+  "recur-monthly-nth|lists": [
+   [
+    "attachments",
+    [
+     {
+      "id": "att-new",
+      "kind": "link",
+      "title": "att-new",
+      "uri": "https://example.com/att-new",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "updatedAt": "2026-09-01T00:00:00.000Z",
+      "deletedAt": "2026-09-23T14:00:00.000Z"
+     }
+    ]
+   ],
+   [
+    "checklist",
+    [
+     {
+      "id": "new",
+      "title": "New item",
+      "isCompleted": true
+     }
+    ]
+   ]
+  ],
+  "recur-monthly-nth|clearChecklist": [],
+  "attachments|moveProject": [
+   [
+    "projectId",
+    "p-home"
+   ]
+  ],
+  "attachments|moveToArea": [
+   [
+    "areaId",
+    "a-life"
+   ]
+  ],
+  "attachments|pickSection": [
+   [
+    "projectId",
+    "p-launch"
+   ],
+   [
+    "sectionId",
+    "s-ship"
+   ]
+  ],
+  "attachments|toReference": [
+   [
+    "status",
+    "reference"
+   ]
+  ],
+  "attachments|toWaiting": [
+   [
+    "status",
+    "waiting"
+   ]
+  ],
+  "attachments|toDone": [
+   [
+    "status",
+    "done"
+   ],
+   [
+    "completedAt",
+    "2026-09-20T10:00:00.000Z"
+   ],
+   [
+    "timeSpentMinutes",
+    25
+   ]
+  ],
+  "attachments|toInbox": [
+   [
+    "status",
+    "inbox"
+   ]
+  ],
+  "attachments|schedule": [
+   [
+    "dueDate",
+    "2026-10-05"
+   ],
+   [
+    "startTime",
+    "2026-10-01T08:00"
+   ],
+   [
+    "relativeStartOffset",
+    {
+     "amount": -1,
+     "unit": "week"
+    }
+   ],
+   [
+    "recurrence",
+    {
+     "rule": "monthly",
+     "strategy": "fluid",
+     "byDay": [
+      "1MO"
+     ],
+     "rrule": "FREQ=MONTHLY;BYDAY=1MO"
+    }
+   ],
+   [
+    "showFutureRecurrence",
+    true
+   ],
+   [
+    "reviewAt",
+    "2026-10-03"
+   ]
+  ],
+  "attachments|clearSchedule": [],
+  "attachments|metadata": [
+   [
+    "viewSectionIds",
+    {
+     "someday": "vs-2"
+    }
+   ],
+   [
+    "contexts",
+    [
+     "@home",
+     "@office"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#urgent",
+     "#x"
+    ]
+   ],
+   [
+    "description",
+    "Notes"
+   ],
+   [
+    "location",
+    "Desk"
+   ],
+   [
+    "timeEstimate",
+    "2hr"
+   ],
+   [
+    "priority",
+    "low"
+   ],
+   [
+    "energyLevel",
+    "high"
+   ],
+   [
+    "assignedTo",
+    "Sam"
+   ],
+   [
+    "repeatReminderMinutes",
+    30
+   ]
+  ],
+  "attachments|clearMetadata": [],
+  "attachments|typing": [],
+  "attachments|overrides": [
+   [
+    "title",
+    "Renamed"
+   ],
+   [
+    "contexts",
+    [
+     "@a",
+     "@b"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#t"
+    ]
+   ],
+   [
+    "description",
+    "Over"
+   ]
+  ],
+  "attachments|blankTitle": [],
+  "attachments|lists": [
+   [
+    "attachments",
+    [
+     {
+      "id": "att-live",
+      "kind": "link",
+      "title": "att-live",
+      "uri": "https://example.com/att-live",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "updatedAt": "2026-09-01T00:00:00.000Z",
+      "deletedAt": "2026-09-23T14:00:00.000Z"
+     },
+     {
+      "id": "att-gone",
+      "kind": "link",
+      "title": "att-gone",
+      "uri": "https://example.com/att-gone",
+      "createdAt": "2026-09-01T00:00:00.000Z",
+      "updatedAt": "2026-09-01T00:00:00.000Z",
+      "deletedAt": "2026-09-23T14:00:00.000Z"
+     }
+    ]
+   ],
+   [
+    "checklist",
+    [
+     {
+      "id": "new",
+      "title": "New item",
+      "isCompleted": true
+     }
+    ]
+   ]
+  ],
+  "attachments|clearChecklist": [],
+  "empty-title|moveProject": null,
+  "empty-title|moveToArea": null,
+  "empty-title|pickSection": null,
+  "empty-title|toReference": null,
+  "empty-title|toWaiting": null,
+  "empty-title|toDone": null,
+  "empty-title|toInbox": null,
+  "empty-title|schedule": null,
+  "empty-title|clearSchedule": null,
+  "empty-title|metadata": null,
+  "empty-title|clearMetadata": null,
+  "empty-title|typing": null,
+  "empty-title|overrides": [
+   [
+    "title",
+    "Renamed"
+   ],
+   [
+    "status",
+    "next"
+   ],
+   [
+    "isFocusedToday",
+    false
+   ],
+   [
+    "contexts",
+    [
+     "@a",
+     "@b"
+    ]
+   ],
+   [
+    "tags",
+    [
+     "#t"
+    ]
+   ],
+   [
+    "description",
+    "Over"
+   ]
+  ],
+  "empty-title|blankTitle": null,
+  "empty-title|lists": null,
+  "empty-title|clearChecklist": null
+ }
+}

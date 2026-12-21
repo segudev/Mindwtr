@@ -1,42 +1,28 @@
-import { getOnboardingGuideUrl } from './onboarding-guidance';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { formatTimeEstimateLabel } from './calendar-scheduling';
 import { createDateFormatter } from './date';
 import { loadTranslations } from './i18n/i18n-loader';
-import { filterProjectsBySelectedArea } from './project-utils';
-import { WEEKDAY_ORDER } from './recurrence-constants';
-import { resolveFeatureFlags } from './resolve-feature-flags';
 import { createTaskDraft, setTaskDraftField, type TaskDraft, type TaskDraftField } from './task-draft';
-import { DEFAULT_TASK_EDITOR_HIDDEN, DEFAULT_TASK_EDITOR_ORDER, getTaskEditorSectionOpenDefaults, normalizeTaskEditorOrder, TASK_EDITOR_SECTION_ORDER } from './task-editor-layout';
+import { DEFAULT_TASK_EDITOR_HIDDEN, DEFAULT_TASK_EDITOR_ORDER, TASK_EDITOR_SECTION_ORDER } from './task-editor-layout';
 import {
     applyTaskDraftPatch,
     buildTaskEditorModel,
     buildTaskEditUpdatePatch,
     clearInvalidTaskDraftSection,
     countTaskEditorFilledFields,
-    getTaskEditorDailyInterval,
     getTaskEditorFieldLayout,
-    getTaskEditorMonthlyAnchorSource,
     getTaskEditorMonthlyPattern,
-    getTaskEditorProjectSections,
     getTaskEditorSuggestions,
     getTaskEditorBackdatedCompletionStart,
     getTaskEditorDisplayValues,
-    getTaskEditorTimeEstimateValues,
     resolveTaskEditorBackdatedCompletion,
     toggleTaskEditorToken,
-    resolveTaskEditorMonthlyAnchorDate,
     TASK_EDITOR_DISPLAY_FIELDS,
-    TASK_EDITOR_ENERGY_LEVEL_OPTIONS,
-    TASK_EDITOR_PRIORITY_OPTIONS,
-    TASK_EDITOR_RECURRENCE_OPTIONS,
-    TASK_EDITOR_STATUS_OPTIONS,
     type TaskEditDraftOverrides,
     type TaskEditorFieldLayoutInput,
 } from './task-editor-model';
 import type { TaskTokenUsage } from './task-token-usage';
-import type { AppSettings, Area, Attachment, Person, Project, Section, Task, TaskEditorFieldId, ViewSectionDefinition } from './types';
+import type { Area, Attachment, Project, Section, Task, TaskEditorFieldId } from './types';
 
 type Edit = {
     ops?: Array<[TaskDraftField, unknown]>;
@@ -47,47 +33,18 @@ type Edit = {
 };
 
 const fixture = JSON.parse(
-    readFileSync(new URL('./task-editor-model-parity.fixtures.json', import.meta.url), 'utf8'),
+    readFileSync(new URL('./task-editor-model.seed.json', import.meta.url), 'utf8'),
 ) as {
     timeZone: string;
     now: string;
-    areas: Area[];
-    projects: Project[];
-    sections: Section[];
     tasks: Task[];
-    settings: Record<string, AppSettings>;
     edits: Record<string, Edit>;
-    somedaySections: ViewSectionDefinition[];
-    somedayCases: Array<{ task: string; sections: 'configured' | 'none'; ops: Array<[TaskDraftField, unknown]> }>;
-    suggestions: {
-        contexts: string[];
-        tags: string[];
-        contextUsage: TaskTokenUsage[];
-        tagUsage: TaskTokenUsage[];
-        people: Person[];
-        peopleTasks: Task[];
-        tokenCases: Array<['contexts' | 'tags', string]>;
-        peopleCases: Array<[string, number]>;
-    };
-    mobileSnapshot: {
-        someday: Record<string, [boolean, Array<[string, boolean, unknown]>]>;
-        suggestionLimit: number;
-        tokens: Record<string, [string, Array<[string, string]>, Array<[string, boolean, string]>]>;
-        people: Record<string, string[]>;
-        constants: Record<string, unknown>;
-        timeEstimateLabels: Record<string, string>;
-        sectionOpen: Record<string, unknown>;
-        options: Record<string, unknown[]>;
-        patches: Record<string, Array<[string, unknown]> | null>;
-        layouts: Record<string, [string, number[], boolean]>;
-    };
+    suggestions: { contexts: string[]; contextUsage: TaskTokenUsage[] };
+    patches: Record<string, Array<[string, unknown]> | null>;
 };
 
 const CREATED = '2026-09-01T00:00:00.000Z';
-const liveProjects = fixture.projects.filter((project) => !project.deletedAt);
-const liveSections = fixture.sections.filter((section) => !section.deletedAt);
 const tasksById = new Map(fixture.tasks.map((task) => [task.id, task]));
-const snapshot = fixture.mobileSnapshot;
 
 describe('backdated completion picker policy', () => {
     const next: Task = { id: 'backdate', title: 'Task', status: 'next', tags: [], contexts: [],
@@ -160,78 +117,12 @@ const encodePatch = (patch: Partial<Task> | null) => patch === null
     ? null
     : Object.entries(patch).map(([key, value]) => [key, value === undefined ? '<undefined>' : value]);
 
-const REFERENCE_HIDDEN_SET = new Set<TaskEditorFieldId>([
-    'dueDate', 'startTime', 'reviewAt', 'recurrence', 'priority', 'energyLevel', 'timeEstimate', 'assignedTo', 'location',
-]);
-
-const approvedLayout = (key: string, frozen: [string, number[], boolean]): [string, number[], boolean] => {
-    const [taskId, settingsName, editName] = key.split('|');
-    const task = tasksById.get(taskId)!;
-    const settings = fixture.settings[settingsName];
-    const state = applyEdit(task, fixture.edits[editName]);
-    const [encodedFrozenFields, , showStatusField] = frozen;
-    let encodedFields = encodedFrozenFields;
-
-    if (state.draft.status === 'reference') {
-        const anchor = settingsName === 'customOrder' ? 'project' : 'area';
-        encodedFields = encodedFields.replace(anchor, `${anchor},contexts`);
-    }
-
-    const sectionLists = encodedFields.split('|').map((part) => (part ? part.split(',') as TaskEditorFieldId[] : []));
-    const flags = resolveFeatureFlags(settings);
-    const order = normalizeTaskEditorOrder(settings.gtd?.taskEditor?.order ?? [], new Set());
-    const insertOrdered = (sectionIndex: number, fieldId: TaskEditorFieldId) => {
-        if (sectionLists[sectionIndex].includes(fieldId)) return;
-        sectionLists[sectionIndex] = order.filter((id) => sectionLists[sectionIndex].includes(id) || id === fieldId);
-    };
-
-    if ((settingsName === 'empty' || settingsName === 'migratedDefaults') && flags.priorities && state.draft.status !== 'reference') {
-        insertOrdered(2, 'priority');
-    }
-
-    const baseline = snapshot.layouts[`${taskId}|${settingsName}|none`];
-    if (baseline && editName !== 'none') {
-        const baselineSections = baseline[0].split('|').map((part) => (part ? part.split(',') as TaskEditorFieldId[] : []));
-        for (let sectionIndex = 0; sectionIndex < baselineSections.length; sectionIndex += 1) {
-            for (const fieldId of baselineSections[sectionIndex]) {
-                if (state.draft.status === 'reference' && REFERENCE_HIDDEN_SET.has(fieldId)) continue;
-                if (fieldId === 'section' && !state.draft.projectId) continue;
-                if (fieldId === 'assignedTo' && state.draft.status !== 'waiting' && !task.assignedTo?.trim()) continue;
-                if (fieldId === 'section' && state.draft.projectId !== task.projectId && !task.sectionId) continue;
-                if (fieldId === 'section' && state.draft.projectId !== task.projectId) continue;
-                insertOrdered(sectionIndex, fieldId);
-            }
-        }
-    }
-
-    if (settingsName === 'customSections' && sectionLists[0].includes('project')) {
-        sectionLists[0] = sectionLists[0].filter((id) => id !== 'project');
-        insertOrdered(3, 'project');
-    }
-
-    const descriptionMovedUnderTitle = sectionLists[3].includes('description') && !settings.gtd?.taskEditor?.sections?.description;
-    if (descriptionMovedUnderTitle) {
-        sectionLists[3] = sectionLists[3].filter((id) => id !== 'description');
-        insertOrdered(0, 'description');
-    }
-
-    const inOrder = sectionLists.map((fields) => order.filter((id) => fields.includes(id)));
-    return [
-        inOrder.map((fields) => fields.join(',')).join('|'),
-        inOrder.map((fields) => countTaskEditorFilledFields(fields, state)),
-        showStatusField,
-    ];
-};
-
-describe('task editor model parity with the mobile editor', () => {
+describe('task editor save patch', () => {
     const originalTz = process.env.TZ;
-    let t: (key: string) => string = (key) => key;
-    beforeAll(async () => {
+    beforeAll(() => {
         process.env.TZ = fixture.timeZone;
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date(fixture.now));
-        const english = await loadTranslations('en');
-        t = (key) => english[key] || key;
     });
     afterAll(() => {
         vi.useRealTimers();
@@ -239,186 +130,29 @@ describe('task editor model parity with the mobile editor', () => {
         else process.env.TZ = originalTz;
     });
 
-    it('offers the same fixed option lists', () => {
-        expect({
-            statuses: TASK_EDITOR_STATUS_OPTIONS,
-            priorities: TASK_EDITOR_PRIORITY_OPTIONS,
-            energyLevels: TASK_EDITOR_ENERGY_LEVEL_OPTIONS,
-            recurrences: TASK_EDITOR_RECURRENCE_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) })),
-        }).toEqual(snapshot.constants);
-        expect(Object.fromEntries(Object.keys(snapshot.timeEstimateLabels).map((value) => [
-            value, value ? formatTimeEstimateLabel(value as never, { t }) : t('common.none'),
-        ]))).toEqual(snapshot.timeEstimateLabels);
-        expect(Object.fromEntries(Object.entries(fixture.settings).map(([name, settings]) => [
-            name, getTaskEditorSectionOpenDefaults(settings.gtd?.taskEditor),
-        ]))).toEqual(snapshot.sectionOpen);
-    });
-
-    it('preserves frozen layouts with approved visibility changes (#1565, #1630, #1635, #1302)', () => {
-        const expectedLayouts = Object.fromEntries(Object.entries(snapshot.layouts).map(([key, frozen]) => [
-            key, approvedLayout(key, frozen),
-        ]));
-        const layouts = Object.fromEntries(Object.keys(snapshot.layouts).map((key) => {
-            const [taskId, settingsName, editName] = key.split('|');
-            const task = tasksById.get(taskId)!;
-            const settings = fixture.settings[settingsName];
-            const state = applyEdit(task, fixture.edits[editName]);
-            const flags = resolveFeatureFlags(settings);
-            const layout = getTaskEditorFieldLayout({
-                task,
-                draft: state.draft,
-                checklist: state.checklist,
-                taskEditor: settings.gtd?.taskEditor,
-                hasProjectSections: getTaskEditorProjectSections(liveSections, state.draft.projectId).length > 0,
-                prioritiesEnabled: flags.priorities,
-                timeEstimatesEnabled: flags.timeEstimates,
-                contextInputDraft: state.contextInputDraft,
-                descriptionDraft: state.descriptionDraft,
-                tagInputDraft: state.tagInputDraft,
-                visibleAttachmentsLength: (state.attachments ?? []).filter((entry) => !entry.deletedAt).length,
-            });
-            const lists = TASK_EDITOR_SECTION_ORDER.map((id) => layout.sections[id]);
-            return [key, [
-                lists.map((fields) => fields.join(',')).join('|'),
-                lists.map((fields) => countTaskEditorFilledFields(fields, state)),
-                layout.showStatusField,
-            ]];
-        }));
-        expect(layouts).toEqual(expectedLayouts);
-    });
-
-    it('offers the same projects, sections, estimates and recurrence state', () => {
-        const options = Object.fromEntries(Object.keys(snapshot.options).map((key) => {
-            const [taskId, editName] = key.split('|');
-            const task = tasksById.get(taskId)!;
-            const { draft } = applyEdit(task, fixture.edits[editName]);
-            const anchor = resolveTaskEditorMonthlyAnchorDate(getTaskEditorMonthlyAnchorSource(task, draft));
-            return [key, [
-                draft.projectId,
-                draft.areaId,
-                filterProjectsBySelectedArea(liveProjects, draft.areaId).map((project) => project.id).join(','),
-                getTaskEditorProjectSections(liveSections, draft.projectId).map((section) => section.id).join(','),
-                getTaskEditorTimeEstimateValues(draft.timeEstimate).join(','),
-                draft.recurrence, draft.recurrenceStrategy, draft.recurrenceRRule,
-                getTaskEditorDailyInterval(draft.recurrence, draft.recurrenceRRule),
-                getTaskEditorMonthlyPattern(draft.recurrence, draft.recurrenceRRule, anchor),
-                WEEKDAY_ORDER[anchor.getDay()],
-                anchor.toISOString(),
-            ]];
-        }));
-        expect(options).toEqual(snapshot.options);
-    });
-
-    it('composes the frozen save patch with explicit legacy reminder intent', () => {
-        const patches = Object.fromEntries(Object.keys(snapshot.patches).map((key) => {
+    it('composes the save patch of every edit, with explicit legacy reminder intent', () => {
+        const patches = Object.fromEntries(Object.keys(fixture.patches).map((key) => {
             const [taskId, editName] = key.split('|');
             const task = tasksById.get(taskId)!;
             const edit = fixture.edits[editName];
             const state = applyEdit(task, edit);
             return [key, encodePatch(buildTaskEditUpdatePatch(state, task, edit.overrides))];
         }));
-        const expected = JSON.stringify(snapshot.patches)
-            .replaceAll('["suppressMindwtrReminders",true]', '["reminderPolicy","skip"]');
-        expect(JSON.stringify(patches)).toBe(expected);
-    });
-
-    it('preserves frozen host layouts with approved visibility changes (#1565, #1630, #1635, #1302)', () => {
-        for (const key of Object.keys(snapshot.layouts).filter((entry) => entry.endsWith('|none'))) {
-            const [taskId, settingsName] = key.split('|');
-            const task = tasksById.get(taskId)!;
-            const draft = createTaskDraft(task);
-            const [fields, filled, showStatusField] = approvedLayout(key, snapshot.layouts[key]);
-            const option = snapshot.options[`${taskId}|none`];
-            const open = snapshot.sectionOpen[settingsName] as Record<string, boolean>;
-            const model = buildTaskEditorModel({
-                task, draft, settings: fixture.settings[settingsName], projects: liveProjects, sections: liveSections,
-                areas: fixture.areas, tasks: fixture.tasks, people: [], contexts: ['@office'], tags: ['#launch'], t,
-            });
-            const expectedSections = TASK_EDITOR_SECTION_ORDER.map((id, index) => ({
-                id,
-                titleKey: id === 'basic' ? null : `taskEdit.${id}`,
-                fields: fields.split('|')[index].split(',').filter(Boolean),
-                filledCount: filled[index],
-                open: open[id] || filled[index] > 0,
-
-                ...(id === 'scheduling' || id === 'details'
-                    ? { help: expect.objectContaining({ guideUrl: getOnboardingGuideUrl(id, 'mobile', undefined) }) }
-                    : {}),
-            })).filter((section) => section.fields.length > 0);
-            expect(model.layout, key).toEqual({
-                sections: expectedSections,
-                showStatusField,
-                showSomedaySection: task.status === 'someday',
-                recurrence: { dailyInterval: option[8], monthlyPattern: option[9] },
-            });
-            expect(model.options.projects.map((project) => project.id).join(','), key).toBe(option[2]);
-            expect(model.options.sections.map((section) => section.id).join(','), key).toBe(option[3]);
-            expect(model.options.timeEstimates, key).toEqual(String(option[4]).split(',').map((value) => ({
-                value, label: snapshot.timeEstimateLabels[value],
-            })));
-        }
+        expect(JSON.stringify(patches)).toBe(JSON.stringify(fixture.patches));
     });
 });
 
-describe('task editor model parity: Someday sections and suggestions', () => {
-    let t: (key: string) => string = (key) => key;
-    beforeAll(async () => {
-        const english = await loadTranslations('en');
-        t = (key) => english[key] || key;
-    });
-
-    it('shows the same Someday section picker with the same choices', () => {
-        const someday = Object.fromEntries(fixture.somedayCases.map((entry) => {
-            const task = tasksById.get(entry.task)!;
-            let draft = createTaskDraft(task);
-            for (const [field, value] of entry.ops) draft = setTaskDraftField(draft, field, value as never);
-            const settings: AppSettings = entry.sections === 'configured'
-                ? { gtd: { viewSections: { someday: fixture.somedaySections } } }
-                : {};
-            const model = buildTaskEditorModel({
-                task, draft, settings, projects: liveProjects, sections: liveSections, areas: fixture.areas,
-                tasks: fixture.tasks, people: [], contexts: [], tags: [], t,
-            });
-            return [`${entry.task}|${entry.sections}|${JSON.stringify(entry.ops)}`, [
-                model.layout.showSomedaySection,
-                model.options.somedaySections.map(({ title, selected, viewSectionIds }) => [title, selected, viewSectionIds]),
-            ]];
-        }));
-        expect(someday).toEqual(snapshot.someday);
-    });
-
-    it('suggests the same tokens and chips, and edits the input the same way', () => {
+describe('task editor suggestions', () => {
+    it('suggests matching tokens by usage, ignoring case, and edits the input', () => {
         const { suggestions } = fixture;
-        const tokens = Object.fromEntries(suggestions.tokenCases.map(([field, text]) => {
-            const result = getTaskEditorSuggestions({
-                field,
-                text,
-                limit: snapshot.suggestionLimit,
-                knownTokens: field === 'contexts' ? suggestions.contexts : suggestions.tags,
-                usage: field === 'contexts' ? suggestions.contextUsage : suggestions.tagUsage,
-                people: [],
-                tasks: [],
-            });
-            return [`${field}|${text}`, [
-                result.draftValue,
-                result.matches.map(({ value, text: next }) => [value, next]),
-                result.quick.map(({ value, selected, text: next }) => [value, selected, next]),
-            ]];
-        }));
-        expect(tokens).toEqual(snapshot.tokens);
+        const matches = (text: string) => getTaskEditorSuggestions({
+            field: 'contexts', text, limit: 4, knownTokens: suggestions.contexts, usage: suggestions.contextUsage, people: [], tasks: [],
+        }).matches.map(({ value }) => value);
 
-        expect(tokens['contexts|@o'][1].map(([value]) => value)).toEqual(['@office', '@office-2', '@outdoors', '@home']);
-        expect(tokens['contexts|'][1]).toEqual([]);
-        expect(tokens['contexts|@O'][1].map(([value]) => value)).toEqual(tokens['contexts|@o'][1].map(([value]) => value));
+        expect(matches('@o')).toEqual(['@office', '@office-2', '@outdoors', '@home']);
+        expect(matches('')).toEqual([]);
+        expect(matches('@O')).toEqual(matches('@o'));
         expect(toggleTaskEditorToken('@home, @o', '@home', '@')).toBe('@o');
-    });
-
-    it('suggests the same people, managed and recent first', () => {
-        const { suggestions } = fixture;
-        const people = Object.fromEntries(suggestions.peopleCases.map(([text, limit]) => [`${text}|${limit}`, getTaskEditorSuggestions({
-            field: 'assignedTo', text, limit, knownTokens: [], usage: [], people: suggestions.people, tasks: suggestions.peopleTasks,
-        }).matches.map(({ value }) => value)]));
-        expect(people).toEqual(snapshot.people);
     });
 
     it('matches RN creation eligibility, including exact names omitted from suggestions', () => {

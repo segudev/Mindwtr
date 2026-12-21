@@ -1,7 +1,4 @@
-
-
-
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,11 +8,7 @@ import { SqliteAdapter, type SqliteAdapterOptions, type SqliteClient } from './s
 import { flushPendingSave, getPersistenceStatus, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import type { AppData, AppSettings, Area, Project, Task } from './types';
 
-export const loadScreenFixture = <T,>(name: string): T => JSON.parse(
-    readFileSync(new URL(`./${name}-parity.fixtures.json`, import.meta.url), 'utf8'),
-) as T;
-
-export const normalize = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (_key, entry) => (
+const normalize = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (_key, entry) => (
     entry === undefined ? '<undefined>' : entry
 )));
 
@@ -30,7 +23,6 @@ export const requestId = () => `00000000-0000-4000-8000-${String(++requestCount)
 
 type StoreFn = (...args: unknown[]) => Promise<unknown>;
 const realActions = new Map<string, StoreFn>();
-
 
 export async function openScreenHost(input: {
     data: { tasks?: Task[]; projects?: Project[]; areas?: Area[]; settings?: AppSettings };
@@ -73,7 +65,6 @@ export async function openScreenHost(input: {
 }
 export type ScreenHost = Awaited<ReturnType<typeof openScreenHost>>;
 
-
 export async function restartScreenHost() {
     await flushPendingSave();
     const host = createNativeHostContract({ replayTokens: 'required' });
@@ -81,7 +72,6 @@ export async function restartScreenHost() {
     value(await host.activate({ writeSafetyReady: true }));
     return host;
 }
-
 
 export async function replayAfterRestart<T>(replay: (host: ScreenHost) => Promise<NativeHostResult<T>>) {
     const host = await restartScreenHost();
@@ -120,12 +110,10 @@ const clientOf = (database: Database): SqliteClient => {
     };
 };
 
-
 export const openScratchSqlite = (file: string) => {
     const database = openDatabase(file);
     return { client: clientOf(database), close: () => database.close() };
 };
-
 
 export async function openSqliteHost(
     seed: Partial<AppData>,
@@ -176,7 +164,6 @@ export async function openSqliteHost(
             host = await boot(options?.recoveryLoad);
             return host;
         },
-
 
         async replay<T>(replay: (restarted: ScreenHost) => Promise<NativeHostResult<T>>, from?: string) {
             const restarted = await this.restart(from);

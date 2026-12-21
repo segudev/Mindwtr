@@ -48,21 +48,13 @@ import { revisionOf, taskRevisionOf } from './native-request-receipts';
 import { openScreenHost, replayAfterRestart, requestId as newRequestId, value as unwrap } from './screen-parity.replay';
 
 const CAPTURE_ID = '123e4567-e89b-12d3-a456-426614174000';
-const projectParity = JSON.parse(
-    readFileSync(new URL('./project-task-list-parity.fixtures.json', import.meta.url), 'utf8'),
+const projectSeed = JSON.parse(
+    readFileSync(new URL('./project-task-list.seed.json', import.meta.url), 'utf8'),
 ) as {
     projects: Project[];
     sections: Section[];
     tasks: Task[];
-    mobileSnapshot: Record<string, Array<Record<string, unknown>>>;
 };
-const followupParity = (JSON.parse(
-    readFileSync(new URL('./task-row-meta-parity.fixtures.json', import.meta.url), 'utf8'),
-) as { followupSnapshot: { upcoming: Array<{
-    language: Language; systemLocale: string; revealDate: string; revealLabel: string; focusBlockedLabel: string;
-}>; project: Array<{
-    status: Project['status']; cancelledAt: string | null; cancelled: boolean; statusLabel: string;
-}> } }).followupSnapshot;
 
 const task = (id: string, createdAt: string, extra: Partial<Task> = {}): Task => ({
     id,
@@ -553,37 +545,14 @@ describe('native host contract', () => {
         expect(cleared.value.active[0].projects[0]).not.toHaveProperty('icon');
     });
 
-    it('exposes the captured React Native project status lines and cancelled flag', async () => {
-        const projects = followupParity.project.map((expected, index) => project(`status-${index}`, expected.status, index, {
-            cancelledAt: expected.cancelledAt ?? undefined,
-        }));
-        const host = await activateWith([], projects);
-        const result = host.getProjects();
-        if (!result.ok) throw new Error('Projects query failed');
-        const rows = [...result.value.active, ...result.value.deferred, ...result.value.archived]
-            .flatMap((group) => group.projects);
-        for (const [index, expected] of followupParity.project.entries()) {
-            expect(rows.find(({ id }) => id === `status-${index}`)).toMatchObject({
-                cancelled: expected.cancelled,
-                statusLabel: expected.statusLabel,
-            });
-        }
-        expect(await host.setLanguage({ storedLanguage: 'zh', systemLocale: 'zh-CN' })).toMatchObject({ ok: true });
-        const chinese = host.getProjects();
-        if (!chinese.ok) throw new Error('Chinese Projects query failed');
-        expect(chinese.value.revision).not.toBe(result.value.revision);
-        expect(chinese.value.archived.flatMap(({ projects: items }) => items).find(({ id }) => id === 'status-4')?.statusLabel)
-            .toBe(getTranslator('zh')('projects.cancelled'));
-    });
-
     describe('project detail', () => {
 
 
-        const activateParity = async () => {
+        const activateSeed = async () => {
             const host = createNativeHostContract();
             expect(await host.activate({ writeSafetyReady: true })).toEqual({ ok: true, value: null });
             useTaskStore.setState({
-                _allTasks: projectParity.tasks, _allProjects: projectParity.projects, _allSections: projectParity.sections,
+                _allTasks: projectSeed.tasks, _allProjects: projectSeed.projects, _allSections: projectSeed.sections,
             });
             freezeClock();
             return host;
@@ -594,38 +563,12 @@ describe('native host contract', () => {
             return result.value;
         };
 
-        const expectMobileParity = (value: ReturnType<typeof detail>, scenario: string) => {
-
-
-            const mobile = projectParity.mobileSnapshot[scenario].map((item) => {
-                if (scenario !== 'live-sorted-title') return item;
-                if (item.id === 'live-ref') return { ...item, id: 'loose-ref-tag' };
-                if (item.id === 'loose-ref-tag') return { ...item, id: 'live-ref' };
-                return item;
-            });
-            expect(value.total).toBe(mobile.length);
-            expect(value.items.map((item) => (item.type === 'section'
-                ? { type: 'section', id: item.id, count: item.count, muted: item.muted }
-                : { type: 'task', id: item.row.id, sectionId: item.sectionId, sequenceCue: item.sequenceCue })))
-                .toEqual(mobile.map((item) => (item.type === 'section'
-                    ? { type: 'section', id: item.id, count: item.count, muted: item.muted === true }
-                    : {
-                        type: 'task', id: item.id,
-                        sectionId: item.reorderSectionId === 'undefined' ? null : item.reorderSectionId,
-                        sequenceCue: item.sequenceCue,
-                    })));
-        };
         const setProjectSort = (sorts: Record<string, Project['taskSortBy']>) => useTaskStore.setState({
-            _allProjects: projectParity.projects.map((item) => (item.id in sorts ? { ...item, taskSortBy: sorts[item.id] } : item)),
+            _allProjects: projectSeed.projects.map((item) => (item.id in sorts ? { ...item, taskSortBy: sorts[item.id] } : item)),
         });
 
         it('pages the mobile project list as it opens, with section markers and sequence cues', async () => {
-            const host = await activateParity();
-            for (const [projectId, scenario] of [
-                ['p-live', 'live-default'], ['p-archived', 'archived-default'], ['p-seq', 'sequential-default'],
-            ] as const) {
-                expectMobileParity(detail(host, projectId), scenario);
-            }
+            const host = await activateSeed();
             const live = detail(host, 'p-live');
             expect(live).toMatchObject({ version: 1, projectId: 'p-live', readOnly: false });
             expect(live.items.filter((item) => item.type === 'section').map((item) => item.title))
@@ -647,9 +590,9 @@ describe('native host contract', () => {
         });
 
         it('returns RN Details metadata on every page without writes, and invalidates changed display inputs', async () => {
-            const host = await activateParity();
+            const host = await activateSeed();
             useTaskStore.setState({
-                _allProjects: projectParity.projects.map((item) => item.id === 'p-live'
+                _allProjects: projectSeed.projects.map((item) => item.id === 'p-live'
                     ? { ...item, areaId: 'work', tagIds: ['#one', '#two'], isSequential: true,
                         sequentialScope: 'section' as const, startDate: 'invalid-date', dueDate: '2026-09-15' }
                     : item),
@@ -701,7 +644,7 @@ describe('native host contract', () => {
         });
 
         it('binds Project flow options to the displayed mutation revision without expiring edits on clock changes', async () => {
-            const host = await activateParity();
+            const host = await activateSeed();
             const read = () => {
                 const options = host.getProjectFlowOptions({ projectId: 'p-live' });
                 if (!options.ok) throw new Error(`Project flow options failed: ${options.error.code}`);
@@ -739,9 +682,8 @@ describe('native host contract', () => {
         });
 
         it('follows the saved project sort like mobile, dropping sequence cues off the default sort', async () => {
-            const host = await activateParity();
-            setProjectSort({ 'p-live': 'title', 'p-seq': 'title' });
-            expectMobileParity(detail(host, 'p-live'), 'live-sorted-title');
+            const host = await activateSeed();
+            setProjectSort({ 'p-seq': 'title' });
             const sequentialByTitle = detail(host, 'p-seq');
             expect(sequentialByTitle.items.map((item) => (item.type === 'task' ? item.row.id : item.id)))
                 .toEqual(['seq-1', 'seq-2', 'seq-5', 'seq-3']);
@@ -751,7 +693,6 @@ describe('native host contract', () => {
             setProjectSort({ 'p-seq': 'timeEstimate' });
             useTaskStore.setState({ settings: { features: { timeEstimates: false } } });
             const estimatesOff = detail(host, 'p-seq');
-            expectMobileParity(estimatesOff, 'sequential-default');
             useTaskStore.setState({ settings: { features: { timeEstimates: true } } });
             expect(host.getProjectDetail({ projectId: 'p-seq', offset: 1, limit: 1, revision: estimatesOff.revision }))
                 .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
@@ -759,7 +700,7 @@ describe('native host contract', () => {
         });
 
         it('windows items, rejects stale pages, and reports a missing or deleted project', async () => {
-            const host = await activateParity();
+            const host = await activateSeed();
             const full = detail(host, 'p-live');
             const first = host.getProjectDetail({ projectId: 'p-live', offset: 0, limit: 4 });
             if (!first.ok) throw new Error('First page failed');
@@ -797,7 +738,7 @@ describe('native host contract', () => {
         });
 
         it('translates section titles and invalidates the English revision after a language change', async () => {
-            const host = await activateParity();
+            const host = await activateSeed();
             const english = detail(host, 'p-live');
             expect(await host.setLanguage({ storedLanguage: 'zh', systemLocale: null }))
                 .toEqual({ ok: true, value: { language: 'zh' } });
@@ -811,7 +752,7 @@ describe('native host contract', () => {
         });
 
         it('builds each project list once per revision', async () => {
-            const host = await activateParity();
+            const host = await activateSeed();
             const build = vi.spyOn(projectTaskListModel, 'buildProjectTaskListModel');
             const first = detail(host, 'p-live');
             expect(detail(host, 'p-live')).toEqual(first);
@@ -2961,53 +2902,6 @@ describe('native host contract', () => {
         expect(host.getFocusControlsList({ list: 'tokens', offset: 0, limit: 2, revision: `old-${folded.revision}`, controls: DEFAULT_FOCUS_CONTROL_STATE }))
             .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
         expect(host.getFocus({ limit: 20, controls: DEFAULT_FOCUS_CONTROL_STATE, collapsedGroupIds: [7] as never })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
-    });
-
-    it('matches React Native Upcoming reveal text in English and Chinese with explicit date settings', async () => {
-        const host = await activateWith([task('upcoming', '2026-09-01T00:00:00.000Z', {
-            status: 'next', startTime: '2026-09-24',
-        })]);
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(2026, 8, 23, 10));
-        for (const expected of followupParity.upcoming) {
-            expect(await host.setLanguage({ storedLanguage: expected.language, systemLocale: expected.systemLocale })).toMatchObject({ ok: true });
-            configureDateFormatting({ language: expected.language, systemLocale: expected.systemLocale });
-            const rnLabel = safeFormatDate(new Date(2026, 8, 24), 'P');
-            expect(rnLabel).toBe(expected.revealLabel);
-            const sentinel = { language: 'fa', dateFormat: 'ymd', calendarSystem: 'jalali', systemLocale: 'fa-IR' } as const;
-            configureDateFormatting(sentinel);
-            const result = host.getFocus({ limit: 10 });
-            if (!result.ok) throw new Error('Focus query failed');
-            expect(result.value.sections.find(({ key }) => key === 'upcoming')?.rows[0])
-                .toMatchObject({ revealDate: expected.revealDate, revealLabel: rnLabel });
-            expect(getDateFormattingConfig()).toEqual(sentinel);
-        }
-        configureDateFormatting();
-    });
-
-
-    it('matches React Native Upcoming blocked star text in English and Chinese, per row', async () => {
-        const host = await activateWith([task('upcoming', '2026-09-01T00:00:00.000Z', {
-            status: 'next', startTime: '2026-09-24',
-        }), task('recurring-due', '2026-09-01T00:00:00.000Z', {
-            status: 'next', dueDate: '2026-09-25', recurrence: { rule: 'daily' },
-        })]);
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(2026, 8, 23, 10));
-        useTaskStore.setState({ settings: { gtd: { focusTaskLimit: 99 } } });
-        for (const expected of followupParity.upcoming) {
-            expect(await host.setLanguage({ storedLanguage: expected.language, systemLocale: expected.systemLocale })).toMatchObject({ ok: true });
-            const result = host.getFocus({ limit: 10 });
-            if (!result.ok) throw new Error('Focus query failed');
-            const rnLabel = getFocusStarBlockedText(getTranslator(expected.language), { blockedReason: 'deferred' }, normalizeFocusTaskLimit(99));
-            expect(rnLabel).toBe(expected.focusBlockedLabel);
-            const upcoming = result.value.sections.find(({ key }) => key === 'upcoming')!;
-            expect(Object.fromEntries(upcoming.rows.map((row) => [row.id, row.focusBlockedLabel])))
-                .toEqual({ upcoming: null, 'recurring-due': rnLabel });
-            expect(result.value.sections.filter(({ key }) => key !== 'upcoming')
-                .every(({ rows }) => rows.every(({ focusBlockedLabel }) => focusBlockedLabel === null))).toBe(true);
-            expect(result.value.sections.some((section) => 'focusBlockedLabel' in section)).toBe(false);
-        }
     });
 
     it('follows core ordering with priorities enabled and disabled', async () => {

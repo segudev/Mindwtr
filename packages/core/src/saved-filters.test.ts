@@ -490,3 +490,38 @@ describe('saved filters', () => {
         ]);
     });
 });
+
+describe('applyFilter short cut for empty criteria', () => {
+    const tasks = [
+        task({ id: 'plain' }),
+        task({ id: 'tagged', tags: ['#admin'], contexts: ['@home'], priority: 'high' }),
+        task({ id: 'starred', isFocusedToday: true, projectId: 'p-seq' }),
+        task({ id: 'done', status: 'done' }),
+        task({ id: 'reference', status: 'reference' }),
+        task({ id: 'archived', status: 'archived' }),
+        task({ id: 'deleted', deletedAt: '2026-05-01T00:00:00.000Z' }),
+    ];
+
+    it.each([
+        [undefined],
+        [{}],
+        [{ contexts: [] }],
+        [{ tags: [], statuses: [] }],
+        [{ contextMatchMode: 'all', tagMatchMode: 'all' }],
+        [{ priority: [], energy: [], areas: [], projects: [] }],
+        [{ assignedTo: [], locations: [], timeEstimates: [] }],
+        [{ dueDateRange: undefined, startDateRange: undefined, timeEstimateRange: {} }],
+        [{ hasDescription: undefined, isStarred: undefined }],
+        [{ statuses: ['next'] }],
+        [{ tags: ['#admin'] }],
+        [{ contexts: ['@home'] }],
+        [{ isStarred: true }],
+        [{ hasDescription: false }],
+        [{ priority: ['high'] }],
+        [{ projects: ['p-seq'] }],
+    ])('matches the full predicate for %j', (criteria) => {
+        const options = { projects: [], now: new Date('2026-06-01T09:00:00.000Z'), tokenMatchMode: 'all' as const };
+        expect(applyFilter(tasks, criteria as never, options))
+            .toEqual(tasks.filter(createTaskFilterPredicate(criteria as never, options)));
+    });
+});

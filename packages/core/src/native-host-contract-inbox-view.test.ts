@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveAreaFilterSelection } from './area-filter';
 import { loadTranslations } from './i18n/i18n-loader';
-import { loadInboxViewFixture, replayInboxScenario, seedInboxStore, type InboxViewScenario } from './inbox-view-model.replay';
+import { loadInboxViewFixture, seedInboxStore, type InboxViewScenario } from './inbox-view-model.replay';
 import { EMPTY_LIST_FILTER_STATE, resolveListFilterState } from './list-filter-state';
 import {
     buildInboxScreenModel,
@@ -61,16 +61,6 @@ describe('native host contract: the Inbox view', () => {
         if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
         return result.value;
     };
-
-    it('replays every frozen React Native Inbox scenario through the contract', async () => {
-        freezeClock();
-        for (const entry of fixture.scenarios) {
-            const { host, writes } = await openHost(entry);
-            const observations = await replayInboxScenario({ scenario: entry, writes, t, contract: host });
-            expect({ [entry.name]: observations }).toEqual({ [entry.name]: fixture.observations[entry.name] });
-            await flushPendingSave();
-        }
-    });
 
     it('filters Inbox and bulk selection by direct or inherited area, keeping the processing queue global', async () => {
         freezeClock();

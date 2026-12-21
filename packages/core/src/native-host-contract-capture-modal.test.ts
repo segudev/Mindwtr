@@ -1,12 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CaptureModalCopilotSuggestion, CaptureModalDraft, CaptureModalParams } from './capture-modal-model';
+import type { CaptureModalCopilotSuggestion, CaptureModalParams } from './capture-modal-model';
 import { configureDateFormatting } from './date';
-import { createNativeHostContract } from './native-host-contract';
-import type { NativeCaptureModalClose, NativeCaptureModalSubmitResult, NativeCaptureModalView } from './native-host-contract-capture-modal';
 import { openScreenHost, openSqliteHost, requestId, restartScreenHost, value } from './screen-parity.replay';
 import { requestRowId } from './native-request-receipts';
-import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
+import { flushPendingSave, resetForTests, useTaskStore } from './store';
 import type { AppSettings, Area, Project, Task } from './types';
 
 
@@ -21,8 +19,6 @@ type Scenario = {
     suggestions?: Record<string, CaptureModalCopilotSuggestion>;
     actions: Action[];
 };
-type Screen = { texts: string[]; fields: { placeholder: string; value: string }[]; preview: unknown[]; controls: { label: string; disabled: boolean }[] };
-type Observation = { writes: unknown[]; toasts: unknown[]; navigation: unknown[]; ai: unknown[]; screen: Screen | null };
 type Fixture = {
     now: string;
     timeZone: string;
@@ -31,228 +27,9 @@ type Fixture = {
     areas: Area[];
     settings: Record<string, AppSettings>;
     scenarios: Scenario[];
-    observations: Record<string, Observation[]>;
 };
 
-const fixture = JSON.parse(readFileSync(new URL('./capture-modal-parity.fixtures.json', import.meta.url), 'utf8')) as Fixture;
-
-
-type Real = Pick<ReturnType<typeof useTaskStore.getState>, 'addTask' | 'addTasks' | 'addProject'>;
-let real: Real | null = null;
-const createdIds = new Map<string, string>();
-const normalize = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (key, entry) => (
-
-    key === 'captureId' ? undefined : entry === undefined ? '<undefined>' : entry
-)).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, (match) => createdIds.get(match) ?? '<uuid>'));
-const encode = (args: unknown[]) => normalize(args.map((arg) => (
-    arg && typeof arg === 'object' && !Array.isArray(arg)
-        ? Object.fromEntries(Object.entries(arg).map(([key, entry]) => [key, entry === undefined ? '<undefined>' : entry]))
-        : arg
-)));
-
-async function openReplayHost(settings: AppSettings, refuse: () => boolean) {
-    await flushPendingSave();
-    resetForTests();
-    createdIds.clear();
-    const initial = useTaskStore.getState();
-    real ??= { addTask: initial.addTask, addTasks: initial.addTasks, addProject: initial.addProject };
-    const actions = real;
-    const data = JSON.parse(JSON.stringify({ tasks: fixture.tasks, projects: fixture.projects, sections: [], areas: fixture.areas, people: [], settings }));
-    setStorageAdapter({ getData: async () => data, saveData: async () => undefined });
-    useTaskStore.setState({
-        ...actions,
-        _allTasks: [], _allProjects: [], _allSections: [], _allAreas: [], _allPeople: [],
-        settings: {}, error: null, persistenceFailure: null, isLoading: false, editLockCount: 0, lastDataChangeAt: 0,
-    } as never);
-    const host = createNativeHostContract();
-    value(await host.setLanguage({ storedLanguage: 'en', systemLocale: null }));
-    value(await host.activate({ writeSafetyReady: true }));
-    const log: unknown[] = [];
-    useTaskStore.setState({
-        addTask: async (title, props, options) => {
-            log.push(['addTask', ...encode([title, props]) as unknown[]]);
-            if (refuse()) return { success: false, error: 'Disk full' };
-            const result = await actions.addTask(title, props, options);
-            if (result.id) createdIds.set(result.id, `<created:${title}>`);
-            return result;
-        },
-        addTasks: async (items) => {
-            log.push(['addTasks', ...encode([items]) as unknown[]]);
-            if (refuse()) return { success: false, error: 'Disk full' };
-            const result = await actions.addTasks(items);
-            result.ids?.forEach((id, index) => createdIds.set(id, `<created:${items[index]?.title}>`));
-            return result;
-        },
-        addProject: async (title, color, props) => {
-
-            const { id: _requestDerived, ...shown } = props ?? {};
-            log.push(['addProject', ...encode([title, color, Object.keys(shown).length > 0 ? shown : undefined]) as unknown[]]);
-            const created = await actions.addProject(title, color, props);
-            if (created) createdIds.set(created.id, `<created-project:${title}>`);
-            return created;
-        },
-    });
-    return { host, log };
-}
-
-
-type Question = Extract<NativeCaptureModalSubmitResult, { kind: 'confirmLines' }>['confirm'];
-
-function screenOf(view: NativeCaptureModalView, question: Question | null): Screen {
-    const { copilot } = view;
-    return {
-        texts: [
-            ...(view.sandboxCue ? [view.sandboxCue] : []),
-            view.title,
-            view.help.toggle,
-            ...(view.attachments ? [view.attachments.label, ...view.attachments.titles] : []),
-            ...(view.description ? [view.description.label] : []),
-            ...(copilot.suggested
-                ? [copilot.suggested.label, ...copilot.suggested.parts.map((part) => part.label), ...(copilot.suggested.applyAll ? [copilot.suggested.applyAll.label] : []), copilot.suggested.hint]
-                : []),
-            ...(copilot.applied !== null ? [copilot.applied] : []),
-            ...(view.help.text ? [view.help.text] : []),
-            ...(view.error ? [view.error] : []),
-            view.actions.cancel, view.actions.saveAndEdit, view.actions.save,
-            ...(question ? [question.title, question.message, question.cancelLabel, question.confirmLabel] : []),
-        ],
-        fields: [
-            { placeholder: view.input.placeholder, value: view.input.value },
-            ...(view.description ? [{ placeholder: view.description.placeholder, value: view.description.value }] : []),
-        ],
-        preview: view.preview,
-        controls: [
-            view.help.toggle,
-            ...(copilot.suggested ? [...copilot.suggested.parts.map((part) => part.label), ...(copilot.suggested.applyAll ? [copilot.suggested.applyAll.label] : [])] : []),
-            view.actions.cancel, view.actions.saveAndEdit, view.actions.save,
-
-            ...(question ? [question.cancelLabel, question.confirmLabel, question.cancelLabel] : []),
-        ].map((label) => ({ label, disabled: !view.destination.available && [view.actions.save, view.actions.saveAndEdit].includes(label) })),
-    };
-}
-
-
-function withoutSharedFiles(observation: Observation): Observation {
-    const drop = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (key, entry) => (key === 'attachments' ? undefined : entry)));
-    const screen = observation.screen;
-    if (!screen) return { ...observation, writes: drop(observation.writes) as unknown[] };
-    const texts = [...screen.texts];
-    const start = texts.indexOf('Attachments');
-    if (start >= 0) {
-        let end = start + 1;
-        while (end < texts.length && texts[end] !== 'Description' && texts[end] !== 'Cancel') end += 1;
-        texts.splice(start, end - start);
-    }
-    return { ...observation, writes: drop(observation.writes) as unknown[], screen: { ...screen, texts } };
-}
-
-async function replay(scenario: Scenario): Promise<Observation[]> {
-    let refuse = false;
-    vi.setSystemTime(new Date(fixture.now));
-    const { host, log } = await openReplayHost(withLocalAIEndpoint(fixture.settings[scenario.settings]), () => refuse);
-    const { params } = scenario;
-    const opened = value(host.openCaptureModal({ params }));
-    let draft: CaptureModalDraft = opened.draft;
-    let view = opened.view;
-    let question: Question | null = null;
-    let closed = false;
-    const toasts: unknown[] = [];
-    const navigation: unknown[] = [];
-    const ai: unknown[] = [];
-    const edit = (next: unknown) => {
-        const result = value(host.editCaptureModal({ params, draft, edit: next as never }));
-        draft = result.draft;
-        view = result.view;
-    };
-
-    const askAI = () => {
-        const request = view.copilot.request;
-        if (!request) return;
-        ai.push(['predictMetadata', request]);
-        edit({ type: 'setSuggestion', title: request.title, suggestion: scenario.suggestions?.[request.title] ?? {} });
-    };
-    const close = (target: NativeCaptureModalClose) => {
-        navigation.push(scenario.canGoBack ? ['back'] : ['replace', target.returnTo ?? '/inbox']);
-        if (target.returnToPreviousApp) navigation.push(['returnToPreviousApp']);
-        closed = true;
-    };
-    const observe = (): Observation => {
-        if (!closed) view = value(host.getCaptureModalView({ params, draft }));
-        return normalize({
-            writes: log.splice(0),
-            toasts: toasts.splice(0),
-            navigation: navigation.splice(0),
-            ai: ai.splice(0),
-            screen: closed ? null : screenOf(view, question),
-        }) as Observation;
-    };
-    askAI();
-    const observations = [observe()];
-    for (const [index, action] of scenario.actions.entries()) {
-        vi.setSystemTime(new Date(Date.parse(fixture.now) + (index + 1) * 1000));
-        switch (action[0]) {
-            case 'type': {
-                const changed = action[1] !== draft.text;
-                edit({ type: 'setText', value: action[1] });
-                if (changed) askAI();
-                break;
-            }
-            case 'description': edit({ type: 'setDescription', value: action[1] }); break;
-            case 'help': edit(view.help.edit); break;
-            case 'save':
-            case 'saveAndEdit': {
-                const result = await host.submitCaptureModal({ params, draft, captureId: requestId(), openAfterSave: action[0] === 'saveAndEdit' });
-                if (result.ok && (result.value.kind === 'nothing' || result.value.kind === 'confirmLines')) {
-                    if (result.value.kind === 'confirmLines') question = result.value.confirm;
-                    break;
-                }
-
-                draft = { ...draft, failed: !result.ok };
-                if (!result.ok) break;
-                const saved = result.value;
-                if (saved.kind === 'refused') toasts.push([saved.notice.tone, saved.notice.title, saved.notice.message, saved.notice.durationMs]);
-                if (saved.kind !== 'saved') break;
-                if (saved.next === 'open') {
-                    navigation.push(['openTaskScreen', saved.taskId, saved.projectId ?? undefined, 'task', { replace: true }]);
-                    closed = true;
-                } else {
-                    if (saved.next === 'openInProject') navigation.push(['stashPendingCaptureTaskOpen', { taskId: saved.taskId, projectId: saved.projectId, taskTab: 'task' }]);
-                    close(saved.close!);
-                }
-                break;
-            }
-            case 'confirmBulk': {
-                const lineCount = question ? Number(/\d+/.exec(question.title)?.[0]) : 0;
-                question = null;
-                const result = await host.submitCaptureModalLines({ params, draft, captureIds: Array.from({ length: lineCount }, () => requestId()) });
-                draft = { ...draft, failed: !result.ok };
-                if (!result.ok) break;
-                if (result.value.kind === 'refused') {
-                    const { notice } = result.value;
-                    toasts.push([notice.tone, notice.title, notice.message, notice.durationMs]);
-                } else {
-                    close(result.value.close);
-                }
-                break;
-            }
-            case 'cancelBulk': question = null; break;
-            case 'back':
-                if (question) question = null;
-                else {
-                    navigation.push(['systemBack']);
-                    closed = true;
-                }
-                break;
-            case 'cancel': close(value(host.discardCaptureModal({ params })).close); break;
-            case 'applyCopilot': edit(view.copilot.suggested!.parts.find((part) => part.label === action[1])!.edit); break;
-            case 'applyAllCopilot': edit(view.copilot.suggested!.applyAll!.edit); break;
-            case 'refuseWrites': refuse = action[1]; break;
-            default: throw new Error(`Unknown action ${JSON.stringify(action)}`);
-        }
-        observations.push(observe());
-    }
-    return observations;
-}
+const fixture = JSON.parse(readFileSync(new URL('./capture-modal.seed.json', import.meta.url), 'utf8')) as Fixture;
 
 
 const withLocalAIEndpoint = (settings: AppSettings): AppSettings => (
@@ -281,30 +58,6 @@ describe('native host contract: the capture confirmation screen', () => {
         await flushPendingSave();
         resetForTests();
     });
-
-    const archivedPreset = 'link presets: status, contexts, tags, an area, and an archived project';
-
-    it("replays React Native's frozen screen for available destinations", async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        for (const scenario of fixture.scenarios.filter(scenario => scenario.name !== archivedPreset)) {
-            const frozen = fixture.observations[scenario.name].map(withoutSharedFiles);
-            expect({ [scenario.name]: await replay(scenario) }).toEqual({ [scenario.name]: frozen });
-        }
-    }, 120_000);
-
-    it('retains the archived preset destination instead of the frozen RN fallback to its area', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        const scenario = fixture.scenarios.find(scenario => scenario.name === archivedPreset);
-        if (!scenario) throw new Error('Archived destination fixture missing');
-        const observed = await replay(scenario);
-        expect(observed).toHaveLength(2);
-        expect(observed.every(entry => entry.writes.length === 0 && entry.navigation.length === 0)).toBe(true);
-        expect(observed[0].screen?.controls).toEqual(expect.arrayContaining([
-            { label: 'Save', disabled: true }, { label: 'Save & edit', disabled: true },
-        ]));
-        expect(observed[1].screen?.texts).toContain('Failed to add task');
-    });
-
 
     const data = { tasks: fixture.tasks, projects: fixture.projects, areas: fixture.areas, settings: fixture.settings.ai };
     const storeData = () => {

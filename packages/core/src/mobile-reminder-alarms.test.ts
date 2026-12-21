@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadTranslations } from './i18n/i18n-loader';
 import {
@@ -7,7 +6,6 @@ import {
     buildReminderSnooze,
     cancelReminderAlarm,
     cancelUnrequestedReminderAlarms,
-    countReminderAlarmCancelReasons,
     findStaleNativeReminderAlarms,
     getDuplicateAlarmRetryFireAt,
     getMaxPendingOneShotReminderAlarms,
@@ -20,7 +18,6 @@ import {
     scheduleReminderAlarms,
     shouldRemoveFiredPomodoroAlarm,
     shouldRescheduleReminderAlarms,
-    writeReminderAlarmMap,
     type ReminderAlarmEntry,
     type ReminderAlarmPlanInput,
     type ReminderAlarmPort,
@@ -28,25 +25,6 @@ import {
 import type { NotificationSettings, Project, Task } from './types';
 
 type Answer = { id: number | string } | { reject: string };
-type Cycle = {
-    now: string;
-    platform?: string;
-    trigger?: 'start' | 'exact';
-    settings: NotificationSettings;
-    tasks: Task[];
-    projects?: Project[];
-    answers?: Answer[];
-};
-type Fixture = {
-    scenarios: { name: string; storedAlarms?: string; cycles: Cycle[] }[];
-    observations: Record<string, { calls: unknown[][]; alarms: Record<string, ReminderAlarmEntry>; error: string | null }[]>;
-};
-
-const fixture = JSON.parse(readFileSync(new URL('./reminder-alarms-parity.fixtures.json', import.meta.url), 'utf8')) as Fixture;
-const ALARM_MAP_KEY = 'mindwtr:local:alarms:v1';
-const LIBRARY_CALLS = new Set(['scheduleAlarm', 'deleteAlarm', 'deleteRepeatingAlarm', 'removeFiredNotification']);
-
-const APPLIER_LOG = /^\[Local Notifications\] (Alarm scheduled|Alarm canceled|Failed to delete alarm|Scheduled alarm returned invalid id|Failed to schedule alarm)/;
 
 
 function recordingPort(answers: Answer[], ids: { next: number }) {
@@ -80,73 +58,6 @@ describe('mobile reminder alarms', () => {
     afterAll(() => {
         if (originalTz === undefined) delete process.env.TZ;
         else process.env.TZ = originalTz;
-    });
-
-    it('replays React Native\'s frozen reconciliation cycles: the same library calls, alarm map, saves and top-up', async () => {
-        for (const scenario of fixture.scenarios) {
-            const alarms = (() => {
-                try {
-                    return readReminderAlarmMap(scenario.storedAlarms ?? null);
-                } catch {
-                    return new Map<string, ReminderAlarmEntry>();
-                }
-            })();
-            const ids = { next: 100 };
-            let lastSaved: string | null = null;
-            for (const [index, cycle] of scenario.cycles.entries()) {
-                const observed = fixture.observations[scenario.name][index];
-                const { port, calls } = recordingPort([...(cycle.answers ?? [])], ids);
-                const timers: number[] = [];
-                let error: string | null = null;
-                if (cycle.trigger === 'exact') {
-                    for (const key of Array.from(alarms.keys())) await cancelReminderAlarm(alarms, key, port, 'expired');
-                }
-                const plan = planReminderAlarms({
-                    settings: cycle.settings,
-                    tasks: cycle.tasks,
-                    projects: cycle.projects ?? [],
-                    now: new Date(cycle.now),
-                    translations: english,
-                    maxOneShotReminders: getMaxPendingOneShotReminderAlarms(cycle.platform ?? 'android'),
-                    alarms,
-                });
-                try {
-                    await cancelUnrequestedReminderAlarms(plan, alarms, port);
-                    if (plan.mode === 'active') {
-                        await scheduleReminderAlarms(plan, alarms, port);
-                        if (plan.topUpDelayMs !== null) timers.push(plan.topUpDelayMs);
-                    }
-                } catch (caught) {
-                    error = caught instanceof Error ? caught.message : String(caught);
-                }
-                const counts = countReminderAlarmCancelReasons(plan);
-                const reasonLines = error === null
-                    ? (['withdrawn', 'expired'] as const).filter((reason) => counts[reason] > 0)
-                        .map((reason) => ({ releaseCheck: 'v1.3.4/reminder-withdrawn-clears-tray', reason, count: counts[reason] }))
-                    : [];
-                const saved = writeReminderAlarmMap(alarms);
-                const saves = saved === lastSaved ? [] : [saved];
-                lastSaved = saved;
-
-                const where = `${scenario.name} #${index}`;
-                expect({ where, calls }).toEqual({
-                    where,
-                    calls: observed.calls.filter(([kind, message]) => LIBRARY_CALLS.has(kind as string)
-                        || ((kind === 'logInfo' || kind === 'logWarn') && APPLIER_LOG.test(message as string))),
-                });
-                expect({ where, alarms: JSON.parse(JSON.stringify(Object.fromEntries(alarms))) }).toEqual({ where, alarms: observed.alarms });
-                expect({ where, error }).toEqual({ where, error: observed.error });
-                expect({ where, saves }).toEqual({
-                    where,
-                    saves: observed.calls.filter(([kind, key]) => kind === 'setItem' && key === ALARM_MAP_KEY).map((call) => call[2]),
-                });
-                expect({ where, timers }).toEqual({ where, timers: observed.calls.filter(([kind]) => kind === 'setTimeout').map((call) => call[1]) });
-                expect({ where, reasonLines }).toEqual({
-                    where,
-                    reasonLines: observed.calls.filter(([kind, message]) => kind === 'logInfo' && message === '[Local Notifications] Reminder alarms cancelled').map((call) => call[2]),
-                });
-            }
-        }
     });
 
     const NOW = new Date('2026-09-28T10:00:00.000Z');

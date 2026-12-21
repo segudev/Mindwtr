@@ -1,113 +1,17 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createCalendarRecorder, loadCalendarViewsFixture, seedCalendarStore } from './calendar-view-model.replay';
 import { loadTranslations } from './i18n/i18n-loader';
-import {
-    addMindSweepCapture,
-    buildMindSweepView,
-    getMindSweepCaptureTitle,
-    INITIAL_MIND_SWEEP_STATE,
-    type MindSweepState,
-    type MindSweepView,
-} from './mind-sweep-view-model';
+import { buildMindSweepView, INITIAL_MIND_SWEEP_STATE, type MindSweepState } from './mind-sweep-view-model';
 import { createNativeHostContract } from './native-host-contract';
-import { loadScreenFixture, normalize, openScreenHost, replayAfterRestart, requestId, restartScreenHost, value } from './screen-parity.replay';
+import { openScreenHost, replayAfterRestart, requestId, restartScreenHost, value } from './screen-parity.replay';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { taskToSqliteRow } from './task-sync-schema';
-
-type Action = [string, ...string[]];
-type Fixture = {
-    timeZone: string;
-    now: string;
-    scenarios: { name: string; actions: Action[] }[];
-    observations: Record<string, unknown[]>;
-};
-const fixture = loadScreenFixture<Fixture>('mind-sweep');
-
-
-function observe(view: MindSweepView, draft: string) {
-    const texts = [view.title, view.closeLabel];
-    const buttons: unknown[] = [['mind-sweep-close', view.closeLabel, view.closeLabel, false, false]];
-    if (view.intro) {
-        texts.push(view.intro.text, view.intro.scopeLabel, ...view.intro.scopes.map((scope) => scope.label), view.intro.start.label);
-        buttons.push(
-            ...view.intro.scopes.map((scope) => [`mind-sweep-scope-${scope.value}`, null, scope.label, false, scope.selected]),
-            ['mind-sweep-start', null, view.intro.start.label, false, false],
-        );
-    }
-    const { group, summary } = view;
-    if (group) {
-        texts.push(group.title, group.progress, ...group.prompts.map((prompt) => `• ${prompt}`), group.add.label);
-        if (group.addFailed) texts.push(group.addFailed);
-        if (group.captured) texts.push(group.captured.label, ...group.captured.items.map((item) => `• ${item}`));
-        texts.push(group.back.label, group.next.label);
-        buttons.push(
-            ['mind-sweep-add', null, group.add.label, group.add.disabled, false],
-            ['mind-sweep-back', null, group.back.label, group.back.disabled, false],
-            ['mind-sweep-next', null, group.next.label, false, false],
-        );
-    }
-    if (summary) {
-        texts.push(summary.title, summary.message, ...(summary.hint ? [summary.hint] : []), summary.finishLabel);
-        buttons.push(['mind-sweep-finish', null, summary.finishLabel, false, false]);
-    }
-    return { texts, buttons, input: group ? [draft, group.placeholder] : null };
-}
-
-type Screen = { state: MindSweepState; draft: string; addFailed: boolean; closes: number };
-type Driver = {
-    view: (screen: Screen) => MindSweepView;
-
-    add: (title: string) => Promise<boolean>;
-};
-
-
-async function replay(actions: Action[], driver: Driver, log: unknown[][], fail: (mode: string) => void) {
-    const screen: Screen = { state: INITIAL_MIND_SWEEP_STATE, draft: '', addFailed: false, closes: 0 };
-    const seen = { writes: 0, closes: 0 };
-    const snapshot = () => {
-        const observation = {
-            ...observe(driver.view(screen), screen.draft),
-            writes: log.slice(seen.writes),
-            closes: screen.closes - seen.closes,
-        };
-        seen.writes = log.length;
-        seen.closes = screen.closes;
-        return normalize(observation);
-    };
-    const observations = [snapshot()];
-    for (const [kind, arg] of actions) {
-        const view = driver.view(screen);
-        if (kind === 'failAdd') fail(arg);
-        else if (kind === 'scope') screen.state = { ...screen.state, scope: view.intro!.scopes.find((scope) => scope.value === arg)!.value };
-        else if (kind === 'start') screen.state = { ...screen.state, step: view.intro!.start.step };
-        else if (kind === 'type') screen.draft = arg;
-        else if (kind === 'add' || kind === 'submit') {
-            const title = getMindSweepCaptureTitle(screen.draft);
-            if (title && view.group) {
-                if (await driver.add(title)) {
-                    screen.state = { ...screen.state, captured: addMindSweepCapture(screen.state.captured, view.group.id, title) };
-                    screen.draft = '';
-                    screen.addFailed = false;
-                } else {
-                    screen.addFailed = true;
-                }
-            }
-        } else if (kind === 'back') {
-            if (!view.group!.back.disabled) screen.state = { ...screen.state, step: view.group!.back.step };
-        } else if (kind === 'next') screen.state = { ...screen.state, step: view.group!.next.step };
-        else if (kind === 'finish' || kind === 'close') screen.closes += 1;
-        else throw new Error(`Unknown action ${kind}`);
-        await flushPendingSave();
-        observations.push(snapshot());
-    }
-    return observations;
-}
 
 describe('Mind Sweep: core and the native host contract', () => {
     const originalTz = process.env.TZ;
     let t: (key: string) => string = (key) => key;
     beforeAll(async () => {
-        process.env.TZ = fixture.timeZone;
+        process.env.TZ = 'UTC';
         const english = await loadTranslations('en');
         t = (key) => english[key] ?? key;
     });
@@ -123,7 +27,7 @@ describe('Mind Sweep: core and the native host contract', () => {
     });
     const freezeClock = () => {
         vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.now));
+        vi.setSystemTime(new Date('2026-09-27T14:00:00.000Z'));
     };
 
 
@@ -145,44 +49,6 @@ describe('Mind Sweep: core and the native host contract', () => {
         });
         return { host, log, fail: (mode: string) => { failure = mode; } };
     };
-
-    it('has a fixture captured from React Native', () => {
-        expect((fixture as unknown as { provenance: { capturedAt: string } }).provenance.capturedAt).toMatch(/^[0-9a-f]{40}$/);
-        expect(fixture.scenarios.map((scenario) => scenario.name)).toEqual(Object.keys(fixture.observations));
-    });
-
-    describe.each(fixture.scenarios.map((scenario) => [scenario.name, scenario] as const))('replays the frozen React Native scenario: %s', (_name, scenario) => {
-        it('through core called directly', async () => {
-            freezeClock();
-            const { log, fail } = await open();
-            const observations = await replay(scenario.actions, {
-                view: (screen) => buildMindSweepView({ ...screen, t }),
-
-                add: async (title) => {
-                    try {
-                        const result = await useTaskStore.getState().addTask(title, { status: 'inbox' });
-                        return result?.success === true;
-                    } catch {
-                        return false;
-                    }
-                },
-            }, log, fail);
-            expect(observations).toEqual(fixture.observations[scenario.name]);
-        });
-
-        it('through the native host contract', async () => {
-            freezeClock();
-            const { host, log, fail } = await open();
-            const observations = await replay(scenario.actions, {
-                view: (screen) => {
-                    const view = value(host.getMindSweep(screen));
-                    return { ...view, group: view.group && { ...view.group, captured: view.group.captured && { label: view.group.captured.label, items: view.group.captured.items } } };
-                },
-                add: async (title) => (await host.addMindSweepItem({ requestId: requestId(), title })).ok,
-            }, log, fail);
-            expect(observations).toEqual(fixture.observations[scenario.name]);
-        });
-    });
 
     it('serves core\'s view, with the captures windowed', async () => {
         freezeClock();

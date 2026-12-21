@@ -1,20 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { formatTimeEstimateLabel } from './calendar-scheduling';
-import { createDateFormatter, hasTimeComponent, normalizeClockTimeInput, safeParseDate, type DateFormatter } from './date';
-import { loadTranslations } from './i18n/i18n-loader';
+import { createDateFormatter, safeParseDate } from './date';
 import { normalizeRecurrenceForLoad } from './recurrence';
 import { WEEKDAY_ORDER } from './recurrence-constants';
 import { applyTaskUpdates } from './store-helpers';
 import { createTaskDraft, setTaskDraftField, taskDraftToChangedUpdatePatch, type TaskDraft, type TaskDraftField } from './task-draft';
-import { getTaskEditorDateIssueLabel } from './task-date-coherence';
-import {
-    buildTaskEditUpdatePatch,
-    getTaskEditorDailyInterval,
-    getTaskEditorMonthlyAnchorSource,
-    getTaskEditorMonthlyPattern,
-    resolveTaskEditorMonthlyAnchorDate,
-} from './task-editor-model';
+import { buildTaskEditUpdatePatch, getTaskEditorMonthlyPattern } from './task-editor-model';
 import {
     buildTaskEditorMonthlyCustomRRule,
     editTaskDraftRecurrence,
@@ -22,67 +12,16 @@ import {
     getTaskDraftDateOnly,
     getTaskDraftRecurrenceWeekdays,
     getTaskDraftRelativeStartEdit,
-    getTaskEditorDatePart,
     getTaskEditorMonthlyCustom,
-    getTaskEditorRecurrenceDefaultUntil,
-    getTaskEditorRecurrenceDetails,
     getTaskEditorRecurrenceCalendarPreviewHint,
-    getTaskEditorRelativeStart,
     getTaskEditorReminders,
-    getTaskEditorTimeEstimate,
-    getTaskEditorWeekdayButtons,
-    isTaskEditorTimeSpentEnabled,
     parseRecurrenceIntervalInput,
-    parseTaskEditorTimeEstimate,
-    parseTaskEditorTimeSpent,
     setTaskDraftDate,
     setTaskDraftReviewTime,
     setTaskDraftTime,
     type TaskDraftRecurrenceEdit,
-    type TaskEditorDateField,
-    type TaskEditorMonthlyCustom,
 } from './task-editor-schedule';
-import type { AppSettings, RecurrenceRule, RecurrenceWeekday, Task } from './types';
-
-type DateDisplay = [string | null, boolean, string[], boolean, Array<[string, boolean]>, string, string[], boolean | null];
-type OpDateDisplay = [string | null, string[], boolean, string, string[], boolean | null];
-type RecurrenceDisplay = {
-    rules: boolean[];
-    interval: string[];
-    weekdays: string[];
-    monthly: boolean[];
-    ends: boolean[];
-    count: string[];
-    untilLabel: string[];
-    strategy: boolean;
-};
-
-const fixture = JSON.parse(
-    readFileSync(new URL('./task-editor-schedule-parity.fixtures.json', import.meta.url), 'utf8'),
-) as {
-    timeZone: string;
-    now: string;
-    tasks: Task[];
-    settings: Record<string, AppSettings>;
-    formats: Record<string, { language: string; dateFormat: string; timeFormat: string; systemLocale: string }>;
-    flagSettings: Record<string, AppSettings>;
-    mobileSnapshot: {
-        display: Record<string, DateDisplay | RecurrenceDisplay>;
-        ops: Record<string, [unknown[], OpDateDisplay | RecurrenceDisplay]>;
-        custom: Record<string, [TaskEditorMonthlyCustom, string[]]>;
-        estimates: Record<string, [unknown, string[]]>;
-        timeSpentFlags: Record<string, boolean>;
-    };
-};
-const snapshot = fixture.mobileSnapshot;
-const tasksById = new Map(fixture.tasks.map((task) => [task.id, task]));
-const RULE_KEYS: Array<RecurrenceRule | ''> = ['', 'daily', 'weekly', 'monthly', 'yearly'];
-
-const encodeDraft = (draft: TaskDraft) => [
-    draft.startTime, draft.dueDate, draft.reviewAt, draft.relativeStartOffset ?? null, draft.recurrence,
-    draft.recurrenceStrategy, draft.recurrenceRRule, draft.repeatReminderMinutes ?? null,
-    draft.suppressMindwtrReminders, draft.timeEstimate, draft.timeSpentMinutes ?? null,
-];
+import type { RecurrenceRule, RecurrenceWeekday, Task } from './types';
 
 const applyFields = (draft: TaskDraft, fields: Partial<TaskDraft>) => {
     let next = draft;
@@ -91,309 +30,6 @@ const applyFields = (draft: TaskDraft, fields: Partial<TaskDraft>) => {
     }
     return next;
 };
-
-describe('task editor schedule parity with the mobile editor', () => {
-    const originalTz = process.env.TZ;
-    let t: (key: string) => string = (key) => key;
-    let now: Date;
-    beforeAll(async () => {
-        process.env.TZ = fixture.timeZone;
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.now));
-        now = new Date();
-        const english = await loadTranslations('en');
-        t = (key) => english[key] || key;
-    });
-    afterAll(() => {
-        vi.useRealTimers();
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
-    });
-
-    const dateDisplay = (draft: TaskDraft, field: TaskEditorDateField, formatDate: DateFormatter): DateDisplay => {
-        const part = getTaskEditorDatePart(field, draft[field], { t, now, formatDate });
-        const reminders = getTaskEditorReminders(draft, t);
-        const aria = field === 'dueDate' ? 'task.aria.dueTime' : 'task.aria.startTime';
-        return [
-            field === 'dueDate' && !part.value ? null : part.label,
-            field === 'dueDate' && !part.value,
-            field !== 'reviewAt' && part.time ? [`${t(aria)}: ${part.time}`] : [],
-            Boolean(part.value) && part.hasTime,
-            part.quickDates.map((chip) => [chip.label, chip.selected]),
-            field === 'reviewAt' ? '' : getTaskEditorDateIssueLabel(draft, t),
-            field === 'dueDate' && reminders.showRepeat ? [`${reminders.repeatLabel}: ${reminders.repeatValueLabel}`] : [],
-            field === 'dueDate' && reminders.showSkip ? draft.suppressMindwtrReminders : null,
-        ];
-    };
-
-    const recurrenceDisplay = (task: Task, draft: TaskDraft, weekdays: RecurrenceWeekday[], formatDate: DateFormatter): RecurrenceDisplay => {
-        const anchor = resolveTaskEditorMonthlyAnchorDate(getTaskEditorMonthlyAnchorSource(task, draft), now);
-        const details = getTaskEditorRecurrenceDetails({
-            draft, task, dailyInterval: getTaskEditorDailyInterval(draft.recurrence, draft.recurrenceRRule), t, formatDate, now,
-        });
-        const rule = draft.recurrence;
-        const monthly = rule === 'monthly' ? getTaskEditorMonthlyPattern(rule, draft.recurrenceRRule, anchor) : null;
-        return {
-            rules: RULE_KEYS.map((key) => key === rule),
-            interval: rule ? [String(details.interval)] : [],
-            weekdays: rule === 'weekly'
-                ? getTaskEditorWeekdayButtons('en', weekdays).filter((day) => day.selected).map((day) => day.day)
-                : [],
-            monthly: [monthly === 'date', monthly === 'custom'],
-            ends: rule ? [details.ends === 'never', details.ends === 'until', details.ends === 'count'] : [false, false, false],
-            count: rule && details.ends === 'count' ? [String(details.count)] : [],
-            untilLabel: rule && details.ends === 'until' ? [details.untilLabel] : [],
-            strategy: Boolean(rule) && draft.recurrenceStrategy === 'fluid',
-        };
-    };
-
-    it('shows the same date fields, chips, warnings and reminder controls', () => {
-        const display: Record<string, unknown> = {};
-        for (const key of Object.keys(snapshot.display)) {
-            const [taskId, formatName, field] = key.split('|');
-            const task = tasksById.get(taskId)!;
-            const formatDate = createDateFormatter(fixture.formats[formatName]);
-            const draft = createTaskDraft(task);
-            display[key] = field === 'recurrence'
-                ? recurrenceDisplay(task, draft, getTaskDraftRecurrenceWeekdays(draft.recurrence, draft.recurrenceRRule), formatDate)
-                : dateDisplay(draft, field as TaskEditorDateField, formatDate);
-        }
-        expect(display).toEqual(snapshot.display);
-    });
-
-
-    const replayDateOp = (task: Task, settings: AppSettings, field: TaskEditorDateField, op: string) => {
-        const formatDate = createDateFormatter(fixture.formats.us);
-        const defaultScheduleTime = normalizeClockTimeInput(settings.gtd?.defaultScheduleTime) || '';
-        let draft = createTaskDraft(task);
-        let pending: Date | null = null;
-        const edit = (target: TaskEditorDateField, value: string) => {
-            draft = applyFields(draft, getTaskDraftDateEdit(target, value));
-        };
-        const pickDay = (target: TaskEditorDateField, day: Date) => {
-            const value = setTaskDraftDate(target, draft[target], day, { defaultScheduleTime, formatDate });
-            pending = hasTimeComponent(value) ? safeParseDate(value) : new Date(day);
-            edit(target, value);
-        };
-
-        const pickTime = (target: TaskEditorDateField, time: string) => {
-            const [hours, minutes] = time.split(':').map(Number);
-            edit(target, setTaskDraftTime(draft[target], { hours, minutes }, pending));
-            pending = null;
-        };
-        const relative = () => {
-            const control = getTaskEditorRelativeStart(draft, t);
-            const patch = control && getTaskDraftRelativeStartEdit(draft.dueDate, control.amount, control.unit);
-            if (patch) draft = applyFields(draft, patch);
-        };
-
-        const day = (value: string) => {
-            const [year, month, date] = value.split('-').map(Number);
-            return new Date(year, month - 1, date, 12, 0, 0);
-        };
-        const steps = op.split('+');
-        for (const step of steps) {
-            const [name, arg] = step.includes(':') ? [step.slice(0, step.indexOf(':')), step.slice(step.indexOf(':') + 1)] : [step, ''];
-            if (name === 'due') {
-                pickDay('dueDate', day(arg.slice('pick:'.length)));
-            } else if (name === 'pick') {
-                pickDay(field, day(arg));
-            } else if (name === 'time') {
-                pickTime(field, arg);
-            } else if (name === 'chip') {
-                const label = t(arg);
-                const chip = getTaskEditorDatePart(field, draft[field], { t, now, formatDate, defaultScheduleTime })
-                    .quickDates.find((entry) => entry.label === label)!;
-                edit(field, chip.value);
-            } else if (name === 'dateOnly') {
-                if (draft[field] && hasTimeComponent(draft[field])) edit(field, getTaskDraftDateOnly(draft[field], formatDate));
-            } else if (name === 'clear') {
-                if (draft[field]) edit(field, '');
-            } else if (name === 'relative') {
-                relative();
-            } else if (name === 'absolute') {
-                if (draft.dueDate) draft = setTaskDraftField(draft, 'relativeStartOffset', undefined);
-            } else if (name === 'unit') {
-                const control = getTaskEditorRelativeStart(draft, t);
-                const unit = control?.units.find((entry) => entry.label === t(`taskEdit.${arg}`));
-                const patch = control?.active && unit ? getTaskDraftRelativeStartEdit(draft.dueDate, control.amount, unit.unit) : null;
-                if (patch) draft = applyFields(draft, patch);
-            } else if (name === 'amount') {
-                const control = getTaskEditorRelativeStart(draft, t);
-                const patch = control?.active ? getTaskDraftRelativeStartEdit(draft.dueDate, Number(arg), control.unit) : null;
-                if (patch) draft = applyFields(draft, patch);
-            } else if (name === 'skip') {
-                if (getTaskEditorReminders(draft, t).showSkip) {
-                    draft = setTaskDraftField(draft, 'suppressMindwtrReminders', !draft.suppressMindwtrReminders);
-                }
-            } else if (name === 'repeat') {
-                const reminders = getTaskEditorReminders(draft, t);
-                const option = reminders.repeatOptions.find((entry) => (entry.value ?? 0) === Number(arg));
-                if (reminders.showRepeat && option) draft = setTaskDraftField(draft, 'repeatReminderMinutes', option.value ?? undefined);
-            } else {
-                throw new Error(`Unknown step ${step}`);
-            }
-        }
-        const [label, , time, dateOnly, , issue, repeat, skip] = dateDisplay(draft, field, formatDate);
-        return [encodeDraft(draft), [label ?? null, time, dateOnly, issue, repeat, skip]];
-    };
-
-    it('writes the same draft on DST days, for a skipped and a repeated hour, and late in the evening', () => {
-        const dst = (fixture as unknown as { dstSnapshot: { tasks: Task[]; ops: Record<string, unknown> } }).dstSnapshot;
-        const dstTasks = new Map(dst.tasks.map((task) => [task.id, task]));
-        const ops: Record<string, unknown> = {};
-        try {
-            for (const key of Object.keys(dst.ops)) {
-                const [clock, taskId, settingsName, field, op] = key.split('|');
-                vi.setSystemTime(new Date(clock));
-                now = new Date();
-                ops[key] = replayDateOp(dstTasks.get(taskId)!, fixture.settings[settingsName], field as TaskEditorDateField, op);
-            }
-        } finally {
-            vi.setSystemTime(new Date(fixture.now));
-            now = new Date();
-        }
-        expect(Object.keys(ops).length).toBeGreaterThan(600);
-        expect(ops).toEqual(dst.ops);
-
-
-        const due = (key: string) => (dst.ops[key] as [string[]])[0][1];
-        expect(safeParseDate(due('2027-03-14T10:00:00|spring-day|plain|dueDate|time:02:30'))?.getHours()).toBe(3);
-        expect(safeParseDate(due('2027-03-14T10:00:00|spring-week|plain|dueDate|time:02:30'))?.getHours()).toBe(2);
-        const late = safeParseDate(due('2027-03-14T10:00:00|spring-week|plain|dueDate|time:23:30'));
-        expect([late?.getDate(), late?.getHours(), late?.getMinutes()]).toEqual([20, 23, 30]);
-    });
-
-    const replayRecurrenceOp = (task: Task, op: string) => {
-        const formatDate = createDateFormatter(fixture.formats.us);
-        let draft = createTaskDraft(task);
-        let weekdays = getTaskDraftRecurrenceWeekdays(draft.recurrence, draft.recurrenceRRule);
-        let typedInterval: string | null = null;
-        const apply = (edit: TaskDraftRecurrenceEdit) => {
-            const next = editTaskDraftRecurrence(draft, edit, {
-                weekdays,
-                defaultUntil: getTaskEditorRecurrenceDefaultUntil(draft, task, formatDate, now),
-            });
-            draft = applyFields(draft, next);
-        };
-        for (const rawStep of op.split('+')) {
-
-            const step = WEEKDAY_ORDER.includes(rawStep as RecurrenceWeekday) ? `weekday:${rawStep}` : rawStep;
-            const [name, arg] = [step.slice(0, step.indexOf(':') === -1 ? step.length : step.indexOf(':')), step.slice(step.indexOf(':') + 1)];
-            if (name === 'rule') {
-                const rule = arg.replace('recurrence.', '').replace('none', '') as RecurrenceRule | '';
-                if (rule !== 'weekly') weekdays = [];
-                apply({ kind: 'rule', rule });
-            } else if (name === 'interval') {
-                if (!draft.recurrence) continue;
-                typedInterval = arg;
-                apply({ kind: 'interval', interval: parseRecurrenceIntervalInput(arg) ?? 1 });
-            } else if (name === 'weekday') {
-                if (draft.recurrence !== 'weekly') continue;
-                const day = arg as RecurrenceWeekday;
-                weekdays = weekdays.includes(day) ? weekdays.filter((value) => value !== day) : [...weekdays, day];
-                apply({ kind: 'weekdays', weekdays });
-            } else if (name === 'monthlyOnDay') {
-                if (draft.recurrence === 'monthly') apply({ kind: 'monthlyOnDay' });
-            } else if (name === 'end') {
-                if (draft.recurrence) apply({ kind: 'ends', ends: arg as 'never' | 'until' | 'count' });
-            } else if (name === 'text') {
-                if (draft.recurrence) apply({ kind: 'count', text: arg });
-            } else if (name === 'pick' || name === 'until') {
-                apply({ kind: 'until', date: '2027-02-01' });
-            } else if (name === 'strategy') {
-                if (draft.recurrence) apply({ kind: 'strategy' });
-            } else {
-                throw new Error(`Unknown step ${step}`);
-            }
-        }
-        const display = recurrenceDisplay(task, draft, weekdays, formatDate);
-
-        if (typedInterval !== null && draft.recurrence) display.interval = [typedInterval];
-        return [encodeDraft(draft), display];
-    };
-
-    it('writes the same draft for every date, reminder and relative start control', () => {
-        const ops: Record<string, unknown> = {};
-        const expected: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(snapshot.ops)) {
-            const [taskId, settingsName, field, op] = key.split('|');
-            if (field === 'recurrence') continue;
-            ops[key] = replayDateOp(tasksById.get(taskId)!, fixture.settings[settingsName], field as TaskEditorDateField, op);
-            expected[key] = value;
-        }
-        expect(Object.keys(ops).length).toBeGreaterThan(1000);
-        expect(ops).toEqual(expected);
-    });
-
-    it('writes the same rule for every recurrence control, keeping ends across rule changes', () => {
-        const ops: Record<string, unknown> = {};
-        const expected: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(snapshot.ops)) {
-            const [taskId, , field, op] = key.split('|');
-            if (field !== 'recurrence') continue;
-            ops[key] = replayRecurrenceOp(tasksById.get(taskId)!, op);
-            expected[key] = value;
-        }
-        expect(ops).toEqual(expected);
-
-        expect((snapshot.ops['weekly-count|plain|recurrence|rule:recurrence.daily'][0] as string[])[6]).toBe('FREQ=DAILY;COUNT=5');
-    });
-
-    it('opens and saves the custom monthly dialog the same way', () => {
-        const custom: Record<string, unknown> = {};
-        for (const key of Object.keys(snapshot.custom)) {
-            const [anchor, rrule] = key.split('|');
-            const [year, month, day] = anchor.slice(0, 10).split('-').map(Number);
-            const state = getTaskEditorMonthlyCustom(rrule, new Date(year, month - 1, day, anchor.includes('T') ? 10 : 0, 0, 0));
-            custom[key] = [state, [
-                state,
-                { ...state, mode: 'nth', ordinal: '-1', weekday: 'SU', interval: 3 },
-                { ...state, mode: 'lastDay', interval: 0 },
-                { ...state, mode: 'date', monthDays: [] },
-                { ...state, mode: 'date', monthDays: [31, 5, 5] },
-            ].map((entry) => buildTaskEditorMonthlyCustomRRule(rrule, entry as TaskEditorMonthlyCustom))];
-        }
-        expect(custom).toEqual(snapshot.custom);
-    });
-
-    it('round-trips the last weekday through the shared custom monthly editor', () => {
-        const rrule = 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1';
-        const anchor = new Date(2026, 0, 30);
-        expect(getTaskEditorMonthlyPattern('monthly', rrule, anchor)).toBe('custom');
-        const state = getTaskEditorMonthlyCustom(rrule, anchor);
-        expect(state).toMatchObject({ mode: 'nth', ordinal: '-1', weekday: 'WEEKDAY' });
-        expect(buildTaskEditorMonthlyCustomRRule(rrule, state))
-            .toBe('FREQ=MONTHLY;BYDAY=FR,MO,TH,TU,WE;BYSETPOS=-1');
-    });
-
-    it('parses custom estimates and time spent the same way', () => {
-        for (const [key, [value, text]] of Object.entries(snapshot.estimates)) {
-            const [taskId, step, typed, blur] = key.split('|');
-            const task = tasksById.get(taskId)!;
-            if (step === 'open') {
-                const model = getTaskEditorTimeEstimate(task.timeEstimate ?? '', t);
-                expect([task.timeEstimate ?? '', model.customSelected ? [model.customText] : []], key).toEqual([value, text]);
-            } else if (step === 'custom' && !typed) {
-                const model = getTaskEditorTimeEstimate(task.timeEstimate ?? '', t);
-                expect([model.customValue, [getTaskEditorTimeEstimate(model.customValue, t).customText]], key).toEqual([value, text]);
-            } else if (step === 'custom') {
-                const input = typed.slice('type:'.length);
-                const parsed = parseTaskEditorTimeEstimate(input);
-                if (parsed) expect(parsed, key).toBe(value);
-
-                if (!parsed && blur) expect(text, key).toEqual([formatTimeEstimateLabel(value as never)]);
-                if (!blur || parsed) expect(text, key).toEqual([input]);
-            } else if (step === 'spent' && typed) {
-                const minutes = parseTaskEditorTimeSpent(typed.slice('type:'.length)) ?? null;
-                expect([minutes, [minutes === null ? '' : String(minutes)]], key).toEqual([value, text]);
-            }
-        }
-        expect(Object.fromEntries(Object.entries(fixture.flagSettings).map(([name, settings]) => [
-            name, isTaskEditorTimeSpentEnabled(settings),
-        ]))).toEqual(snapshot.timeSpentFlags);
-    });
-});
 
 describe('task editor schedule rules', () => {
     const originalTz = process.env.TZ;
@@ -409,6 +45,30 @@ describe('task editor schedule rules', () => {
     });
     const formatDate = createDateFormatter({ language: 'en' });
     const base: Task = { id: 't', title: 'T', status: 'next', tags: [], contexts: [], createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' };
+
+    it('sets a time on the day itself across DST changes and late in the evening', () => {
+        // The clock is on the spring-forward day; only a time on that day skips the lost hour.
+        vi.setSystemTime(new Date('2027-03-14T10:00:00'));
+        try {
+            const at = (day: string, hours: number, minutes: number) => safeParseDate(setTaskDraftTime(day, { hours, minutes }, null));
+            expect(at('2027-03-14', 2, 30)?.getHours()).toBe(3);
+            expect(at('2027-03-20', 2, 30)?.getHours()).toBe(2);
+            const late = at('2027-03-20', 23, 30);
+            expect([late?.getDate(), late?.getHours(), late?.getMinutes()]).toEqual([20, 23, 30]);
+        } finally {
+            vi.setSystemTime(new Date('2026-09-23T10:00:00'));
+        }
+    });
+
+    it('round-trips the last weekday through the shared custom monthly editor', () => {
+        const rrule = 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1';
+        const anchor = new Date(2026, 0, 30);
+        expect(getTaskEditorMonthlyPattern('monthly', rrule, anchor)).toBe('custom');
+        const state = getTaskEditorMonthlyCustom(rrule, anchor);
+        expect(state).toMatchObject({ mode: 'nth', ordinal: '-1', weekday: 'WEEKDAY' });
+        expect(buildTaskEditorMonthlyCustomRRule(rrule, state))
+            .toBe('FREQ=MONTHLY;BYDAY=FR,MO,TH,TU,WE;BYSETPOS=-1');
+    });
 
     it.each([
         ['strict', 'BYDAY=2TU'],

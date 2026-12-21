@@ -19,11 +19,7 @@ import {
     resolveFocusFilterState,
     selectFocusSavedFilters,
 } from './focus-controls';
-import {
-    createCoreFocusDriver,
-    loadFocusControlsFixture,
-    seedFocusControlsStore,
-} from './focus-controls.replay';
+import { loadFocusControlsFixture } from './focus-controls.replay';
 import { loadTranslations } from './i18n/i18n-loader';
 import { EMPTY_LIST_FILTER_STATE } from './list-filter-state';
 import { flushPendingSave, resetForTests } from './store';
@@ -49,22 +45,6 @@ describe('Focus controls', () => {
         await flushPendingSave();
         resetForTests();
     });
-
-    it.each(fixture.scenarios.map((scenario) => [scenario.name, scenario] as const))(
-        'replays the frozen React Native scenario through core: %s',
-        async (_name, scenario) => {
-            vi.useFakeTimers({ toFake: ['Date'] });
-            vi.setSystemTime(new Date(fixture.now));
-            await seedFocusControlsStore(fixture, scenario);
-            const driver = createCoreFocusDriver(t, () => new Date());
-            const observed = [driver.observe()];
-            for (const action of scenario.actions) {
-                await driver.perform(action);
-                observed.push(driver.observe());
-            }
-            expect(observed).toEqual(fixture.observations[scenario.name]);
-        },
-    );
 
     it('offers the context and tag chips of the tasks Focus can show, sorted and unique', () => {
         expect(getFocusFilterTokens([

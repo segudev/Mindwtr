@@ -7,7 +7,7 @@ import type { DeviceCalendar } from './external-calendar-feeds';
 import { loadTranslations } from './i18n/i18n-loader';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import type { NativeCalendarFeed } from './native-host-contract-calendar';
-import { createCalendarSettingsMethods, type NativeCalendarHost, type NativeCalendarSettings, type NativeCalendarSettingsEdit, type NativeCalendarToast } from './native-host-contract-settings-calendar';
+import { createCalendarSettingsMethods, type NativeCalendarHost, type NativeCalendarSettings, type NativeCalendarSettingsEdit } from './native-host-contract-settings-calendar';
 import { loadNativeRequestReceipts, NATIVE_UNJOURNALED_COMMANDS, NativeReceiptSqliteAdapter, resetNativeRequestReceipts } from './native-request-receipts';
 import { openScratchSqlite } from './screen-parity.replay';
 import { SqliteAdapter } from './sqlite-adapter';
@@ -37,15 +37,10 @@ type Fixture = {
     feeds: Record<string, string>;
     keys: Record<string, string>;
     scenarios: Scenario[];
-    observations: Record<string, Record<string, unknown>[]>;
 };
 type Host = ReturnType<typeof createNativeHostContract>;
 
-const fixture: Fixture = JSON.parse(readFileSync(new URL('./calendar-settings-parity.fixtures.json', import.meta.url), 'utf8'));
-const subscriptionTestToasts: Partial<Record<string, { step: number; toasts: unknown[][] }>> = {
-    'feeds: a local file, a cancelled pick, a failed test': { step: 3, toasts: [['Success', 'Loaded 1 events', 'success', null]] },
-    'in Chinese: push on and a test': { step: 2, toasts: [['成功', '已加载 2 个日程', 'success', null]] },
-};
+const fixture: Fixture = JSON.parse(readFileSync(new URL('./calendar-settings.seed.json', import.meta.url), 'utf8'));
 
 const value = <T,>(result: NativeHostResult<T>): T => {
     if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
@@ -197,219 +192,6 @@ const settle = async () => {
 };
 
 
-type Control = { label: string; selected: boolean | null; disabled: boolean; press: () => Promise<void> };
-
-let feedIds = 0;
-const nextFeedId = () => `00000000-0000-4000-8000-${String(++feedIds).padStart(12, '0')}`;
-
-function calendarDriver(contract: Host, device: ReturnType<typeof phone>, opening: NativeCalendarSettings & { toasts: NativeCalendarToast[] }, picks: Device['picks']) {
-    const log = { toasts: [] as unknown[][], writes: 0, calendarWrites: 0, prompts: 0 };
-    const screen = {
-        pushOpen: false,
-        deviceOpen: false,
-        expanded: null as string | null,
-        name: '',
-        url: '',
-        alert: null as null | { edit: NativeCalendarSettingsEdit; title: string; message: string; cancel: string; confirm: string },
-    };
-    const pending = [...(picks ?? [])];
-    const addToasts = (toasts: NativeCalendarToast[]) => {
-        for (const toast of toasts) log.toasts.push([toast.title, toast.message, toast.tone, toast.durationMs]);
-    };
-    addToasts(opening.toasts);
-    let view: NativeCalendarSettings = opening;
-    const refresh = () => { view = value(contract.getCalendarSettings({ draft: { name: screen.name, url: screen.url } })); };
-
-    const send = async (edit: NativeCalendarSettingsEdit, requestId = generateUUID()) => {
-        const answer = value(await contract.setCalendarSetting({ requestId, edit }));
-        addToasts(answer.toasts);
-        if (answer.open === 'push') screen.pushOpen = true;
-        if (answer.open === 'device') screen.deviceOpen = true;
-        if (answer.clearDraft) {
-            screen.name = '';
-            screen.url = '';
-        }
-
-        if (answer.requestAccess) addToasts(value(await contract.grantDeviceCalendarAccess()).toasts);
-    };
-    const run = async (command: Promise<NativeHostResult<{ toasts: NativeCalendarToast[] }>>) => { addToasts(value(await command).toasts); };
-
-    const add = async (input: Parameters<Host['addCalendarFeed']>[0]) => {
-        const answer = value(await contract.addCalendarFeed(input));
-        addToasts(answer.toasts);
-        if (answer.clearDraft) {
-            screen.name = '';
-            screen.url = '';
-        }
-    };
-
-
-    const layout = () => {
-        const texts: string[] = [view.title];
-        const controls: Control[] = [];
-        const switches: { value: boolean; flip: () => Promise<void> }[] = [];
-        const inputs: [string, string, (text: string) => void][] = [];
-        let busy = 0;
-        const control = (label: string, selected: boolean | null, disabled: boolean, press: () => Promise<void> | void) => {
-            controls.push({ label, selected, disabled, press: async () => { await press(); } });
-        };
-        const header = (card: { title: string; description: string; enabled: boolean; toggle: NativeCalendarSettingsEdit }, open: boolean, toggleOpen: () => void) => {
-            const chevron = open ? '▾' : '▸';
-            texts.push(card.title, card.description, chevron);
-            control([card.title, card.description, chevron].join('|'), null, false, toggleOpen);
-            switches.push({ value: card.enabled, flip: () => send(card.toggle) });
-        };
-        const areas = (choice: NonNullable<NativeCalendarSettings['feeds']['items'][number]['areas']> | null) => {
-            if (!choice) return;
-            texts.push(choice.label);
-            control(choice.label, null, false, () => { screen.expanded = screen.expanded === choice.key ? null : choice.key; });
-            if (screen.expanded !== choice.key) return;
-            for (const option of choice.options) {
-                texts.push(option.label);
-                control(option.accessibilityLabel, option.checked, false, () => send(option.edit));
-            }
-        };
-
-        header(view.push, screen.pushOpen, () => { screen.pushOpen = !screen.pushOpen; });
-        texts.push(view.push.deviceCopiesHint);
-        if (screen.pushOpen && view.push.denied) texts.push(view.push.denied);
-        const target = view.push.target;
-        if (screen.pushOpen && target) {
-            texts.push(target.title, target.description);
-            if (target.localHint) texts.push(target.localHint);
-            if (target.sharedAccountHint) texts.push(target.sharedAccountHint);
-            if (target.loading) busy += 1;
-            else {
-                for (const option of target.options) {
-                    texts.push(option.name, option.description);
-                    control(option.accessibilityLabel, option.selected, false, () => send(option.edit));
-                }
-            }
-            if (target.colors) {
-                texts.push(target.colors.title, target.colors.description);
-                for (const option of target.colors.options) control(option.accessibilityLabel, option.selected, false, () => send(option.edit));
-            }
-            texts.push(target.includeStartDates.title, target.includeStartDates.description);
-            switches.push({ value: target.includeStartDates.enabled, flip: () => send(target.includeStartDates.toggle) });
-            texts.push(target.refresh.label, target.refresh.description);
-            control(target.refresh.label, null, false, () => run(contract.refreshCalendarPushTargets()));
-            texts.push(target.delete.label, target.delete.description);
-            if (target.delete.busy) busy += 1;
-            control(target.delete.label, null, target.delete.busy, () => {
-                screen.alert = { edit: target.delete.edit, ...target.delete.confirm };
-            });
-        }
-
-        header(view.device, screen.deviceOpen, () => { screen.deviceOpen = !screen.deviceOpen; });
-        if (screen.deviceOpen && view.device.enabled) {
-            if (view.device.access) {
-                texts.push(view.device.access.text, view.device.access.grantLabel);
-                control(view.device.access.grantLabel, null, false, () => run(contract.grantDeviceCalendarAccess()));
-            } else if (view.device.loading) {
-                busy += 1;
-            } else if (view.device.empty) {
-                texts.push(view.device.empty);
-            } else {
-                for (const calendar of view.device.calendars) {
-                    texts.push(calendar.name, calendar.subtitle);
-                    areas(calendar.areas);
-                    switches.push({ value: calendar.selected, flip: async () => { if (calendar.edit) await send(calendar.edit); } });
-                }
-            }
-        }
-
-        const feeds = view.feeds;
-        texts.push(feeds.title, feeds.description, feeds.guide.title);
-        control(`${feeds.guide.title}. ${feeds.guide.description}`, null, false, () => undefined);
-        texts.push(feeds.name.label);
-        inputs.push([feeds.name.placeholder, screen.name, (text) => { screen.name = text; }]);
-        texts.push(feeds.url.label);
-        inputs.push([feeds.url.placeholder, screen.url, (text) => { screen.url = text; }]);
-        texts.push(feeds.add.label);
-        control(feeds.add.label, null, !feeds.add.enabled, () => add({ requestId: nextFeedId(), name: screen.name, url: screen.url, revision: feeds.revision }));
-        texts.push(feeds.test.label);
-        control(feeds.test.label, null, false, () => run(contract.testCalendarFeeds()));
-        texts.push(feeds.chooseFile.label);
-        control(feeds.chooseFile.label, null, false, async () => {
-            const picked = pending.shift() ?? null;
-            if (!picked) return;
-            await add({ requestId: nextFeedId(), name: screen.name, fileName: picked.name, uri: picked.uri, revision: feeds.revision });
-        });
-        if (feeds.listTitle) texts.push(feeds.listTitle);
-        for (const item of feeds.items) {
-            texts.push(item.name, item.url);
-            areas(item.areas);
-            for (const color of item.colors) control(color.accessibilityLabel, color.selected, false, async () => { if (color.edit) await send(color.edit); });
-            switches.push({ value: item.enabled, flip: () => send(item.toggle) });
-            texts.push(item.remove.label);
-            control(item.remove.label, null, false, () => send(item.remove.edit));
-        }
-        return { texts, controls, switches, inputs, busy };
-    };
-
-    const matches = (control: Control, label: string) => {
-        const text = control.label;
-        return text === label || text.split('|')[0] === label || text.startsWith(`${label}: `);
-    };
-
-    return {
-        observe() {
-            const drawn = layout();
-            const calendarWrites = device.state.calendarWrites.slice(log.calendarWrites);
-            const observation = normalize({
-                texts: drawn.texts,
-                controls: drawn.controls.map((entry) => [entry.label, entry.selected, entry.disabled]),
-                switches: drawn.switches.map((entry) => entry.value),
-                inputs: drawn.inputs.map(([placeholder, text]) => [placeholder, text]),
-                busy: drawn.busy,
-                alert: screen.alert ? [screen.alert.title, screen.alert.message, [[screen.alert.cancel, 'cancel'], [screen.alert.confirm, 'destructive']]] : null,
-                storage: device.snapshot(),
-                writes: writes.slice(log.writes),
-                calendarWrites,
-                prompts: device.state.prompts - log.prompts,
-                toasts: log.toasts,
-            });
-            log.writes = writes.length;
-            log.calendarWrites = device.state.calendarWrites.length;
-            log.prompts = device.state.prompts;
-            log.toasts = [];
-            return observation;
-        },
-        async perform(action: [string, ...unknown[]], translate: (key: string) => string) {
-            const [kind, target, extra] = action;
-            const label = typeof target === 'string'
-                ? target.replace(/k:([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g, (_match, key: string) => translate(key))
-                : '';
-            const drawn = layout();
-            switch (kind) {
-                case 'press': {
-                    const found = drawn.controls.filter((entry) => matches(entry, label))[typeof extra === 'number' ? extra : 0];
-                    if (!found) throw new Error(`No control ${label}`);
-                    if (!found.disabled) await found.press();
-                    break;
-                }
-                case 'switch':
-                    await drawn.switches[target as number].flip();
-                    break;
-                case 'type':
-                    drawn.inputs[target as number][2](extra as string);
-                    break;
-                case 'alert': {
-                    const alert = screen.alert;
-                    screen.alert = null;
-                    if (alert && label === alert.confirm) await send(alert.edit);
-                    break;
-                }
-                default:
-                    throw new Error(`Unknown action ${kind}`);
-            }
-            await settle();
-            refresh();
-        },
-    };
-}
-
-
 async function restart(device: ReturnType<typeof phone>, open = false) {
     await flushPendingSave();
     const contract = await openHost(device.host);
@@ -454,53 +236,6 @@ describe('native host contract: Settings › Calendar', () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date(fixture.now));
     };
-
-    it.each(fixture.scenarios.map((scenario) => [scenario.name, scenario] as const))(
-        'replays the frozen React Native scenario through the contract: %s',
-        async (name, scenario) => {
-            freezeClock();
-            feedIds = 0;
-            await seed(fixture.settings[scenario.settings]);
-            const device = phone(scenario.device);
-            const language = scenario.device.language ?? 'en';
-            const translate = (key: string) => strings[language]?.[key] || strings.en?.[key] || key;
-            const contract = await openHost(device.host, language);
-            const opening = value(await contract.openCalendarSettings());
-            await settle();
-            const driver = calendarDriver(contract, device, opening, scenario.device.picks);
-            const observed = [driver.observe()];
-            for (const action of scenario.actions) {
-                await driver.perform(action, translate);
-                observed.push(driver.observe());
-            }
-            value(contract.closeCalendarSettings());
-            const change = subscriptionTestToasts[name];
-            const refreshLabel = translate('settings.calendarMobile.refreshCalendars');
-            const includeStartDatesTitle = translate('settings.calendarPushIncludeStartDates');
-            const includeStartDatesDesc = translate('settings.calendarPushIncludeStartDatesDesc');
-            const pushDescription = translate('settings.calendarMobile.scheduledTasksAndTasksWithDueDatesAreAddedTo');
-            const deviceCopiesHint = translate('settings.calendarPushDeviceCopiesHint');
-            expect(observed).toEqual(fixture.observations[name].map((rawFrame, step) => {
-                const base = change && step === change.step ? { ...rawFrame, toasts: change.toasts } : rawFrame;
-                const frozenTexts = base.texts as string[];
-                const pushChevronEnd = frozenTexts.indexOf(pushDescription) + 2;
-                const texts = [...frozenTexts.slice(0, pushChevronEnd), deviceCopiesHint, ...frozenTexts.slice(pushChevronEnd)];
-                const switches = base.switches as boolean[];
-                const refreshIndex = texts.indexOf(refreshLabel);
-                if (refreshIndex < 0) return { ...base, texts };
-                return {
-                    ...base,
-                    texts: [
-                        ...texts.slice(0, refreshIndex),
-                        includeStartDatesTitle,
-                        includeStartDatesDesc,
-                        ...texts.slice(refreshIndex),
-                    ],
-                    switches: [switches[0], true, ...switches.slice(1)],
-                };
-            }));
-        },
-    );
 
     it('persists pushIncludeStartDates, refuses stale revisions, and runs full calendar sync (#1325)', async () => {
         freezeClock();

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveAreaFilterSelection } from './area-filter';
 import { loadTranslations } from './i18n/i18n-loader';
@@ -12,11 +13,11 @@ import {
     setSavedSearchSortById,
     type SavedSearchScreenText,
 } from './saved-search-view-model';
-import { loadScreenFixture, normalize, openScreenHost, replayAfterRestart, requestId, value, type ScreenHost } from './screen-parity.replay';
+import { openScreenHost, replayAfterRestart, requestId, value } from './screen-parity.replay';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { getTaskSortByLabel, getVisibleTaskSortOptions, resolveNonDoneTaskSortBy, TASK_LIST_SORT_OPTIONS } from './task-list-sort-options';
 import { getTaskListHeaderText } from './menu-views-model';
-import type { AppSettings, Area, Project, Task, TaskStatus } from './types';
+import type { AppSettings, Area, Project, Task } from './types';
 
 type Action = [string, ...unknown[]];
 type Fixture = {
@@ -27,78 +28,13 @@ type Fixture = {
     areas: Area[];
     settings: Record<string, AppSettings>;
     scenarios: { name: string; settings: string; id: string; canGoBack?: boolean; actions: Action[] }[];
-    observations: Record<string, unknown[]>;
 };
-const fixture = loadScreenFixture<Fixture>('saved-search');
+const fixture = JSON.parse(readFileSync(new URL('./saved-search.seed.json', import.meta.url), 'utf8')) as Fixture;
 const RECORD = { updateTask: null, deleteTask: null, updateSettings: null };
 
 
 type Screen = { text: SavedSearchScreenText; rowIds: string[] };
-type Driver = { screen: (id: string) => Screen; deleteSavedSearch: (id: string) => Promise<void> };
 
-
-async function replay(scenario: Fixture['scenarios'][number], driver: Driver, log: unknown[][]) {
-    const navigation: unknown[][] = [];
-    const alerts: unknown[] = [];
-    let editor: [boolean, string | null, string] = [false, null, 'view'];
-    const seen = { writes: 0, alerts: 0, navigation: 0 };
-    const goBackOrInbox = () => navigation.push(scenario.canGoBack ? ['back'] : ['replace', '/inbox']);
-    const snapshot = () => {
-        const { text, rowIds } = driver.screen(scenario.id);
-        const observation = {
-            header: [text.title, ...(text.query ? [text.query] : [])],
-            deleteButton: text.deleteAction ? [[text.deleteAction.label, 1]] : [],
-            rows: rowIds,
-            rowProps: rowIds.length > 0 ? { sameActions: true, handlers: ['function', 'function', 'function'] } : null,
-            empty: rowIds.length > 0 ? null : {
-                texts: [text.empty.message, ...(text.empty.actions ? [text.empty.actions.inboxLabel, text.empty.actions.backLabel] : [])],
-                actions: text.empty.actions ? [text.empty.actions.inboxLabel, text.empty.actions.backLabel] : [],
-            },
-            editor,
-            alerts: alerts.slice(seen.alerts),
-            navigation: navigation.slice(seen.navigation),
-            writes: log.slice(seen.writes),
-        };
-        seen.writes = log.length;
-        seen.alerts = alerts.length;
-        seen.navigation = navigation.length;
-        return normalize(observation);
-    };
-    const observations = [snapshot()];
-    for (const action of scenario.actions) {
-        const [kind] = action;
-        const { text } = driver.screen(scenario.id);
-        const store = useTaskStore.getState();
-        if (kind === 'delete') {
-            const { confirm } = text.deleteAction!;
-            alerts.push([confirm.title, confirm.message, [[confirm.cancelLabel, 'cancel'], [confirm.confirmLabel, 'destructive']]]);
-        } else if (kind === 'alert') {
-            if (action[1] === text.deleteAction?.confirm.confirmLabel) {
-                await driver.deleteSavedSearch(scenario.id);
-                goBackOrInbox();
-            }
-        } else if (kind === 'emptyAction') {
-            if (action[1] === text.empty.actions!.inboxLabel) navigation.push(['replace', '/inbox']);
-            else goBackOrInbox();
-        } else if (kind === 'row') {
-
-            const id = action[1] as string;
-            if (action[2] === 'edit') editor = [true, id, 'view'];
-            else if (action[2] === 'remove') await store.deleteTask(id);
-            else await store.updateTask(id, { status: action[3] as TaskStatus });
-        } else if (kind === 'editorSave') {
-            await store.updateTask(action[1] as string, action[2] as Partial<Task>);
-            editor = [false, null, 'view'];
-        } else if (kind === 'editorClose') {
-            editor = [false, editor[1], 'view'];
-        } else {
-            throw new Error(`Unknown action ${kind}`);
-        }
-        await flushPendingSave();
-        observations.push(snapshot());
-    }
-    return observations;
-}
 
 describe('saved search screen: core and the native host contract', () => {
     const originalTz = process.env.TZ;
@@ -149,44 +85,6 @@ describe('saved search screen: core and the native host contract', () => {
             }).map((task) => task.id),
         };
     };
-    const fromContract = (host: ScreenHost) => (id: string): Screen => {
-        const view = value(host.getSavedSearchView({ id }));
-        return {
-            text: { title: view.title, query: view.query ?? '', deleteAction: view.delete, empty: view.empty ?? { message: '', actions: null } },
-            rowIds: view.rows.map((row) => row.id),
-        };
-    };
-
-    it('has a fixture captured from React Native', () => {
-        expect((fixture as unknown as { provenance: { capturedAt: string } }).provenance.capturedAt).toMatch(/^[0-9a-f]{40}$/);
-        expect(fixture.scenarios.map((scenario) => scenario.name)).toEqual(Object.keys(fixture.observations));
-    });
-
-    describe.each(fixture.scenarios.map((scenario) => [scenario.name, scenario] as const))('replays the frozen React Native scenario: %s', (_name, scenario) => {
-        it('through core called directly', async () => {
-            freezeClock();
-            const { log } = await open(scenario.settings);
-            const observations = await replay(scenario, {
-                screen: direct,
-                deleteSavedSearch: async (id) => {
-                    await useTaskStore.getState().updateSettings({ savedSearches: removeSavedSearch(useTaskStore.getState().settings.savedSearches, id) });
-                },
-            }, log);
-            expect(observations).toEqual(fixture.observations[scenario.name]);
-        });
-
-        it('through the native host contract', async () => {
-            freezeClock();
-            const { host, log } = await open(scenario.settings);
-            const observations = await replay(scenario, {
-                screen: fromContract(host),
-                deleteSavedSearch: async (id) => {
-                    expect(value(await host.deleteSavedSearch({ requestId: requestId(), id }))).toEqual({ changed: true });
-                },
-            }, log);
-            expect(observations).toEqual(fixture.observations[scenario.name]);
-        });
-    });
 
     it('serves core\'s screen with list rows, windowed under a revision', async () => {
         freezeClock();

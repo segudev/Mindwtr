@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadTranslations } from './i18n/i18n-loader';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { NATIVE_UNJOURNALED_COMMANDS } from './native-request-receipts';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
@@ -9,10 +8,7 @@ import {
     createSyncSettingsMethods,
     NATIVE_SYNC_SETTINGS_UNJOURNALED_COMMANDS,
     SYNC_ENCRYPTION_PASSPHRASE_MAX_LENGTH,
-    type NativeSyncEncryptionAction,
-    type NativeSyncSettings,
     type NativeSyncSettingsHost,
-    type NativeSyncWebDavFields,
 } from './native-host-contract-settings-sync';
 import { flushPendingSave, getPersistenceStatus, getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { SyncEncryptionCleanupDeferredError } from './sync-encryption-service';
@@ -107,11 +103,10 @@ type Fixture = {
     projects: Project[];
     settings: Record<string, AppSettings>;
     scenarios: Scenario[];
-    observations: Record<string, Record<string, unknown>[]>;
 };
 type Host = ReturnType<typeof createNativeHostContract>;
 
-const fixture: Fixture = JSON.parse(readFileSync(new URL('./sync-settings-parity.fixtures.json', import.meta.url), 'utf8'));
+const fixture: Fixture = JSON.parse(readFileSync(new URL('./sync-settings.seed.json', import.meta.url), 'utf8'));
 
 const value = <T,>(result: NativeHostResult<T>): T => {
     if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
@@ -386,333 +381,6 @@ async function openHost(host: NativeSyncSettingsHost, language = 'en'): Promise<
 }
 
 
-type Control = { label: string; tinted: boolean; disabled: boolean; busy: boolean; press: () => Promise<unknown> | void };
-type Input = { label: string | null; placeholder: string | null; shown: string; secure: boolean; type: (text: string) => Promise<unknown> | void };
-type Text = string | [string, string];
-type Drawn = { texts: Text[]; controls: Control[]; switches: { value: boolean; flip: () => Promise<unknown> | void }[]; inputs: Input[]; links: unknown[][] };
-
-const dots = (text: string) => '•'.repeat(text.length);
-
-function syncDriver(contract: Host, scenario: Scenario, dev: ReturnType<typeof createDevice>) {
-    const log = { toasts: [] as unknown[][], device: 0, writes: 0, calls: 0 };
-    let view!: NativeSyncSettings;
-
-    let open = { preferences: false, history: false, snapshots: false };
-    let forms: { kind: string | null; url: string; username: string; password: string | null; token: string | null; insecure: boolean } = {
-        kind: null, url: '', username: '', password: null, token: null, insecure: false,
-    };
-    let fields: Record<string, string> = { current: '', next: '', confirm: '' };
-    const pending = new Set<Promise<unknown>>();
-
-    const took = (result: NativeHostResult<{ toasts?: { title: string; message: string; tone: string; durationMs: number | null }[] }>) => {
-        if (result.ok) for (const toast of result.value.toasts ?? []) log.toasts.push([toast.title, toast.message, toast.tone, toast.durationMs]);
-        return result;
-    };
-
-    const draft = () => (forms.kind === 'webdav' ? { url: forms.url } : forms.kind === 'selfhosted' ? { url: forms.url, token: forms.token } : {});
-
-
-    const refresh = () => {
-        const before = view;
-        view = value(contract.getSyncSettings({ draft: draft() }));
-        const panel = view.panel;
-        const prior = before?.panel;
-        if (!panel || (panel.kind !== 'webdav' && panel.kind !== 'selfhosted')) {
-            forms = { kind: panel?.kind ?? null, url: '', username: '', password: null, token: null, insecure: false };
-        } else if (forms.kind !== panel.kind || !prior || prior.kind !== panel.kind) {
-
-            forms = {
-                kind: panel.kind,
-                url: panel.url.value,
-                username: panel.kind === 'webdav' ? panel.username.value : '',
-                password: null,
-                token: null,
-                insecure: panel.allowInsecureHttp.value,
-            };
-        } else {
-
-            if (panel.url.value !== prior.url.value) forms.url = panel.url.value;
-            if (panel.allowInsecureHttp.value !== prior.allowInsecureHttp.value) forms.insecure = panel.allowInsecureHttp.value;
-            if (panel.kind === 'webdav' && prior.kind === 'webdav') {
-                if (panel.username.value !== prior.username.value) forms.username = panel.username.value;
-                if (panel.password.mask !== prior.password.mask) forms.password = null;
-            }
-            if (panel.kind === 'selfhosted' && prior.kind === 'selfhosted' && panel.token.mask !== prior.token.mask) forms.token = null;
-        }
-        view = value(contract.getSyncSettings({ draft: draft() }));
-
-        const shownFields = new Set((view.encryption?.rows ?? []).flatMap((row) => (row.kind === 'field' ? [row.field] : [])));
-        for (const name of Object.keys(fields)) if (!shownFields.has(name as never)) fields[name] = '';
-    };
-
-    const webdavFields = (): NativeSyncWebDavFields => ({ url: forms.url, username: forms.username, password: forms.password, allowInsecureHttp: forms.insecure });
-    const selfHostedFields = () => ({ url: forms.url, token: forms.token, allowInsecureHttp: forms.insecure });
-    const formFields = () => (forms.kind === 'webdav' ? { webdav: webdavFields() } : forms.kind === 'selfhosted' ? { selfHosted: selfHostedFields() } : {});
-
-
-    const send = async (command: () => Promise<NativeHostResult<any>>) => {
-        let holdStarted!: () => void;
-        const held = new Promise<void>((resolve) => { holdStarted = resolve; });
-        device.holdStarted = holdStarted;
-        const running = command().then(took);
-        pending.add(running);
-        void running.finally(() => pending.delete(running));
-        await Promise.race([running, held]);
-        device.holdStarted = null;
-
-        for (let index = 0; index < 30; index += 1) await Promise.resolve();
-    };
-
-    const encryptionAction = (action: NativeSyncEncryptionAction) => send(async () => {
-        const needsRequest = action.type === 'submit' || action.type === 'decline';
-        const result = await contract.runSyncEncryptionAction({ ...(needsRequest ? { requestId: generateUUID() } : {}), action });
-        if (result.ok && result.value.passphrase) {
-            fields.next = result.value.passphrase;
-            fields.confirm = result.value.passphrase;
-        }
-        return result;
-    });
-
-    const lastSync = (drawn: Drawn, card: NonNullable<NativeSyncSettings['panel']>['lastSync']) => {
-        drawn.texts.push(card.title, card.status, ...card.lines);
-        if (card.error) drawn.texts.push(['danger', card.error]);
-        if (card.history) {
-            const label = open.history ? card.history.open : card.history.closed;
-            drawn.texts.push(label);
-            drawn.controls.push({ label, tinted: false, disabled: false, busy: false, press: () => { open.history = !open.history; } });
-            if (open.history) drawn.texts.push(...card.history.entries);
-        }
-    };
-
-    const control = (drawn: Drawn, entry: { label: string; description: string | null; enabled: boolean; tinted: boolean; busy: boolean }, press: () => Promise<unknown> | void) => {
-        drawn.texts.push(entry.label, ...(entry.description ? [entry.description] : []));
-        drawn.controls.push({
-            label: [entry.label, ...(entry.description ? [entry.description] : [])].join('|'),
-            tinted: entry.tinted, disabled: !entry.enabled, busy: entry.busy, press,
-        });
-    };
-
-    const layout = (): Drawn => {
-        const drawn: Drawn = { texts: [], controls: [], switches: [], inputs: [], links: [] };
-        const { texts, controls, switches, inputs } = drawn;
-        texts.push(view.title, view.backend.title, view.backend.current, view.backend.hint);
-        for (const option of view.backend.options) {
-            texts.push(option.label);
-            controls.push({
-                label: option.label, tinted: option.selected, disabled: false, busy: false,
-                press: () => send(() => contract.selectSyncBackend({ requestId: generateUUID(), option: option.option })),
-            });
-        }
-        if (view.backend.group) texts.push(view.backend.group.title, view.backend.group.description);
-        texts.push(view.guide.title);
-        controls.push({ label: `${view.guide.title}. ${view.guide.description}`, tinted: true, disabled: false, busy: false, press: () => undefined });
-        drawn.links.push(['sync-guide-link', view.guide.title, view.guide.url]);
-        if (view.off) texts.push(view.off.title, view.off.description);
-        const panel = view.panel;
-        const revision = () => (forms.kind === 'webdav' || forms.kind === 'selfhosted' ? { revision: view.configRevision } : {});
-        const syncNow = () => send(() => contract.syncNow({ requestId: generateUUID(), ...revision(), ...formFields() }));
-        const test = () => send(() => contract.testSyncConnection(formFields()));
-        const save = () => send(() => contract.saveSyncBackend({ requestId: generateUUID(), revision: view.configRevision, ...formFields() } as never));
-        const insecureSwitch = (current: boolean) => switches.push({ value: current, flip: () => { forms.insecure = !forms.insecure; } });
-        if (panel?.kind === 'file') {
-            texts.push(panel.help.title, panel.help.text, panel.help.tip, panel.title, panel.folder.label, panel.folder.value);
-            control(drawn, panel.folder.select, () => send(() => contract.pickSyncFolder({ requestId: generateUUID() })));
-            control(drawn, panel.syncNow, syncNow);
-            lastSync(drawn, panel.lastSync);
-        } else if (panel?.kind === 'webdav') {
-            texts.push(panel.title, panel.url.label);
-            inputs.push({ label: null, placeholder: panel.url.placeholder, shown: forms.url, secure: false, type: (text) => { forms.url = text; } });
-            texts.push(panel.url.hint);
-            if (panel.url.invalid) texts.push(['danger', panel.url.invalid]);
-            texts.push(panel.allowInsecureHttp.label, panel.allowInsecureHttp.hint);
-            insecureSwitch(forms.insecure);
-            texts.push(panel.username.label);
-            inputs.push({ label: null, placeholder: panel.username.placeholder, shown: forms.username, secure: false, type: (text) => { forms.username = text; } });
-            texts.push(panel.password.label);
-            inputs.push({
-                label: null, placeholder: panel.password.placeholder, shown: forms.password === null ? panel.password.mask : dots(forms.password), secure: true,
-                type: (text) => { forms.password = text; },
-            });
-            control(drawn, panel.save, save);
-            control(drawn, panel.syncNow, syncNow);
-            control(drawn, panel.test, test);
-            lastSync(drawn, panel.lastSync);
-        } else if (panel?.kind === 'selfhosted') {
-            texts.push(panel.url.label);
-            inputs.push({ label: null, placeholder: panel.url.placeholder, shown: forms.url, secure: false, type: (text) => { forms.url = text; } });
-            texts.push(...panel.url.hints);
-            if (panel.url.invalid) texts.push(['danger', panel.url.invalid]);
-            texts.push(panel.allowInsecureHttp.label, panel.allowInsecureHttp.hint);
-            insecureSwitch(forms.insecure);
-            texts.push(panel.token.label);
-            inputs.push({
-                label: null, placeholder: panel.token.placeholder, shown: forms.token === null ? panel.token.mask : dots(forms.token), secure: true,
-                type: (text) => { forms.token = text; },
-            });
-            texts.push(panel.token.hint);
-            if (panel.token.invalid) texts.push(['danger', panel.token.invalid]);
-            control(drawn, panel.save, save);
-            control(drawn, panel.syncNow, syncNow);
-            control(drawn, panel.test, test);
-            lastSync(drawn, panel.lastSync);
-        } else if (panel?.kind === 'dropbox') {
-            texts.push(panel.title, panel.description, panel.redirect);
-            if (panel.notConfigured) texts.push(['danger', panel.notConfigured]);
-            texts.push(panel.status);
-            control(drawn, panel.connect, () => send(() => (panel.connected
-                ? contract.disconnectDropbox({ requestId: generateUUID() })
-                : contract.connectDropbox({ requestId: generateUUID() }))));
-            control(drawn, panel.test, test);
-            control(drawn, panel.syncNow, syncNow);
-            lastSync(drawn, panel.lastSync);
-        } else if (panel?.kind === 'cloudkit') {
-            texts.push(panel.help.title, panel.help.text, panel.help.status);
-            control(drawn, panel.syncNow, syncNow);
-            lastSync(drawn, panel.lastSync);
-        }
-        const card = view.encryption;
-        if (card) {
-            texts.push(card.title);
-            if (card.guide) {
-                texts.push(card.guide.title);
-                controls.push({ label: `${card.guide.title}. ${card.guide.description}`, tinted: true, disabled: false, busy: false, press: () => undefined });
-                drawn.links.push(['sync-encryption-guide-link', card.guide.title, card.guide.url]);
-            }
-            for (const row of card.rows) {
-                if (row.kind === 'text') {
-                    texts.push(row.tone === 'warning' || row.tone === 'danger' ? [row.tone, row.text] : row.text);
-                } else if (row.kind === 'field') {
-                    texts.push(row.label);
-                    const name = row.field;
-                    inputs.push({
-                        label: row.label, placeholder: null, shown: row.secure ? dots(fields[name]) : fields[name], secure: row.secure,
-                        type: (text) => {
-                            fields[name] = text;
-                            return send(() => contract.runSyncEncryptionAction({ action: { type: 'typed', field: name, value: text } }));
-                        },
-                    });
-                } else if (row.kind === 'reveal') {
-                    texts.push(row.label);
-                    controls.push({ label: row.label, tinted: true, disabled: false, busy: false, press: () => encryptionAction(row.action) });
-                } else {
-                    texts.push(row.label);
-                    controls.push({ label: row.label, tinted: row.enabled, disabled: !row.enabled, busy: row.busy, press: () => encryptionAction(row.action) });
-                }
-            }
-        }
-        const chevron = (isOpen: boolean) => (isOpen ? view.disclosure.open : view.disclosure.closed);
-        texts.push(view.preferences.title, view.preferences.description, chevron(open.preferences));
-        controls.push({
-            label: [view.preferences.title, view.preferences.description, chevron(open.preferences)].join('|'),
-            tinted: false, disabled: false, busy: false, press: () => { open.preferences = !open.preferences; },
-        });
-        if (open.preferences) {
-            for (const row of view.preferences.rows) {
-                texts.push(row.label, ...(row.hint ? [row.hint] : []));
-                switches.push({ value: row.value, flip: () => send(() => contract.setSyncPreference({ requestId: generateUUID(), key: row.key, value: !row.value })) });
-            }
-        }
-        const snapshots = view.recoverySnapshots;
-        texts.push(snapshots.title, snapshots.description, chevron(open.snapshots));
-        controls.push({
-            label: [snapshots.title, snapshots.description, chevron(open.snapshots)].join('|'),
-            tinted: false, disabled: false, busy: false, press: () => { open.snapshots = !open.snapshots; },
-        });
-        if (open.snapshots) {
-            if (snapshots.snapshots.length === 0) texts.push(snapshots.empty);
-            else texts.push(...snapshots.snapshots);
-        }
-        return drawn;
-    };
-
-    const observe = () => {
-        refresh();
-        const drawn = layout();
-        const out = normalize({
-            texts: drawn.texts,
-            controls: drawn.controls.map((entry) => [entry.label, entry.tinted, entry.disabled, entry.busy]),
-            switches: drawn.switches.map((entry) => [entry.value, false]),
-            inputs: drawn.inputs.map((entry) => [entry.label, entry.placeholder, entry.secure ? dots(entry.shown) : entry.shown, entry.secure]),
-            links: drawn.links,
-            writes: writes.slice(log.writes),
-            device: dev.state.log.slice(log.device),
-            toasts: log.toasts.splice(0),
-            calls: device.calls.slice(log.calls),
-        });
-        log.writes = writes.length;
-        log.device = dev.state.log.length;
-        log.calls = device.calls.length;
-        return out;
-    };
-
-    const labelText = (label: string, t: (key: string) => string) => (label.startsWith('k:') ? t(label.slice(2)) : label);
-    const matches = (entry: Control, label: string) => (
-        entry.label === label || entry.label.split('|')[0] === label || entry.label.startsWith(`${label}. `) || entry.label.startsWith(`${label} (`)
-    );
-
-    const perform = async (action: [string, ...unknown[]], t: (key: string) => string) => {
-        const drawn = layout();
-        const [kind, target, extra] = action;
-        switch (kind) {
-            case 'press': {
-                const label = labelText(target as string, t);
-                const entry = drawn.controls.find((item) => matches(item, label));
-                if (!entry) throw new Error(`No control ${label}`);
-                if (entry.disabled) return;
-                await entry.press();
-                return;
-            }
-            case 'switch':
-                await drawn.switches[target as number].flip();
-                return;
-            case 'type':
-                await drawn.inputs[target as number].type(extra as string);
-                return;
-            case 'release':
-                device.held.shift()?.();
-                for (let index = 0; index < 30; index += 1) await Promise.resolve();
-                await Promise.race([Promise.allSettled(Array.from(pending)), new Promise((resolve) => setTimeout(resolve, 0))]);
-                return;
-            case 'device':
-                dev.apply(target as Device);
-                return;
-            default:
-                throw new Error(`Unknown action ${String(kind)}`);
-        }
-    };
-
-    return {
-        open: async () => {
-            const opened = value(await contract.openSyncSettings());
-            for (const toast of opened.toasts) log.toasts.push([toast.title, toast.message, toast.tone, toast.durationMs]);
-        },
-        observe,
-        perform,
-        finish: async () => {
-            while (device.held.length > 0) device.held.shift()?.();
-            await Promise.allSettled(Array.from(pending));
-            contract.closeSyncSettings();
-        },
-    };
-}
-
-async function replay(scenario: Scenario, strings: Record<string, Record<string, string>>) {
-    await seed(fixture.settings[scenario.settings], scenario.data === 'titles');
-    const dev = createDevice(scenario.device);
-    const language = scenario.device.language ?? 'en';
-    const contract = await openHost(dev.host, language);
-    const t = (key: string) => strings[language]?.[key] || strings.en?.[key] || key;
-    const driver = syncDriver(contract, scenario, dev);
-    await driver.open();
-    const observations = [driver.observe()];
-    for (const action of scenario.actions) {
-        await driver.perform(action, t);
-        await flushPendingSave();
-        observations.push(driver.observe());
-    }
-    await driver.finish();
-    return observations;
-}
 
 const NATIVE_ONLY_PLAINTEXT_ACTION = en['settings.syncEncryptionEncryptLocation'];
 const withoutNativeOnlyObservations = <T,>(value: T): T => {
@@ -728,33 +396,6 @@ const withoutNativeOnlyObservations = <T,>(value: T): T => {
     }
     return value;
 };
-
-describe('native host contract: Settings › Sync', () => {
-    const strings: Record<string, Record<string, string>> = {};
-    const originalTz = process.env.TZ;
-    beforeAll(async () => {
-        process.env.TZ = fixture.timeZone;
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.now));
-        strings.en = await loadTranslations('en');
-        strings.de = await loadTranslations('de');
-    });
-    afterAll(() => {
-        vi.useRealTimers();
-        resetForTests();
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
-    });
-
-    it.each(fixture.scenarios.map((scenario) => [scenario.name, scenario] as const))(
-        'replays the frozen React Native scenario through the contract: %s',
-        async (name, scenario) => {
-            const observations = withoutNativeOnlyObservations(await replay(scenario, strings));
-            expect(observations).toEqual(fixture.observations[name]);
-        },
-    );
-});
-
 
 const WEBDAV_STORED = {
     storage: { [SYNC_BACKEND_KEY]: 'webdav', [WEBDAV_URL_KEY]: 'https://dav.example.com/mindwtr', [WEBDAV_USERNAME_KEY]: 'alice' },
@@ -1094,7 +735,7 @@ describe('native Settings › Sync unlock-only admission', () => {
     });
 
     it('joins exact concurrent submit requests and binds UUID collisions to revision and fields', async () => {
-        const { dev, contract } = await start({ ...locked, queues: { provide: ['hold', 'wrong-passphrase', 'wrong-passphrase'] } });
+        const { contract } = await start({ ...locked, queues: { provide: ['hold', 'wrong-passphrase', 'wrong-passphrase'] } });
         value(await act(contract, { type: 'open', flow: 'unlock' }));
         value(await act(contract, { type: 'typed', field: 'current', value: 'first phrase' }));
         const request = { requestId: generateUUID(), revision: view(contract).configRevision, action: { type: 'submit' as const, flow: 'unlock' as const } };

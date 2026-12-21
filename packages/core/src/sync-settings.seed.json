@@ -1,0 +1,405 @@
+{
+ "now": "2026-09-24T14:00:00.000Z",
+ "timeZone": "UTC",
+ "deviceLocale": "en-US",
+ "tasks": [
+  {
+   "id": "t-report",
+   "title": "Quarterly report",
+   "status": "next",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-garden",
+   "title": "Garden",
+   "status": "active",
+   "color": "#94a3b8",
+   "order": 0,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  }
+ ],
+ "settings": {
+  "base": {},
+  "synced": {
+   "lastSyncAt": "2026-09-24T13:00:00.000Z",
+   "lastSyncStatus": "conflict",
+   "lastSyncStats": {
+    "tasks": {
+     "localTotal": 1,
+     "incomingTotal": 1,
+     "mergedTotal": 1,
+     "localOnly": 0,
+     "incomingOnly": 0,
+     "conflicts": 2,
+     "resolvedUsingLocal": 0,
+     "resolvedUsingIncoming": 0,
+     "deletionsWon": 0,
+     "conflictIds": [
+      "t-report",
+      "t-missing"
+     ],
+     "maxClockSkewMs": 90000,
+     "invalidTimestamps": 0,
+     "timestampAdjustments": 3,
+     "timestampAdjustmentIds": [],
+     "futureTimestampClamps": 0,
+     "futureTimestampClampIds": [],
+     "conflictSamples": [
+      {
+       "id": "t-report",
+       "winner": "incoming",
+       "reasons": [
+        "content"
+       ],
+       "hasRevision": true,
+       "timeDiffMs": 1000,
+       "localUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "incomingUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "localRev": 2,
+       "incomingRev": 3,
+       "localComparableHash": "a",
+       "incomingComparableHash": "b",
+       "diffKeys": [
+        "title",
+        "dueDate"
+       ]
+      },
+      {
+       "id": "t-missing",
+       "winner": "local",
+       "reasons": [
+        "deleteState"
+       ],
+       "hasRevision": true,
+       "timeDiffMs": 1000,
+       "localUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "incomingUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "localRev": 2,
+       "incomingRev": 3,
+       "localComparableHash": "a",
+       "incomingComparableHash": "b",
+       "diffKeys": []
+      }
+     ]
+    },
+    "projects": {
+     "localTotal": 1,
+     "incomingTotal": 1,
+     "mergedTotal": 1,
+     "localOnly": 0,
+     "incomingOnly": 0,
+     "conflicts": 1,
+     "resolvedUsingLocal": 0,
+     "resolvedUsingIncoming": 0,
+     "deletionsWon": 0,
+     "conflictIds": [
+      "p-garden"
+     ],
+     "maxClockSkewMs": 0,
+     "invalidTimestamps": 0,
+     "timestampAdjustments": 0,
+     "timestampAdjustmentIds": [],
+     "futureTimestampClamps": 0,
+     "futureTimestampClampIds": [],
+     "conflictSamples": [
+      {
+       "id": "p-garden",
+       "winner": "local",
+       "reasons": [
+        "revision"
+       ],
+       "hasRevision": true,
+       "timeDiffMs": 1000,
+       "localUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "incomingUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "localRev": 2,
+       "incomingRev": 3,
+       "localComparableHash": "a",
+       "incomingComparableHash": "b",
+       "diffKeys": []
+      }
+     ]
+    },
+    "sections": {
+     "localTotal": 1,
+     "incomingTotal": 1,
+     "mergedTotal": 1,
+     "localOnly": 0,
+     "incomingOnly": 0,
+     "conflicts": 0,
+     "resolvedUsingLocal": 0,
+     "resolvedUsingIncoming": 0,
+     "deletionsWon": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 0,
+     "invalidTimestamps": 0,
+     "timestampAdjustments": 0,
+     "timestampAdjustmentIds": [],
+     "futureTimestampClamps": 0,
+     "futureTimestampClampIds": []
+    },
+    "areas": {
+     "localTotal": 1,
+     "incomingTotal": 1,
+     "mergedTotal": 1,
+     "localOnly": 0,
+     "incomingOnly": 0,
+     "conflicts": 6,
+     "resolvedUsingLocal": 0,
+     "resolvedUsingIncoming": 0,
+     "deletionsWon": 0,
+     "conflictIds": [
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "a5",
+      "a6"
+     ],
+     "maxClockSkewMs": 0,
+     "invalidTimestamps": 0,
+     "timestampAdjustments": 0,
+     "timestampAdjustmentIds": [],
+     "futureTimestampClamps": 0,
+     "futureTimestampClampIds": [],
+     "conflictSamples": [
+      {
+       "id": "a1",
+       "winner": "local",
+       "reasons": [
+        "revision"
+       ],
+       "hasRevision": true,
+       "timeDiffMs": 1000,
+       "localUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "incomingUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "localRev": 2,
+       "incomingRev": 3,
+       "localComparableHash": "a",
+       "incomingComparableHash": "b",
+       "diffKeys": []
+      },
+      {
+       "id": "a2",
+       "winner": "local",
+       "reasons": [
+        "revision"
+       ],
+       "hasRevision": true,
+       "timeDiffMs": 1000,
+       "localUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "incomingUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "localRev": 2,
+       "incomingRev": 3,
+       "localComparableHash": "a",
+       "incomingComparableHash": "b",
+       "diffKeys": []
+      },
+      {
+       "id": "a3",
+       "winner": "local",
+       "reasons": [
+        "revision"
+       ],
+       "hasRevision": true,
+       "timeDiffMs": 1000,
+       "localUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "incomingUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "localRev": 2,
+       "incomingRev": 3,
+       "localComparableHash": "a",
+       "incomingComparableHash": "b",
+       "diffKeys": []
+      },
+      {
+       "id": "a4",
+       "winner": "local",
+       "reasons": [
+        "revision"
+       ],
+       "hasRevision": true,
+       "timeDiffMs": 1000,
+       "localUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "incomingUpdatedAt": "2026-09-24T12:00:00.000Z",
+       "localRev": 2,
+       "incomingRev": 3,
+       "localComparableHash": "a",
+       "incomingComparableHash": "b",
+       "diffKeys": []
+      }
+     ]
+    }
+   },
+   "lastSyncHistory": [
+    {
+     "at": "2026-09-24T13:00:00.000Z",
+     "status": "conflict",
+     "backend": "webdav",
+     "type": "merge",
+     "conflicts": 3,
+     "conflictIds": [],
+     "maxClockSkewMs": 90000,
+     "timestampAdjustments": 3,
+     "details": "merged 4 changes"
+    },
+    {
+     "at": "2026-09-24T11:00:00.000Z",
+     "status": "error",
+     "backend": "webdav",
+     "conflicts": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 0,
+     "timestampAdjustments": 0,
+     "error": "HTTP 503"
+    },
+    {
+     "at": "2026-09-23T09:30:00.000Z",
+     "status": "success",
+     "conflicts": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 400,
+     "timestampAdjustments": 0
+    },
+    {
+     "at": "2026-09-22T12:00:00.000Z",
+     "status": "success",
+     "backend": "webdav",
+     "type": "push",
+     "conflicts": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 0,
+     "timestampAdjustments": 0
+    },
+    {
+     "at": "2026-09-21T12:00:00.000Z",
+     "status": "success",
+     "conflicts": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 0,
+     "timestampAdjustments": 0
+    },
+    {
+     "at": "2026-09-20T12:00:00.000Z",
+     "status": "success",
+     "conflicts": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 0,
+     "timestampAdjustments": 0
+    }
+   ],
+   "syncPreferences": {
+    "appearance": true,
+    "language": false,
+    "savedFilters": true,
+    "ai": true
+   }
+  },
+  "idsOnly": {
+   "lastSyncAt": "2026-09-24T13:00:00.000Z",
+   "lastSyncStatus": "success",
+   "lastSyncStats": {
+    "tasks": {
+     "localTotal": 1,
+     "incomingTotal": 1,
+     "mergedTotal": 1,
+     "localOnly": 0,
+     "incomingOnly": 0,
+     "conflicts": 1,
+     "resolvedUsingLocal": 0,
+     "resolvedUsingIncoming": 0,
+     "deletionsWon": 0,
+     "conflictIds": [
+      "t-report"
+     ],
+     "maxClockSkewMs": 0,
+     "invalidTimestamps": 0,
+     "timestampAdjustments": 0,
+     "timestampAdjustmentIds": [],
+     "futureTimestampClamps": 0,
+     "futureTimestampClampIds": []
+    },
+    "projects": {
+     "localTotal": 1,
+     "incomingTotal": 1,
+     "mergedTotal": 1,
+     "localOnly": 0,
+     "incomingOnly": 0,
+     "conflicts": 0,
+     "resolvedUsingLocal": 0,
+     "resolvedUsingIncoming": 0,
+     "deletionsWon": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 0,
+     "invalidTimestamps": 0,
+     "timestampAdjustments": 0,
+     "timestampAdjustmentIds": [],
+     "futureTimestampClamps": 0,
+     "futureTimestampClampIds": []
+    },
+    "sections": {
+     "localTotal": 1,
+     "incomingTotal": 1,
+     "mergedTotal": 1,
+     "localOnly": 0,
+     "incomingOnly": 0,
+     "conflicts": 0,
+     "resolvedUsingLocal": 0,
+     "resolvedUsingIncoming": 0,
+     "deletionsWon": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 0,
+     "invalidTimestamps": 0,
+     "timestampAdjustments": 0,
+     "timestampAdjustmentIds": [],
+     "futureTimestampClamps": 0,
+     "futureTimestampClampIds": []
+    },
+    "areas": {
+     "localTotal": 1,
+     "incomingTotal": 1,
+     "mergedTotal": 1,
+     "localOnly": 0,
+     "incomingOnly": 0,
+     "conflicts": 0,
+     "resolvedUsingLocal": 0,
+     "resolvedUsingIncoming": 0,
+     "deletionsWon": 0,
+     "conflictIds": [],
+     "maxClockSkewMs": 0,
+     "invalidTimestamps": 0,
+     "timestampAdjustments": 0,
+     "timestampAdjustmentIds": [],
+     "futureTimestampClamps": 0,
+     "futureTimestampClampIds": []
+    }
+   }
+  },
+  "failed": {
+   "lastSyncAt": "2026-09-24T10:15:00.000Z",
+   "lastSyncStatus": "error",
+   "lastSyncError": "HTTP 503: Service Unavailable"
+  },
+  "lockFailed": {
+   "lastSyncAt": "2026-09-24T10:15:00.000Z",
+   "lastSyncStatus": "error",
+   "lastSyncError": "SYNC_FILE_LOCK_UNAVAILABLE: the lock could not be taken"
+  },
+  "corruptFailed": {
+   "lastSyncStatus": "error",
+   "lastSyncError": "SYNC_FILE_GENERATION_CORRUPT: generation remains corrupt after bounded retries"
+  },
+  "gtdGroup": {
+   "syncPreferences": {
+    "gtd": true,
+    "externalCalendars": true
+   }
+  }
+ }
+}

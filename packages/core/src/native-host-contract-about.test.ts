@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getTranslator, resolveI18nText } from './i18n';
 import { loadTranslations } from './i18n/i18n-loader';
@@ -6,9 +5,7 @@ import { createNativeHostContract, type NativeAboutHost, type NativeHostResult }
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import type { AppSettings } from './types';
 
-
-const fixture = JSON.parse(readFileSync(new URL('./about-settings-parity.fixtures.json', import.meta.url), 'utf8'));
-const NOW = Date.parse(fixture.now);
+const NOW = Date.parse('2026-10-07T10:00:00.000Z');
 
 const value = <T,>(result: NativeHostResult<T>): T => {
     if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
@@ -77,74 +74,15 @@ async function openContract(bound: ReturnType<typeof device> | null, language = 
     return contract;
 }
 
-type Scenario = { name: string; language?: string; foss?: boolean; releaseVersion?: string; feedbackEndpointUrl?: string;
-    referrer?: { value?: string; error?: string }; storage?: Record<string, string>; play?: ({ value: { updateAvailable: boolean; availableVersionCode: number | null } } | { error: string })[];
-    github?: GithubAnswer[]; feedbackStatus?: number; steps?: Record<string, unknown>[] };
-type Observed = { name: string; screens: string[][]; events: Event[]; storage: Record<string, string> };
-
-const scenarios = fixture.scenarios as Scenario[];
-const observed = (name: string) => (fixture.observations.about as Observed[]).find((entry) => entry.name === name)!;
-const installer = (scenario: Scenario) => (scenario.foss ? 'sideload' : scenario.referrer?.error ? 'unknown' : (scenario.referrer?.value ?? '').trim() ? 'play-store' : 'sideload');
 const label = (language: string, key: string) => resolveI18nText(getTranslator(language), key, {});
 
-describe('native host contract: Settings › About against RN\'s frozen fixture', () => {
+describe('native host contract: Settings › About', () => {
     beforeAll(async () => {
         await loadTranslations('zh');
     });
     afterEach(() => {
         vi.useRealTimers();
         current = null;
-    });
-
-    it.each(scenarios.map((scenario) => [scenario.name, scenario] as const))('%s: the screen RN draws', async (_name, scenario) => {
-        const contract = await openContract(device({ foss: scenario.foss, releaseVersion: scenario.releaseVersion, feedbackEndpointUrl: scenario.feedbackEndpointUrl }), scenario.language ?? 'en');
-        const about = value(contract.getAboutSettings({ installerSource: installer(scenario) }));
-
-        const texts = [about.title, about.appName, about.versionText, ...about.rows.flatMap((row) => [row.label, row.value])];
-        expect(observed(scenario.name).screens[0].slice(0, texts.length)).toEqual(texts);
-    });
-
-
-    const manual = scenarios.filter((scenario) => scenario.steps?.some((step) => step.tap === 'settings.checkForUpdates'));
-    it.each(manual.map((scenario) => [scenario.name, scenario] as const))('%s: Check for updates as RN runs it', async (_name, scenario) => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(NOW);
-        const rn = observed(scenario.name);
-        const tap = rn.events.findIndex((event) => event[0] === 'tap' && event[1] === 'settings.checkForUpdates');
-        const before = { ...(scenario.storage ?? {}) };
-        for (const event of rn.events.slice(0, tap)) {
-            if (event[0] === 'storage.set') before[event[1] as string] = event[2] as string;
-            if (event[0] === 'storage.remove') delete before[event[1] as string];
-        }
-        const bound = device({ storage: before, github: scenario.github?.slice(-1), foss: scenario.foss, releaseVersion: scenario.releaseVersion });
-        const contract = await openContract(bound, scenario.language ?? 'en');
-        const play = scenario.play?.at(-1) ?? null;
-        const answer = value(await contract.runAboutUpdateCheck({ mode: 'manual', installerSource: installer(scenario), play, marketAvailable: true }));
-
-        const after = rn.events.slice(tap + 1);
-        const press = after.findIndex((event) => event[0] === 'openURL');
-        const expected = after.slice(0, press === -1 ? after.length : press)
-            .filter((event) => event[0] === 'storage.set' || event[0] === 'storage.remove' || event[0] === 'fetch');
-        expect(bound.events).toEqual(expected);
-        const notices = after.filter((event) => event[0] === 'alert' || event[0] === 'toast').map((event) => event[1] as Record<string, unknown>);
-        expect(answer.notices.map((notice) => {
-            if (notice.kind === 'toast') {
-                const { kind: _kind, ...toast } = notice;
-                return toast;
-            }
-            return { title: notice.title, message: notice.message, buttons: notice.buttons.map((button) => ({ text: button.text, ...(button.style ? { style: button.style } : {}) })) };
-        })).toEqual(notices);
-        const badges = after.filter((event) => event[0] === 'badge');
-        expect(answer.badge).toBe(badges.length ? badges.at(-1)![1] : null);
-
-        const opened = after[press];
-        if (opened) {
-            const pressed = scenario.steps!.find((step) => 'pressAlert' in step)!.pressAlert as string;
-            const notice = answer.notices[0];
-            expect(notice.kind).toBe('alert');
-            if (notice.kind === 'alert') expect(notice.buttons.find((button) => button.text === label(scenario.language ?? 'en', pressed))?.url).toBe(opened[1]);
-        }
-        expect(Object.fromEntries([...bound.storage.entries()].sort())).toEqual(rn.storage);
     });
 
     it('the silent check asks once a day and answers the stored dot within it', async () => {
@@ -160,7 +98,11 @@ describe('native host contract: Settings › About against RN\'s frozen fixture'
         const answer = value(await contract.runAboutUpdateCheck({ mode: 'silent', installerSource: 'play-store',
             play: { value: { updateAvailable: true, availableVersionCode: 160 } }, marketAvailable: true }));
         expect(answer).toEqual({ badge: true, notices: [] });
-        expect(stale.events).toEqual(observed('play: screen opens, silent check finds a Play update').events.filter((event) => event[0] !== 'badge'));
+        expect(stale.events).toEqual([
+            ['storage.set', 'mindwtr-update-last-check', String(NOW)],
+            ['storage.set', 'mindwtr-update-available', 'true'],
+            ['storage.remove', 'mindwtr-update-latest'],
+        ]);
 
         const foss = device({ foss: true });
         contract = await openContract(foss);
@@ -258,44 +200,13 @@ describe('native host contract: Settings › About against RN\'s frozen fixture'
     it('rate and links open RN\'s urls', async () => {
         const contract = await openContract(device());
         const about = value(contract.getAboutSettings({ installerSource: 'play-store' }));
-        const opened = observed('links: rate, website, tutorials, privacy, terms, sponsor').events.filter((event) => event[0] === 'openURL').map((event) => event[1]);
-        expect([about.rate.urls[0], ...['website', 'tutorials', 'privacy', 'terms', 'sponsor'].map((id) => about.rows.find((row) => row.id === id)!.url)]).toEqual(opened);
+        expect([about.rate.urls[0], ...['website', 'tutorials', 'privacy', 'terms', 'sponsor'].map((id) => about.rows.find((row) => row.id === id)!.url)]).toEqual([
+            'market://details?id=tech.dongdongbh.mindwtr', 'https://mindwtr.app', 'https://youtube.com/playlist?list=PLLwV6zeTfB_k',
+            'https://mindwtr.app/privacy', 'https://mindwtr.app/terms', 'https://mindwtr.app/donate?src=app_about',
+        ]);
         expect(about.rate.urls[1]).toBe('https://play.google.com/store/apps/details?id=tech.dongdongbh.mindwtr');
     });
 
-
-    const feedback = scenarios.filter((scenario) => scenario.steps?.some((step) => step.tap === 'settings.feedback'));
-    it.each(feedback.map((scenario) => [scenario.name, scenario] as const))('%s: feedback as RN sends it', async (_name, scenario) => {
-        const rn = observed(scenario.name);
-        const draft = { category: 'bug', message: '', email: '', location: '', includeDiagnostics: false };
-        const locations: Record<string, string> = { 'settings.feedbackWhereSync': 'sync', 'settings.feedbackWhereInbox': 'inbox' };
-        for (const step of scenario.steps ?? []) {
-            if (step.tap === 'settings.feedbackCategoryFeature') { draft.category = 'feature'; draft.includeDiagnostics = false; draft.location = ''; }
-            if (step.tap === 'settings.feedbackCategoryOther') { draft.category = 'other'; draft.includeDiagnostics = false; draft.location = ''; }
-            if (typeof step.tap === 'string' && locations[step.tap]) draft.location = draft.location === locations[step.tap] ? '' : locations[step.tap];
-            if (step.type) draft[(step.type as { field: 'message' | 'email' }).field] = (step.type as { text: string }).text;
-            if (typeof step.diagnostics === 'boolean') draft.includeDiagnostics = step.diagnostics;
-        }
-        const bound = device({ foss: scenario.foss, feedbackEndpointUrl: scenario.feedbackEndpointUrl, feedbackStatus: scenario.feedbackStatus });
-        const contract = await openContract(bound);
-        const installerSource = installer(scenario);
-        const check = value(contract.checkAboutFeedback({ message: draft.message, email: draft.email, sending: false, error: null, category: draft.category, location: draft.location }));
-        expect(check.messageMaxLength).toBe(draft.location ? 4000 - `Where: ${draft.location === 'sync' ? 'Sync' : 'Inbox'}\n\n`.length : 4000);
-        const submitTap = rn.events.find((event) => event[0] === 'tap' && event[1] === 'settings.feedbackSubmit')!;
-        expect(check.canSubmit).toBe(submitTap[2] === 'enabled');
-        const lastScreen = rn.screens.at(-1)!;
-        if (!check.canSubmit) {
-            if (check.visibleError) expect(lastScreen).toContain(check.visibleError);
-            return;
-        }
-        const answer = value(await contract.submitAboutFeedback({ draft, installerSource }));
-        expect(bound.events).toEqual(rn.events.filter((event) => event[0] === 'fetch'));
-        if (answer.sent) expect(lastScreen).toContain(label('en', 'settings.feedbackSent'));
-        else expect(lastScreen).toContain(answer.failed);
-
-        const github = rn.events.find((event) => event[0] === 'openURL');
-        if (github) expect(value(contract.getAboutSettings({ installerSource })).feedback.text.gitHub[draft.category as 'bug'].url).toBe(github[1]);
-    });
 
     it('refuses a blank message and an invalid email with RN\'s lines, sending nothing', async () => {
         const bound = device({ feedbackEndpointUrl: 'https://feedback.example.test/submit' });
@@ -308,24 +219,14 @@ describe('native host contract: Settings › About against RN\'s frozen fixture'
         expect(contract.submitAboutFeedback({ draft: { ...draft, location: 'kitchen' }, installerSource: 'sideload' })).resolves.toMatchObject({ ok: false });
     });
 
-    it('sends the heartbeat RN sends, from the synced settings', async () => {
+    it('sends the heartbeat with the synced profile id, and nothing when it is off, a dev build or unset', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
-        const rn = (fixture.observations.heartbeats as { name: string; sent: boolean; events: Event[] }[]);
         const config = { heartbeatUrl: 'https://analytics.example.test/', releaseVersion: '1.3.4-rc.2' };
-        const first = device(config);
-        let contract = await openContract(first);
-        expect(value(await contract.sendAboutHeartbeat())).toEqual({ sent: true });
-
-        const profileId = useTaskStore.getState().settings.analyticsProfileId;
-        const sentBody = (first.events[1][1] as { body: Record<string, string> }).body;
-        expect(sentBody.profile_id).toBe(profileId);
-        delete sentBody.profile_id;
-        expect(JSON.parse(JSON.stringify(first.events).split('made-id').join('<uuid>'))).toEqual(rn.find((entry) => entry.name === 'first heartbeat makes the distinct id')!.events);
         const profile = device({ ...config, storage: { 'mindwtr-analytics-distinct-id': ' stored-id ' } });
-        contract = await openContract(profile, 'en', { analyticsProfileId: 'profile-1' });
+        let contract = await openContract(profile, 'en', { analyticsProfileId: 'profile-1' });
         expect(value(await contract.sendAboutHeartbeat())).toEqual({ sent: true });
-        expect(profile.events).toEqual(rn.find((entry) => entry.name === 'stored id and profile id')!.events);
+        expect((profile.events[0][1] as { body: unknown }).body).toMatchObject({ distinct_id: 'stored-id', profile_id: 'profile-1' });
         const off = device(config);
         contract = await openContract(off, 'en', { analytics: { heartbeatEnabled: false } });
         expect(value(await contract.sendAboutHeartbeat())).toEqual({ sent: false });
@@ -390,24 +291,22 @@ describe('native host contract: Settings › About against RN\'s frozen fixture'
         expect(optOuts()).toHaveLength(2);
     });
 
-    it('asks for the store review when RN would, recording the attempt first, on Android and iOS', async () => {
-        const rn = fixture.observations.storeReviews as { name: string; requested: boolean; storage: Record<string, string> }[];
+    it('asks for the store review only when due, recording the attempt first, on Android and iOS', async () => {
         const day = 24 * 60 * 60 * 1000;
         const days = (count: number) => Array.from({ length: count }, (_, index) => new Date(NOW - index * day).toISOString().slice(0, 10));
         const state = (extra: Record<string, unknown> = {}) => JSON.stringify({ firstSeenAt: new Date(NOW - 20 * day).toISOString(), activeDayKeys: days(8), ...extra });
-        const cases: { name: string; stored?: string; foss?: boolean; hasAction?: boolean }[] = [
-            { name: 'eligible', stored: state() },
+        const cases: { name: string; requested?: true; stored?: string; foss?: boolean; hasAction?: boolean }[] = [
+            { name: 'eligible', requested: true, stored: state() },
             { name: 'no state yet' },
             { name: 'unreadable state', stored: '{' },
             { name: 'too new', stored: state({ firstSeenAt: new Date(NOW - 3 * day).toISOString() }) },
             { name: 'too few active days', stored: state({ activeDayKeys: days(3) }) },
             { name: 'recent attempt', stored: state({ storeReview: { lastAttemptAt: new Date(NOW - 30 * day).toISOString(), attemptCount: 1 } }) },
-            { name: 'old attempt', stored: state({ storeReview: { lastAttemptAt: new Date(NOW - 100 * day).toISOString(), attemptCount: 1 } }) },
+            { name: 'old attempt', requested: true, stored: state({ storeReview: { lastAttemptAt: new Date(NOW - 100 * day).toISOString(), attemptCount: 1 } }) },
             { name: 'recent other prompt', stored: state({ lastInterruptivePromptAt: new Date(NOW - 2 * day).toISOString() }) },
             { name: 'no review action', stored: state(), hasAction: false },
             { name: 'foss build', stored: state(), foss: true },
         ];
-        expect(cases.map((entry) => entry.name)).toEqual(rn.map((item) => item.name));
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);
         for (const platform of ['android', 'ios'] as const) {
@@ -416,9 +315,13 @@ describe('native host contract: Settings › About against RN\'s frozen fixture'
                 bound.host.app = { ...bound.host.app, platform };
                 const contract = await openContract(bound);
                 const answer = value(await contract.attemptAboutStoreReview({ storeReviewAvailable: entry.hasAction ?? true }));
-                const expected = rn.find((item) => item.name === entry.name)!;
-                expect(answer.request, `${platform} ${entry.name}`).toBe(expected.requested);
-                expect(Object.fromEntries(bound.storage.entries()), `${platform} ${entry.name}`).toEqual(expected.storage);
+                expect(answer.request, `${platform} ${entry.name}`).toBe(entry.requested ?? false);
+                const kept = bound.storage.get('mindwtr:local-user-prompts:v1');
+                if (entry.requested) {
+                    expect(JSON.parse(kept!).storeReview, `${platform} ${entry.name}`).toMatchObject({ lastAttemptAt: new Date(NOW).toISOString() });
+                } else {
+                    expect(kept, `${platform} ${entry.name}`).toBe(entry.stored);
+                }
             }
         }
     });

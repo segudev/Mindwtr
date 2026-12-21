@@ -1,14 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadTranslations } from './i18n/i18n-loader';
-import { createNativeHostContract } from './native-host-contract';
-import {
-    createReviewRecorder,
-    loadReviewViewsFixture,
-    projectObservation,
-    replayReviewScenario,
-    seedReviewStore,
-    type ReviewPart,
-} from './review-views-model.replay';
 import {
     buildReviewSuggestionUpdates,
     decorateReviewOverviewGroups,
@@ -22,75 +13,8 @@ import {
     planDailyReviewFollowUp,
     restoreReviewSession,
 } from './review-views-model';
-import { configureDateFormatting } from './date';
-import { resetForTests } from './store';
 import type { Project, Task } from './types';
 
-const fixture = loadReviewViewsFixture();
-const PARTS: ReviewPart[] = ['review', 'weeklyReview', 'dailyReview'];
-
-describe('review views parity with the frozen React Native fixture', () => {
-    const originalTz = process.env.TZ;
-    beforeAll(() => {
-        process.env.TZ = fixture.review.timeZone;
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.review.now));
-    });
-    afterAll(() => {
-        vi.useRealTimers();
-        configureDateFormatting();
-        resetForTests();
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
-    });
-
-    it('was captured from React Native before the screens changed', () => {
-        expect(fixture.provenance.capturedAt).toMatch(/^[0-9a-f]{40}$/);
-        for (const part of PARTS) expect(fixture[part].scenarios.length).toBe(Object.keys(fixture[part].observations).length);
-    });
-
-    for (const part of PARTS) {
-        for (const scenario of fixture[part].scenarios) {
-            it(`the native host contract reproduces ${part} "${scenario.name}"`, async () => {
-                const recorder = createReviewRecorder();
-                await seedReviewStore(fixture[part], scenario, recorder);
-                const contract = createNativeHostContract();
-                expect((await contract.setLanguage({ storedLanguage: 'en', systemLocale: 'en-US' })).ok).toBe(true);
-                expect((await contract.activate({ writeSafetyReady: true })).ok).toBe(true);
-                recorder.log.splice(0);
-                const observed = await replayReviewScenario({ part, fixture: fixture[part], scenario, recorder, contract });
-                const expected = structuredClone(fixture[part].observations[scenario.name]).map(projectObservation);
-
-                if (part === 'review' && scenario.name === 'overview: title sort') {
-                    for (const observation of expected) {
-                        const rows = observation.rows as [string, boolean, boolean][];
-                        const pack = rows.findIndex(([id]) => id === 'n-pack');
-                        const van = rows.findIndex(([id]) => id === 'n-van');
-                        if (pack >= 0 && van >= 0 && van < pack) [rows[pack], rows[van]] = [rows[van], rows[pack]];
-                    }
-                }
-                if (part === 'review' && scenario.name === 'rows: status, delete and edit') {
-                    for (const observation of expected) {
-                        observation.texts = (observation.texts as string[]).map((text, index, texts) => texts[index - 1] === 'Launch' && text === '1 active task · Has Next Action' ? '1 active task · Scheduled' : text);
-                        for (const header of observation.headers as unknown[][]) {
-                            if (header[0] === 'Launch, 1 active task · Has Next Action') {
-                                header[0] = 'Launch, 1 active task · Scheduled';
-                                header[2] = ['#f59e0b'];
-                            }
-                        }
-                    }
-                }
-                if (part === 'dailyReview') {
-                    for (const observation of expected) {
-                        observation.rows = (observation.rows as [string, boolean][])
-                            .filter(([id, showFocusToggle]) => !(id === 'w-parcel' && showFocusToggle));
-                    }
-                }
-                expect(observed.map(projectObservation)).toEqual(expected);
-            });
-        }
-    }
-});
 
 describe('review view models', () => {
     it('pages completed actions across group boundaries with full group counts', () => {

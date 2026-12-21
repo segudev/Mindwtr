@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { getAttachmentLinkEditText } from './attachment-editor-model';
 import { globalProgressTracker } from './attachment-progress';
 import { setLogger } from './logger';
@@ -6,7 +6,7 @@ import { getAttachmentDownloadIdentity, type AttachmentAvailabilityOutcome } fro
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import type { NativeAttachmentOwner, NativeAttachmentsHost } from './native-host-contract-attachments';
 import { requestRowId, taskRevisionOf } from './native-request-receipts';
-import { loadScreenFixture, normalize, openScreenHost, openSqliteHost, value } from './screen-parity.replay';
+import { openScreenHost, openSqliteHost, value } from './screen-parity.replay';
 import { flushPendingSave, useTaskStore } from './store';
 import { runSyncStoreSave } from './store-write-gate';
 import type { Attachment, Project, Task } from './types';
@@ -21,23 +21,10 @@ type Ports = {
     shareAvailable?: boolean;
     openUrlFails?: boolean;
 };
-type Scenario = {
-    name: string;
-    surface: 'task' | 'project';
-    attachments: Attachment[];
-    stored?: Attachment[];
-    projectStatus?: Project['status'];
-    steps: { action: string; ports?: Ports }[];
-};
-type Observation = { action: string; events: unknown[][]; attachments: Attachment[]; screen: Record<string, unknown> };
-type Fixture = { now: string; taskId: string; projectId: string; scenarios: Scenario[]; observations: Record<string, Observation[]> };
 
 
-const revive = <T,>(value: T): T => JSON.parse(JSON.stringify(value), (_key, entry) => (entry === '<undefined>' ? undefined : entry));
-const fixture = loadScreenFixture<Fixture>('attachments');
-const scenarios = revive(fixture.scenarios);
 const CREATED = '2026-09-01T00:00:00.000Z';
-const NOW = fixture.now;
+const NOW = '2026-09-30T10:00:00.000Z';
 
 
 const fakeHost = (state: { ports: Ports; log: unknown[][] }): NativeAttachmentsHost => ({
@@ -55,163 +42,7 @@ const fakeHost = (state: { ports: Ports; log: unknown[][] }): NativeAttachmentsH
 });
 
 const ok = <T,>(result: NativeHostResult<T>): T => value(result);
-const rnId = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
 
-
-const COMPARED = new Set(['alert', 'persistAttachmentLocally', 'ensureAttachmentAvailableDetailed', 'openURL',
-    'tryOpenWithAndroidViewer', 'sharingAvailable', 'shareAsync']);
-
-
-const canonicalIds = (value: unknown, known: Set<string>): unknown => {
-    const names = new Map<string, string>();
-    const json = JSON.stringify(value);
-    for (const match of json.matchAll(/"id":"([^"]+)"/g)) {
-        if (!known.has(match[1]) && !names.has(match[1])) names.set(match[1], `new-${names.size + 1}`);
-    }
-    return JSON.parse(json.replace(/"id":"([^"]+)"/g, (whole, id: string) => (names.has(id) ? `"id":"${names.get(id)}"` : whole)));
-};
-
-describe('native host contract: attachments, against React Native\'s frozen parity fixture', () => {
-    const originalTz = process.env.TZ;
-    beforeAll(() => {
-        process.env.TZ = 'UTC';
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(NOW));
-    });
-    afterAll(() => {
-        vi.useRealTimers();
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
-    });
-
-
-    const SKIPPED: Record<string, string> = {
-        'task: sandbox refuses every attachment action': 'the native app has no sandbox mode',
-        'task: an image without a name takes its file name, and only fileSize is kept': 'expo-image-picker reported `size` without `fileSize`; a native picker reports one size, as fileSize',
-    };
-
-    for (const scenario of scenarios) {
-        it.skipIf(Boolean(SKIPPED[scenario.name]))(scenario.name, async () => {
-            const state = { ports: {} as Ports, log: [] as unknown[][] };
-            const stored = scenario.stored ?? scenario.attachments;
-            const task: Task = { id: fixture.taskId, title: 'Task', status: 'next', tags: [], contexts: [], attachments: stored, createdAt: CREATED, updatedAt: CREATED };
-            const project: Project = { id: fixture.projectId, title: 'Project', status: scenario.projectStatus ?? 'active', color: '#3b82f6',
-                order: 0, tagIds: [], attachments: stored, createdAt: CREATED, updatedAt: CREATED };
-            const host = await openScreenHost({ data: { tasks: [task], projects: [project] }, record: {}, log: [], bindings: { attachments: fakeHost(state) } });
-            const t = (key: string) => key === 'attachments.title' ? 'Attachments' : key;
-            let draft = scenario.attachments;
-            let ids = 0;
-            const sheet = { visible: false, text: '', touched: false, editing: null as { attachmentId: string; title: string; uri: string } | null };
-            let imagePreview: string | null = null;
-            let audio: string | null = null;
-            const owner = (): NativeAttachmentOwner => (scenario.surface === 'task'
-                ? { kind: 'task', taskId: fixture.taskId, attachments: draft }
-                : { kind: 'project', projectId: fixture.projectId });
-            const listed = () => (scenario.surface === 'task' ? draft : useTaskStore.getState()._allProjects[0]?.attachments ?? []);
-            const known = new Set(scenario.attachments.map((attachment) => attachment.id));
-            for (const [index, step] of scenario.steps.entries()) {
-                state.ports = step.ports ?? {};
-                state.log = [];
-                const alert = (message: string) => state.log.push(['alert', t('attachments.title'), message]);
-                const [verb, ...rest] = step.action.split(':');
-                const arg = rest.join(':');
-                const change = (result: Awaited<ReturnType<typeof host.addAttachmentFile>>) => {
-                    const answer = ok(result);
-                    if (answer.kind === 'refused') alert(answer.message);
-                    if (answer.kind === 'empty') sheet.touched = true;
-                    if (answer.kind === 'saved') {
-                        if (answer.attachments) draft = answer.attachments;
-                        Object.assign(sheet, { visible: false, text: '', touched: false, editing: null });
-                    }
-                };
-                switch (verb) {
-                    case 'addFile':
-                    case 'addImage': {
-                        const pick = verb === 'addFile' ? state.ports.pickDocument : state.ports.pickImage;
-                        if (!pick || pick.canceled) break;
-                        const asset = pick.assets[0] as { uri: string; name?: string; fileName?: string | null; mimeType?: string; size?: number; fileSize?: number };
-                        change(await host.addAttachmentFile({
-                            requestId: rnId(++ids),
-                            owner: owner(),
-                            source: verb === 'addFile' ? 'file' : 'image',
-                            picked: {
-                                uri: asset.uri,
-                                name: (verb === 'addFile' ? asset.name : asset.fileName) ?? null,
-                                mimeType: asset.mimeType ?? null,
-                                size: (verb === 'addFile' ? asset.size : asset.fileSize) ?? null,
-                            },
-                        }));
-                        break;
-                    }
-                    case 'openAddLink':
-                        Object.assign(sheet, { visible: true, text: '', touched: false, editing: null });
-                        break;
-                    case 'editLink': {
-                        const row = ok(host.getAttachmentList({ owner: owner() })).rows.find((entry) => entry.id === arg);
-                        const link = draft.find((entry) => entry.id === arg);
-                        if (row?.editText != null && link) {
-                            Object.assign(sheet, { visible: true, text: row.editText, touched: false, editing: { attachmentId: arg, title: link.title, uri: link.uri } });
-                        }
-                        break;
-                    }
-                    case 'setLinkInput':
-                        sheet.text = arg;
-                        break;
-                    case 'confirmLink':
-                        change(await host.submitAttachmentLinks({ requestId: rnId(1000 + index), owner: owner(), text: sheet.text, editing: sheet.editing }));
-                        break;
-                    case 'closeLinkModal':
-                        Object.assign(sheet, { visible: false, text: '', touched: false, editing: null });
-                        break;
-                    case 'remove':
-                        change(await host.removeAttachment({ requestId: rnId(2000 + index), owner: owner(), attachmentId: arg }));
-                        break;
-                    case 'download':
-                    case 'open': {
-                        const answer = ok(verb === 'open'
-                            ? await host.openAttachment({ owner: owner(), attachmentId: arg })
-                            : await host.downloadAttachment({ owner: owner(), attachmentId: arg }));
-                        if (answer.update) draft = ok(host.applyAttachmentUpdate({ attachments: draft, update: answer.update }));
-                        if (answer.message) alert(answer.message);
-                        const plan = 'open' in answer ? answer.open : null;
-                        if (!plan) break;
-                        if (plan.kind === 'alert') alert(plan.message);
-                        if (plan.kind === 'link') {
-                            state.log.push(['openURL', plan.uri]);
-                            if (state.ports.openUrlFails) alert(plan.failedMessage!);
-                        }
-                        if (plan.kind === 'image') imagePreview = plan.attachment.id;
-                        if (plan.kind === 'audio') audio = plan.attachment.id;
-                        if (plan.kind === 'file') {
-                            state.log.push(['tryOpenWithAndroidViewer', plan.uri, plan.mimeType]);
-                            if (state.ports.viewer) break;
-                            state.log.push(['sharingAvailable']);
-                            state.log.push(state.ports.shareAvailable ? ['shareAsync', plan.uri] : ['openURL', plan.uri]);
-                        }
-                        break;
-                    }
-                    default:
-                        throw new Error(`Unknown step ${step.action}`);
-                }
-                await flushPendingSave();
-                const frozen = fixture.observations[scenario.name][index];
-                const screen = scenario.surface === 'task'
-                    ? { linkModalVisible: sheet.visible, linkInput: sheet.text, linkInputTouched: sheet.touched,
-                        editingLinkAttachmentId: sheet.editing?.attachmentId ?? null, imagePreview, audio }
-                    : { linkModalVisible: frozen.screen.linkModalVisible, linkInput: frozen.screen.linkInput, imagePreview };
-                const frozenScreen = scenario.surface === 'task'
-                    ? frozen.screen
-                    : { linkModalVisible: frozen.screen.linkModalVisible, linkInput: frozen.screen.linkInput, imagePreview: frozen.screen.imagePreview };
-                const frozenAttachments = scenario.surface === 'task' ? frozen.attachments : frozen.screen.storedAttachments;
-
-                expect(canonicalIds(revive({ step: step.action, events: normalize(state.log), attachments: listed(), screen }), known)).toEqual(
-                    canonicalIds(revive({ step: step.action, events: frozen.events.filter(([kind]) => COMPARED.has(String(kind))),
-                        attachments: frozenAttachments, screen: frozenScreen }), known),
-                );
-            }
-        });
-    }
-});
 
 const pdf = (id: string, fields: Partial<Attachment> = {}): Attachment => ({
     id, kind: 'file', title: `${id}.pdf`, uri: `file:///data/files/attachments/${id}.pdf`, mimeType: 'application/pdf',

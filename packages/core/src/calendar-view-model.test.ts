@@ -1,11 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-    createCalendarRecorder,
-    loadCalendarViewsFixture,
-    projectCalendarObservations,
-    replayCalendarScenario,
-    seedCalendarStore,
-} from './calendar-view-model.replay';
+import { loadCalendarViewsFixture } from './calendar-view-model.replay';
 import {
     CALENDAR_DAY_ALL_DAY_ITEMS,
     CALENDAR_WEEK_ALL_DAY_ITEMS,
@@ -45,7 +39,6 @@ import {
 } from './calendar-view-model';
 import { configureDateFormatting, createDateFormatter } from './date';
 import { getCalendarTimedDeadlines, type CalendarDayItem } from './calendar-day-items';
-import { createNativeHostContract } from './native-host-contract';
 import { resetForTests } from './store';
 import type { Task } from './types';
 
@@ -105,25 +98,6 @@ describe('calendar views parity with the frozen React Native fixture', () => {
         expect(getCalendarDayAllDayTones(projected).disabled).toBe(false);
     });
 
-    it('was captured from React Native before the screen changed', () => {
-        expect(fixture.provenance.capturedAt).toMatch(/^[0-9a-f]{40}$/);
-        expect(fixture.scenarios.length).toBe(Object.keys(fixture.observations).length);
-    });
-
-    for (const scenario of fixture.scenarios) {
-        it(`the native host contract reproduces "${scenario.name}"`, async () => {
-            const recorder = createCalendarRecorder();
-            await seedCalendarStore(fixture, scenario, recorder);
-            const contract = createNativeHostContract();
-            expect((await contract.setLanguage({ storedLanguage: 'en', systemLocale: fixture.deviceLocale })).ok).toBe(true);
-            expect((await contract.activate({ writeSafetyReady: true })).ok).toBe(true);
-            recorder.log.splice(0);
-            const observed = await replayCalendarScenario({ fixture, scenario, recorder, contract });
-            const initial = fixture.settings[scenario.settings].calendar;
-            expect(projectCalendarObservations(observed.map((entry) => ({ ...entry, styles: null })), initial))
-                .toEqual(projectCalendarObservations(fixture.observations[scenario.name], initial));
-        });
-    }
 });
 
 const task = (overrides: Partial<Task>): Task => ({

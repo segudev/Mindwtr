@@ -87,7 +87,7 @@ describe('native prepared Process Inbox writer', () => {
             },
         };
         for (const action of entry.actions) await performProcessInboxAction(backend, action, t);
-        const expected = fixture.observations[entry.name].at(-1)?.taskId ?? null;
+        const expected = entry.finalTaskId;
         if (typeof expected === 'string' && expected.startsWith('<created:')) {
             expect(useTaskStore.getState()._tasksById.get(view!.taskId)?.title).toBe(expected.slice(9, -1));
         } else {

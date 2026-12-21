@@ -1,0 +1,143 @@
+{
+ "timeZone": "UTC",
+ "now": "2026-09-28T14:00:00.000Z",
+ "tasks": [
+  {
+   "id": "t-phone",
+   "title": "Call bank",
+   "status": "next",
+   "contexts": [
+    "@phone"
+   ],
+   "tags": [
+    "#finance"
+   ],
+   "createdAt": "2026-09-10T12:00:00.000Z",
+   "updatedAt": "2026-09-10T12:00:00.000Z"
+  },
+  {
+   "id": "t-desk",
+   "title": "Write report",
+   "status": "next",
+   "contexts": [
+    "@computer",
+    "@home office"
+   ],
+   "tags": [
+    "#work"
+   ],
+   "createdAt": "2026-09-11T12:00:00.000Z",
+   "updatedAt": "2026-09-11T12:00:00.000Z",
+   "projectId": "p-launch"
+  },
+  {
+   "id": "t-inbox",
+   "title": "Loose idea",
+   "status": "inbox",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-13T12:00:00.000Z",
+   "updatedAt": "2026-09-13T12:00:00.000Z"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-launch",
+   "title": "Launch",
+   "status": "active",
+   "color": "#2563eb",
+   "order": 0,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "areaId": "a-work"
+  },
+  {
+   "id": "p-home",
+   "title": "Home Repairs",
+   "status": "active",
+   "color": "#94a3b8",
+   "order": 1,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "areaId": "a-home"
+  },
+  {
+   "id": "p-old",
+   "title": "Old stuff",
+   "status": "archived",
+   "color": "#94a3b8",
+   "order": 2,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "areaId": "a-work"
+  },
+  {
+   "id": "p-gone",
+   "title": "Removed",
+   "status": "active",
+   "color": "#94a3b8",
+   "order": 3,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "deletedAt": "2026-09-02T12:00:00.000Z"
+  }
+ ],
+ "areas": [
+  {
+   "id": "a-home",
+   "name": "Home",
+   "color": "#16a34a",
+   "order": 1,
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "a-work",
+   "name": "Work",
+   "color": "#2563eb",
+   "order": 0,
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "a-gone",
+   "name": "Gone",
+   "color": "#6b7280",
+   "order": 2,
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "deletedAt": "2026-09-02T12:00:00.000Z"
+  }
+ ],
+ "settings": {
+  "base": {},
+  "ai": {
+   "ai": {
+    "enabled": true,
+    "provider": "openai"
+   }
+  },
+  "aiNoEstimates": {
+   "ai": {
+    "enabled": true,
+    "provider": "openai"
+   },
+   "features": {
+    "timeEstimates": false
+   }
+  },
+  "fixedArea": {
+   "gtd": {
+    "defaultAreaMode": "fixed",
+    "defaultAreaId": "a-home"
+   },
+   "features": {
+    "priorities": true
+   }
+  }
+ }
+}

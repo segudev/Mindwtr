@@ -5,15 +5,8 @@ import { createDateFormatter } from './date';
 import { getTranslator } from './i18n';
 import { loadTranslations } from './i18n/i18n-loader';
 import {
-    createArchiveContractBackend,
-    createContextsContractBackend,
-    createTrashContractBackend,
     createWriteRecorder,
     loadListViewsFixture,
-    observeHistory,
-    replayArchive,
-    replayContexts,
-    replayTrash,
     seedListViewsStore,
     type ListViewsPart,
     type ListViewsScenario,
@@ -33,7 +26,6 @@ import { focusSavedFilterToken } from './store-settings';
 import type { Project, Task } from './types';
 
 const fixture = loadListViewsFixture();
-const frozen = (observations: Record<string, unknown>[]) => observations.map(({ text: _text, ...rest }) => rest);
 const scenario = (part: ListViewsPart, name: string): ListViewsScenario => part.scenarios.find((entry) => entry.name === name)!;
 const english = () => {
     const settings = useTaskStore.getState().settings;
@@ -85,7 +77,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         areas: ['area-a', 'area-b'].map((id, order) => ({ id, name: id, order, createdAt: stamp, updatedAt: stamp })),
         settings: { contextFilters: { filters: { areaId: 'area-a' }, savedFilters: [{ id: 'emma', name: 'Emma', view: 'contexts', criteria,
             createdAt: stamp, updatedAt: stamp }] } } };
-        const { host } = await openHost(part, { name: 'Context filters', settings: 'contextFilters', actions: [] });
+        const { host } = await openHost(part, { name: 'Context filters', settings: 'contextFilters' });
         // A legacy @token (old deep link) selects the tag it became.
         const first = value(host.getContextsView({ tokens: ['@person/emma'], filters: { statuses: criteria.statuses, excludedProjects: criteria.excludedProjects }, offset: 0, limit: 100 }));
         expect(first.rows.map((row) => row.id)).toEqual(['next', 'someday']);
@@ -121,7 +113,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         const part: ListViewsPart = { ...fixture.contexts, tasks: [task('a', 'Alpha'), task('z', 'Zebra'), task('m', 'Mango')], projects: [], areas: [],
             settings: { sorted: { taskSortBy: 'default', savedFilters: [{ id: 'desk', name: 'Desk', view: 'contexts', criteria: { statuses: ['someday'], contexts: ['@work'] },
                 sortBy: 'title', sortOrder: 'desc', createdAt: stamp, updatedAt: stamp }] } } };
-        const { host, recorder } = await openHost(part, { name: 'Saved filter sort', settings: 'sorted', actions: [] });
+        const { host, recorder } = await openHost(part, { name: 'Saved filter sort', settings: 'sorted' });
         const titles = (view: NativeContextsView) => view.rows.map((row) => row.title);
         const selected = (view: NativeContextsView) => view.sort.options.filter((option) => option.selected).map((option) => option.value);
         const saved = value(host.getContextsView({ savedFilterId: 'desk', sortOverride: null, offset: 0, limit: 100 }));
@@ -145,7 +137,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         const part: ListViewsPart = { ...fixture.contexts, tasks: [task('Alpha', 2), task('Bravo', 3), task('Charlie', 1)], projects: [], areas: [],
             settings: { saved: { taskSortBy: 'created', savedFilters: [{ id: 'desk', name: 'Desk', view: 'contexts', criteria: { contexts: ['@desk'] },
                 sortBy: 'title', sortOrder: 'desc', createdAt: stamp, updatedAt: stamp }] } } };
-        const { host, recorder } = await openHost(part, { name: 'Saved sort', settings: 'saved', actions: [] });
+        const { host, recorder } = await openHost(part, { name: 'Saved sort', settings: 'saved' });
         const read = (input: Partial<Parameters<typeof host.getContextsView>[0]>) => value(host.getContextsView({ offset: 0, limit: 100, ...input }));
         const ids = (input: Partial<Parameters<typeof host.getContextsView>[0]>) => read(input).rows.map((row) => row.id);
         const shownSort = (input: Partial<Parameters<typeof host.getContextsView>[0]>) => read(input).sort.options.find((option) => option.selected)?.value;
@@ -169,7 +161,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         const part: ListViewsPart = { ...fixture.contexts, tasks, projects: [], areas: [],
             settings: { saved: { taskSortBy: 'created', savedFilters: [{ id: 'desk', name: 'Desk', view: 'contexts', criteria: { contexts: ['@desk'] },
                 createdAt: stamp, updatedAt: stamp }] } } };
-        const { host } = await openHost(part, { name: 'Paged override', settings: 'saved', actions: [] });
+        const { host } = await openHost(part, { name: 'Paged override', settings: 'saved' });
         const input = { savedFilterId: 'desk', sortOverride: 'title' as const };
         const first = value(host.getContextsView({ ...input, offset: 0, limit: 100 }));
         const second = value(host.getContextsView({ ...input, offset: 100, limit: 100, revision: first.revision }));
@@ -181,7 +173,7 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         const stamp = fixture.contexts.now;
         const part: ListViewsPart = { ...fixture.contexts, tasks: [{ id: 'a', title: 'a', status: 'next', contexts: ['@desk'], tags: [], createdAt: stamp, updatedAt: stamp }],
             projects: [], areas: [], settings: { saved: { taskSortBy: 'created' } } };
-        const { host } = await openHost(part, { name: 'Save sort', settings: 'saved', actions: [] });
+        const { host } = await openHost(part, { name: 'Save sort', settings: 'saved' });
         const read = { tokens: ['@desk'], filters: { statuses: ['next' as const] }, offset: 0, limit: 100 };
         const save = async (controls: unknown, name: string) => {
             value(await host.saveFocusFilter({ requestId: generateUUID(), controls: controls as never, name, view: 'contexts' }));
@@ -270,36 +262,6 @@ describe('native host contract: Contexts, Archive, Trash and History', () => {
         const last = value(host.getContextsView({ ...canonical, filterPicker: { name: 'projects', offset: 100, limit: 100, revision: picker.revision } }));
         expect(last.filterPicker?.items.length).toBeGreaterThan(0);
         expect(recorder.log).toEqual([]);
-    });
-    it.each(fixture.contexts.scenarios.map((entry) => [entry.name, entry] as const))('Contexts: "%s" like mobile', async (name, entry) => {
-        const { host, recorder } = await openHost(fixture.contexts, entry);
-        expect(await replayContexts(createContextsContractBackend(host, generateUUID), entry, recorder))
-            .toEqual(frozen(fixture.contexts.observations[name]));
-    });
-
-    it.each(fixture.archive.scenarios.map((entry) => [entry.name, entry] as const))('Archive: "%s" like mobile', async (name, entry) => {
-        const { host, recorder } = await openHost(fixture.archive, entry);
-        expect(await replayArchive(createArchiveContractBackend(host, generateUUID), entry, recorder, t))
-            .toEqual(frozen(fixture.archive.observations[name]));
-    });
-
-    it.each(fixture.trash.scenarios.map((entry) => [entry.name, entry] as const))('Trash: "%s" like mobile', async (name, entry) => {
-        const { host, recorder } = await openHost(fixture.trash, entry);
-
-        expect(await host.setLanguage({ storedLanguage: null, systemLocale: 'en-US' })).toMatchObject({ ok: true, value: { language: 'en' } });
-        expect(await replayTrash(createTrashContractBackend(host, generateUUID), entry, recorder))
-            .toEqual(frozen(fixture.trash.observations[name]));
-    });
-
-    it('History: opens and switches tabs like mobile', async () => {
-        const { host } = await openHost(fixture.trash, scenario(fixture.trash, 'an empty trash'));
-        const tabs = (tab: string | null) => {
-            const result = host.getHistoryView({ tab });
-            if (!result.ok) throw new Error(result.error.message);
-            return result.value;
-        };
-        expect(fixture.history.observations.map(({ tab }) => observeHistory(tab, tabs))).toEqual(fixture.history.observations);
-        expect(host.getHistoryView({ tab: 7 as never })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
     });
 
     it('uses relative schedule presentation in every list and expires Start-only rows at midnight', async () => {

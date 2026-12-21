@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
     buildEntityOpenUrl,
@@ -18,7 +19,7 @@ import {
     resolveSystemPath,
 } from './entry-points';
 import { DEFAULT_GLOBAL_SEARCH_FILTERS } from './global-search-model';
-import { loadScreenFixture, openScreenHost, value, type ScreenHost } from './screen-parity.replay';
+import { openScreenHost, value, type ScreenHost } from './screen-parity.replay';
 import { flushPendingSave, resetForTests, useTaskStore } from './store';
 import type { Area, Project, Task } from './types';
 
@@ -48,7 +49,7 @@ type Fixture = {
     }[];
 };
 
-const fixture = loadScreenFixture<Fixture>('entry-points');
+const fixture = JSON.parse(readFileSync(new URL('./entry-points.cases.json', import.meta.url), 'utf8')) as Fixture;
 const T0 = '2026-09-01T00:00:00.000Z';
 const lookup = {
     _tasksById: new Map(fixture.store.tasks.map((task) => [task.id, task])),

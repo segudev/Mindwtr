@@ -1,8 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-    createCoreBackend,
     createWriteRecorder,
-    frozenObservation,
     loadProcessInboxFixture,
     observeProcessInbox,
     performProcessInboxAction,
@@ -31,7 +29,6 @@ import { requestRowId } from './native-request-receipts';
 
 const fixture = loadProcessInboxFixture();
 const scenario = (name: string) => fixture.scenarios.find((entry) => entry.name.startsWith(name))!;
-const CONTRACT_FIELDS = ['taskId', 'back', 'fileIt', 'progress', 'returning', 'draft'] as const;
 
 
 function createContractBackend(host: ReturnType<typeof createNativeHostContract>, toasts: unknown[]): ReplayBackend {
@@ -373,19 +370,6 @@ describe('native host contract: Process Inbox', () => {
         }
         return observed;
     };
-
-    it.each(fixture.scenarios.map((entry) => [entry.name, entry] as const))('replays "%s" like mobile, through core', async (_name, entry) => {
-        freezeClock();
-        const { host, recorder } = await openHost(entry);
-        const contract = await replay(entry, (toasts) => createContractBackend(host, toasts), recorder);
-
-
-        const coreRecorder = createWriteRecorder();
-        await seedProcessInboxStore(fixture, entry, coreRecorder);
-        const core = await replay(entry, (toasts) => createCoreBackend({ t, toasts }), coreRecorder);
-        expect(contract).toEqual(core.map((observation) => frozenObservation(observation, CONTRACT_FIELDS)));
-        expect(contract).toEqual(fixture.observations[entry.name].map((observation) => frozenObservation(observation, CONTRACT_FIELDS)));
-    });
 
     it('keeps the next item\'s dates after Start later, Next, Incubate and Waiting', async () => {
         freezeClock();

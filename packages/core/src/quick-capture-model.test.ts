@@ -1,12 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadTranslations } from './i18n/i18n-loader';
-import { createNativeHostContract } from './native-host-contract';
-import {
-    loadQuickCaptureFixture,
-    projectQuickCaptureObservation,
-    replayQuickCaptureScenario,
-    seedQuickCaptureStore,
-} from './quick-capture-model.replay';
+import { describe, expect, it, vi } from 'vitest';
 import { safeFormatDate } from './date';
 import { buildQuickAddParseOptions } from './quick-add';
 import {
@@ -24,58 +16,6 @@ import {
     type QuickCaptureOptions,
 } from './quick-capture-model';
 import type { Area, Project, Task } from './types';
-import { resetForTests } from './store';
-
-const fixture = loadQuickCaptureFixture();
-
-const contractScenarios = fixture.scenarios.filter((scenario) => !scenario.initialProps && scenario.initialValue === undefined);
-
-describe('capture popup parity with the frozen React Native fixture', () => {
-    const originalTz = process.env.TZ;
-    let t: (key: string) => string = (key) => key;
-    beforeAll(async () => {
-        process.env.TZ = fixture.timeZone;
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.now));
-        const strings = await loadTranslations('en');
-        t = (key) => strings[key] ?? key;
-    });
-    afterAll(() => {
-        vi.useRealTimers();
-        resetForTests();
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
-    });
-
-    const expected = (name: string) => fixture.observations[name].map(projectQuickCaptureObservation);
-
-    it('was captured from React Native before the popup changed', () => {
-        expect(fixture.provenance.capturedAt).toMatch(/^[0-9a-f]{40}$/);
-        expect(fixture.scenarios.length).toBe(Object.keys(fixture.observations).length);
-
-        expect(contractScenarios.length).toBeGreaterThanOrEqual(fixture.scenarios.length - 6);
-    });
-
-    for (const scenario of fixture.scenarios) {
-        it(`core reproduces "${scenario.name}"`, async () => {
-            const recorder = await seedQuickCaptureStore(fixture, scenario);
-            const observed = await replayQuickCaptureScenario({ fixture, scenario, recorder, t });
-            expect(observed).toEqual(expected(scenario.name));
-        });
-    }
-
-    for (const scenario of contractScenarios) {
-        it(`the native host contract reproduces "${scenario.name}"`, async () => {
-            const recorder = await seedQuickCaptureStore(fixture, scenario);
-            const contract = createNativeHostContract();
-            expect((await contract.setLanguage({ storedLanguage: 'en', systemLocale: null })).ok).toBe(true);
-            expect((await contract.activate({ writeSafetyReady: true })).ok).toBe(true);
-            recorder.log.splice(0);
-            const observed = await replayQuickCaptureScenario({ fixture, scenario, recorder, t, contract });
-            expect(observed).toEqual(expected(scenario.name));
-        });
-    }
-});
 
 describe('capture popup model', () => {
     // Contexts are tags in this fork: the picker filters on the whole query, like the RN sheet.

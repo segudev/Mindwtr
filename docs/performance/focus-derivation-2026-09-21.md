@@ -160,6 +160,10 @@ Going further would need one of these, all of which the task ruled out:
 
 ## Proof that behaviour did not change
 
+The comparison test and its frozen copy were removed in plan 138; the
+`applyFilter` short-cut cases now live in `packages/core/src/saved-filters.test.ts`.
+The text below describes the test as it ran at the time.
+
 `packages/core/src/focus-derivation-parity.test.ts` runs the old code and the
 new code side by side and compares everything they return: which tasks are in
 each pool and each section, the order they are in, the whole task object of

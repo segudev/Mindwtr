@@ -1,0 +1,568 @@
+{
+ "contexts": {
+  "timeZone": "America/New_York",
+  "now": "2026-09-23T14:00:00.000Z",
+  "tasks": [
+   {
+    "id": "c-call",
+    "title": "Call Alice",
+    "status": "next",
+    "contexts": [],
+    "tags": [
+     "#phone"
+    ],
+    "createdAt": "2026-09-10T12:00:00.000Z",
+    "updatedAt": "2026-09-10T12:00:00.000Z",
+    "dueDate": "2026-09-25"
+   },
+   {
+    "id": "c-email",
+    "title": "Email Bob",
+    "status": "next",
+    "contexts": [],
+    "tags": [
+     "#work",
+     "#computer"
+    ],
+    "createdAt": "2026-09-11T12:00:00.000Z",
+    "updatedAt": "2026-09-11T12:00:00.000Z",
+    "projectId": "p-launch"
+   },
+   {
+    "id": "c-sink",
+    "title": "Fix sink",
+    "status": "waiting",
+    "contexts": [],
+    "tags": [
+     "#home"
+    ],
+    "createdAt": "2026-09-12T12:00:00.000Z",
+    "updatedAt": "2026-09-12T12:00:00.000Z",
+    "areaId": "a-home"
+   },
+   {
+    "id": "c-plan",
+    "title": "Plan trip",
+    "status": "inbox",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-13T12:00:00.000Z",
+    "updatedAt": "2026-09-13T12:00:00.000Z"
+   },
+   {
+    "id": "c-deep",
+    "title": "Deep work block",
+    "status": "next",
+    "contexts": [],
+    "tags": [
+     "#work",
+     "#focus",
+     "#computer/deep"
+    ],
+    "createdAt": "2026-09-14T12:00:00.000Z",
+    "updatedAt": "2026-09-14T12:00:00.000Z",
+    "priority": "high"
+   },
+   {
+    "id": "c-idea",
+    "title": "Garden idea",
+    "status": "someday",
+    "contexts": [],
+    "tags": [
+     "#phone"
+    ],
+    "createdAt": "2026-09-15T12:00:00.000Z",
+    "updatedAt": "2026-09-15T12:00:00.000Z",
+    "areaId": "a-home"
+   },
+   {
+    "id": "c-ref",
+    "title": "Router manual",
+    "status": "reference",
+    "contexts": [],
+    "tags": [
+     "#home"
+    ],
+    "createdAt": "2026-09-16T12:00:00.000Z",
+    "updatedAt": "2026-09-16T12:00:00.000Z"
+   },
+   {
+    "id": "c-done",
+    "title": "Paid bills",
+    "status": "done",
+    "contexts": [],
+    "tags": [
+     "#phone"
+    ],
+    "createdAt": "2026-09-17T12:00:00.000Z",
+    "updatedAt": "2026-09-17T12:00:00.000Z",
+    "completedAt": "2026-09-18T12:00:00.000Z"
+   },
+   {
+    "id": "c-archived",
+    "title": "Old call",
+    "status": "archived",
+    "contexts": [],
+    "tags": [
+     "#phone"
+    ],
+    "createdAt": "2026-09-17T12:00:00.000Z",
+    "updatedAt": "2026-09-17T12:00:00.000Z",
+    "completedAt": "2026-09-18T12:00:00.000Z"
+   },
+   {
+    "id": "c-parked",
+    "title": "Parked task",
+    "status": "next",
+    "contexts": [],
+    "tags": [
+     "#computer"
+    ],
+    "createdAt": "2026-09-17T12:00:00.000Z",
+    "updatedAt": "2026-09-17T12:00:00.000Z",
+    "projectId": "p-parked"
+   },
+   {
+    "id": "c-trashed",
+    "title": "Trashed task",
+    "status": "next",
+    "contexts": [],
+    "tags": [
+     "#phone"
+    ],
+    "createdAt": "2026-09-17T12:00:00.000Z",
+    "updatedAt": "2026-09-17T12:00:00.000Z",
+    "deletedAt": "2026-09-19T12:00:00.000Z"
+   }
+  ],
+  "projects": [
+   {
+    "id": "p-launch",
+    "title": "Launch",
+    "status": "active",
+    "color": "#94a3b8",
+    "order": 0,
+    "tagIds": [],
+    "areaId": "a-work",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   },
+   {
+    "id": "p-parked",
+    "title": "Parked",
+    "status": "someday",
+    "color": "#94a3b8",
+    "order": 1,
+    "tagIds": [],
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   }
+  ],
+  "areas": [
+   {
+    "id": "a-work",
+    "name": "Work",
+    "color": "#2563eb",
+    "order": 0,
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   },
+   {
+    "id": "a-home",
+    "name": "Home",
+    "color": "#16a34a",
+    "order": 1,
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   }
+  ],
+  "settings": {
+   "base": {},
+   "sorted": {
+    "taskSortBy": "title"
+   },
+   "homeArea": {
+    "filters": {
+     "areaIds": [
+      "a-home"
+     ]
+    }
+   }
+  },
+  "scenarios": [
+   {
+    "name": "chips, counts and chip search",
+    "settings": "base"
+   }
+  ]
+ },
+ "archive": {
+  "timeZone": "America/New_York",
+  "now": "2026-09-23T14:00:00.000Z",
+  "tasks": [
+   {
+    "id": "ar-report",
+    "title": "Quarterly report",
+    "status": "archived",
+    "contexts": [],
+    "tags": [
+     "#work",
+     "#office"
+    ],
+    "createdAt": "2026-09-05T12:00:00.000Z",
+    "updatedAt": "2026-09-05T12:00:00.000Z",
+    "completedAt": "2026-09-22T15:30:00.000Z",
+    "projectId": "p-launch",
+    "priority": "high",
+    "timeEstimate": "30min",
+    "description": "**Final** numbers\nsecond line"
+   },
+   {
+    "id": "ar-call",
+    "title": "Call venue",
+    "status": "archived",
+    "contexts": [],
+    "tags": [
+     "#phone"
+    ],
+    "createdAt": "2026-09-06T12:00:00.000Z",
+    "updatedAt": "2026-09-06T12:00:00.000Z",
+    "cancelledAt": "2026-09-21T13:00:00.000Z",
+    "areaId": "a-home"
+   },
+   {
+    "id": "ar-milk",
+    "title": "Buy milk",
+    "status": "archived",
+    "contexts": [],
+    "tags": [
+     "#home",
+     "#errand"
+    ],
+    "createdAt": "2026-09-07T12:00:00.000Z",
+    "updatedAt": "2026-09-07T12:00:00.000Z",
+    "completedAt": "2026-09-10T12:00:00.000Z",
+    "areaId": "a-home",
+    "energyLevel": "low",
+    "location": "Market"
+   },
+   {
+    "id": "ar-nodate",
+    "title": "Old note",
+    "status": "archived",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-08T12:00:00.000Z",
+    "updatedAt": "2026-08-15T12:00:00.000Z"
+   },
+   {
+    "id": "ar-alpha",
+    "title": "Alpha review",
+    "status": "archived",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-09T12:00:00.000Z",
+    "updatedAt": "2026-09-09T12:00:00.000Z",
+    "completedAt": "2026-09-23T09:00:00.000Z",
+    "projectId": "p-report",
+    "timeEstimate": "2hr"
+   },
+   {
+    "id": "ar-gone",
+    "title": "Deleted archived",
+    "status": "archived",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-09T12:00:00.000Z",
+    "updatedAt": "2026-09-09T12:00:00.000Z",
+    "completedAt": "2026-09-20T12:00:00.000Z",
+    "deletedAt": "2026-09-21T12:00:00.000Z"
+   },
+   {
+    "id": "n-next",
+    "title": "Next thing",
+    "status": "next",
+    "contexts": [],
+    "tags": [
+     "#office"
+    ],
+    "createdAt": "2026-09-10T12:00:00.000Z",
+    "updatedAt": "2026-09-10T12:00:00.000Z"
+   },
+   {
+    "id": "d-done",
+    "title": "Done thing",
+    "status": "done",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-10T12:00:00.000Z",
+    "updatedAt": "2026-09-10T12:00:00.000Z",
+    "completedAt": "2026-09-22T12:00:00.000Z"
+   }
+  ],
+  "projects": [
+   {
+    "id": "p-launch",
+    "title": "Launch",
+    "status": "active",
+    "color": "#94a3b8",
+    "order": 0,
+    "tagIds": [],
+    "areaId": "a-work",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   },
+   {
+    "id": "p-report",
+    "title": "Board report",
+    "status": "archived",
+    "color": "#2563eb",
+    "order": 1,
+    "tagIds": [],
+    "areaId": "a-work",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-20T15:00:00.000Z"
+   },
+   {
+    "id": "p-trip",
+    "title": "Summer trip",
+    "status": "archived",
+    "color": "#94a3b8",
+    "order": 2,
+    "tagIds": [],
+    "areaId": "a-home",
+    "cancelledAt": "2026-09-19T16:00:00.000Z",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-21T12:00:00.000Z"
+   },
+   {
+    "id": "p-old",
+    "title": "Old garden",
+    "status": "archived",
+    "color": "",
+    "order": 3,
+    "tagIds": [],
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-08-30T12:00:00.000Z"
+   },
+   {
+    "id": "p-gone",
+    "title": "Deleted project",
+    "status": "archived",
+    "color": "#94a3b8",
+    "order": 4,
+    "tagIds": [],
+    "deletedAt": "2026-09-22T12:00:00.000Z",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-22T12:00:00.000Z"
+   }
+  ],
+  "areas": [
+   {
+    "id": "a-work",
+    "name": "Work",
+    "color": "#2563eb",
+    "order": 0,
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   },
+   {
+    "id": "a-home",
+    "name": "Home",
+    "color": "#16a34a",
+    "order": 1,
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   }
+  ],
+  "settings": {
+   "base": {},
+   "noFeatures": {
+    "features": {
+     "timeEstimates": false,
+     "priorities": false
+    }
+   },
+   "homeArea": {
+    "filters": {
+     "areaIds": [
+      "a-home"
+     ]
+    }
+   }
+  },
+  "scenarios": [
+   {
+    "name": "rows, labels, summary and menus",
+    "settings": "base"
+   }
+  ]
+ },
+ "trash": {
+  "timeZone": "America/New_York",
+  "now": "2026-09-23T14:00:00.000Z",
+  "tasks": [
+   {
+    "id": "tt-report",
+    "title": "Draft report",
+    "status": "next",
+    "contexts": [],
+    "tags": [
+     "#office"
+    ],
+    "createdAt": "2026-09-05T12:00:00.000Z",
+    "updatedAt": "2026-09-22T09:00:00.000Z",
+    "deletedAt": "2026-09-22T09:00:00.000Z",
+    "description": "# Heading\nbody"
+   },
+   {
+    "id": "tt-call",
+    "title": "Call plumber",
+    "status": "waiting",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-06T12:00:00.000Z",
+    "updatedAt": "2026-09-20T12:00:00.000Z",
+    "deletedAt": "2026-09-20T12:00:00.000Z",
+    "areaId": "a-home"
+   },
+   {
+    "id": "tt-proj",
+    "title": "Launch checklist",
+    "status": "next",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-07T12:00:00.000Z",
+    "updatedAt": "2026-09-21T12:00:00.000Z",
+    "deletedAt": "2026-09-21T12:00:00.000Z",
+    "projectId": "tp-gone"
+   },
+   {
+    "id": "tt-done",
+    "title": "Finished and trashed",
+    "status": "done",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-07T12:00:00.000Z",
+    "updatedAt": "2026-09-19T12:00:00.000Z",
+    "completedAt": "2026-09-15T12:00:00.000Z",
+    "deletedAt": "2026-09-19T12:00:00.000Z"
+   },
+   {
+    "id": "tt-purged",
+    "title": "Purged task",
+    "status": "next",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-08T12:00:00.000Z",
+    "updatedAt": "2026-09-11T12:00:00.000Z",
+    "deletedAt": "2026-09-10T12:00:00.000Z",
+    "purgedAt": "2026-09-11T12:00:00.000Z"
+   },
+   {
+    "id": "tt-live",
+    "title": "Live task",
+    "status": "next",
+    "contexts": [],
+    "tags": [],
+    "createdAt": "2026-09-09T12:00:00.000Z",
+    "updatedAt": "2026-09-09T12:00:00.000Z",
+    "projectId": "tp-live"
+   }
+  ],
+  "projects": [
+   {
+    "id": "tp-live",
+    "title": "Live project",
+    "status": "active",
+    "color": "#94a3b8",
+    "order": 0,
+    "tagIds": [],
+    "areaId": "a-work",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   },
+   {
+    "id": "tp-gone",
+    "title": "Old launch",
+    "status": "active",
+    "color": "#2563eb",
+    "order": 1,
+    "tagIds": [],
+    "areaId": "a-work",
+    "deletedAt": "2026-09-21T12:00:00.000Z",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-21T12:00:00.000Z"
+   },
+   {
+    "id": "tp-home",
+    "title": "Garage",
+    "status": "someday",
+    "color": "",
+    "order": 2,
+    "tagIds": [],
+    "areaId": "a-home",
+    "deletedAt": "2026-09-18T08:00:00.000Z",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-18T08:00:00.000Z"
+   },
+   {
+    "id": "tp-purged",
+    "title": "Purged project",
+    "status": "active",
+    "color": "#94a3b8",
+    "order": 3,
+    "tagIds": [],
+    "deletedAt": "2026-09-10T12:00:00.000Z",
+    "purgedAt": "2026-09-11T12:00:00.000Z",
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-11T12:00:00.000Z"
+   }
+  ],
+  "areas": [
+   {
+    "id": "a-work",
+    "name": "Work",
+    "color": "#2563eb",
+    "order": 0,
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   },
+   {
+    "id": "a-home",
+    "name": "Home",
+    "color": "#16a34a",
+    "order": 1,
+    "createdAt": "2026-09-01T12:00:00.000Z",
+    "updatedAt": "2026-09-01T12:00:00.000Z"
+   }
+  ],
+  "settings": {
+   "base": {},
+   "homeArea": {
+    "filters": {
+     "areaIds": [
+      "a-home"
+     ]
+    }
+   },
+   "ymdDates": {
+    "dateFormat": "ymd"
+   }
+  },
+  "scenarios": [
+   {
+    "name": "timeline, summary and retention hint",
+    "settings": "base"
+   },
+   {
+    "name": "clear the whole trash",
+    "settings": "base"
+   },
+   {
+    "name": "clear a trash the area filter narrows",
+    "settings": "homeArea"
+   }
+  ]
+ }
+}

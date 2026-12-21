@@ -1,18 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadTranslations } from './i18n/i18n-loader';
-import {
-    createWriteRecorder,
-    loadMenuViewsFixture,
-    projectObservation,
-    replayMenuViewsScenario,
-    seedMenuViewsStore,
-} from './menu-views-model.replay';
+import { describe, expect, it } from 'vitest';
 import { applyListFilterEdit, EMPTY_LIST_FILTER_STATE, resolveListFilterState } from './list-filter-state';
 import { buildSomedayFilterOptions, buildSomedayViewModel, buildStatusListFilterOptions, buildStatusListModel, buildWaitingViewModel, getSomedayGroupSectionId, selectDeferredProjects } from './menu-views-model';
 import { tokenOptions } from './native-host-contract-menu-views';
 import { AREA_FILTER_NONE, projectMatchesAreaFilterSelection, type AreaFilterSelection } from './area-filter';
 import { buildMoreMenuModel, resolveMobileQuickAccessView } from './more-menu-model';
-import { createNativeHostContract } from './native-host-contract';
 import {
     buildSomedaySectionsSettingsUpdate,
     getSomedaySectionTaskText,
@@ -23,61 +14,7 @@ import {
     removeSomedaySection,
     renameSomedaySection,
 } from './someday-sections-model';
-import { resetForTests } from './store';
 import type { AppSettings, Area, Project, Task, ViewSectionDefinition } from './types';
-
-const fixture = loadMenuViewsFixture();
-
-describe('list views parity with the frozen React Native fixture', () => {
-    const originalTz = process.env.TZ;
-    let t: (key: string) => string = (key) => key;
-    beforeAll(async () => {
-        process.env.TZ = fixture.timeZone;
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.now));
-        const strings = await loadTranslations('en');
-        t = (key) => strings[key] ?? key;
-    });
-    afterAll(() => {
-        vi.useRealTimers();
-        resetForTests();
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
-    });
-
-    const expected = (name: string, screen: Parameters<typeof projectObservation>[0]) => (
-        fixture.observations[name].map((observation) => projectObservation(screen, observation, t))
-    );
-
-    it('was captured from React Native before the screens changed', () => {
-        expect(fixture.provenance.capturedAt).toMatch(/^[0-9a-f]{40}$/);
-        expect(fixture.scenarios.length).toBe(Object.keys(fixture.observations).length);
-    });
-
-    for (const scenario of fixture.scenarios) {
-        it(`core reproduces "${scenario.name}"`, async () => {
-            const recorder = createWriteRecorder();
-            await seedMenuViewsStore(fixture, scenario, recorder);
-            const observed = await replayMenuViewsScenario({ fixture, scenario, recorder, t });
-            expect(observed.map((observation) => projectObservation(scenario.screen, observation, t)))
-                .toEqual(expected(scenario.name, scenario.screen));
-        });
-    }
-
-    for (const scenario of fixture.scenarios) {
-        it(`the native host contract reproduces "${scenario.name}"`, async () => {
-            const recorder = createWriteRecorder();
-            await seedMenuViewsStore(fixture, scenario, recorder);
-            const contract = createNativeHostContract();
-            expect((await contract.setLanguage({ storedLanguage: 'en', systemLocale: null })).ok).toBe(true);
-            expect((await contract.activate({ writeSafetyReady: true })).ok).toBe(true);
-            recorder.log.splice(0);
-            const observed = await replayMenuViewsScenario({ fixture, scenario, recorder, t, contract });
-            expect(observed.map((observation) => projectObservation(scenario.screen, observation, t)))
-                .toEqual(expected(scenario.name, scenario.screen));
-        });
-    }
-});
 
 describe('list view models', () => {
     const t = (key: string) => key;

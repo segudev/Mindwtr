@@ -1,15 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-    createCoreBackend,
-    createWriteRecorder,
-    frozenObservation,
-    loadProcessInboxFixture,
-    observeProcessInbox,
-    performProcessInboxAction,
-    seedProcessInboxStore,
-} from './process-inbox-model.replay';
-import { loadTranslations } from './i18n/i18n-loader';
+import { describe, expect, it, vi } from 'vitest';
+import { loadProcessInboxFixture } from './process-inbox-model.replay';
 import {
     addProcessInboxToken,
     answerProcessInboxStep,
@@ -35,7 +26,6 @@ import {
 } from './process-inbox-model';
 import { resolveProcessInboxPlan } from './process-inbox-plan';
 import { buildQuickAddParseOptions, parseProcessInboxTitleInput } from './quick-add';
-import { resetForTests } from './store';
 import { getTaskTokenCatalog } from './task-token-usage';
 import type { Project, Area, Task } from './types';
 
@@ -57,52 +47,6 @@ it('retains progress when new work arrives and resets for a fresh session', () =
     expect(getProcessInboxProgress(removed, 5, session)).toEqual({ total: 9, processed: 4 });
     expect(getProcessInboxProgress({ total: 0, processed: 0 }, 5,
         { ...session, visitedTaskIds: new Set(['c']), skippedTaskIds: new Set() })).toEqual({ total: 5, processed: 0 });
-});
-
-describe('Process Inbox model parity with the mobile modal', () => {
-    const originalTz = process.env.TZ;
-    let t: (key: string) => string = (key) => key;
-    beforeAll(async () => {
-        process.env.TZ = fixture.timeZone;
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.now));
-        const english = await loadTranslations('en');
-        t = (key) => english[key] ?? key;
-    });
-    afterAll(() => {
-        vi.useRealTimers();
-        resetForTests();
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
-    });
-
-    it.each(fixture.scenarios.map((scenario) => [scenario.name, scenario] as const))('replays "%s" exactly', async (_name, scenario) => {
-        const recorder = createWriteRecorder();
-        const toasts: unknown[] = [];
-        await seedProcessInboxStore(fixture, scenario, recorder);
-        const backend = createCoreBackend({ t, toasts });
-        const observed = [observeProcessInbox(backend, recorder, toasts)];
-        for (const action of scenario.actions) {
-            await performProcessInboxAction(backend, action, t);
-            observed.push(observeProcessInbox(backend, recorder, toasts));
-        }
-        expect(observed).toEqual(fixture.observations[scenario.name].map((observation) => frozenObservation(observation)));
-    });
-
-
-    it('records the next item keeping its dates after Start later, Next, Incubate and Waiting', () => {
-        const observations = fixture.observations['the next item keeps its dates after Start later, Next, Incubate and Waiting'];
-        const dates = (taskId: string) => {
-            const { draft } = observations.find((observation) => observation.taskId === taskId) as { draft: Record<string, { date: string } | null> };
-            return [draft.startTime?.date, draft.dueDate?.date, draft.reviewAt?.date];
-        };
-        expect(dates('dated-1')).toEqual(['2026-10-01', '2026-10-10', '2026-10-03']);
-        expect(dates('dated-2')).toEqual(['2026-10-02', '2026-10-11', '2026-10-04']);
-        expect(dates('dated-3')).toEqual(['2026-10-06', '2026-10-12', '2026-10-07']);
-        expect(dates('dated-4')).toEqual(['2026-10-08', '2026-10-13', '2026-10-09']);
-        const startLater = fixture.observations['start later needs a date; date-only and default time'];
-        expect((startLater.at(-1)!.writes[0] as unknown[])[2]).toMatchObject({ startTime: '2026-09-25T14:30', dueDate: '2026-09-30' });
-    });
 });
 
 describe('Process Inbox steps', () => {

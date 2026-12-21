@@ -1,55 +1,19 @@
-
-
-
 import { readFileSync } from 'node:fs';
-import { formatTimeEstimateLabel, resolveTimeEstimateOptions } from './calendar-scheduling';
+import { formatTimeEstimateLabel } from './calendar-scheduling';
 import { tFallback } from './i18n';
 import {
-    answerProcessInboxStep,
-    applyProcessInboxDraftEdit,
-    buildProcessInboxStepView,
-    commitProcessInboxDecision,
-    createProcessInboxDraft,
-    createProcessInboxTitleParser,
-    formatProcessInboxCommitMessage,
-    formatProcessInboxProgressLabel,
-    getProcessInboxPersonSuggestions,
-    getProcessInboxProgress,
-    getProcessInboxProjectChoices,
-    getProcessInboxSimilarTasks,
-    getProcessInboxSuggestionTerms,
-    getProcessInboxTokenPools,
-    getProcessInboxTokenSuggestions,
-    INITIAL_PROCESS_INBOX_ANSWERS,
     PROCESS_INBOX_QUICK_DATE_LABELS,
-    PROCESS_INBOX_SUGGESTION_LIMIT,
-    rankProcessInboxTokenSuggestions,
-    resolveProcessInboxProjectSearchSubmit,
-    selectProcessInboxQueue,
-    type ProcessInboxAnswers,
-    type ProcessInboxCommitKind,
-    type ProcessInboxCommitted,
     type ProcessInboxDraft,
     type ProcessInboxDraftEdit,
-    type ProcessInboxMode,
     type ProcessInboxStepView,
     type ProcessInboxViewDateRow,
     type ProcessInboxViewOption,
 } from './process-inbox-model';
-import { resolveProcessInboxPlan } from './process-inbox-plan';
-import {
-    getProcessInboxCurrentCandidate,
-    getProcessInboxRemainingCandidates,
-    startProcessInboxSession,
-    type ProcessInboxSession,
-} from './process-inbox-session';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
-import { createDateFormatter } from './date';
-import { createTaskSimilarityIndex } from './task-similarity';
 import type { AppSettings, Area, Person, Project, Task } from './types';
 
 type DateField = 'startTime' | 'dueDate' | 'reviewAt' | 'followUp';
-export type ProcessInboxAction =
+type ProcessInboxAction =
     | ['press', string]
     | ['set', string, unknown]
     | ['chip', string, string | null]
@@ -62,9 +26,9 @@ export type ProcessInboxAction =
     | ['extraAction', 'enter', number | 'next']
     | ['extraAction', 'type', number, string]
     | ['extraAction', 'remove', number];
-export type ProcessInboxScenario = { name: string; settings: string; taskIds: string[]; actions: ProcessInboxAction[] };
-export type ProcessInboxObservation = Record<string, unknown> & { step: string; writes: unknown[]; toasts: unknown[] };
-export type ProcessInboxFixture = {
+export type ProcessInboxScenario = { name: string; settings: string; taskIds: string[]; actions: ProcessInboxAction[]; finalTaskId?: string | null };
+type ProcessInboxObservation = Record<string, unknown> & { step: string; writes: unknown[]; toasts: unknown[] };
+type ProcessInboxFixture = {
     timeZone: string;
     now: string;
     tasks: Task[];
@@ -73,18 +37,15 @@ export type ProcessInboxFixture = {
     people: Person[];
     settings: Record<string, AppSettings>;
     scenarios: ProcessInboxScenario[];
-    observations: Record<string, ProcessInboxObservation[]>;
 };
 
 export const loadProcessInboxFixture = (): ProcessInboxFixture => JSON.parse(
-    readFileSync(new URL('./process-inbox-model-parity.fixtures.json', import.meta.url), 'utf8'),
+    readFileSync(new URL('./process-inbox.seed.json', import.meta.url), 'utf8'),
 );
-
 
 const CONTEXT_TASK_IDS = ['next-e', 'done-f'];
 
 type Translate = (key: string) => string;
-
 
 export function createWriteRecorder() {
     const log: unknown[] = [];
@@ -101,10 +62,9 @@ export function createWriteRecorder() {
     ))) as unknown[];
     return { log, createdIds, normalize, encodeArgs };
 }
-export type WriteRecorder = ReturnType<typeof createWriteRecorder>;
+type WriteRecorder = ReturnType<typeof createWriteRecorder>;
 
 let realActions: Pick<ReturnType<typeof useTaskStore.getState>, 'updateTask' | 'deleteTask' | 'addTask' | 'addProject'> | null = null;
-
 
 export async function seedProcessInboxStore(
     fixture: ProcessInboxFixture,
@@ -155,7 +115,6 @@ export async function seedProcessInboxStore(
         },
         addProject: async (title, color, initialProps) => {
 
-
             const { id: _id, ...rest } = initialProps ?? {};
             const shown = initialProps && 'id' in initialProps ? (Object.keys(rest).length > 0 ? rest : undefined) : initialProps;
             log.push(['addProject', ...encodeArgs([title, color, shown])]);
@@ -178,156 +137,6 @@ export type ReplayBackend = {
 
     extras?(): Record<string, unknown>;
 };
-
-const storeActions = () => ({
-    updateTask: (id: string, updates: Partial<Task>) => useTaskStore.getState().updateTask(id, updates),
-    deleteTask: (id: string) => useTaskStore.getState().deleteTask(id),
-    addTask: (title: string, props?: Partial<Task>) => useTaskStore.getState().addTask(title, props),
-    addProject: (title: string, color: string, props?: Partial<Project>) => useTaskStore.getState().addProject(title, color, props),
-});
-
-
-export function createCoreBackend(options: { t: Translate; toasts: unknown[] }): ReplayBackend {
-    const { t, toasts } = options;
-    let mode: ProcessInboxMode = 'guided';
-    let session: ProcessInboxSession | null = null;
-    let answers: ProcessInboxAnswers = { ...INITIAL_PROCESS_INBOX_ANSWERS };
-    let draft: ProcessInboxDraft | null = null;
-    let previousProgress = { total: 0, processed: 0 };
-
-    const context = () => {
-        const state = useTaskStore.getState();
-        return {
-            state,
-            plan: resolveProcessInboxPlan(state.settings),
-            queue: selectProcessInboxQueue(state.tasks, state.projects),
-            parseTitle: createProcessInboxTitleParser({
-                settings: state.settings, tasks: state.tasks, people: state.people, projects: state.projects, areas: state.areas,
-            }),
-        };
-    };
-    const currentTask = () => (session ? getProcessInboxCurrentCandidate(session, context().queue) : null);
-    const prime = (task: Task) => {
-        answers = { ...INITIAL_PROCESS_INBOX_ANSWERS };
-        draft = createProcessInboxDraft(task);
-    };
-    {
-        const { queue } = context();
-        if (queue.length > 0) {
-            session = startProcessInboxSession(queue);
-            prime(queue[0]);
-        }
-    }
-
-    const runCommit = async (kind: ProcessInboxCommitKind | 'convert', committed: ProcessInboxCommitted | null) => {
-        const task = currentTask()!;
-        const { state, plan, queue, parseTitle } = context();
-        const title = draft!.title.trim() || task.title;
-        const result = await commitProcessInboxDecision(kind, {
-            task, draft: draft!, plan, settings: state.settings, projects: state.projects, parseTitle,
-            session: session!, candidates: queue, actions: storeActions(), t,
-        });
-        draft = result.draft;
-        if (!result.ok) {
-            if (result.notice) toasts.push([result.notice.tone, result.notice.title, result.notice.message, null]);
-            return;
-        }
-        session = result.session;
-        const next = currentTask();
-        if (!next) session = null;
-        else prime(next);
-        if (committed) {
-            toasts.push(['info', null, formatProcessInboxCommitMessage(t, committed, title), tFallback(t, 'common.undo', 'Undo')]);
-        }
-    };
-
-    return {
-        view() {
-            const task = currentTask();
-            if (!task || !draft) return null;
-            const { state, plan, queue } = context();
-            const progress = getProcessInboxProgress(previousProgress, getProcessInboxRemainingCandidates(session!, queue).length, session!);
-            previousProgress = progress;
-            const settings = state.settings;
-            return {
-                ...buildProcessInboxStepView({
-                    task, draft, answers, mode, plan, settings,
-                    tasks: state.tasks, projects: state.projects, areas: state.areas, people: state.people,
-                    similarityIndex: createTaskSimilarityIndex(state._allTasks),
-                    t,
-                    formatDate: createDateFormatter({ language: 'en', dateFormat: settings.dateFormat, calendarSystem: settings.calendarSystem, timeFormat: settings.timeFormat }),
-                    language: 'en',
-                    now: new Date(),
-                }),
-                taskId: task.id,
-                draft,
-                progressLabel: formatProcessInboxProgressLabel(t, progress.processed, progress.total),
-            };
-        },
-        async edit(edit) {
-            draft = applyProcessInboxDraftEdit(draft!, edit, context().plan);
-        },
-        async choose(choice) {
-            const task = currentTask()!;
-            const { plan, parseTitle } = context();
-            const outcome = answerProcessInboxStep({ choice, answers, draft: draft!, mode, plan, task, parseTitle });
-            if (outcome.type === 'invalid') throw new Error(`Choice ${choice} is not offered`);
-            if (outcome.type === 'flow') {
-                answers = outcome.answers;
-                draft = outcome.draft;
-                return;
-            }
-            await runCommit(outcome.kind, outcome.committed);
-        },
-        async skip() {
-            await runCommit('skip', null);
-        },
-        async submitProjectSearch() {
-            const { state, plan } = context();
-            const { exactMatch } = getProcessInboxProjectChoices(state.projects, draft!.areaId, draft!.projectSearch, draft!.projectBrowseScope);
-            const submit = resolveProcessInboxProjectSearchSubmit(draft!.projectSearch, exactMatch, draft!.areaId);
-            if (submit.type === 'none') return;
-            const projectId = submit.type === 'select'
-                ? submit.projectId
-                : (await useTaskStore.getState().addProject(submit.title, submit.color, submit.props))?.id;
-            if (projectId) draft = applyProcessInboxDraftEdit(draft!, { type: 'selectProject', value: projectId }, plan);
-        },
-        async toggleMode() {
-            mode = mode === 'quick' ? 'guided' : 'quick';
-        },
-        extras() {
-            const task = currentTask()!;
-            const { state, plan, queue } = context();
-            const current = draft!;
-            const pools = getProcessInboxTokenPools(state.tasks);
-            const terms = getProcessInboxSuggestionTerms(current.title, current.description, current.tokenInput);
-            const choices = getProcessInboxProjectChoices(state.projects, current.areaId, current.projectSearch, current.projectBrowseScope);
-            const similar = getProcessInboxSimilarTasks(createTaskSimilarityIndex(state._allTasks), current.title, task.id, state.projects);
-            const remaining = getProcessInboxRemainingCandidates(session!, queue).length;
-            return {
-                counts: [queue.length, queue.length - remaining],
-                suggestions: {
-                    tokens: getProcessInboxTokenSuggestions({
-                        tokenInput: current.tokenInput,
-                        pools,
-                        visible: { contexts: plan.visibleFields.contexts, tags: plan.visibleFields.tags },
-                        selectedContexts: current.contexts,
-                        selectedTags: current.tags,
-                    }),
-                    contextCopilot: rankProcessInboxTokenSuggestions(pools.contexts, current.contexts, terms, PROCESS_INBOX_SUGGESTION_LIMIT),
-                    tagCopilot: rankProcessInboxTokenSuggestions(pools.tags, current.tags, terms, PROCESS_INBOX_SUGGESTION_LIMIT),
-                    assignedTo: getProcessInboxPersonSuggestions(state.tasks, state.people, current.assignedTo),
-                    delegateWho: getProcessInboxPersonSuggestions(state.tasks, state.people, current.delegateWho),
-                    projects: choices.filteredProjects.map((project) => project.id),
-                    exactProject: Boolean(choices.exactMatch),
-                    similar: similar.tasks.map((similarTask) => similarTask.id),
-                    similarProjects: Object.fromEntries(similar.projectTitles),
-                    timeEstimates: resolveTimeEstimateOptions(current.timeEstimate ?? undefined),
-                },
-            };
-        },
-    };
-}
 
 const PRESS_LABELS: Record<string, [string, string?]> = {
     yes: ['inbox.yes'],
@@ -356,7 +165,6 @@ const pick = (options: readonly ProcessInboxViewOption[] | undefined, match: (op
     if (!option) throw new Error(`No option ${what}`);
     return option.edit;
 };
-
 
 export async function performProcessInboxAction(backend: ReplayBackend, action: ProcessInboxAction, t: Translate): Promise<void> {
     const view = backend.view();
@@ -457,7 +265,6 @@ export async function performProcessInboxAction(backend: ReplayBackend, action: 
     }
 }
 
-
 export function observeProcessInbox(
     backend: ReplayBackend,
     recorder: WriteRecorder,
@@ -482,12 +289,4 @@ export function observeProcessInbox(
         writes,
         toasts: toastEntries,
     }) as ProcessInboxObservation;
-}
-
-
-export function frozenObservation(observation: ProcessInboxObservation, keep?: readonly string[]): ProcessInboxObservation {
-    const closed = typeof observation.closed === 'number' ? observation.closed > 0 : Boolean(observation.closed);
-    const entries = Object.entries({ ...observation, closed })
-        .filter(([key]) => !keep || key === 'closed' || key === 'step' || key === 'writes' || key === 'toasts' || keep.includes(key));
-    return Object.fromEntries(entries) as ProcessInboxObservation;
 }

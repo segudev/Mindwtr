@@ -1,0 +1,315 @@
+{
+ "timeZone": "America/New_York",
+ "now": "2026-09-26T14:00:00.000Z",
+ "tasks": [
+  {
+   "id": "i-call",
+   "title": "Call dentist",
+   "status": "inbox",
+   "contexts": [
+    "@phone"
+   ],
+   "tags": [
+    "#health"
+   ],
+   "createdAt": "2026-09-20T12:00:00.000Z",
+   "updatedAt": "2026-09-20T12:00:00.000Z"
+  },
+  {
+   "id": "i-milk",
+   "title": "Buy milk",
+   "status": "inbox",
+   "contexts": [],
+   "tags": [
+    "#errand",
+    "#health"
+   ],
+   "createdAt": "2026-09-21T12:00:00.000Z",
+   "updatedAt": "2026-09-21T12:00:00.000Z"
+  },
+  {
+   "id": "i-archived",
+   "title": "Archived capture",
+   "status": "inbox",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-19T12:00:00.000Z",
+   "updatedAt": "2026-09-19T12:00:00.000Z",
+   "projectId": "p-old"
+  },
+  {
+   "id": "i-party",
+   "title": "Plan launch party",
+   "status": "inbox",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-18T12:00:00.000Z",
+   "updatedAt": "2026-09-18T12:00:00.000Z",
+   "projectId": "p-launch"
+  },
+  {
+   "id": "i-read",
+   "title": "Read article",
+   "status": "inbox",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-22T12:00:00.000Z",
+   "updatedAt": "2026-09-22T12:00:00.000Z",
+   "areaId": "a-home",
+   "dueDate": "2026-10-05"
+  },
+  {
+   "id": "i-deleted",
+   "title": "Deleted capture",
+   "status": "inbox",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-16T12:00:00.000Z",
+   "updatedAt": "2026-09-16T12:00:00.000Z",
+   "deletedAt": "2026-09-23T12:00:00.000Z"
+  },
+  {
+   "id": "w-alice",
+   "title": "Hear back from Alice",
+   "status": "waiting",
+   "contexts": [],
+   "tags": [
+    "#work"
+   ],
+   "createdAt": "2026-09-10T12:00:00.000Z",
+   "updatedAt": "2026-09-10T12:00:00.000Z",
+   "assignedTo": "Alice"
+  },
+  {
+   "id": "w-bob",
+   "title": "Invoice from Bob",
+   "status": "waiting",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-12T12:00:00.000Z",
+   "updatedAt": "2026-09-12T12:00:00.000Z",
+   "assignedTo": "Bob"
+  },
+  {
+   "id": "w-landlord",
+   "title": "Landlord answer",
+   "status": "waiting",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-15T12:00:00.000Z",
+   "updatedAt": "2026-09-15T12:00:00.000Z"
+  },
+  {
+   "id": "s-piano",
+   "title": "Learn piano",
+   "status": "someday",
+   "contexts": [],
+   "tags": [
+    "#music"
+   ],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "viewSectionIds": {
+    "someday": "s-later"
+   }
+  },
+  {
+   "id": "s-novel",
+   "title": "Write a novel",
+   "status": "someday",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-05T12:00:00.000Z",
+   "updatedAt": "2026-09-05T12:00:00.000Z"
+  },
+  {
+   "id": "r-wifi",
+   "title": "Wifi password",
+   "status": "reference",
+   "contexts": [],
+   "tags": [
+    "#home"
+   ],
+   "createdAt": "2026-09-03T12:00:00.000Z",
+   "updatedAt": "2026-09-03T12:00:00.000Z"
+  },
+  {
+   "id": "r-manual",
+   "title": "Oven manual",
+   "status": "reference",
+   "contexts": [],
+   "tags": [
+    "#home",
+    "#kitchen"
+   ],
+   "createdAt": "2026-09-04T12:00:00.000Z",
+   "updatedAt": "2026-09-04T12:00:00.000Z",
+   "areaId": "a-home"
+  },
+  {
+   "id": "d-taxes",
+   "title": "Filed taxes",
+   "status": "done",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-15T12:00:00.000Z",
+   "updatedAt": "2026-09-15T12:00:00.000Z",
+   "completedAt": "2026-09-23T10:00:00.000Z"
+  },
+  {
+   "id": "d-rent",
+   "title": "Paid rent",
+   "status": "done",
+   "contexts": [],
+   "tags": [
+    "#money"
+   ],
+   "createdAt": "2026-09-14T12:00:00.000Z",
+   "updatedAt": "2026-09-14T12:00:00.000Z",
+   "completedAt": "2026-09-22T10:00:00.000Z"
+  },
+  {
+   "id": "r-old",
+   "title": "Old launch brief",
+   "status": "reference",
+   "contexts": [],
+   "tags": [
+    "#home"
+   ],
+   "createdAt": "2026-09-02T12:00:00.000Z",
+   "updatedAt": "2026-09-02T12:00:00.000Z",
+   "projectId": "p-old"
+  },
+  {
+   "id": "n-post",
+   "title": "Draft launch post",
+   "status": "next",
+   "contexts": [
+    "@desk"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-19T12:00:00.000Z",
+   "updatedAt": "2026-09-19T12:00:00.000Z",
+   "projectId": "p-launch"
+  },
+  {
+   "id": "n-copy",
+   "title": "Review copy",
+   "status": "next",
+   "contexts": [],
+   "tags": [
+    "#work"
+   ],
+   "createdAt": "2026-09-19T12:00:00.000Z",
+   "updatedAt": "2026-09-19T12:00:00.000Z",
+   "projectId": "p-launch"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-launch",
+   "title": "Launch",
+   "status": "active",
+   "color": "#2563eb",
+   "order": 0,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "areaId": "a-work"
+  },
+  {
+   "id": "p-home",
+   "title": "Home Repairs",
+   "status": "active",
+   "color": "#94a3b8",
+   "order": 1,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "areaId": "a-home"
+  },
+  {
+   "id": "p-apple",
+   "title": "apple orchard",
+   "status": "active",
+   "color": "#94a3b8",
+   "order": 2,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "p-spanish",
+   "title": "Learn Spanish",
+   "status": "someday",
+   "color": "#94a3b8",
+   "order": 3,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "areaId": "a-home"
+  },
+  {
+   "id": "p-old",
+   "title": "Old stuff",
+   "status": "archived",
+   "color": "#94a3b8",
+   "order": 4,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "areaId": "a-work"
+  },
+  {
+   "id": "p-gone",
+   "title": "Removed",
+   "status": "active",
+   "color": "#94a3b8",
+   "order": 5,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z",
+   "deletedAt": "2026-09-02T12:00:00.000Z"
+  }
+ ],
+ "areas": [
+  {
+   "id": "a-home",
+   "name": "Home",
+   "color": "#16a34a",
+   "order": 1,
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "a-work",
+   "name": "Work",
+   "color": "#2563eb",
+   "order": 0,
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "a-gone",
+   "name": "Old area",
+   "color": "#94a3b8",
+   "order": 2,
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-02T12:00:00.000Z",
+   "deletedAt": "2026-09-02T12:00:00.000Z"
+  }
+ ],
+ "settings": {
+  "gtd": {
+   "viewSections": {
+    "someday": [
+     {
+      "id": "s-later",
+      "title": "Later",
+      "order": 0
+     }
+    ]
+   }
+  }
+ }
+}

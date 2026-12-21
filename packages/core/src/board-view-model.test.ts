@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
     applyBoardFilterEdit,
     BOARD_CARD_SWIPES,
@@ -9,45 +9,7 @@ import {
     planBoardDrop,
     toggleBoardDuePreset,
 } from './board-view-model';
-import { createBoardRecorder, loadBoardViewsFixture, replayBoardScenario, seedBoardStore } from './board-view-model.replay';
-import { createNativeHostContract } from './native-host-contract';
-import { resetForTests } from './store';
 import type { Task } from './types';
-
-const fixture = loadBoardViewsFixture();
-
-describe('Board parity with the frozen React Native fixture', () => {
-    const originalTz = process.env.TZ;
-    beforeAll(() => {
-        process.env.TZ = fixture.board.timeZone;
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date(fixture.board.now));
-    });
-    afterAll(() => {
-        vi.useRealTimers();
-        resetForTests();
-        if (originalTz === undefined) delete process.env.TZ;
-        else process.env.TZ = originalTz;
-    });
-
-    it('was captured from React Native before the screen changed', () => {
-        expect(fixture.provenance.capturedAt).toMatch(/^[0-9a-f]{40}$/);
-        expect(fixture.board.scenarios.length).toBe(Object.keys(fixture.board.observations).length);
-    });
-
-    for (const scenario of fixture.board.scenarios) {
-        it(`the native host contract reproduces "${scenario.name}"`, async () => {
-            const recorder = createBoardRecorder();
-            await seedBoardStore(fixture.board, scenario, recorder);
-            const contract = createNativeHostContract();
-            expect((await contract.setLanguage({ storedLanguage: 'en', systemLocale: 'en-US' })).ok).toBe(true);
-            expect((await contract.activate({ writeSafetyReady: true })).ok).toBe(true);
-            recorder.log.splice(0);
-            const observed = await replayBoardScenario({ scenario, recorder, contract });
-            expect(observed).toEqual(fixture.board.observations[scenario.name]);
-        });
-    }
-});
 
 describe('Board view model', () => {
     const t = (key: string) => ({

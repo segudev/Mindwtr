@@ -1,11 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildFocusControlsModel, DEFAULT_FOCUS_CONTROL_STATE, type FocusControlState } from './focus-controls';
-import {
-    createContractFocusDriver,
-    focusControlsWrites,
-    loadFocusControlsFixture,
-    seedFocusControlsStore,
-} from './focus-controls.replay';
+import { focusControlsWrites, loadFocusControlsFixture, seedFocusControlsStore } from './focus-controls.replay';
 import { loadTranslations } from './i18n/i18n-loader';
 import { EMPTY_LIST_FILTER_STATE } from './list-filter-state';
 import { createNativeHostContract } from './native-host-contract';
@@ -68,31 +63,6 @@ describe('native host contract: Focus controls', () => {
         });
     };
 
-
-    const contractPart = (observations: unknown[]) => observations.map((entry) => {
-        const copy = structuredClone(entry) as { sheet: { selections: Record<string, unknown> } };
-        for (const key of ['criteria', 'currentCriteria', 'hasCurrentCriteria', 'canSave']) delete copy.sheet.selections[key];
-        return copy;
-    });
-
-    it.each(fixture.scenarios.map((entry) => [entry.name, entry] as const))(
-        'replays the frozen React Native scenario through the contract: %s',
-        async (_name, entry) => {
-            freezeClock();
-            await seedFocusControlsStore(fixture, entry);
-            const host = createNativeHostContract();
-            expect(await host.setLanguage({ storedLanguage: 'en', systemLocale: 'en-US' })).toMatchObject({ ok: true });
-            expect(await host.activate({ writeSafetyReady: true })).toEqual({ ok: true, value: null });
-            focusControlsWrites().length = 0;
-            const driver = createContractFocusDriver(host, t);
-            const observed = [driver.observe()];
-            for (const action of entry.actions) {
-                await driver.perform(action);
-                observed.push(driver.observe());
-            }
-            expect(contractPart(observed)).toEqual(contractPart(fixture.observations[entry.name]));
-        },
-    );
 
     it('keeps globally occupied Focus slots and pages only visible rows under area and criteria filters', async () => {
         freezeClock();

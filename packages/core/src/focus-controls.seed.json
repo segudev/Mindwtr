@@ -1,0 +1,490 @@
+{
+ "timeZone": "America/New_York",
+ "now": "2026-09-23T14:00:00.000Z",
+ "tasks": [
+  {
+   "id": "f1",
+   "title": "Draft plan",
+   "status": "next",
+   "contexts": [
+    "@office"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-10T12:00:00.000Z",
+   "updatedAt": "2026-09-10T12:00:00.000Z",
+   "isFocusedToday": true,
+   "focusOrder": 1,
+   "projectId": "p-launch",
+   "priority": "high",
+   "timeEstimate": "30min",
+   "dueDate": "2026-09-28T16:30"
+  },
+  {
+   "id": "f2",
+   "title": "Email Sam",
+   "status": "next",
+   "contexts": [
+    "@phone"
+   ],
+   "tags": [
+    "#work"
+   ],
+   "createdAt": "2026-09-11T12:00:00.000Z",
+   "updatedAt": "2026-09-11T12:00:00.000Z",
+   "isFocusedToday": true,
+   "focusOrder": 0,
+   "energyLevel": "low",
+   "dueDate": "2026-09-29"
+  },
+  {
+   "id": "f3",
+   "title": "Water plants",
+   "status": "next",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-12T12:00:00.000Z",
+   "updatedAt": "2026-09-12T12:00:00.000Z",
+   "isFocusedToday": true,
+   "focusOrder": 2,
+   "projectId": "p-garden",
+   "location": "Home",
+   "priority": "low"
+  },
+  {
+   "id": "n1",
+   "title": "Buy seeds",
+   "status": "next",
+   "contexts": [
+    "@errand"
+   ],
+   "tags": [
+    "#garden"
+   ],
+   "createdAt": "2026-09-13T12:00:00.000Z",
+   "updatedAt": "2026-09-13T12:00:00.000Z",
+   "projectId": "p-garden",
+   "energyLevel": "high",
+   "priority": "medium",
+   "timeEstimate": "15min"
+  },
+  {
+   "id": "n2",
+   "title": "Call bank",
+   "status": "next",
+   "contexts": [
+    "@phone",
+    "@office"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-14T12:00:00.000Z",
+   "updatedAt": "2026-09-14T12:00:00.000Z",
+   "priority": "urgent",
+   "dueDate": "2026-09-25",
+   "assignedTo": "Ana"
+  },
+  {
+   "id": "n3",
+   "title": "Read book",
+   "status": "next",
+   "contexts": [],
+   "tags": [
+    "#home"
+   ],
+   "createdAt": "2026-09-05T12:00:00.000Z",
+   "updatedAt": "2026-09-05T12:00:00.000Z",
+   "location": "Office"
+  },
+  {
+   "id": "n4",
+   "title": "Alpha task",
+   "status": "next",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-15T12:00:00.000Z",
+   "updatedAt": "2026-09-15T12:00:00.000Z",
+   "projectId": "p-alpha",
+   "timeEstimate": "1hr",
+   "assignedTo": "ben"
+  },
+  {
+   "id": "n5",
+   "title": "Plan sprint",
+   "status": "next",
+   "contexts": [
+    "@office"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-16T12:00:00.000Z",
+   "updatedAt": "2026-09-16T12:00:00.000Z",
+   "projectId": "p-launch",
+   "energyLevel": "medium",
+   "priority": "high"
+  },
+  {
+   "id": "s1",
+   "title": "Pay rent",
+   "status": "next",
+   "contexts": [
+    "@home"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-17T12:00:00.000Z",
+   "updatedAt": "2026-09-17T12:00:00.000Z",
+   "dueDate": "2026-09-23"
+  },
+  {
+   "id": "s2",
+   "title": "Standup",
+   "status": "next",
+   "contexts": [],
+   "tags": [],
+   "createdAt": "2026-09-18T12:00:00.000Z",
+   "updatedAt": "2026-09-18T12:00:00.000Z",
+   "startTime": "2026-09-23T15:00",
+   "projectId": "p-launch"
+  },
+  {
+   "id": "r1",
+   "title": "Check insurance",
+   "status": "next",
+   "contexts": [],
+   "tags": [
+    "#admin"
+   ],
+   "createdAt": "2026-09-19T12:00:00.000Z",
+   "updatedAt": "2026-09-19T12:00:00.000Z",
+   "reviewAt": "2026-09-20"
+  },
+  {
+   "id": "u1",
+   "title": "Plan trip",
+   "status": "next",
+   "contexts": [
+    "@home"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-20T12:00:00.000Z",
+   "updatedAt": "2026-09-20T12:00:00.000Z",
+   "startTime": "2026-09-26"
+  },
+  {
+   "id": "w1",
+   "title": "Hear back from Kim",
+   "status": "waiting",
+   "contexts": [
+    "@phone"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-06T12:00:00.000Z",
+   "updatedAt": "2026-09-06T12:00:00.000Z"
+  },
+  {
+   "id": "d1",
+   "title": "Old chore",
+   "status": "done",
+   "contexts": [
+    "@done"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-04T12:00:00.000Z",
+   "updatedAt": "2026-09-04T12:00:00.000Z",
+   "completedAt": "2026-09-04T12:00:00.000Z"
+  },
+  {
+   "id": "pk1",
+   "title": "Parked step",
+   "status": "next",
+   "contexts": [
+    "@parked"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-07T12:00:00.000Z",
+   "updatedAt": "2026-09-07T12:00:00.000Z",
+   "projectId": "p-parked"
+  },
+  {
+   "id": "fut",
+   "title": "Far future",
+   "status": "next",
+   "contexts": [
+    "@later"
+   ],
+   "tags": [],
+   "createdAt": "2026-09-08T12:00:00.000Z",
+   "updatedAt": "2026-09-08T12:00:00.000Z",
+   "startTime": "2026-11-20"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-launch",
+   "title": "Launch",
+   "status": "active",
+   "color": "#2563eb",
+   "order": 0,
+   "tagIds": [],
+   "areaId": "a-work",
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "p-garden",
+   "title": "Garden",
+   "status": "active",
+   "color": "#16a34a",
+   "order": 1,
+   "tagIds": [],
+   "areaId": "a-home",
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "p-alpha",
+   "title": "Alpha",
+   "status": "active",
+   "color": "#94a3b8",
+   "order": 1,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "p-idle",
+   "title": "Idle",
+   "status": "active",
+   "color": "#94a3b8",
+   "order": 2,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "p-parked",
+   "title": "Parked",
+   "status": "someday",
+   "color": "#94a3b8",
+   "order": 3,
+   "tagIds": [],
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  }
+ ],
+ "areas": [
+  {
+   "id": "a-home",
+   "name": "Home",
+   "color": "#16a34a",
+   "order": 1,
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  },
+  {
+   "id": "a-work",
+   "name": "Work",
+   "color": "#2563eb",
+   "order": 0,
+   "createdAt": "2026-09-01T12:00:00.000Z",
+   "updatedAt": "2026-09-01T12:00:00.000Z"
+  }
+ ],
+ "settings": {
+  "base": {
+   "features": {},
+   "gtd": {},
+   "savedFilters": [
+    {
+     "id": "sf-phone",
+     "name": "Phone calls",
+     "icon": "📞",
+     "view": "focus",
+     "criteria": {
+      "contexts": [
+       "@phone"
+      ]
+     },
+     "sortBy": "due",
+     "groupBy": "context",
+     "createdAt": "2026-09-01T12:00:00.000Z",
+     "updatedAt": "2026-09-01T12:00:00.000Z"
+    },
+    {
+     "id": "sf-work",
+     "name": "Work area",
+     "view": "focus",
+     "criteria": {
+      "areas": [
+       "a-work"
+      ],
+      "priority": [
+       "urgent",
+       "high"
+      ],
+      "startDateRange": {
+       "from": "2026-09-01",
+       "to": "2026-09-30"
+      }
+     },
+     "sortBy": "priority",
+     "sortOrder": "desc",
+     "createdAt": "2026-09-02T12:00:00.000Z",
+     "updatedAt": "2026-09-02T12:00:00.000Z"
+    },
+    {
+     "id": "sf-list",
+     "name": "List only",
+     "view": "list",
+     "criteria": {
+      "tags": [
+       "#work"
+      ]
+     },
+     "createdAt": "2026-09-03T12:00:00.000Z",
+     "updatedAt": "2026-09-03T12:00:00.000Z"
+    },
+    {
+     "id": "sf-gone",
+     "name": "Gone",
+     "view": "focus",
+     "criteria": {
+      "tags": [
+       "#home"
+      ]
+     },
+     "createdAt": "2026-09-03T12:00:00.000Z",
+     "updatedAt": "2026-09-05T12:00:00.000Z",
+     "deletedAt": "2026-09-05T12:00:00.000Z"
+    },
+    {
+     "id": "sf-loc",
+     "name": "At the office",
+     "view": "focus",
+     "criteria": {
+      "locations": [
+       "Office"
+      ],
+      "hasDescription": false
+     },
+     "createdAt": "2026-09-04T12:00:00.000Z",
+     "updatedAt": "2026-09-04T12:00:00.000Z"
+    }
+   ]
+  },
+  "prioritiesOff": {
+   "features": {
+    "priorities": false
+   },
+   "gtd": {
+    "focusGroupBy": "priority"
+   },
+   "savedFilters": [
+    {
+     "id": "sf-phone",
+     "name": "Phone calls",
+     "icon": "📞",
+     "view": "focus",
+     "criteria": {
+      "contexts": [
+       "@phone"
+      ]
+     },
+     "sortBy": "due",
+     "groupBy": "context",
+     "createdAt": "2026-09-01T12:00:00.000Z",
+     "updatedAt": "2026-09-01T12:00:00.000Z"
+    },
+    {
+     "id": "sf-work",
+     "name": "Work area",
+     "view": "focus",
+     "criteria": {
+      "areas": [
+       "a-work"
+      ],
+      "priority": [
+       "urgent",
+       "high"
+      ],
+      "startDateRange": {
+       "from": "2026-09-01",
+       "to": "2026-09-30"
+      }
+     },
+     "sortBy": "priority",
+     "sortOrder": "desc",
+     "createdAt": "2026-09-02T12:00:00.000Z",
+     "updatedAt": "2026-09-02T12:00:00.000Z"
+    },
+    {
+     "id": "sf-list",
+     "name": "List only",
+     "view": "list",
+     "criteria": {
+      "tags": [
+       "#work"
+      ]
+     },
+     "createdAt": "2026-09-03T12:00:00.000Z",
+     "updatedAt": "2026-09-03T12:00:00.000Z"
+    },
+    {
+     "id": "sf-gone",
+     "name": "Gone",
+     "view": "focus",
+     "criteria": {
+      "tags": [
+       "#home"
+      ]
+     },
+     "createdAt": "2026-09-03T12:00:00.000Z",
+     "updatedAt": "2026-09-05T12:00:00.000Z",
+     "deletedAt": "2026-09-05T12:00:00.000Z"
+    },
+    {
+     "id": "sf-loc",
+     "name": "At the office",
+     "view": "focus",
+     "criteria": {
+      "locations": [
+       "Office"
+      ],
+      "hasDescription": false
+     },
+     "createdAt": "2026-09-04T12:00:00.000Z",
+     "updatedAt": "2026-09-04T12:00:00.000Z"
+    }
+   ]
+  },
+  "groupProject": {
+   "features": {},
+   "gtd": {
+    "focusGroupBy": "project"
+   },
+   "savedFilters": []
+  },
+  "timeEstimatesOff": {
+   "features": {
+    "timeEstimates": false
+   },
+   "gtd": {},
+   "savedFilters": []
+  }
+ },
+ "scenarios": [
+  {
+   "name": "default view",
+   "settings": "base"
+  },
+  {
+   "name": "a stored project grouping",
+   "settings": "groupProject"
+  },
+  {
+   "name": "priority rules with priorities off",
+   "settings": "prioritiesOff"
+  },
+  {
+   "name": "time estimates off",
+   "settings": "timeEstimatesOff"
+  }
+ ]
+}
