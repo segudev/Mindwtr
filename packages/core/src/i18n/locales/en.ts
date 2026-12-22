@@ -745,6 +745,7 @@ export const en: Record<string, string> = {
         'things.rename': 'Rename',
         'things.createAndMove': 'New project "{{name}}"',
         'things.moved': 'Moved',
+        'things.created': 'To-do added',
         'things.dropFailed': 'Could not move these items. The list has been refreshed.',
         'things.moveUp': 'Move Up',
         'things.moveDown': 'Move Down',

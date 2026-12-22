@@ -252,6 +252,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     var editor by mutableStateOf<TaskEditor?>(null); private set
     internal var listDropTargets: ListDropTargets? = null
+    internal val plus = PlusDrag(this)
     internal val taskCard = TaskCardModel(cardShell(), saved)
     private val drafts = EditorDrafts(File(app.noBackupFilesDir, "editor"))
 
@@ -1756,9 +1757,24 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    internal fun openedCapture(view: JSONObject, text: String) {
+    internal fun openPlacedCapture(place: JSONObject): Unit = menu.whenIdle {
+        if (capture != null || captureModal.open != null) return@whenIdle
+        perform { runtime ->
+            val view = runtime.menuRead("placedCapture", place.toString())
+            ui { openedCapture(view, "", place) }
+        }
+    }
+
+    internal fun openPlacedHeading(projectId: String, place: JSONObject): Unit = menu.whenIdle {
+        perform { runtime ->
+            val anchors = runtime.menuRead("headingPlace", place.toString())
+            ui { if (openProjectId == projectId) projectDetails.sectionDraft = SectionDraft(null, "", anchors) }
+        }
+    }
+
+    internal fun openedCapture(view: JSONObject, text: String, place: JSONObject? = null) {
         captureInFlight = null
-        keepCapture(CaptureDraft.opened(view).copy(text = text))
+        keepCapture(CaptureDraft.opened(view, place).copy(text = text))
         val addAnother = view.getJSONObject("addAnother")
         if (prefs.getString(ADD_ANOTHER_KEY, null) == "true" && !addAnother.getBoolean("value")) editCapture(addAnother.getJSONObject("edit"))
     }
@@ -1925,6 +1941,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private fun finishCapture(reply: JSONObject) {
         val current = capture ?: return
         val fresh = current.copy(pending = null, captureId = UUID.randomUUID().toString())
+        reply.menuText("undo")?.let { menu.offerUndo("things.created", it) }
         when (reply.getString("kind")) {
             "saved" -> when (reply.getString("next")) {
                 "open" -> {
@@ -1932,6 +1949,13 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     openSavedTask(reply.getString("taskId"), reply.menuText("projectId"))
                 }
                 "addAnother" -> {
+                    current.place?.let { place ->
+                        keepCapture(null)
+                        val next = JSONObject(place.toString())
+                        if (next.getString("list") != "upcoming") next.put("id", reply.getString("taskId")).put("after", true)
+                        openPlacedCapture(next)
+                        return
+                    }
                     val list = menu.list
                     if (list in THINGS_LISTS) {
                         keepCapture(null)

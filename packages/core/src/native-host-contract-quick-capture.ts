@@ -74,6 +74,7 @@ export type QuickCaptureDeps = {
     /** The user's date settings for the Date chip; the global configuration only where no host passes them (voice tests). */
     dateFormatting?: () => DateFormattingConfig;
     requestIdPattern: RegExp;
+    created: (taskId: string) => string;
 };
 
 export type NativeQuickCapturePickerKind = 'project' | 'area' | 'context' | 'priority' | 'destination';
@@ -146,6 +147,7 @@ export type NativeQuickCaptureSubmitResult =
     | (Omit<QuickCaptureSaved, 'highlightTaskId'> & {
 
         reset: { text: string; options: QuickCaptureOptions } | null;
+        undo?: string;
     })
 
     | { kind: 'refused'; notice: QuickCaptureNotice }
@@ -222,7 +224,19 @@ const validCanvas = (value: unknown) => value === undefined || (isObjectRecord(v
     && (value.reminderPolicy === undefined || normalizeTaskReminderPolicy(value.reminderPolicy) !== undefined)
     && (value.repeat === undefined || ['daily', 'weekly', 'monthly', 'yearly'].some(rule => rule === value.repeat)));
 
-const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | 'sectionId' | 'audioDestination' | 'status' | 'startDefault' | 'canvas'>, (value: unknown) => boolean> = {
+const isEdge = (value: unknown): value is Record<string, unknown> => isObjectRecord(value)
+    && isText(value.id) && value.id.length > 0 && (value.edge === 'before' || value.edge === 'after');
+const validPlace = (value: unknown) => value === undefined || (isObjectRecord(value)
+    && hasKeys(value, [], ['insertion', 'viewSectionId'])
+    && (value.viewSectionId === undefined || isText(value.viewSectionId))
+    && (value.insertion === undefined || (isEdge(value.insertion)
+        && hasKeys(value.insertion, ['list', 'id', 'edge'], ['fallback', 'flat'])
+        && isText(value.insertion.list)
+        && (value.insertion.fallback === undefined || isEdge(value.insertion.fallback))
+        && (value.insertion.flat === undefined || typeof value.insertion.flat === 'boolean'))));
+
+const OPTIONAL_OPTIONS = ['destination', 'sectionId', 'audioDestination', 'status', 'startDefault', 'canvas', 'place'] as const;
+const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, typeof OPTIONAL_OPTIONS[number]>, (value: unknown) => boolean> = {
     note: (value) => isText(value, NOTE_LIMIT),
     dueDate: (value) => readOptionDate(value) !== undefined,
     dueDateHasTime: (value) => typeof value === 'boolean',
@@ -238,7 +252,7 @@ const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | '
 const readOptions = (value: unknown): QuickCaptureOptions | null => {
     if (!isObjectRecord(value)) return null;
     const keys = Object.keys(OPTION_CHECKS) as (keyof typeof OPTION_CHECKS)[];
-    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status', 'startDefault', 'canvas']) || !validCanvas(value.canvas) || !keys.every((key) => key in value && OPTION_CHECKS[key](value[key]))
+    if (!hasKeys(value, keys, OPTIONAL_OPTIONS) || !validCanvas(value.canvas) || !validPlace(value.place) || !keys.every((key) => key in value && OPTION_CHECKS[key](value[key]))
         || (value.status !== undefined && value.status !== 'next')
         || (value.startDefault !== undefined && !isCaptureDate(value.startDefault))
         || (value.destination !== undefined && !readCaptureDestination(value.destination))
@@ -272,7 +286,7 @@ const isNonemptyText = (value: unknown): value is string => isText(value, TEXT_L
 const readOriginalOptions = (value: unknown): QuickCaptureOptions | null => {
     if (!isObjectRecord(value)) return null;
     const keys = Object.keys(OPTION_CHECKS) as (keyof typeof OPTION_CHECKS)[];
-    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status', 'startDefault', 'canvas']) || !validCanvas(value.canvas)
+    if (!hasKeys(value, keys, OPTIONAL_OPTIONS) || !validCanvas(value.canvas) || !validPlace(value.place)
         || (value.status !== undefined && value.status !== 'next')
         || (value.startDefault !== undefined && !isCaptureDate(value.startDefault))
         || (value.destination !== undefined && !readCaptureDestination(value.destination))
@@ -285,6 +299,7 @@ const readOriginalOptions = (value: unknown): QuickCaptureOptions | null => {
         ...(value.audioDestination !== undefined ? { audioDestination: readCaptureDestinationSnapshot(value.audioDestination)! } : {}),
         ...(typeof value.sectionId === 'string' ? { sectionId: value.sectionId } : {}),
         ...(value.canvas !== undefined ? { canvas: value.canvas } : {}),
+        ...(value.place !== undefined ? { place: value.place } : {}),
         ...(value.startDefault !== undefined ? { startDefault: value.startDefault } : {}),
         ...(value.status === 'next' ? { status: 'next' } : {}) } as QuickCaptureOptions;
 };
@@ -1024,7 +1039,8 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                         const next = openAfterSave ? 'open' : options.addAnother ? 'addAnother' : 'close';
                         return {
                             ok: true,
-                            value: { kind: 'saved', taskId, projectId, next, reset: next === 'addAnother' ? { text: '', options: freshOptions(true) } : null },
+                            value: { kind: 'saved', taskId, projectId, next, reset: next === 'addAnother' ? { text: '', options: freshOptions(true) } : null,
+                                ...(options.place ? { undo: deps.created(taskId) } : {}) },
                         };
                     };
                     const owned = ownedContext(input.captureId, [plan.text], options);
@@ -1045,7 +1061,9 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                             context: owned,
                             actions: {
                                 addProject: projects.addProject,
-                                addTask: (title, props) => useTaskStore.getState().addTask(title, props, { captureId: input.captureId }),
+                                addTask: (title, props) => useTaskStore.getState().addTask(title, props, {
+                                    captureId: input.captureId, insertion: options.place?.insertion,
+                                }),
                             },
                             openAfterSave,
                         });

@@ -27,6 +27,7 @@ import type { StoreActionResult } from './store-types';
 import { getQuickDateLabel } from './task-editor-schedule';
 import { getRetainedTaskContexts } from './task-token-usage';
 import { normalizeTaxonomyToken } from './taxonomy-catalog';
+import type { ThingsInsertion } from './things-insertion';
 import type { AppSettings, Area, Project, Section, Task, TaskPriority } from './types';
 
 export type QuickCaptureOptions = {
@@ -42,6 +43,8 @@ export type QuickCaptureOptions = {
         reminderPolicy?: Task['reminderPolicy'];
         repeat?: 'daily' | 'weekly' | 'monthly' | 'yearly';
     };
+
+    place?: { insertion?: ThingsInsertion; viewSectionId?: string };
 
     note: string;
 
@@ -487,6 +490,10 @@ const presetUnderOptions = (initialProps: Partial<Task> | undefined, options: Qu
     return sectionId && projectId && options.projectId === projectId ? { ...rest, sectionId } : rest;
 };
 
+const placedSectionId = ({ place, sectionId }: QuickCaptureOptions, sections: QuickCaptureContext['sections']) => (
+    place && !sections?.some(section => section.id === sectionId && !section.deletedAt) ? undefined : sectionId
+);
+
 export function resolveQuickCaptureDestination(text: string, options: QuickCaptureOptions, context: Pick<QuickCaptureContext,
     'projects' | 'areas' | 'sections' | 'initialProps' | 'parseOptions' | 'now'>) {
     if (options.audioDestination) {
@@ -498,7 +505,7 @@ export function resolveQuickCaptureDestination(text: string, options: QuickCaptu
     const parsed = parseQuickAdd(text.trim(), [...context.projects], context.now, [...context.areas], context.parseOptions);
     return resolveCaptureDestination({ parsed, projects: context.projects, areas: context.areas, sections: context.sections,
         initialProps: { ...context.initialProps, projectId: options.projectId ?? undefined,
-            sectionId: options.sectionId ?? (context.initialProps?.projectId === options.projectId ? context.initialProps?.sectionId : undefined),
+            sectionId: placedSectionId(options, context.sections) ?? (context.initialProps?.projectId === options.projectId ? context.initialProps?.sectionId : undefined),
             areaId: options.areaId ?? undefined }, selectedAreaId: options.areaId, destination: options.destination });
 }
 
@@ -575,6 +582,7 @@ export function buildQuickCaptureRequest(
                 if (canvas?.checklist?.length) taskProps.checklist = canvas.checklist;
                 if (canvas?.reminderPolicy) taskProps.reminderPolicy = canvas.reminderPolicy;
                 if (canvas?.repeat) taskProps.recurrence = { rule: canvas.repeat };
+                if (options.place?.viewSectionId && taskProps.status === 'someday') taskProps.viewSectionIds = { someday: options.place.viewSectionId };
                 return taskProps;
             },
         },

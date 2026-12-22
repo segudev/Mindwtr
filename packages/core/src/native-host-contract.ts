@@ -282,6 +282,7 @@ import {
 } from './native-host-contract-menu-views';
 import { createReviewViewMethods } from './native-host-contract-review-views';
 import { createListDrops } from './native-host-contract-drop';
+import { createPlaceMethods } from './native-host-contract-place';
 import { createThingsMethods } from './native-host-contract-things';
 import { buildThingsHome } from './native-host-contract-things-home';
 import { getThingsDay } from './things-lists';
@@ -1712,6 +1713,12 @@ export function createNativeHostContract(options: {
 
         ...menuViewMethods,
         dropListRows: drops.dropListRows,
+        ...createPlaceMethods({
+            drops,
+            readiness,
+            save,
+            getQuickCaptureView: (input): NativeHostResult<NativeQuickCaptureView> => contract.getQuickCaptureView(input),
+        }),
         ...createThingsMethods({
             drops,
             readiness,
@@ -1761,6 +1768,7 @@ export function createNativeHostContract(options: {
             formatDate: () => createDateFormatter(dateFormatting()),
             revision: (now) => `${revision()}:${displayRevision(now)}`,
             requestIdPattern: CAPTURE_ID_PATTERN,
+            created: drops.created,
         }),
 
         ...createEntryPointMethods({ readiness, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN, attachments: () => options.attachments ?? null }),

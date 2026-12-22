@@ -3,12 +3,14 @@ import { getThingsCreateDefaults, getThingsDay, getThingsUpcomingDay, type Thing
 import { buildThingsListContent, type ThingsGroup, type ThingsListInput } from './things-lists-model';
 import { planThingsReorder } from './things-reorder';
 import { ORDER_STEP, sparseOrderForMove } from './sparse-order';
+import { compareSomedayTasks, sortTasks, sortTasksByBoardOrder } from './task-utils';
 import type { Task } from './types';
 
-export type ThingsInsertion = {
+export type ThingsInsertionEdge = { id: string; edge: 'before' | 'after' };
+export type ThingsInsertion = ThingsInsertionEdge & {
     list: ThingsList;
-    id: string;
-    edge: 'before' | 'after';
+    fallback?: ThingsInsertionEdge;
+    flat?: boolean;
 };
 
 export function getThingsGroupDefaults(list: ThingsList, group: ThingsGroup, anchor: Task | undefined, now: Date, tag: string) {
@@ -23,12 +25,20 @@ export function getThingsGroupDefaults(list: ThingsList, group: ThingsGroup, anc
     return defaults;
 }
 
+const flatOrder = (list: ThingsList, tasks: Task[]) => (
+    sortTasksByBoardOrder(list === 'someday' ? tasks.sort(compareSomedayTasks) : sortTasks(tasks))
+);
+
 export function thingsInsertionUpdates(input: ThingsListInput, created: Task, position: ThingsInsertion) {
     const updates = new Map<string, Partial<Task>>();
-    const group = buildThingsListContent(input).groups.find(g => g.tasks.some(task => task.id === created.id));
-    if (!group) return updates;
-    const peers = group.tasks.filter(task => !isProjectedRecurringTask(task));
-    const plan = planThingsReorder(peers.map(task => task.id), [created.id], position);
+    const { groups } = buildThingsListContent(input);
+    const tasks = position.flat
+        ? flatOrder(input.list, groups.flatMap(group => group.tasks))
+        : groups.find(group => group.tasks.some(task => task.id === created.id))?.tasks ?? [];
+    const peers = tasks.filter(task => !isProjectedRecurringTask(task));
+    const anchor = [position, position.fallback].find(edge => edge && peers.some(task => task.id === edge.id));
+    if (!anchor) return updates;
+    const plan = planThingsReorder(peers.map(task => task.id), [created.id], anchor);
     if (!plan) return updates;
     const project = input.list.startsWith('project:');
     const orderOf = (task: Task) => project ? task.order ?? task.orderNum :

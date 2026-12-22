@@ -1160,6 +1160,10 @@ export function sortTasksBy(tasks: Task[], sortBy: TaskSortBy = 'default'): Task
     }
 }
 
+export function compareSomedayTasks(a: Task, b: Task): number {
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+}
+
 export function sortTasksByBoardOrder<T extends Pick<Task, 'boardOrder'>>(tasks: T[]): T[] {
     return [...tasks].sort((a, b) => {
         const aOrder = Number.isFinite(a.boardOrder) ? (a.boardOrder as number) : Number.POSITIVE_INFINITY;

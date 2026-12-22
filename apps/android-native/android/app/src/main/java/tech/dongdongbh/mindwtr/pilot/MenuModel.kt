@@ -22,7 +22,7 @@ private const val PAGE = 50
 private const val WINDOW = 100
 
 
-val MENU_KINDS = setOf("listDrop", "activateProject", "somedayMove", "somedayProjectMove", "taskDestinationMove", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo", "somedayUndo", "somedayTask", "somedaySection", "taskListSort", "archiveAction",
+val MENU_KINDS = setOf("listDrop", "headingCreate", "activateProject", "somedayMove", "somedayProjectMove", "taskDestinationMove", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo", "somedayUndo", "somedayTask", "somedaySection", "taskListSort", "archiveAction",
     "contextsAction", "trashAction", "reviewAction", "reviewTask", "calendarAction", "calendarCreate", "boardAction", "boardCreate",
     "bulkAction", "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder", "bulkCreate", "mindSweepAdd", "taskCompletedAt", "areaOrder", "areaColor", "areaRename", "itemIcon", "projectNextAction", "savedSearchDelete", "savedSearchSort") + SETTINGS_KINDS
 
@@ -40,6 +40,7 @@ private val LANDLESS = setOf("mindSweepAdd", "bulkCreate", "calendarSetting")
 
 internal val THINGS_AGENDA = setOf("today", "upcoming")
 internal val THINGS_LISTS = THINGS_AGENDA + setOf("anytime", "area")
+internal val PLUS_LISTS = setOf("upcoming", "anytime", "area", "someday")
 val BULK_LISTS = THINGS_LISTS + setOf("inbox", "waiting", "someday", "reference", "done")
 
 
@@ -1507,7 +1508,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
         "taskDestinationMove" -> JSONObject(action.title).put("requestId", action.id)
 
-        "listDrop", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo" -> JSONObject(action.title).put("requestId", action.id)
+        "listDrop", "headingCreate", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo" -> JSONObject(action.title).put("requestId", action.id)
         "generalSetting", "gtdSetting", "manageEditor", "manageDelete", "dataSetting", "syncPreference", "setAISetting", "calendarSetting" -> JSONObject(action.title).put("requestId", action.id)
 
         "notificationsSetting" -> JSONObject(action.title).put("requestId", action.id)
@@ -1523,7 +1524,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             runtime.menuCommand(action.kind, input(action))
         } catch (failure: Exception) {
             val refused = UPDATE_REFUSALS.any { failure.message?.startsWith(it) == true }
-                || ((action.kind in LANDLESS || action.kind == "projectNextAction") && failure.message?.startsWith("ACTION_FAILED") == true)
+                || ((action.kind in LANDLESS || action.kind == "projectNextAction" || action.kind == "headingCreate") && failure.message?.startsWith("ACTION_FAILED") == true)
             if (action.kind == "taskRowChecklistEdit") {
                 val taskId = JSONObject(action.title).getString("taskId")
                 shell.ui { shell.rowChecklistSettled(taskId, if (refused) RowChecklistOutcome.Dropped else RowChecklistOutcome.Owed) }
@@ -1549,6 +1550,16 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             if (refused && action.kind == "listDrop") {
                 shell.acknowledged(action)
                 shell.ui { shell.showToast(null, t("things.dropFailed"), "error") }
+                return@perform
+            }
+
+            if (refused && action.kind == "headingCreate") {
+                shell.acknowledged(action)
+                val input = JSONObject(action.title)
+                shell.ui {
+                    shell.projectDetails.sectionDraft = SectionDraft(null, input.getString("title"), input.getJSONObject("place"))
+                    shell.showToast(null, t("things.headingFailed"), "error")
+                }
                 return@perform
             }
 
@@ -1607,13 +1618,15 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     private fun JSONObject.text(name: String) = if (!has(name) || isNull(name)) null else getString(name)
 
 
+    internal fun offerUndo(label: String, token: String) = shell.showToast(null, t(label), "info", t("common.undo"), 5200) {
+        whenIdle { command("listDrop", JSONObject().put("undo", token)) }
+    }
+
     private fun finish(action: FailedAction, reply: JSONObject) {
         when (action.kind) {
             "listDrop" -> reply.menuText("undo")?.let { token ->
                 if (bulkView != null) bulkList?.let(::endBulk)
-                shell.showToast(null, t("things.moved"), "info", t("common.undo"), 5200) {
-                    whenIdle { command("listDrop", JSONObject().put("undo", token)) }
-                }
+                offerUndo("things.moved", token)
             }
             "taskDatesSave" -> reply.menuText("undo")?.let { token ->
                 if (bulkView != null) bulkList?.let(::endBulk)

@@ -30,6 +30,16 @@ internal fun leadingPlace(rows: List<RowBounds>, top: Float, height: Int, slot: 
     return insertionAt(rows, edge.coerceIn(rows.first().top.toFloat(), rows.last().run { this.top + this.height - 1f }), list)
 }
 
+internal fun endPlace(rows: List<DropRow>, list: String): InsertionPlace? {
+    val last = rows.lastOrNull() ?: return InsertionPlace(list, "main", null, true, "")
+    return placeAt(last, list, true)
+}
+
+internal fun sameSlot(rows: List<DropRow>, one: InsertionPlace, other: InsertionPlace): Boolean {
+    fun slot(place: InsertionPlace) = rows.indexOfFirst { it.key == place.key } + if (place.after) 1 else 0
+    return one.list == other.list && one.group == other.group && slot(one) == slot(other)
+}
+
 internal fun neighbourPlace(rows: List<DropRow>, row: DropRow, moving: Set<String>, down: Boolean, manual: Boolean): InsertionPlace? {
     val ahead = if (down) rows else rows.asReversed()
     for (target in ahead.drop(ahead.indexOf(row) + 1)) {

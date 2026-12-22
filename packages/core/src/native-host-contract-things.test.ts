@@ -342,7 +342,7 @@ it('changes the heading but not the order when a project is sorted by another fi
     const { host } = await dropFixture();
     await useTaskStore.getState().updateProject('p', { taskSortBy: 'title' });
     const page = readProject(host);
-    expect(page.drag).toEqual({ manual: false, cross: true });
+    expect(page.drag).toEqual({ manual: false, cross: true, create: ['main', 'section:a', 'section:b'] });
     const request = { list: 'project:p', revision: page.revision, position: 'start' as const };
     expect(unwrap(await host.dropListRows({ ...request, ids: ['three'], group: 'section:a', requestId: crypto.randomUUID() }))).toEqual({});
     unwrap(await host.dropListRows({ ...request, ids: ['three'], group: 'section:b', requestId: crypto.randomUUID() }));

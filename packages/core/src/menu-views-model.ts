@@ -30,7 +30,7 @@ import {
 } from './task-list-sort-options';
 import { getTaskMetadataFilterVisibility, type TaskMetadataFilterVisibility } from './task-metadata-filter-visibility';
 import { getUsedTaskTokens } from './task-token-usage';
-import { baseTextCollator, getWaitingPerson, sortDoneTasksForListView, sortTasksBy, sortTasksByBoardOrder } from './task-utils';
+import { baseTextCollator, compareSomedayTasks, getWaitingPerson, sortDoneTasksForListView, sortTasksBy, sortTasksByBoardOrder } from './task-utils';
 import type { AppSettings, Area, FilterCriteria, Project, Task, TaskSortBy, TimeEstimateFilterValue, ViewSectionDefinition } from './types';
 import {
     groupProjectsByViewSection,
@@ -53,10 +53,6 @@ export function compareWaitingTasks(a: Task, b: Task): number {
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
 }
 
-
-export function compareSomedayTasks(a: Task, b: Task): number {
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-}
 
 const byOrderThenTitle = (a: Project, b: Project) => {
     const aOrder = Number.isFinite(a.order) ? a.order : Number.POSITIVE_INFINITY;
