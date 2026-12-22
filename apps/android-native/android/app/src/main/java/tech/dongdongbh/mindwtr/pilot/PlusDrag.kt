@@ -141,7 +141,9 @@ internal fun Modifier.plusDrag(model: InboxViewModel, enabled: Boolean, shape: S
                         held = face()?.let { model.plus.begin(it, shape, start) } ?: return@awaitEachGesture
                         view.haptic(Haptic.Lift)
                     }
+                    val cancelled = change?.cancelled == true
                     event.changes.forEach { it.consume() }
+                    if (cancelled) break
                     if (change == null || held.released) {
                         if (event.changes.any { it.pressed }) swallowGesture()
                         break

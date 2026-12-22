@@ -1,5 +1,8 @@
 package tech.dongdongbh.mindwtr.pilot
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListDropTest {
+    @Test fun aReleaseTheSystemConsumedIsACancel() {
+        fun release(consumed: Boolean) = PointerInputChange(PointerId(1), 10, Offset.Zero, false, 0, Offset.Zero, true, consumed)
+        assertTrue(release(consumed = true).cancelled)
+        assertFalse(release(consumed = false).cancelled)
+    }
+
     private val work = DropRow("area:w", "areas", "main", "w", "projects", "area:w")
     private val home = DropRow("area:h", "areas", "main", "h", "projects", "area:h")
     private val project = DropRow("p", "projects", "area:w", "p")
