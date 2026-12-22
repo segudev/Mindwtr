@@ -2,36 +2,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import desktopCapability from '../../src-tauri/capabilities/default.json';
 import {
     findPendingAttachmentUploads,
-    sanitizeAppDataForRemote,
-    globalProgressTracker,
     MAX_DOWNLOAD_BYTES,
-    SyncRemoteMutationFenceLostError,
     type AppData,
 } from '@mindwtr/core';
 
 import {
     clearAttachmentPresenceStamp,
     hasCompletedAttachmentPresenceReconciliation,
-    isAttachmentPresenceReconciliationDue,
     markAttachmentPresenceReconciled,
 } from './attachment-presence-scope';
-import { DropboxFileNotFoundError } from './dropbox-sync';
 import {
     clearAttachmentSyncState,
     syncCloudAttachments,
-    syncCloudKitAttachments,
-    syncDropboxAttachments,
     syncFileAttachments,
-    syncWebdavAttachments,
-    isAttachmentDownloadBackedOff,
     type AttachmentBackendDeps,
 } from './sync-attachment-backends';
 
 const coreMocks = vi.hoisted(() => ({
     computeSha256Hex: vi.fn(),
-    webdavFileExists: vi.fn(),
-    webdavHeadFile: vi.fn(),
-    webdavMakeDirectory: vi.fn(),
     withRetry: vi.fn((operation: () => Promise<unknown>) => operation()),
 }));
 
@@ -44,11 +32,9 @@ const fsMocks = vi.hoisted(() => ({
     remove: vi.fn(),
     rename: vi.fn(),
 
-
     stat: vi.fn().mockRejectedValue(new Error('not stubbed')),
     writeFile: vi.fn(),
 }));
-
 
 const syncFsMocks = vi.hoisted(() => ({
     abandonAttachmentGeneration: vi.fn(),
@@ -67,26 +53,6 @@ const pathMocks = vi.hoisted(() => ({
     join: vi.fn(),
 }));
 
-const cloudKitMocks = vi.hoisted(() => {
-    class CloudKitAttachmentNotFoundError extends Error {}
-    return {
-        CloudKitAttachmentNotFoundError,
-        deleteCloudKitAttachmentAssets: vi.fn(),
-        fetchCloudKitAttachmentAsset: vi.fn(),
-        isCloudKitAttachmentNotFoundError: (error: unknown) => (
-            error instanceof CloudKitAttachmentNotFoundError
-        ),
-        saveCloudKitAttachmentAsset: vi.fn(),
-    };
-});
-
-const dropboxMocks = vi.hoisted(() => ({
-    downloadDropboxFile: vi.fn(),
-    getDropboxFileMetadata: vi.fn(),
-    listDropboxFolderFiles: vi.fn(),
-    uploadDropboxFile: vi.fn(),
-}));
-
 const installerMocks = vi.hoisted(() => ({
     installAttachmentDownload: vi.fn(),
 }));
@@ -97,33 +63,18 @@ vi.mock('@mindwtr/core', async (importOriginal) => {
     return {
         ...actual,
 
-
         MAX_DOWNLOAD_BYTES: 16,
         MAX_FILE_SYNC_BUFFERED_PLAINTEXT_BYTES: 15,
         computeSha256Hex: coreMocks.computeSha256Hex,
-        webdavFileExists: coreMocks.webdavFileExists,
-        webdavHeadFile: coreMocks.webdavHeadFile,
-        webdavMakeDirectory: coreMocks.webdavMakeDirectory,
         withRetry: coreMocks.withRetry,
     };
 });
 vi.mock('@tauri-apps/plugin-fs', () => fsMocks);
 vi.mock('./sync-fs', () => syncFsMocks);
 vi.mock('@tauri-apps/api/path', () => pathMocks);
-vi.mock('./cloudkit-sync', () => cloudKitMocks);
-vi.mock('./dropbox-sync', () => ({
-    downloadDropboxFile: dropboxMocks.downloadDropboxFile,
-    getDropboxFileMetadata: dropboxMocks.getDropboxFileMetadata,
-    listDropboxFolderFiles: dropboxMocks.listDropboxFolderFiles,
-    uploadDropboxFileVersioned: dropboxMocks.uploadDropboxFile,
-    DropboxConflictError: class DropboxConflictError extends Error {},
-    DropboxFileNotFoundError: class DropboxFileNotFoundError extends Error {},
-    DropboxUnauthorizedError: class DropboxUnauthorizedError extends Error {},
-}));
 vi.mock('./attachment-installer', () => ({
     installAttachmentDownload: installerMocks.installAttachmentDownload,
 }));
-
 
 const expectFoldedData = (result: AppData | boolean | null | undefined): AppData => {
     expect(typeof result === 'object' && result !== null).toBe(true);
@@ -186,7 +137,7 @@ const activationHelpers = () => ({
 const DOWNLOAD_BYTES = new Uint8Array([1, 2, 3]);
 const DOWNLOAD_BYTES_HASH = '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
 
-type DownloadBackend = 'webdav' | 'cloud' | 'dropbox' | 'cloudkit' | 'file';
+type DownloadBackend = 'cloud' | 'file';
 
 describe('desktop sync attachment backends', () => {
     beforeEach(() => {
@@ -230,17 +181,6 @@ describe('desktop sync attachment backends', () => {
         syncFsMocks.rename.mockResolvedValue(undefined);
         syncFsMocks.remove.mockResolvedValue(undefined);
         syncFsMocks.stat.mockResolvedValue({ mtimeMs: 1000, size: DOWNLOAD_BYTES.length });
-        coreMocks.webdavHeadFile.mockResolvedValue({
-            exists: false,
-            fingerprint: null,
-            etag: null,
-            lastModified: null,
-            contentLength: null,
-        });
-        dropboxMocks.getDropboxFileMetadata.mockResolvedValue({ rev: null });
-        dropboxMocks.listDropboxFolderFiles.mockResolvedValue([
-            { name: 'attachment-1.txt', pathLower: '/attachments/attachment-1.txt' },
-        ]);
     });
 
     afterEach(() => {
@@ -279,123 +219,6 @@ describe('desktop sync attachment backends', () => {
         settings: {},
     });
 
-    const runDownload = async (
-        backend: DownloadBackend,
-        appData: AppData,
-        deps: AttachmentBackendDeps,
-    ): Promise<AppData | false | null> => {
-        switch (backend) {
-            case 'webdav':
-                return syncWebdavAttachments(
-                    appData,
-                    { url: 'https://dav.example/mindwtr', username: 'alice' },
-                    'https://dav.example/mindwtr',
-                    deps,
-                );
-            case 'cloud':
-                return syncCloudAttachments(
-                    appData,
-                    { url: 'https://cloud.example/v1/data', token: 'token' },
-                    'https://cloud.example/v1',
-                    deps,
-                );
-            case 'dropbox':
-                return syncDropboxAttachments(appData, async () => 'dropbox-token', deps);
-            case 'cloudkit':
-                return syncCloudKitAttachments(appData, deps);
-            case 'file':
-                return syncFileAttachments(appData, '/sync-root', deps);
-        }
-    };
-
-    it.each<DownloadBackend>(['cloud', 'dropbox', 'cloudkit'])(
-        'asks %s nothing on the next pass for a file that answered not-found, until its backoff ends',
-        async (backend) => {
-
-            const fetcher = vi.fn(async () => errorResponse(404, 'Not Found'));
-            const deps: AttachmentBackendDeps = {
-                getTauriFetch: async () => fetcher as unknown as typeof fetch,
-                isTauriRuntimeEnv: () => true,
-                logSyncInfo: vi.fn(),
-                logSyncWarning: vi.fn(),
-                resolveWebdavPassword: vi.fn(async () => 'secret'),
-            };
-            dropboxMocks.downloadDropboxFile.mockRejectedValue(new DropboxFileNotFoundError('gone'));
-            cloudKitMocks.fetchCloudKitAttachmentAsset.mockRejectedValue(new cloudKitMocks.CloudKitAttachmentNotFoundError('attachment-record-not-found'));
-            const asked = () => (backend === 'cloud'
-                ? fetcher.mock.calls.filter((call) => String((call as unknown[])[0]).endsWith('attachments/attachment-1.txt')).length
-                : backend === 'dropbox'
-                    ? dropboxMocks.downloadDropboxFile.mock.calls.length
-                    : cloudKitMocks.fetchCloudKitAttachmentAsset.mock.calls.length);
-            const appData = createDownloadData(backend);
-
-            await runDownload(backend, appData, deps);
-            const first = asked();
-            expect(first).toBeGreaterThan(0);
-            await runDownload(backend, appData, deps);
-
-            expect(asked()).toBe(first);
-        },
-    );
-
-    it.each<DownloadBackend>(['webdav', 'cloud', 'dropbox', 'cloudkit', 'file'])(
-        'stages and generation-binds an absent %s attachment download before publishing metadata',
-        async (backend) => {
-            const fetcher = vi.fn(async () => new Response(DOWNLOAD_BYTES.slice().buffer, { status: 200 }));
-            const deps: AttachmentBackendDeps = {
-                getTauriFetch: async () => fetcher as unknown as typeof fetch,
-                isTauriRuntimeEnv: () => true,
-                logSyncInfo: vi.fn(),
-                logSyncWarning: vi.fn(),
-                resolveWebdavPassword: vi.fn(async () => 'secret'),
-            };
-            const appData = createDownloadData(backend);
-            fsMocks.readFile.mockResolvedValue(DOWNLOAD_BYTES);
-            syncFsMocks.exists.mockResolvedValue(true);
-            dropboxMocks.downloadDropboxFile.mockResolvedValue(DOWNLOAD_BYTES.slice().buffer);
-            cloudKitMocks.fetchCloudKitAttachmentAsset.mockResolvedValue({
-                recordName: 'attachment-1',
-                attachmentId: 'attachment-1',
-                ownerType: 'task',
-                ownerId: 'task-1',
-                title: 'download.txt',
-                size: DOWNLOAD_BYTES.length,
-                updatedAt: '2026-08-27T00:00:00.000Z',
-            });
-
-            const result = expectFoldedData(await runDownload(backend, appData, deps));
-            const installCall = installerMocks.installAttachmentDownload.mock.calls[0];
-            expect(installCall).toBeDefined();
-            const [stagedPath, targetPath, expectation, expectedDownloadSha256] = installCall;
-            expect(stagedPath).toMatch(/^\/app-data\/mindwtr\/attachments\/mindwtr-download-/);
-            expect(targetPath).toBe('/app-data/mindwtr/attachments/attachment-1.txt');
-            expect(expectation).toEqual({ kind: 'absent' });
-            expect(expectedDownloadSha256).toBe(DOWNLOAD_BYTES_HASH);
-            if (backend === 'cloudkit') {
-                expect(cloudKitMocks.fetchCloudKitAttachmentAsset).toHaveBeenCalledWith(
-                    'attachment-1',
-                    stagedPath,
-                );
-                expect(cloudKitMocks.fetchCloudKitAttachmentAsset).not.toHaveBeenCalledWith(
-                    'attachment-1',
-                    targetPath,
-                );
-            } else {
-                expect(fsMocks.writeFile).toHaveBeenCalledWith(stagedPath, DOWNLOAD_BYTES);
-            }
-            expect(fsMocks.remove).toHaveBeenCalledWith(stagedPath);
-            expect(result.tasks[0].attachments?.[0]).toMatchObject({
-                uri: targetPath,
-                localStatus: 'available',
-                fileHash: DOWNLOAD_BYTES_HASH,
-            });
-            expect(appData.tasks[0].attachments?.[0]).toMatchObject({
-                uri: '',
-                localStatus: 'missing',
-            });
-        },
-    );
-
     it('rejects an oversized File Sync download before reading or installing it', async () => {
         const appData = createDownloadData('file');
         const deps: AttachmentBackendDeps = {
@@ -403,7 +226,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         syncFsMocks.exists.mockResolvedValue(true);
         syncFsMocks.stat.mockResolvedValue({
@@ -439,7 +261,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         fsMocks.exists.mockResolvedValue(true);
         fsMocks.readFile.mockResolvedValue(localBytes);
@@ -487,109 +308,6 @@ describe('desktop sync attachment backends', () => {
         });
     });
 
-    it('keeps canonical CloudKit bytes and metadata untouched when staged plaintext fails hash validation', async () => {
-        const canonicalPath = '/app-data/mindwtr/attachments/attachment-1.txt';
-        const appData = createDownloadData('cloudkit');
-        appData.tasks[0].attachments![0].fileHash = 'a'.repeat(64);
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: vi.fn(),
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
-        };
-        fsMocks.readFile.mockResolvedValue(DOWNLOAD_BYTES);
-        cloudKitMocks.fetchCloudKitAttachmentAsset.mockResolvedValue({
-            recordName: 'attachment-1',
-            attachmentId: 'attachment-1',
-            ownerType: 'task',
-            ownerId: 'task-1',
-            title: 'remote-title.txt',
-            fileHash: DOWNLOAD_BYTES_HASH,
-            size: 999,
-            updatedAt: '2026-08-27T01:00:00.000Z',
-        });
-
-        const result = await syncCloudKitAttachments(appData, deps);
-
-        expect(result).toBe(false);
-        const [recordName, stagedPath] = cloudKitMocks.fetchCloudKitAttachmentAsset.mock.calls[0];
-        expect(recordName).toBe('attachment-1');
-        expect(stagedPath).toMatch(/^\/app-data\/mindwtr\/attachments\/mindwtr-download-/);
-        expect(stagedPath).not.toBe(canonicalPath);
-        expect(installerMocks.installAttachmentDownload).not.toHaveBeenCalled();
-        expect(fsMocks.remove).toHaveBeenCalledWith(stagedPath);
-        expect(fsMocks.writeFile).not.toHaveBeenCalledWith(canonicalPath, expect.anything());
-        expect(appData.tasks[0].attachments?.[0]).toMatchObject({
-            uri: '',
-            localStatus: 'missing',
-            fileHash: 'a'.repeat(64),
-        });
-    });
-
-    it('backs off a WebDAV download that answered 404, so the next pass does not ask again', async () => {
-
-
-        const fetcher = vi.fn(async () => errorResponse(404, 'Not Found'));
-        const appData = createCandidateAttachmentData();
-        Object.assign(appData.tasks[0].attachments![0], { uri: '', localStatus: 'missing' });
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: async () => fetcher as unknown as typeof fetch,
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
-        };
-        const run = () => syncWebdavAttachments(
-            appData,
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
-            deps,
-        );
-        const gets = () => fetcher.mock.calls.filter((call) => String((call as unknown[])[0]).endsWith('attachments/attachment-1.txt')
-            && ((call as unknown[])[1] as RequestInit | undefined)?.method !== 'HEAD').length;
-
-        const firstResult = await run();
-        const first = gets();
-        expect(first).toBeGreaterThan(0);
-
-        const row = (firstResult || appData).tasks[0].attachments?.[0];
-        expect(row).toMatchObject({ cloudKey: 'attachments/attachment-1.txt', localStatus: 'missing' });
-        expect(row?.deletedAt).toBeUndefined();
-        expect(isAttachmentDownloadBackedOff('attachment-1')).toBe(true);
-        await run();
-        expect(gets()).toBe(first);
-    });
-
-    it('never lets the 404 backoff stop an activation probe, nor sets it from one', async () => {
-
-        const fetcher = vi.fn(async () => errorResponse(404, 'Not Found'));
-        const appData = createCandidateAttachmentData();
-        Object.assign(appData.tasks[0].attachments![0], { uri: '', localStatus: 'missing' });
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: async () => fetcher as unknown as typeof fetch,
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
-        };
-        const run = (helpers?: Parameters<typeof syncWebdavAttachments>[4]) => syncWebdavAttachments(
-            appData,
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
-            deps,
-            helpers,
-        );
-        const gets = () => fetcher.mock.calls.filter((call) => String((call as unknown[])[0]).endsWith('attachments/attachment-1.txt')
-            && ((call as unknown[])[1] as RequestInit | undefined)?.method !== 'HEAD').length;
-
-        await run(activationHelpers());
-        await run();
-        expect(gets()).toBe(2);
-        await run(activationHelpers());
-        expect(gets()).toBe(3);
-    });
-
     it('leaves a cloud attachment live and keyed when the remote file is missing; only a probe marks its trial copy', async () => {
         const fetcher = vi.fn(async () => errorResponse(404, 'Not Found'));
         const logSyncWarning = vi.fn();
@@ -628,7 +346,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning,
-            resolveWebdavPassword: vi.fn(),
         };
 
         const result = await syncCloudAttachments(
@@ -637,7 +354,6 @@ describe('desktop sync attachment backends', () => {
             'https://cloud.example/v1',
             deps,
         );
-
 
         const attachment = (result || appData).tasks[0].attachments?.[0];
         expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBe('attachments/attachment-1.jpg');
@@ -697,9 +413,7 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning,
-            resolveWebdavPassword: vi.fn(),
         };
-
 
         pathMocks.dataDir.mockResolvedValue('C:\\app-data');
         const relativePath = 'mindwtr\\attachments\\mindwtr-upload-test.txt';
@@ -721,7 +435,6 @@ describe('desktop sync attachment backends', () => {
         const attachment = expectFoldedData(result).tasks[0].attachments?.[0];
         expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBeUndefined();
 
-
         expect(fsMocks.exists).toHaveBeenCalledWith(relativePath, { baseDir: fsMocks.BaseDirectory.Data });
         expect(fsMocks.readFile).toHaveBeenCalledWith(relativePath, { baseDir: fsMocks.BaseDirectory.Data });
         expect(fsMocks.readFile).toHaveBeenCalledTimes(1);
@@ -740,120 +453,6 @@ describe('desktop sync attachment backends', () => {
         );
     });
 
-    describe('WebDAV and Dropbox uploads the server refuses for good', () => {
-        const REFUSED_BYTES = new Uint8Array([1, 2, 3]);
-        const SLUG = 'v1.4.0/desktop-attachment-upload-refused-terminal';
-
-        const neverUploadedData = (): AppData => {
-            const appData = createCandidateAttachmentData();
-            appData.tasks[0].attachments![0].cloudKey = undefined;
-            return appData;
-        };
-        const refusedDeps = (fetcher: ReturnType<typeof vi.fn>, logSyncWarning = vi.fn()): AttachmentBackendDeps => ({
-            getTauriFetch: async () => fetcher as unknown as typeof fetch,
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning,
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
-        });
-        const runWebdav = (appData: AppData, deps: AttachmentBackendDeps) => syncWebdavAttachments(
-            appData,
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
-            deps,
-        );
-        const runDropbox = (appData: AppData, deps: AttachmentBackendDeps) => syncDropboxAttachments(
-            appData,
-            vi.fn(async () => 'token'),
-            deps,
-        );
-        const current = (result: AppData | false | null, appData: AppData): AppData => (
-            result ? result : appData
-        );
-        const putCount = (fetcher: ReturnType<typeof vi.fn>): number =>
-            fetcher.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT').length;
-        const expectKeptLocalOnly = (data: AppData, logSyncWarning: ReturnType<typeof vi.fn>) => {
-            const attachment = data.tasks[0].attachments?.[0];
-            expect(attachment?.deletedAt).toBeUndefined();
-            expect(attachment?.cloudKey).toBeUndefined();
-            expect(attachment?.uri).toBe('/app-data/mindwtr/attachments/candidate-proof.txt');
-            expect(findPendingAttachmentUploads(data)).toHaveLength(0);
-            expect(sanitizeAppDataForRemote(data).tasks[0].attachments ?? []).toHaveLength(0);
-            expect(JSON.stringify(logSyncWarning.mock.calls)).toContain(SLUG);
-        };
-
-        beforeEach(() => {
-            fsMocks.exists.mockResolvedValue(true);
-            fsMocks.readFile.mockResolvedValue(REFUSED_BYTES);
-        });
-
-        it.each([403, 413, 415])('stops uploading a WebDAV attachment after three HTTP %s answers', async (status) => {
-            const fetcher = vi.fn(async () => new Response(null, { status }));
-            const logSyncWarning = vi.fn();
-            const deps = refusedDeps(fetcher, logSyncWarning);
-            let data = neverUploadedData();
-
-            for (const expectedPuts of [1, 2]) {
-                data = current(await runWebdav(data, deps), data);
-                expect(findPendingAttachmentUploads(data)).toHaveLength(1);
-                expect(putCount(fetcher)).toBe(expectedPuts);
-            }
-            data = current(await runWebdav(data, deps), data);
-            expect(putCount(fetcher)).toBe(3);
-            expectKeptLocalOnly(data, logSyncWarning);
-
-            data = current(await runWebdav(data, deps), data);
-            expect(putCount(fetcher)).toBe(3);
-        });
-
-        it('stops uploading a WebDAV attachment after three weak-ETag refusals', async () => {
-            coreMocks.webdavHeadFile.mockResolvedValue({
-                exists: true, fingerprint: null, etag: 'W/"weak"', lastModified: null, contentLength: 3,
-            });
-            const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
-            const logSyncWarning = vi.fn();
-            const deps = refusedDeps(fetcher, logSyncWarning);
-            let data = neverUploadedData();
-
-            for (let cycle = 0; cycle < 3; cycle += 1) data = current(await runWebdav(data, deps), data);
-
-            expect(putCount(fetcher)).toBe(0);
-            expect(coreMocks.webdavHeadFile).toHaveBeenCalledTimes(3);
-            expectKeptLocalOnly(data, logSyncWarning);
-            await runWebdav(data, deps);
-            expect(coreMocks.webdavHeadFile).toHaveBeenCalledTimes(3);
-        });
-
-        it('keeps retrying a WebDAV attachment the server answers with 500', async () => {
-            const fetcher = vi.fn(async () => new Response(null, { status: 500 }));
-            const deps = refusedDeps(fetcher);
-            let data = neverUploadedData();
-
-            for (let cycle = 0; cycle < 4; cycle += 1) data = current(await runWebdav(data, deps), data);
-
-            expect(putCount(fetcher)).toBe(4);
-            expect(findPendingAttachmentUploads(data)).toHaveLength(1);
-        });
-
-        it('stops uploading a Dropbox attachment after three HTTP 413 answers', async () => {
-            dropboxMocks.getDropboxFileMetadata.mockResolvedValue({ rev: null });
-            dropboxMocks.listDropboxFolderFiles.mockResolvedValue([]);
-            dropboxMocks.uploadDropboxFile.mockRejectedValue(
-                Object.assign(new Error('Dropbox file upload failed: HTTP 413'), { status: 413 }),
-            );
-            const logSyncWarning = vi.fn();
-            const deps = refusedDeps(vi.fn(), logSyncWarning);
-            let data = neverUploadedData();
-
-            for (let cycle = 0; cycle < 3; cycle += 1) data = current(await runDropbox(data, deps), data);
-
-            expect(dropboxMocks.uploadDropboxFile).toHaveBeenCalledTimes(3);
-            expectKeptLocalOnly(data, logSyncWarning);
-            await runDropbox(data, deps);
-            expect(dropboxMocks.uploadDropboxFile).toHaveBeenCalledTimes(3);
-        });
-    });
-
     describe('self-hosted uploads the server refuses for good', () => {
         const REFUSAL_BYTES = new Uint8Array([1, 2, 3]);
 
@@ -865,7 +464,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning,
-            resolveWebdavPassword: vi.fn(),
         });
 
         const pendingUploadData = (): AppData => {
@@ -886,13 +484,11 @@ describe('desktop sync attachment backends', () => {
             helpers,
         );
 
-
         const refusedAttachment = (result: AppData | false, appData: AppData) =>
             (result === false ? appData : result).tasks[0].attachments?.[0];
 
         const putCount = (fetcher: ReturnType<typeof vi.fn>): number =>
             fetcher.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT').length;
-
 
         const serverRefusal = (status: number, serverMessage: string) => {
             const body = new TextEncoder().encode(JSON.stringify({ error: serverMessage }));
@@ -905,7 +501,6 @@ describe('desktop sync attachment backends', () => {
                 arrayBuffer: async () => body.slice().buffer,
             }) as Response);
         };
-
 
         const FINAL_REFUSALS: Array<[string, number, string]> = [
             [
@@ -991,7 +586,6 @@ describe('desktop sync attachment backends', () => {
             },
         );
 
-
         it.each([
             ['400 Invalid attachment path', 400, JSON.stringify({ error: 'Invalid attachment path' })],
             ['a 400 with a proxy page for a body', 400, '<html>Blocked by the firewall</html>'],
@@ -1049,7 +643,6 @@ describe('desktop sync attachment backends', () => {
             }
             expect(putCount(fetcher)).toBe(3);
         });
-
 
         it('keeps a refused replacement pending and bounds retries to its content identity', async () => {
             const fetcher = serverRefusal(400, 'Blocked executable attachment signature: elf');
@@ -1120,7 +713,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         fsMocks.exists.mockResolvedValue(true);
         fsMocks.readFile.mockResolvedValue(bytes);
@@ -1140,45 +732,6 @@ describe('desktop sync attachment backends', () => {
         expect(expectFoldedData(result).tasks[0].attachments?.[0]?.cloudKey).toBe('attachments/attachment-1.txt');
     });
 
-    it.each([false, true])(
-        'revalidates the self-hosted Cloud fence before every upload retry (activation=%s)',
-        async (activationProbe) => {
-            const appData = createCandidateAttachmentData();
-            appData.tasks[0].attachments![0].cloudKey = undefined;
-            fsMocks.exists.mockResolvedValue(true);
-            fsMocks.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
-            const lost = new SyncRemoteMutationFenceLostError();
-            const assertRemoteMutationFenceHeld = vi.fn()
-                .mockResolvedValueOnce(undefined)
-                .mockRejectedValueOnce(lost);
-            const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-                errorResponse(503, 'Unavailable'),
-            );
-            coreMocks.withRetry.mockImplementationOnce(async (operation: () => Promise<unknown>) => {
-                await operation().catch(() => undefined);
-                return await operation();
-            });
-
-            await expect(syncCloudAttachments(
-                appData,
-                { url: 'https://cloud.example/v1/data', token: 'token' },
-                'https://cloud.example/v1',
-                {
-                    getTauriFetch: async () => fetcher as unknown as typeof fetch,
-                    isTauriRuntimeEnv: () => true,
-                    logSyncInfo: vi.fn(),
-                    logSyncWarning: vi.fn(),
-                    resolveWebdavPassword: vi.fn(),
-                },
-                { activationProbe, ensureLocalSnapshotFresh: vi.fn(), assertRemoteMutationFenceHeld },
-            )).rejects.toBe(lost);
-
-            expect(assertRemoteMutationFenceHeld).toHaveBeenNthCalledWith(1, 125_000);
-            expect(assertRemoteMutationFenceHeld).toHaveBeenNthCalledWith(2, 125_000);
-            expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
-        },
-    );
-
     it('does not manufacture candidate proof when an activation upload fails', async () => {
         const fetcher = vi.fn(async () => errorResponse(503, 'Unavailable'));
         const appData = createCandidateAttachmentData();
@@ -1188,7 +741,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         fsMocks.exists.mockResolvedValue(true);
         fsMocks.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
@@ -1210,7 +762,6 @@ describe('desktop sync attachment backends', () => {
     });
 
     it.each(['upload', 'download'] as const)('allows File Sync %s through the shipped streaming permissions', async (direction) => {
-
 
         const openFile = fsMocks.open.getMockImplementation()!;
         const commands: string[] = [];
@@ -1245,7 +796,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         syncFsMocks.exists.mockResolvedValue(true);
         fsMocks.readFile.mockResolvedValue(DOWNLOAD_BYTES);
@@ -1271,7 +821,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         syncFsMocks.exists.mockResolvedValue(false);
         fsMocks.readFile.mockResolvedValue(DOWNLOAD_BYTES);
@@ -1299,7 +848,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         syncFsMocks.exists.mockResolvedValue(false);
         fsMocks.readFile.mockResolvedValue(bytes);
@@ -1334,7 +882,6 @@ describe('desktop sync attachment backends', () => {
 
     it('re-copies a locally available attachment into a sync folder that is missing it on a regular sync', async () => {
 
-
         const bytes = new Uint8Array([1, 2, 3]);
         const appData = createCandidateAttachmentData();
         const deps: AttachmentBackendDeps = {
@@ -1342,7 +889,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         syncFsMocks.exists.mockImplementation(async (path: string) => !String(path).startsWith('/candidate-sync/'));
         fsMocks.readFile.mockResolvedValue(bytes);
@@ -1365,7 +911,6 @@ describe('desktop sync attachment backends', () => {
         expect(syncFsMocks.publishAttachmentGeneration).toHaveBeenCalledWith('', 'operation-1');
         expect(expectFoldedData(mutated).tasks[0].attachments?.[0]?.cloudKey).toBe(generationKey);
 
-
         expect(fsMocks.exists).not.toHaveBeenCalledWith(
             expect.stringContaining('/candidate-sync'),
             expect.anything(),
@@ -1380,17 +925,14 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(),
         };
         syncFsMocks.exists.mockResolvedValue(false);
         fsMocks.exists.mockResolvedValue(false);
 
         const result = await syncFileAttachments(appData, '/candidate-sync', deps);
 
-
         expect(expectFoldedData(result).tasks[0].attachments?.[0]?.cloudKey).toBe('attachments/attachment-1.txt');
         expect(fsMocks.writeFile).not.toHaveBeenCalled();
-
 
         expect(fsMocks.exists).not.toHaveBeenCalledWith(
             expect.stringContaining('/candidate-sync'),
@@ -1399,477 +941,7 @@ describe('desktop sync attachment backends', () => {
         expect(fsMocks.mkdir).not.toHaveBeenCalled();
     });
 
-    it('keeps WebDAV attachment sync in cooldown across repeated sync runs after rate limiting', async () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-06-12T00:00:00.000Z'));
-        const rateLimitError = Object.assign(new Error('WebDAV MKCOL failed (503)'), { status: 503 });
-        const logSyncInfo = vi.fn();
-        const logSyncWarning = vi.fn();
-        const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 200 }));
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: async () => fetcher as unknown as typeof fetch,
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo,
-            logSyncWarning,
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
-        };
-
-
-        const uploadableData = (): AppData => ({
-            tasks: [
-                {
-                    id: 'task-1',
-                    title: 'Task',
-                    status: 'next',
-                    tags: [],
-                    contexts: [],
-                    attachments: [
-                        {
-                            id: 'attachment-1',
-                            kind: 'file',
-                            title: 'file.txt',
-                            uri: '/app-data/mindwtr/attachments/file.txt',
-                            createdAt: '2026-06-12T00:00:00.000Z',
-                            updatedAt: '2026-06-12T00:00:00.000Z',
-                        },
-                    ],
-                    createdAt: '2026-06-12T00:00:00.000Z',
-                    updatedAt: '2026-06-12T00:00:00.000Z',
-                },
-            ],
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: {},
-        });
-        fsMocks.exists.mockResolvedValue(true);
-        fsMocks.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
-        coreMocks.webdavMakeDirectory.mockRejectedValueOnce(rateLimitError);
-
-        const cloudKeyAfter = (result: AppData | null): string | undefined => (
-            result === null ? undefined : result.tasks[0].attachments?.[0]?.cloudKey
-        );
-        const rateLimitedRun = await syncWebdavAttachments(
-            uploadableData(),
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
-            deps,
-        );
-
-
-        expect(cloudKeyAfter(rateLimitedRun)).toBeUndefined();
-        await expect(
-            syncWebdavAttachments(
-                uploadableData(),
-                { url: 'https://dav.example/mindwtr', username: 'alice' },
-                'https://dav.example/mindwtr',
-                deps,
-            ),
-        ).resolves.toBeNull();
-
-        expect(coreMocks.webdavMakeDirectory).toHaveBeenCalledTimes(1);
-        expect(logSyncWarning).toHaveBeenCalledWith(
-            'WebDAV rate limited; pausing attachment sync',
-            expect.objectContaining({ message: 'Attachment sync operation failed (503)' }),
-        );
-        expect(logSyncInfo).toHaveBeenCalledWith(
-            'WebDAV attachment sync skipped during rate-limit cooldown',
-            { remainingMs: '60000' },
-        );
-
-
-        vi.advanceTimersByTime(60_000);
-        vi.useRealTimers();
-        coreMocks.webdavMakeDirectory.mockResolvedValueOnce(undefined);
-
-        const recovered = await syncWebdavAttachments(
-            uploadableData(),
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
-            deps,
-        );
-
-        expect(coreMocks.webdavMakeDirectory).toHaveBeenCalledTimes(2);
-        expect(recovered).not.toBeNull();
-        expect((recovered as AppData).tasks[0].attachments?.[0]?.cloudKey).toBeTruthy();
-    });
-
-    it.each([[false, 11], [true, 11], [true, 100]] as const)('caps WebDAV upload batches and reports deferred transfers (activation=%s, files=%s)', async (activationProbe, attachmentCount) => {
-
-        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-            queueMicrotask(() => callback(performance.now()));
-            return 0;
-        });
-        let now = 0;
-        vi.spyOn(Date, 'now').mockImplementation(() => {
-            now += 1_000;
-            return now;
-        });
-
-        const bytes = new Uint8Array([1, 2, 3]);
-        const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 200 }));
-        const logSyncInfo = vi.fn();
-        const logSyncWarning = vi.fn();
-        const appData: AppData = {
-            tasks: Array.from({ length: attachmentCount }, (_, index) => ({
-                id: `task-${index}`,
-                title: `Task ${index}`,
-                status: 'next',
-                tags: [],
-                contexts: [],
-                attachments: [
-                    {
-                        id: `attachment-${index}`,
-                        kind: 'file',
-                        title: `file-${index}.txt`,
-                        uri: `/app-data/mindwtr/attachments/file-${index}.txt`,
-                        createdAt: '2026-06-27T00:00:00.000Z',
-                        updatedAt: '2026-06-27T00:00:00.000Z',
-                    },
-                ],
-                createdAt: '2026-06-27T00:00:00.000Z',
-                updatedAt: '2026-06-27T00:00:00.000Z',
-            })),
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: {},
-        };
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: async () => fetcher as unknown as typeof fetch,
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo,
-            logSyncWarning,
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
-        };
-
-        fsMocks.exists.mockResolvedValue(true);
-        fsMocks.readFile.mockResolvedValue(bytes);
-        coreMocks.webdavFileExists.mockResolvedValue(true);
-        const onTransferBatchDeferred = vi.fn();
-        const helpers = { activationProbe, ensureLocalSnapshotFresh: vi.fn(), onTransferBatchDeferred };
-
-        const result = await syncWebdavAttachments(
-            appData,
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
-            deps,
-            helpers,
-        );
-
-        expect(result).not.toBeNull();
-        const uploadedCount = result!.tasks.filter((task) => task.attachments?.[0]?.cloudKey).length;
-        expect(uploadedCount).toBe(10);
-        const putCalls = fetcher.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'PUT');
-        expect(putCalls).toHaveLength(10);
-        expect(onTransferBatchDeferred).toHaveBeenCalled();
-        expect(logSyncInfo).toHaveBeenCalledWith('WebDAV attachment upload limit reached', { limit: '10' });
-        expect(logSyncWarning).not.toHaveBeenCalledWith(
-            expect.stringContaining('Failed to upload attachment'),
-            expect.anything(),
-        );
-        if (activationProbe) {
-            let completed = result!;
-            for (let batch = 1; batch < Math.ceil(attachmentCount / 10); batch += 1) {
-                onTransferBatchDeferred.mockClear();
-                completed = expectFoldedData(await syncWebdavAttachments(
-                    completed,
-                    { url: 'https://dav.example/mindwtr', username: 'alice' },
-                    'https://dav.example/mindwtr',
-                    deps,
-                    { ...helpers, activationContinuation: true },
-                ));
-            }
-            expect(completed.tasks.filter((task) => task.attachments?.[0]?.cloudKey)).toHaveLength(attachmentCount);
-            expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(attachmentCount);
-            expect(coreMocks.webdavHeadFile).toHaveBeenCalledTimes(attachmentCount);
-            expect(coreMocks.webdavFileExists.mock.calls.length).toBe(0);
-            expect(onTransferBatchDeferred).not.toHaveBeenCalled();
-            expect(appData.tasks.every((task) => !task.attachments?.[0]?.cloudKey)).toBe(true);
-            await syncWebdavAttachments(completed,
-                { url: 'https://dav.example/mindwtr', username: 'alice' }, 'https://dav.example/mindwtr', deps, helpers);
-            expect(coreMocks.webdavFileExists).toHaveBeenCalledTimes(attachmentCount);
-        }
-    });
-
-    it('reports an activation download batch limit without declaring the remaining file available', async () => {
-        let now = 0;
-        vi.spyOn(Date, 'now').mockImplementation(() => { now += 1_000; return now; });
-        const data = createDownloadData('webdav');
-        const template = data.tasks[0].attachments![0];
-        data.tasks[0].attachments = Array.from({ length: 11 }, (_, index) => ({
-            ...template, id: `download-batch-${index}`, cloudKey: `attachments/download-batch-${index}.txt`,
-        }));
-        fsMocks.exists.mockImplementation(async (path: string) => path.includes('.mindwtr-download-'));
-        fsMocks.readFile.mockResolvedValue(DOWNLOAD_BYTES);
-        const fetcher = vi.fn(async () => new Response(DOWNLOAD_BYTES.slice().buffer, { status: 200 }));
-        const onTransferBatchDeferred = vi.fn();
-        const result = expectFoldedData(await syncWebdavAttachments(data,
-            { url: 'https://dav.example/mindwtr', username: 'alice' }, 'https://dav.example/mindwtr',
-            { getTauriFetch: async () => fetcher as unknown as typeof fetch, isTauriRuntimeEnv: () => true,
-                logSyncInfo: vi.fn(), logSyncWarning: vi.fn(), resolveWebdavPassword: vi.fn(async () => 'secret') },
-            { ...activationHelpers(), onTransferBatchDeferred },
-        ));
-        expect(installerMocks.installAttachmentDownload).toHaveBeenCalledTimes(10);
-        expect(result.tasks[0].attachments?.filter((attachment) => attachment.localStatus === 'available')).toHaveLength(10);
-        expect(result.tasks[0].attachments?.[10]).toMatchObject({ localStatus: 'missing', uri: '' });
-        expect(onTransferBatchDeferred).toHaveBeenCalled();
-    });
-
-    it('keeps private attachment titles and paths out of serialized desktop sync logs', async () => {
-        const privateTitle = 'Divorce settlement draft.pdf';
-        const privatePath = `/app-data/mindwtr/attachments/${privateTitle}`;
-        const appData = createCandidateAttachmentData();
-        const attachment = appData.tasks[0].attachments![0];
-        attachment.title = privateTitle;
-        attachment.uri = privatePath;
-        attachment.cloudKey = undefined;
-        const logSyncInfo = vi.fn();
-        const logSyncWarning = vi.fn();
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: async () => vi.fn() as unknown as typeof fetch,
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo,
-            logSyncWarning,
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
-        };
-        fsMocks.exists.mockResolvedValue(true);
-        fsMocks.readFile.mockRejectedValue(new Error(`Failed to read ${privatePath}`));
-
-        await syncWebdavAttachments(
-            appData,
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
-            deps,
-        );
-
-        const serialized = JSON.stringify({
-            info: logSyncInfo.mock.calls,
-            warnings: logSyncWarning.mock.calls,
-        });
-        expect(serialized).not.toContain(privateTitle);
-        expect(serialized).not.toContain(privatePath);
-        expect(serialized).toContain('attachment-1');
-        expect(logSyncInfo).toHaveBeenCalledWith(
-            'WebDAV attachment check',
-            expect.objectContaining({ uri: 'path:managed.pdf' }),
-        );
-        expect(logSyncWarning).toHaveBeenCalledWith(
-            'Failed to upload attachment attachment-1',
-            expect.objectContaining({ message: 'Attachment sync operation failed' }),
-        );
-    });
-
-    it('redacts a path-bearing attachment download error before logging it', async () => {
-        const privateTitle = 'Divorce settlement draft.pdf';
-        const privatePath = `/app-data/mindwtr/attachments/${privateTitle}`;
-        const appData = createDownloadData('cloudkit');
-        appData.tasks[0].attachments![0].title = privateTitle;
-        const logSyncWarning = vi.fn();
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: vi.fn(),
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning,
-            resolveWebdavPassword: vi.fn(),
-        };
-        cloudKitMocks.fetchCloudKitAttachmentAsset.mockRejectedValue(
-            new Error(`Failed to open ${privatePath}`),
-        );
-
-        const result = await syncCloudKitAttachments(appData, deps);
-
-        const serialized = JSON.stringify(logSyncWarning.mock.calls);
-        expect(serialized).not.toContain(privateTitle);
-        expect(serialized).not.toContain(privatePath);
-        expect(result).toBe(false);
-        expect(appData.tasks[0].attachments?.[0]).toMatchObject({
-            cloudKey: 'cloudkit:attachment-1',
-            localStatus: 'missing',
-        });
-        expect(appData.tasks[0].attachments?.[0].deletedAt).toBeUndefined();
-        expect(logSyncWarning).toHaveBeenCalledWith(
-            'Failed to download CloudKit attachment attachment-1',
-            expect.objectContaining({ message: 'Attachment sync operation failed' }),
-        );
-    });
-
-    it.each([
-        'attachment-record-not-found',
-        'attachment-asset-missing',
-    ])('leaves a CloudKit attachment live and keyed after cleaning a terminal %s stage', async (reason) => {
-        const appData = createDownloadData('cloudkit');
-        appData.tasks[0].attachments![0].fileHash = DOWNLOAD_BYTES_HASH;
-        const logSyncWarning = vi.fn();
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: vi.fn(),
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning,
-            resolveWebdavPassword: vi.fn(),
-        };
-        cloudKitMocks.fetchCloudKitAttachmentAsset.mockRejectedValue(
-            new cloudKitMocks.CloudKitAttachmentNotFoundError(reason),
-        );
-
-        const result = (await syncCloudKitAttachments(appData, deps)) || appData;
-        const stagedPath = cloudKitMocks.fetchCloudKitAttachmentAsset.mock.calls[0]?.[1];
-
-        expect(stagedPath).toMatch(/^\/app-data\/mindwtr\/attachments\/mindwtr-download-/);
-        expect(fsMocks.remove).toHaveBeenCalledWith(stagedPath);
-        expect(installerMocks.installAttachmentDownload).not.toHaveBeenCalled();
-        expect(result.tasks[0].attachments?.[0]).toMatchObject({
-            cloudKey: 'cloudkit:attachment-1',
-            fileHash: DOWNLOAD_BYTES_HASH,
-            localStatus: 'missing',
-        });
-        expect(result.tasks[0].attachments?.[0].deletedAt).toBeUndefined();
-        expect(appData.tasks[0].attachments?.[0]).toMatchObject({
-            cloudKey: 'cloudkit:attachment-1',
-            fileHash: DOWNLOAD_BYTES_HASH,
-            localStatus: 'missing',
-        });
-        expect(appData.tasks[0].attachments?.[0].deletedAt).toBeUndefined();
-        expect(globalProgressTracker.getProgress('attachment-1')).toMatchObject({
-            status: 'failed',
-            error: 'Attachment is no longer available',
-        });
-        expect(logSyncWarning).toHaveBeenCalledWith(
-            'CloudKit attachment attachment-1 is no longer available',
-            expect.objectContaining({ message: 'Attachment sync operation failed' }),
-        );
-    });
-
-    it('uploads a candidate-cleared local attachment during a WebDAV activation probe', async () => {
-        const bytes = new Uint8Array([1, 2, 3]);
-        const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
-        const appData = createCandidateAttachmentData();
-        appData.tasks[0].attachments![0].cloudKey = undefined;
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: async () => fetcher as unknown as typeof fetch,
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
-        };
-        fsMocks.exists.mockResolvedValue(true);
-        fsMocks.readFile.mockResolvedValue(bytes);
-        coreMocks.webdavFileExists.mockResolvedValue(true);
-
-        const result = await syncWebdavAttachments(
-            appData,
-            { url: 'https://candidate.example/mindwtr', username: 'alice' },
-            'https://candidate.example/mindwtr',
-            deps,
-            activationHelpers(),
-        );
-
-        expect(fetcher).toHaveBeenCalledWith(
-            'https://candidate.example/mindwtr/attachments/attachment-1.txt',
-            expect.objectContaining({ method: 'PUT' }),
-        );
-        expect(result?.tasks[0].attachments?.[0]?.cloudKey).toBe('attachments/attachment-1.txt');
-    });
-
-    it('preserves attachment metadata and performs no transfer when local presence is unreadable', async () => {
-        const fetcher = vi.fn();
-        const appData = createCandidateAttachmentData();
-        Object.assign(appData.tasks[0].attachments![0], {
-            fileHash: 'ab'.repeat(32),
-            pendingContentUpload: true,
-            contentMtimeMs: 123,
-            contentSize: 456,
-        });
-        const original = structuredClone(appData);
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: async () => fetcher as unknown as typeof fetch,
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
-        };
-        fsMocks.exists.mockRejectedValue(new Error('Permission denied'));
-
-        await expect(syncWebdavAttachments(
-            appData,
-            { url: 'https://candidate.example/mindwtr', username: 'alice' },
-            'https://candidate.example/mindwtr',
-            deps,
-        )).resolves.toBeNull();
-
-        expect(appData).toEqual(original);
-        expect(coreMocks.webdavFileExists).not.toHaveBeenCalled();
-        expect(fetcher).not.toHaveBeenCalled();
-        expect(fsMocks.readFile).not.toHaveBeenCalled();
-        expect(fsMocks.stat).not.toHaveBeenCalled();
-        expect(fsMocks.writeFile).not.toHaveBeenCalled();
-    });
-
-    it.each([false, true])(
-        'prevents a WebDAV attachment PUT after lease takeover (activation=%s)',
-        async (activationProbe) => {
-            const appData = createCandidateAttachmentData();
-            appData.tasks[0].attachments![0].cloudKey = undefined;
-            fsMocks.exists.mockResolvedValue(true);
-            fsMocks.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
-            const lost = new SyncRemoteMutationFenceLostError();
-            const assertRemoteMutationFenceHeld = vi.fn()
-                .mockResolvedValueOnce(undefined)
-                .mockRejectedValueOnce(lost);
-            const fetcher = vi.fn(async (
-                _input: RequestInfo | URL,
-                _init?: RequestInit,
-            ) => new Response(null, { status: 200 }));
-
-            await expect(syncWebdavAttachments(
-                appData,
-                { url: 'https://dav.example/mindwtr', username: 'alice' },
-                'https://dav.example/mindwtr',
-                {
-                    getTauriFetch: async () => fetcher as unknown as typeof fetch,
-                    isTauriRuntimeEnv: () => true,
-                    logSyncInfo: vi.fn(),
-                    logSyncWarning: vi.fn(),
-                    resolveWebdavPassword: vi.fn(async () => 'secret'),
-                },
-                { activationProbe, ensureLocalSnapshotFresh: vi.fn(), assertRemoteMutationFenceHeld },
-            )).rejects.toBe(lost);
-
-            expect(assertRemoteMutationFenceHeld).toHaveBeenCalledTimes(2);
-            expect(fetcher.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
-        },
-    );
-
-    it.each([false, true])(
-        'prevents a Dropbox attachment upload after lease takeover (activation=%s)',
-        async (activationProbe) => {
-            const appData = createCandidateAttachmentData();
-            appData.tasks[0].attachments![0].cloudKey = undefined;
-            fsMocks.exists.mockResolvedValue(true);
-            fsMocks.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
-            const lost = new SyncRemoteMutationFenceLostError();
-            const assertRemoteMutationFenceHeld = vi.fn().mockRejectedValue(lost);
-
-            await expect(syncDropboxAttachments(
-                appData,
-                vi.fn(async () => 'token'),
-                {
-                    getTauriFetch: async () => undefined,
-                    isTauriRuntimeEnv: () => true,
-                    logSyncInfo: vi.fn(),
-                    logSyncWarning: vi.fn(),
-                    resolveWebdavPassword: vi.fn(),
-                },
-                { activationProbe, ensureLocalSnapshotFresh: vi.fn(), assertRemoteMutationFenceHeld },
-            )).rejects.toBe(lost);
-
-            expect(dropboxMocks.getDropboxFileMetadata).toHaveBeenCalled();
-            expect(dropboxMocks.uploadDropboxFile).not.toHaveBeenCalled();
-        },
-    );
-
     it('never reads or uploads an attachment whose uri points outside the profile (SEC-07)', async () => {
-
 
         const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 200 }));
         const appData = createCandidateAttachmentData();
@@ -1880,16 +952,14 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
         };
         fsMocks.exists.mockResolvedValue(true);
         fsMocks.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
-        coreMocks.webdavFileExists.mockResolvedValue(true);
 
-        await syncWebdavAttachments(
+        await syncCloudAttachments(
             appData,
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
+            { url: 'https://cloud.example/v1/data', token: 'token' },
+            'https://cloud.example/v1',
             deps,
         );
 
@@ -1916,11 +986,9 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
         };
         fsMocks.exists.mockResolvedValue(true);
         fsMocks.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
-        coreMocks.webdavFileExists.mockResolvedValue(true);
 
         let checks = 0;
         const ensureLocalSnapshotFresh = vi.fn(() => {
@@ -1932,10 +1000,10 @@ describe('desktop sync attachment backends', () => {
             }
         });
 
-        await expect(syncWebdavAttachments(
+        await expect(syncCloudAttachments(
             appData,
-            { url: 'https://dav.example/mindwtr', username: 'alice' },
-            'https://dav.example/mindwtr',
+            { url: 'https://cloud.example/v1/data', token: 'token' },
+            'https://cloud.example/v1',
             deps,
             { activationProbe: false, ensureLocalSnapshotFresh, phase: 'prepare' },
         )).rejects.toMatchObject({ name: 'LocalSyncAbort' });
@@ -1948,14 +1016,7 @@ describe('desktop sync attachment backends', () => {
     describe('check-on-touch content change detection (#1057)', () => {
         const bytes = new Uint8Array([1, 2, 3]);
 
-
         const BYTES_HASH = '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
-
-        const prepareHelpers = () => ({
-            activationProbe: false,
-            ensureLocalSnapshotFresh: vi.fn(),
-            phase: 'prepare' as const,
-        });
 
         const postMergeHelpers = () => ({
             activationProbe: false,
@@ -1982,7 +1043,6 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
         });
 
         const expectFileUploadFailureDiagnostic = (
@@ -2204,7 +1264,6 @@ describe('desktop sync attachment backends', () => {
             expect(appData.tasks[0].attachments?.[0]?.deletedAt).toBeUndefined();
         });
 
-
         const stageCorruptGeneration = () => {
             const otherBytes = new Uint8Array([4, 5, 6]);
             fsMocks.exists.mockResolvedValue(true);
@@ -2263,7 +1322,6 @@ describe('desktop sync attachment backends', () => {
             const secondDeps = depsFor();
             const second = await syncFileAttachments(secondData, '/candidate-sync', secondDeps, postMergeHelpers());
 
-
             expect(second).toBe(false);
             expect(secondData.tasks[0].attachments?.[0]).toMatchObject({
                 cloudKey: 'attachments/attachment-1.txt',
@@ -2282,7 +1340,6 @@ describe('desktop sync attachment backends', () => {
                 thirdDeps,
                 postMergeHelpers(),
             )).toBe(false);
-
 
             expect(syncFsMocks.exists.mock.calls.length + syncFsMocks.stat.mock.calls.length).toBe(settledReads);
             expect(removals()).toBe(0);
@@ -2334,64 +1391,6 @@ describe('desktop sync attachment backends', () => {
             expect(syncFsMocks.remove).not.toHaveBeenCalledWith(`/candidate-sync/${generationKey}`);
             expect(syncFsMocks.reserveAttachmentGeneration).not.toHaveBeenCalled();
             expect(result.tasks[0].attachments?.[0]?.cloudKey).toBe(generationKey);
-        });
-
-        it('retains a WebDAV pending candidate when the blob is absent and local bytes advanced again', async () => {
-            const newerBytes = new Uint8Array([4, 5, 6]);
-            const appData = makePendingData();
-            const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => (
-                new Response(null, { status: 200 })
-            ));
-            fsMocks.exists.mockResolvedValue(true);
-            fsMocks.readFile.mockResolvedValue(newerBytes);
-            fsMocks.stat.mockResolvedValue({ mtime: new Date(2000), size: newerBytes.length });
-            coreMocks.webdavFileExists.mockResolvedValue(false);
-
-            const result = await syncWebdavAttachments(
-                appData,
-                { url: 'https://dav.example/mindwtr', username: 'alice' },
-                'https://dav.example/mindwtr',
-                depsFor(fetcher),
-                postMergeHelpers(),
-            );
-
-            expect(result).toBeNull();
-            expect(coreMocks.webdavFileExists).not.toHaveBeenCalled();
-            expect(fetcher).not.toHaveBeenCalled();
-            expect(appData.tasks[0].attachments?.[0]).toMatchObject({
-                cloudKey: 'attachments/attachment-1.txt',
-                fileHash: BYTES_HASH,
-                contentRev: 7,
-                pendingContentUpload: true,
-            });
-        });
-
-        it('creates an absent WebDAV blob only from the exact pending bytes', async () => {
-            const appData = makePendingData();
-            const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => (
-                new Response(null, { status: 200 })
-            ));
-            fsMocks.exists.mockResolvedValue(true);
-            fsMocks.readFile.mockResolvedValue(bytes);
-            fsMocks.stat.mockResolvedValue({ mtime: new Date(1000), size: bytes.length });
-            coreMocks.webdavFileExists.mockResolvedValue(false);
-
-            const result = expectFoldedData(await syncWebdavAttachments(
-                appData,
-                { url: 'https://dav.example/mindwtr', username: 'alice' },
-                'https://dav.example/mindwtr',
-                depsFor(fetcher),
-                postMergeHelpers(),
-            ));
-
-            expect(coreMocks.webdavFileExists).not.toHaveBeenCalled();
-            expect(fetcher.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'PUT')).toHaveLength(1);
-            expect(result.tasks[0].attachments?.[0]).toMatchObject({
-                cloudKey: 'attachments/attachment-1.txt',
-                fileHash: BYTES_HASH,
-                contentRev: 7,
-                pendingContentUpload: undefined,
-            });
         });
 
         it('retains a File Sync pending candidate when the blob is absent and local bytes advanced again', async () => {
@@ -2721,196 +1720,7 @@ describe('desktop sync attachment backends', () => {
                 pendingContentUpload: true,
             });
         });
-
-        it('defers a missing pending CloudKit candidate without fetching or saving an asset', async () => {
-            const appData = makePendingData();
-            Object.assign(appData.tasks[0].attachments![0], {
-                cloudKey: 'cloudkit:attachment-1',
-                localStatus: 'available',
-            });
-            fsMocks.exists.mockResolvedValue(false);
-
-            const result = await syncCloudKitAttachments(appData, depsFor(), postMergeHelpers());
-
-            expect(result).toBe(false);
-            expect(cloudKitMocks.fetchCloudKitAttachmentAsset).not.toHaveBeenCalled();
-            expect(cloudKitMocks.saveCloudKitAttachmentAsset).not.toHaveBeenCalled();
-            expect(fsMocks.writeFile).not.toHaveBeenCalled();
-            expect(appData.tasks[0].attachments?.[0]).toMatchObject({
-                cloudKey: 'cloudkit:attachment-1',
-                fileHash: BYTES_HASH,
-                contentRev: 7,
-                localStatus: 'available',
-                pendingContentUpload: true,
-            });
-        });
-
-        it('leaves an unchanged attachment alone: no PUT, no mutation, on a normal sync with check-on-touch active', async () => {
-            const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 200 }));
-            const appData = createCandidateAttachmentData();
-            appData.tasks[0].attachments![0].fileHash = BYTES_HASH;
-            appData.tasks[0].attachments![0].contentMtimeMs = 1000;
-            appData.tasks[0].attachments![0].contentSize = 3;
-            const deps: AttachmentBackendDeps = {
-                getTauriFetch: async () => fetcher as unknown as typeof fetch,
-                isTauriRuntimeEnv: () => true,
-                logSyncInfo: vi.fn(),
-                logSyncWarning: vi.fn(),
-                resolveWebdavPassword: vi.fn(async () => 'secret'),
-            };
-            fsMocks.exists.mockResolvedValue(true);
-            fsMocks.readFile.mockResolvedValue(bytes);
-            fsMocks.stat.mockResolvedValue({ mtime: new Date(1000), size: 3 });
-            coreMocks.webdavFileExists.mockResolvedValue(true);
-
-            const result = await syncWebdavAttachments(
-                appData,
-                { url: 'https://dav.example/mindwtr', username: 'alice' },
-                'https://dav.example/mindwtr',
-                deps,
-                prepareHelpers(),
-            );
-
-            const putCalls = fetcher.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'PUT');
-            expect(putCalls).toHaveLength(0);
-            expect(result).toBeNull();
-        });
-
-        it('records changed local content without overwriting the cloud key during prepare', async () => {
-            const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-                new Response(null, { status: 200 }),
-            );
-            const appData = createCandidateAttachmentData();
-            const attachment = appData.tasks[0].attachments![0];
-            attachment.fileHash = 'stale-hash-from-a-previous-version';
-            attachment.contentRev = 2;
-            attachment.contentMtimeMs = 1000;
-            attachment.contentSize = 3;
-            const deps: AttachmentBackendDeps = {
-                getTauriFetch: async () => fetcher as unknown as typeof fetch,
-                isTauriRuntimeEnv: () => true,
-                logSyncInfo: vi.fn(),
-                logSyncWarning: vi.fn(),
-                resolveWebdavPassword: vi.fn(async () => 'secret'),
-            };
-            fsMocks.exists.mockResolvedValue(true);
-            fsMocks.readFile.mockResolvedValue(bytes);
-
-            fsMocks.stat.mockResolvedValue({ mtime: new Date(9_999), size: 3 });
-            coreMocks.webdavFileExists.mockResolvedValue(true);
-
-            const result = await syncWebdavAttachments(
-                appData,
-                { url: 'https://dav.example/mindwtr', username: 'alice' },
-                'https://dav.example/mindwtr',
-                deps,
-                prepareHelpers(),
-            );
-
-            expect(fetcher.mock.calls.some(([, init]) => (init as RequestInit)?.method === 'PUT')).toBe(false);
-            const merged = result?.tasks[0].attachments?.[0];
-            expect(merged?.cloudKey).toBe('attachments/attachment-1.txt');
-            expect(merged?.contentRev).toBe(3);
-            expect(merged?.fileHash).toBe(BYTES_HASH);
-            expect(merged?.contentMtimeMs).toBe(9_999);
-            expect(merged?.contentSize).toBe(3);
-            expect(merged?.pendingContentUpload).toBe(true);
-        });
     });
-
-    it('uploads local attachments to CloudKit and flushes CloudKit pending deletes', async () => {
-        const bytes = new Uint8Array([1, 2, 3]);
-        const logSyncWarning = vi.fn();
-        const appData: AppData = {
-            tasks: [
-                {
-                    id: 'task-1',
-                    title: 'Task',
-                    status: 'next',
-                    tags: [],
-                    contexts: [],
-                    attachments: [
-                        {
-                            id: 'attachment-1',
-                            kind: 'file',
-                            title: 'photo.jpg',
-                            uri: '/app-data/mindwtr/attachments/photo.jpg',
-                            localStatus: 'available',
-                            createdAt: '2026-06-07T00:00:00.000Z',
-                            updatedAt: '2026-06-07T00:00:00.000Z',
-                        },
-                    ],
-                    createdAt: '2026-06-07T00:00:00.000Z',
-                    updatedAt: '2026-06-07T00:00:00.000Z',
-                },
-            ],
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: {
-                attachments: {
-                    pendingRemoteDeletes: [
-                        { cloudKey: 'cloudkit:old-attachment' },
-                        { cloudKey: 'attachments/legacy-file.jpg' },
-                    ],
-                },
-            },
-        };
-        const deps: AttachmentBackendDeps = {
-            getTauriFetch: vi.fn(),
-            isTauriRuntimeEnv: () => true,
-            logSyncInfo: vi.fn(),
-            logSyncWarning,
-            resolveWebdavPassword: vi.fn(),
-        };
-
-        pathMocks.dataDir.mockResolvedValue('/app-data');
-        pathMocks.join.mockImplementation(async (...parts: string[]) => parts.join('/'));
-        fsMocks.mkdir.mockResolvedValue(undefined);
-        fsMocks.exists.mockResolvedValue(true);
-        fsMocks.readFile.mockResolvedValue(bytes);
-        cloudKitMocks.deleteCloudKitAttachmentAssets.mockResolvedValue(undefined);
-        cloudKitMocks.saveCloudKitAttachmentAsset.mockResolvedValue({
-            recordName: 'attachment-1',
-            attachmentId: 'attachment-1',
-            ownerType: 'task',
-            ownerId: 'task-1',
-            title: 'photo.jpg',
-            size: 3,
-            updatedAt: '2026-06-07T00:00:00.000Z',
-        });
-
-        const result = expectFoldedData(await syncCloudKitAttachments(appData, deps));
-
-        const attachment = result.tasks[0].attachments?.[0];
-        expect(cloudKitMocks.deleteCloudKitAttachmentAssets).toHaveBeenCalledWith(['old-attachment']);
-        expect(cloudKitMocks.saveCloudKitAttachmentAsset).toHaveBeenCalledWith(
-            'attachment-1',
-            expect.stringMatching(/^\/app-data\/mindwtr\/attachments\/\.upload-attachment-1-/),
-            expect.objectContaining({
-                attachmentId: 'attachment-1',
-                fileHash: '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',
-                ownerType: 'task',
-                ownerId: 'task-1',
-                title: 'photo.jpg',
-                size: 3,
-            }),
-        );
-        expect(fsMocks.remove).toHaveBeenCalledWith(
-            expect.stringMatching(/^\/app-data\/mindwtr\/attachments\/\.upload-attachment-1-/),
-        );
-        expect(attachment?.cloudKey).toBe('cloudkit:attachment-1');
-        expect(attachment?.localStatus).toBe('available');
-        expect(attachment?.size).toBe(3);
-        expect(result.settings.attachments?.pendingRemoteDeletes).toEqual([
-            { cloudKey: 'attachments/legacy-file.jpg' },
-        ]);
-
-        expect(appData.settings.attachments?.pendingRemoteDeletes).toHaveLength(2);
-        expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBeUndefined();
-        expect(logSyncWarning).not.toHaveBeenCalled();
-    });
-
 
     describe('backend purity (frozen input document)', () => {
         const bytes = new Uint8Array([1, 2, 3]);
@@ -2920,9 +1730,7 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
         });
-
 
         const frozenData = (): AppData => {
             const data = createCandidateAttachmentData();
@@ -2936,37 +1744,12 @@ describe('desktop sync attachment backends', () => {
             fsMocks.readFile.mockResolvedValue(bytes);
             fsMocks.stat.mockResolvedValue({ mtime: new Date(1000), size: 3 });
             syncFsMocks.exists.mockResolvedValue(false);
-            coreMocks.webdavFileExists.mockResolvedValue(false);
-            cloudKitMocks.deleteCloudKitAttachmentAssets.mockResolvedValue(undefined);
-            cloudKitMocks.saveCloudKitAttachmentAsset.mockResolvedValue({
-                recordName: 'attachment-1',
-                attachmentId: 'attachment-1',
-                ownerType: 'task',
-                ownerId: 'task-1',
-                title: 'candidate-proof.txt',
-                size: 3,
-                updatedAt: '2026-08-03T00:00:00.000Z',
-            });
-            dropboxMocks.uploadDropboxFile.mockResolvedValue(undefined);
         });
 
         const postMergeHelpers = () => ({
             activationProbe: false,
             ensureLocalSnapshotFresh: vi.fn(),
             phase: 'post-merge' as const,
-        });
-
-        it('webdav', async () => {
-            const appData = frozenData();
-            const result = await syncWebdavAttachments(
-                appData,
-                { url: 'https://dav.example/mindwtr', username: 'alice' },
-                'https://dav.example/mindwtr',
-                frozenDeps(),
-                postMergeHelpers(),
-            );
-            expect(expectFoldedData(result).tasks[0].attachments?.[0]?.cloudKey).toBe('attachments/attachment-1.txt');
-            expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBeUndefined();
         });
 
         it('cloud', async () => {
@@ -2982,18 +1765,6 @@ describe('desktop sync attachment backends', () => {
             expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBeUndefined();
         });
 
-        it('dropbox', async () => {
-            const appData = frozenData();
-            const result = await syncDropboxAttachments(
-                appData,
-                async () => 'dropbox-token',
-                frozenDeps(),
-                postMergeHelpers(),
-            );
-            expect(expectFoldedData(result).tasks[0].attachments?.[0]?.cloudKey).toBe('attachments/attachment-1.txt');
-            expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBeUndefined();
-        });
-
         it('file', async () => {
             const appData = frozenData();
             const result = await syncFileAttachments(appData, '/candidate-sync', frozenDeps(), postMergeHelpers());
@@ -3001,21 +1772,9 @@ describe('desktop sync attachment backends', () => {
                 .toBe(`attachments/attachment-1.${DOWNLOAD_BYTES_HASH}.txt`);
             expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBeUndefined();
         });
-
-        it('cloudkit, including the pending-remote-delete flush', async () => {
-            const appData = frozenData();
-            const result = expectFoldedData(await syncCloudKitAttachments(appData, frozenDeps(), postMergeHelpers()));
-            expect(result.tasks[0].attachments?.[0]?.cloudKey).toBe('cloudkit:attachment-1');
-            expect(result.settings.attachments?.pendingRemoteDeletes).toEqual([]);
-            expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBeUndefined();
-            expect(appData.settings.attachments?.pendingRemoteDeletes).toHaveLength(1);
-        });
     });
 
-
     describe('idle-cycle attachment traffic (#1119 follow-up)', () => {
-        const SCOPE = JSON.stringify(['webdav', 'https://dav.example/mindwtr', 'alice']);
-        const OTHER_SCOPE = JSON.stringify(['webdav', 'https://other.example/mindwtr', 'alice']);
 
         const settledData = (): AppData => {
             const appData = createCandidateAttachmentData();
@@ -3026,234 +1785,29 @@ describe('desktop sync attachment backends', () => {
             return appData;
         };
 
-        const webdavDeps = (presenceScope: string | null): AttachmentBackendDeps => ({
+        const settledDeps = (presenceScope: string | null): AttachmentBackendDeps => ({
             getTauriFetch: async () => (vi.fn(async () => new Response(null, { status: 200 }))) as unknown as typeof fetch,
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
             presenceScope,
         });
-
-        const runWebdav = (appData: AppData, deps: AttachmentBackendDeps, helpers?: Parameters<typeof syncWebdavAttachments>[4]) =>
-            syncWebdavAttachments(
-                appData,
-                { url: 'https://dav.example/mindwtr', username: 'alice' },
-                'https://dav.example/mindwtr',
-                deps,
-                helpers,
-            );
 
         beforeEach(() => {
             clearAttachmentPresenceStamp();
             fsMocks.exists.mockResolvedValue(true);
             fsMocks.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]));
-            coreMocks.webdavFileExists.mockResolvedValue(true);
         });
 
         afterEach(() => {
             clearAttachmentPresenceStamp();
         });
 
-        it('(a) issues no MKCOL and no HEAD for settled attachments inside the interval', async () => {
-            markAttachmentPresenceReconciled(SCOPE);
-
-            await runWebdav(settledData(), webdavDeps(SCOPE));
-
-            expect(coreMocks.webdavMakeDirectory).not.toHaveBeenCalled();
-            expect(coreMocks.webdavFileExists).not.toHaveBeenCalled();
-        });
-
-        it('(b) runs the HEAD pass once and re-stamps when the stamp is older than a day', async () => {
-            vi.useFakeTimers();
-            vi.setSystemTime(new Date('2026-06-12T00:00:00.000Z'));
-            markAttachmentPresenceReconciled(SCOPE);
-            expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(false);
-
-            vi.setSystemTime(new Date('2026-06-13T01:00:00.000Z'));
-            expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(true);
-
-            await runWebdav(settledData(), webdavDeps(SCOPE));
-
-            expect(coreMocks.webdavFileExists).toHaveBeenCalledTimes(1);
-
-            expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(false);
-            await runWebdav(settledData(), webdavDeps(SCOPE));
-            expect(coreMocks.webdavFileExists).toHaveBeenCalledTimes(1);
-        });
-
-        it.each([
-            ['HEAD 500', () => Object.assign(new Error('WebDAV HEAD failed (500)'), { status: 500 })],
-            ['HEAD 401', () => Object.assign(new Error('WebDAV HEAD failed (401)'), { status: 401 })],
-            ['network failure', () => new Error('network unavailable')],
-        ] as const)('(b2) retries the presence proof next cycle after %s', async (_label, makeError) => {
-            coreMocks.webdavFileExists
-                .mockRejectedValueOnce(makeError())
-                .mockResolvedValueOnce(true);
-            const appData = settledData();
-            const deps = webdavDeps(SCOPE);
-
-            const first = await runWebdav(appData, deps);
-
-            expect(first).toBeNull();
-            expect(appData.tasks[0].attachments?.[0]?.cloudKey).toBe('attachments/attachment-1.txt');
-            expect(coreMocks.webdavMakeDirectory).not.toHaveBeenCalled();
-            expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(true);
-            expect(deps.logSyncInfo).toHaveBeenCalledWith(
-                'WebDAV attachment presence proof finished',
-                {
-                    releaseCheck: 'v1.3.0/webdav-presence-proof',
-                    checked: '1',
-                    cleared: '0',
-                    complete: 'false',
-                },
-            );
-
-            await runWebdav(appData, deps);
-
-            expect(coreMocks.webdavFileExists).toHaveBeenCalledTimes(2);
-            expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(false);
-        });
-
-        it('(b3) re-uploads an earlier missing blob but does not stamp after a later unknown', async () => {
-            const appData = settledData();
-            const first = appData.tasks[0].attachments![0];
-            appData.tasks.push({
-                ...appData.tasks[0],
-                id: 'task-2',
-                attachments: [{
-                    ...first,
-                    id: 'attachment-2',
-                    title: 'second.txt',
-                    uri: '/app-data/mindwtr/attachments/second.txt',
-                    cloudKey: 'attachments/attachment-2.txt',
-                }],
-            });
-            const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => (
-                new Response(null, { status: 200 })
-            ));
-            const deps = {
-                ...webdavDeps(SCOPE),
-                getTauriFetch: async () => fetcher as unknown as typeof fetch,
-            };
-            coreMocks.webdavFileExists
-                .mockResolvedValueOnce(false)
-                .mockRejectedValueOnce(new Error('network unavailable'));
-
-            const result = expectFoldedData(await runWebdav(appData, deps));
-
-            expect(result.tasks[0].attachments?.[0]?.cloudKey).toBe('attachments/attachment-1.txt');
-            expect(result.tasks[1].attachments?.[0]?.cloudKey).toBe('attachments/attachment-2.txt');
-            expect(fetcher.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'PUT')).toHaveLength(1);
-            expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(true);
-            expect(deps.logSyncInfo).toHaveBeenCalledWith(
-                'WebDAV attachment presence proof finished',
-                expect.objectContaining({ checked: '2', cleared: '1', complete: 'false' }),
-            );
-        });
-
-        it.each([429, 503])(
-            '(b4) keeps the proof unstamped and stops later transfers after a HEAD %s',
-            async (status) => {
-                const appData = settledData();
-                const first = appData.tasks[0].attachments![0];
-                appData.tasks.push({
-                    ...appData.tasks[0],
-                    id: 'task-upload',
-                    attachments: [{
-                        ...first,
-                        id: 'attachment-upload',
-                        title: 'upload.txt',
-                        uri: '/app-data/mindwtr/attachments/upload.txt',
-                        cloudKey: undefined,
-                    }],
-                });
-                const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => (
-                    new Response(null, { status: 200 })
-                ));
-                const deps = {
-                    ...webdavDeps(SCOPE),
-                    getTauriFetch: async () => fetcher as unknown as typeof fetch,
-                };
-                coreMocks.webdavFileExists.mockRejectedValueOnce(
-                    Object.assign(new Error(`WebDAV HEAD failed (${status})`), { status }),
-                );
-
-                await runWebdav(appData, deps);
-
-                expect(fetcher.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'PUT')).toHaveLength(0);
-                expect(coreMocks.webdavMakeDirectory).not.toHaveBeenCalled();
-                expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(true);
-                expect(deps.logSyncInfo).toHaveBeenCalledWith(
-                    'WebDAV attachment presence proof finished',
-                    expect.objectContaining({ checked: '1', cleared: '0', complete: 'false' }),
-                );
-
-                await expect(runWebdav(appData, deps)).resolves.toBeNull();
-                expect(coreMocks.webdavFileExists).toHaveBeenCalledTimes(1);
-            },
-        );
-
-        it('(b5) makes no remote request when a due proof has no candidates', async () => {
-            const deps = webdavDeps(SCOPE);
-            const appData: AppData = {
-                tasks: [], projects: [], sections: [], areas: [], settings: {},
-            };
-
-            await expect(runWebdav(appData, deps)).resolves.toBeNull();
-
-            expect(coreMocks.webdavFileExists).not.toHaveBeenCalled();
-            expect(coreMocks.webdavMakeDirectory).not.toHaveBeenCalled();
-            expect(deps.logSyncInfo).toHaveBeenCalledWith(
-                'WebDAV attachment presence proof finished',
-                expect.objectContaining({ checked: '0', cleared: '0', complete: 'true' }),
-            );
-            expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(false);
-        });
-
-        it('(d) forces the HEAD pass when the stamp belongs to a different sync location', async () => {
-            markAttachmentPresenceReconciled(OTHER_SCOPE);
-
-            await runWebdav(settledData(), webdavDeps(SCOPE));
-
-            expect(coreMocks.webdavFileExists).toHaveBeenCalledTimes(1);
-        });
-
-        it('(e) MKCOLs only when something is actually uploaded', async () => {
-            markAttachmentPresenceReconciled(SCOPE);
-
-            await runWebdav(settledData(), webdavDeps(SCOPE));
-            expect(coreMocks.webdavMakeDirectory).not.toHaveBeenCalled();
-
-            const uploadable = settledData();
-            uploadable.tasks[0].attachments![0].cloudKey = undefined;
-            await runWebdav(uploadable, webdavDeps(SCOPE));
-            expect(coreMocks.webdavMakeDirectory).toHaveBeenCalledTimes(1);
-        });
-
-        it('(f) an activation probe reconciles even when a fresh stamp says it is not due', async () => {
-            markAttachmentPresenceReconciled(SCOPE);
-            expect(isAttachmentPresenceReconciliationDue(SCOPE)).toBe(false);
-
-            await runWebdav(settledData(), webdavDeps(SCOPE), activationHelpers());
-
-
-            expect(coreMocks.webdavFileExists).toHaveBeenCalledTimes(1);
-        });
-
-        it('(f2) an activation probe never writes the stamp', async () => {
-            await runWebdav(settledData(), webdavDeps(SCOPE), activationHelpers());
-
-            expect(coreMocks.webdavFileExists).toHaveBeenCalledTimes(1);
-
-            expect(hasCompletedAttachmentPresenceReconciliation(SCOPE)).toBe(false);
-        });
-
         it('(g) skips the file backend sync-folder presence probe inside the interval', async () => {
             const fileScope = JSON.stringify(['file', '/candidate-sync']);
             markAttachmentPresenceReconciled(fileScope);
             syncFsMocks.exists.mockResolvedValue(true);
-            const deps = { ...webdavDeps(fileScope) };
+            const deps = { ...settledDeps(fileScope) };
 
             await syncFileAttachments(settledData(), '/candidate-sync', deps);
 
@@ -3262,22 +1816,11 @@ describe('desktop sync attachment backends', () => {
             );
             expect(hasCompletedAttachmentPresenceReconciliation(fileScope)).toBe(true);
         });
-
-        it('(h) stamps for cloudkit, which has no presence pass to gate', async () => {
-            const scope = JSON.stringify(['cloudkit']);
-
-            await syncCloudKitAttachments(settledData(), webdavDeps(scope));
-
-            expect(hasCompletedAttachmentPresenceReconciliation(scope)).toBe(true);
-        });
     });
-
 
     describe('remote attachment presence repair (#1119 follow-up)', () => {
         const CLOUD_SCOPE = JSON.stringify(['cloud', 'selfhosted', 'https://cloud.example']);
-        const DROPBOX_SCOPE = JSON.stringify(['cloud', 'dropbox']);
         const FILE_SCOPE = JSON.stringify(['file', '/candidate-sync']);
-
 
         const uploadedData = (): AppData => {
             const appData = createCandidateAttachmentData();
@@ -3296,10 +1839,8 @@ describe('desktop sync attachment backends', () => {
             isTauriRuntimeEnv: () => true,
             logSyncInfo: vi.fn(),
             logSyncWarning: vi.fn(),
-            resolveWebdavPassword: vi.fn(async () => 'secret'),
             presenceScope,
         });
-
 
         const cloudFetcher = (presence: Response) => vi.fn(async (_url: string, init?: RequestInit) => (
             init?.method === 'HEAD' ? presence : new Response(null, { status: 200 })
@@ -3333,7 +1874,6 @@ describe('desktop sync attachment backends', () => {
 
             const result = expectFoldedData(await runCloud(appData, depsWith(CLOUD_SCOPE, fetcher)));
 
-
             expect(cloudKeyOf(result)).toBe('attachments/attachment-1.txt');
             expect(methodsOf(fetcher)).toEqual(['HEAD', 'PUT']);
         });
@@ -3365,7 +1905,6 @@ describe('desktop sync attachment backends', () => {
 
         it('cloud: falls back to a bodiless GET against a server with no HEAD route', async () => {
 
-
             const fetcher = vi.fn(async (_url: string, init?: RequestInit) => (
                 init?.method === 'HEAD'
                     ? new Response(null, { status: 405 })
@@ -3388,74 +1927,6 @@ describe('desktop sync attachment backends', () => {
             await runCloud(uploadedData(), depsWith(CLOUD_SCOPE, fetcher));
 
             expect(fetcher).not.toHaveBeenCalled();
-        });
-
-        it('dropbox: a blob missing from the folder listing is cleared and re-uploaded', async () => {
-            dropboxMocks.listDropboxFolderFiles.mockResolvedValue([
-                { name: 'someone-elses.txt', pathLower: '/attachments/someone-elses.txt' },
-            ]);
-            dropboxMocks.uploadDropboxFile.mockResolvedValue(undefined);
-            const deps = depsWith(DROPBOX_SCOPE, vi.fn());
-
-            const result = expectFoldedData(
-                await syncDropboxAttachments(uploadedData(), async () => 'dropbox-token', deps),
-            );
-
-            expect(dropboxMocks.listDropboxFolderFiles).toHaveBeenCalledTimes(1);
-            expect(dropboxMocks.listDropboxFolderFiles).toHaveBeenCalledWith(
-                'dropbox-token',
-                '/attachments',
-                expect.anything(),
-                expect.anything(),
-            );
-            expect(dropboxMocks.uploadDropboxFile).toHaveBeenCalledTimes(1);
-            expect(cloudKeyOf(result)).toBe('attachments/attachment-1.txt');
-        });
-
-        it('dropbox: a listing that fails changes nothing and does not stamp', async () => {
-            dropboxMocks.listDropboxFolderFiles.mockRejectedValue(new Error('network down'));
-            const deps = depsWith(DROPBOX_SCOPE, vi.fn());
-            const appData = uploadedData();
-
-            const result = await syncDropboxAttachments(appData, async () => 'dropbox-token', deps);
-
-            const folded = typeof result === 'object' && result !== null ? result : appData;
-            expect(cloudKeyOf(folded)).toBe('attachments/attachment-1.txt');
-            expect(dropboxMocks.uploadDropboxFile).not.toHaveBeenCalled();
-            expect(hasCompletedAttachmentPresenceReconciliation(DROPBOX_SCOPE)).toBe(false);
-        });
-
-        it('dropbox: a listed blob is left alone and the pass stamps', async () => {
-            const deps = depsWith(DROPBOX_SCOPE, vi.fn());
-
-            await syncDropboxAttachments(uploadedData(), async () => 'dropbox-token', deps);
-
-            expect(dropboxMocks.uploadDropboxFile).not.toHaveBeenCalled();
-            expect(hasCompletedAttachmentPresenceReconciliation(DROPBOX_SCOPE)).toBe(true);
-        });
-
-        it('dropbox: issues no listing at all inside the daily interval', async () => {
-            markAttachmentPresenceReconciled(DROPBOX_SCOPE);
-
-            await syncDropboxAttachments(uploadedData(), async () => 'dropbox-token', depsWith(DROPBOX_SCOPE, vi.fn()));
-
-            expect(dropboxMocks.listDropboxFolderFiles).not.toHaveBeenCalled();
-        });
-
-        it('dropbox: an activation probe proves the candidate folder without stamping', async () => {
-            markAttachmentPresenceReconciled(DROPBOX_SCOPE);
-            clearAttachmentPresenceStamp();
-            const deps = depsWith(DROPBOX_SCOPE, vi.fn());
-
-            await syncDropboxAttachments(
-                uploadedData(),
-                async () => 'dropbox-token',
-                deps,
-                activationHelpers(),
-            );
-
-            expect(dropboxMocks.listDropboxFolderFiles).toHaveBeenCalledTimes(1);
-            expect(hasCompletedAttachmentPresenceReconciliation(DROPBOX_SCOPE)).toBe(false);
         });
 
         it('file: a sync-folder probe that throws leaves every cloud reference alone and does not stamp', async () => {
@@ -3508,22 +1979,6 @@ describe('desktop sync attachment backends', () => {
             expect(cloudKeyOf(result)).toBe(`attachments/attachment-1.${DOWNLOAD_BYTES_HASH}.txt`);
             expect(result.tasks[1].attachments?.[0]?.cloudKey).toBe('attachments/attachment-2.txt');
             expect(hasCompletedAttachmentPresenceReconciliation(FILE_SCOPE)).toBe(false);
-        });
-
-        it('never clears a cloud reference for an attachment whose bytes are not readable here', async () => {
-            dropboxMocks.listDropboxFolderFiles.mockResolvedValue([]);
-            fsMocks.exists.mockResolvedValue(false);
-            const appData = uploadedData();
-
-            const result = await syncDropboxAttachments(
-                appData,
-                async () => 'dropbox-token',
-                depsWith(DROPBOX_SCOPE, vi.fn()),
-            );
-
-            const folded = typeof result === 'object' && result !== null ? result : appData;
-
-            expect(cloudKeyOf(folded)).toBe('attachments/attachment-1.txt');
         });
     });
 });
