@@ -62,10 +62,10 @@ export function createSyncBackendIO(
 
             if (ctx.backend === 'cloud') {
                 if (!ctx.cloud?.url) {
-                        throw new Error('Self-hosted URL not configured');
-                    }
-ctx.syncUrl = normalizeCloudUrl(ctx.cloud.url);
-return transport.cloudGet();
+                    throw new Error('Self-hosted URL not configured');
+                }
+                ctx.syncUrl = normalizeCloudUrl(ctx.cloud.url);
+                return transport.cloudGet();
             }
             const remote = await transport.fileRead();
             if (remote && isFileSyncReadResult(remote)) {

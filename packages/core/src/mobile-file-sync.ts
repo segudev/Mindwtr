@@ -98,7 +98,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
 
     const BACKUP_FILE_NAME = 'data.json.bak';
     const READONLY_FOLDER_MESSAGE = 'Selected folder is read-only. Please choose a writable folder or make it available offline.';
-        'Open the Files app and navigate to the sync folder to trigger a re-download, then try again.';
     const syncUriResolutionCache = new Map<string, string>();
 
     const isReadOnlyError = (error: unknown): boolean => {

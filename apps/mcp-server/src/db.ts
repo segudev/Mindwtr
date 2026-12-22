@@ -74,8 +74,6 @@ const createBootstrapSqliteClient = async (dbPath: string) => {
   if (isBun()) {
     const mod = await import('bun:sqlite');
     const db = new mod.Database(dbPath);
-    // An unfinalized statement keeps the file open after close(), and macOS then fails every
-    // later read of the database once the temporary bootstrap link is removed.
     const withStatement = <R>(sql: string, use: (statement: ReturnType<typeof db.prepare>) => R): R => {
       const statement = db.prepare(sql);
       try {
@@ -227,8 +225,6 @@ export async function openMindwtrDb(options: DbOptions = {}) {
   if (isBun()) {
     const mod = await import('bun:sqlite');
 
-    // The SQLite of macOS cannot open a closed WAL database read-only, so writes are
-    // refused with query_only below instead.
     db = new mod.Database(path);
   } else {
     const mod = await loadNodeSqlite();

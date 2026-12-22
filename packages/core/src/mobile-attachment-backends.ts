@@ -380,11 +380,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
           reportProgress(attachment.id, 'upload', 0, totalBytes, 'active');
           const cloudKey = buildCloudKey(attachment);
           const uploadUrl = `${baseSyncUrl}/${cloudKey}`;
-          try {
-          } catch (error) {
-            shouldPropagateError = true;
-            throw error;
-          }
 
           assertCloudNotAborted(options.signal);
           const readResult = await files.readAttachmentBytesForUpload(snapshot.sourcePath);
@@ -393,11 +388,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
             assertBufferedAttachmentUploadSize(readResult.data.byteLength, maxCloudBufferedUploadBytes);
           }
           const buffer = toAttachmentArrayBuffer(readResult.data);
-          try {
-          } catch (error) {
-            shouldPropagateError = true;
-            throw error;
-          }
           await common.assertEncryptionPosture(null);
           await core.cloudPutFile(
             uploadUrl,

@@ -116,7 +116,6 @@ const isBun = () => typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
 const createSqliteClient = async (dbPath: string, readonly: boolean) => {
   if (isBun()) {
     const mod = await import('bun:sqlite');
-    // query_only below replaces a read-only open, which fails on macOS (see openMindwtrDb).
     const db = new mod.Database(dbPath);
     const run = async (sql: string, params: unknown[] = []) => {
       db.prepare(sql).run(params);

@@ -171,9 +171,6 @@ const isExplicitLocalFileNotFoundError = (error: unknown): boolean => {
 const isTraversalFreeAttachmentUri = (uri: string): boolean =>
   Boolean(sanitizeAttachmentUriForSyncMerge(uri));
 
-export type MobileAttachmentFilesCoreFunctions = {
-};
-
 export type MobileAttachmentFilesHost = {
   fs: MobileAttachmentFileSystemPort;
 
@@ -183,7 +180,6 @@ export type MobileAttachmentFilesHost = {
   log: Pick<MobileSyncLogPort, 'info' | 'warn' | 'sanitize'>;
 
   fetch: typeof fetch;
-  core?: Partial<MobileAttachmentFilesCoreFunctions>;
 };
 
 export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => {

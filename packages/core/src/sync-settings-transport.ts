@@ -578,7 +578,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
     const runSync = async (
         p: SyncSettingsTransportParams,
         options?: SyncSettingsActionOptions,
-        flags: { insecureWarned?: boolean; acceptMissingAttachmentIds?: readonly string[] } = {},
+        flags: { insecureWarned?: boolean } = {},
     ) => {
         const { t, tr, showToast, showSettingsWarning, showSettingsErrorToast } = p;
         remember(options?.cloud?.token);
@@ -624,28 +624,28 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             if (effectiveBackend === 'cloud') {
                 const trimmedCloudUrl = effectiveCloud.url.trim();
                 if (!trimmedCloudUrl) {
-                        showSettingsWarning(tr('common.notice'), tr('settings.syncMobile.pleaseSetASelfHostedUrlFirst'));
-                        return;
-                    }
+                    showSettingsWarning(tr('common.notice'), tr('settings.syncMobile.pleaseSetASelfHostedUrlFirst'));
+                    return;
+                }
                 if (!validateSyncHttpUrl(p, trimmedCloudUrl, effectiveCloud.allowInsecureHttp, !flags.insecureWarned)) {
-                        return;
-                    }
+                    return;
+                }
                 if (!validateCloudToken(p, effectiveCloud.token.trim())) {
-                        return;
-                    }
+                    return;
+                }
                 configOverride.cloudProvider = 'selfhosted';
                 configOverride.cloud = {
-                        allowInsecureHttp: effectiveCloud.allowInsecureHttp,
-                        token: effectiveCloud.token,
-                        url: trimmedCloudUrl,
-                    };
+                    allowInsecureHttp: effectiveCloud.allowInsecureHttp,
+                    token: effectiveCloud.token,
+                    url: trimmedCloudUrl,
+                };
                 set({
-                        cloudUrl: trimmedCloudUrl,
-                        cloudToken: effectiveCloud.token,
-                        cloudAllowInsecureHttp: effectiveCloud.allowInsecureHttp,
-                        cloudProvider: 'selfhosted',
-                        syncBackend: 'cloud',
-                    });
+                    cloudUrl: trimmedCloudUrl,
+                    cloudToken: effectiveCloud.token,
+                    cloudAllowInsecureHttp: effectiveCloud.allowInsecureHttp,
+                    cloudProvider: 'selfhosted',
+                    syncBackend: 'cloud',
+                });
             } else {
                 if (!effectiveSyncPath) {
                     showSettingsWarning(tr('common.notice'), tr('settings.syncMobile.pleaseSetASyncFolderFirst'));
@@ -656,10 +656,10 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             }
 
             const formChanged = configOverride.cloud
-                    ? configOverride.cloud.url !== cloudUrl
-                        || configOverride.cloud.token !== cloudToken
-                        || configOverride.cloud.allowInsecureHttp !== cloudAllowInsecureHttp
-                    : configOverride.syncPath !== undefined && configOverride.syncPath !== syncPath;
+                ? configOverride.cloud.url !== cloudUrl
+                    || configOverride.cloud.token !== cloudToken
+                    || configOverride.cloud.allowInsecureHttp !== cloudAllowInsecureHttp
+                : configOverride.syncPath !== undefined && configOverride.syncPath !== syncPath;
             if (formChanged) {
                 hasPendingSyncConfiguration = true;
             }
@@ -684,7 +684,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                     probeSyncPath,
                     {
                         activationProbe: true, manual: true, configOverride,
-                        ...(flags.acceptMissingAttachmentIds ? { acceptMissingAttachmentIds: flags.acceptMissingAttachmentIds } : {}),
                     }
                 );
                 if (discardSupersededActivationProof(activationSequence)) return;
