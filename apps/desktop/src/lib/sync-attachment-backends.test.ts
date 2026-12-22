@@ -137,8 +137,6 @@ const activationHelpers = () => ({
 const DOWNLOAD_BYTES = new Uint8Array([1, 2, 3]);
 const DOWNLOAD_BYTES_HASH = '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
 
-type DownloadBackend = 'cloud' | 'file';
-
 describe('desktop sync attachment backends', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -187,7 +185,7 @@ describe('desktop sync attachment backends', () => {
         vi.useRealTimers();
     });
 
-    const createDownloadData = (backend: DownloadBackend): AppData => ({
+    const createDownloadData = (): AppData => ({
         tasks: [
             {
                 id: 'task-1',
@@ -201,9 +199,7 @@ describe('desktop sync attachment backends', () => {
                         kind: 'file',
                         title: 'download.txt',
                         uri: '',
-                        cloudKey: backend === 'cloudkit'
-                            ? 'cloudkit:attachment-1'
-                            : 'attachments/attachment-1.txt',
+                        cloudKey: 'attachments/attachment-1.txt',
                         localStatus: 'missing',
                         createdAt: '2026-08-27T00:00:00.000Z',
                         updatedAt: '2026-08-27T00:00:00.000Z',
@@ -220,7 +216,7 @@ describe('desktop sync attachment backends', () => {
     });
 
     it('rejects an oversized File Sync download before reading or installing it', async () => {
-        const appData = createDownloadData('file');
+        const appData = createDownloadData();
         const deps: AttachmentBackendDeps = {
             getTauriFetch: vi.fn(),
             isTauriRuntimeEnv: () => true,
@@ -247,7 +243,7 @@ describe('desktop sync attachment backends', () => {
         const localBytes = new Uint8Array([4, 5, 6]);
         const localBytesHash = '787c798e39a5bc1910355bae6d0cd87a36b2e10fd0202a83e3bb6b005da83472';
         const canonicalPath = '/app-data/mindwtr/attachments/local-edit.txt';
-        const appData = createDownloadData('cloud');
+        const appData = createDownloadData();
         Object.assign(appData.tasks[0].attachments![0], {
             uri: canonicalPath,
             localStatus: 'available',
@@ -789,7 +785,7 @@ describe('desktop sync attachment backends', () => {
                 },
             };
         });
-        const appData = direction === 'upload' ? createCandidateAttachmentData() : createDownloadData('file');
+        const appData = direction === 'upload' ? createCandidateAttachmentData() : createDownloadData();
         if (direction === 'upload') appData.tasks[0].attachments![0].cloudKey = undefined;
         const deps: AttachmentBackendDeps = {
             getTauriFetch: vi.fn(),
@@ -1087,7 +1083,7 @@ describe('desktop sync attachment backends', () => {
         });
 
         it('does not label a post-download verification read failure as an upload failure', async () => {
-            const appData = createDownloadData('file');
+            const appData = createDownloadData();
             const deps = depsFor();
             const downloadedTarget = '/app-data/mindwtr/attachments/attachment-1.txt';
             syncFsMocks.exists.mockResolvedValue(true);
@@ -1735,7 +1731,7 @@ describe('desktop sync attachment backends', () => {
         const frozenData = (): AppData => {
             const data = createCandidateAttachmentData();
             data.tasks[0].attachments![0].cloudKey = undefined;
-            data.settings = { attachments: { pendingRemoteDeletes: [{ cloudKey: 'cloudkit:old-attachment' }] } };
+            data.settings = { attachments: { pendingRemoteDeletes: [{ cloudKey: 'attachments/old-attachment.txt' }] } };
             return deepFreeze(data);
         };
 

@@ -1200,7 +1200,7 @@ describe('mcp service', () => {
       const persistedProject = projects.find((item) => item.id === project.id);
 
       expect(updatedTask.status).toBe('waiting');
-      expect(updatedTask.contexts).toEqual(['@desk']);
+      expect(updatedTask.contexts).toEqual([]);
       expect(updatedTask.recurrence).toMatchObject({
         rule: 'monthly',
         seriesId: task.id,
@@ -1221,10 +1221,10 @@ describe('mcp service', () => {
       expect(persistedTask?.status).toBe('waiting');
       expect(persistedTask?.projectId).toBe(project.id);
       expect(persistedTask?.dueDate).toContain('2026-04-20');
-      expect(persistedTask?.contexts).toEqual(['@desk']);
-      expect(persistedTask?.tags).toEqual(['#weekly']);
+      expect(persistedTask?.contexts).toEqual([]);
+      expect(persistedTask?.tags).toEqual(['#weekly', '#errands', '#desk']);
       expect(persistedUpdatedTask.status).toBe('waiting');
-      expect(persistedUpdatedTask.contexts).toEqual(['@desk']);
+      expect(persistedUpdatedTask.contexts).toEqual([]);
       expect(persistedUpdatedTask.recurrence).toMatchObject({
         rule: 'monthly',
         seriesId: task.id,

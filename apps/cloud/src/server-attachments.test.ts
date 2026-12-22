@@ -6,6 +6,7 @@ import {
     mkdirSync,
     mkdtempSync,
     openSync,
+    realpathSync,
     renameSync,
     rmSync,
     rmdirSync,
@@ -259,7 +260,7 @@ describe('garbageCollectOrphanAttachments', () => {
     let sandbox = '';
 
     const withSandbox = (fn: (dataDir: string) => void) => {
-        sandbox = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-attachment-gc-'));
+        sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'mindwtr-cloud-attachment-gc-'));
         try {
             fn(sandbox);
         } finally {
@@ -639,7 +640,7 @@ describe('garbageCollectOrphanAttachments', () => {
 
 describe('handleAttachmentPathRequest DELETE', () => {
     test('returns 500 instead of acknowledging a deletion whose parent fsync fails', async () => {
-        const sandbox = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-attachment-delete-'));
+        const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'mindwtr-cloud-attachment-delete-'));
         try {
             const rootRealPath = join(sandbox, 'attachments');
             const filePath = join(rootRealPath, 'file.bin');
@@ -671,7 +672,7 @@ describe('handleAttachmentPathRequest HEAD', () => {
     const withSandbox = async (
         run: (paths: { rootRealPath: string; filePath: string }) => Promise<void>,
     ): Promise<void> => {
-        const sandbox = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-attachment-head-'));
+        const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'mindwtr-cloud-attachment-head-'));
         try {
             const rootRealPath = join(sandbox, 'attachments');
             mkdirSync(rootRealPath, { recursive: true });
@@ -742,7 +743,7 @@ describe('historical capture audio reads', () => {
     const withHistoricalFile = async (
         run: (paths: { sandbox: string; rootRealPath: string; filePath: string; historicalPath: string; dataFilePath: string }) => Promise<void>,
     ): Promise<void> => {
-        const sandbox = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-historical-audio-'));
+        const sandbox = mkdtempSync(join(realpathSync(tmpdir()), 'mindwtr-cloud-historical-audio-'));
         try {
             const rootRealPath = join(sandbox, 'attachments');
             const filePath = join(rootRealPath, 'recording.m4a');

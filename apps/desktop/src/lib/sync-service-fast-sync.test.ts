@@ -20,6 +20,7 @@ const emptyData = (settings: AppData['settings'] = {}): AppData => ({
 
 const baseScopeContext = {
     backend: 'off' as SyncBackend,
+    cloudProvider: 'selfhosted' as const,
     cloudConfig: null,
 };
 
