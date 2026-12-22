@@ -38,7 +38,6 @@ mod mcp_tools;
 mod local_query;
 mod logging;
 mod macos_widget;
-mod os_version;
 mod platform;
 mod stale_task_merge;
 mod storage;
@@ -1049,7 +1048,6 @@ pub fn run() {
             clear_log_file,
             get_log_file_path,
             consume_quick_add_pending,
-            os_version::get_os_major,
             set_global_quick_add_shortcut,
             hide_quick_add_window,
             get_launch_at_startup_enabled,
