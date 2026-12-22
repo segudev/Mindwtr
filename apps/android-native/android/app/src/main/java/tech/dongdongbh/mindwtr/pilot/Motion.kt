@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animate
@@ -50,6 +51,10 @@ private fun animatorsOn(context: Context): Boolean =
 @Composable
 internal fun LazyItemScope.rowMotion(): Modifier =
     if (motionOn()) Modifier.animateItem(Motion.spec(Motion.BASE), Motion.spec(Motion.SLOW), Motion.spec(Motion.FAST)) else Modifier
+
+
+@Composable
+internal fun Modifier.foldMotion(): Modifier = if (motionOn()) animateContentSize(Motion.spec(Motion.SLOW)) else this
 
 
 @Composable

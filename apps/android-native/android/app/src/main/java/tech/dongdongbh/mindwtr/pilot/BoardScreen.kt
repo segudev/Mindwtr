@@ -66,7 +66,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -74,8 +73,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -328,7 +327,7 @@ private fun BoardCard(model: InboxViewModel, shown: BoardPage, card: JSONObject,
                       columns: List<JSONObject>, layouts: Layouts, wide: Boolean, onDrag: (Held?, Offset) -> Unit) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     val row = card.getJSONObject("row")
     val meta = card.getJSONObject("card")
     val id = row.getString("id")
@@ -409,9 +408,9 @@ private fun BoardCard(model: InboxViewModel, shown: BoardPage, card: JSONObject,
                         onDragStart = { at ->
                             val picked = Held(id, status, card, at, IntSize(width.roundToInt(), height.roundToInt()))
                             lifted = picked; finger = Offset(left, top) + at
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDrag(picked, finger)
+                            view.haptic(Haptic.Lift); onDrag(picked, finger)
                         },
-                        onDragEnd = { dropNow(); lifted = null; onDrag(null, Offset.Zero) },
+                        onDragEnd = { view.haptic(Haptic.Drop); dropNow(); lifted = null; onDrag(null, Offset.Zero) },
                         onDragCancel = { lifted = null; onDrag(null, Offset.Zero) },
                     ) { change, _ -> change.consume(); finger = Offset(left, top) + change.position; onDrag(lifted, finger) }
                 }

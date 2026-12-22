@@ -70,8 +70,9 @@ fun DailyReview(model: InboxViewModel) = with(model.menu) {
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            val rows = shown?.let { lingering(model, it.view.getJSONObject("content").getString("step"), it.items, MenuItem::key, MenuItem::row) }.orEmpty()
             if (shown != null) LazyColumn(Modifier.fillMaxSize().testTag("review-step-scroll"), contentPadding = PaddingValues(20.dp)) {
-                dailyContent(model, shown)
+                dailyContent(model, shown, rows)
                 if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
             }
             ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
@@ -122,7 +123,7 @@ private fun LazyListScope.dailyEmpty(icon: ImageVector, text: String) = item(key
 }
 
 
-private fun LazyListScope.dailyContent(model: InboxViewModel, shown: MenuPage) {
+private fun LazyListScope.dailyContent(model: InboxViewModel, shown: MenuPage, rows: List<MenuItem>) {
     val menu = model.menu
     val view = shown.view
     val content = view.getJSONObject("content")
@@ -151,18 +152,20 @@ private fun LazyListScope.dailyContent(model: InboxViewModel, shown: MenuPage) {
             }
         }
     }
-    items(shown.items, key = { it.key }) { item ->
+    items(rows, key = { it.key }) { item ->
         val row = item.row ?: return@items
         val json = item.json
         val followUp = json.optJSONObject("followUp")
-        TaskRowItem(model, row, details = true, status = if (json.optBoolean("hideStatusBadge")) RowStatus.Hidden else RowStatus.Icon,
-            star = if (json.optBoolean("showFocusToggle")) RowStar.Shown else RowStar.Hidden, actions = RowActions(
-                status = { status -> menu.act("reviewAction", setTaskStatus(row.id, status, row.taskRevision)) },
-                delete = { menu.act("reviewAction", trashTask(row.id, row.taskRevision)) },
-                footer = followUp?.let { { FollowUpButton(menu, row, it) } },
-            ))
+        Box(rowMotion()) {
+            TaskRowItem(model, row, details = true, status = if (json.optBoolean("hideStatusBadge")) RowStatus.Hidden else RowStatus.Icon,
+                star = if (json.optBoolean("showFocusToggle")) RowStar.Shown else RowStar.Hidden, actions = RowActions(
+                    status = { status -> menu.act("reviewAction", setTaskStatus(row.id, status, row.taskRevision)) },
+                    delete = { menu.act("reviewAction", trashTask(row.id, row.taskRevision)) },
+                    footer = followUp?.let { { FollowUpButton(menu, row, it) } },
+                ))
+        }
     }
-    content.menuText("empty")?.let { empty ->
+    content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { empty ->
         dailyEmpty(when (stepId) { "today" -> Lucide.SparklesThin; "focus" -> Lucide.StarThin; else -> Lucide.CheckCircle2Thin }, empty)
     }
 }
@@ -189,7 +192,7 @@ private fun TodayCalendar(menu: MenuModel, calendar: JSONObject) {
     val open = !menu.own("daily").has("calendarClosed")
     val label = calendar.getString("label")
     val count = calendar.getInt("count")
-    Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(bottom = 14.dp).foldMotion(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val shape = Corners.controlShape
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).rnBorderBottom(c.border)
             .clickable(role = Role.Button) { menu.editOwn("daily") { if (open) put("calendarClosed", true) else remove("calendarClosed") } }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun StatusList(model: InboxViewModel) = with(model.menu) {
     val shown = page ?: return
+    val rows = lingering(model, shown)
     val view = shown.view
     val clear = view.getJSONObject("filters").getJSONObject("clearEdit")
 
@@ -34,14 +35,14 @@ fun StatusList(model: InboxViewModel) = with(model.menu) {
                 }
             }
             item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(clear) } }
-            if (shown.items.isEmpty()) item(key = "empty") {
+            if (rows.isEmpty()) item(key = "empty") {
                 val empty = view.getJSONObject("empty")
                 Box(Modifier.padding(12.dp)) {
                     EmptyState(empty.getString("message"), empty.getString("hint").ifEmpty { null }, empty.menuText("actionLabel")) { filterEdit(clear) }
                 }
             }
-            items(shown.items, key = { it.key }) { item ->
-                Box(Modifier.padding(horizontal = 12.dp)) {
+            items(rows, key = { it.key }) { item ->
+                Box(rowMotion().padding(horizontal = 12.dp)) {
                     val row = item.row
                     if (row == null) GroupHeading(model, item.json)
                     else {

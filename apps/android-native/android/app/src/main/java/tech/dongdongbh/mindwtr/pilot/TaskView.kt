@@ -16,6 +16,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.delay
@@ -378,6 +379,7 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
     val edge = with(LocalDensity.current) { 72.dp.toPx() }
     var dragRow by remember(editor.session) { mutableStateOf<String?>(null) }
     var dragTarget by remember(editor.session) { mutableStateOf<String?>(null) }
+    val hapticView = LocalView.current
     var dragPointer by remember(editor.session) { mutableFloatStateOf(0f) }
     var dragStart by remember(editor.session) { mutableFloatStateOf(0f) }
     var dragOrigin by remember(editor.session) { mutableFloatStateOf(0f) }
@@ -467,8 +469,9 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
                                             dragPointer = handleTop + slopTriggerChange.position.y - overSlop.y; dragStart = handleTop + down.position.y
                                             dragOrigin = frames[row.identity]?.top ?: 0f; dragRow = row.identity
                                             scroll?.dragging?.invoke(true)
+                                            hapticView.haptic(Haptic.Lift)
                                         },
-                                        onDragEnd = { _ -> finishDrag(true) }, onDragCancel = { finishDrag(false) },
+                                        onDragEnd = { _ -> hapticView.haptic(Haptic.Drop); finishDrag(true) }, onDragCancel = { finishDrag(false) },
                                         onDrag = { change, amount -> change.consume(); dragPointer += amount.y })
                                 }
                                 .clickable(enabled = structuralEnabled) { actionRow = row.identity }, contentAlignment = Alignment.Center) {

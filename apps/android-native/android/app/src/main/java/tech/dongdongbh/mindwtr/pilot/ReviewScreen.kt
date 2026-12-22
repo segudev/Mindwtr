@@ -55,6 +55,7 @@ import org.json.JSONObject
 @Composable
 fun ReviewList(model: InboxViewModel) = with(model.menu) {
     val shown = page ?: return
+    val rows = lingering(model, shown)
     val view = shown.view
     val theme = LocalTheme.current
     val c = theme.colors
@@ -87,7 +88,7 @@ fun ReviewList(model: InboxViewModel) = with(model.menu) {
             }
         }
         bulk?.let { bar -> item(key = "bulk") { ReviewBulkBar(model, bar, selected) } }
-        if (shown.items.isEmpty()) view.menuText("empty")?.let { empty ->
+        if (rows.isEmpty()) view.menuText("empty")?.let { empty ->
             item(key = "empty") {
                 Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(empty, style = rnText(16, 400), color = c.secondaryText, textAlign = TextAlign.Center)
@@ -104,8 +105,8 @@ fun ReviewList(model: InboxViewModel) = with(model.menu) {
                 }
             }
         }
-        items(shown.items, key = { it.key }) { item ->
-            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = if (item === shown.items.first()) 16.dp else 0.dp)) {
+        items(rows, key = { it.key }) { item ->
+            Box(rowMotion().padding(start = 16.dp, end = 16.dp, top = if (item === rows.first()) 16.dp else 0.dp)) {
                 when (item.type) {
                     "area" -> ReviewArea(model, item.json)
                     "project" -> ReviewProject(model, item.json)
@@ -162,7 +163,7 @@ private fun ReviewArea(model: InboxViewModel, area: JSONObject) = with(model.men
                 Text(area.getString("summary"), style = rnText(12, 500, 17), color = c.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        Icon(if (expanded) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
+        FoldChevron(expanded, c.secondaryText, 20.dp)
     }
 }
 
@@ -178,7 +179,7 @@ private fun ReviewProject(model: InboxViewModel, project: JSONObject) = with(mod
         .padding(horizontal = 4.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(project.getString("title"), style = rnText(15, 700), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Icon(if (expanded) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(17.dp))
+            FoldChevron(expanded, c.secondaryText, 17.dp)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             theme.tone(project.menuText("statusTone"))?.let { Box(Modifier.size(7.dp).clip(CircleShape).background(it)) }
@@ -381,7 +382,7 @@ internal fun ReviewLater(model: InboxViewModel, item: JSONObject, list: String) 
             refresh()
         }.semantics { stateDescription = t(if (expanded) "markdown.collapse" else "markdown.expand") },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (weekly) 4.dp else 0.dp)) {
-        Icon(if (expanded) Lucide.ChevronDown else Lucide.ChevronRight, null, Modifier.size(if (weekly) 14.dp else 16.dp), tint = c.secondaryText)
+        FoldChevron(expanded, c.secondaryText, if (weekly) 14.dp else 16.dp)
         val text = item.getString("label")
         if (weekly) Text(text.uppercase(), style = rnText(12, 600, letterSpacing = 0.5f), color = c.secondaryText)
         else Text(text, style = rnText(13, 500), color = c.secondaryText)

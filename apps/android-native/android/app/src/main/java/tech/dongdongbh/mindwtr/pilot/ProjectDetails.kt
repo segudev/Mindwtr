@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -1832,6 +1833,7 @@ internal fun ProjectReorderList(model: InboxViewModel, modifier: Modifier) = wit
             })
         }
 
+        val hapticView = LocalView.current
         var dragFrom by remember { mutableIntStateOf(-1) }
         var dragSize by remember { mutableFloatStateOf(0f) }
         var dragTop by remember { mutableFloatStateOf(0f) }
@@ -1869,6 +1871,7 @@ internal fun ProjectReorderList(model: InboxViewModel, modifier: Modifier) = wit
                 down.consume()
                 val start = hit.offset.toFloat()
                 dragSize = hit.size.toFloat(); dragTop = start; dragFrom = hit.index
+                hapticView.haptic(Haptic.Lift)
                 try {
                     while (true) {
                         val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
@@ -1877,6 +1880,7 @@ internal fun ProjectReorderList(model: InboxViewModel, modifier: Modifier) = wit
                             val to = dropTarget(listState.layoutInfo, dragFrom, dragTop, dragSize)
                             val from = dragFrom
                             dragFrom = -1
+                            hapticView.haptic(Haptic.Drop)
                             if (to != from) moveRow(from, to)
                             break
                         }

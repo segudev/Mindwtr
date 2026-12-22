@@ -40,6 +40,7 @@ import org.json.JSONObject
 @Composable
 fun SavedSearchList(model: InboxViewModel) = with(model.menu) {
     val shown = page ?: return
+    val rows = lingering(model, shown)
     val view = shown.view
     val c = LocalTheme.current.colors
     Column(Modifier.fillMaxSize()) {
@@ -65,10 +66,10 @@ fun SavedSearchList(model: InboxViewModel) = with(model.menu) {
 
         PullToRead(Modifier.weight(1f).fillMaxWidth(), { done -> refresh(done) }) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-                view.optJSONObject("empty")?.takeIf { shown.items.isEmpty() }?.let { empty ->
+                view.optJSONObject("empty")?.takeIf { rows.isEmpty() }?.let { empty ->
                     item(key = "empty") { EmptyLine(model, empty) }
                 }
-                items(shown.items, key = { it.key }) { item -> item.row?.let { TaskRowItem(model, it, status = RowStatus.Icon, details = true) } }
+                items(rows, key = { it.key }) { item -> item.row?.let { Box(rowMotion()) { TaskRowItem(model, it, status = RowStatus.Icon, details = true) } } }
                 if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
             }
         }
