@@ -401,7 +401,7 @@ export function TrashView({ onReadyToEmpty }: { onReadyToEmpty?: () => boolean }
 
             <div className="space-y-6">
                 {trashedItemCount === 0 ? (
-                    thingsDesktop && !searchQuery ? <div className="things-empty" role="status" aria-label={t('trash.noTasksFound')}><ThingsGlyph size={58} view="trash"/></div> :
+                    thingsDesktop && !searchQuery ? <div className="things-empty" role="status"><ThingsGlyph size={40} view="trash"/>{t('trash.noTasksFound')}</div> :
                     <div className="px-1 py-8 text-left text-sm text-muted-foreground">
                         <p>{t('trash.noTasksFound')}</p>
                         <p className="text-xs mt-2">{t('trash.emptyHintWithProjects')}</p>

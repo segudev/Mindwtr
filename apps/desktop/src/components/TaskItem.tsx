@@ -1,6 +1,7 @@
 import { dispatchThingsCommand, listenThingsCommands } from '../lib/things-desktop';
 import { isEditableManualSyncShortcutTarget } from '../lib/manual-sync-shortcut';
 import { ThingsRow } from './things/ThingsRow';
+import { useCardMotion } from './things/things-motion';
 import { useUiStore } from '../store/ui-store';
 import { taskDraftToUpdatePatch } from '@mindwtr/core/task-draft';
 import { TaskProjectConversionDialog } from './TaskProjectConversionDialog';
@@ -95,6 +96,7 @@ interface TaskItemProps {
     onToggleSelect?: (options?: RangeSelectionOptions) => void;
     thingsRow?: boolean;
     thingsToday?: boolean;
+    onThingsUncheck?: () => void;
     onThingsMenu?: (event: React.MouseEvent<HTMLDivElement>) => void;
     thingsDropTarget?: 'before' | 'after';
     dragSelectionIds?: readonly string[];
@@ -134,6 +136,7 @@ export const TaskItem = memo(function TaskItem({
     onToggleSelect,
     thingsRow = false,
     thingsToday,
+    onThingsUncheck,
     onThingsMenu,
     thingsDropTarget,
     dragSelectionIds,
@@ -971,6 +974,8 @@ export const TaskItem = memo(function TaskItem({
     }, [closeQuickEditSession, t, task.id]);
     const handleTaskCompleted = useCallback((previousStatus: TaskStatus, wasFocusedToday: boolean) => {
         const undo = registerUndoableAction(() => {
+            const status = useTaskStore.getState()._allTasks.find(({ id }) => id === task.id)?.status;
+            if (thingsRow && status !== 'done' && status !== 'archived') return;
             void undoTaskCompletion(task.id, previousStatus, wasFocusedToday)
                 .catch((error) => reportError('Failed to undo task completion', error));
         });
@@ -985,12 +990,15 @@ export const TaskItem = memo(function TaskItem({
                 }
             );
         }
-        openProjectNextActionPrompt(task.id);
+        const linger = thingsRow ? getTaskCompletionLingerMs() : 0;
+        if (linger > 0) window.setTimeout(() => openProjectNextActionPrompt(task.id), linger);
+        else openProjectNextActionPrompt(task.id);
     }, [
         showToast,
         t,
         task.id,
         task.title,
+        thingsRow,
         undoLabel,
         undoNotificationsEnabled,
     ]);
@@ -1145,6 +1153,7 @@ export const TaskItem = memo(function TaskItem({
             : 'card');
     const isCardEditor = resolvedEditorPresentation === 'card' && !fullEditorRequested;
     const isModalEditor = resolvedEditorPresentation === 'modal' || (fullEditorRequested && !thingsRow);
+    useCardMotion(taskRootRef, thingsRow, isEditing && isCardEditor);
     const requestEditorExit = useCallback((action: () => void) => {
         if (pendingExitActionRef.current) return;
         if (isCardEditor && hasPendingEdits() && saveAndExitEditorRef.current) {
@@ -1558,7 +1567,7 @@ export const TaskItem = memo(function TaskItem({
         },
         onDelete: handleDeleteTask,
         onDuplicate: handleDuplicateTask,
-        onStatusChange: handleRowStatusChange,
+        onStatusChange: thingsRow ? handleStatusChange : handleRowStatusChange,
         onRequestBackdatedComplete: requestBackdatedComplete,
         onEditCompletedAt: requestEditCompletedAt,
         onOpenQuickActions: handleOpenQuickActionButton,
@@ -1576,6 +1585,7 @@ export const TaskItem = memo(function TaskItem({
         handleOpenProject,
         handleOpenQuickActionButton,
         handleRowStatusChange,
+        handleStatusChange,
         handleToggleChecklistItem,
         onToggleSelect,
         openAttachment,
@@ -1585,6 +1595,7 @@ export const TaskItem = memo(function TaskItem({
         requestEditCompletedAt,
         startEditing,
         task.id,
+        thingsRow,
         toggleTaskExpanded,
         updateTask,
     ]);
@@ -1673,11 +1684,12 @@ export const TaskItem = memo(function TaskItem({
                         renderDisplay={() => thingsRow ? (
                             <ThingsRow task={task} projectName={showProjectBadgeInMetadata ? project?.title : undefined}
                                 completeLabel={t(task.status === 'done' || task.status === 'archived' ? 'trash.restore' : 'review.markDone')}
-                                finished={task.status === 'done' || task.status === 'archived'} pending={completionPending}
+                                finished={task.status === 'done' || task.status === 'archived'}
                                 due={formatTaskRelativeDate({value: task.dueDate, kind: 'due', now: new Date(), dateFormatting: {...getDateFormattingConfig(), language}})?.label}
                                 today={thingsToday}
                                 onComplete={cancel => {
-                                    if (task.status === 'done' || task.status === 'archived') displayActions.onStatusChange('next');
+                                    if (onThingsUncheck) onThingsUncheck();
+                                    else if (task.status === 'done' || task.status === 'archived') displayActions.onStatusChange('next');
                                     else if (cancel) void useTaskStore.getState().cancelTask(task.id);
                                     else displayActions.onStatusChange('done');
                                 }}
