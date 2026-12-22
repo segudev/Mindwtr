@@ -996,6 +996,8 @@ export const en: Record<string, string> = {
         'things.all': 'All',
         'things.reorder': 'Reorder',
         'things.convert': 'Convert to Project',
+        'things.archiveHeading': 'Archive',
+        'things.archiveHeadingConfirm': 'Archive all tasks under this heading and remove the heading? This cannot be undone.',
         'things.deleteHeading': 'Delete heading',
         'things.newTag': 'New tag',
         'things.deletedArea': 'Area moved to Trash',

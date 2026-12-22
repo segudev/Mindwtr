@@ -807,7 +807,7 @@ const MENU_COMMANDS: Record<MenuCommand, (input: never) => Reply | Promise<Reply
     attachmentLinks: (input) => contract.submitAttachmentLinks(input),
     attachmentRemove: (input) => contract.removeAttachment(input),
 
-    projectEdit: (input) => contract.runProjectEdit(input),
+    projectEdit: (input) => input.kind === 'sectionArchive' ? contract.archiveThingsHeading(input) : contract.runProjectEdit(input),
 
     areaOrder: (input) => contract.runAreaOrder(input),
 
