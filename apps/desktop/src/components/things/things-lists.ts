@@ -5,6 +5,8 @@ import {
 import { useUiStore } from '../../store/ui-store';
 import { registerUndoableAction } from '../../lib/undo-registry';
 
+export const headingDragType = 'application/x-mindwtr-heading';
+
 const views: Record<string, ThingsList> = {
     agenda: 'today', calendar: 'upcoming', next: 'anytime', history: 'logbook', archived: 'logbook', done: 'logbook',
     inbox: 'inbox', waiting: 'waiting', reference: 'reference', someday: 'someday',

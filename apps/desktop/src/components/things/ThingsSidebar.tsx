@@ -14,7 +14,7 @@ import { useLocalDayKey } from '../../hooks/useLocalDayKey';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { InlineEdit } from './InlineEdit';
 import { ProjectPie, ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
-import { canMoveTo, desktopList, moveListTasks, scheduleListTasks } from './things-lists';
+import { canMoveTo, desktopList, headingDragType, moveListTasks, saveListChange, scheduleListTasks } from './things-lists';
 import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 
 type Props = { children?: ReactNode; view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
@@ -123,6 +123,14 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
             if (drop === id) void moveSidebarItem(drag, id, edge, t('bulk.moveFailed'));
             return;
         }
+        const heading = e.dataTransfer.getData(headingDragType);
+        if (heading && selectedProject && id.startsWith('project:')) {
+            e.preventDefault();
+            endDrag();
+            void saveListChange(() => useTaskStore.getState().transferSection(selectedProject, heading,
+                { kind: 'move', destination: id.slice(8) }), label('headingFailed'));
+            return;
+        }
         const ids = getDraggedTaskIds(e.dataTransfer);
         setDrop(null);
         if (id === 'calendar' && ids.length) {
@@ -176,7 +184,9 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
                         setDrop(id);
                         return;
                     }
-                    if (hasCalendarTaskDragData(e.dataTransfer) && (id === 'calendar' || canMoveTo(id))) {
+                    const heading = e.dataTransfer.types.includes(headingDragType);
+                    if (heading ? id.startsWith('project:') && id !== 'project:' + selectedProject
+                        : hasCalendarTaskDragData(e.dataTransfer) && (id === 'calendar' || canMoveTo(id))) {
                         e.preventDefault();
                         setEdge('inside');
                         setDrop(id);

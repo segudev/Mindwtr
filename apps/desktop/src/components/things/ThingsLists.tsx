@@ -29,7 +29,7 @@ import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 import { ThingsComposer } from './ThingsComposer';
 import { ThingsMove } from './ThingsMove';
 import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
-import { desktopList, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
+import { desktopList, headingDragType, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
 import { useThingsEvents } from './useThingsEvents';
 import { useTaskListScope } from '../views/list/task-list-scope';
 
@@ -62,7 +62,14 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const [extraIds, setExtraIds] = useState<Set<string>>(new Set());
     const rangeAnchor = useRef<string | undefined>(undefined);
     const [dropTarget, setDropTarget] = useState<DropPosition>();
-    const headingDragType = 'application/x-mindwtr-heading';
+    const headingDrag = (id: string) => ({
+        draggable: true,
+        onDragStart: (event: DragEvent) => {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData(headingDragType, id);
+        },
+        onDragEnd: () => setHeadingDrop(undefined),
+    });
     const [headingDrop, setHeadingDrop] = useState<string>();
     const [composerPosition, setComposerPosition] = useState<{ group: string; after?: string }>();
     const [composer, setComposer] = useState<Partial<Task> | null>(null);
@@ -748,6 +755,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                 <button
                                                     type="button"
                                                     className="things-heading-title"
+                                                    {...headingDrag(g.id)}
                                                     onClick={() => setHeadingToRename(g.id)}
                                                 >
                                                     {g.name}
@@ -770,16 +778,11 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                 : { id: g.id, mode: 'actions' },
                                                         )
                                                     }
-                                                    draggable
+                                                    {...headingDrag(g.id)}
                                                     aria-label={
                                                         label('reorder') + ' ' +
                                                         g.name
                                                     }
-                                                    onDragStart={(event) => {
-                                                        event.dataTransfer.effectAllowed = 'move';
-                                                        event.dataTransfer.setData(headingDragType, g.id);
-                                                    }}
-                                                    onDragEnd={() => setHeadingDrop(undefined)}
                                                     onKeyDown={(event) => {
                                                         if (
                                                             !event.altKey ||
