@@ -1,3 +1,5 @@
+import { flushSync } from 'react-dom';
+import { Ban, Check, FolderPlus, Tag } from 'lucide-react';
 import { dispatchThingsCommand, listenThingsCommands, listShortcut } from '../../lib/things-desktop';
 import { isEditableManualSyncShortcutTarget } from '../../lib/manual-sync-shortcut';
 import { ThingsProjectNotes } from './ThingsProjectNotes';
@@ -273,6 +275,10 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     function closeMenu() {
         setPopover(null);
         setAnchor(undefined);
+    }
+    function runTaskCommand(command: string) {
+        flushSync(closeMenu);
+        dispatchThingsCommand(command);
     }
     function showSearch() {
         runAfterTaskEditExit(() => window.dispatchEvent(new CustomEvent('mindwtr:open-search')));
@@ -1151,17 +1157,40 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                     <button role="menuitem" onClick={() => setPopover('move')}>
                                         <ArrowRight />{label('move')}…
                                     </button>
+                                    {selection.length === 1 && <>
+                                        <button role="menuitem" onClick={() => runTaskCommand('tags')}>
+                                            <Tag />{t('taskEdit.tagsLabel')}…
+                                        </button>
+                                        <button role="menuitem" onClick={() => runTaskCommand('repeat')}>
+                                            <Repeat />{t('desktop.repeat')}
+                                        </button>
+                                        <button role="menuitem" onClick={() => runTaskCommand('convert')}>
+                                            <FolderPlus />{t('desktop.convert')}
+                                        </button>
+                                    </>}
+                                    <hr />
+                                    <button role="menuitem" onClick={() => runTaskCommand('complete')}>
+                                        <Check />{t('desktop.complete')}
+                                    </button>
+                                    {selection.length === 1 && (
+                                        <button role="menuitem" onClick={() => runTaskCommand('cancel')}>
+                                            <Ban />{t('desktop.cancel')}
+                                        </button>
+                                    )}
                                 </>
                             )}
                             <hr />
-                            {selection.length === 1 && (
-                                <button role="menuitem" onClick={() => {
-                                    closeMenu();
-                                    void duplicateTaskAndReveal(selected, { t });
-                                }}>
+                            {selection.length === 1 && <>
+                                <button role="menuitem" onClick={() => runTaskCommand('duplicate')}>
                                     <Copy />{t('taskEdit.duplicateTask')}
                                 </button>
-                            )}
+                                <button role="menuitem" onClick={() => {
+                                    closeMenu();
+                                    void copyTaskReference(selected.id, 'link', t);
+                                }}>
+                                    <Link />{t('markdown.copyLink')}
+                                </button>
+                            </>}
                             <button role="menuitem" className="things-menu-delete" onClick={() => {
                                 closeMenu();
                                 void deleteSelection();
