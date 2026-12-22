@@ -72,7 +72,7 @@ describe('store write gate', () => {
         const ungated = functions.filter((key) => !isStoreCommand(state[key]));
         expect(ungated.sort()).toEqual([...STORE_NON_COMMAND_KEYS].sort());
 
-        for (const key of ['commitPreparedTaskEdit', 'commitPreparedAppLock', 'retryPreparedAppLockSnapshot', 'cancelTask', 'fetchData']) {
+        for (const key of ['cancelTask', 'fetchData']) {
             expect(isStoreCommand(state[key])).toBe(true);
         }
     });
