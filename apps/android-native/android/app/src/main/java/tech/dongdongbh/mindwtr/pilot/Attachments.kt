@@ -632,10 +632,8 @@ fun ProjectAttachments(model: InboxViewModel, projectId: String) = with(model.at
     LaunchedEffect(projectId, downloading) { while (downloading.isNotEmpty()) { delay(500); readProject(projectId) } }
     val rows = if (this.projectId == projectId) projectRows else emptyList()
     val canEdit = this.projectId == projectId && projectCanEdit && !model.busy
-    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).testTag("project-details-attachments")
-        .padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(t("attachments.title"), style = rnText(14, 700), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
+    Column(Modifier.fillMaxWidth().testTag("project-details-attachments")) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             SmallButton(t("attachments.addFile"), canEdit, "project-attachment-add-file") { pickFile.launch(arrayOf("*/*")) }
             Spacer(Modifier.width(8.dp))
             SmallButton(t("attachments.addLink"), canEdit, "project-attachment-add-link") { openLink(owner) }

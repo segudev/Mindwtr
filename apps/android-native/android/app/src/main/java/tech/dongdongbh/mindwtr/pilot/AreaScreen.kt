@@ -20,8 +20,9 @@ internal fun AreaPage(model: InboxViewModel, modifier: Modifier) {
     LaunchedEffect(page) { if (page != null && page.view.isNull("area")) model.menu.whenIdle { model.menu.closeScreen() } }
     ThingsList(model, modifier, Lucide.CheckCircle2Thin, projects) { group ->
         ThingsHeading(model, group) {
-            Text(group.getString("title"), style = rnText(18, 650, 24), color = LocalTheme.current.colors.text,
-                modifier = Modifier.weight(1f).semantics { heading() })
+            val later = group.getString("kind") == "later"
+            Text(group.getString("title"), style = if (later) rnText(15, 600) else rnText(18, 650, 24),
+                color = LocalTheme.current.colors.let { if (later) it.secondaryText else it.text }, modifier = Modifier.weight(1f).semantics { heading() })
         }
     }
 }

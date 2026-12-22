@@ -318,12 +318,6 @@ fun Modifier.hairline(color: Color, top: Boolean) = drawBehind {
 }
 
 
-fun Modifier.bottomBorder(color: Color) = drawBehind {
-    val width = 1.dp.toPx()
-    drawRect(color, Offset(0f, size.height - width), Size(size.width, width))
-}
-
-
 private const val TABS = "tabs"
 
 private fun InboxViewModel.shownProject() = openProjectId.takeIf { menu.screen == MenuScreen.Projects || menu.screen == null && screen == Screen.Projects && menu.quickView == "projects" }

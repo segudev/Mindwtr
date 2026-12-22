@@ -179,7 +179,7 @@ internal fun ProjectMenuPickers(model: InboxViewModel, projectId: String) = with
         "calendar" -> PickerCard(t("projects.calendarTitle"), { closeCalendarReference(); picker = null }, "project-calendar-sheet") {
             Column(Modifier.verticalScroll(rememberScrollState())) { ProjectCalendarReference(model, projectId, archived) }
         }
-        "attachments" -> PickerCard(t("attachments.title"), close, "project-attachments-sheet") {
+        "attachments" -> if (with(model.attachments) { link == null && view == null }) PickerCard(t("attachments.title"), close, "project-attachments-sheet") {
             Column(Modifier.verticalScroll(rememberScrollState())) { ProjectAttachments(model, projectId) }
         }
     }
@@ -255,8 +255,8 @@ internal fun ProjectSectionEditor(model: InboxViewModel, draft: SectionDraft) = 
     val shape = Corners.controlShape
     val placeholder = t("projects.sectionPlaceholder")
     val requester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
     PickerCard(t(if (draft.sectionId == null) "things.newHeading" else "things.rename"), { sectionDraft = null }, "project-section-editor") {
+        LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BasicTextField(draft.title, { sectionDraft = draft.copy(title = it) }, singleLine = true, textStyle = rnText(16, 400).copy(color = c.text),
                 cursorBrush = SolidColor(c.tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { saveSection() }),
