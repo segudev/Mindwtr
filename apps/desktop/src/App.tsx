@@ -1,6 +1,7 @@
 import { thingsDesktop } from './lib/things-desktop';
 import { thingsLabel } from './components/things/ThingsGlyph';
 import { ThingsLists } from './components/things/ThingsLists';
+import { desktopList } from './components/things/things-lists';
 import { ThingsFind } from './components/things/ThingsFind';
 import { useTaskDeepLink } from './hooks/use-task-deep-link';
 import { CalendarOpenTaskModal } from './components/views/calendar/CalendarModals';
@@ -903,10 +904,12 @@ function App() {
             beginSettingsOpenTrace('handleViewChange');
         }
 
-        startTransition(() => {
+        const activate = () => {
             setActiveView(nextView);
             setNavigationTrace(trace);
-        });
+        };
+        if (thingsDesktop && (nextView === 'projects' || desktopList(nextView))) activate();
+        else startTransition(activate);
     }, [startTransition]);
 
     const handleViewChange = useCallback((nextView: string) => {
