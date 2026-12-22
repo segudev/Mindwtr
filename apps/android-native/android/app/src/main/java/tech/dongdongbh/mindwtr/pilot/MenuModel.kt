@@ -324,7 +324,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         }
     }
 
-    private fun openTab(tab: Screen) { toTabs(); shell.show(tab) }
+    private fun openTab(tab: Screen) { toTabs(); shell.show(tab, slides = true) }
 
     fun opens(id: String) = id in setOf("inbox", "today", "focus", "upcoming", "anytime", "waiting", "someday", "reference", "history", "projects", "review", "contexts", "trash", "calendar", "board", "settings") || isSavedSearch(id)
 

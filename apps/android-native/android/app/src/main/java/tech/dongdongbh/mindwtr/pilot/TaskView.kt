@@ -392,7 +392,8 @@ internal fun inline(runs: List<JSONObject>, labels: JSONObject, tint: androidx.c
 
 
 @Composable
-fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, details: Boolean = false, composerFocus: FocusRequester = remember { FocusRequester() }) = with(model) {
+fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, details: Boolean = false, composerFocus: FocusRequester = remember { FocusRequester() },
+                   handles: Boolean = details) = with(model) {
     val field = editor.view.checklistField ?: return
     val theme = LocalTheme.current
     val c = theme.colors
@@ -487,7 +488,7 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
                     }
                     .then(if (dragged) Modifier.background(c.cardBg) else Modifier)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (details) Box {
+                        if (handles) Box {
                             var handleTop by remember(row.identity) { mutableFloatStateOf(0f) }
                             Box(Modifier.size(44.dp).onGloballyPositioned { handleTop = it.positionInWindow().y }
                                 .semantics { contentDescription = labels.getString("drag"); role = Role.Button }

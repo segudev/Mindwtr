@@ -84,11 +84,11 @@ internal fun ThingsList(
         if (dialog != null) backInDialog() else list?.let(::endBulk)
     }
     val entries = remember(shown) { shown?.let(::thingsEntries).orEmpty() }
-    val rows = lingering(model, list, entries, ThingsEntry::key, { it.item?.row }, { it.heading != null })
+    val rows = lingering(model, list, entries, ThingsEntry::key, { it.item?.row }, loaded = shown != null) { it.heading != null }
     val c = LocalTheme.current.colors
     Box(modifier) {
         PullToSync(model, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + LocalDockInset.current + bulkRoom(model))) {
+            LazyColumn(Modifier.fillMaxSize().cardList(model), contentPadding = PaddingValues(bottom = 16.dp + LocalDockInset.current + bulkRoom(model))) {
                 if (shown == null) return@LazyColumn
                 item(key = "title") {
                     Text(shown.view.getString("title"), style = pageTitleStyle, color = c.text,
@@ -110,7 +110,9 @@ internal fun ThingsList(
                                 }
                                 val row = entry.item.row
                                 if (row == null) RepeatProjection(entry.item.json.getString("title"))
-                                else TaskRowItem(model, row, status = RowStatus.Icon, actions = bulkRow(row))
+                                else TaskCardSlot(model, entry.key, row, bulkRow(row)) { task, open ->
+                                    TaskRowItem(model, task, status = RowStatus.Icon, actions = bulkRow(row), open = open)
+                                }
                             }
                         }
                     }

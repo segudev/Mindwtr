@@ -35,7 +35,7 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
     val view = shown.view
     val theme = LocalTheme.current
     val details = view.getBoolean("showDetails")
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + bulkRoom(model))) {
+    LazyColumn(Modifier.fillMaxSize().cardList(model), contentPadding = PaddingValues(bottom = 16.dp + bulkRoom(model))) {
         item(key = "stats") {
             StatBar(view.getJSONArray("stats"), theme.somedayStat) {
                 view.optJSONObject("filterChip")?.let { chip -> SummaryChip(chip, idle) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
@@ -60,7 +60,9 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
             Box(rowMotion().padding(horizontal = 16.dp)) {
                 val row = item.row
                 when {
-                    row != null -> TaskRowItem(model, row, status = RowStatus.Icon, details = details, actions = bulkRow(row))
+                    row != null -> TaskCardSlot(model, item.key, row, bulkRow(row)) { task, open ->
+                        TaskRowItem(model, task, status = RowStatus.Icon, details = details, actions = bulkRow(row), open = open)
+                    }
 
                     item.type == "project" -> Box(Modifier.padding(bottom = 8.dp)) {
                         ParkedProject(model, item.json.getJSONObject("project"), item.json.getString("activateLabel"), view.getJSONObject("text").getString("moveToSection"))

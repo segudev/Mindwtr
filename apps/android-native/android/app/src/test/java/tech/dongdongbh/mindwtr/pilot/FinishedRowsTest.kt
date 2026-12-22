@@ -17,8 +17,8 @@ class FinishedRowsTest {
         RowMeta(emptyList(), null, null, false, RowSwipe("done", "", ""), false, "", false, null, false, null, null),
         null, false, revision, null)
 
-    private fun shown(previous: List<Any>, next: List<Any>) = finished.shown(previous, next,
-        key = { if (it is TaskRow) "task:${it.id}" else it }, row = { it as? TaskRow }, heading = { it is String })
+    private fun shown(previous: List<Any>, next: List<Any>, open: Any? = null) = finished.shown(previous, next,
+        key = { if (it is TaskRow) "task:${it.id}" else it }, row = { it as? TaskRow }, heading = { it is String }, open = open)
 
     private fun ids(items: List<Any>) = items.map { if (it is TaskRow) it.id else it }
 
@@ -101,5 +101,31 @@ class FinishedRowsTest {
         val back = listOf(row("b", "3"), row("a"))
         assertSame(back[0], shown(before, back)[0])
         assertNull(finished.ticked(row("b", "3")))
+    }
+
+    @Test fun aCompletionFromTheOpenCardIsWrittenOnTheRevisionItsEditsMade() {
+        assertTrue(finished.begin("b", "1", editing = true))
+        assertFalse(finished.begin("b", "2"))
+        assertFalse(finished.wanted("b"))
+        assertEquals(true, finished.ticked(row("b", "2")))
+        assertTrue(finished.edited("b", "2"))
+        assertTrue(finished.wanted("b"))
+        finished.saved("b", receipt)
+        assertEquals(listOf("a", "b"), ids(shown(listOf(row("a"), row("b", "2")), listOf(row("a")))))
+    }
+
+    @Test fun aCompletionCancelledWhileTheCardSavesIsNeverSent() {
+        finished.begin("b", "1", editing = true)
+        finished.reopen("b")
+        assertFalse(finished.edited("b", "2"))
+    }
+
+    @Test fun theOpenRowStaysInPlaceUntilItIsClosed() {
+        val before = listOf("One", row("a"), "Two", row("b"), row("c"))
+        val after = listOf("One", row("b", "2"), row("a"), row("c"))
+        val held = shown(before, after, open = "task:b")
+        assertEquals(listOf("One", "a", "Two", "b", "c"), ids(held))
+        assertEquals(ids(after), ids(shown(held, after)))
+        assertEquals(ids(before), ids(shown(before, listOf("One", row("a"), row("c")), open = "task:b")))
     }
 }
