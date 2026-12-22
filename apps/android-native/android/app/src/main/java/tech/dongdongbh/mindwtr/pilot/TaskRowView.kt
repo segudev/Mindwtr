@@ -24,7 +24,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import kotlin.math.abs
 import androidx.compose.animation.core.animate
@@ -429,7 +428,7 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
     Box(Modifier.fillMaxSize().windowScrim(theme.menuScrim).pointerInput(Unit) { detectTapGestures { showStatusMenu(null) } }
         .padding(20.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, Corners.floatingShape).clip(Corners.floatingShape)
-            .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.padding(20.dp)) {
+            .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text(t("taskStatus.changeStatus"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() })
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -548,7 +547,7 @@ private fun DatesSheet(model: InboxViewModel) = with(model) {
 private fun StatusMenuAction(label: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val shape = Corners.floatingShape
-    Box(Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth().heightIn(min = 44.dp).clip(shape).rnBorder(1.dp, c.border, shape)
+    Box(Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth().heightIn(min = 48.dp).clip(shape).rnBorder(1.dp, c.border, shape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
         .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         Text(label, style = rnText(14, 500), color = c.text, textAlign = TextAlign.Center)

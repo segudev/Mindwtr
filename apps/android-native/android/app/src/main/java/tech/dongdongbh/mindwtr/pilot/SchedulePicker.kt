@@ -3,8 +3,6 @@ package tech.dongdongbh.mindwtr.pilot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import kotlinx.coroutines.delay
-import org.json.JSONObject
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +23,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar.*
 import java.util.GregorianCalendar
 import java.util.Locale
+import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 @Composable
 internal fun PickerHeader(title: String, canClear: Boolean, clear: (() -> Unit)?, done: () -> Unit, doneTag: String = "picker-done") {
@@ -38,7 +38,6 @@ internal fun PickerHeader(title: String, canClear: Boolean, clear: (() -> Unit)?
     }
 }
 
-// Every picker (date, status, project, area, section, tags, contexts) is this bottom sheet with the same header.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PickerSheet(title: String, dismiss: () -> Unit, clear: (() -> Unit)? = null, canClear: Boolean = true,
@@ -68,6 +67,7 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
     var query by rememberSaveable(field) { mutableStateOf("") }
     var calendar by remember { mutableStateOf<JSONObject?>(null) }
     var results by remember(field, query) { mutableStateOf(emptyList<JSONObject>()) }
+    var submit by remember(field, query) { mutableStateOf(false) }
     var editing by rememberSaveable(field) { mutableStateOf(false) }
     val currentQuery = query
     val currentField = field
@@ -84,6 +84,9 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
         if (!enabled) return
         apply(JSONObject().put("field", field).put("value", value))
         dismiss()
+    }
+    LaunchedEffect(submit, results) {
+        if (submit) results.firstOrNull()?.let { choose(it.getJSONObject("value")) }
     }
     fun choice(kind: String) = JSONObject().put("kind", kind)
     fun chooseDay(iso: String) = choose(choice("day").put("day", iso))
@@ -103,7 +106,7 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
             }
             val hint = t("things.typeDate")
             ModalInput(query, hint, hint, Modifier.padding(vertical = 4.dp).heightIn(min = 48.dp), enabled,
-                onDone = { results.firstOrNull()?.let { choose(it.getJSONObject("value")) } }) { if (it.length <= 200) query = it }
+                onDone = { submit = query.isNotBlank() }) { if (it.length <= 200) query = it }
             for (row in results) ScheduleAction(row.getString("title"), enabled) { choose(row.getJSONObject("value")) }
             calendar?.let { options ->
                 val today = options.getString("today")
@@ -115,7 +118,7 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
                 if (whenTab) {
                     ScheduleAction(t("status.someday"), enabled, active = someday) { choose(choice("someday")) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ScheduleAction(clock ?: t("things.reminder"), enabled, Modifier.weight(1f), active = clock != null) { editing = true }
+                        ScheduleAction(if (clock == null) t("things.reminder") else t("calendar.changeTime") + " " + clock, enabled, Modifier.weight(1f), active = clock != null) { editing = true }
                         if (clock != null && day != null) IconButton(onClick = { choose(choice("dateOnly").put("day", day)) }, enabled = enabled) {
                             Icon(Lucide.X, t("taskEdit.dateOnly"), tint = c.secondaryText)
                         }
@@ -165,8 +168,8 @@ private fun MonthGrid(day: String?, today: String, enabled: Boolean, weekStart: 
         IconButton(onClick = { offset-- }) { Icon(Lucide.ChevronLeft, t("calendar.prevMonth"), tint = c.text) }
         IconButton(onClick = { offset++ }) { Icon(Lucide.ChevronRight, t("calendar.nextMonth"), tint = c.text) }
     }
-    val cursor = (first.clone() as GregorianCalendar).apply { add(DAY_OF_MONTH, -lead) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cursor = (first.clone() as GregorianCalendar).apply { add(DAY_OF_MONTH, -lead) }
         val width = maxOf(maxWidth, 336.dp)
         Column(Modifier.horizontalScroll(rememberScrollState()).width(width)) {
             Row {
@@ -233,12 +236,13 @@ internal fun ScheduleClock(clock: String?, dismiss: () -> Unit, apply: (String) 
 private fun RowScope.ClockColumn(tag: String, count: Int, value: Int, select: (Int) -> Unit) {
     val c = LocalTheme.current.colors
     val state = rememberLazyListState((value - 2).coerceAtLeast(0))
+    val label = t(if (tag == "hour") "things.hours" else "things.minutes")
     LazyColumn(Modifier.weight(1f).heightIn(max = 240.dp).clip(Corners.controlShape).background(c.inputBg)
         .testTag("schedule-$tag"), state = state) {
         items(count) { n ->
-            Box(Modifier.fillMaxWidth().height(48.dp).clip(Corners.controlShape)
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Corners.controlShape)
                 .then(if (n == value) Modifier.background(c.tint) else Modifier)
-                .clickable(role = Role.RadioButton) { select(n) }.semantics { selected = n == value }, contentAlignment = Alignment.Center) {
+                .clickable(role = Role.RadioButton) { select(n) }.semantics { contentDescription = "$label $n"; selected = n == value }, contentAlignment = Alignment.Center) {
                 Text(n.toString().padStart(2, '0'), style = rnText(18, 600), color = if (n == value) c.onTint else c.text)
             }
         }

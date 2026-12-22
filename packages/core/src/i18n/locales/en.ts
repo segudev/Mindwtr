@@ -992,6 +992,8 @@ export const en: Record<string, string> = {
         'things.dueCount': 'Due today or overdue',
         'things.projection': 'Upcoming repeat',
         'things.reminder': 'Add Reminder',
+        'things.hours': 'Hours',
+        'things.minutes': 'Minutes',
         'things.clear': 'Clear',
         'things.all': 'All',
         'things.reorder': 'Reorder',

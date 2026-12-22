@@ -108,7 +108,7 @@ fun BulkBar(model: InboxViewModel, bulk: JSONObject, reorder: (() -> Unit)? = nu
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (reorder != null) BarButton(t("projects.reorderTasks"), idle, c.filterBg, c.text, tag = "task-list-reorder-shortcut", action = reorder)
-            BarButton(t("things.when"), idle && bulk.getInt("selectedCount") > 0, c.filterBg, c.text, icon = Lucide.Calendar) {
+            BarButton(t("things.when"), idle && bulk.getInt("selectedCount") > 0, c.filterBg, c.text, icon = Lucide.Calendar, modifier = Modifier.heightIn(min = 48.dp)) {
                 schedule = JSONObject().apply {
                     bulk.optJSONObject("selectAll")?.let { put("list", bulkList).put("selectAll", it) }
                         ?: put("revisions", bulk.getJSONObject("taskRevisions"))
@@ -150,8 +150,8 @@ internal fun BulkExitButton(label: String, enabled: Boolean, onExit: () -> Unit)
 
 @Composable
 internal fun BarButton(label: String, enabled: Boolean, background: Color, color: Color, description: String = label, selected: Boolean? = null,
-                      weight: Int = 600, icon: ImageVector? = null, tag: String? = null, action: () -> Unit) {
-    Row(Modifier.fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape).background(background)
+                      weight: Int = 600, icon: ImageVector? = null, tag: String? = null, modifier: Modifier = Modifier, action: () -> Unit) {
+    Row(modifier.fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape).background(background)
         .clearAndSetSemantics {
             contentDescription = description; role = Role.Button
             selected?.let { this.selected = it }
