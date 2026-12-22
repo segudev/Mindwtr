@@ -6,6 +6,7 @@ const LAST_VIEW_STORAGE_KEY = 'mindwtr-last-view';
 
 
 export const RESTORABLE_VIEWS = new Set([
+    ...(thingsDesktop ? ['focus', 'calendarGrid', 'nextActions', 'processInbox', 'projectWorkspace'] : []),
     'inbox',
     'agenda',
     'next',

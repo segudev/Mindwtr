@@ -2,7 +2,7 @@ import { ThingsSidebarFrame } from './ThingsSidebarFrame';
 import { ThingsListActions } from './ThingsListActions';
 import { ThingsActionMenu, type MenuAnchor } from './ThingsActionMenu';
 import type { Area } from '@mindwtr/core';
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { DEFAULT_PROJECT_COLOR, useTaskStore } from '@mindwtr/core';
 import { ChevronRight, Plus, SlidersHorizontal, RefreshCw, Settings } from 'lucide-react';
 import { useLanguage } from '../../contexts/language-context';
@@ -15,13 +15,14 @@ import { ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
 import { matchesList, movePatch, updateListTasks } from './things-lists';
 import { ThingsDatePopover, toDateKey } from '../Task/ThingsDatePopover';
 
-type Props = { view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
-export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
+type Props = { children?: ReactNode; view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
+export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props) {
     const { t } = useLanguage();
     const label = (id: string) => thingsLabel(id);
     const projects = useTaskStore((s) => s.projects);
     const areas = useTaskStore((s) => s.areas);
     const tasks = useTaskStore((s) => s.tasks);
+    const hidden = useUiStore(s => s.hiddenSidebarViews);
     const selectedProject = useUiStore((s) => s.projectView.selectedProjectId);
     const [context, setContext] = useState<{ id: string; anchor: MenuAnchor } | null>(null);
     const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -133,8 +134,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
     const item = (id: string, name: string, glyph: string, nested = false, area?: Area) => {
         const active =
             view === id ||
-            (view === 'projects' && id === 'project:' + selectedProject) ||
-            (id === 'history' && ['archived', 'done'].includes(view));
+            (view === 'projects' && id === 'project:' + selectedProject);
         return (
             <button
                 key={id}
@@ -181,7 +181,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
             <nav data-sidebar-nav>
                 {[[mainLists[0]], mainLists.slice(1, 5), mainLists.slice(5)].map((group) => (
                     <div className="things-nav-group" key={group[0]}>
-                        {group.map((id) => item(id, label(id), id))}
+                        {group.map(id => (id === 'someday' || id === 'trash') && hidden.includes(id) ? null : item(id, label(id), id))}
                     </div>
                 ))}
                 <div className="things-nav-group">
@@ -225,6 +225,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
                         </div>
                     ))}
                 </div>
+                {children}
             </nav>
             <footer ref={footer} className="things-side-footer">
                 <button aria-expanded={menu === 'new'} onClick={() => setMenu(menu === 'new' ? null : 'new')}>

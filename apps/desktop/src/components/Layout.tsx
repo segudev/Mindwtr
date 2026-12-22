@@ -1,6 +1,6 @@
 import { isTauriRuntime } from '../lib/runtime';
 import { runAfterTaskEditExit } from './Task/task-edit-session';
-import { thingsDesktop } from '../lib/things-desktop';
+import { desktopDestinations, thingsDesktop } from '../lib/things-desktop';
 import { ThingsSidebar } from './things/ThingsSidebar';
 import { mainLists } from './things/ThingsGlyph';
 import './things/things.css';
@@ -792,6 +792,22 @@ export function Layout({
         };
     }, [onViewChange]);
 
+    const gtdViews = navSections.flatMap(section => section.items).flatMap(({ id }) => {
+        if (id === 'inbox') return ['processInbox'];
+        if (id === 'agenda') return ['focus'];
+        if (id === 'calendar') return ['calendarGrid'];
+        if (id === 'next') return ['nextActions'];
+        if (id === 'history') return ['done', 'archived'];
+        if (id === 'projects') return ['projects', 'projectWorkspace'];
+        return ['someday', 'trash'].includes(id) ? [] : [id];
+    });
+    const goTo = useCallback((view: string) => {
+        runAfterTaskEditExit(() => {
+            if (view === 'projects') useUiStore.getState().setProjectView({ selectedProjectId: null });
+            onViewChange(view);
+        });
+    }, [onViewChange]);
+
     return (
         <div className={cn(
             thingsDesktop && 'things-shell',
@@ -810,7 +826,30 @@ export function Layout({
             >
                 {tFallback(t, 'accessibility.skipToContent', 'Skip to content')}
             </a>
-            {thingsDesktop && !qaSidebarHidden && <ThingsSidebar view={currentView} onNavigate={onViewChange} onOpenSync={onOpenSyncSettings ?? (() => onViewChange('settings'))}/>}
+            {thingsDesktop && !qaSidebarHidden && (
+                <ThingsSidebar view={currentView} onNavigate={onViewChange} onOpenSync={onOpenSyncSettings ?? (() => onViewChange('settings'))}>
+                    <details className="things-nav-group" open={gtdViews.includes(currentView) || currentView.startsWith('savedSearch:') || undefined}>
+                        <summary className="cursor-pointer px-2 text-sm">{t('desktop.gtd')}</summary>
+                        {gtdViews.map(view => (
+                            <button key={view} className="things-nav-row" data-sidebar-item data-view={view}
+                                aria-current={currentView === view ? 'page' : undefined} onClick={() => goTo(view)}>
+                                <span>{t(desktopDestinations[view])}</span>
+                            </button>
+                        ))}
+                        {savedSearches.map(search => (
+                            <button key={search.id} className="things-nav-row" data-sidebar-item
+                                onClick={() => goTo('savedSearch:' + search.id)}>
+                                <Search size={14} /><span>{search.name}</span>
+                            </button>
+                        ))}
+                    </details>
+                    {sortedAreas.length > 0 && <div className="things-nav-group">
+                        <SidebarAreaFilter areas={sortedAreas} selection={resolvedAreaFilter} onChange={handleAreaFilterChange}
+                            ariaLabel={t('projects.areaFilter')} allAreasLabel={t('projects.allAreas')}
+                            noAreaLabel={t('projects.noArea')} excludedLabel={t('filters.excluded')} collapsed={false} />
+                    </div>}
+                </ThingsSidebar>
+            )}
             {!thingsDesktop && !isFocusMode && (
                 <aside className={cn(
                     "border-r border-border/70 bg-muted/40 flex flex-col",

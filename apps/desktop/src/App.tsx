@@ -1,5 +1,4 @@
-import { thingsDesktop } from './lib/things-desktop';
-import { thingsLabel } from './components/things/ThingsGlyph';
+import { qaDesktop, thingsDesktop } from './lib/things-desktop';
 import { ThingsLists } from './components/things/ThingsLists';
 import { ThingsFind } from './components/things/ThingsFind';
 import { useTaskDeepLink } from './hooks/use-task-deep-link';
@@ -184,7 +183,7 @@ function App() {
     }, [focusTasks, localDayKey]);
 
     const trayTooltip = useMemo(() => buildTrayTooltip({
-        appName: thingsDesktop ? 'Mindwtr QA' : translateWithFallback(t, 'app.name', 'Mindwtr'),
+        appName: qaDesktop ? t('app.qaName') : translateWithFallback(t, 'app.name', 'Mindwtr'),
         focusLabel: translateWithFallback(t, 'agenda.todaysFocus', "Today's Focus"),
         titles: focusTaskTitles ? focusTaskTitles.split(FOCUS_TITLE_SEPARATOR) : [],
     }), [focusTaskTitles, t]);
@@ -805,7 +804,7 @@ function App() {
         enabled: true, showTray, trayTooltip, closeBehavior,
         trayLabels: {
             quickAdd: t('tray.quickAdd'),
-            show: thingsDesktop ? t('tray.show').replace('Mindwtr', 'Mindwtr QA') : t('tray.show'),
+            show: qaDesktop ? t('tray.show').replace('Mindwtr', t('app.qaName')) : t('tray.show'),
             quit: t('tray.quit'),
         },
     });
@@ -836,7 +835,7 @@ function App() {
 
     const selectedThingsProject = useUiStore(state => thingsDesktop ? state.projectView.selectedProjectId : null);
     const renderView = () => {
-        if (thingsDesktop && (['inbox','agenda','calendar','next','someday','history','done','archived','projects','waiting','reference'].includes(renderedView) || renderedView.startsWith('area:'))) {
+        if (thingsDesktop && (['inbox','agenda','calendar','next','someday','history','projects','waiting','reference'].includes(renderedView) || renderedView.startsWith('area:'))) {
             return <ThingsLists key={renderedView === 'projects' ? 'project-' + selectedThingsProject : renderedView} view={renderedView} onNavigate={handleViewChange}/>;
         }
         if (renderedView.startsWith('savedSearch:')) {
@@ -845,10 +844,13 @@ function App() {
         }
 
         switch (renderedView) {
+            case 'processInbox':
             case 'inbox':
                 return <ListView title={t('list.inbox')} statusFilter="inbox" />;
+            case 'focus':
             case 'agenda':
                 return <AgendaView />;
+            case 'nextActions':
             case 'next':
                 return <ListView title={t('list.next')} statusFilter="next" />;
             case 'someday':
@@ -866,12 +868,14 @@ function App() {
                         onSelectTab={handleViewChange}
                     />
                 );
+            case 'calendarGrid':
             case 'calendar':
                 return <CalendarView />;
             case 'board':
                 return <BoardView />;
             case 'timeline':
                 return <TimelineView />;
+            case 'projectWorkspace':
             case 'projects':
                 return <ProjectsView />;
             case 'contexts':
@@ -1033,7 +1037,7 @@ function App() {
 
     const closeLabel = (label: string, key: string, fallback: string) =>
         thingsDesktop
-            ? thingsLabel(label)
+            ? t('desktop.' + label).replace('{app}', t(qaDesktop ? 'app.qaName' : 'app.name'))
             : translateOrFallback(key, fallback);
 
     const LoadingFallback = ({ view }: { view: string }) => {
