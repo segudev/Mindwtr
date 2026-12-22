@@ -150,7 +150,10 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     font-weight: 450;
     font-variant-numeric: tabular-nums;
 }
-.things-nav-row .things-due-count {
+.things-nav-row[aria-current='page'] small {
+    color: var(--things-ink);
+}
+.things-nav-row small.things-due-count {
     color: var(--things-paper);
     background: var(--things-danger);
     border-radius: 9px;
@@ -431,7 +434,7 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     background-color: transparent;
 }
 .things-shell :is(.things-row, .things-task-card) .things-checkbox:not(.things-checkbox--checked) {
-    border-color: hsl(var(--muted-foreground) / 0.7);
+    border-color: hsl(var(--muted-foreground) / 0.8);
 }
 .things-shell :is(.things-row, .things-task-card) .things-checkbox--checked {
     background-color: var(--things-accent);
@@ -724,8 +727,15 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
 .things-group[data-drop-group='true'] {
     box-shadow: inset 0 2px var(--things-accent);
 }
-.things-group [data-task-id]:has(.things-row-text:focus-visible) {
+.things-group > [data-task-id]:is(:focus-visible, :has(:focus-visible)) {
+    --tw-ring-shadow: 0 0 transparent;
+}
+.things-group > [data-task-id]:is(:focus-visible, :has(.things-row-text:focus-visible)) {
     outline: 1px solid var(--things-accent);
+    outline-offset: -1px;
+}
+.things-group > [data-task-id][data-things-motion]:focus-visible {
+    outline: none;
 }
 .things-date-popover {
     max-height: calc(100vh - 16px);
@@ -870,7 +880,7 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover {
 .things-row-tag {
     display: inline-block;
     margin-inline-start: 5px;
-    background: var(--things-selection);
+    background: var(--things-hover);
     border-radius: 4px;
     padding: 0 4px;
     color: var(--things-muted);
@@ -993,7 +1003,8 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover {
     background: transparent;
 }
 .things-shell .things-task-card :is(input, textarea)::placeholder {
-    color: hsl(var(--muted-foreground) / 0.85);
+    color: var(--things-muted);
+    opacity: 1;
 }
 .things-shell .things-task-card__reveal > div > :has(> [data-task-card-field]):not(.things-card-actions) {
     padding-inline: 22px 0;
