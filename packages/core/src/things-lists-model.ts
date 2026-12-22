@@ -349,14 +349,15 @@ export function getThingsGroupTitle(
     }
 }
 
-export function buildThingsListViewModel(input: ThingsListInput & {
+type ThingsWindowInput = ThingsListInput & {
     t: (key: string) => string;
     formatDate: DateFormatter;
     offset?: number;
     limit?: number;
-}): ThingsListViewModel {
+};
+
+export function buildThingsListViewModel(input: ThingsWindowInput, content = buildThingsListContent(input)): ThingsListViewModel {
     const context = createThingsListContext(input.projects, input.now);
-    const content = buildThingsListContent(input);
     const offset = Math.max(0, Math.floor(input.offset ?? 0));
     const limit = Math.max(1, Math.floor(input.limit ?? DEFAULT_WINDOW_LIMIT));
     const total = content.groups.reduce((sum, group) => sum + group.tasks.length, 0);

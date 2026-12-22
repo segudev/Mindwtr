@@ -435,7 +435,7 @@ const isList = <T,>(value: unknown, limit: number, check: (entry: unknown) => en
 );
 
 type Feed = { status: NativeCalendarFeed['status']; calendars: ExternalCalendarSubscription[]; events: ExternalCalendarEvent[]; loading: boolean; error: string | null };
-const readFeed = (value: unknown): Feed | null => {
+export const readCalendarFeed = (value: unknown): Feed | null => {
     if (value === undefined) return { status: 'ready', calendars: [], events: [], loading: false, error: null };
     if (!isObjectRecord(value)) return null;
     const calendars = value.calendars === undefined ? [] : value.calendars;
@@ -1796,7 +1796,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             const now = new Date();
             anchorProjections(now);
             const settings = useTaskStore.getState().settings;
-            const feed = isObjectRecord(input) ? readFeed(input.calendar) : null;
+            const feed = isObjectRecord(input) ? readCalendarFeed(input.calendar) : null;
             const period = isObjectRecord(input) ? readState(input.state, { settings, now }) : null;
             const query = isObjectRecord(input) ? input.scheduleQuery ?? '' : null;
             if (!isObjectRecord(input) || !isPaging(input) || !feed || !period || !isText(query, 2000)
@@ -1841,7 +1841,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             }
             if (!isObjectRecord(input) || !isText(input.taskId)) return fail('INVALID_INPUT', 'A task id or an event is required');
             const period = readState(input.state, ctx);
-            const feed = readFeed(input.calendar);
+            const feed = readCalendarFeed(input.calendar);
             if (!period || !feed) return fail('INVALID_INPUT', 'The view\'s state and calendar are required');
             const task = periodIndex(ctx, period, feed).rangeTasks.find((candidate) => candidate.id === input.taskId);
             if (!task) return fail('TASK_NOT_FOUND', 'Task not found');
@@ -1863,7 +1863,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             if (!ready.ok) return ready;
             const now = new Date();
             const ctx = context(now);
-            const feed = isObjectRecord(input) ? readFeed(input.calendar) : null;
+            const feed = isObjectRecord(input) ? readCalendarFeed(input.calendar) : null;
             if (!isObjectRecord(input) || !feed || (input.mode !== undefined && input.mode !== 'new' && input.mode !== 'existing')) {
                 return fail('INVALID_INPUT', 'An instant, a day or a task to schedule, and the calendar, are required');
             }
@@ -1901,7 +1901,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             const now = new Date();
             const ctx = context(now);
             const state = isObjectRecord(input) ? readComposer(input.composer, ctx.formatDate) : null;
-            const feed = isObjectRecord(input) ? readFeed(input.calendar) : null;
+            const feed = isObjectRecord(input) ? readCalendarFeed(input.calendar) : null;
             const edit = isObjectRecord(input) && isObjectRecord(input.edit) ? input.edit as NativeCalendarComposerEdit : null;
             if (!state || !feed || !edit) return fail('INVALID_INPUT', 'A composer, an edit and the calendar are required');
             if (feed.status !== 'ready') return fail('ACTION_FAILED', ctx.t('settings.calendarMobile.failedToLoadEvents'));
@@ -1951,7 +1951,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
                 return fail('INVALID_INPUT', 'A request UUID and an action are required');
             }
             const ctx = context(new Date());
-            const feed = readFeed(input.calendar);
+            const feed = readCalendarFeed(input.calendar);
             const state = readState(input.state, ctx);
             if (!feed || !state) return fail('INVALID_INPUT', 'The view\'s state and a calendar that is loading, ready or an error are required');
             const action = input.action as NativeCalendarAction;

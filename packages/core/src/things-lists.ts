@@ -73,7 +73,7 @@ export const getThingsAreaId = (list: ThingsDestination): string | undefined => 
 
 const isLogged = (task: Task): boolean => task.status === 'done' || task.status === 'archived';
 
-export function getThingsUpcomingDay(task: Task, today: string): string | undefined {
+export function getThingsUpcomingDay(task: Pick<Task, 'startTime' | 'dueDate'>, today: string): string | undefined {
     return [getThingsDay(task.startTime), getThingsDay(task.dueDate)].filter((day) => day > today).sort()[0];
 }
 
