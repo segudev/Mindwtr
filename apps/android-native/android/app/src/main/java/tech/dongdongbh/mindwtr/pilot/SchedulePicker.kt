@@ -42,11 +42,11 @@ internal fun PickerHeader(title: String, canClear: Boolean, clear: (() -> Unit)?
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PickerSheet(title: String, dismiss: () -> Unit, clear: (() -> Unit)? = null, canClear: Boolean = true,
-                         modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+                         modifier: Modifier = Modifier, done: () -> Unit = dismiss, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalTheme.current.colors
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.cardBg) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).then(modifier)) {
-            PickerHeader(title, canClear, clear, dismiss)
+            PickerHeader(title, canClear, clear, done)
             content()
         }
     }

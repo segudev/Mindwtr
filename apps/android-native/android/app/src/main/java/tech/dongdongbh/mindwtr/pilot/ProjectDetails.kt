@@ -1120,8 +1120,8 @@ private fun Overlay(dismiss: () -> Unit, outsideCloses: Boolean, content: @Compo
 
 
 @Composable
-internal fun PickerCard(title: String, dismiss: () -> Unit, tag: String, content: @Composable () -> Unit) =
-    PickerSheet(title, dismiss, modifier = Modifier.testTag(tag)) { content() }
+internal fun PickerCard(title: String, dismiss: () -> Unit, tag: String, done: () -> Unit = dismiss, content: @Composable () -> Unit) =
+    PickerSheet(title, dismiss, modifier = Modifier.testTag(tag), done = done) { content() }
 
 
 @OptIn(ExperimentalLayoutApi::class)

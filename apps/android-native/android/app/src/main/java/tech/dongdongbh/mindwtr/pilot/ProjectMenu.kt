@@ -173,7 +173,9 @@ internal fun ProjectMenuPickers(model: InboxViewModel, projectId: String) = with
             }
         }
         "repeat" -> repeat()?.let { stored ->
-            PickerCard(t("recurrence.afterCompletion"), close, "project-repeat-sheet") { RepeatEditor(this, stored, edit) }
+            val (count, unit) = shownRepeat(stored)
+            val dirty = edit && stored.getBoolean("canEdit") && (repeatError != null || projectRepeatDirty(count, unit, savedRepeat(stored)))
+            PickerCard(t("recurrence.afterCompletion"), close, "project-repeat-sheet", done = { if (dirty) saveRepeat() else close() }) { RepeatEditor(this, stored, edit) }
         }
         "icon" -> IconPickerSheet(t("projects.iconPickerTitle"), model.projects?.row(projectId)?.first?.icon, close) { model.setItemIcon("project", projectId, it) }
         "calendar" -> PickerCard(t("projects.calendarTitle"), { closeCalendarReference(); picker = null }, "project-calendar-sheet") {
@@ -207,17 +209,6 @@ private fun RepeatEditor(details: ProjectDetailsModel, stored: JSONObject, enabl
         repeatError?.let { key ->
             Text(t(key), style = rnText(14, 400), color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("project-repeat-error"))
         }
-        if (repeatError != null || projectRepeatDirty(count, unit, savedRepeat(stored)))
-            SaveButton(editable, "project-repeat-after-save", Modifier.align(Alignment.End)) { focus.clearFocus(); saveRepeat() }
-    }
-}
-
-@Composable
-private fun SaveButton(enabled: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
-    val c = LocalTheme.current.colors
-    Box(modifier.heightIn(min = 48.dp).fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape).background(c.tint)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-        Text(t("common.save"), style = rnText(15, 600), color = c.onTint)
     }
 }
 
@@ -255,9 +246,10 @@ internal fun ProjectSectionEditor(model: InboxViewModel, draft: SectionDraft) = 
     val shape = Corners.controlShape
     val placeholder = t("projects.sectionPlaceholder")
     val requester = remember { FocusRequester() }
-    PickerCard(t(if (draft.sectionId == null) "things.newHeading" else "things.rename"), { sectionDraft = null }, "project-section-editor") {
+    PickerCard(t(if (draft.sectionId == null) "things.newHeading" else "things.rename"), { sectionDraft = null }, "project-section-editor",
+        done = { if (draft.title.isBlank()) sectionDraft = null else if (idle) saveSection() }) {
         LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column {
             BasicTextField(draft.title, { sectionDraft = draft.copy(title = it) }, singleLine = true, textStyle = rnText(16, 400).copy(color = c.text),
                 cursorBrush = SolidColor(c.tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { saveSection() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(requester).semantics { contentDescription = placeholder }.testTag("project-section-title-input"),
@@ -267,7 +259,6 @@ internal fun ProjectSectionEditor(model: InboxViewModel, draft: SectionDraft) = 
                         field()
                     }
                 })
-            SaveButton(draft.title.isNotBlank() && idle, "project-section-save-button", Modifier.align(Alignment.End)) { saveSection() }
         }
     }
 }
