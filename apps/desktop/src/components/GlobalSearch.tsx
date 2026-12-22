@@ -188,6 +188,15 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
         }
     }, [isOpen]);
 
+    useEffect(() => {
+        if (!thingsDesktop) return;
+        const continueSearch = (event: Event) => {
+            if (event instanceof CustomEvent) openSearch(event.detail);
+        };
+        window.addEventListener('mindwtr:full-search', continueSearch);
+        return () => window.removeEventListener('mindwtr:full-search', continueSearch);
+    }, [openSearch]);
+
     const trimmedQuery = searchQuery.trim();
     const highlightText = useMemo(() => createSearchHighlighter(searchQuery), [searchQuery]);
     useEffect(() => {

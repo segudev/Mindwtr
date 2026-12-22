@@ -98,6 +98,19 @@ it('plans no start alert for This Evening unless a reminder is explicit', () => 
     expect(alerts({ ...evening, startTime: '2026-12-23' }, { dateOnlyStartReminderTime: '18:00' } as NotificationSettings).start).toBe(true);
 });
 
+it('replaces a prior start alert with a quiet evening and preserves the deadline', () => {
+    const morning = new Date(2026, 11, 23, 8);
+    for (const reminderPolicy of ['send', 'start', 'inherit', 'skip'] as const) {
+        const before = task('a', 'A', {
+            status: 'waiting', startTime: '2026-12-23T09:00', startReminderLeadMinutes: 15,
+            reminderPolicy, dueDate: '2026-12-23T21:00', repeatReminderMinutes: 15,
+        });
+        const after = { ...before, ...getThingsWhenPatch({ kind: 'evening' }, before, morning) };
+        expect(after).toMatchObject({ status: 'waiting', startTime: '2026-12-23T18:00', dueDate: before.dueDate });
+        expect(getTaskReminderPlan(after, morning)).toEqual(getTaskReminderPlan({ ...before, startTime: undefined }, morning));
+    }
+});
+
 it('alerts at a typed time without changing the deadline reminders', () => {
     const typed = parseThingsWhen('wed 18:00', now)!;
     const due = { dueDate: '2026-12-26T12:00', dueReminderLeadMinutes: 60, repeatReminderMinutes: 15 };

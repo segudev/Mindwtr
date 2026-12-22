@@ -1,3 +1,4 @@
+import { getEnglishI18nValue, type ThingsProgress } from '@mindwtr/core';
 import {
     Archive,
     CalendarDays,
@@ -14,54 +15,19 @@ import {
 } from 'lucide-react';
 
 export const mainLists = ['inbox', 'agenda', 'calendar', 'next', 'someday', 'history', 'trash'] as const;
-const names: Record<string, string> = {
-    inbox: 'Inbox',
-    agenda: 'Today',
-    calendar: 'Upcoming',
-    next: 'Anytime',
-    someday: 'Someday',
-    history: 'Logbook',
-    trash: 'Trash',
-    projects: 'Projects',
-    area: 'Area',
-    evening: 'This Evening',
-    newList: 'New List',
-    newTask: 'New To-Do',
-    newProject: 'New Project',
-    moreNotes: 'Show full notes',
-    lessNotes: 'Collapse notes',
-    moreTags: 'Show all tags',
-    lessTags: 'Show fewer tags',
-    rename: 'Rename',
-    moveArea: 'Move to Area…',
-    archiveProject: 'Archive Project',
-    archiveWarning: 'Archive this project and its tasks? You can reactivate it from Logbook.',
-    newArea: 'New Area',
-    newHeading: 'New Heading',
-    duplicateProject: 'A project with this name already exists in this area. Rename the heading first.',
-    headingFailed: 'Could not update this heading. Check the project and try again.',
-    search: 'Quick Find',
-    notes: 'Notes',
-    move: 'Move',
-    typeDate: 'Type a date',
-    future: 'Future tasks',
-    completed: 'Completed tasks',
-    when: 'When',
-    deadline: 'Deadline',
-    settings: 'Settings',
-    closeWindow: 'When closing the window',
-    ask: 'Ask every time',
-    hide: 'Hide window',
-    quit: 'Quit',
-    sync: 'Sync',
-    title: 'Title',
-    empty: 'No to-dos',
-    noResults: 'No results',
-    tomorrow: 'Tomorrow',
-    waiting: 'Waiting',
-    reference: 'Reference',
-};
-export const thingsLabel = (view: string): string => names[view] ?? view;
+export const thingsLabel = (view: string): string => getEnglishI18nValue('things.' + view) ?? view;
+
+export function ProjectPie({ progress, size = 16 }: { progress?: ThingsProgress; size?: number }) {
+    const { completed = 0, total = 0, fraction = 0 } = progress ?? {};
+    const label = thingsLabel('progress').replace('{{done}}', String(completed)).replace('{{total}}', String(total));
+    return (
+        <svg width={size} height={size} viewBox="0 0 16 16" role="img" aria-label={label} className="things-progress">
+            <circle cx="8" cy="8" r="6.8" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <circle cx="8" cy="8" r="2.55" fill="none" stroke="currentColor" strokeWidth="5.1"
+                pathLength="1" strokeDasharray={fraction + ' 1'} transform="rotate(-90 8 8)" />
+        </svg>
+    );
+}
 
 const glyphs = {
     inbox: Inbox,

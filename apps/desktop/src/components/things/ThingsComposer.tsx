@@ -6,6 +6,8 @@ import { useLanguage } from '../../contexts/language-context';
 import { useUiStore } from '../../store/ui-store';
 import { TaskThingsCard } from '../Task/TaskThingsCard';
 import { registerTaskEditExitRequest } from '../Task/task-edit-session';
+import { registerUndoableAction } from '../../lib/undo-registry';
+import { saveListChange } from './things-lists';
 
 export function ThingsComposer({
     initial,
@@ -21,6 +23,7 @@ export function ThingsComposer({
         id: crypto.randomUUID(),
         title: '',
         status: 'next',
+        reminderPolicy: 'inherit',
         contexts: [],
         tags: [],
         createdAt: new Date().toISOString(),
@@ -67,6 +70,13 @@ export function ThingsComposer({
                         useUiStore.getState().showToast(result.error || t('common.error'), 'error');
                         return false;
                     }
+                    const created = result.id && useTaskStore.getState()._tasksById.get(result.id);
+                    if (created) registerUndoableAction(() => {
+                        const store = useTaskStore.getState();
+                        if (store._tasksById.get(created.id)?.updatedAt === created.updatedAt) {
+                            void saveListChange(() => store.deleteTask(created.id), t('common.error'));
+                        }
+                    });
                     onClose(result.id);
                     if (edit && result.id) useUiStore.getState().setEditingTaskId(result.id);
                     return true;

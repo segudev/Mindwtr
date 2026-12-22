@@ -3,6 +3,7 @@ import { normalizeStartReminderLeadMinutes } from './due-reminder-lead';
 import { en } from './i18n/locales/en';
 import { parseEnglishCalendarValue } from './quick-add';
 import { shouldSendTaskReminderKind } from './task-reminder-policy';
+import { isThingsEveningPlaceholder } from './things-evening';
 import { getThingsDay, getThingsMovePatch, type ThingsMoveTask } from './things-lists';
 import type { NotificationSettings, Task } from './types';
 
@@ -34,6 +35,14 @@ export function getThingsWhenPatch(
     now: Date,
     settings: Pick<NotificationSettings, 'taskReminderDefault'> = {},
 ): Partial<Task> | undefined {
+    if (value.kind === 'evening') {
+        const patch = getThingsMovePatch('evening', task, now);
+        if (!patch || !isThingsEveningPlaceholder({ startTime: patch.startTime })
+            || isThingsEveningPlaceholder({ ...task, ...patch })) return patch;
+        const due = shouldSendTaskReminderKind(task, 'due', settings);
+        const reminderPolicy = due ? settings.taskReminderDefault === 'skip' ? 'due' : 'inherit' : 'skip';
+        return { ...patch, reminderPolicy, startReminderLeadMinutes: 0 };
+    }
     if (value.kind !== 'day' && value.kind !== 'reminder') return getThingsMovePatch(value.kind, task, now);
     const patch = getThingsMovePatch(`day:${value.day}`, task, now);
     if (!patch || value.kind === 'day') return patch;

@@ -1,13 +1,12 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
-import { useTaskStore } from '@mindwtr/core';
+import { thingsProjectProgress, useTaskStore } from '@mindwtr/core';
 import { useLanguage } from '../../contexts/language-context';
 import { isImeComposing } from '../../lib/ime';
-import { ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
-import { movePatch } from './things-lists';
+import { ProjectPie, ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
+import { canMoveTo } from './things-lists';
 
 type Props = {
-    today: string;
     sourceProject?: string;
     disabled?: boolean;
     onMove: (destination: string) => void;
@@ -15,8 +14,10 @@ type Props = {
 
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function ThingsMove({ today, sourceProject, disabled, onMove }: Props) {
+export function ThingsMove({ sourceProject, disabled, onMove }: Props) {
     const { t } = useLanguage();
+    const tasks = useTaskStore(s => s._allTasks);
+    const progress = useMemo(() => thingsProjectProgress(tasks), [tasks]);
     const projects = useTaskStore(s => s.projects);
     const areas = useTaskStore(s => s.areas);
     const [query, setQuery] = useState('');
@@ -25,7 +26,7 @@ export function ThingsMove({ today, sourceProject, disabled, onMove }: Props) {
     const id = useId();
     const needle = normalize(query.trim());
     const options = [
-        ...(sourceProject ? [] : mainLists.filter(key => movePatch(key, today)))
+        ...(sourceProject ? [] : mainLists.filter(canMoveTo))
             .map(key => ({ key, name: thingsLabel(key), glyph: key })),
         ...(sourceProject ? [] : areas.filter(area => !area.deletedAt))
             .map(area => ({ key: 'area:' + area.id, name: area.name, glyph: 'area' })),
@@ -59,7 +60,8 @@ export function ThingsMove({ today, sourceProject, disabled, onMove }: Props) {
                 {options.map(({ key, name, glyph }, i) => (
                     <button id={id + '-' + i} key={key} disabled={disabled} data-current={i === active || undefined}
                         onClick={() => onMove(key)}>
-                        <ThingsGlyph view={glyph} />{name}
+                        {glyph === 'projects' ? <ProjectPie progress={progress[sourceProject ? key : key.slice(8)]} /> :
+                            <ThingsGlyph view={glyph} />}{name}
                     </button>
                 ))}
                 {!options.length && <p role="status">{thingsLabel('noResults')}</p>}

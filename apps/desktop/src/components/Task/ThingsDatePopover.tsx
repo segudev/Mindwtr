@@ -1,10 +1,9 @@
-import { thingsDesktop } from '../../lib/things-desktop';
 import { thingsLabel } from '../things/ThingsGlyph';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, ChevronLeft, ChevronRight, Moon, Star, X } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, Bell, Moon, Sun, X } from 'lucide-react';
 import { isImeComposing } from '../../lib/ime';
-import { parseCalendarDay, tFallback } from '@mindwtr/core';
+import { getThingsDay, parseCalendarDay, parseThingsWhen, safeParseDate, suggestThingsWhen, tFallback, type ThingsWhen } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 
 export type ThingsDatePopoverMode = 'when' | 'deadline';
@@ -14,22 +13,15 @@ type ThingsDatePopoverProps = {
     anchorRef: RefObject<HTMLElement | null>;
     value: string;
     t: (key: string) => string;
-    onSelectDate: (dateKey: string) => void;
-    onEvening?: () => void;
-    onSomeday?: () => void;
-    onAnytime?: () => void;
-    onClear: () => void;
+    onSelectDate?: (dateKey: string) => void;
+    onWhen?: (value: ThingsWhen) => void;
+    project?: boolean;
+    onClear?: () => void;
     onClose: () => void;
 };
 
 const WEEKS_PER_PAGE = 4;
 const POPOVER_WIDTH = 264;
-
-export function toDateKey(date: Date): string {
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${date.getFullYear()}-${month}-${day}`;
-}
 
 function startOfDay(date: Date): Date {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -50,9 +42,8 @@ export function ThingsDatePopover({
     value,
     t,
     onSelectDate,
-    onAnytime,
-    onSomeday,
-    onEvening,
+    onWhen,
+    project,
     onClear,
     onClose,
 }: ThingsDatePopoverProps) {
@@ -61,11 +52,34 @@ export function ThingsDatePopover({
     const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
     const locale = 'en-US';
     const today = startOfDay(new Date());
-    const todayKey = toDateKey(today);
+    const todayKey = getThingsDay(today);
     const [typed, setTyped] = useState('');
-    const parsed = useMemo(() => parseCalendarDay(typed), [typed]);
+    const [active, setActive] = useState(0);
+    const [reminder, setReminder] = useState<string>();
     const hasInput = Boolean(typed.trim());
-    const selectedKey = value ? value.slice(0, 10) : '';
+    const selectedKey = getThingsDay(value);
+    const choices = useMemo(() => {
+        if (!typed.trim()) return [];
+        const now = new Date();
+        if (mode === 'deadline') {
+            const day = parseCalendarDay(typed, now);
+            return day ? [{ title: '', value: { kind: 'day' as const, day } }] : [];
+        }
+        const parsed = parseThingsWhen(typed, now);
+        const suggestions = parsed ? [{ title: '', value: parsed }] : suggestThingsWhen(typed, now);
+        return suggestions.filter(({ value }) => !project || (value.kind !== 'reminder' && value.kind !== 'evening'));
+    }, [mode, typed, project]);
+    const choose = (choice: ThingsWhen) => {
+        if (mode === 'deadline') {
+            if (choice.kind === 'day') onSelectDate?.(choice.day);
+        } else if (choice.kind === 'day' && reminder) {
+            const parsed = parseThingsWhen(choice.day + ' ' + reminder, new Date());
+            if (parsed?.kind === 'reminder') onWhen?.(parsed);
+        } else onWhen?.(choice);
+    };
+    const chooseDay = (day: string) => choose({ kind: 'day', day });
+    const suggestion = choices[active]?.value;
+    const reminderDay = suggestion && 'day' in suggestion ? suggestion.day : selectedKey || todayKey;
 
     const weekdayLabels = useMemo(() => {
         const formatter = new Intl.DateTimeFormat(locale, { weekday: 'short' });
@@ -88,7 +102,7 @@ export function ThingsDatePopover({
         const below = rect.bottom + 6;
         const top = below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below;
         setPosition({ top, left });
-    }, [anchorRef, page, hasInput, parsed]);
+    }, [anchorRef, page, choices, reminder]);
 
     useEffect(() => {
         popoverRef.current?.querySelector<HTMLElement>('[data-things-date-autofocus]')?.focus();
@@ -106,6 +120,24 @@ export function ThingsDatePopover({
     }, [anchorRef, onClose]);
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.key === 'Tab') {
+            const controls = event.currentTarget.querySelectorAll<HTMLElement>('input,button:not(:disabled)');
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            if (event.target === (event.shiftKey ? first : last)) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+            }
+        }
+        if (event.target instanceof HTMLButtonElement && event.target.dataset.thingsDate) {
+            const delta: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+            if (delta[event.key]) {
+                event.preventDefault();
+                const current = safeParseDate(event.target.dataset.thingsDate)!;
+                const day = getThingsDay(addDays(current, delta[event.key]));
+                popoverRef.current?.querySelector<HTMLButtonElement>('[data-things-date="' + day + '"]')?.focus();
+            }
+        }
         if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
@@ -115,9 +147,13 @@ export function ThingsDatePopover({
 
     const dateLabel = (date: Date) => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
     const rowClass = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] font-medium text-white/95 hover:bg-white/10 focus:outline-none focus-visible:bg-white/15';
-    const title = thingsDesktop ? thingsLabel(mode) : mode === 'when'
-        ? tFallback(t, 'taskEdit.startDateLabel', 'When')
-        : tFallback(t, 'taskEdit.dueDateLabel', 'Deadline');
+    const title = thingsLabel(mode);
+    const describe = (choice: ThingsWhen) => {
+        if (!('day' in choice)) return thingsLabel(choice.kind);
+        const date = dateLabel(safeParseDate(choice.day)!);
+        return choice.kind === 'reminder' ? date + ' · ' + safeParseDate(choice.reminderAt)?.toLocaleTimeString(locale,
+            { hour: 'numeric', minute: '2-digit' }) : date;
+    };
 
     return createPortal(
         <div
@@ -129,41 +165,48 @@ export function ThingsDatePopover({
             style={{ top: position?.top ?? -9999, left: position?.left ?? -9999, width: POPOVER_WIDTH }}
             className="things-date-popover fixed z-[80] rounded-xl border border-white/10 bg-[#2b2e35]/95 p-1.5 text-white shadow-[0_12px_40px_-8px_rgb(0_0_0/0.55)] backdrop-blur-md"
         >
-            {thingsDesktop && (
-                <div className="things-typed-date">
-                    <input data-things-date-autofocus aria-label={thingsLabel('typeDate')}
-                        placeholder={thingsLabel('tomorrow') + ' · YYYY-MM-DD'}
-                        value={typed} onChange={event => setTyped(event.target.value)}
-                        aria-invalid={hasInput && !parsed}
-                        onKeyDown={event => {
-                            if (isImeComposing(event)) { event.stopPropagation(); return; }
-                            if (event.key !== 'Enter') return;
-                            event.preventDefault();
-                            event.stopPropagation();
-                            if (parsed) onSelectDate(parsed);
-                        }} />
-                    {hasInput && (parsed
-                        ? <button type="button" className={rowClass} onClick={() => onSelectDate(parsed)}>
-                            {dateLabel(new Date(parsed + 'T12:00:00'))}
-                        </button>
-                        : <span role="status">{t('quickAdd.invalidDateCommand')}</span>)}
-                </div>
-            )}
+            <div className="things-typed-date">
+                <input data-things-date-autofocus aria-label={thingsLabel('typeDate')}
+                    placeholder={thingsLabel('dateExample')}
+                    value={typed} onChange={event => { setTyped(event.target.value); setActive(0); }}
+                    aria-invalid={hasInput && !choices.length}
+                    onKeyDown={event => {
+                        if (isImeComposing(event)) { event.stopPropagation(); return; }
+                        if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (!choices.length) {
+                            if (!hasInput && event.key === 'ArrowDown')
+                                popoverRef.current?.querySelector<HTMLButtonElement>('[data-things-date-today],[data-things-date]')?.focus();
+                            return;
+                        }
+                        if (event.key === 'Enter') choose(choices[active].value);
+                        else setActive((active + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length);
+                    }} />
+                {choices.map(({ title, value }, i) => (
+                    <button key={i} type="button" className={rowClass} data-current={active === i || undefined}
+                        onClick={() => choose(value)}>
+                        {title && 'day' in value ? title + ' · ' : ''}{describe(value)}
+                    </button>
+                ))}
+                {hasInput && !choices.length && <span role="status">{t('quickAdd.invalidDateCommand')}</span>}
+            </div>
+            {!hasInput && <>
             {mode === 'when' && (
                 <button
                     type="button"
                     data-things-date-autofocus
                     data-things-date-today
                     className={rowClass}
-                    onClick={() => onSelectDate(todayKey)}
+                    onClick={() => chooseDay(todayKey)}
                 >
-                    <Star className="h-4 w-4 fill-[#f5c518] text-[#f5c518]" />
+                    <Sun className="h-4 w-4" />
                     {tFallback(t, 'quickDate.today', 'Today')}
                 </button>
             )}
-            {mode === 'when' && onEvening && (
-                <button type="button" className={rowClass} onClick={onEvening}>
-                    <Moon className="h-4 w-4 fill-[#8a8ecc] text-[#8a8ecc]"/>{thingsLabel('evening')}
+            {mode === 'when' && !project && (
+                <button type="button" className={rowClass} onClick={() => choose({ kind: 'evening' })}>
+                    <Moon className="h-4 w-4"/>{thingsLabel('evening')}
                 </button>
             )}
             <div className="px-1 pb-1 pt-1.5">
@@ -194,7 +237,7 @@ export function ThingsDatePopover({
                         <span key={label} className="pb-1 text-[11px] font-semibold text-white/55">{label}</span>
                     ))}
                     {days.map((date) => {
-                        const key = toDateKey(date);
+                        const key = getThingsDay(date);
                         const isPast = date < today;
                         const isToday = key === todayKey;
                         const isSelected = key === selectedKey;
@@ -208,10 +251,10 @@ export function ThingsDatePopover({
                                 data-things-date-autofocus={mode === 'deadline' && isToday ? true : undefined}
                                 aria-label={dateLabel(date)}
                                 aria-pressed={isSelected}
-                                onClick={() => onSelectDate(key)}
+                                onClick={() => chooseDay(key)}
                                 className={cn(
                                     'relative mx-auto flex h-8 w-8 flex-col items-center justify-center rounded-md text-[14px] font-semibold tabular-nums text-white/95 hover:bg-white/10 focus:outline-none focus-visible:bg-white/15',
-                                    isSelected && 'bg-[#1b6df5] text-white hover:bg-[#1b6df5]',
+                                    isSelected && 'bg-muted text-foreground',
                                 )}
                             >
                                 {showMonth && (
@@ -220,33 +263,41 @@ export function ThingsDatePopover({
                                     </span>
                                 )}
                                 {isToday && mode === 'when'
-                                    ? <Star className={cn('h-3.5 w-3.5', isSelected ? 'fill-white text-white' : 'fill-white/55 text-white/55')} />
+                                    ? <Sun className="h-3.5 w-3.5" />
                                     : date.getDate()}
                             </button>
                         );
                     })}
                 </div>
             </div>
-            {mode === 'when' && onAnytime && (
-                <button type="button" className={rowClass} onClick={onAnytime}>
-                    {tFallback(t, 'filters.anyTime', 'Anytime')}
+            {mode === 'when' && (
+                <button type="button" data-things-date-someday className={rowClass} onClick={() => choose({ kind: 'someday' })}>
+                    <Archive className="h-4 w-4" />{t('status.someday')}
                 </button>
             )}
-            {mode === 'when' && onSomeday && (
-                <button type="button" data-things-date-someday className={rowClass} onClick={onSomeday}>
-                    <Archive className="h-4 w-4 text-[#d9c08a]" />
-                    {tFallback(t, 'status.someday', 'Someday')}
-                </button>
+            </>}
+            {mode === 'when' && !project && (!hasInput || suggestion?.kind === 'day') && (
+                reminder === undefined ? (
+                    <button type="button" className={rowClass} onClick={() => setReminder('')}>
+                        <Bell size={16} />{thingsLabel('reminder')}
+                    </button>
+                ) : (
+                    <form className="things-reminder" onSubmit={event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (reminder) chooseDay(reminderDay);
+                    }}>
+                        <input type="time" required autoFocus aria-label={thingsLabel('reminder')}
+                            value={reminder} onChange={event => setReminder(event.target.value)} />
+                        <button type="submit">{t('common.save')}</button>
+                        <small>{dateLabel(safeParseDate(reminderDay)!)}</small>
+                    </form>
+                )
             )}
-            {value && !onAnytime && (
-                <button
-                    type="button"
-                    data-things-date-clear
-                    className={cn(rowClass, 'font-normal text-white/60')}
-                    onClick={onClear}
-                >
-                    <X className="h-4 w-4" />
-                    {tFallback(t, 'quickDate.noDate', 'No date')}
+            {(value || mode === 'when') && (
+                <button type="button" data-things-date-clear className={rowClass}
+                    onClick={() => mode === 'when' ? choose({ kind: 'anytime' }) : onClear?.()}>
+                    <X className="h-4 w-4" />{thingsLabel('clear')}
                 </button>
             )}
         </div>,

@@ -1,8 +1,9 @@
+import { toTaskDraftDateTimeLocalValue } from '@mindwtr/core/task-draft';
 import { ThingsTags } from '../things/ThingsTags';
 import { listenThingsCommands, thingsDesktop } from '../../lib/things-desktop';
 import { thingsLabel } from '../things/ThingsGlyph';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Star, Sun, Tag, X } from 'lucide-react';
+import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Sun, Tag, X } from 'lucide-react';
 import {
     formatTaskRelativeDate,
     getDateFormattingConfig,
@@ -13,14 +14,14 @@ import {
     type TaskEditorFieldId,
     type Area,
     type Project,
-    type TaskStatus,
+    getThingsDay, getThingsWhenPatch, hasTimeComponent, isThingsEveningPlaceholder, useTaskStore, type ThingsWhen,
 } from '@mindwtr/core';
 import { TaskInput, type TaskInputAcceptedSuggestion } from './TaskInput';
 import { applyTitleSuggestionToDraft } from './task-title-suggestion';
 import { cn } from '../../lib/utils';
 import { isImeComposing } from '../../lib/ime';
 import { ThingsCheckbox } from './ThingsCheckbox';
-import { ThingsDatePopover, toDateKey, type ThingsDatePopoverMode } from './ThingsDatePopover';
+import { ThingsDatePopover, type ThingsDatePopoverMode } from './ThingsDatePopover';
 
 type CardFieldId = Extract<TaskEditorFieldId, 'tags' | 'checklist'>;
 
@@ -84,7 +85,15 @@ export function TaskThingsCard({
     const whenButtonRef = useRef<HTMLButtonElement | null>(null);
     const deadlineButtonRef = useRef<HTMLButtonElement | null>(null);
     const [datePopover, setDatePopover] = useState<ThingsDatePopoverMode | null>(null);
-    const initialStatusRef = useRef<TaskStatus>(draft.status);
+    const previousPopover = useRef(datePopover);
+    useLayoutEffect(() => {
+        if (previousPopover.current && !datePopover) {
+            const anchor = previousPopover.current === 'when' ? whenButtonRef : deadlineButtonRef;
+            anchor.current?.focus({ preventScroll: true });
+        }
+        previousPopover.current = datePopover;
+    }, [datePopover]);
+    const taskReminderDefault = useTaskStore(s => s.settings.taskReminderDefault);
     const titleRef = useRef<HTMLInputElement | null>(null);
     const notesRef = useRef<HTMLTextAreaElement | null>(null);
     const [showRepeat, setShowRepeat] = useState(false);
@@ -202,43 +211,32 @@ export function TaskThingsCard({
     };
 
     const locale = 'en-US';
-    const todayKey = toDateKey(new Date());
+    const todayKey = getThingsDay(new Date());
     const formatShortDate = (value: string) => {
         const date = safeParseDate(value.slice(0, 10));
         return date ? new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date) : value;
     };
     const isSomeday = draft.status === 'someday';
-    const whenLabel = isSomeday
+    const whenDay = isSomeday
         ? tFallback(t, 'status.someday', 'Someday')
         : draft.startTime
             ? (draft.startTime.slice(0, 10) === todayKey ? tFallback(t, 'quickDate.today', 'Today') : formatShortDate(draft.startTime))
             : null;
+    const whenLabel = isThingsEveningPlaceholder(draft) && draft.startTime.slice(0, 10) === todayKey
+        ? thingsLabel('evening')
+        : whenDay && !isSomeday && hasTimeComponent(draft.startTime) ? whenDay + ' · ' + draft.startTime.slice(11, 16) : whenDay;
     const dueRelative = draft.dueDate
         ? formatTaskRelativeDate({ value: draft.dueDate, kind: 'due', now: new Date(), dateFormatting: { ...getDateFormattingConfig(), language } })
         : null;
     const dueIsPressing = Boolean(draft.dueDate) && draft.dueDate.slice(0, 10) <= todayKey;
-    const restoreStatusFromSomeday = () => {
-        if (draft.status !== 'someday') return;
-        setField('status', initialStatusRef.current === 'someday' ? 'next' : initialStatusRef.current);
-    };
-    const selectWhen = (dateKey: string) => {
-        if (['next', 'inbox', 'someday'].includes(draft.status)) {
-            setField('status', 'next');
-            setField('focusedToday', dateKey === todayKey);
-        }
-        setField('startTime', withDate(draft.startTime, dateKey));
-        setDatePopover(null);
-    };
-    const clearWhen = () => {
-        restoreStatusFromSomeday();
-        setField('focusedToday', false);
-        setField('startTime', '');
-        setDatePopover(null);
-    };
-    const selectSomeday = () => {
-        setField('startTime', '');
-        setField('focusedToday', false);
-        setField('status', 'someday');
+    const selectWhen = (value: ThingsWhen) => {
+        const patch = getThingsWhenPatch(value, { ...draft, isFocusedToday: draft.focusedToday }, new Date(), { taskReminderDefault });
+        if (!patch) return;
+        if (patch.status) setField('status', patch.status);
+        if (patch.isFocusedToday !== undefined) setField('focusedToday', patch.isFocusedToday);
+        if (patch.reminderPolicy) setField('reminderPolicy', patch.reminderPolicy);
+        if (patch.startReminderLeadMinutes !== undefined) setField('startReminderLeadMinutes', patch.startReminderLeadMinutes);
+        setField('startTime', toTaskDraftDateTimeLocalValue(patch.startTime));
         setDatePopover(null);
     };
     const selectDeadline = (dateKey: string) => {
@@ -353,7 +351,7 @@ export function TaskThingsCard({
                             <ThingsTags contexts={draft.contexts} projectId={draft.projectId} areaId={draft.areaId}
                                 onContexts={value => setField('contexts', value)} value={draft.tags} onChange={value => setField('tags', value)}
                                 label={t('taskEdit.tagsLabel')} removeLabel={tFallback(t, 'common.remove', 'Remove')}
-                                newTagLabel={'New tag'} autoFocus={requestedField === 'tags'}/>
+                                newTagLabel={thingsLabel('newTag')} autoFocus={requestedField === 'tags'}/>
                         </div>}
                         {whenLabel ? (
                             <span data-task-card-when className="group/when mr-auto inline-flex items-center rounded-md bg-muted/70 text-[13px] text-foreground">
@@ -366,14 +364,14 @@ export function TaskThingsCard({
                                     {isSomeday
                                         ? <Archive className="h-3.5 w-3.5 text-[#c8a96a]" />
                                         : draft.startTime.slice(0, 10) === todayKey
-                                            ? thingsDesktop ? <Sun className="things-today-mark h-3.5 w-3.5" /> : <Star className="h-3.5 w-3.5 fill-[#f5c518] text-[#f5c518]" />
+                                            ? <Sun className="things-today-mark h-3.5 w-3.5" />
                                             : <CalendarDays className="h-3.5 w-3.5 text-[#e8384f]" />}
                                     {whenLabel}
                                 </button>
                                 <button
                                     type="button"
                                     data-task-card-clear-when
-                                    onClick={clearWhen}
+                                    onClick={() => selectWhen({ kind: 'anytime' })}
                                     aria-label={tFallback(t, 'quickDate.noDate', 'No date')}
                                     className="mr-1 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus:opacity-100 group-hover/when:opacity-100"
                                 >
@@ -450,20 +448,7 @@ export function TaskThingsCard({
                     anchorRef={whenButtonRef}
                     value={isSomeday ? '' : draft.startTime}
                     t={t}
-                    onSelectDate={selectWhen}
-                    onEvening={thingsDesktop ? () => {
-                        restoreStatusFromSomeday();
-                        setField('startTime', todayKey + 'T18:00');
-                        setDatePopover(null);
-                    } : undefined}
-                    onAnytime={['next', 'inbox', 'someday'].includes(draft.status) ? () => {
-                        setField('status', 'next');
-                        setField('focusedToday', false);
-                        setField('startTime', '');
-                        setDatePopover(null);
-                    } : undefined}
-                    onSomeday={['next', 'inbox', 'someday'].includes(draft.status) ? selectSomeday : undefined}
-                    onClear={clearWhen}
+                    onWhen={selectWhen}
                     onClose={() => setDatePopover(null)}
                 />
             )}

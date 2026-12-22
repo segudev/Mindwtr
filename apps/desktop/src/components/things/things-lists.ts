@@ -1,74 +1,28 @@
-import { flushPendingSave, isTaskVisibleInInbox, safeParseDate, useTaskStore, type Project, type Task, type StoreActionResult } from '@mindwtr/core';
+import {
+    flushPendingSave, getTaskReminderPolicy, getThingsMovePatch, getThingsWhenPatch, THINGS_NEW_TASK, useTaskStore,
+    type StoreActionResult, type Task, type ThingsDestination, type ThingsList, type ThingsWhen,
+} from '@mindwtr/core';
 import { useUiStore } from '../../store/ui-store';
-import { toDateKey } from '../Task/ThingsDatePopover';
+import { registerUndoableAction } from '../../lib/undo-registry';
 
-export function scheduleDay(value?: string) {
-    const date = safeParseDate(value);
-    return date ? toDateKey(date) : '';
+const views: Record<string, ThingsList> = {
+    agenda: 'today', calendar: 'upcoming', next: 'anytime', history: 'logbook', archived: 'logbook', done: 'logbook',
+    inbox: 'inbox', waiting: 'waiting', reference: 'reference', someday: 'someday',
+};
+
+export function desktopView(list: string) {
+    return Object.keys(views).find(key => views[key] === list) ?? list;
 }
 
-export function upcomingDay(task: Task, today: string) {
-    return [scheduleDay(task.startTime), scheduleDay(task.dueDate)].filter((day) => day > today).sort()[0];
+export function desktopList(view: string, projectId?: string | null): ThingsList | undefined {
+    if (view === 'projects') return projectId ? `project:${projectId}` : undefined;
+    if (view.startsWith('project:') || view.startsWith('area:')) return view as ThingsList;
+    return views[view];
 }
 
-export function matchesList(
-    task: Task,
-    view: string,
-    today: string,
-    projects: Map<string, Project>,
-    projectId?: string | null,
-) {
-    if (task.deletedAt || task.purgedAt) return false;
-    const project = task.projectId ? projects.get(task.projectId) : undefined;
-    if (view === 'projects' && project?.status === 'archived' && !project.deletedAt)
-        return project.id === projectId && (task.status === 'done' || task.status === 'archived');
-    if (view === 'history' || view === 'done' || view === 'archived')
-        return task.status === 'done' || task.status === 'archived';
-    if (
-        task.status === 'done' ||
-        task.status === 'archived' ||
-        project?.deletedAt ||
-        project?.status === 'archived'
-    )
-        return false;
-    if (view === 'projects') return Boolean(projectId && task.projectId === projectId);
-    if (view.startsWith('area:')) return !task.projectId && task.areaId === view.slice(5);
-    if (view === 'waiting' || view === 'reference') return task.status === view;
-    if (view === 'inbox')
-        return task.status === 'inbox' && isTaskVisibleInInbox(task, { projectById: projects });
-    if (view === 'someday') return task.status === 'someday';
-    if (task.status === 'reference') return false;
-    const start = scheduleDay(task.startTime);
-    const due = scheduleDay(task.dueDate);
-    if (view === 'calendar') return Boolean(upcomingDay(task, today));
-    if (view === 'agenda')
-        return Boolean(
-            task.isFocusedToday ||
-                (due && due <= today) ||
-                (start && start <= today && task.status !== 'someday'),
-        );
-    return (
-        view === 'next' && task.status !== 'inbox' && task.status !== 'someday' && (!start || start <= today)
-    );
-}
-
-export function movePatch(view: string, today: string): Partial<Task> | undefined {
-    if (view.startsWith('project:'))
-        return { projectId: view.slice(8), sectionId: undefined, areaId: undefined, status: 'next' };
-    if (view.startsWith('area:'))
-        return { projectId: undefined, sectionId: undefined, areaId: view.slice(5), status: 'next' };
-    if (view === 'inbox')
-        return {
-            status: 'inbox',
-            projectId: undefined,
-            areaId: undefined,
-            sectionId: undefined,
-            startTime: undefined,
-            isFocusedToday: false,
-        };
-    if (view === 'agenda') return { status: 'next', startTime: today, isFocusedToday: true };
-    if (view === 'next' || view === 'someday')
-        return { status: view, startTime: undefined, isFocusedToday: false };
+export function canMoveTo(view: string) {
+    const list = desktopList(view);
+    return list && getThingsMovePatch(list, THINGS_NEW_TASK, new Date()) !== undefined;
 }
 
 export async function saveListChange(write: () => Promise<StoreActionResult | void>, failure: string) {
@@ -86,10 +40,86 @@ export async function saveListChange(write: () => Promise<StoreActionResult | vo
     }
 }
 
-export function updateListTasks(ids: string[], updates: Partial<Task>, failure: string) {
-    return saveListChange(() => {
-        const store = useTaskStore.getState();
-        if (ids.length === 1) return store.updateTask(ids[0], updates);
-        return store.batchUpdateTasks(ids.map(id => ({ id, updates })));
-    }, failure);
+type Change = { id: string; updates: Partial<Task> };
+function writeChanges(changes: Change[]) {
+    const store = useTaskStore.getState();
+    if (changes.length === 1) return store.updateTask(changes[0].id, changes[0].updates);
+    return store.batchUpdateTasks(changes);
+}
+
+export async function updateListTasks(
+    ids: string[], patch: (task: Task) => Partial<Task> | undefined, failure: string, todayOrder?: string[],
+) {
+    const store = useTaskStore.getState();
+    const changes: Change[] = [];
+    for (const id of ids) {
+        const task = store._tasksById.get(id);
+        if (!task || task.deletedAt || task.purgedAt) return;
+        const updates = patch(task);
+        if (updates) changes.push({ id, updates });
+    }
+    if (changes.length && !await saveListChange(() => writeChanges(changes), failure)) return;
+    if (todayOrder) await saveListChange(() => store.reorderThingsToday(todayOrder), failure);
+    registerListUndo(todayOrder ? store._allTasks : ids.map(id => store._tasksById.get(id)!), changes, failure);
+}
+
+const scheduleFields: (keyof Task)[] = [
+    'startTime', 'dueDate', 'isFocusedToday', 'relativeStartOffset', 'reminderPolicy', 'startReminderLeadMinutes',
+];
+
+export function registerCardScheduleUndo(before: Task, patch: Partial<Task>, failure: string) {
+    if (!scheduleFields.some(key => key in patch)) return;
+    const fields = scheduleFields.concat('status').filter(key => key in patch);
+    const updates = Object.fromEntries(fields.map(key => [key, patch[key]]));
+    registerListUndo([before], [{ id: before.id, updates }], failure);
+}
+
+export async function saveTaskOrder(
+    kind: 'board' | 'project', write: () => Promise<StoreActionResult | void>, failure: string,
+) {
+    const before = useTaskStore.getState()._allTasks;
+    if (await saveListChange(write, failure)) {
+        registerListUndo(before, [], failure, kind === 'board' ? ['boardOrder'] : ['sectionId', 'order', 'orderNum']);
+    }
+}
+
+function registerListUndo(before: Task[], changes: Change[], failure: string, orderFields: (keyof Task)[] = ['focusOrder']) {
+    const after = useTaskStore.getState()._tasksById;
+    const byId = new Map(changes.map(change => [change.id, change.updates]));
+    const undo: Change[] = [];
+    for (const task of before) {
+        const current = after.get(task.id);
+        if (!current || current === task) continue;
+        const patch = byId.get(task.id);
+        const fields: (keyof Task)[] = patch ? [
+            ...Object.keys(patch) as (keyof Task)[], 'focusOrder', 'boardOrder', 'isFocusedToday', 'relativeStartOffset', 'order', 'orderNum', 'pushCount',
+        ] : orderFields;
+        const keys = fields.filter(key => current[key] !== task[key]);
+        if (!keys.length) continue;
+        const updates = Object.fromEntries(keys.map(key => [key, key === 'reminderPolicy' ? getTaskReminderPolicy(task) : task[key]]));
+        undo.push({ id: task.id, updates });
+    }
+    if (undo.length) registerUndoableAction(() => {
+        const latest = useTaskStore.getState()._tasksById;
+        const changedAgain = undo.some(({ id, updates }) => {
+            const task = latest.get(id);
+            const expected = after.get(id);
+            return !task || task.deletedAt || task.purgedAt || !expected ||
+                (Object.keys(updates) as (keyof Task)[]).some(key => task[key] !== expected[key]);
+        });
+        if (changedAgain) useUiStore.getState().showToast(failure, 'error');
+        else void saveListChange(() => writeChanges(undo), failure);
+    });
+}
+
+export function moveListTasks(ids: string[], destination: ThingsDestination | undefined, failure: string) {
+    if (!destination) return;
+    const now = new Date();
+    return updateListTasks(ids, task => getThingsMovePatch(destination, task, now), failure);
+}
+
+export function scheduleListTasks(ids: string[], value: ThingsWhen, failure: string) {
+    const now = new Date();
+    const { settings } = useTaskStore.getState();
+    return updateListTasks(ids, task => getThingsWhenPatch(value, task, now, settings), failure);
 }
