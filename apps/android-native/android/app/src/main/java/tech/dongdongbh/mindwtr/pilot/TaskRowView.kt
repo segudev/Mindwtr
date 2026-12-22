@@ -459,6 +459,7 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
             .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text(t("taskStatus.changeStatus"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() })
+            val share = if (LocalDensity.current.fontScale > 1.3f) 1f else 0.42f
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (status in MENU_STATUSES) {
@@ -469,7 +470,7 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
 
                     val backdate = if (status == "done" && task.status != "done" && failedAction == null) { { showStatusMenu(null); completedAt.open(task, "complete") } } else null
                     Row(
-                        Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth(0.42f).clip(Corners.floatingShape).then(if (current) Modifier.background(colors.bg) else Modifier)
+                        Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth(share).clip(Corners.floatingShape).then(if (current) Modifier.background(colors.bg) else Modifier)
                             .rnBorder(1.dp, colors.text, Corners.floatingShape)
                             .combinedClickable(enabled = enabled, role = Role.Button, onLongClickLabel = backdate?.let { t("task.completeBackdateHintMobile") },
                                 onLongClick = backdate) { if (backdate != null) view.haptic(Haptic.Complete); chooseStatus(task, status) }

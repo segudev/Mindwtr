@@ -2111,7 +2111,7 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
                                     SmallButton(t("common.edit"), idle, "project-section-edit-$id") { sectionDraft = SectionDraft(id, name) }
                                     SmallButton(t("projects.moveSectionToProject"), idle, "project-section-move-project-$id") { startSectionMove(id) }
                                     SmallButton(t("projects.convertSectionToProject"), idle, "project-section-convert-project-$id") { convertSectionToProject(id) }
-                                    SmallButton(t("things.archiveHeading"), idle, "project-section-archive-$id", modifier = Modifier.heightIn(min = 48.dp)) { archive = section }
+                                    SmallButton(t("things.archiveHeading"), idle, "project-section-archive-$id") { archive = section }
                                     SmallButton(t("common.delete"), idle, "project-section-delete-$id", color = c.danger) { sectionDelete = section }
                                 }
                             }
