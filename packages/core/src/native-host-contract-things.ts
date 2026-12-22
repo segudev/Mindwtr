@@ -5,6 +5,7 @@ import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult, type NativeListedP
 import { readCalendarFeed, type NativeCalendarFeed } from './native-host-contract-calendar';
 import { fail, isObjectRecord, isPaging, isText, paramsKey, type MenuViewDeps, type PageInput } from './native-host-contract-menu-views';
 import type { createQuickCaptureMethods, NativeQuickCaptureView } from './native-host-contract-quick-capture';
+import { buildNativeAreaActions } from './native-host-contract-settings';
 import { createQuickCaptureOptions, resolveQuickCaptureDefaultAreaId } from './quick-capture-model';
 import { isProjectedRecurringTask } from './recurrence';
 import { useTaskStore } from './store';
@@ -39,7 +40,7 @@ type ThingsView = {
     groupBy: string;
     validUntil: number;
     total: number;
-    area: (NativeThingsArea & { projects: NativeListedProjectRow[] }) | null;
+    area: (NativeThingsArea & { projects: NativeListedProjectRow[]; actions: ReturnType<typeof buildNativeAreaActions> }) | null;
     items: ThingsItem[];
     groups: {
         id: string; kind: string; key: string; title: string; start: number; count: number; collapsed: boolean;
@@ -157,7 +158,11 @@ export function createThingsMethods(deps: ThingsDeps) {
             });
             return { ok: true, value: {
                 version: NATIVE_HOST_CONTRACT_VERSION, revision, title: view.title, groupBy: input.list, validUntil: view.validUntil, total: view.total,
-                area: area ? { ...toNativeThingsArea(area, deps.themePreset()), projects: cached.content.projects.map(deps.projectRow(now)) } : null,
+                area: area ? {
+                    ...toNativeThingsArea(area, deps.themePreset()),
+                    projects: cached.content.projects.map(deps.projectRow(now)),
+                    actions: buildNativeAreaActions(area, t),
+                } : null,
                 groups, items,
             } };
         },

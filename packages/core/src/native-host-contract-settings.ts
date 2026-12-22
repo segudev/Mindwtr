@@ -94,7 +94,7 @@ import { themeDescriptor } from './theme-scheme';
 import { normalizeTagId } from './store-helpers';
 import { formatTagIdPreservingCase } from './store-projects/shared';
 import { DEFAULT_TASK_EDITOR_ORDER, isTaskEditorSectionableField, TASK_EDITOR_SECTION_ORDER } from './task-editor-layout';
-import type { Project, Task, TaskEditorFieldId } from './types';
+import type { Area, Project, Task, TaskEditorFieldId } from './types';
 import { sortViewSectionDefinitions } from './view-sections';
 
 type Translate = (key: string) => string;
@@ -221,6 +221,41 @@ export type NativeManageSettings = {
 };
 
 const EDITOR_TYPES: ManageEditorTarget['type'][] = ['area', 'newArea', 'unassignedArea', 'newPerson', 'person', 'context', 'tag', 'newContext', 'newTag'];
+
+const manageUntranslated = (t: Translate): ManageUntranslatedText => {
+    const tf = (key: string, fallback: string) => tFallback(t, key, fallback);
+    return {
+        newAreaHint: tf('areas.newHint', 'Create an area for related projects and tasks.'),
+        peopleEmpty: tf('people.empty', 'No people yet'),
+        newPersonHint: tf('people.newHint', 'Add someone you delegate or wait on.'),
+        editPerson: tf('people.edit', 'Edit person'),
+        personNamePlaceholder: tf('people.namePlaceholder', 'Person name'),
+        notePlaceholder: tf('people.notePlaceholder', 'Note'),
+        referencePlaceholder: tf('people.referencePlaceholder', 'Reference link, including obsidian://'),
+        openReference: tf('people.openReference', 'Open reference link'),
+        openReferenceFailed: tf('people.openReferenceFailed', 'Could not open this reference link.'),
+    };
+};
+
+const toManageAreaRow = (area: Area, t: Translate): NativeManageAreaRow => {
+    const target = { type: 'area' as const, id: area.id, revision: revisionOf(area) };
+    return {
+        id: area.id,
+        name: area.name,
+        color: area.color || DEFAULT_AREA_COLOR,
+        edit: { target, draft: getManageEditorDraft({ type: 'area', id: area.id, name: area.name, color: area.color }) },
+        delete: target,
+        deleteConfirm: getManageDeleteConfirm(t, area.name, 'areas.deleteConfirm'),
+    };
+};
+
+const manageColors = (t: Translate) => AREA_PRESET_COLORS.map((color) => ({ color, label: `${t('projects.changeColor')}: ${color}` }));
+
+export const buildNativeAreaActions = (area: Area, t: Translate) => {
+    const { edit, delete: target, deleteConfirm } = toManageAreaRow(area, t);
+    return { edit, delete: target, deleteConfirm, editor: { text: { area: getManageEditorText(t, 'area', manageUntranslated(t)) }, colors: manageColors(t) } };
+};
+
 const WEEK_STARTS = new Set(['system', 'sunday', 'monday', 'saturday']);
 const DATE_FORMATS = new Set(['system', 'dmy', 'mdy', 'ymd']);
 const TIME_FORMATS = new Set(['system', '12h', '24h']);
@@ -518,21 +553,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             : null;
     };
 
-    const manageUntranslated = (t: Translate): ManageUntranslatedText => {
-        const tf = (key: string, fallback: string) => tFallback(t, key, fallback);
-        return {
-            newAreaHint: tf('areas.newHint', 'Create an area for related projects and tasks.'),
-            peopleEmpty: tf('people.empty', 'No people yet'),
-            newPersonHint: tf('people.newHint', 'Add someone you delegate or wait on.'),
-            editPerson: tf('people.edit', 'Edit person'),
-            personNamePlaceholder: tf('people.namePlaceholder', 'Person name'),
-            notePlaceholder: tf('people.notePlaceholder', 'Note'),
-            referencePlaceholder: tf('people.referencePlaceholder', 'Reference link, including obsidian://'),
-            openReference: tf('people.openReference', 'Open reference link'),
-            openReferenceFailed: tf('people.openReferenceFailed', 'Could not open this reference link.'),
-        };
-    };
-
     const buildManage = (openSectionsRaw: string | null) => {
         const state = useTaskStore.getState();
         const t = deps.t();
@@ -546,17 +566,7 @@ export function createSettingsMethods(deps: SettingsDeps) {
         const somedayCount = sortViewSectionDefinitions(state.settings.gtd?.viewSections?.someday).length;
         const unassignedColor = state.settings.appearance?.unassignedAreaColor || DEFAULT_AREA_COLOR;
 
-        const areaRows: NativeManageAreaRow[] = areas.map((area) => {
-            const target = { type: 'area' as const, id: area.id, revision: revisionOf(area) };
-            return {
-                id: area.id,
-                name: area.name,
-                color: area.color || DEFAULT_AREA_COLOR,
-                edit: { target, draft: getManageEditorDraft({ type: 'area', id: area.id, name: area.name, color: area.color }) },
-                delete: target,
-                deleteConfirm: getManageDeleteConfirm(t, area.name, 'areas.deleteConfirm'),
-            };
-        });
+        const areaRows = areas.map((area) => toManageAreaRow(area, t));
         const personRows: NativeManagePersonRow[] = people.map((person) => {
             const target = { type: 'person' as const, id: person.id, revision: revisionOf(person) };
             return {
@@ -586,7 +596,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
         const lists: Record<ManageListName, readonly (NativeManageAreaRow | NativeManagePersonRow | NativeManageValueRow)[]> = {
             areas: areaRows, people: personRows, contexts: contextRows, tags: tagRows,
         };
-        const changeColor = t('projects.changeColor');
         const view: Omit<NativeManageSettings, 'version' | 'revision'> = {
             tagRules: mergeTagRules(state.settings.tagRules),
             parentLabel: 'Parent tag',
@@ -638,7 +647,7 @@ export function createSettingsMethods(deps: SettingsDeps) {
                     edit: { target: { type: 'newTag' }, draft: getManageEditorDraft({ type: 'newTag' }) } } },
             editor: {
                 text: Object.fromEntries(EDITOR_TYPES.map((type) => [type, getManageEditorText(t, type, untranslated)])) as NativeManageSettings['editor']['text'],
-                colors: AREA_PRESET_COLORS.map((color) => ({ color, label: `${changeColor}: ${color}` })),
+                colors: manageColors(t),
             },
         };
         return { view, lists };
