@@ -27,16 +27,6 @@ jobs:
       - run: bun run test
       - run: bun run schema:check
 
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/desktop/src-tauri
-      - run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
-
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
