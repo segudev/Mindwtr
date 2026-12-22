@@ -50,7 +50,7 @@ Only one Opus task runs at a time, to stay inside the usage limit. Order: 1A and
 
 | Id | Task | Model | Owns |
 |---|---|---|---|
-| 1A | Android lists: Today with This Evening and calendar events, Upcoming agenda, Anytime; host bridge to 0A | GPT-6.3 Astra | new list screens and their host methods |
+| 1A (done) | Android lists: Today with This Evening and calendar events, Upcoming agenda, Anytime; host bridge to 0A | GPT-6.3 Astra | new list screens and their host methods |
 | 1B | Android home as root, area page, dock, project rows with progress pie | Opus 5.6 | MoreSheet, ProjectsScreen, navigation in MainActivity |
 | 1C (done) | Android task row, completion animation, section folding, haptics | Opus 5.6 | TaskRowView, BulkBar, shared motion |
 | 1D | Android When sheet (Today, This Evening, typed date, reminder), checklist paste, heading archive | GPT-6.3 Astra | SchedulePicker, ScheduleSheet in TaskEditor, heading actions in ProjectDetails |
