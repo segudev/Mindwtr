@@ -68,14 +68,17 @@ internal fun ThingsList(
     groupHeading: @Composable (JSONObject) -> Unit,
 ) = with(model.menu) {
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner, list) {
+    val current = list
+    LaunchedEffect(owner, current) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (!model.busy) refresh()
-            if (list in THINGS_AGENDA) calendarFeed("things")
+            if (page != null || !model.busy) whenIdle { if (current == list) refresh() }
+            if (current in THINGS_AGENDA) calendarFeed("things")
         }
     }
     val shown = page
-    ReadAgainAt(shown?.let { clockReadAt(it.items.map { item -> item.row }, it.view) }) { refresh() }
+    ReadAgainAt(shown?.let { clockReadAt(it.items.map { item -> item.row }, it.view) }) {
+        whenIdle { if (current == list) refresh() }
+    }
     BackHandler(enabled = screen == null && model.failedAction == null && (dialog != null || shown?.bulk != null)) {
         if (dialog != null) backInDialog() else list?.let(::endBulk)
     }

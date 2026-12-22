@@ -60,3 +60,39 @@ it('excludes repeat projections from selection and rejects stale windows after a
     const params = { collapsedGroupIds: [`day:${getThingsUpcomingDays(new Date())[0]}`] };
     expect(unwrap(host.getBulkActions({ list, params, selectAll: {} })).selectedCount).toBe(0);
 });
+
+it('keeps task, selection and event membership in the same area across windows', async () => {
+    const now = new Date();
+    const stamp = now.toISOString();
+    const day = getThingsDay(now);
+    const areas = ['work', 'home'].map((id, order) => ({
+        id, name: id, order, color: '#000000', createdAt: stamp, updatedAt: stamp,
+    }));
+    const tasks = ['work', 'home', 'work'].map((areaId, index) => ({
+        id: `task-${index}`, title: 'Review', status: 'next' as const, areaId, startTime: day,
+        tags: [], contexts: [], createdAt: stamp, updatedAt: stamp,
+    }));
+    setStorageAdapter({ getData: async () => ({
+        tasks, projects: [], sections: [], areas, settings: { filters: { areaIds: ['work'] } },
+    }), saveData: async () => undefined });
+    const host = createNativeHostContract();
+    unwrap(await host.activate({ writeSafetyReady: true }));
+    const list = 'today';
+    const page = { list, offset: 0, limit: 1 } as const;
+    const pending = unwrap(host.getThingsListView(page));
+    const calendar = {
+        status: 'ready' as const,
+        calendars: areas.map(({ id }) => ({ id, name: id, url: '', areaIds: [id], enabled: true })),
+        events: areas.map(({ id }) => ({
+            id, sourceId: id, title: id, start: `${day}T08:00`, end: `${day}T09:00`, allDay: false,
+        })),
+    };
+    expect(host.getThingsListView({ ...page, calendar, offset: 1, revision: pending.revision }))
+        .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+    const first = unwrap(host.getThingsListView({ ...page, calendar }));
+    const second = unwrap(host.getThingsListView({ ...page, calendar, offset: 1, revision: first.revision }));
+    const visible = [first, second].flatMap(view => view.items.flatMap(item => item.type === 'task' ? [item.row.id] : []));
+    expect(visible.sort()).toEqual(['task-0', 'task-2']);
+    expect([first, second].flatMap(view => view.groups.flatMap(group => group.events.map(event => event.title)))).toEqual(['work']);
+    expect(unwrap(host.getBulkActions({ list, taskIds: tasks.map(task => task.id) })).selectedIds.sort()).toEqual(visible);
+});

@@ -1853,6 +1853,12 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     openSavedTask(reply.getString("taskId"), reply.menuText("projectId"))
                 }
                 "addAnother" -> {
+                    val list = menu.list
+                    if (list in THINGS_LISTS) {
+                        keepCapture(null)
+                        menu.whenIdle { if (menu.list == list && capture == null) openCapture(projectId = null) }
+                        return
+                    }
                     val reset = reply.getJSONObject("reset")
                     keepCapture(fresh.copy(canvas = CaptureCanvas(), text = reset.getString("text"), options = reset.getJSONObject("options"), picker = null, confirm = null).reading())
                     pumpCapture()
