@@ -2,7 +2,8 @@ import { beforeEach, expect, it } from 'vitest';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { taskRevisionOf } from './native-request-receipts';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
-import { isThingsEveningPlaceholder } from './things-evening';
+import { getTaskReminderPolicy } from './task-reminder-policy';
+import { isThingsEveningPlaceholder, THINGS_EVENING_HOUR } from './things-evening';
 import { getThingsDay } from './things-lists';
 import type { AppData, Task } from './types';
 import { generateUUID } from './uuid';
@@ -24,7 +25,7 @@ beforeEach(async () => {
     const seed = { title: 'Call', createdAt: at, updatedAt: at, tags: [], contexts: [], dueDate: '2035-09-10' };
     const tasks: Task[] = [
         { ...seed, id: 'a', status: 'inbox', reminderPolicy: 'skip' },
-        { ...seed, id: 'b', status: 'waiting' },
+        { ...seed, id: 'b', status: 'waiting', suppressMindwtrReminders: true },
         { ...seed, id: 'c', status: 'next', projectId: 'p', sectionId: 's' },
     ];
     const data = { tasks, projects: [{ ...seed, id: 'p', status: 'active' }], sections: [{ title: 'Plans', createdAt: at, updatedAt: at, id: 's', projectId: 'p', order: 0 }],
@@ -52,6 +53,28 @@ it('applies one start edit per selected task and undoes the entire change', asyn
     expect(task().startTime).toBeUndefined();
     expect(task('b').startTime).toBeUndefined();
     expect(task().reminderPolicy).toBe('skip');
+});
+
+it('keeps an evening silent in the editor when a legacy task had no policy', async () => {
+    const schedule = { field: 'startTime', value: { kind: 'evening' } } as const;
+    unwrap(await contract.saveTaskDates({ requestId: generateUUID(), schedule, revisions: { c: taskRevisionOf(task('c')) } }));
+    const { draft } = unwrap(contract.getTaskEditorModel({ id: 'c' }));
+    expect(isThingsEveningPlaceholder(draft)).toBe(true);
+});
+
+it('restores legacy reminder suppression on Undo and protects later edits', async () => {
+    const schedule = { field: 'startTime', value: { kind: 'clock', day: '2031-02-25', time: '20:00' } } as const;
+    const save = async () => unwrap(await contract.saveTaskDates({ requestId: generateUUID(), schedule, revisions: revisions() }));
+    const first = await save();
+    expect(task('b').reminderPolicy).toBe('start');
+    unwrap(await contract.saveTaskDates({ requestId: generateUUID(), undo: first.undo! }));
+    expect(getTaskReminderPolicy(task('b'))).toBe('skip');
+    const second = await save();
+    await useTaskStore.getState().updateTask('b', { title: 'Revised' });
+    expect(await contract.saveTaskDates({ requestId: generateUUID(), undo: second.undo! }))
+        .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+    expect(task('b').title).toBe('Revised');
+    expect(task().reminderPolicy).toBe('start');
 });
 
 it('refuses stale batches and stale undo without overwriting later changes', async () => {
@@ -132,12 +155,12 @@ it('preserves the clock and alert policy in capture, including at the evening bo
     expect(isThingsEveningPlaceholder({ startTime: evening.startTime!, reminderPolicy: evening.canvas?.reminderPolicy })).toBe(true);
     expect(evening.focus).toBe(false);
     const timed = unwrap(contract.editQuickCapture({ text, options: evening, edit: { type: 'thingsWhen',
-        schedule: { field: 'startTime', value: { kind: 'clock', day: '2031-02-25', time: '18:00' } } } })).view.options;
+        schedule: { field: 'startTime', value: { kind: 'clock', day: '2031-02-25', time: `${THINGS_EVENING_HOUR}:00` } } } })).view.options;
     const captureId = generateUUID();
     unwrap(await contract.submitQuickCapture({ text, options: timed, captureId }));
     const saved = task(captureId);
     expect(getThingsDay(saved.startTime)).toBe('2031-02-25');
-    expect(new Date(saved.startTime!).getHours()).toBe(18);
+    expect(new Date(saved.startTime!).getHours()).toBe(THINGS_EVENING_HOUR);
     expect(isThingsEveningPlaceholder(saved)).toBe(false);
     expect(saved.reminderPolicy).toBe('send');
     expect(saved.dueDate).toBeUndefined();

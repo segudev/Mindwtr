@@ -8,6 +8,7 @@ import { isProjectedRecurringTaskId } from './recurrence';
 import { useTaskStore } from './store';
 import { setTaskDraftField, type TaskDraft, toTaskDraftDateTimeLocalValue } from './task-draft';
 import { formatTaskEditorDate } from './task-editor-schedule';
+import { getTaskReminderPolicy } from './task-reminder-policy';
 import { isThingsEveningPlaceholder } from './things-evening';
 import { getThingsDay, type ThingsMoveTask } from './things-lists';
 import { getThingsWhenPatch, parseThingsWhen, suggestThingsWhen, type ThingsWhen } from './things-when';
@@ -54,9 +55,10 @@ export function schedulePatch(task: ThingsMoveTask & Pick<Task, 'dueDate'>, sche
         const clock = hasTimeComponent(task.dueDate) ? toTaskDraftDateTimeLocalValue(task.dueDate).slice(10) : '';
         return { dueDate: value.kind === 'day' ? value.day + clock : undefined, relativeStartOffset: undefined };
     }
+    const source = value.kind === 'evening' ? { ...task, reminderPolicy: getTaskReminderPolicy(task) } : task;
     const patch = value.kind === 'dateOnly'
         ? getThingsWhenPatch({ kind: 'day', day: value.day }, { ...task, startTime: undefined }, now)
-        : getThingsWhenPatch(value, task, now, useTaskStore.getState().settings);
+        : getThingsWhenPatch(value, source, now, useTaskStore.getState().settings);
     if (!patch) return undefined;
     if (!['inbox', 'next', 'someday'].includes(task.status)) delete patch.status;
     return { ...patch, relativeStartOffset: undefined };
@@ -166,7 +168,9 @@ export function createThingsWhenMethods(deps: {
                     const keys = Object.keys(updates) as (keyof Task)[];
                     if (keys.every(field => task[field] === updates[field])) continue;
                     changes.push({ id: key, updates });
-                    revert.push({ id: key, updates: Object.fromEntries(keys.map(field => [field, task[field]])) });
+                    const previous = Object.fromEntries(keys.map(field => [field, task[field]]));
+                    if (updates.reminderPolicy) previous.reminderPolicy = getTaskReminderPolicy(task);
+                    revert.push({ id: key, updates: previous });
                 }
                 if (!changes.length) return { ok: true, value: { id: ids[0], changed: false } };
                 const written = await runStoreWrite(() => state.batchUpdateTasks(changes));

@@ -195,7 +195,7 @@ export function createTaskSwipeMethods(deps: {
         },
 
         async saveTaskDates(input: NativeScheduleSave | { requestId: string; taskId: string; base: NativeTaskDates; draft: NativeTaskDates; defer?: { refocus: boolean } }):
-            Promise<NativeHostResult<{ id: string; changed: boolean }>> {
+            Promise<NativeHostResult<{ id: string; changed: boolean; undo?: string }>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
             if (isObjectRecord(input) && ('schedule' in input || 'undo' in input)) return deps.saveSchedule(input);
