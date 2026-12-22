@@ -38,8 +38,8 @@ Decided 21 December 2026. Replaces plans 136 and 137, which stay in git history.
 From `apps/android-native/android`, with Java 17 and the Android SDK:
 
 ```sh
-ANALYTICS_HEARTBEAT_DISABLED=1 ./gradlew :app:assemblePlayDebug -Pmindwtr.abis=arm64-v8a
-adb -s SERIAL install -r app/build/outputs/apk/play/debug/app-play-debug.apk
+./gradlew :app:assembleDebug -Pmindwtr.abis=arm64-v8a
+adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 This updates **Mindwtr Native Dev** (`tech.dongdongbh.mindwtr.nativeclient.dev`) in place and keeps its data. If the signature conflicts, stop. Do not uninstall the app, because that deletes its data.

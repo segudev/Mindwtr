@@ -12,7 +12,7 @@ One primary user: the fork's owner, running their own Getting Things Done practi
 
 ## Product Purpose
 
-Mindwtr is a free GTD to-do app ("Get everything out of your head"). This app is its native Android client (Kotlin and Jetpack Compose), shipping since 1.4.0 and replacing the frozen React Native app in `apps/mobile/`. Success means the daily loop (capture, edit, schedule, complete, undo, review) is fast and frictionless on the Pixel 8a, with no data loss across process death, sync and upgrades.
+Mindwtr is a free GTD to-do app ("Get everything out of your head"). This app is its native Android client (Kotlin and Jetpack Compose), shipping since 1.4.0 and replacing the old React Native app. Success means the daily loop (capture, edit, schedule, complete, undo, review) is fast and frictionless on the Pixel 8a, with no data loss across process death, sync and upgrades.
 
 ## Positioning
 
@@ -37,7 +37,7 @@ Things for iPhone's calm hierarchy, density and gestures, combined with full GTD
 
 ## Brand Commitments
 
-- Name: Mindwtr. Tagline: "Get everything out of your head." App icon: `apps/mobile/assets/images/icon.png`.
+- Name: Mindwtr. Tagline: "Get everything out of your head." App icon: `apps/desktop/src-tauri/icons/icon.png`.
 - Things for iPhone is the binding reference for hierarchy, density, navigation and gestures. Mindwtr's GTD model and views are kept.
 - The fork's sleek system is the binding reference for colors, type, corners and the dock. There is no third reference.
 
@@ -45,7 +45,7 @@ Things for iPhone's calm hierarchy, density and gestures, combined with full GTD
 
 - Roadmap and priorities: `plans/ROADMAP.md`.
 - Desktop comparison against Things for Mac: `docs/testing/things-mac-interaction-register.md`.
-- Feature inventory: `docs/feature-map/android-native.md`, `apps/android-native/README.md`.
+- Build and layout: `apps/android-native/README.md`.
 - No user research, analytics or testimonials for the fork; do not fabricate them.
 
 ## Product Principles
