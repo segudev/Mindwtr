@@ -484,10 +484,3 @@ fun ProjectListOverlays(model: InboxViewModel) = with(model) {
         }
     }
 }
-
-
-internal fun firstViewedTask(items: List<Triple<Any, Int, Int>>, viewportStart: Int, viewportEnd: Int): String? =
-    items.firstOrNull { (key, offset, size) ->
-        (key as? String)?.startsWith("task:") == true && size > 0
-            && (minOf(offset + size, viewportEnd) - maxOf(offset, viewportStart)) * 10 >= size
-    }?.let { (key) -> (key as String).removePrefix("task:") }

@@ -582,7 +582,6 @@ export type NativeProjectDetail = {
         showCompleted: boolean;
         showLater: boolean;
         collapsedSectionIds: string[];
-        hasReorderTargets: boolean;
     };
     drag: import('./native-host-contract-drop').DragOptions | null;
 };
@@ -638,7 +637,6 @@ export type NativeProjectNotes = {
 
 type ProjectDetailCache = {
     readOnly: boolean;
-    hasReorderTargets: boolean;
     metadata: ProjectDetailsMetadata;
     items: ProjectPageItem[];
     cues: Map<string, ProjectSequenceTaskCue>;
@@ -1398,18 +1396,17 @@ export function createNativeHostContract(options: {
         if (!sources) return null;
         const { state, project, options, projectTasks } = sources;
         const projectSortBy = resolveTaskSortByForFeatures(project.taskSortBy ?? 'default', state.settings);
-        const model = nativeProjectPageModel(sources.data, sources, view, resolved, now, translate);
+        const items = nativeProjectPageModel(sources.data, sources, view, resolved, now, translate);
         const area = state.areas.find((candidate) => candidate.id === project.areaId);
         cachedProjectDetail = {
             readOnly: options.readOnly,
-            hasReorderTargets: model.hasReorderTargets,
             metadata: getProjectDetailsPresentation(project, {
                 isArchivedProject: project.status === 'archived',
                 areaName: area?.name || tFallback(translate, 'projects.noArea', 'No Area'),
                 sections: getProjectSectionsForView(project, state.sections, state._allSections),
                 t: translate,
             }),
-            items: model.items,
+            items,
 
             cues: projectSortBy === 'default'
                 ? getSequentialProjectTaskCues(project, projectTasks, getProjectSectionsForView(project, state.sections, state._allSections))
@@ -1455,7 +1452,7 @@ export function createNativeHostContract(options: {
                         sequenceCue: detail.cues.get(item.task.id) ?? null,
                     }
             )),
-            controls: { showCompleted, showLater, collapsedSectionIds, hasReorderTargets: detail.hasReorderTargets },
+            controls: { showCompleted, showLater, collapsedSectionIds },
             drag: detail.readOnly ? null : drops.project(projectId, currentRevision, detail.items, sortBy === 'default'),
         } };
     };

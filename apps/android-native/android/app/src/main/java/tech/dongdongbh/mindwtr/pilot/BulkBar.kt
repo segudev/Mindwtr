@@ -164,11 +164,7 @@ fun BulkMoreSheet(model: InboxViewModel) = with(model.menu) {
     val bar = bulk.getJSONObject("bar")
     val on = { control: JSONObject? -> control?.takeIf { it.getBoolean("enabled") } }
     OverflowSheet(model, bar.getString("countLabel"), buildList {
-        if (bulkList == "project") {
-            if (model.project?.controls?.optBoolean("hasReorderTargets") == true && !model.projectDetails.customSort) {
-                add(OverflowAction(t("projects.reorderTasks"), Lucide.ArrowUpDown) { endBulk("project"); model.projectDetails.toggleReorder() })
-            }
-        } else if (bulk.getInt("selectedCount") < bulk.getInt("selectableCount")) {
+        if (bulkList != "project" && bulk.getInt("selectedCount") < bulk.getInt("selectableCount")) {
             add(OverflowAction(bulk.getJSONObject("labels").getString("selectAll"), Lucide.ListChecks) { bulkSelectAll() })
         }
         on(bar.getJSONObject("range"))?.let { add(OverflowAction(it.getString("label"), Lucide.ListTodo, selected = it.getBoolean("active")) { bulkRange() }) }

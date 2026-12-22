@@ -34,7 +34,7 @@ function selectProjectReferences({ project, visibleTasks, criteria, searchQuery,
     return sortBy === 'default' ? sortProjectTasksByOrder(references) : sortTasksBy(references, sortBy);
 }
 
-export function buildProjectPageModel(input: ProjectPageInput): { items: ProjectPageItem[]; hasReorderTargets: boolean } {
+export function buildProjectPageModel(input: ProjectPageInput): ProjectPageItem[] {
     const { project, collapsedSectionIds, showCompleted, showLater, sortBy, t } = input;
     const readOnly = project.status === 'archived';
     const ordered = selectAndSortProjectTasks(input);
@@ -85,5 +85,5 @@ export function buildProjectPageModel(input: ProjectPageInput): { items: Project
                 : tFallback(t, 'things.showLogged', 'Show logged items') });
         if (showCompleted) addTasks(sortBy === 'default' ? sortDoneTasksForListView(completedTasks) : completedTasks, null);
     }
-    return { items, hasReorderTargets: activeTasks.length > 0 || sections.length > 1 };
+    return items;
 }

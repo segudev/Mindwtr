@@ -562,7 +562,6 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     more: () => contract.getMoreMenu(),
     quickFind: (input) => contract.getQuickFind(input),
     projects: (input) => contract.getFilteredProjects(input),
-    projectTaskOrderView: (input) => contract.getProjectTaskOrderView(input),
     projectDetailFilterView: (input) => contract.getProjectDetailFilterView(input),
     projectDetailFilterOptions: (input) => contract.getProjectDetailFilterOptions(input),
 
