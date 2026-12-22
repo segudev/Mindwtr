@@ -4,7 +4,7 @@ import { taskRevisionOf } from './native-request-receipts';
 import { flushPendingSave, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { getTaskReminderPolicy } from './task-reminder-policy';
 import { isThingsEveningPlaceholder, THINGS_EVENING_HOUR } from './things-evening';
-import { getThingsDay } from './things-lists';
+import { getThingsDay, getThingsUpcomingDays } from './things-lists';
 import type { AppData, Task } from './types';
 import { generateUUID } from './uuid';
 
@@ -178,6 +178,24 @@ it('preserves the clock and alert policy in capture, including at the evening bo
     expect(isThingsEveningPlaceholder(saved)).toBe(false);
     expect(saved.reminderPolicy).toBe('send');
     expect(saved.dueDate).toBeUndefined();
+});
+
+it('schedules the visible Upcoming selection and undoes both starts without touching a folded day', async () => {
+    const [first, second] = getThingsUpcomingDays(new Date());
+    const list = 'upcoming';
+    const { options } = unwrap(contract.openThingsCapture({ list }));
+    const ids = [generateUUID(), generateUUID(), generateUUID()];
+    for (const captureId of ids) {
+        unwrap(await contract.submitQuickCapture({ captureId, text: 'Write notes', options }));
+    }
+    await useTaskStore.getState().updateTask(ids[2], { startTime: second });
+    const params = { collapsedGroupIds: [`day:${second}`] };
+    const { selectAll } = unwrap(contract.getBulkActions({ list, params, selectAll: {} }));
+    const schedule = { field: 'startTime', value: { kind: 'day', day: today() } } as const;
+    const { undo } = unwrap(await contract.saveTaskDates({ list, selectAll, schedule, requestId: generateUUID() }));
+    expect(ids.map(id => task(id).startTime)).toEqual([today(), today(), second]);
+    unwrap(await contract.saveTaskDates({ requestId: generateUUID(), undo: undo! }));
+    expect(ids.map(id => task(id).startTime)).toEqual([first, first, second]);
 });
 
 it('resolves Select all again at save time and rejects a changed membership', async () => {
