@@ -286,6 +286,8 @@ class MainActivity : ComponentActivity() {
 
                 if (writable) TaskCardHost(model)
 
+                PlusOverlay(model)
+
             } } }
         }
     }
@@ -472,7 +474,7 @@ private fun TabBar(model: InboxViewModel, hazeState: HazeState) {
     val shape = Corners.floatingShape
     val glass = HazeStyle(backgroundColor = c.bg, tint = HazeTint(theme.glass), blurRadius = 24.dp, noiseFactor = 0f, fallbackTint = HazeTint(theme.glassFallback))
     // A floating frost-glass dock: the list scrolls underneath, every tab labelled, the open one washed.
-    Box(Modifier.fillMaxWidth().height(66.dp + inset).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = inset + 6.dp)) {
+    Box(Modifier.plusDock(model, "dock").fillMaxWidth().height(66.dp + inset).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = inset + 6.dp)) {
         CompositionLocalProvider(LocalDock provides true) {
             Row(Modifier.fillMaxSize().shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
                 .clip(shape).hazeEffect(hazeState, glass).rnBorder(1.dp, theme.glassBorder, shape).padding(horizontal = 6.dp),
@@ -501,16 +503,16 @@ internal val LocalDockInset = staticCompositionLocalOf { 0.dp }
 
 /** One dock slot: icon over its label, always both, the open tab's icon sitting in a tinted pill. */
 @Composable
-internal fun RowScope.DockSlot(active: Boolean, label: String, onClick: () -> Unit, icon: @Composable (Color) -> Unit) {
+internal fun RowScope.DockSlot(active: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, target: Boolean = false, icon: @Composable (Color) -> Unit) {
     val theme = LocalTheme.current
     val c = theme.colors
     val color = if (active) c.tabIconSelected else c.tabIconDefault
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    Column(Modifier.weight(1f).fillMaxHeight().fade(if (pressed) 0.4f else 1f).selectable(active, press, null, role = Role.Tab, onClick = onClick)
+    Column(modifier.weight(1f).fillMaxHeight().fade(if (pressed) 0.4f else 1f).selectable(active, press, null, role = Role.Tab, onClick = onClick)
         .semantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.height(28.dp).width(48.dp).clip(Corners.controlShape).background(if (active) theme.tintWash else Color.Transparent),
-            contentAlignment = Alignment.Center) { icon(color) }
+        Box(Modifier.height(28.dp).width(48.dp).clip(Corners.controlShape).background(if (target) c.tint else if (active) theme.tintWash else Color.Transparent),
+            contentAlignment = Alignment.Center) { icon(if (target) c.onTint else color) }
         // Capped at the compact scale so a five-slot dock never cuts a label short at large text sizes.
         Text(label, style = rnText(11, if (active) 600 else 500, 13).compact(), color = color, maxLines = 1, softWrap = false,
             modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics { })
@@ -551,15 +553,18 @@ private fun Modifier.railEdge(color: Color) = drawBehind {
 private fun RowScope.TabItem(model: InboxViewModel, tab: Screen, icon: ImageVector, label: String = tab.label) = with(model) {
     val c = LocalTheme.current.colors
     val active = screen == tab
-    val color = if (active) c.tabIconSelected else c.tabIconDefault
+    val name = when (tab) { Screen.Today -> "today"; Screen.Inbox -> "inbox"; else -> null }
+    val dropped = if (name == null) Modifier else Modifier.plusDock(model, name)
+    val target = name != null && plus.held?.dock == name
+    val color = if (target) c.onTint else if (active) c.tabIconSelected else c.tabIconDefault
     if (LocalDock.current) {
-        DockSlot(active, t(label), { show(tab) }) {
+        DockSlot(active, t(label), { show(tab) }, dropped, target) {
             Icon(icon, null, tint = it, modifier = Modifier.size(22.dp))
         }
         return@with
     }
     Column(
-        Modifier.weight(1f).fillMaxHeight().rnTabPress(active) { show(tab) },
+        dropped.weight(1f).fillMaxHeight().background(if (target) c.tint else Color.Transparent, Corners.controlShape).rnTabPress(active) { show(tab) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(if (active) 26.dp else 24.dp).fade(if (active) 1f else RN_TAB_ICON_IDLE))
@@ -584,7 +589,7 @@ internal const val RN_TAB_ICON_IDLE = 0.64f
 @Composable
 private fun RowScope.CaptureButton(model: InboxViewModel) {
     val dock = LocalDock.current
-    PlusButton(t("nav.addTask"), Modifier.weight(1f).fillMaxHeight(), if (dock) CircleShape else RoundedCornerShape(LocalTheme.current.captureRadius),
+    PlusButton(model, t("nav.addTask"), Modifier.weight(1f).fillMaxHeight(), if (dock) CircleShape else RoundedCornerShape(LocalTheme.current.captureRadius),
         width = if (dock) 44.dp else 48.dp, height = if (dock) 44.dp else 38.dp, lift = if (dock) 0.dp else 6.dp, shadow = if (dock) 0.dp else 3.dp) { model.openCapture() }
 }
 

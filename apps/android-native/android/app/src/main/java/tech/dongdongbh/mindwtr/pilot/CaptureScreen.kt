@@ -118,6 +118,8 @@ data class CaptureDraft(
     val snapshotTaken: Boolean = false,
     val linesText: String? = null,
     val canvas: CaptureCanvas = CaptureCanvas(),
+    val place: JSONObject? = null,
+    val openedStatus: String? = null,
 ) {
 
     fun submissionOptions(): JSONObject = JSONObject(options.toString()).apply {
@@ -132,12 +134,16 @@ data class CaptureDraft(
         .put("confirm", confirm ?: JSONObject.NULL).put("lineIds", lineIds.joinToString(","))
         .put("edits", JSONArray().apply { requests.forEach { request -> request.optJSONObject("edit")?.let(::put) } })
         .put("snapshot", snapshot ?: JSONObject.NULL).put("snapshotTaken", snapshotTaken)
-        .put("canvas", canvas.state())
+        .put("canvas", canvas.state()).put("place", place ?: JSONObject.NULL).put("openedStatus", openedStatus)
         .put("linesText", linesText ?: JSONObject.NULL)
         .put("pending", pending?.let { JSONObject().put("kind", it.kind).put("id", it.id).put("title", it.title).put("patch", JSONObject(it.patch)) } ?: JSONObject.NULL)
 
     companion object {
-        fun opened(view: JSONObject) = CaptureDraft(UUID.randomUUID().toString(), "", view.getJSONObject("options"), view)
+        fun opened(view: JSONObject, place: JSONObject? = null): CaptureDraft {
+            val options = view.getJSONObject("options")
+            val status = (options.remove("canvas") as? JSONObject)?.menuText("status")
+            return CaptureDraft(UUID.randomUUID().toString(), "", options, view, canvas = CaptureCanvas(status = status), place = place, openedStatus = status)
+        }
 
         fun restore(saved: JSONObject): CaptureDraft = CaptureDraft(
             saved.getString("session"), saved.getString("text"), saved.getJSONObject("options"), saved.getJSONObject("view"),
@@ -152,6 +158,7 @@ data class CaptureDraft(
             requests = saved.optJSONArray("edits")?.let { edits -> List(edits.length()) { JSONObject().put("edit", edits.getJSONObject(it)) } }.orEmpty(),
             snapshot = if (saved.isNull("snapshot")) null else saved.optString("snapshot"), snapshotTaken = saved.optBoolean("snapshotTaken"),
             canvas = CaptureCanvas.restore(saved.optJSONObject("canvas")),
+            place = saved.optJSONObject("place"), openedStatus = saved.menuText("openedStatus"),
             linesText = if (saved.isNull("linesText")) null else saved.optString("linesText").ifEmpty { null },
         )
     }
@@ -238,7 +245,7 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
         if (current != null && closable) {
             when {
                 current.text.isNotBlank() -> saveCapture(openAfterSave = false)
-                current.canvas != CaptureCanvas() || current.options.optString("note").isNotBlank() || current.requests.isNotEmpty() -> titleFocus.requestFocus()
+                current.canvas != CaptureCanvas(status = current.openedStatus) || current.options.optString("note").isNotBlank() || current.requests.isNotEmpty() -> titleFocus.requestFocus()
                 else -> closeCapture()
             }
         }

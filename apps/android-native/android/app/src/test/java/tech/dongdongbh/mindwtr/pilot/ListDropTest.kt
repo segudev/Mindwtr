@@ -1,7 +1,9 @@
 package tech.dongdongbh.mindwtr.pilot
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListDropTest {
@@ -51,5 +53,16 @@ class ListDropTest {
         assertEquals(ids.toSet(), slideIds(ids, "b", "d", setOf("a"), false))
         assertEquals(setOf("a", "b"), slideIds(ids, "b", "b", setOf("a"), false))
         assertEquals(setOf("d"), slideIds(ids, "c", "a", setOf("a", "d"), true))
+    }
+
+    @Test fun thePlusKeepsOneSlotBetweenTwoRowsAndEndsInTheLastGroup() {
+        val rows = listOf(work, project, home, second)
+        val third = DropRow("r", "projects", "area:h", "r")
+        assertEquals(InsertionPlace("projects", "area:h", "q", true, "q"), endPlace(rows, "projects"))
+        assertEquals(InsertionPlace("inbox", "main", null, true, ""), endPlace(emptyList(), "inbox"))
+        val after = insertionAt(listOf(RowBounds(second, 0, 50), RowBounds(third, 50, 50)), 40f, "projects")!!
+        val before = insertionAt(listOf(RowBounds(second, 0, 50), RowBounds(third, 50, 50)), 60f, "projects")!!
+        assertTrue(sameSlot(rows + third, after, before))
+        assertFalse(sameSlot(rows + third, after, endPlace(rows + third, "projects")!!))
     }
 }

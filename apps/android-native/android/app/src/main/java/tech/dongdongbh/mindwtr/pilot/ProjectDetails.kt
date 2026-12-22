@@ -85,7 +85,7 @@ val PROJECT_DETAIL_KINDS = PROJECT_DETAIL_MENU_KINDS + setOf("projectCalendarRef
 internal val PROJECT_STATUSES = listOf("active" to "status.active", "waiting" to "status.waiting", "someday" to "status.someday")
 
 
-data class SectionDraft(val sectionId: String?, val title: String)
+data class SectionDraft(val sectionId: String?, val title: String, val place: JSONObject? = null)
 
 
 class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
@@ -735,7 +735,8 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         val title = draft.title.trim()
         if (title.isEmpty()) return
         sectionDraft = null
-        if (draft.sectionId == null) edit(projectId, "sectionCreate") { put("title", title) }
+        if (draft.place != null) shell.menu.command("headingCreate", JSONObject().put("title", title).put("place", draft.place))
+        else if (draft.sectionId == null) edit(projectId, "sectionCreate") { put("title", title) }
         else edit(projectId, "sectionRename") { put("sectionId", draft.sectionId).put("title", title) }
     }
 

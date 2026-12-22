@@ -24,7 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -115,7 +117,7 @@ internal fun ThingsList(
     val c = LocalTheme.current.colors
     Box(modifier) {
         PullToSync(model, Modifier.fillMaxSize()) {
-            DragList(model, shown?.let { dragSource(it, name) }, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 16.dp + LocalDockInset.current + bulkRoom(model)), before = {
+            DragList(model, shown?.let { dragSource(it, name) }, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = (if (screen == null) 16.dp + LocalDockInset.current else PlusRoom) + bulkRoom(model)), before = {
                 if (shown == null) return@DragList
                 item(key = "title") {
                     Text(shown.view.getString("title"), style = pageTitleStyle, color = c.text,
@@ -159,7 +161,16 @@ internal fun ThingsMenuTools(model: InboxViewModel) = with(model.menu) {
         QuickFindButton(model)
         if (screen == MenuScreen.Area) OverflowTrigger(plain = true, enabled = idle && page?.view?.isNull("area") == false) { openDialog("areaActions") }
         else AreaTrigger(model, compact = true)
-        HeaderCircleButton(Lucide.Plus, t("nav.addTask"), idle && page?.bulk == null) { model.openCapture(projectId = null) }
+    }
+}
+
+private fun MenuModel.plusAction(model: InboxViewModel, group: JSONObject): CustomAccessibilityAction? {
+    val shown = page?.takeIf { idle && it.bulk == null } ?: return null
+    val source = dragSource(shown, if (shown.list == "area") "area:" + shown.params.optString("areaId") else shown.list)
+    val id = group.getString("id").takeIf { it in source.create } ?: return null
+    return CustomAccessibilityAction(t("viewSections.addTask").replace("{section}", group.getString("title"))) {
+        model.openPlacedCapture(placeRequest(source.list, source.revision, id, null, false))
+        true
     }
 }
 
@@ -174,12 +185,15 @@ internal fun ThingsHeading(model: InboxViewModel, group: JSONObject, content: @C
     val fold = Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = toggle) {
         model.menu.toggleGroup(group.getString("id"))
     }
+    val add = model.menu.plusAction(model, group)
     Row(Modifier.fillMaxWidth().foldMotion().then(if (canFold && !project) fold else Modifier)
+        .then(if (add == null || project) Modifier else Modifier.semantics(mergeDescendants = true) { customActions = listOf(add) })
         .heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         content()
         if (canFold) Box(Modifier.then(if (project) fold.semantics {
             contentDescription = "$toggle ${group.getString("title")}"
+            if (add != null) customActions = listOf(add)
         } else Modifier).size(48.dp), contentAlignment = Alignment.Center) {
             FoldChevron(open, c.secondaryText, 16.dp)
         }

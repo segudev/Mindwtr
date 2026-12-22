@@ -107,7 +107,8 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
         val entries = remember(rows, detail?.projectId) { detail?.let { projectEntries(rows, it.projectId) }.orEmpty() }
         val source = detail?.let { shown ->
             DragSource(shown, shown.revision, "project:${shown.projectId}", shown.drag?.optBoolean("manual") == true, shown.drag?.optBoolean("cross") == true,
-                menu.projectBulkView.takeIf { menu.projectBulk != null }, { id -> bulkParams?.let { menu.projectBulkTap(id, it) } }, menu::slideSelection)
+                menu.projectBulkView.takeIf { menu.projectBulk != null }, shown.drag.creates(),
+                { id -> bulkParams?.let { menu.projectBulkTap(id, it) } }, menu::slideSelection)
         }
         BoxWithConstraints(Modifier.weight(1f)) {
             val side = maxOf(12.dp, (maxWidth - 640.dp) / 2)
@@ -149,9 +150,10 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
                 }
             }
             if (completable && menu.projectBulk == null && taskCard.open == null) {
-                PlusButton(t("nav.addTask"), Modifier.align(Alignment.BottomEnd).padding(16.dp).size(64.dp).testTag("project-add-task-button"),
+                PlusButton(model, t("nav.addTask"), Modifier.align(Alignment.BottomEnd).padding(16.dp).size(64.dp).testTag("project-add-task-button"),
                     width = 56.dp, height = 56.dp, shadow = 3.dp, enabled = writable && failedAction == null) { openProjectId?.let { openProjectCapture(it) } }
             }
+            PlusInbox(model)
             BulkBar(model)
         }
     }

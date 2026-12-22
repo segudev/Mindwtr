@@ -61,10 +61,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 
-internal class ListDropTargets {
-    var locate: ((Offset) -> InsertionPlace?)? = null
-    var gap by mutableStateOf<InsertionPlace?>(null)
+internal data class PlusPlace(val place: InsertionPlace, val exact: Boolean, val heading: Boolean, val revision: String)
+
+internal class ListDropTargets(private val scroll: LazyListState) {
+    var locate: ((Offset) -> PlusPlace?)? = null
+    var gap by mutableStateOf<PlusPlace?>(null); private set
     fun at(window: Offset) = locate?.invoke(window)
+    fun aim(next: PlusPlace?) {
+        if (gap == next) return
+        gap = next
+        if (next?.exact == true) scroll.requestScrollToItem(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+    }
 }
 
 internal data class DragActions(val moves: List<CustomAccessibilityAction>, val picked: Boolean?)
@@ -80,7 +87,7 @@ internal data class DragEntry<T>(val key: String, val value: T, val row: DropRow
 
 internal class DragSource(
     val version: Any, val revision: String, val list: String, val manual: Boolean, val cross: Boolean, val bulk: JSONObject? = null,
-    val select: (String) -> Unit = {}, val slide: (Set<String>, Boolean) -> Unit = { _, _ -> },
+    val create: Set<String> = emptySet(), val select: (String) -> Unit = {}, val slide: (Set<String>, Boolean) -> Unit = { _, _ -> },
 ) {
     val movable = manual || cross
     val except = bulk?.optJSONObject("selectAll") != null
@@ -88,9 +95,11 @@ internal class DragSource(
     fun picked(row: DropRow) = bulk != null && (row.id in selected) != except
 }
 
+internal fun JSONObject?.creates() = this?.optJSONArray("create").ids().toSet()
+
 internal fun MenuModel.dragSource(page: MenuPage, list: String = page.list): DragSource {
     val drag = page.view.optJSONObject("drag")
-    return DragSource(page.view, page.revision, list, drag?.optBoolean("manual") == true, drag?.optBoolean("cross") == true, page.bulk, ::bulkTap, ::slideSelection)
+    return DragSource(page.view, page.revision, list, drag?.optBoolean("manual") == true, drag?.optBoolean("cross") == true, page.bulk, drag.creates(), ::bulkTap, ::slideSelection)
 }
 
 internal fun MenuItem.dragRow(list: String): DropRow? {
@@ -124,7 +133,7 @@ private class Slide(val source: DragSource, val start: String) {
 private class Sent(val version: Any, val moving: Set<String>, val place: InsertionPlace)
 
 private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
-    val targets = ListDropTargets()
+    val targets = ListDropTargets(scroll)
     var source: DragSource? = null
     var entries = emptyList<DragEntry<T>>()
         set(next) {
@@ -153,6 +162,24 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     fun topOf(key: String) = scroll.layoutInfo.run { visibleItemsInfo.firstOrNull { it.key == key }?.let { it.offset - viewportStartOffset } }
 
     fun place(y: Float, list: String) = insertionAt(visible(), y, list)
+
+    fun plusPlace(y: Float, margin: Boolean): PlusPlace? {
+        val source = source?.takeIf { it.create.isNotEmpty() && lift == null && slide == null && pending == null } ?: return null
+        val current = targets.gap
+        val shown = scroll.layoutInfo.visibleItemsInfo
+        val local = y + scroll.layoutInfo.viewportStartOffset
+        val heading = margin && source.manual && source.list.startsWith("project:")
+        val place = when {
+            current != null && shown.any { it.key == GAP && local >= it.offset && local < it.offset + it.size } -> current.place
+            shown.isNotEmpty() && local >= shown.last().run { offset + size } ->
+                endPlace(entries.filter { !it.temporary }.mapNotNull { it.row }.ifEmpty { rows.take(1) }, source.list)
+            else -> place(y, source.list)
+        }?.takeIf { it.group in source.create } ?: return null
+        val kept = current?.place?.takeIf {
+            if (source.manual) sameSlot(rows, it, place) else it.list == place.list && it.group == place.group
+        } ?: place
+        return PlusPlace(kept, source.manual, heading, source.revision)
+    }
 
     private fun stacked(entry: DragEntry<T>, row: DropRow) = entry.task != null && source!!.picked(row)
 
@@ -230,12 +257,12 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
         menu.whenIdle { if (menu.idle) menu.command("listDrop", input) else sent = null }
     }
 
-    fun shown(): List<DragEntry<T>> {
+    fun shown(plus: Boolean = false): List<DragEntry<T>> {
         val item = lift?.takeIf { it.moved }
         val held = item?.takeIf { !it.released }
         val place = if (held != null) held.place else pending?.place
         val moving = held?.moving ?: pending?.moving.orEmpty()
-        val present = entries.filter { !it.temporary || it.key == place?.key || targets.gap != null || held != null && it.row?.groupIn(held.row.list) != null }
+        val present = entries.filter { !it.temporary || it.key == place?.key || plus && it.row?.group in source?.create.orEmpty() || held != null && it.row?.groupIn(held.row.list) != null }
         val ordered = if (place == null) present else placedRows(present, moving, place) { it.row }
         if (item == null) return ordered
         val folded = held?.row?.childList
@@ -264,11 +291,25 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     }
 }
 
-private suspend fun AwaitPointerEventScope.swallowGesture() {
+internal suspend fun AwaitPointerEventScope.swallowGesture() {
     do {
         val event = awaitPointerEvent(PointerEventPass.Initial)
         event.changes.forEach { it.consume() }
     } while (event.changes.any { it.pressed })
+}
+
+private const val GAP = "gap"
+
+@Composable
+private fun PlusGap(heading: Boolean) {
+    val colors = LocalTheme.current.colors
+    Box(Modifier.fillMaxWidth().height(44.dp).clearAndSetSemantics { }, contentAlignment = Alignment.CenterStart) {
+        if (!heading) DropGap()
+        else Column(Modifier.fillMaxWidth().padding(end = 12.dp)) {
+            Text(t("things.newHeading"), style = sectionLabelStyle.compact(), color = colors.text)
+            Spacer(Modifier.padding(top = 4.dp).fillMaxWidth().height(2.dp).background(colors.tint))
+        }
+    }
 }
 
 @Composable
@@ -299,13 +340,20 @@ internal fun <T> DragList(
     val startPadding = padding.calculateStartPadding(direction)
     val endPadding = padding.calculateEndPadding(direction)
 
-    DisposableEffect(drag) {
+    val plus = model.plus.held?.takeIf { !it.released }
+    fun local(window: Offset): Offset? {
+        val layout = coordinates[0]?.takeIf { it.isAttached } ?: return null
+        return layout.windowToLocal(window).takeIf { it.x in 0f..layout.size.width.toFloat() && it.y in 0f..layout.size.height.toFloat() }
+    }
+
+    val margin = with(density) { startPadding.toPx() + 28.dp.toPx() }
+    val stay = with(density) { 12.dp.toPx() }
+    DisposableEffect(drag, rtl, margin) {
         val targets = drag.targets
         targets.locate = locate@{ window ->
-            val layout = coordinates[0]?.takeIf { it.isAttached } ?: return@locate null
-            val local = layout.windowToLocal(window)
-            val inside = local.x in 0f..layout.size.width.toFloat() && local.y in 0f..layout.size.height.toFloat()
-            drag.source?.takeIf { inside }?.let { drag.place(local.y, it.list) }
+            val point = local(window) ?: return@locate null
+            val start = if (rtl) coordinates[0]!!.size.width - point.x else point.x
+            drag.plusPlace(point.y, start < margin + if (targets.gap?.heading == true) stay else 0f)
         }
         model.listDropTargets = targets
         onDispose {
@@ -317,6 +365,7 @@ internal fun <T> DragList(
         drag.lift?.let(drag::cancel)
         drag.slide = null
     }
+    if (plus != null) LaunchedEffect(plus) { if (!scroll.canScrollBackward) scroll.requestScrollToItem(0) }
     if (item != null && item.entry.key !in drag.byKey) LaunchedEffect(item) { drag.lift = null }
     if (item != null) LaunchedEffect(item, item.released) {
         val spec = Motion.spec<Float>(if (item.released) Motion.BASE else Motion.FAST)
@@ -330,17 +379,20 @@ internal fun <T> DragList(
     val edge = with(density) { 64.dp.toPx() }
     val covered = with(density) { padding.calculateBottomPadding().toPx() }
     val speed = with(density) { 840.dp.toPx() }
-    LaunchedEffect(item, slide) {
-        if (item == null && slide == null) return@LaunchedEffect
+    LaunchedEffect(item, slide, plus) {
+        if (item == null && slide == null && plus == null) return@LaunchedEffect
+        var above = false
         var last = withFrameNanos { it }
         while (item?.released != true && slide?.released != true) {
             val now = withFrameNanos { it }
+            val end = scroll.layoutInfo.viewportSize.height - covered
             val y = when {
+                plus != null -> plus.takeIf { it.dock == null }?.let { local(it.point) }?.y?.takeIf { it < end }
+                    ?.also { if (it < end - edge) above = true }?.takeIf { above }
                 slide != null -> slide.point.y
                 item!!.moved -> item.point.y
                 else -> null
             }
-            val end = scroll.layoutInfo.viewportSize.height - covered
             val distance = when {
                 y == null -> 0f
                 y < edge -> y - edge
@@ -350,7 +402,11 @@ internal fun <T> DragList(
             val step = speed * (now - last) / 1_000_000_000f * (distance / edge).coerceIn(-1f, 1f)
             last = now
             if (step == 0f || scroll.scrollBy(step) == 0f) continue
-            if (slide != null) drag.follow(slide) else drag.follow(item!!)
+            when {
+                plus != null -> model.plus.follow()
+                slide != null -> drag.follow(slide)
+                else -> drag.follow(item!!)
+            }
         }
     }
     val input = Modifier.pointerInput(drag, rtl, startPadding) {
@@ -426,16 +482,25 @@ internal fun <T> DragList(
         }
     }
     val gap = drag.targets.gap
-    val shown = remember(entries, item, item?.moved, item?.released, item?.place, drag.pending, gap) { drag.shown() }
+    val listed = remember(entries, item, item?.moved, item?.released, item?.place, drag.pending, plus != null, source?.create) { drag.shown(plus != null) }
+    val shown: List<DragEntry<T>?> = remember(listed, gap) {
+        val place = gap?.takeIf { it.exact }?.place ?: return@remember listed
+        val at = listed.indexOfFirst { it.key == place.key }
+        val index = if (at < 0) listed.size else if (place.after) at + 1 else at
+        listed.take(index) + null + listed.drop(index)
+    }
     val theme = LocalTheme.current
     val colors = theme.colors
     Box(modifier.onGloballyPositioned { coordinates[0] = it }.then(input)) {
         LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = padding) {
             before()
-            items(shown, key = { it.key }) { entry ->
+            items(shown, key = { it?.key ?: GAP }) { entry ->
+                if (entry == null) return@items Box(rowMotion()) { PlusGap(gap?.heading == true) }
                 val row = entry.row
-                Column(rowMotion()) {
-                    if (gap?.key == entry.key && !gap.after) DropGap()
+                Column(rowMotion().drawBehind {
+                    val group = drag.targets.gap?.takeIf { !it.exact }?.place ?: return@drawBehind
+                    if (row?.groupIn(group.list) == group.group) drawRect(theme.tintWash)
+                }) {
                     if (item != null && entry.key == item.entry.key) {
                         Box(Modifier.fillMaxWidth().height(with(density) { item.height.toDp() }), contentAlignment = Alignment.Center) {
                             if (item.moved && !item.released) DropGap()
@@ -447,7 +512,6 @@ internal fun <T> DragList(
                             content(entry.value)
                         }
                     }
-                    if (gap?.key == entry.key && gap.after) DropGap()
                 }
             }
             after()
