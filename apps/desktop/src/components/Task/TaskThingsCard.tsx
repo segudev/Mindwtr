@@ -289,7 +289,7 @@ export function TaskThingsCard({
             onKeyDown={handleCardKeyDown}
             className="things-task-card flex-1 min-w-0 rounded-xl border border-border/70 bg-card px-3 pb-2 pt-2 shadow-[0_6px_24px_-6px_rgb(0_0_0/0.14),0_1px_3px_rgb(0_0_0/0.06)] dark:border-white/10 dark:shadow-[0_8px_28px_-6px_rgb(0_0_0/0.6)]"
         >
-            <div className="flex items-start gap-2">
+            <div className="things-card-header flex items-start gap-2">
                 <button
                     type="button"
                     data-task-complete
@@ -297,7 +297,7 @@ export function TaskThingsCard({
                     disabled={!onToggleDone}
                     aria-pressed={isCompleted}
                     aria-label={tFallback(t, 'review.markDone', 'Mark Done')}
-                    className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60"
+                    className="things-tick mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60"
                 >
                     <ThingsCheckbox checked={isCompleted} />
                 </button>

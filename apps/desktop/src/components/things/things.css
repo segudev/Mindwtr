@@ -1,46 +1,83 @@
 /* The QA main window paints under its native macOS title bar. Dialogs are portalled to body. */
+:root:not([class*='theme-']):has(.things-shell, [data-things-quick-window]) {
+    --background: 0 0% 98%;
+    --foreground: 0 0% 9%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 9%;
+    --primary: 0 0% 15%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 94%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 95%;
+    --muted-foreground: 0 0% 32%;
+    --accent: 0 0% 94%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 5 42% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 21% 39%;
+    --warning: 36 48% 36%;
+    --border: 0 0% 92%;
+    --input: 0 0% 85%;
+    --ring: 0 0% 15%;
+}
+:root.dark:not([class*='theme-']):has(.things-shell, [data-things-quick-window]) {
+    --background: 0 0% 5%;
+    --foreground: 0 0% 93%;
+    --card: 0 0% 9%;
+    --card-foreground: 0 0% 93%;
+    --popover: 0 0% 10%;
+    --popover-foreground: 0 0% 93%;
+    --primary: 0 0% 90%;
+    --primary-foreground: 0 0% 5%;
+    --secondary: 0 0% 10%;
+    --secondary-foreground: 0 0% 93%;
+    --muted: 0 0% 9%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 0 0% 10%;
+    --accent-foreground: 0 0% 93%;
+    --destructive: 6 55% 67%;
+    --destructive-foreground: 0 0% 5%;
+    --success: 140 21% 63%;
+    --warning: 36 47% 60%;
+    --border: 0 0% 12%;
+    --input: 0 0% 18%;
+    --ring: 0 0% 90%;
+}
 :root:has(.things-shell, [data-things-quick-window]) {
-    --things-sidebar: #e9eaec;
-    --things-paper: #f3f4f5;
-    --things-ink: #24272d;
-    --things-muted: #565c65;
-    --things-selection: #d9dce1;
-    --things-line: #d8dbdf;
-    --things-row-selection: #dce7f2;
-    --things-popover: #fff;
-    --things-hover: rgb(115 120 130 / 10%);
-    --things-symbol: #767d9e;
-    --things-accent: #6444bf;
-    --things-editor: #fff;
-    --primary: 256 49% 51%;
-    --primary-foreground: 0 0% 100%;
-    --ring: var(--primary);
-    --foreground: 220 11% 16%;
-    --card-foreground: var(--foreground);
-    --popover-foreground: var(--foreground);
-    --border: 214 10% 86%;
-    --muted-foreground: 216 8% 37%;
+    --things-paper: hsl(var(--background));
+    --things-ink: hsl(var(--foreground));
+    --things-muted: hsl(var(--muted-foreground));
+    --things-line: hsl(var(--foreground) / 0.08);
+    --things-line-strong: hsl(var(--foreground) / 0.14);
+    --things-accent: hsl(var(--primary));
+    --things-on-accent: hsl(var(--primary-foreground));
+    --things-today: hsl(var(--warning));
+    --things-danger: hsl(var(--destructive));
+    --things-sidebar: hsl(var(--foreground) / 0.025);
+    --things-hover: hsl(var(--foreground) / 0.05);
+    --things-selection: hsl(var(--foreground) / 0.09);
+    --things-row-selection: hsl(var(--foreground) / 0.08);
+    --things-popover: hsl(var(--popover));
+    --things-editor: hsl(var(--card));
+    --things-lift: 0 6px 22px -8px rgb(0 0 0 / 16%), 0 1px 3px rgb(0 0 0 / 5%);
+    --things-float: 0 10px 32px -8px rgb(0 0 0 / 22%), 0 2px 6px rgb(0 0 0 / 7%);
+    --things-fast: 120ms;
+    --things-medium: 170ms;
+    --things-slow: 220ms;
+    --things-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 :root.dark:has(.things-shell, [data-things-quick-window]) {
-    --things-sidebar: #292b2f;
-    --things-paper: #323438;
-    --things-ink: #f0f1f3;
-    --things-muted: #bfc4cc;
-    --things-selection: #42464c;
-    --things-line: #4c5056;
-    --things-row-selection: #414f61;
-    --things-popover: #3b3e43;
-    --things-accent: #c1aeff;
-    --things-editor: #393c41;
-    --primary: 254 100% 84%;
-    --primary-foreground: 220 10% 16%;
-    --foreground: 220 11% 95%;
-    --background: 220 6% 21%;
-    --card: 220 7% 24%;
-    --popover: 220 6% 25%;
-    --muted: 220 6% 27%;
-    --muted-foreground: 220 9% 78%;
-    --border: 220 6% 33%;
+    --things-lift: 0 8px 26px -8px rgb(0 0 0 / 70%), 0 1px 3px rgb(0 0 0 / 30%);
+    --things-float: 0 12px 36px -8px rgb(0 0 0 / 80%), 0 2px 6px rgb(0 0 0 / 35%);
+}
+@media (prefers-reduced-motion: reduce) {
+    :root:has(.things-shell, [data-things-quick-window]) {
+        --things-fast: 0ms;
+        --things-medium: 0ms;
+        --things-slow: 0ms;
+    }
 }
 .things-shell,
 body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
@@ -354,43 +391,53 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     font-weight: 500;
     padding-inline: 0;
 }
-.things-group > [data-task-id] {
-    border-radius: 4px;
+.things-group > :is([data-task-id], .things-ghost) {
+    position: relative;
+    border-radius: 6px;
     margin-inline: -6px;
-    padding: 3px 6px;
+    padding: 4px 6px;
     cursor: default;
     animation: none;
-    transition: background-color 0.1s;
+    transition: background-color var(--things-fast) var(--things-ease);
 }
 .things-group > [data-task-id][data-things-selected='true'] {
     background: var(--things-row-selection);
 }
-.things-row {
+.things-row,
+.things-shell .things-card-header {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 9px;
     min-width: 0;
     width: 100%;
-    min-height: 21px;
 }
-.things-tick {
+.things-shell .things-tick {
     display: grid;
     place-items: center;
     width: 13px;
-    height: 20px;
+    height: 22px;
+    margin: 0;
     flex: none;
+    border-radius: 4px;
 }
-.things-row .things-checkbox {
-    height: 12px;
-    width: 12px;
-    border-radius: 3px;
-    border-width: 1px;
-    background: transparent;
-    border-color: color-mix(in srgb, var(--things-muted) 65%, transparent);
+.things-shell :is(.things-row, .things-task-card) .things-checkbox {
+    height: 13px;
+    width: 13px;
+    border-radius: 3.5px;
+    border-width: 1.25px;
+    background-color: transparent;
 }
-.things-row .things-checkbox--checked {
-    background: #548dc7;
-    border-color: #548dc7;
+.things-shell :is(.things-row, .things-task-card) .things-checkbox--checked {
+    background-color: var(--things-accent);
+}
+.things-row-text,
+.things-shell .things-task-card [data-task-card-title] {
+    padding: 2px 0;
+    font-size: 14px;
+    line-height: 18px;
+    letter-spacing: -0.15px;
+    font-weight: 450;
+    color: var(--things-ink);
 }
 .things-row-text {
     min-width: 0;
@@ -399,17 +446,12 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     flex-direction: column;
     align-items: flex-start;
     text-align: start;
-    font-size: 14px;
-    line-height: 18px;
-    letter-spacing: -0.15px;
-    font-weight: 450;
-    color: var(--things-ink);
 }
 .things-row-text > span {
     overflow-wrap: anywhere;
 }
 .things-row-text svg {
-    display: inline;
+    display: inline-block;
     color: var(--things-muted);
     vertical-align: -1px;
 }
@@ -420,18 +462,26 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     line-height: 15px;
     font-weight: 450;
 }
+.things-row-due[data-urgent] {
+    color: var(--things-danger);
+}
 .things-row[data-finished] .things-row-text {
     color: var(--things-muted);
 }
 .things-row-due {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
+    padding-top: 3px;
+    white-space: nowrap;
 }
-.things-group > [data-task-card-open='true'],
-.things-composer {
+.things-group > [data-task-card-open='true'] {
+    z-index: 1;
     padding: 0;
-    margin: 6px -9px;
+    margin: -4px -15px 0;
+}
+.things-composer {
+    margin: 4px -15px 8px;
 }
 .things-composer input,
 .things-composer textarea {
@@ -551,13 +601,6 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
         padding-inline: 20px;
     }
 }
-@media (prefers-reduced-motion: reduce) {
-    .things-shell *,
-    .things-shell *::after {
-        animation-duration: 0.01ms !important;
-        transition-duration: 0.01ms !important;
-    }
-}
 .things-title-wrap {
     display: flex;
     align-items: center;
@@ -606,35 +649,59 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     margin-top: 14px;
 }
 .things-shell .things-task-card {
-    border-radius: 6px;
-    border-color: transparent;
-    padding: 12px 11px 9px;
-    box-shadow: 0 3px 12px rgb(0 0 0 / 15%);
+    position: relative;
+    isolation: isolate;
+    padding: 8px 15px 4px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    box-shadow: none;
+    animation: none;
 }
-.dark .things-shell .things-task-card {
-    background: #393534;
-    box-shadow: 0 3px 12px rgb(0 0 0 / 24%);
+.things-shell .things-task-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 1px solid var(--things-line-strong);
+    border-radius: inherit;
+    background: var(--things-editor);
+    box-shadow: var(--things-lift);
 }
-.things-shell .things-task-card [data-task-card-title] {
-    font-size: 14px;
-    font-weight: 510;
+.things-shell .things-task-card__reveal {
+    display: block;
+    animation: none;
 }
-.things-shell .things-task-card .things-checkbox {
-    height: 12px;
-    width: 12px;
-    border-radius: 3px;
-    border-width: 1px;
+[data-things-motion] .things-task-card__reveal {
+    overflow: hidden;
+}
+[data-things-motion='closing'] {
+    z-index: 1;
+}
+[data-task-id] > .things-ghost {
+    position: absolute;
+    pointer-events: none;
+}
+[data-task-id] > .things-row.things-ghost {
+    inset: 8px 15px auto;
+    width: auto;
+}
+[data-task-id] > .things-task-card.things-ghost {
+    inset: -4px -9px auto;
 }
 .things-shell .things-task-card [data-task-card-notes] {
+    margin-top: 2px;
+    padding: 0 0 0 22px;
+    min-height: 40px;
+    line-height: 20px;
     font-size: 14px;
-    min-height: 37px;
 }
 .things-group:has([data-task-card-open]) {
     scroll-margin-top: 38px;
 }
 .things-shell .things-tick:focus-visible,
 .things-row-text:focus-visible {
-    outline: 2px solid #649de2;
+    outline: 2px solid var(--things-accent);
     outline-offset: 1px;
 }
 .things-nav-group:not(:last-child) .things-nav-row {
@@ -652,14 +719,14 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     min-height: 20px;
 }
 .things-group > [data-things-drop='after'] {
-    box-shadow: inset 0 -2px #629de0;
+    box-shadow: inset 0 -2px var(--things-accent);
 }
 .things-group > [data-things-drop='before'],
 .things-group[data-drop-group='true'] {
-    box-shadow: inset 0 2px #629de0;
+    box-shadow: inset 0 2px var(--things-accent);
 }
 .things-group [data-task-id]:has(.things-row-text:focus-visible) {
-    outline: 1px solid #649de2;
+    outline: 1px solid var(--things-accent);
 }
 body:has(.things-shell, [data-things-quick-window]) .things-date-popover {
     max-height: calc(100vh - 16px);
@@ -700,25 +767,6 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     background: transparent;
     box-shadow: none;
     outline: none;
-}
-.things-shell .things-task-card,
-.dark .things-shell .things-task-card {
-    border: 1px solid var(--things-line);
-    border-radius: 12px;
-    background: var(--things-editor);
-    padding: 14px;
-}
-.things-shell .things-task-card:focus-within {
-    border-color: color-mix(in srgb, var(--things-accent) 60%, var(--things-line));
-}
-.things-shell .things-task-card__reveal--opening > * {
-    overflow: visible;
-}
-.things-composer {
-    margin-block: 10px 12px;
-}
-.things-task-card[data-creating] [data-task-card-title] {
-    font-weight: 640;
 }
 .things-card-actions {
     border-top: 1px solid var(--things-line);
@@ -919,11 +967,11 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
 .things-sidebar .things-inline-edit {
     margin-bottom: 5px;
 }
-.things-today-mark {
-    color: var(--things-accent);
+.things-shell .things-today-mark {
+    color: var(--things-today);
 }
-.things-row-text .things-today-mark {
-    margin-inline-end: 4px;
+.things-row-mark {
+    margin-inline-start: 5px;
 }
 .things-find-inline {
     position: absolute;
@@ -1021,18 +1069,13 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     background: var(--things-selection);
     color: var(--things-ink);
 }
-.things-row-due {
-    margin-inline-start: auto;
-    white-space: nowrap;
-    justify-content: flex-end;
-    color: var(--things-muted);
-}
 
 .things-shell .things-card-actions {
     flex-wrap: wrap;
     justify-content: flex-start;
     gap: 5px;
-    padding-inline-start: 2rem;
+    margin-top: 6px;
+    padding: 2px 0 6px 22px;
 }
 
 .things-shell .things-card-actions > :is(.things-tag-footer, [data-task-card-when], [data-task-card-deadline]) {

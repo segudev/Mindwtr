@@ -922,7 +922,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                             <>
                                                 <TaskItem
                                                     thingsRow
-                                                    thingsToday={isTaskInThingsList(task, 'today', context)}
+                                                    thingsToday={list !== 'today' && isTaskInThingsList(task, 'today', context)}
                                                     onThingsMenu={(event) => {
                                                         const trigger = event.currentTarget;
                                                         const rect = trigger.getBoundingClientRect();

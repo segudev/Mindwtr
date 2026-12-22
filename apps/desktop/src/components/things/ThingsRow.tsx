@@ -1,5 +1,7 @@
-import { File, Flag, Repeat, Sun } from 'lucide-react';
-import type { RangeSelectionOptions, Task } from '@mindwtr/core';
+import { Bell, File, Flag, ListChecks, Moon, Repeat, Sun } from 'lucide-react';
+import {
+    getThingsDay, hasTimeComponent, isTaskCancelled, isThingsEveningPlaceholder, type RangeSelectionOptions, type Task,
+} from '@mindwtr/core';
 import { ThingsCheckbox } from '../Task/ThingsCheckbox';
 
 type Props = {
@@ -26,6 +28,15 @@ export function ThingsRow({
     onEdit,
     onToggleSelect,
 }: Props) {
+    const evening = isThingsEveningPlaceholder(task);
+    const marks = [
+        today && !finished && (evening ? Moon : Sun),
+        !finished && !evening && hasTimeComponent(task.startTime) && Bell,
+        task.description && File,
+        Boolean(task.checklist?.length) && ListChecks,
+        task.recurrence && Repeat,
+    ];
+    const urgent = !finished && task.dueDate && getThingsDay(task.dueDate) <= getThingsDay(new Date());
     return (
         <div className="things-row" data-finished={finished || pending || undefined}>
             <button
@@ -38,7 +49,7 @@ export function ThingsRow({
                     onComplete(e.altKey);
                 }}
             >
-                <ThingsCheckbox checked={finished || pending} />
+                <ThingsCheckbox checked={finished || pending} cancelled={isTaskCancelled(task)} />
             </button>
             <button
                 className="things-row-text"
@@ -56,9 +67,11 @@ export function ThingsRow({
                 }}
             >
                 <span>
-                    {today && !finished && <Sun size={13} className="things-today-mark" aria-hidden="true" />}
-                    {task.title} {task.description && <File size={11} />}{' '}
-                    {task.recurrence && <Repeat size={11} />}
+                    {task.title}
+                    {marks.map((Mark, index) => Mark && (
+                        <Mark key={index} size={12} strokeWidth={1.75} aria-hidden="true"
+                            className={index === 0 ? 'things-row-mark things-today-mark' : 'things-row-mark'} />
+                    ))}
                     {task.tags.slice(0, 2).map((tag) => (
                         <span className="things-row-tag" key={tag}>
                             {tag.replace(/^#/, '')}
@@ -68,8 +81,8 @@ export function ThingsRow({
                 {projectName && <small>{projectName}</small>}
             </button>
             {due && (
-                <small className="things-row-due">
-                    <Flag size={12} className="things-deadline-mark" aria-hidden="true" />
+                <small className="things-row-due" data-urgent={urgent || undefined}>
+                    <Flag size={12} strokeWidth={1.75} aria-hidden="true" />
                     {due}
                 </small>
             )}

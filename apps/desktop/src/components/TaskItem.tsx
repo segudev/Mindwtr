@@ -1,6 +1,7 @@
 import { dispatchThingsCommand, listenThingsCommands } from '../lib/things-desktop';
 import { isEditableManualSyncShortcutTarget } from '../lib/manual-sync-shortcut';
 import { ThingsRow } from './things/ThingsRow';
+import { useCardMotion } from './things/things-motion';
 import { useUiStore } from '../store/ui-store';
 import { taskDraftToUpdatePatch } from '@mindwtr/core/task-draft';
 import { TaskProjectConversionDialog } from './TaskProjectConversionDialog';
@@ -1145,6 +1146,7 @@ export const TaskItem = memo(function TaskItem({
             : 'card');
     const isCardEditor = resolvedEditorPresentation === 'card' && !fullEditorRequested;
     const isModalEditor = resolvedEditorPresentation === 'modal' || (fullEditorRequested && !thingsRow);
+    useCardMotion(taskRootRef, thingsRow, isEditing && isCardEditor);
     const requestEditorExit = useCallback((action: () => void) => {
         if (pendingExitActionRef.current) return;
         if (isCardEditor && hasPendingEdits() && saveAndExitEditorRef.current) {
