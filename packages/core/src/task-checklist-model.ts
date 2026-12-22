@@ -17,6 +17,7 @@ export type TaskChecklistEdit =
     | { kind: 'move'; from: number; to: number }
 
     | { kind: 'append'; title: string }
+    | { kind: 'paste'; index: number | null; title: string; start: number; end: number; text: string }
 
     | { kind: 'uncheckAll' };
 
@@ -81,6 +82,21 @@ export function applyTaskChecklistEdit(
         case 'move':
             if (edit.from === edit.to || edit.to < 0) return null;
             return done(reorderChecklistItems(list, edit.from, edit.to));
+        case 'paste': {
+            const { index, title, start, end } = edit;
+            const current = index === null ? undefined : list[index];
+            if (index !== null && current?.title !== title) return null;
+            const [first, ...rest] = parsePastedChecklistItems(edit.text.replace(/\r\n?/g, '\n'));
+            if (!first) return null;
+            const at = index ?? list.length;
+            const item = {
+                id: current?.id ?? options.newId(),
+                title: title.slice(0, start) + first.title + title.slice(end),
+                isCompleted: current?.isCompleted || first.isCompleted,
+            };
+            const inserted = rest.map(row => ({ ...row, id: options.newId() }));
+            return done([...list.slice(0, at), item, ...inserted, ...list.slice(at + 1)]);
+        }
         case 'append': {
             const title = edit.title.trim();
             if (!title) return null;

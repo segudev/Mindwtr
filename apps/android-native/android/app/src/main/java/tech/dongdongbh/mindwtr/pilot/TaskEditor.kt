@@ -420,7 +420,7 @@ data class TaskEditor(
     val checklistStructurePending get() = pending.any { queued ->
         checklistEditOf(queued.edit)?.let { checklist ->
             when (checklist.optString("kind")) {
-                "move", "remove", "insertAfter", "add", "append" -> true
+                "move", "remove", "insertAfter", "add", "append", "paste" -> true
                 "rename" -> checklist.optString("text").any { it == '\n' || it == '\r' }
                 else -> false
             }

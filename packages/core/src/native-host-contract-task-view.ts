@@ -119,6 +119,13 @@ const readEdit = (value: unknown, length: number): TaskChecklistEdit | null => {
         case 'insertAfter':
         case 'remove':
             return isIndex(value.index, length) ? { kind: value.kind, index: value.index as number } : null;
+        case 'paste': {
+            const { index, title, start, end, text } = value;
+            if (Object.keys(value).length !== 6 || (index !== null && !isIndex(index, length))
+                || !isText(title) || !isText(text, true) || !/[\r\n]/.test(text)
+                || !isIndex(start, title.length + 1) || !isIndex(end, title.length + 1) || Number(start) > Number(end)) return null;
+            return { kind: 'paste', index: index as number | null, title, start: Number(start), end: Number(end), text };
+        }
         case 'rename':
             return isIndex(value.index, length) && isText(value.text, true) ? { kind: 'rename', index: value.index as number, text: value.text } : null;
         case 'move':
@@ -356,6 +363,9 @@ export function createTaskViewMethods(deps: TaskViewDeps) {
             if (!isTask(task)) return task;
             if (deps.isReadOnly(task)) return fail('INVALID_INPUT', 'Task is read-only while its project is archived');
             const result = edit ? applyTaskChecklistEdit(checklist, edit, { newId: generateUUID }) : null;
+            if (edit?.kind === 'paste' && (!result || !readChecklist(result.checklist) || !isNativeJsonWithinBytes(result.checklist))) {
+                return fail('INVALID_INPUT', 'The paste must fit the current checklist and item limits');
+            }
             let nextDraft = draft;
             if (result) {
                 const status = getChecklistEditStatus({ taskMode: task.taskMode, status: draft.status, checklist: result.checklist });

@@ -827,7 +827,10 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 ?: return@background pumpEdits()
             reply.onSuccess { step ->
 
-                keepEditor(now.viewed(step.view, sent).copy(pending = now.pending.drop(1)).withChecklist(step.checklist ?: now.checklist))
+                val updated = now.viewed(step.view, sent).copy(pending = now.pending.drop(1)).withChecklist(step.checklist ?: now.checklist)
+                keepEditor(updated)
+                val paste = checklistEditOf(next.edit)?.takeIf { it.optString("kind") == "paste" }
+                if (paste != null) offerPasteUndo(now, updated, paste)
                 step.focusId?.let { checklistFocus = it }
                 if (error != null && error == editRefusal) error = null
                 editRefusal = null
@@ -859,6 +862,26 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun editChecklist(edit: JSONObject, field: String? = null) = editDraft(JSONObject().put("checklist", edit), field)
 
+
+    fun pasteChecklist(edit: JSONObject) {
+        val current = editor ?: return
+        if (current.checklistStructurePending || current.previewCompletionSeq != null) return
+        if (edit.isNull("index")) keepEditor(current.copy(checklistAdd = ""))
+        editChecklist(edit, if (edit.isNull("index")) CHECKLIST_ADD else null)
+    }
+
+    private fun offerPasteUndo(before: TaskEditor, after: TaskEditor, paste: JSONObject) {
+        showToast(null, t("things.checklistPasted"), "info", t("common.undo"), 5200) {
+            val current = editor ?: return@showToast
+            if (current.session != after.session || current.checklistNow != after.checklistNow ||
+                current.text("status") != after.text("status") || current.pending.isNotEmpty() ||
+                current.checklistAdd != after.checklistAdd || busy || failedAction != null) return@showToast
+            val add = if (paste.isNull("index")) paste.getString("title") else current.checklistAdd
+            keepEditor(current.copy(checklist = before.checklist, checklistFrom = before.checklistFrom, checklistAdd = add)
+                .edit(mapOf("status" to before.text("status"))).queued("", null))
+            pumpEdits()
+        }
+    }
 
     fun checklistFocused() { checklistFocus = null }
 
