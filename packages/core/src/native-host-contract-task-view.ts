@@ -23,6 +23,7 @@ import {
 } from './task-checklist-model';
 import { getTaskEditorFieldLayout, getTaskEditorProjectSections } from './task-editor-model';
 import { formatTaskEditorDate } from './task-editor-schedule';
+import { isThingsEveningPlaceholder } from './things-evening';
 import { buildTaskViewModel, type TaskViewRow } from './task-view-model';
 import type { Attachment, ChecklistItem, Task } from './types';
 import { readNativeAttachments, readNativeSavedAttachmentsForView } from './native-host-contract-attachments';
@@ -119,6 +120,14 @@ const readEdit = (value: unknown, length: number): TaskChecklistEdit | null => {
         case 'insertAfter':
         case 'remove':
             return isIndex(value.index, length) ? { kind: value.kind, index: value.index as number } : null;
+        case 'paste': {
+            const { index, title, start, end, text } = value;
+            if (Object.keys(value).length !== 6 || (index !== null && !isIndex(index, length))
+                || !isText(title) || !isText(text, true) || !/[\r\n]/.test(text)
+                || text.trim().split(/[\r\n]+/, CHECKLIST_LIMIT + 1).length > CHECKLIST_LIMIT
+                || !isIndex(start, title.length + 1) || !isIndex(end, title.length + 1) || Number(start) > Number(end)) return null;
+            return { kind: 'paste', index: index as number | null, title, start: Number(start), end: Number(end), text };
+        }
         case 'rename':
             return isIndex(value.index, length) && isText(value.text, true) ? { kind: 'rename', index: value.index as number, text: value.text } : null;
         case 'move':
@@ -295,6 +304,9 @@ export function createTaskViewMethods(deps: TaskViewDeps) {
                     readOnlyHint: readOnly ? tFallback(t, 'projects.archivedReadOnlyHint', 'Archived project. Reactivate it to edit this task.') : null,
                     rows: rows.map((row): NativeTaskViewRow => {
                         switch (row.type) {
+                            case 'field':
+                                return row.field === 'startTime' && isThingsEveningPlaceholder(shown)
+                                    ? { ...row, value: t('things.evening') } : row;
                             case 'description':
                                 return { type: 'description', label: row.label, blocks: resolveMarkdownBlocks(row.markdown, lookup) };
                             case 'checklist':
@@ -356,6 +368,9 @@ export function createTaskViewMethods(deps: TaskViewDeps) {
             if (!isTask(task)) return task;
             if (deps.isReadOnly(task)) return fail('INVALID_INPUT', 'Task is read-only while its project is archived');
             const result = edit ? applyTaskChecklistEdit(checklist, edit, { newId: generateUUID }) : null;
+            if (edit?.kind === 'paste' && (!result || !readChecklist(result.checklist) || !isNativeJsonWithinBytes(result.checklist))) {
+                return fail('INVALID_INPUT', 'The paste must fit the current checklist and item limits');
+            }
             let nextDraft = draft;
             if (result) {
                 const status = getChecklistEditStatus({ taskMode: task.taskMode, status: draft.status, checklist: result.checklist });

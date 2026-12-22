@@ -102,6 +102,12 @@ internal fun BoxScope.BulkBar(model: InboxViewModel) {
 private fun BulkCard(model: InboxViewModel, bulk: JSONObject, live: Boolean) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
+    var schedule by remember { mutableStateOf<JSONObject?>(null) }
+    schedule?.takeIf { live }?.let { target ->
+        SchedulePicker(model, "", "", false, false, idle, { schedule = null }, apply = { choice ->
+            command("taskDatesSave", JSONObject(target.toString()).put("schedule", choice))
+        })
+    }
     val bar = bulk.getJSONObject("bar")
     val shape = Corners.floatingShape
     val enabled = { control: JSONObject -> live && idle && control.getBoolean("enabled") }
@@ -124,7 +130,12 @@ private fun BulkCard(model: InboxViewModel, bulk: JSONObject, live: Boolean) = w
         }
         Row(Modifier.fillMaxWidth()) {
             bar.optJSONObject("organize")?.let { organize ->
-                BulkSlot(Lucide.Calendar, t("taskEdit.when"), enabled(organize)) { openOrganize("datePicker", "startDate") }
+                BulkSlot(Lucide.Calendar, t("taskEdit.when"), enabled(organize)) {
+                    schedule = JSONObject().apply {
+                        bulk.optJSONObject("selectAll")?.let { put("list", bulkList).put("selectAll", it) }
+                            ?: put("revisions", bulk.getJSONObject("taskRevisions"))
+                    }
+                }
                 BulkSlot(Lucide.ArrowRight, t("things.move"), enabled(organize)) { openOrganize("picker", "project") }
             }
             BulkSlot(Lucide.Tag, t("taskEdit.tagsLabel"), enabled(bar.getJSONObject("addTag"))) { keepDialog(JSONObject().put("kind", "bulkTag").put("text", "")) }

@@ -39,7 +39,7 @@ export type QuickCaptureOptions = {
         tags?: string[];
         contexts?: string[];
         checklist?: Task['checklist'];
-        reminderPolicy?: 'send' | 'skip';
+        reminderPolicy?: Task['reminderPolicy'];
         repeat?: 'daily' | 'weekly' | 'monthly' | 'yearly';
     };
 

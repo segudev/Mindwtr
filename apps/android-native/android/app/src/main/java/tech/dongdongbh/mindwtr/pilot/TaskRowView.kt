@@ -22,7 +22,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import kotlin.math.abs
 import androidx.compose.animation.core.animate
@@ -457,7 +456,7 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
     Box(Modifier.fillMaxSize().windowScrim(theme.menuScrim).pointerInput(Unit) { detectTapGestures { showStatusMenu(null) } }
         .padding(20.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, Corners.floatingShape).clip(Corners.floatingShape)
-            .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.padding(20.dp)) {
+            .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text(t("taskStatus.changeStatus"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() })
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -489,6 +488,7 @@ fun StatusMenu(model: InboxViewModel) = with(model) {
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("task.destination"), style = rnText(13, 600), color = c.secondaryText, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().semantics { heading() })
+                StatusMenuAction(t("things.when"), idle) { showStatusMenu(null); openDates(task) }
                 StatusMenuAction(t("task.moveToProjectOrArea"), idle) { openDestination(task) }
                 menu.moveLabel(task)?.let { moveLabel ->
                     StatusMenuAction(moveLabel, idle) { showStatusMenu(null); menu.openMove(listOf(task.id), JSONObject().put(task.id, task.taskRevision)) }
@@ -566,55 +566,16 @@ private fun DestinationPicker(model: InboxViewModel) = with(model) {
 @Composable
 private fun DatesSheet(model: InboxViewModel) = with(model) {
     val sheet = datesSheet ?: return
-    val theme = LocalTheme.current
-    val c = theme.colors
-    BackHandler { closeDates() }
-    Box(Modifier.fillMaxSize().windowScrim(theme.menuScrim).pointerInput(Unit) { detectTapGestures { closeDates() } }
-        .padding(20.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().shadow(5.dp, Corners.floatingShape).clip(Corners.floatingShape)
-            .background(c.cardBg).pointerInput(Unit) { detectTapGestures { } }.padding(20.dp).testTag("dates-sheet")) {
-            Text(sheet.getString("title"), style = rnText(18, 600), color = c.text, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() })
-            Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp).verticalScroll(rememberScrollState())) {
-                for (part in sheet.menuObjects("fields")) {
-                    val field = part.getString("field")
-                    val label = part.getString("label")
-                    val value = part.getString("value")
-                    Text(label.replaceFirstChar { it.uppercase() }, style = rnText(14, 500), color = c.secondaryText, modifier = Modifier.padding(top = 12.dp))
-                    val pill = Corners.floatingShape
-                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 48.dp).clip(pill).rnBorder(1.dp, c.border, pill)
-                        .clickable(role = Role.Button) { datesPicker = field }.semantics { contentDescription = "$label, $value" }
-                        .testTag("dates-$field").padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(value, style = rnText(14, 500), color = c.text, textAlign = TextAlign.Center)
-                    }
-                    val chips = part.menuObjects("quickDates").map { QuickDate(it.getString("label"), it.getBoolean("selected"), it.getString("value")) }
-                    QuickDateChips(label, chips, enabled = true, minHeight = 48) { datesPicker = null; editDates(field, it) }
-                    if (datesPicker == field) DayPickerDialog(part.getString("pickerStart"), { datesPicker = null }) { day -> pickDatesDay(field, day) }
-                }
-                sheet.menuText("issue")?.takeIf { it.isNotEmpty() }?.let { Text(it, style = rnText(14, 400), color = c.warning, modifier = Modifier.padding(top = 8.dp)) }
-            }
-            val canSave = writable && !busy && failedAction == null
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val pill = Corners.floatingShape
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(pill).rnBorder(1.dp, c.border, pill).clickable(role = Role.Button) { closeDates() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text(sheet.getString("cancel"), style = rnText(14, 500), color = c.text)
-                }
-                Box(Modifier.weight(1f).fade(if (canSave) 1f else 0.5f).heightIn(min = 48.dp).clip(pill).background(c.tint).rnBorder(1.dp, c.tint, pill)
-                    .clickable(enabled = canSave, role = Role.Button) { saveDates() }.testTag("dates-save")
-                    .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text(sheet.getString("save"), style = rnText(14, 500), color = c.onTint)
-                }
-            }
-        }
-    }
+    SchedulePicker(model, sheet.getString("startTime"), sheet.getString("dueDate"), sheet.getBoolean("evening"),
+        sheet.getString("status") == "someday", writable && !busy && failedAction == null, ::closeDates,
+        apply = { menu.command("taskDatesSave", JSONObject().put("revisions", sheet.getJSONObject("revisions")).put("schedule", it)) })
 }
 
 @Composable
 private fun StatusMenuAction(label: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val shape = Corners.floatingShape
-    Box(Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth().heightIn(min = 44.dp).clip(shape).rnBorder(1.dp, c.border, shape)
+    Box(Modifier.fade(if (enabled) 1f else 0.5f).fillMaxWidth().heightIn(min = 48.dp).clip(shape).rnBorder(1.dp, c.border, shape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }
         .padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         Text(label, style = rnText(14, 500), color = c.text, textAlign = TextAlign.Center)

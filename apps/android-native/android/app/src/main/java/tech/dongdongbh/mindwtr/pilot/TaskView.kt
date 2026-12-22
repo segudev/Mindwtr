@@ -63,7 +63,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -143,7 +142,12 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
                 val value = row.getString("value")
                 val spoken = project?.getString("accessibilityLabel") ?: "${row.getString("label")}: $value"
                 ViewCard(row.getString("label"), spoken, onClick = project?.let { p -> { follow(JSONObject().put("kind", "project").put("id", p.getString("id"))) } }) {
-                    Text(value, style = rnText(14, 600, 20), color = c.text)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (row.menuText("field") == "startTime" && value == t("things.evening")) {
+                            Icon(Lucide.Moon, null, tint = c.text, modifier = Modifier.size(16.dp))
+                        }
+                        Text(value, style = rnText(14, 600, 20), color = c.text)
+                    }
                 }
             }
             "tokens" -> Column(Modifier.padding(bottom = 16.dp)) {
@@ -283,13 +287,40 @@ private fun ViewChecklist(model: InboxViewModel, row: JSONObject, labels: JSONOb
 }
 
 
+private fun checklistPaste(input: TextFieldValue, next: TextFieldValue, index: Int?): JSONObject? {
+    if ('\n' !in next.text && '\r' !in next.text) return null
+    val start = input.selection.min
+    val end = input.selection.max
+    val limit = next.text.length - (input.text.length - end)
+    if (limit < start || !next.text.startsWith(input.text.take(start)) || !next.text.endsWith(input.text.drop(end))) return null
+    return JSONObject().put("kind", "paste").put("index", index ?: JSONObject.NULL)
+        .put("title", input.text).put("start", start).put("end", end).put("text", next.text.substring(start, limit))
+}
+
+@Composable
+private fun checklistInput(text: String, change: (String) -> Unit, paste: ((JSONObject) -> Unit)?): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+    var input by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    val shown = if (text == input.text) input else TextFieldValue(text, TextRange(text.length))
+    return shown to { next ->
+        val edit = if (paste != null) checklistPaste(shown, next, null) else null
+        if (edit != null && paste != null) {
+            input = TextFieldValue()
+            paste(edit)
+        } else {
+            input = next
+            if (next.text != text) change(next.text)
+        }
+    }
+}
+
 @Composable
 private fun ChecklistAddInput(model: InboxViewModel, add: JSONObject, enabled: Boolean) {
     val c = LocalTheme.current.colors
     val text = model.editor?.checklistAdd.orEmpty()
     val placeholder = add.getString("placeholder")
     val label = add.getString("label")
-    BasicTextField(text, model::typeChecklistAdd, enabled = enabled, singleLine = true, textStyle = rnText(14, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
+    val (input, change) = checklistInput(text, model::typeChecklistAdd, model::pasteChecklist)
+    BasicTextField(input, change, enabled = enabled && model.editor?.checklistStructurePending != true, singleLine = true, textStyle = rnText(14, 400).copy(color = c.text), cursorBrush = SolidColor(c.tint),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { model.submitChecklistAdd() }),
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.testTag("view-checklist-add").padding(start = 26.dp, top = 6.dp, bottom = 6.dp),
@@ -513,7 +544,7 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
             if (!ordering || !reorder) {
                 // Keep one stable input mounted while core appends each submitted line.
                 key(editor.session, CHECKLIST_ADD) {
-                    ChecklistComposer(editor.checklistAdd, !locked, composerFocus, model::typeChecklistAdd, model::submitChecklistAdd)
+                    ChecklistComposer(editor.checklistAdd, !locked && !editor.checklistStructurePending, composerFocus, model::typeChecklistAdd, model::submitChecklistAdd, model::pasteChecklist)
                 }
                 if (details && field.getBoolean("canReset")) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp)) {
                     val reset = labels.getString("reset")
@@ -545,8 +576,14 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
 
     var input by remember(identity) { mutableStateOf(TextFieldValue(title, TextRange(title.length))) }
     var sent by remember(identity) { mutableStateOf(title) }
-    var typing by remember(identity) { mutableStateOf(false) }
-    LaunchedEffect(title, typing) { if (!typing && !pending && title != sent) { input = TextFieldValue(title, TextRange(title.length)); sent = title } }
+    var suffix by remember(identity) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(title, pending, editor.checklistStructurePending) {
+        if (!pending && !editor.checklistStructurePending && (title != sent || suffix != null)) {
+            input = TextFieldValue(title, TextRange((title.length - (suffix ?: 0)).coerceAtLeast(0)))
+            sent = title
+            suffix = null
+        }
+    }
     val text = input.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(checklistFocus) { if (checklistFocus == id) { runCatching { focus.requestFocus() }; checklistFocused() } }
@@ -572,6 +609,12 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
         val placeholder = field.getJSONObject("labels").getString("placeholder")
         BasicTextField(input, { next ->
             if (model.editor?.checklistStructurePending != true) {
+                val paste = checklistPaste(input, next, index)
+                if (paste != null) {
+                    suffix = input.text.length - input.selection.max
+                    pasteChecklist(paste)
+                    return@BasicTextField
+                }
                 val changed = next.text != input.text
                 input = next
                 if (changed) { sent = next.text; editChecklist(JSONObject().put("kind", "rename").put("index", index).put("text", next.text), typed) }
@@ -584,7 +627,7 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
                 if (input.composition != null || (event.key != Key.Enter && event.key != Key.NumPadEnter)) return@onPreviewKeyEvent false
                 if (event.type == KeyEventType.KeyDown) insertNext()
                 true
-            }.onFocusChanged { typing = it.isFocused }.semantics { contentDescription = inputLabel }.testTag("checklist-item-input"),
+            }.semantics { contentDescription = inputLabel }.testTag("checklist-item-input"),
             decorationBox = { inner -> Box { if (text.isEmpty()) Text(placeholder, style = rnText(16, 400), color = c.secondaryText); inner() } })
         val remove = "${t("common.delete")}: ${item.getString("orderTitle")}"
         val drop = { beforeRemove(); editChecklist(JSONObject().put("kind", "remove").put("index", index)) }
@@ -596,7 +639,7 @@ private fun ChecklistItemRow(model: InboxViewModel, editor: TaskEditor, field: J
 }
 
 @Composable
-internal fun ChecklistComposer(text: String, enabled: Boolean, focus: FocusRequester, change: (String) -> Unit, submit: () -> Unit) {
+internal fun ChecklistComposer(text: String, enabled: Boolean, focus: FocusRequester, change: (String) -> Unit, submit: () -> Unit, paste: ((JSONObject) -> Unit)? = null) {
     val c = LocalTheme.current.colors
     val label = t("taskEdit.addItem")
     // Centred, not top-padded, so the box stays on the text line at every font scale.
@@ -605,7 +648,8 @@ internal fun ChecklistComposer(text: String, enabled: Boolean, focus: FocusReque
             contentAlignment = Alignment.Center) {
             Box(Modifier.size(20.dp).rnBorder(1.5.dp, c.secondaryText, Corners.controlShape))
         }
-        BasicTextField(text, change, enabled = enabled, singleLine = true,
+        val (input, onInput) = checklistInput(text, change, paste)
+        BasicTextField(input, onInput, enabled = enabled, singleLine = true,
             textStyle = rnText(16, 400, 22).copy(color = c.text), cursorBrush = SolidColor(c.tint),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { submit() }),

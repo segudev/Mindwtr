@@ -10,6 +10,8 @@ import java.util.Collections
 
 
 val LABEL_KEYS = listOf(
+    "things.when", "things.deadline", "things.typeDate", "things.evening", "things.reminder", "things.hours", "things.minutes", "things.clear", "things.scheduled",
+    "things.checklistPasted", "things.archiveHeading", "things.archiveHeadingConfirm",
     "things.agenda", "things.calendar", "things.anytime", "things.projection", "things.empty",
     "projects.icon", "projects.iconPickerTitle", "areas.iconPickerTitle", "iconPicker.icons", "iconPicker.emoji", "iconPicker.typeEmoji",
     "calendar.prevMonth", "calendar.nextMonth", "calendar.time", "quickDate.today", "quickDate.tomorrow", "quickDate.nextWeek",

@@ -288,6 +288,7 @@ import { createQuickCaptureMethods, type NativeQuickCaptureView } from './native
 import { createMindSweepMethods } from './native-host-contract-mind-sweep';
 import { createProjectNextActionPromptMethods } from './native-host-contract-project-next-action-prompt';
 import { createTaskBackdateMethods } from './native-host-contract-task-backdate';
+import { createThingsWhenMethods, editThingsWhen, type NativeSchedule } from './native-host-contract-things-when';
 import { createTaskSwipeMethods } from './native-host-contract-task-swipe';
 import { createChecklistMoveMethods } from './native-host-contract-checklist-move';
 import { createTaskRowChecklistMethods } from './native-host-contract-task-row-checklist';
@@ -790,6 +791,7 @@ const isSameDraftValue = (left: unknown, right: unknown): boolean => (
 export type NativeTaskDraftEdit =
 
     | { type: 'fields'; patch: Partial<TaskDraft> }
+    | { type: 'thingsWhen'; schedule: NativeSchedule }
     | { type: 'date'; field: TaskEditorDateField; value: string }
 
     | { type: 'pickDate'; field: TaskEditorDateField; date: string }
@@ -905,6 +907,7 @@ const applyNativeTaskDraftEdit = (
             if (!fields.every((key) => DRAFT_VALUE_CHECKS[key](patch[key]))) return null;
             return applyTaskDraftPatch(draft, patch);
         }
+        case 'thingsWhen': return editThingsWhen(draft, edit.schedule, context.now);
         case 'date':
             if (!EDITOR_DATE_FIELDS.includes(field) || !isDraftDate(edit.value)) return null;
             return withPatch(getTaskDraftDateEdit(field, edit.value as string));
@@ -1665,7 +1668,7 @@ export function createNativeHostContract(options: {
         },
     });
 
-    const bulkActionMethods = createBulkActionMethods({
+    const { resolveScheduleSelection, ...bulkActionMethods } = createBulkActionMethods({
         readiness, save, t: () => translate,
         formatDate: () => createDateFormatter(dateFormatting()),
         views: { ...menuViewMethods, ...inboxViewMethods,
@@ -1673,6 +1676,11 @@ export function createNativeHostContract(options: {
             getContextsView: (input) => contract.getContextsView(input as never),
             getReviewOverview: (input) => contract.getReviewOverview(input as never) },
         pickerRevision: () => `${revision()}:${settingsRevision()}:${language}:${localeRevision()}`,
+    });
+
+    const { saveSchedule, ...thingsWhenMethods } = createThingsWhenMethods({
+        readiness, receipts, requestIdPattern: CAPTURE_ID_PATTERN, revision: projectMutationRevision,
+        dateFormatting, resolveScheduleSelection, isReadOnly: isInArchivedProject,
     });
 
     const inboxProcessingMethods = createInboxProcessingMethods({
@@ -1826,7 +1834,8 @@ export function createNativeHostContract(options: {
 
         ...createTaskBackdateMethods({ readiness, save, t: () => translate, formatDate: () => createDateFormatter(dateFormatting()), requestIdPattern: CAPTURE_ID_PATTERN }),
 
-        ...createTaskSwipeMethods({ readiness, save, t: () => translate, formatDate: () => createDateFormatter(dateFormatting()), requestIdPattern: CAPTURE_ID_PATTERN }),
+        ...thingsWhenMethods,
+        ...createTaskSwipeMethods({ readiness, save, saveSchedule, t: () => translate, formatDate: () => createDateFormatter(dateFormatting()), requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createChecklistMoveMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createTaskRowChecklistMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createCaptureIngestMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),

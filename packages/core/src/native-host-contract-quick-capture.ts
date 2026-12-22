@@ -9,6 +9,9 @@ import { applyCapturedProject, resolveCaptureAreaQuery, resolveCaptureProjectQue
 import { getDateFormattingConfig, safeParseDate, type DateFormatter, type DateFormattingConfig } from './date';
 import { formatTaskScheduleDisplay } from './task-schedule-display';
 import { normalizeDueReminderLeadMinutes, normalizeStartReminderLeadMinutes } from './due-reminder-lead';
+import { readSchedule, schedulePatch, type NativeSchedule } from './native-host-contract-things-when';
+import { normalizeTaskReminderPolicy } from './task-reminder-policy';
+import { isThingsEveningPlaceholder } from './things-evening';
 import type { TranslateFn } from './i18n';
 import { NATIVE_HOST_CONTRACT_VERSION, NATIVE_HOST_MAX_WINDOW, type NativeHostResult } from './native-host-contract';
 import { createNativeRequestReceipts, requestProjects, requestRowId, withRequestProject } from './native-request-receipts';
@@ -127,6 +130,7 @@ export type NativeQuickCaptureView = QuickCaptureView & CaptureShortcuts & {
     reminderDefault: boolean;
     projectAreaLabel: string;
     startClock: string | null;
+    evening: boolean;
     /** The Date chip's labels, relative like the lists: the picked date, else one typed in the text ("tomorrow"). */
     dueChip: string | null;
     startChip: string | null;
@@ -215,7 +219,7 @@ const validCanvas = (value: unknown) => value === undefined || (isObjectRecord(v
     && (value.contexts === undefined || isStrings(value.contexts))
     && (value.tags === undefined || isStrings(value.tags))
     && (value.checklist === undefined || validChecklist(value.checklist))
-    && (value.reminderPolicy === undefined || value.reminderPolicy === 'send' || value.reminderPolicy === 'skip')
+    && (value.reminderPolicy === undefined || normalizeTaskReminderPolicy(value.reminderPolicy) !== undefined)
     && (value.repeat === undefined || ['daily', 'weekly', 'monthly', 'yearly'].some(rule => rule === value.repeat)));
 
 const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | 'sectionId' | 'audioDestination' | 'status' | 'startDefault' | 'canvas'>, (value: unknown) => boolean> = {
@@ -312,7 +316,7 @@ const CAPTURE_TASK_CHECKS: Partial<Record<keyof Task, (value: unknown) => boolea
     pushCount: (v) => v === 0, rev: (v) => v === 1, revBy: isNonemptyText,
     createdAt: isInstant, updatedAt: isInstant, completedAt: isInstant,
     isFocusedToday: (v) => typeof v === 'boolean', suppressMindwtrReminders: (v) => typeof v === 'boolean',
-    reminderPolicy: (v) => v === 'inherit' || v === 'send' || v === 'skip',
+    reminderPolicy: (v) => normalizeTaskReminderPolicy(v) !== undefined,
     checklist: validChecklist,
     priority: (v) => QUICK_CAPTURE_PRIORITY_OPTIONS.includes(v as TaskPriority),
     energyLevel: (v) => ['low', 'medium', 'high'].includes(v as string),
@@ -733,10 +737,12 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             ? formatTaskScheduleDisplay({ value, kind, relative: true, now: ctx.now, dateFormatting, t: ctx.t })?.label ?? null
             : null;
         const dueChip = typed(getQuickCapturePickedDueDate(options, ctx.formatDate) ?? parsed?.props.dueDate ?? parsed?.detectedDate?.date, 'due');
-        const startChip = typed(resolveQuickCaptureStart(options, parsed?.props.startTime), 'start');
+        const start = resolveQuickCaptureStart(options, parsed?.props.startTime);
+        const evening = isThingsEveningPlaceholder({ startTime: start, reminderPolicy: options.canvas?.reminderPolicy ?? 'inherit' });
+        const startChip = evening ? ctx.t('things.evening') : typed(start, 'start');
         return {
             ok: true,
-            value: { ...built, tagChoices: shortcuts.tagChoices, frequentContexts, dueChip, startChip,
+            value: { ...built, tagChoices: shortcuts.tagChoices, frequentContexts, dueChip, startChip, evening,
                 reminderDefault: ctx.settings.taskReminderDefault !== 'skip',
                 projectAreaLabel: projectArea ? ctx.areas.find(a => a.id === projectArea)?.name ?? '' : '',
                 startClock: options.startTime && isInstant(options.startTime) ? ctx.formatDate(new Date(options.startTime), 'HH:mm') : null,
@@ -938,13 +944,40 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         editQuickCapture(input: {
             text: string;
             options: QuickCaptureOptions;
-            edit: QuickCaptureEdit;
+            edit: QuickCaptureEdit | { type: 'thingsWhen'; schedule: NativeSchedule };
             picker?: NativeQuickCapturePickerInput;
         }): NativeHostResult<{ view: NativeQuickCaptureView; notice: QuickCaptureNotice | null }> {
             const draft = readDraft(input);
             if (!draft.ok) return draft;
             const picker = readPicker(input.picker);
             if (picker === false) return fail('INVALID_INPUT', 'picker must be project, area, context or priority');
+            if (input.edit?.type === 'thingsWhen') {
+                const schedule = readSchedule(input.edit.schedule);
+                if (!schedule) return fail('INVALID_INPUT', 'A valid schedule is required');
+                const { options, text } = draft.value;
+                const ctx = context();
+                const { value } = schedule;
+                if (schedule.field === 'dueDate') {
+                    const edit = value.kind === 'day' ? { type: 'setDueDay' as const, day: value.day } : { type: 'clearDueDate' as const };
+                    const edited = applyQuickCaptureEdit(options, edit, ctx);
+                    if (!edited) return fail('INVALID_INPUT', 'Invalid deadline');
+                    const shown = view(text, edited.options, picker);
+                    return shown.ok ? { ok: true, value: { view: shown.value, notice: null } } : shown;
+                }
+                const canvas = options.canvas;
+                const patch = schedulePatch({
+                    status: canvas?.status ?? options.status ?? 'inbox', startTime: options.startTime ?? undefined,
+                    isFocusedToday: options.focus, reminderPolicy: canvas?.reminderPolicy ?? 'inherit',
+                }, schedule, ctx.now);
+                if (!patch) return fail('INVALID_INPUT', 'Invalid start');
+                const startTime = patch.startTime?.includes('T') ? safeParseDate(patch.startTime)?.toISOString() : patch.startTime;
+                const shown = view(text, {
+                    ...options, startTime: startTime ?? null, focus: patch.isFocusedToday ?? options.focus,
+                    canvas: { ...canvas, status: patch.status === 'next' || patch.status === 'someday' ? patch.status : canvas?.status,
+                        reminderPolicy: patch.reminderPolicy ?? canvas?.reminderPolicy },
+                }, picker);
+                return shown.ok ? { ok: true, value: { view: shown.value, notice: null } } : shown;
+            }
             if (!isEdit(input.edit)) return fail('INVALID_INPUT', 'edit is not a valid capture edit');
             const ctx = context();
             const edited = applyQuickCaptureEdit(draft.value.options, input.edit, {
