@@ -160,7 +160,7 @@ class MenuPage(val list: String, val view: JSONObject, val params: JSONObject, v
         return MenuPage(list, view, params, items + window.menuItems(), paged, bulk, groups)
     }
     fun withCollection(name: String, items: List<JSONObject>) = MenuPage(list, view, params, this.items, paged + (name to items), bulk, thingsGroups)
-    fun withBulk(bulk: JSONObject?) = MenuPage(list, view, params, items, paged, bulk)
+    fun withBulk(bulk: JSONObject?) = MenuPage(list, view, params, items, paged, bulk, thingsGroups)
 }
 
 
@@ -497,6 +497,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         val own = own(list)
         val kept = { names: List<String> -> JSONObject().apply { for (name in names) if (own.has(name)) put(name, own.get(name)) } }
         return when (list) {
+            in THINGS_LISTS -> JSONObject().put("collapsedGroupIds", GroupCollapse.all(prefs, list, 200))
             "waiting" -> JSONObject().put("person", own.optString("person"))
 
             "someday" -> kept(listOf("sortBy", "groupBy", "showDetails", "filters")).put("projectsInSections", true)

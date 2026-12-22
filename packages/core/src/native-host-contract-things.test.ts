@@ -57,4 +57,6 @@ it('excludes repeat projections from selection and rejects stale windows after a
     expect(host.getThingsListView({ list, offset: 1, limit: 1, revision: first.revision }))
         .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
     expect(unwrap(host.getBulkActions({ list, selectAll: {} })).selectedCount).toBe(1);
+    const params = { collapsedGroupIds: [`day:${getThingsUpcomingDays(new Date())[0]}`] };
+    expect(unwrap(host.getBulkActions({ list, params, selectAll: {} })).selectedCount).toBe(0);
 });

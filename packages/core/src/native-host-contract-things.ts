@@ -2,7 +2,7 @@ import { isAreaFilterSelectionActive, resolveAreaFilterSelection, taskMatchesAre
 import { filterCalendarEventsForAreas } from './external-calendar-ingestion';
 import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult, type NativeTaskRow } from './native-host-contract';
 import { readCalendarFeed, type NativeCalendarFeed } from './native-host-contract-calendar';
-import { fail, isObjectRecord, isPaging, paramsKey, type MenuViewDeps, type PageInput } from './native-host-contract-menu-views';
+import { fail, isObjectRecord, isPaging, isText, paramsKey, type MenuViewDeps, type PageInput } from './native-host-contract-menu-views';
 import type { createQuickCaptureMethods, NativeQuickCaptureView } from './native-host-contract-quick-capture';
 import { createQuickCaptureOptions, resolveQuickCaptureDefaultAreaId } from './quick-capture-model';
 import { isProjectedRecurringTask } from './recurrence';
@@ -25,11 +25,12 @@ type ThingsView = {
     version: number;
     revision: string;
     title: string;
+    groupBy: string;
     validUntil: number;
     total: number;
     items: ThingsItem[];
     groups: {
-        id: string; kind: string; key: string; title: string; start: number; count: number;
+        id: string; kind: string; key: string; title: string; start: number; count: number; collapsed: boolean;
         number: string | null; weekday: string | null;
         events: { time: string; title: string }[];
     }[];
@@ -49,8 +50,28 @@ function listInput(list: NativeThingsList, now: Date, feed?: NonNullable<ReturnT
     return { list, now, tasks, projects: state._allProjects, areas, events };
 }
 
-export function thingsSelectionIds(list: NativeThingsList): string[] {
-    const content = buildThingsListContent(listInput(list, new Date()));
+function readFolds(ids: unknown): Set<string> | null {
+    if (ids === undefined) return new Set();
+    if (!Array.isArray(ids) || ids.length > 200 || !ids.every(id => isText(id) && id && id !== 'main')) return null;
+    return new Set(ids);
+}
+
+function visibleContent(input: ThingsListInput, folded: Set<string>): ThingsListContent {
+    const content = buildThingsListContent(input);
+    if (!folded.size) return content;
+    let hideProjects = false;
+    const groups = content.groups.flatMap(group => {
+        if (group.kind === 'area') hideProjects = folded.has(group.id);
+        if (group.kind === 'project' && hideProjects) return [];
+        return [folded.has(group.id) ? { ...group, tasks: [], events: [] } : group];
+    });
+    return { ...content, groups };
+}
+
+export function thingsSelectionIds(list: NativeThingsList, params: Record<string, unknown>): string[] | null {
+    const folded = readFolds(params.collapsedGroupIds);
+    if (!folded || Object.keys(params).some(key => key !== 'collapsedGroupIds')) return null;
+    const content = visibleContent(listInput(list, new Date()), folded);
     return content.groups.flatMap(group => group.tasks.filter(task => !isProjectedRecurringTask(task)).map(task => task.id));
 }
 
@@ -58,20 +79,22 @@ export function createThingsMethods(deps: ThingsDeps) {
     let cached: { revision: string; input: ThingsListInput; content: ThingsListContent } | undefined;
 
     return {
-        getThingsListView(input: PageInput & { list: NativeThingsList; calendar?: NativeCalendarFeed }): NativeHostResult<ThingsView> {
+        getThingsListView(input: PageInput & { list: NativeThingsList; calendar?: NativeCalendarFeed; collapsedGroupIds?: string[] }): NativeHostResult<ThingsView> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
             if (!isObjectRecord(input) || !isList(input.list) || !isPaging(input)) {
                 return fail('INVALID_INPUT', 'A Things list, a bounded window and a revision for later pages are required');
             }
+            const folded = readFolds(input.collapsedGroupIds);
+            if (!folded) return fail('INVALID_INPUT', 'Invalid collapsed groups');
             const feed = readCalendarFeed(input.calendar);
             if (!feed) return fail('INVALID_INPUT', 'A valid calendar feed is required');
             const now = new Date();
-            const revision = `${deps.revision(now)}:${input.list}:${paramsKey([feed.calendars, feed.events])}`;
+            const revision = `${deps.revision(now)}:${input.list}:${paramsKey([input.collapsedGroupIds, feed.calendars, feed.events])}`;
             if (input.revision !== undefined && input.revision !== revision) return fail('STALE_REVISION', 'The list changed; read it again');
             if (cached?.revision !== revision) {
                 const source = listInput(input.list, now, feed);
-                cached = { revision, input: source, content: buildThingsListContent(source) };
+                cached = { revision, input: source, content: visibleContent(source, folded) };
             }
             const t = deps.t();
             const formatDate = deps.formatDate();
@@ -95,7 +118,7 @@ export function createThingsMethods(deps: ThingsDeps) {
                 }
                 const { id, kind, key, title, start, count } = group;
                 return {
-                    id, kind, key, title, start, count,
+                    id, kind, key, title, start, count, collapsed: folded.has(id),
                     number: kind === 'day' ? formatDate(key, 'd') : null,
                     weekday: kind === 'day' ? formatDate(key, 'EEEE') : null,
                     events: group.events.map(event => ({
@@ -104,7 +127,7 @@ export function createThingsMethods(deps: ThingsDeps) {
                 };
             });
             return { ok: true, value: {
-                version: NATIVE_HOST_CONTRACT_VERSION, revision, title: view.title, validUntil: view.validUntil, total: view.total, groups, items,
+                version: NATIVE_HOST_CONTRACT_VERSION, revision, title: view.title, groupBy: input.list, validUntil: view.validUntil, total: view.total, groups, items,
             } };
         },
 

@@ -386,8 +386,8 @@ export function createBulkActionMethods(deps: BulkActionDeps) {
             return fail('INVALID_INPUT', 'The list view\'s own params are required (filters as returned, no filterEdit or paging)');
         }
         if (list === 'today' || list === 'upcoming' || list === 'anytime') {
-            if (Object.keys(params).length) return fail('INVALID_INPUT', 'Things lists have no selection parameters');
-            const ids = thingsSelectionIds(list);
+            const ids = thingsSelectionIds(list, params);
+            if (!ids) return fail('INVALID_INPUT', 'Invalid Things selection parameters');
             return { ok: true, value: { revision: selectAllRevision(ids), rows: ids.map(id => ({ id, readOnly: false })) } };
         }
         const projectParams = list === 'project' ? readProjectBulkParams(params) : null;
