@@ -1,7 +1,7 @@
 import { ChecklistField } from '../Task/TaskForm/ChecklistField';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createTaskDraft, setTaskDraftField, taskDraftToChangedUpdatePatch } from '@mindwtr/core/task-draft';
-import { DEFAULT_PROJECT_COLOR, useTaskStore, type Task } from '@mindwtr/core';
+import { DEFAULT_PROJECT_COLOR, useTaskStore, type Task, type ThingsInsertion } from '@mindwtr/core';
 import { useLanguage } from '../../contexts/language-context';
 import { useUiStore } from '../../store/ui-store';
 import { TaskThingsCard } from '../Task/TaskThingsCard';
@@ -11,9 +11,11 @@ import { saveListChange } from './things-lists';
 
 export function ThingsComposer({
     initial,
+    insertion,
     onClose,
 }: {
     initial: Partial<Task>;
+    insertion?: ThingsInsertion;
     onClose: (id?: string) => void;
 }) {
     const { t, language } = useLanguage();
@@ -63,7 +65,7 @@ export function ThingsComposer({
                         ...(done ? { status: 'done' as const } : {}),
                         checklist: items,
                     },
-                    { captureId: base.id },
+                    { captureId: base.id, insertion },
                 )
                 .then((result) => {
                     if (!result.success) {
@@ -90,7 +92,7 @@ export function ThingsComposer({
                 });
             return pending.current;
         },
-        [base, initial, t],
+        [base, initial, insertion, t],
     );
     useEffect(
         () =>

@@ -1,4 +1,6 @@
-import { listenThingsCommands } from '../../lib/things-desktop';
+import { flushSync } from 'react-dom';
+import { plusDragType } from './magic-plus';
+import { dispatchThingsCommand, listenThingsCommands } from '../../lib/things-desktop';
 import { moveSidebarItem, type SidebarEdge } from './things-sidebar-order';
 import { ThingsSidebarFrame } from './ThingsSidebarFrame';
 import { ThingsListActions } from './ThingsListActions';
@@ -118,6 +120,15 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
         }
     };
     const onDrop = (e: DragEvent, id: string) => {
+        if (e.dataTransfer.types.includes(plusDragType)) {
+            const list = desktopList(id);
+            if (!list || list === 'logbook') return;
+            e.preventDefault();
+            endDrag();
+            flushSync(() => open(id));
+            dispatchThingsCommand('newTask');
+            return;
+        }
         if (drag) {
             e.preventDefault();
             endDrag();
@@ -182,6 +193,15 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
                         const rect = e.currentTarget.getBoundingClientRect();
                         setEdge(drag.startsWith('project:') && id.startsWith('area:') ? 'inside' :
                             e.clientY < rect.top + rect.height / 2 ? 'before' : 'after');
+                        setDrop(id);
+                        return;
+                    }
+                    if (e.dataTransfer.types.includes(plusDragType)) {
+                        const list = desktopList(id);
+                        if (!list || list === 'logbook') return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'copy';
+                        setEdge('inside');
                         setDrop(id);
                         return;
                     }

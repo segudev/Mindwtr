@@ -1468,3 +1468,28 @@ body:has([data-things-quick-window]) [data-dialog-overlay] {
     height: 16px;
     font-size: 12px;
 }
+
+.things-plus-line {
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+    left: clamp(24px, 7.8vw, 64px);
+    right: clamp(24px, 7.8vw, 64px);
+    height: 2px;
+    background: var(--things-accent);
+    border-radius: 2px;
+}
+.things-plus-line[data-heading] {
+    margin-left: -20px;
+    height: 4px;
+    background: hsl(var(--foreground));
+}
+.things-plus-line[data-heading]::before {
+    content: '';
+    display: block;
+    margin-top: -5px;
+    width: 4px;
+    height: 14px;
+    background: inherit;
+    border-radius: 2px;
+}
