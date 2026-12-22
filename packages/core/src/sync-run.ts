@@ -962,9 +962,7 @@ class SharedSyncRunMachine {
 
     }
 
-    private async readRemoteForCycle(requireMutationFence = false): Promise<AppData | null> {
-        if (requireMutationFence) {
-        }
+    private async readRemoteForCycle(): Promise<AppData | null> {
         if (this.state.readCheckRemoteData !== undefined) {
             const data = this.state.readCheckRemoteData;
             this.state.readCheckRemoteData = undefined;
@@ -978,23 +976,16 @@ class SharedSyncRunMachine {
             return null;
         }
         await this.ensureNetwork();
-        try {
-            const raw = await this.requireIo().readRemote();
-
-            const parsed = raw == null ? null : traceSection('sync:parseRemote', () => parseSyncDocument(raw, 'remote'));
-            this.state.remoteLegacyAttachmentsChanged = parsed?.ok === true
-                && parsed.legacyAttachmentsChanged === true;
-            if (parsed && !parsed.ok) {
-                throw new Error(`Invalid remote sync payload: ${parsed.errors.slice(0, 3).join('; ')}`);
-            }
-            const data = parsed?.data ?? null;
-
-            this.rememberRemoteForCompare(data);
-            return data;
-        } catch (error) {
-
-            throw error;
+        const raw = await this.requireIo().readRemote();
+        const parsed = raw == null ? null : traceSection('sync:parseRemote', () => parseSyncDocument(raw, 'remote'));
+        this.state.remoteLegacyAttachmentsChanged = parsed?.ok === true
+            && parsed.legacyAttachmentsChanged === true;
+        if (parsed && !parsed.ok) {
+            throw new Error(`Invalid remote sync payload: ${parsed.errors.slice(0, 3).join('; ')}`);
         }
+        const data = parsed?.data ?? null;
+        this.rememberRemoteForCompare(data);
+        return data;
     }
 
     private async readRemoteFingerprint(): Promise<string | null> {
@@ -1702,7 +1693,7 @@ assertNoPendingAttachmentUploads(data);
                 return data;
             },
             readRemote: async () => {
-                const data = await this.readRemoteForCycle(true);
+                const data = await this.readRemoteForCycle();
                 this.notifier.tracePayload?.('read-remote', data, { backend: this.backend });
                 return data;
             },

@@ -8,17 +8,15 @@ if (!newVersion) {
 }
 
 if (!/^\d+\.\d+\.\d+$/.test(newVersion)) {
-    console.error('Error: App/package version must be a stable x.y.z version. For RC releases, pass the RC tag to scripts/bump-version.sh so it can derive the stable base version.');
+    console.error('Error: App/package version must be a stable x.y.z version.');
     process.exit(1);
 }
 
 const jsonFiles = [
     'package.json',
     'apps/desktop/package.json',
-    'apps/mobile/package.json',
     'apps/cloud/package.json',
     'packages/core/package.json',
-    'apps/mobile/app.json',
     'apps/desktop/src-tauri/tauri.conf.json'
 ];
 
@@ -41,13 +39,11 @@ jsonFiles.forEach(file => {
 
             let updated = false;
 
-
             if (json.version) {
                 console.log(`Updating ${file} version from ${json.version} to ${newVersion}`);
                 json.version = newVersion;
                 updated = true;
             }
-
 
             if (Array.isArray(json.packages)) {
                 json.packages.forEach((pkg, index) => {
@@ -58,13 +54,6 @@ jsonFiles.forEach(file => {
                         updated = true;
                     }
                 });
-            }
-
-
-            if (json.expo && json.expo.version) {
-                console.log(`Updating ${file} (expo) version from ${json.expo.version} to ${newVersion}`);
-                json.expo.version = newVersion;
-                updated = true;
             }
 
             if (updated) {
@@ -138,6 +127,12 @@ cargoLockFiles.forEach(file => {
         process.exit(1);
     }
 });
+
+const androidVersionPath = path.resolve(__dirname, '..', 'apps/android-native/version.properties');
+const androidVersion = fs.readFileSync(androidVersionPath, 'utf8');
+fs.writeFileSync(androidVersionPath, androidVersion
+    .replace(/^versionName=.*$/m, `versionName=${newVersion}`)
+    .replace(/^versionCode=(\d+)$/m, (_, code) => `versionCode=${Number(code) + 1}`));
 
 console.log('\nRunning bun install to update lockfile...');
 try {

@@ -7,7 +7,6 @@ node_modules/
 
 # Build outputs
 dist/
-dist-electron/
 build/
 .vite/
 *.tsbuildinfo
@@ -46,25 +45,9 @@ coverage/
 test-results/
 .perf/
 
-# Mobile (Expo)
-apps/mobile/.expo/
-apps/mobile/.expo-shared/
-.expo/
-apps/mobile/android/
-apps/mobile/ios/*
-!apps/mobile/ios/ci_scripts/
-apps/mobile/build
+# Android packages
 *.apk
 *.aab
-*.ipa
-
-# EAS build artifacts
-apps/mobile/eas-build-*
-.eas/
-
-# Desktop (Electron)
-apps/desktop/dist/
-apps/desktop/dist-electron/
 
 # Desktop (Tauri)
 apps/desktop/src-tauri/target/
@@ -73,22 +56,7 @@ apps/desktop/src-tauri/embedded.provisionprofile
 
 # Lock files (using bun)
 package-lock.json
-!apps/mobile/package-lock.json
-!apps/desktop/package-lock.json
-!packages/core/package-lock.json
-!tools/eas-cli/package-lock.json
-!apps/android-native/build-tools/package-lock.json
 yarn.lock
-
-# AUR build artifacts
-aur/*.pkg.tar.zst
-aur/*.deb
-aur/pkg/
-aur/src/
-
-# Flatpak build cache
-.flatpak-builder/
-build-dir/
 
 # Agent files
 /CONTEXT.md
@@ -119,6 +87,3 @@ pnpm-workspace.yaml
 
 # Brainstorming/implementation working files (decisions distilled to docs/adr/)
 docs/superpowers/
-
-# CMake build caches from native module builds; Metro's watcher crashes on their transient dirs
-apps/mobile/modules/*/android/.cxx/

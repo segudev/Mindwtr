@@ -5,6 +5,7 @@ declare module 'bun:sqlite' {
       all: (...args: any[]) => any[];
       get: (...args: any[]) => any;
       run: (...args: any[]) => { changes?: number };
+      finalize: () => void;
     };
     pragma?(sql: string): void;
     exec(sql: string): void;

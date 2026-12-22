@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    DEFAULT_IMPORT_SOURCE_LIMITS,
     MAX_BACKUP_SOURCE_BYTES,
     type AppData,
     type Task,
 } from '@mindwtr/core';
-import type { ParsedTodoistProject } from '@mindwtr/core/todoist-import';
 
 const emptyData: AppData = {
     tasks: [],
@@ -107,25 +105,9 @@ vi.mock('./app-log', () => ({
 import {
     createDesktopRecoverySnapshot,
     exportDesktopCsv,
-    importDesktopMicrosoftTodoData,
-    importDesktopTodoistData,
-    inspectDesktopMicrosoftTodoImport,
-    inspectDesktopMindwtrCsvImport,
     inspectDesktopBackup,
     mergeDesktopBackup,
 } from './data-transfer';
-
-const parsedProjects: ParsedTodoistProject[] = [{
-    name: 'Todoist',
-    sections: [],
-    checklistItemCount: 0,
-    recurringCount: 0,
-    tasks: [{
-        title: 'Imported task',
-        tags: [],
-        checklist: [],
-    }],
-}];
 
 describe('desktop data transfer', () => {
     beforeEach(() => {
@@ -145,49 +127,6 @@ describe('desktop data transfer', () => {
         nativePickerMocks.stat.mockResolvedValue({ size: 0 });
         nativePickerMocks.readFile.mockResolvedValue(new Uint8Array());
         nativePickerMocks.writeTextFile.mockResolvedValue(undefined);
-    });
-
-    it('aborts Todoist import when local data changes before the full snapshot write', async () => {
-        storageMocks.getData.mockImplementation(async () => {
-            storeStateRef.current = {
-                ...storeStateRef.current,
-                lastDataChangeAt: 2,
-            };
-            return emptyData;
-        });
-
-        await expect(importDesktopTodoistData(parsedProjects)).rejects.toMatchObject({
-            name: 'LocalSyncAbort',
-        });
-
-        expect(storageMocks.saveData).not.toHaveBeenCalled();
-        expect(storeStateRef.current.fetchData).not.toHaveBeenCalled();
-        expect(coreMocks.flushPendingSave).toHaveBeenCalledOnce();
-        expect(storageMocks.getData).toHaveBeenCalledOnce();
-        expect(logMocks.logInfo).toHaveBeenCalledWith(
-            'Data transfer aborted after local data changed',
-            expect.objectContaining({
-                scope: 'transfer',
-                extra: expect.objectContaining({
-                    operation: 'importTodoist',
-                    snapshotChangeAt: '1',
-                    currentChangeAt: '2',
-                }),
-            })
-        );
-    });
-
-    it('persists and refreshes after a guarded Todoist import', async () => {
-        const transfer = await importDesktopTodoistData(parsedProjects);
-
-        expect(transfer.snapshotName).toBeNull();
-        expect(transfer.result.importedTaskCount).toBe(1);
-        expect(coreMocks.flushPendingSave).toHaveBeenCalledOnce();
-        expect(storageMocks.getData).toHaveBeenCalledOnce();
-        expect(storageMocks.saveData).toHaveBeenCalledWith(expect.objectContaining({
-            tasks: [expect.objectContaining({ title: 'Imported task' })],
-        }));
-        expect(storeStateRef.current.fetchData).toHaveBeenCalledWith({ silent: true });
     });
 
     it('keeps local tasks when merging a backup and reports what the backup added', async () => {
@@ -232,67 +171,6 @@ describe('desktop data transfer', () => {
         syncServiceMocks.createDataSnapshot.mockResolvedValue(null);
 
         await expect(createDesktopRecoverySnapshot()).rejects.toThrow('Could not create a recovery snapshot');
-    });
-
-    it('rejects an oversized native import before reading it into memory', async () => {
-        runtimeRef.isTauri = true;
-        nativePickerMocks.stat.mockResolvedValue({
-            size: DEFAULT_IMPORT_SOURCE_LIMITS.maxInputBytes + 1,
-        });
-
-        await expect(inspectDesktopMindwtrCsvImport()).rejects.toThrow(
-            'Choose a file no larger than 16 MB',
-        );
-
-        expect(nativePickerMocks.readFile).not.toHaveBeenCalled();
-    });
-
-    it('inspects a native Outlook Tasks CSV without saving, then snapshots before writing it', async () => {
-        runtimeRef.isTauri = true;
-        const contents = new TextEncoder().encode('Subject,Status,Notes\nImported task,Not Started,Imported notes');
-        nativePickerMocks.open.mockResolvedValue('/home/dd/Outlook Tasks.csv');
-        nativePickerMocks.stat.mockResolvedValue({ size: contents.length });
-        nativePickerMocks.readFile.mockResolvedValue(contents);
-
-        const preview = await inspectDesktopMicrosoftTodoImport();
-
-        expect(nativePickerMocks.open).toHaveBeenCalledWith(expect.objectContaining({
-            filters: [expect.objectContaining({ extensions: ['csv'] })],
-        }));
-        expect(preview).toMatchObject({ valid: true, preview: { taskCount: 1, projectCount: 1 } });
-        expect(syncServiceMocks.createDataSnapshot).not.toHaveBeenCalled();
-        expect(storageMocks.saveData).not.toHaveBeenCalled();
-        if (!preview?.parsedData) throw new Error('Expected parsed Outlook Tasks CSV');
-
-        const imported = await importDesktopMicrosoftTodoData(preview.parsedData);
-
-        expect(imported).toMatchObject({ snapshotName: 'data.snapshot.json', result: { importedTaskCount: 1 } });
-        expect(syncServiceMocks.createDataSnapshot.mock.invocationCallOrder[0])
-            .toBeLessThan(storageMocks.saveData.mock.invocationCallOrder[0]);
-        expect(storageMocks.saveData).toHaveBeenCalledWith(expect.objectContaining({
-            tasks: [expect.objectContaining({ title: 'Imported task', description: 'Imported notes' })],
-            projects: [expect.objectContaining({ title: 'Outlook Tasks' })],
-        }));
-        expect(logMocks.logInfo).toHaveBeenCalledWith(
-            'Microsoft To Do import complete',
-            expect.objectContaining({
-                force: true,
-                extra: expect.objectContaining({ releaseCheck: 'v1.3.10/microsoft-todo-import', tasks: '1' }),
-            }),
-        );
-    });
-
-    it('returns when the web file chooser is cancelled', async () => {
-        const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
-            expect(this.accept).toBe('.csv,text/csv');
-            this.dispatchEvent(new Event('cancel'));
-        });
-        try {
-            await expect(inspectDesktopMicrosoftTodoImport()).resolves.toBeNull();
-            expect(storageMocks.saveData).not.toHaveBeenCalled();
-        } finally {
-            click.mockRestore();
-        }
     });
 
     it('rejects an oversized native backup before reading it into memory', async () => {

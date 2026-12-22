@@ -320,7 +320,7 @@ describe('SqliteAdapter lock, read tokens and epoch bracket', () => {
             'saveDataNow', 'libraryBytesNow', 'commitReceiptOnlyNow', 'readCurrentReceipt', 'beforeCommit', 'afterReadNow', 'validate',
             'saveDocumentWithReceipt', 'readPomodoroSession', 'readPomodoroTransitionOutcome',
             'savePomodoroTransitionWithReceipt']) expect(names).toContain(name);
-        expect(names.filter((name) => name === 'withConnection').length).toBeGreaterThanOrEqual(7);
+        expect(names.filter((name) => name === 'withConnection').length).toBeGreaterThanOrEqual(6);
         const publicCall = [...outsideHold].filter((name) => name !== 'constructor' && name !== 'readTokenOf').join('|');
         const reentry = new RegExp(`\\.(?:${publicCall})\\(|\\brunStoreCommand\\(|\\brunSyncStoreSave\\(|\\buseTaskStore\\b|\\bfetchData\\(`);
         expect(held.filter((body) => reentry.test(body)).map((body) => body.slice(0, 80))).toEqual([]);

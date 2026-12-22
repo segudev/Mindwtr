@@ -421,6 +421,7 @@ export class SqliteAdapter {
     private lastKnownRowVersions: Map<SqliteEntityTable, Map<string, SqliteKnownRowVersion>> | null = null;
 
     private lastObservedExternalChangeEpoch: number | undefined;
+    private lastSaveDataStats: SqliteSaveDataStats | null = null;
 
     private writesStarted = 0;
 
@@ -1386,6 +1387,10 @@ export class SqliteAdapter {
         }
     }
 
+    getLastSaveDataStats(): SqliteSaveDataStats | null {
+        return this.lastSaveDataStats;
+    }
+
     protected async beforeDataWrite(_data: AppData): Promise<void> {}
 
     protected async beforeCommit(_write: { data: AppData } | { task: Task }): Promise<void> {}
@@ -1915,6 +1920,7 @@ export class SqliteAdapter {
             stats.commitMs = Date.now() - commitStartedAt;
             this.lastSavedFingerprints = nextSave;
             this.lastKnownRowVersions = nextKnownRows;
+            this.lastSaveDataStats = stats;
             if (token) this.readTokens.set(data, { epoch: token.epoch, generation: this.generation });
         } catch (error) {
             await this.client.run('ROLLBACK').catch((rollbackError) => {

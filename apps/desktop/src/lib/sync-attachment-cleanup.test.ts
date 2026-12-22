@@ -18,16 +18,12 @@ const invokeNative = vi.hoisted(() => vi.fn());
 const appLog = vi.hoisted(() => ({ logInfo: vi.fn(), logWarn: vi.fn() }));
 
 const coreMocks = vi.hoisted(() => ({
-    webdavDeleteFile: vi.fn(),
-    webdavDeleteFileVersioned: vi.fn(),
-    webdavHeadFile: vi.fn(),
+    cloudDeleteFile: vi.fn(),
 }));
 
 vi.mock('@mindwtr/core', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@mindwtr/core')>()),
-    webdavDeleteFile: coreMocks.webdavDeleteFile,
-    webdavDeleteFileVersioned: coreMocks.webdavDeleteFileVersioned,
-    webdavHeadFile: coreMocks.webdavHeadFile,
+    cloudDeleteFile: coreMocks.cloudDeleteFile,
 }));
 
 vi.mock('@tauri-apps/plugin-fs', () => fsMocks);
@@ -56,15 +52,10 @@ const buildData = (): AppData => ({
 
 const buildDeps = (): AttachmentCleanupDeps => ({
     getCloudConfig: vi.fn(async () => ({ url: '', token: '' })),
-    getCloudProvider: vi.fn(async () => 'selfhosted' as const),
-    getDropboxAccessToken: vi.fn(async () => ''),
-    getDropboxAppKey: vi.fn(async () => ''),
     getTauriFetch: vi.fn(async () => undefined),
-    getWebDavConfig: vi.fn(async () => ({ url: '', username: '' })),
     isTauriRuntimeEnv: vi.fn(() => true),
     logSyncInfo: vi.fn(),
     logSyncWarning: vi.fn(),
-    resolveWebdavPassword: vi.fn(async () => ''),
 });
 
 describe('desktop attachment cleanup freshness', () => {
@@ -200,43 +191,8 @@ describe('desktop attachment cleanup freshness', () => {
         expect(cleaned.settings.attachments?.pendingRemoteDeletes).toBeUndefined();
     });
 
-    it('deletes a remote orphan without a version on a server that provides no strong ETag', async () => {
-
-
-        const appData: AppData = {
-            ...buildData(),
-            settings: { attachments: { pendingRemoteDeletes: [{
-                cloudKey: 'attachments/orphan-1.png',
-                title: 'orphan-1.png',
-                attempts: 3,
-                lastErrorAt: '2026-09-02T00:00:00.000Z',
-            }] } },
-        };
-        const deps = buildDeps();
-        vi.mocked(deps.getWebDavConfig).mockResolvedValue({
-            url: 'https://dav.example.com/mindwtr/',
-            username: 'alice',
-        });
-        fsMocks.readDir.mockResolvedValue([]);
-        coreMocks.webdavHeadFile.mockResolvedValue({ exists: true, etag: undefined });
-        coreMocks.webdavDeleteFile.mockResolvedValue(undefined);
-
-        const result = await cleanupOrphanedAttachments(
-            appData,
-            'webdav',
-            deps,
-            { ensureLocalSnapshotFresh: vi.fn() },
-        );
-
-        expect(coreMocks.webdavDeleteFileVersioned).not.toHaveBeenCalled();
-        expect(coreMocks.webdavDeleteFile).toHaveBeenCalledTimes(1);
-        expect(coreMocks.webdavDeleteFile.mock.calls[0]?.[0]).toBe('https://dav.example.com/mindwtr/attachments/orphan-1.png');
-        expect(result.settings.attachments?.pendingRemoteDeletes).toBeUndefined();
-        expect(deps.logSyncWarning).not.toHaveBeenCalled();
-    });
 
     it('names the error class and sanitized message when a remote delete fails', async () => {
-
 
         const appData: AppData = {
             ...buildData(),
@@ -246,22 +202,21 @@ describe('desktop attachment cleanup freshness', () => {
             }] } },
         };
         const deps = buildDeps();
-        vi.mocked(deps.getWebDavConfig).mockResolvedValue({
-            url: 'https://dav.example.com/mindwtr/',
-            username: 'alice',
+        vi.mocked(deps.getCloudConfig).mockResolvedValue({
+            url: 'https://cloud.example.com/v1/data',
+            token: 'token',
         });
         fsMocks.readDir.mockResolvedValue([]);
-        coreMocks.webdavHeadFile.mockResolvedValue({ exists: true, etag: '"v1"' });
         const remoteError = new Error(
-            'https://dav.example.com/mindwtr/attachments/orphan-2.png PRECONDITION FAILED',
+            'https://cloud.example.com/v1/attachments/orphan-2.png PRECONDITION FAILED',
         );
-        remoteError.name = 'WebDavError';
+        remoteError.name = 'CloudHttpError';
         (remoteError as Error & { status?: number }).status = 409;
-        coreMocks.webdavDeleteFileVersioned.mockRejectedValue(remoteError);
+        coreMocks.cloudDeleteFile.mockRejectedValue(remoteError);
 
         await cleanupOrphanedAttachments(
             appData,
-            'webdav',
+            'cloud',
             deps,
             { ensureLocalSnapshotFresh: vi.fn() },
         );
@@ -272,7 +227,7 @@ describe('desktop attachment cleanup freshness', () => {
         expect(loggedError).toBeInstanceOf(Error);
         const loggedMessage = (loggedError as Error).message;
         expect(loggedMessage).toContain('(409)');
-        expect(loggedMessage).toContain('WebDavError');
+        expect(loggedMessage).toContain('CloudHttpError');
         expect(loggedMessage).toContain('PRECONDITION FAILED');
         expect(loggedMessage).not.toContain('https://');
     });
@@ -292,23 +247,21 @@ describe('desktop attachment cleanup freshness', () => {
             settings: { attachments: { pendingRemoteDeletes } },
         };
         const deps = buildDeps();
-        vi.mocked(deps.getWebDavConfig).mockResolvedValue({
-            url: 'https://dav.example.com/mindwtr/',
-            username: 'alice',
+        vi.mocked(deps.getCloudConfig).mockResolvedValue({
+            url: 'https://cloud.example.com/v1/data',
+            token: 'token',
         });
         fsMocks.readDir.mockResolvedValue([]);
-        coreMocks.webdavHeadFile.mockResolvedValue({ exists: true, etag: '"v1"' });
-        coreMocks.webdavDeleteFileVersioned.mockResolvedValue(undefined);
+        coreMocks.cloudDeleteFile.mockResolvedValue(undefined);
 
         const firstPass = await cleanupOrphanedAttachments(
             appData,
-            'webdav',
+            'cloud',
             deps,
             { ensureLocalSnapshotFresh: vi.fn() },
         );
 
-        expect(coreMocks.webdavHeadFile).toHaveBeenCalledTimes(25);
-        expect(coreMocks.webdavDeleteFileVersioned).toHaveBeenCalledTimes(25);
+        expect(coreMocks.cloudDeleteFile).toHaveBeenCalledTimes(25);
         expect(firstPass.settings.attachments?.pendingRemoteDeletes).toEqual([
             pendingRemoteDeletes[25],
         ]);
@@ -319,13 +272,12 @@ describe('desktop attachment cleanup freshness', () => {
 
         const secondPass = await cleanupOrphanedAttachments(
             firstPass,
-            'webdav',
+            'cloud',
             deps,
             { ensureLocalSnapshotFresh: vi.fn() },
         );
 
-        expect(coreMocks.webdavHeadFile).toHaveBeenCalledTimes(26);
-        expect(coreMocks.webdavDeleteFileVersioned).toHaveBeenCalledTimes(26);
+        expect(coreMocks.cloudDeleteFile).toHaveBeenCalledTimes(26);
         expect(secondPass.settings.attachments?.pendingRemoteDeletes).toBeUndefined();
     });
 });
@@ -363,7 +315,6 @@ describe('deleteAttachmentFile', () => {
     });
 
     it('removes the profile copy a relocated portable install left under a stale path', async () => {
-
 
         fsMocks.remove.mockReset();
         fsMocks.exists.mockImplementation(async (path: string) => path === '/new-profile/attachments/a1.pdf');
@@ -418,7 +369,6 @@ describe('deleteAttachmentFile', () => {
 
     it('treats a native absence proof as cleaned', async () => {
 
-
         fsMocks.remove.mockReset();
         fsMocks.exists.mockResolvedValue(true);
         const logSyncWarning = vi.fn();
@@ -431,7 +381,6 @@ describe('deleteAttachmentFile', () => {
 
         expect(logSyncWarning).not.toHaveBeenCalled();
     });
-
 
     it('does not claim cleanup after a refused native read', async () => {
         fsMocks.exists.mockResolvedValue(true);
@@ -446,7 +395,6 @@ describe('deleteAttachmentFile', () => {
 
         expect(logSyncWarning).toHaveBeenCalledTimes(1);
     });
-
 
     it('redacts the attachment path from a string rejection before it is logged', async () => {
         fsMocks.remove.mockReset();

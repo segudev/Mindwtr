@@ -5,8 +5,6 @@ import { runToEnd } from './cooperative';
 import { cloneAppDataPass } from './sync-runtime-utils';
 import type { AppData } from './types';
 import {
-    CLOUD_PROVIDER_DROPBOX,
-    CLOUD_PROVIDER_SELF_HOSTED,
     DEFAULT_ATTACHMENT_CLEANUP_INTERVAL_MS,
     LocalSyncAbort,
     applySyncedDataToStore,
@@ -17,7 +15,6 @@ import {
     loadLeavesStorePass,
     prepareSyncedDataPublishPass,
     getInMemorySyncChangeFingerprint,
-    normalizeCloudProvider,
     shouldRunAttachmentCleanup,
 } from './sync-client-helpers';
 
@@ -101,7 +98,6 @@ describe('sync-client-helpers', () => {
 
         expect(useTaskStore.getState()._tasksById.get('t2')).toBe(before._allTasks[1]);
 
-
         useTaskStore.setState(before, true);
         const stale = runToEnd(prepareSyncedDataPublishPass(doc));
         useTaskStore.setState((state) => ({ settings: { ...state.settings, lastSyncStatus: 'syncing' } }));
@@ -110,7 +106,6 @@ describe('sync-client-helpers', () => {
         expect(applySyncedDataToStore({ ...doc }, useTaskStore, runToEnd(prepareSyncedDataPublishPass(doc)))).toBe(false);
         expect(shown()).toEqual(inGate);
     });
-
 
     it.each([
         ['a document the load leaves as it is', true, (doc: AppData) => doc],
@@ -172,7 +167,6 @@ describe('sync-client-helpers', () => {
         }));
         const before = getInMemorySyncChangeFingerprint();
 
-
         useTaskStore.setState((state) => ({
             settings: { ...state.settings, lastSyncAt: now, lastSyncStatus: 'success' },
         }));
@@ -201,7 +195,6 @@ describe('sync-client-helpers', () => {
         expect(error.name).toBe('LocalSyncAbort');
         expect(error.message).toContain('Local changes detected');
     });
-
 
     it('keeps a fresh local sync snapshot without queueing follow-up work', () => {
         const requestFollowUp = vi.fn();
@@ -245,13 +238,6 @@ describe('sync-client-helpers', () => {
 
         expect(onStale).toHaveBeenCalledWith({ localSnapshotChangeAt: 10, currentChangeAt: 12 });
         expect(requestFollowUp).toHaveBeenCalledOnce();
-    });
-
-    it('normalizes cloud provider values', () => {
-        expect(normalizeCloudProvider('dropbox')).toBe(CLOUD_PROVIDER_DROPBOX);
-        expect(normalizeCloudProvider('dropbox', { allowDropbox: false })).toBe(CLOUD_PROVIDER_SELF_HOSTED);
-        expect(normalizeCloudProvider('anything-else')).toBe(CLOUD_PROVIDER_SELF_HOSTED);
-        expect(normalizeCloudProvider(null)).toBe(CLOUD_PROVIDER_SELF_HOSTED);
     });
 
     it('applies the base abort signal when wrapping fetch', async () => {

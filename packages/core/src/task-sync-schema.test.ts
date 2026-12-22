@@ -14,7 +14,6 @@ import {
     TASK_SYNC_SCHEMA_FIXTURE,
     TASK_SYNC_SCHEMA_VERSION,
 } from './task-sync-schema';
-import cloudKitProductionSchema from './cloudkit-production-schema.json';
 import type { Task } from './types';
 
 const PRE_REFACTOR_TASK_CONTENT_COMPARISON_EXCLUDED_KEYS = [
@@ -146,45 +145,6 @@ describe('Task sync schema contract', () => {
         expect(values[TASK_SQLITE_COLUMNS.indexOf('reminderPolicy')]).toBeNull();
         expect(mapSqliteTaskRow({ id: 'old', title: 'Legacy', status: 'next', reminderPolicy: 'sometimes' }).reminderPolicy).toBeUndefined();
         expect(normalizeTaskForSyncMerge(normalized, malformed.updatedAt)).toEqual(normalized);
-    });
-
-    it('maps every task field except id to a CloudKit key', () => {
-        const unmapped = TASK_SYNC_FIELD_SCHEMA
-            .filter((field) => field.sync !== 'identity' && field.cloudKit === null)
-            .map((field) => field.name);
-        expect(unmapped).toEqual([]);
-    });
-
-    it('lists boardOrder as a CloudKit Int64 task key that production must receive', () => {
-        expect(TASK_SYNC_FIELD_SCHEMA.find((field) => field.name === 'boardOrder')?.cloudKit)
-            .toEqual({ key: 'boardOrder', kind: 'integer' });
-        const record = cloudKitProductionSchema.records.MindwtrTask;
-        expect([...record.deployed, ...record.pendingProduction]).toContain('boardOrder');
-    });
-
-    it('records reminderPolicy as deployed to CloudKit production', () => {
-        expect(cloudKitProductionSchema.records.MindwtrTask.deployed).toContain('reminderPolicy');
-        expect(cloudKitProductionSchema.records.MindwtrTask.pendingProduction).not.toContain('reminderPolicy');
-    });
-
-    it('records the new CloudKit task key as deployed to production', () => {
-        expect(cloudKitProductionSchema.records.MindwtrTask.deployed)
-            .toContain('viewSectionIds');
-        expect(cloudKitProductionSchema.records.MindwtrTask.pendingProduction)
-            .not.toContain('viewSectionIds');
-    });
-
-    it('declares cancellation as an optional content field deployed to CloudKit production', () => {
-        const field = TASK_SYNC_FIELD_SCHEMA.find((entry) => entry.name === 'cancelledAt');
-        expect(field).toMatchObject({
-            nullability: 'optional',
-            signature: 'content',
-            cloudWrite: 'create-patch',
-            sqliteColumn: 'cancelledAt',
-            sqliteType: 'TEXT',
-        });
-        expect(cloudKitProductionSchema.records.MindwtrTask.deployed).toContain('cancelledAt');
-        expect(cloudKitProductionSchema.records.MindwtrTask.pendingProduction).not.toContain('cancelledAt');
     });
 
     it('reads NULL columns as present undefined fields and keeps completedAt only for finished tasks', () => {

@@ -34,13 +34,10 @@ npm install -g --allow-scripts=better-sqlite3 mindwtr-mcp
 
 In MCP client configurations using `npx`, add `"--allow-scripts=better-sqlite3"` before `"mindwtr-mcp"` in `args`. For an existing project-local install, run `npm install-scripts approve better-sqlite3`, then `npm rebuild better-sqlite3` from that project. Review the dependency before approving; do not enable all dependency scripts.
 
-Default database locations. The installed Windows and macOS apps keep the database in a `data` subfolder from version 1.3.2 on; Linux and the portable builds are unchanged. The server looks in both places, so it finds the database either way.
+Default database locations. The Mac app keeps the database in a `data` subfolder from version 1.3.2 on.
 
-- Linux: `~/.local/share/mindwtr/mindwtr.db` (Flatpak: `~/.var/app/tech.dongdongbh.mindwtr/data/mindwtr/mindwtr.db`; Snap: `~/snap/mindwtr/current/.local/share/mindwtr/mindwtr.db`)
 - macOS, 1.3.2 and later: `~/Library/Application Support/mindwtr/data/mindwtr.db`
 - macOS, 1.3.1 and earlier: `~/Library/Application Support/mindwtr/mindwtr.db`
-- Windows, 1.3.2 and later: `%APPDATA%\mindwtr\data\mindwtr.db`
-- Windows, 1.3.1 and earlier: `%APPDATA%\mindwtr\mindwtr.db`
 
 Additional macOS paths for sandboxed builds:
 - 1.3.2 and later: `~/Library/Containers/tech.dongdongbh.mindwtr/Data/Library/Application Support/mindwtr/data/mindwtr.db`
@@ -94,34 +91,6 @@ Or let an MCP client launch it through npx:
 ```
 
 The npm package is read-only by default. Add `--write` only when you explicitly want add/update/complete/delete tools enabled.
-
-### Container (Cloud/API only)
-
-Use `ghcr.io/dongdongbh/mindwtr-mcp:1.1.16`. Image tags follow the **MCP helper version**, not the desktop version. The image supports Linux amd64 and arm64, runs as a non-root user, and needs no writable volume. It omits the optional SQLite addon: direct database mode is unsupported. Connect to Cloud through its API; never mount the Cloud data directory into this container.
-
-Set `MINDWTR_MCP_CLOUD_URL` and `MINDWTR_MCP_CLOUD_TOKEN` in the launching environment, then let your MCP client run:
-
-```bash
-docker run --rm -i --read-only --cap-drop=ALL --security-opt=no-new-privileges \
-  -e MINDWTR_MCP_CLOUD_URL -e MINDWTR_MCP_CLOUD_TOKEN \
-  ghcr.io/dongdongbh/mindwtr-mcp:1.1.16
-```
-
-Podman accepts the same arguments. Keep stdin open with `-i`; do not allocate a TTY (`-t`). Stdio needs no published port. Add `--write` after the image name only to enable mutations. HTTPS is the default; trusted private HTTP Cloud deployments must explicitly add `--cloud-allow-insecure-http=true`. Backend errors never switch to a local database. Local API mode retains its loopback-only URL restriction, so a separate container network cannot reach a desktop API through an arbitrary service hostname.
-
-For ToolHive on Kubernetes, start with [`docker/mcp/toolhive.yaml`](../../docker/mcp/toolhive.yaml). Install the [ToolHive operator](https://docs.stacklok.com/toolhive/guides-k8s/quickstart), create a Kubernetes Secret named `mindwtr-cloud` with a `token` entry in the same namespace, and replace the example HTTPS Cloud URL before applying the manifest. ToolHive attaches to stdio; no MCP HTTP listener is needed. Use `spec.args: ["--write"]` only when writes are intended, and allow outbound access to the Cloud endpoint in your network policy. No shared task volume is required.
-
-For direct Streamable HTTP, use a separate randomly generated `MINDWTR_MCP_HTTP_TOKEN` of at least 16 characters:
-
-```bash
-docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
-  -p 127.0.0.1:8722:8722 \
-  -e MINDWTR_MCP_CLOUD_URL -e MINDWTR_MCP_CLOUD_TOKEN \
-  -e MINDWTR_MCP_HTTP_TOKEN \
-  ghcr.io/dongdongbh/mindwtr-mcp:1.1.16 --http --http-host 0.0.0.0
-```
-
-Clients connect to `/mcp` with the HTTP token. The Cloud token authenticates outgoing requests; the HTTP token authenticates incoming MCP clients. Keep them distinct. Use a TLS reverse proxy for remote access. The host port above is published only on loopback.
 
 ### Desktop Local API mode
 
@@ -385,7 +354,6 @@ Claude Desktop supports MCP (stdio). Add a server entry in its MCP configuration
 
 Typical config file locations:
 - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 
 After editing, fully quit and relaunch Claude Desktop.
 
@@ -423,85 +391,9 @@ Or edit `~/.claude.json` directly:
 
 Then restart the Claude Code session and run `/mcp` to verify it's connected.
 
-### OpenAI Codex (config.toml)
-
-Codex stores MCP config in `~/.codex/config.toml`. Add:
-
-```toml
-[mcp_servers.mindwtr]
-command = "bun"
-args = ["/absolute/path/to/Mindwtr/apps/mcp-server/src/cli.ts", "--db", "/path/to/mindwtr.db", "--write"]
-
-# Optional: pass env vars to the server
-[mcp_servers.mindwtr.env]
-MINDWTR_DB_PATH = "/path/to/mindwtr.db"
-```
-
-Restart Codex after saving.
-
-### Gemini CLI
-
-Gemini CLI uses a JSON `settings.json` with `mcpServers`, either:
-- User scope: `~/.gemini/settings.json`
-- Project scope: `.gemini/settings.json` in your repo
-
-You can add Mindwtr MCP two ways:
-
-**1) CLI (recommended):**
-
-```bash
-gemini mcp add mindwtr \
-  bun /absolute/path/to/Mindwtr/apps/mcp-server/src/cli.ts \
-  --db "/path/to/mindwtr.db" --write
-```
-
-**2) Edit settings.json manually:**
-
-```json
-{
-  "mcpServers": {
-    "mindwtr": {
-      "command": "bun",
-      "args": ["/absolute/path/to/Mindwtr/apps/mcp-server/src/cli.ts", "--db", "/path/to/mindwtr.db", "--write"]
-    }
-  }
-}
-```
-
-Restart the Gemini CLI session after saving.
-
 ### Other MCP clients
 
 Any MCP-compatible client can work as long as it can launch a **stdio** server with the command + args above.
-
----
-
-## Migration: tool rename (`mindwtr.*` → `mindwtr_*`)
-
-> **Breaking change** (introduced in this release): all tool names have changed from dot-notation (`mindwtr.list_tasks`) to underscore-notation (`mindwtr_list_tasks`) to comply with MCP client validation rules (e.g. Claude Desktop).
-
-**Old → new mapping:**
-
-| Old name                  | New name                   |
-| ------------------------- | -------------------------- |
-| `mindwtr.list_tasks`      | `mindwtr_list_tasks`       |
-| `mindwtr.list_projects`   | `mindwtr_list_projects`    |
-| `mindwtr.get_project`     | `mindwtr_get_project`      |
-| `mindwtr.get_task`        | `mindwtr_get_task`         |
-| `mindwtr.list_areas`      | `mindwtr_list_areas`       |
-| `mindwtr.add_task`        | `mindwtr_add_task`         |
-| `mindwtr.update_task`     | `mindwtr_update_task`      |
-| `mindwtr.complete_task`   | `mindwtr_complete_task`    |
-| `mindwtr.delete_task`     | `mindwtr_delete_task`      |
-| `mindwtr.restore_task`    | `mindwtr_restore_task`     |
-| `mindwtr.add_project`     | `mindwtr_add_project`      |
-| `mindwtr.update_project`  | `mindwtr_update_project`   |
-| `mindwtr.delete_project`  | `mindwtr_delete_project`   |
-| `mindwtr.add_area`        | `mindwtr_add_area`         |
-| `mindwtr.update_area`     | `mindwtr_update_area`      |
-| `mindwtr.delete_area`     | `mindwtr_delete_area`      |
-
-**Upgrade action:** find and replace `mindwtr.` with `mindwtr_` in any MCP client configs, system prompts, scripts, or automations that reference these tool names. No other changes are required.
 
 ---
 

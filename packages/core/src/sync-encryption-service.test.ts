@@ -7,7 +7,6 @@ import {
     type SyncEncryptionRemotePort,
 } from './sync-encryption';
 import { createSyncEncryptionStateStore, readSyncLocationScope } from './sync-encryption-local-state';
-import { SyncRemoteMutationFenceLostError } from './sync-remote-fence';
 import { SyncEncryptionCleanupDeferredError, createSyncEncryptionService } from './sync-encryption-service';
 import {
     ATTACHMENT_PRESENCE_RECONCILE_KEY,
@@ -19,7 +18,6 @@ import {
     SYNC_PATH_KEY,
 } from './sync-storage-keys';
 
-
 const fastCrypto: SyncCryptoPrimitives = {
     ...defaultSyncCryptoPrimitives,
     argon2id: async (pass, salt, _params, dkLen) => Uint8Array.from(
@@ -29,7 +27,6 @@ const fastCrypto: SyncCryptoPrimitives = {
 };
 
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
-
 
 const createMemoryFolder = (initial: Record<string, Uint8Array>) => {
     let generation = 0;
@@ -63,61 +60,11 @@ const createMemoryFolder = (initial: Record<string, Uint8Array>) => {
 
 type Lease = { id: string };
 
-const FENCE_NAME = '.mindwtr-sync-fence-v1.json';
-const SERVER_DATE = 'Tue, 27 Aug 2026 12:00:00 GMT';
-
-
-const createDropboxFolder = (initial: Record<string, Uint8Array>) => {
-    const files = new Map(Object.entries(initial));
-    const revs = new Map([...files.keys()].map((name) => [name, 1]));
-    const requests: Array<{ endpoint: string; path: string }> = [];
-    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const endpoint = url.slice(url.lastIndexOf('/files/') + '/files/'.length);
-        const apiArg = new Headers(init?.headers).get('Dropbox-API-Arg');
-        const body = apiArg ? JSON.parse(apiArg) : JSON.parse(String(init?.body ?? '{}'));
-        const name = String(body.path ?? '').replace(/^\//, '');
-        requests.push({ endpoint, path: name });
-        const headers = { date: SERVER_DATE, 'content-type': 'application/json' };
-        if (endpoint === 'list_folder') {
-            const entries = [...files.keys()].filter((key) => key.startsWith('attachments/')).map((key) => ({
-                '.tag': 'file', name: key.slice('attachments/'.length), path_lower: `/${key.toLowerCase()}`,
-            }));
-            return new Response(JSON.stringify({ entries, cursor: 'done', has_more: false }), { headers });
-        }
-        const rev = files.has(name) ? `rev${revs.get(name)}` : null;
-        if (endpoint === 'download') {
-            if (!rev) return new Response(JSON.stringify({ error: { '.tag': 'path', path: { '.tag': 'not_found' } } }), { status: 409, headers });
-            return new Response(files.get(name)!.slice(), { headers: { date: SERVER_DATE, 'Dropbox-API-Result': JSON.stringify({ rev }) } });
-        }
-        if (endpoint === 'upload') {
-            const mode = body.mode as { '.tag': string; update?: string };
-            if ((mode['.tag'] === 'add' && rev) || (mode['.tag'] === 'update' && mode.update !== rev)) {
-                return new Response('{}', { status: 409, headers });
-            }
-            files.set(name, new Uint8Array(init?.body as Uint8Array));
-            revs.set(name, (revs.get(name) ?? 0) + 1);
-            return new Response(JSON.stringify({ rev: `rev${revs.get(name)}` }), { headers });
-        }
-        if (endpoint === 'delete_v2') {
-            if (!rev || body.parent_rev !== rev) return new Response('{}', { status: 409, headers });
-            files.delete(name);
-            return new Response('{}', { headers });
-        }
-        throw new Error(`unexpected Dropbox endpoint ${url}`);
-    }) as unknown as typeof fetch;
-    return { files, revs, requests, fetcher };
-};
-
 const createHarness = (
     backend: Record<string, string> = {},
     folder?: SyncEncryptionRemotePort | null,
     options: {
         maxEncryptedArtifactBytes?: number;
-        webdavUrl?: string;
-        dropboxClientId?: string;
-        fetch?: typeof fetch;
-        fenceOwnerId?: string;
     } = {},
 ) => {
     const plain = new Map<string, string>(Object.entries(backend));
@@ -162,20 +109,9 @@ const createHarness = (
     };
     const service = createSyncEncryptionService<Lease>({
         maxEncryptedArtifactBytes: options.maxEncryptedArtifactBytes,
-        fenceOwnerId: options.fenceOwnerId,
         storage,
         state,
         crypto: fastCrypto,
-        fetch: options.fetch ?? vi.fn(async () => {
-            throw new Error('no network in this test');
-        }) as unknown as typeof fetch,
-        parseWebdavXml: () => {
-            throw new Error('no XML in this test');
-        },
-        loadWebDavConfig: async () => options.webdavUrl ? { url: options.webdavUrl } : null,
-        webDavRequestOptions: () => ({}),
-        getDropboxClientId: async () => options.dropboxClientId ?? '',
-        runDropboxAuthorized: (_clientId, operation) => operation('token'),
         fileSync,
     });
     const transitionLines = () => logs.filter((line) => line.message.includes('transition'));
@@ -189,24 +125,6 @@ describe('sync encryption service', () => {
                 .toThrow('maxEncryptedArtifactBytes');
         },
     );
-
-    it('binds the host capacity to WebDAV only, preserving uncapped File Sync and Dropbox', async () => {
-        const file = createMemoryFolder({ 'data.json': encode({ tasks: ['more than ten bytes'] }) });
-        const cap = 80;
-        const harness = createHarness(
-            { [SYNC_BACKEND_KEY]: 'file', [SYNC_PATH_KEY]: '/sync' },
-            file.port,
-            { maxEncryptedArtifactBytes: cap, webdavUrl: 'https://example.com/data.json', dropboxClientId: 'app' },
-        );
-        const webdav = await harness.service.__testUtils.createWebdavRemotePort(null);
-        const dropbox = await harness.service.__testUtils.createDropboxRemotePort(null);
-        expect(webdav.maxEncryptedArtifactBytes).toBe(cap);
-        expect(dropbox.maxEncryptedArtifactBytes).toBeUndefined();
-
-        await harness.service.enableSyncEncryption('correct horse');
-        expect(file.files.has('data.json.enc')).toBe(true);
-        expect(file.files.get('data.json.enc')!.bytes.length).toBeGreaterThan(cap);
-    });
 
     it('manages the key locally before any backend exists, and logs the transition forced', async () => {
         const { plain, secrets, service, transitionLines } = createHarness();
@@ -234,14 +152,7 @@ describe('sync encryption service', () => {
 
         const selfHosted = createHarness({ [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'selfhosted' });
         await expect(selfHosted.service.enableSyncEncryption('x'))
-            .rejects.toThrow('Sync encryption is only available for File Sync, WebDAV and Dropbox.');
-
-        const webdav = createHarness({ [SYNC_BACKEND_KEY]: 'webdav' });
-        await expect(webdav.service.enableSyncEncryption('x')).rejects.toThrow('WebDAV is not configured');
-        expect(webdav.transitionLines()).toEqual([]);
-
-        const dropbox = createHarness({ [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'dropbox' });
-        await expect(dropbox.service.changeSyncEncryptionPassphrase('a', 'b')).rejects.toThrow('Dropbox is not configured');
+            .rejects.toThrow('Sync encryption is only available for File Sync.');
     });
 
     it('logs a no-backend unlock or passphrase change as backend-required, not error', async () => {
@@ -252,86 +163,6 @@ describe('sync encryption service', () => {
 
         expect(transitionLines().filter((line) => line.extra.phase === 'end').map((line) => [line.extra.kind, line.extra.outcome]))
             .toEqual([['unlock', 'backend-required'], ['change-passphrase', 'backend-required']]);
-    });
-
-    it('sends every Dropbox transition request, the fence included, through the host fetcher', async () => {
-
-        vi.stubGlobal('fetch', vi.fn(async () => {
-            throw new Error('the default fetch must not be used');
-        }));
-        try {
-            const dropbox = createDropboxFolder({ 'data.json': encode({ tasks: [], projects: [] }) });
-            const { service } = createHarness(
-                { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'dropbox' },
-                undefined,
-                { dropboxClientId: 'app', fetch: dropbox.fetcher },
-            );
-
-            await service.enableSyncEncryption('correct horse');
-
-            expect(isPlaintextSyncArtifact(dropbox.files.get('data.json.enc')!)).toBe(false);
-            const endpoints = new Set(dropbox.requests.map((request) => `${request.endpoint}:${request.path}`));
-            for (const expected of [`upload:${FENCE_NAME}`, `delete_v2:${FENCE_NAME}`, 'list_folder:attachments', 'download:data.json', 'upload:data.json.enc', 'delete_v2:data.json']) {
-                expect(endpoints.has(expected)).toBe(true);
-            }
-        } finally {
-            vi.unstubAllGlobals();
-        }
-    });
-
-    it.each([
-        ['the default owner', undefined, 'mindwtr-mobile'],
-        ['a host owner', 'mindwtr-desktop', 'mindwtr-desktop'],
-    ])('writes %s into the transition fence a peer sees', async (_label, fenceOwnerId, expected) => {
-        const dropbox = createDropboxFolder({ 'data.json': encode({ tasks: [], projects: [] }) });
-        const owners: string[] = [];
-        const upload = dropbox.fetcher;
-        const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
-            const arg = new Headers(init?.headers).get('Dropbox-API-Arg');
-            if (String(input).endsWith('/files/upload') && arg && JSON.parse(arg).path === `/${FENCE_NAME}`) {
-                owners.push(JSON.parse(new TextDecoder().decode(init?.body as Uint8Array)).ownerId);
-            }
-            return upload(input, init);
-        }) as typeof fetch;
-        const { service } = createHarness(
-            { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'dropbox' },
-            undefined,
-            { dropboxClientId: 'app', fetch: fetcher, fenceOwnerId },
-        );
-
-        await service.enableSyncEncryption('correct horse');
-
-        expect(owners.length).toBeGreaterThan(0);
-        expect(new Set(owners)).toEqual(new Set([expected]));
-    });
-
-    it('restores the journal and the earlier key when the fence is lost after the final state write', async () => {
-        const dropbox = createDropboxFolder({ 'data.json': encode({ tasks: [], projects: [] }) });
-        const { plain, secrets, service } = createHarness(
-            { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'dropbox' },
-            undefined,
-            {
-                dropboxClientId: 'app',
-
-                fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-                    const arg = new Headers(init?.headers).get('Dropbox-API-Arg');
-                    const committed = plain.get(SYNC_ENCRYPTION_STATE_KEY)?.includes('"enabled"')
-                        && !plain.get(SYNC_ENCRYPTION_STATE_KEY)?.includes('incompleteTransition');
-                    if (committed && String(input).endsWith('/files/download') && arg && JSON.parse(arg).path === `/${FENCE_NAME}`) {
-                        dropbox.files.set(FENCE_NAME, encode({
-                            schema: 1, leaseId: 'peer-lease', ownerId: 'peer', purpose: 'encryption-transition',
-                            expiresAt: Date.parse(SERVER_DATE) + 60_000,
-                        }));
-                    }
-                    return dropbox.fetcher(input, init);
-                }) as typeof fetch,
-            },
-        );
-
-        await expect(service.enableSyncEncryption('correct horse')).rejects.toBeInstanceOf(SyncRemoteMutationFenceLostError);
-
-        expect(JSON.parse(plain.get(SYNC_ENCRYPTION_STATE_KEY)!)).toEqual({ state: 'off', incompleteTransition: 'enable' });
-        expect(secrets.has(SYNC_ENCRYPTION_KEY_KEY)).toBe(false);
     });
 
     it('encrypts a File Sync folder under its lease and releases the lease once', async () => {
@@ -402,11 +233,10 @@ describe('sync encryption service', () => {
 
         await expect(service.abandonSyncEncryptionTransition()).resolves.toBe('enable');
 
-
         const scope = await readSyncLocationScope({ getItem: async (key: string) => plain.get(key) ?? null });
         expect(JSON.parse(plain.get(SYNC_ENCRYPTION_STATE_KEY)!)).toEqual({ state: 'off', partlyEncryptedScope: scope });
         await expect(state.isSyncEncryptionBlocked(scope)).resolves.toBe(true);
-        await expect(state.isSyncEncryptionBlocked('["webdav","https://elsewhere.example/dav"]')).resolves.toBe(false);
+        await expect(state.isSyncEncryptionBlocked('["file","/elsewhere"]')).resolves.toBe(false);
         expect(secrets.has(SYNC_ENCRYPTION_KEY_KEY)).toBe(false);
         const status = await service.getSyncEncryptionStatus();
         expect(status.state).toBe('off');
@@ -414,7 +244,6 @@ describe('sync encryption service', () => {
         expect(fileSync.acquireLease).not.toHaveBeenCalled();
         const line = logs.find((entry) => entry.extra.releaseCheck === 'v1.3.4/encryption-abandon-setup');
         expect(line).toMatchObject({ force: true, extra: { kind: 'abandon', abandoned: 'enable', outcome: 'ok' } });
-
 
         await expect(service.abandonSyncEncryptionTransition()).resolves.toBeNull();
     });
@@ -428,7 +257,6 @@ describe('sync encryption service', () => {
         });
         const { service } = createHarness({ [SYNC_BACKEND_KEY]: 'file', [SYNC_PATH_KEY]: '/sync' }, folder.port);
         await expect(service.probeSyncLocationCiphertext()).resolves.toBe('plaintext');
-
 
         const write = folder.port.write;
         let writes = 0;
@@ -560,36 +388,5 @@ describe('sync encryption service', () => {
         await service.declineSyncEncryptionPassphrase();
 
         expect(JSON.parse(plain.get(SYNC_ENCRYPTION_STATE_KEY)!).state).toBe('remote-encrypted-no-key');
-    });
-
-    it('sends User-Agent: Mindwtr on WebDAV attachment inventory PROPFIND requests', async () => {
-        const seen: Array<{ method: string; url: string; userAgent: string | null }> = [];
-        const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            const method = init?.method ?? 'GET';
-            seen.push({ method, url, userAgent: new Headers(init?.headers).get('user-agent') });
-            if (method === 'PROPFIND') {
-                return new Response(null, { status: 404 });
-            }
-            if (method === 'MKCOL') {
-                return new Response(null, { status: 201 });
-            }
-            if (url.endsWith('/data.json')) {
-                return new Response(JSON.stringify({ tasks: [] }), { status: 200, headers: { etag: '"doc-1"' } });
-            }
-            return new Response(null, { status: 404 });
-        }) as unknown as typeof fetch;
-
-        const { service } = createHarness(
-            { [SYNC_BACKEND_KEY]: 'webdav' },
-            undefined,
-            { webdavUrl: 'https://dav.example.com/mindwtr/data.json', fetch: fetcher },
-        );
-
-        await expect(service.probeSyncLocationCiphertext()).rejects.toThrow('WebDAV attachment inventory PROPFIND failed (404)');
-        const propfinds = seen.filter((entry) => entry.method === 'PROPFIND');
-        expect(propfinds.length).toBeGreaterThanOrEqual(1);
-        expect(propfinds.every((entry) => entry.userAgent === 'Mindwtr')).toBe(true);
-        expect(seen.every((entry) => entry.userAgent === 'Mindwtr')).toBe(true);
     });
 });

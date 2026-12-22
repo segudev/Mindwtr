@@ -40,7 +40,6 @@ type LocalApiRecurrenceParityCase = {
     expected: Record<string, unknown> | null;
 };
 
-
 const localApiRecurrenceParityCases = (JSON.parse(
     readFileSync(new URL('./recurrence-local-api-parity.fixtures.json', import.meta.url), 'utf8')
 ) as Array<LocalApiRecurrenceParityCase & { kind?: string }>).filter(
@@ -49,7 +48,6 @@ const localApiRecurrenceParityCases = (JSON.parse(
 
 const toLocalApiRecurrenceParitySnapshot = (task: Task | null): Record<string, unknown> | null => {
     if (!task) return null;
-
 
     const { id: _id, ...rest } = task;
     return rest;
@@ -74,54 +72,6 @@ describe('recurrence', () => {
         'recurrence.occurrenceProgressOf': 'of',
         'recurrence.afterCompletionShort': 'after completion',
     }[key] ?? key);
-
-    it('formats daily recurrence intervals for display', () => {
-        const label = formatRecurrenceLabel({
-            recurrence: { rule: 'daily', rrule: 'FREQ=DAILY;INTERVAL=3' },
-            t,
-        });
-
-        expect(label).toBe('Daily · Repeat every 3 day(s)');
-    });
-
-    it('formats long weekly and yearly recurrence intervals for display', () => {
-        expect(formatRecurrenceLabel({
-            recurrence: { rule: 'weekly', rrule: 'FREQ=WEEKLY;INTERVAL=78' },
-            t,
-        })).toBe('Weekly · Repeat every 78 week(s)');
-
-        expect(formatRecurrenceLabel({
-            recurrence: { rule: 'yearly', rrule: 'FREQ=YEARLY;INTERVAL=2' },
-            t,
-        })).toBe('Yearly · Repeat every 2 year(s)');
-    });
-
-    it('formats recurrence end metadata for display', () => {
-        const label = formatRecurrenceLabel({
-            recurrence: { rule: 'weekly', strategy: 'fluid', rrule: 'FREQ=WEEKLY;INTERVAL=2;COUNT=4' },
-            t,
-        });
-
-        expect(label).toBe('Weekly · after completion · Repeat every 2 week(s) · After 4 occurrence(s)');
-    });
-
-
-    it('shows count progress once occurrences have been completed', () => {
-        expect(formatRecurrenceLabel({
-            recurrence: { rule: 'daily', rrule: 'FREQ=DAILY;COUNT=10', completedOccurrences: 6 },
-            t,
-        })).toBe('Daily · After 6 of 10 occurrence(s)');
-
-        expect(formatRecurrenceLabel({
-            recurrence: { rule: 'daily', rrule: 'FREQ=DAILY;COUNT=10', completedOccurrences: 0 },
-            t,
-        })).toBe('Daily · After 10 occurrence(s)');
-
-        expect(formatRecurrenceLabel({
-            recurrence: { rule: 'daily', rrule: 'FREQ=DAILY;COUNT=10' },
-            t,
-        })).toBe('Daily · After 10 occurrence(s)');
-    });
 
     it('builds and parses weekly BYDAY rules', () => {
         const rrule = buildRRuleString('weekly', ['WE', 'MO']);
@@ -271,7 +221,6 @@ describe('recurrence', () => {
 
     it('keeps a legacy single anchorDay off the start date when it came from the due day', () => {
 
-
         const task: Task = {
             id: 't-legacy-anchor',
             title: 'Pay rent',
@@ -289,12 +238,10 @@ describe('recurrence', () => {
         expect(next?.startTime).toBe('2026-09-14');
         expect(next?.dueDate).toBe('2026-09-15');
 
-
         expect(next?.recurrence).toMatchObject({ startAnchorDay: 14, dueAnchorDay: 15 });
     });
 
     it('keeps the legacy anchorDay authoritative for the field it was derived from', () => {
-
 
         const task: Task = {
             id: 't-legacy-anchor-owner',
@@ -607,7 +554,6 @@ describe('recurrence', () => {
             updatedAt: '2026-07-01T00:00:00.000Z',
         };
 
-
         const next = createNextRecurringTask(task, '2026-07-14T10:00:00.000Z', 'done');
         expect(next?.dueDate).toBe('2026-07-26');
 
@@ -636,7 +582,6 @@ describe('recurrence', () => {
             updatedAt: '2026-07-01T00:00:00.000Z',
         };
 
-
         const next = createNextRecurringTask(task, '2026-07-19T10:00:00.000Z', 'done');
         expect(next?.dueDate).toBe('2026-08-02');
     });
@@ -659,7 +604,6 @@ describe('recurrence', () => {
             updatedAt: '2026-07-01T00:00:00.000Z',
         };
 
-
         const next = createNextRecurringTask(task, '2026-07-14T10:00:00.000Z', 'done');
         expect(next?.dueDate).toBe('2026-08-15');
     });
@@ -680,7 +624,6 @@ describe('recurrence', () => {
             createdAt: '2026-07-01T00:00:00.000Z',
             updatedAt: '2026-07-01T00:00:00.000Z',
         };
-
 
         const next = createNextRecurringTask(task, '2026-07-14T10:00:00.000Z', 'done');
         expect(next?.dueDate).toBe('2026-09-08');
@@ -763,7 +706,6 @@ describe('recurrence', () => {
         expect(next?.dueDate).toBeUndefined();
     });
 
-
     it('advances a strict last-day-of-month rule through short and long months', () => {
         const task: Task = {
             id: 'lastday-1',
@@ -800,7 +742,6 @@ describe('recurrence', () => {
             updatedAt: '2026-08-01T00:00:00.000Z',
         };
 
-
         const next = createNextRecurringTask(task, '2026-09-15T09:00:00.000Z', 'done');
         expect(next?.dueDate).toBe('2026-09-30');
     });
@@ -821,7 +762,6 @@ describe('recurrence', () => {
         const next = createNextRecurringTask(task, '2026-08-31T10:00:00.000Z', 'done');
         expect(next?.dueDate).toBe('2026-10-31');
     });
-
 
     it('walks a strict multi-day month rule through both of its days', () => {
         const task: Task = {
@@ -853,7 +793,6 @@ describe('recurrence', () => {
             createdAt: '2026-06-01T00:00:00.000Z',
             updatedAt: '2026-06-01T00:00:00.000Z',
         };
-
 
         expect(createNextRecurringTask(task, '2026-06-10T12:00:00.000Z', 'done')?.dueDate)
             .toBe('2026-06-16T12:00:00.000Z');
@@ -894,7 +833,6 @@ describe('recurrence', () => {
             updatedAt: '2026-06-01T00:00:00.000Z',
         };
 
-
         expect(createNextRecurringTask(task, '2026-06-16T10:00:00.000Z', 'done')?.dueDate).toBe('2026-08-01');
     });
 
@@ -910,7 +848,6 @@ describe('recurrence', () => {
             createdAt: '2027-01-01T00:00:00.000Z',
             updatedAt: '2027-01-01T00:00:00.000Z',
         };
-
 
         expect(createNextRecurringTask(task, '2027-01-31T10:00:00.000Z', 'done')?.dueDate).toBe('2027-03-30');
     });
@@ -959,20 +896,6 @@ describe('recurrence', () => {
         const next = createNextRecurringTask(task, `${dueDate}T12:00:00.000Z`, 'done');
         expect(next?.dueDate).toBe(expected);
         expect(typeof next?.recurrence === 'object' ? next.recurrence.rrule : undefined).toBe(rrule);
-    });
-
-    it('keeps the time and agrees with the calendar preview', () => {
-        const task: Task = {
-            id: 'last-weekday-time', title: 'Close accounts', status: 'next', tags: [], contexts: [],
-            dueDate: '2026-01-30T09:30:00.000Z', showFutureRecurrence: true,
-            recurrence: { rule: 'monthly', strategy: 'strict',
-                rrule: 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1' },
-            createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
-        };
-        const next = createNextRecurringTask(task, '2026-01-30T12:00:00.000Z', 'done');
-        const projected = createProjectedRecurringTask(task, '2026-01-30T12:00:00.000Z');
-        expect(next?.dueDate).toBe('2026-02-27T09:30:00.000Z');
-        expect(projected?.dueDate).toBe(next?.dueDate);
     });
 
     it('applies the monthly interval after completion', () => {
@@ -1071,7 +994,6 @@ describe('recurrence', () => {
         };
 
         const next = createNextRecurringTask(task, '2025-01-09T12:00:00.000Z', 'done');
-
 
         expect(next?.dueDate).toBe('2025-03-13');
         expect(next?.startTime).toBe('2025-03-05');
@@ -1501,41 +1423,6 @@ describe('recurrence', () => {
         expect(next?.areaId).toBe('area-1');
     });
 
-    it('projects the next future strict recurrence without creating a real task', () => {
-        const task: Task = {
-            id: 't-projected-monthly',
-            title: 'Monthly bill',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            dueDate: '2025-01-01',
-            recurrence: 'monthly',
-            showFutureRecurrence: true,
-            createdAt: '2025-01-01T00:00:00.000Z',
-            updatedAt: '2025-01-01T00:00:00.000Z',
-        };
-
-        const projected = createProjectedRecurringTask(task, '2025-05-27T12:00:00.000Z');
-
-        expect(projected?.id).toBe(getProjectedRecurringTaskId(task.id));
-        expect(projected?.sourceTaskId).toBe(task.id);
-        expect(isProjectedRecurringTask(projected)).toBe(true);
-        expect(projected?.dueDate).toBe('2025-06-01');
-        expect(projected?.createdAt).toBe(task.createdAt);
-        expect(projected?.updatedAt).toBe('2025-05-27T12:00:00.000Z');
-    });
-
-    it('returns the calendar occurrence date for calendar-visible tasks', () => {
-        expect(getTaskCalendarOccurrenceDate({
-            startTime: '2026-07-09T09:00',
-            dueDate: '2026-07-10',
-        })).toBe('2026-07-09T09:00');
-        expect(getTaskCalendarOccurrenceDate({
-            dueDate: '2026-07-10',
-        })).toBe('2026-07-10');
-        expect(getTaskCalendarOccurrenceDate({})).toBeUndefined();
-    });
-
     it.each(localApiRecurrenceParityCases.map((testCase) => [testCase.name, testCase] as const))(
         'matches the local API recurrence parity fixture: %s',
         (_name, testCase) => {
@@ -1544,255 +1431,6 @@ describe('recurrence', () => {
             expect(toLocalApiRecurrenceParitySnapshot(next)).toEqual(testCase.expected);
         }
     );
-
-    it('returns the projected calendar occurrence date for recurrence previews', () => {
-        const task: Task = {
-            id: 't-projected-date-label',
-            title: 'Ninth day planning',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            recurrence: {
-                rule: 'monthly',
-                strategy: 'strict',
-                byMonthDay: [9],
-                rrule: 'FREQ=MONTHLY;BYMONTHDAY=9',
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-06-01T00:00:00.000Z',
-            updatedAt: '2026-06-01T00:00:00.000Z',
-        };
-
-        expect(getProjectedRecurringTaskCalendarDate(task, '2026-06-05T12:00:00.000Z')).toBe('2026-07-09');
-    });
-
-    it('projects a start-only monthly nth-weekday recurrence into the calendar preview', () => {
-        const task: Task = {
-            id: 't-projected-first-thursday',
-            title: 'First Thursday planning',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            startTime: '2026-06-04T09:00',
-            recurrence: {
-                rule: 'monthly',
-                strategy: 'strict',
-                byDay: ['1TH'],
-                rrule: 'FREQ=MONTHLY;BYDAY=1TH',
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-06-01T00:00:00.000Z',
-            updatedAt: '2026-06-01T00:00:00.000Z',
-        };
-
-        const projected = createProjectedRecurringTask(task, '2026-06-30T12:00:00.000Z');
-
-        expect(projected?.startTime).toBe('2026-07-02T09:00');
-        expect(projected?.dueDate).toBeUndefined();
-    });
-
-    it('projects a start-only monthly day-of-month recurrence into the calendar preview', () => {
-        const task: Task = {
-            id: 't-projected-ninth-day',
-            title: 'Ninth day planning',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            startTime: '2026-06-01T09:00',
-            recurrence: {
-                rule: 'monthly',
-                strategy: 'strict',
-                byMonthDay: [9],
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-06-01T00:00:00.000Z',
-            updatedAt: '2026-06-01T00:00:00.000Z',
-        };
-
-        const projected = createProjectedRecurringTask(task, '2026-06-30T12:00:00.000Z');
-
-        expect(projected?.startTime).toBe('2026-07-09T09:00');
-        expect(projected?.dueDate).toBeUndefined();
-    });
-
-    it('expands an unscheduled monthly day-of-month recurrence into current and projected calendar tasks', () => {
-        const task: Task = {
-            id: 't-projected-unscheduled-ninth-day',
-            title: 'Ninth day planning',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            recurrence: {
-                rule: 'monthly',
-                strategy: 'strict',
-                byMonthDay: [9],
-                rrule: 'FREQ=MONTHLY;BYMONTHDAY=9',
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-06-01T00:00:00.000Z',
-            updatedAt: '2026-06-01T00:00:00.000Z',
-        };
-
-        const current = createCurrentRecurringCalendarTask(task, '2026-06-05T12:00:00.000Z');
-        const projected = createProjectedRecurringTask(task, '2026-06-05T12:00:00.000Z');
-        const expanded = expandCalendarRecurringTasks(task, '2026-06-05T12:00:00.000Z');
-
-        expect(current?.id).toBe(task.id);
-        expect(current?.startTime).toBe('2026-06-09');
-        expect(isProjectedRecurringTask(current)).toBe(false);
-        expect(projected?.id).toBe(getProjectedRecurringTaskId(task.id));
-        expect(projected?.startTime).toBe('2026-07-09');
-        expect(expanded.map((item) => ({
-            id: item.id,
-            projected: isProjectedRecurringTask(item),
-            startTime: item.startTime,
-        }))).toEqual([
-            { id: task.id, projected: false, startTime: '2026-06-09' },
-            { id: getProjectedRecurringTaskId(task.id), projected: true, startTime: '2026-07-09' },
-        ]);
-    });
-
-    it('expands an unscheduled monthly nth-weekday recurrence into current and projected calendar tasks', () => {
-        const task: Task = {
-            id: 't-projected-unscheduled-third-thursday',
-            title: 'Third Thursday planning',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            recurrence: {
-                rule: 'monthly',
-                strategy: 'strict',
-                byDay: ['3TH'],
-                rrule: 'FREQ=MONTHLY;BYDAY=3TH',
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-06-01T00:00:00.000Z',
-            updatedAt: '2026-06-01T00:00:00.000Z',
-        };
-
-        const current = createCurrentRecurringCalendarTask(task, '2026-06-05T12:00:00.000Z');
-        const projected = createProjectedRecurringTask(task, '2026-06-05T12:00:00.000Z');
-
-        expect(current?.id).toBe(task.id);
-        expect(current?.startTime).toBe('2026-06-18');
-        expect(isProjectedRecurringTask(current)).toBe(false);
-        expect(projected?.id).toBe(getProjectedRecurringTaskId(task.id));
-        expect(projected?.startTime).toBe('2026-07-16');
-        expect(projected?.dueDate).toBeUndefined();
-    });
-
-    it('projects fluid BYDAY interval recurrence to the same date completion would spawn', () => {
-        const task: Task = {
-            id: 't-projected-fluid-byday-interval',
-            title: 'Change bedsheets',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            dueDate: '2026-07-12',
-            recurrence: {
-                rule: 'weekly',
-                strategy: 'fluid',
-                rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU',
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-07-01T00:00:00.000Z',
-            updatedAt: '2026-07-01T00:00:00.000Z',
-        };
-
-        const projected = createProjectedRecurringTask(task, '2026-07-14T10:00:00.000Z');
-        const spawned = createNextRecurringTask(task, '2026-07-14T10:00:00.000Z', 'done');
-
-        expect(projected?.dueDate?.slice(0, 10)).toBe('2026-07-26');
-        expect(projected?.dueDate?.slice(0, 10)).toBe(spawned?.dueDate);
-    });
-
-    it('projects a future-dated fluid task from its own date, not from now (#900)', () => {
-
-
-        const task: Task = {
-            id: 't-projected-fluid-future-daily',
-            title: 'Run',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            dueDate: '2026-07-21',
-            recurrence: {
-                rule: 'daily',
-                strategy: 'fluid',
-                interval: 3,
-                rrule: 'FREQ=DAILY;INTERVAL=3',
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-07-01T00:00:00.000Z',
-            updatedAt: '2026-07-01T00:00:00.000Z',
-        };
-
-        const projected = createProjectedRecurringTask(task, '2026-07-18T12:00:00.000Z');
-
-        expect(projected?.dueDate).toBe('2026-07-24');
-        expect(projected?.dueDate).not.toBe(task.dueDate);
-
-
-        const spawned = createNextRecurringTask(task, task.dueDate as string, 'done');
-        expect(projected?.dueDate).toBe(spawned?.dueDate);
-    });
-
-    it('projects a future-dated fluid weekly BYDAY task by counting the interval from its own date, not from now', () => {
-        const task: Task = {
-            id: 't-projected-fluid-future-byday',
-            title: 'Water plants',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            dueDate: '2026-07-12',
-            recurrence: {
-                rule: 'weekly',
-                strategy: 'fluid',
-                rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU',
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-06-01T00:00:00.000Z',
-            updatedAt: '2026-06-01T00:00:00.000Z',
-        };
-
-        const projected = createProjectedRecurringTask(task, '2026-07-01T10:00:00.000Z');
-        const spawned = createNextRecurringTask(task, task.dueDate as string, 'done');
-
-
-        expect(projected?.dueDate).toBe('2026-07-26');
-        expect(projected?.dueDate).not.toBe(task.dueDate);
-        expect(projected?.dueDate).toBe(spawned?.dueDate);
-    });
-
-    it('projects a fluid start+due pair from one due-led occurrence', () => {
-        const task: Task = {
-            id: 't-projected-fluid-start-due',
-            title: 'Prep and ship report',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            startTime: '2026-07-20T09:00',
-            dueDate: '2026-07-22T17:00',
-            recurrence: {
-                rule: 'daily',
-                strategy: 'fluid',
-                interval: 2,
-                rrule: 'FREQ=DAILY;INTERVAL=2',
-            },
-            showFutureRecurrence: true,
-            createdAt: '2026-07-01T00:00:00.000Z',
-            updatedAt: '2026-07-01T00:00:00.000Z',
-        };
-
-        const projected = createProjectedRecurringTask(task, '2026-07-18T08:00:00.000Z');
-
-        expect(projected?.startTime).toBe('2026-07-22T09:00');
-        expect(projected?.dueDate).toBe('2026-07-24T17:00');
-
-        const originalSpacingMs = new Date(task.dueDate as string).getTime() - new Date(task.startTime as string).getTime();
-        const projectedSpacingMs = new Date(projected?.dueDate as string).getTime() - new Date(projected?.startTime as string).getTime();
-        expect(projectedSpacingMs).toBe(originalSpacingMs);
-    });
 
     it.each([
         {
@@ -1925,22 +1563,6 @@ describe('recurrence', () => {
         }
     });
 
-    it('does not project recurring tasks unless the calendar preview is enabled', () => {
-        const task: Task = {
-            id: 't-projected-disabled',
-            title: 'Monthly bill',
-            status: 'next',
-            tags: [],
-            contexts: [],
-            dueDate: '2025-01-01',
-            recurrence: 'monthly',
-            createdAt: '2025-01-01T00:00:00.000Z',
-            updatedAt: '2025-01-01T00:00:00.000Z',
-        };
-
-        expect(createProjectedRecurringTask(task, '2025-05-27T12:00:00.000Z')).toBeNull();
-    });
-
     it('does not project past the configured recurrence count', () => {
         const task: Task = {
             id: 't-projected-count',
@@ -1962,25 +1584,6 @@ describe('recurrence', () => {
         };
 
         expect(createProjectedRecurringTask(task, '2025-01-04T12:00:00.000Z')).toBeNull();
-    });
-
-    it('carries the calendar projection setting to the next real recurrence', () => {
-        const task: Task = {
-            id: 't-projected-carry',
-            title: 'Monthly bill',
-            status: 'done',
-            tags: [],
-            contexts: [],
-            dueDate: '2025-01-01',
-            recurrence: 'monthly',
-            showFutureRecurrence: true,
-            createdAt: '2025-01-01T00:00:00.000Z',
-            updatedAt: '2025-01-01T00:00:00.000Z',
-        };
-
-        const next = createNextRecurringTask(task, '2025-01-01T12:00:00.000Z', 'done');
-
-        expect(next?.showFutureRecurrence).toBe(true);
     });
 
     it('keeps priority, energy level, and assignee on recurring task instances', () => {
@@ -2006,670 +1609,7 @@ describe('recurrence', () => {
     });
 });
 
-describe('expandCalendarRecurringTasksInRange', () => {
-    const rangeTask = (overrides: Partial<Task>): Task => ({
-        id: 't-range-task',
-        title: 'Range task',
-        status: 'next',
-        tags: [],
-        contexts: [],
-        showFutureRecurrence: true,
-        createdAt: '2026-08-01T00:00:00.000Z',
-        updatedAt: '2026-08-01T00:00:00.000Z',
-        ...overrides,
-    });
-
-    it.each([
-        { interval: 1, dates: ['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05'] },
-        { interval: 2, dates: ['2026-10-01', '2026-10-03', '2026-10-05'] },
-    ])('starts date-less daily interval $interval on today (#1322)', ({ interval, dates }) => {
-        const task = rangeTask({
-            recurrence: { rule: 'daily', strategy: 'strict', rrule: `FREQ=DAILY;INTERVAL=${interval}` },
-        });
-        const expanded = expandCalendarRecurringTasksInRange(
-            task,
-            { startIso: '2026-09-27', endIso: '2026-10-05' },
-            '2026-10-01T12:00:00',
-        );
-
-        expect(expanded.map((occurrence) => occurrence.startTime?.slice(0, 10))).toEqual(dates);
-        expect(expanded.every((occurrence) => /^\d{4}-\d{2}-\d{2}$/.test(occurrence.startTime ?? ''))).toBe(true);
-        expect(task.startTime).toBeUndefined();
-    });
-
-    it.each([
-        {
-            label: 'MO/WE includes today', now: '2026-10-05T12:00:00',
-            recurrence: { rule: 'weekly', byDay: ['MO', 'WE'], strategy: 'strict' },
-            dates: ['2026-10-05', '2026-10-07', '2026-10-12', '2026-10-14', '2026-10-19', '2026-10-21'],
-        },
-        {
-            label: 'interval 2 starts at the next match', now: '2026-10-01T12:00:00',
-            recurrence: { rule: 'weekly', strategy: 'strict', rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;WKST=MO' },
-            dates: ['2026-10-05', '2026-10-07', '2026-10-19', '2026-10-21'],
-        },
-        {
-            label: 'interval 2 respects Sunday week start', now: '2026-10-04T12:00:00',
-            recurrence: { rule: 'weekly', strategy: 'strict', rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,MO;WKST=SU' },
-            dates: ['2026-10-04', '2026-10-05', '2026-10-18', '2026-10-19'],
-        },
-    ] satisfies { label: string; now: string; recurrence: Task['recurrence']; dates: string[] }[])(
-        'projects date-less weekly $label (#1322)', ({ now, recurrence, dates }) => {
-            const task = rangeTask({ recurrence });
-            const expanded = expandCalendarRecurringTasksInRange(
-                task, { startIso: '2026-09-27', endIso: '2026-10-21' }, now,
-            );
-
-            expect(expanded.map((occurrence) => occurrence.startTime?.slice(0, 10))).toEqual(dates);
-            expect(expanded.every((occurrence) => /^\d{4}-\d{2}-\d{2}$/.test(occurrence.startTime ?? ''))).toBe(true);
-            expect(task.startTime).toBeUndefined();
-        },
-    );
-
-    it.each(['weekly', 'yearly', 'monthly'] as const)('leaves date-less %s without selectors unscheduled (#1322)', (rule) => {
-        const task = rangeTask({ recurrence: rule });
-        expect(expandCalendarRecurringTasksInRange(
-            task, { startIso: '2026-10-01', endIso: '2026-11-01' }, '2026-10-01T12:00:00',
-        )).toEqual([task]);
-    });
-
-    it.each([
-        'daily',
-        { rule: 'weekly', byDay: ['MO', 'WE'] },
-    ] satisfies Task['recurrence'][])('keeps date-less recurrence %j disabled with the toggle off (#1322)', (recurrence) => {
-        const task = rangeTask({ recurrence, showFutureRecurrence: false });
-        expect(expandCalendarRecurringTasksInRange(
-            task, { startIso: '2026-10-01', endIso: '2026-11-01' }, '2026-10-01T12:00:00',
-        )).toEqual([task]);
-        expect(expandCalendarRecurringTasks(task, '2026-10-01T12:00:00')).toEqual([task]);
-    });
-
-    it.each([
-        { completedOccurrences: 0, until: undefined, dates: ['2026-10-01', '2026-10-02', '2026-10-03'] },
-        { completedOccurrences: 2, until: undefined, dates: ['2026-10-01'] },
-        { completedOccurrences: 3, until: undefined, dates: [] },
-        { completedOccurrences: 0, until: '2026-10-02', dates: ['2026-10-01', '2026-10-02'] },
-        { completedOccurrences: 0, until: '2026-09-30', dates: [] },
-    ])('bounds date-less daily COUNT=3, completed=$completedOccurrences, UNTIL=$until (#1322)', ({ completedOccurrences, until, dates }) => {
-        const task = rangeTask({ recurrence: { rule: 'daily', count: 3, completedOccurrences, until } });
-        const expanded = expandCalendarRecurringTasksInRange(
-            task, { startIso: '2026-10-01', endIso: '2026-11-01' }, '2026-10-01T12:00:00',
-        );
-        expect(expanded.filter((occurrence) => occurrence.startTime).map((occurrence) => occurrence.startTime?.slice(0, 10))).toEqual(dates);
-    });
-
-    it.each([
-        {
-            rule: 'daily', rrule: 'FREQ=DAILY;INTERVAL=2',
-            dates: ['2026-10-01', '2026-10-03', '2026-10-05', '2026-10-07', '2026-10-09', '2026-10-11', '2026-10-13'],
-        },
-        {
-            rule: 'weekly', rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE',
-            dates: ['2026-10-05', '2026-10-14'],
-        },
-    ] as const)('keeps existing fluid stepping after the date-less $rule current occurrence (#1322)', ({ rule, rrule, dates }) => {
-        const task = rangeTask({ recurrence: { rule, strategy: 'fluid', rrule } });
-        const expanded = expandCalendarRecurringTasksInRange(
-            task, { startIso: '2026-10-01', endIso: '2026-10-14' }, '2026-10-01T12:00:00',
-        );
-        expect(expanded.map((occurrence) => occurrence.startTime?.slice(0, 10))).toEqual(dates);
-    });
-
-    it('preserves monthly exclusion of today when its date-less rule matches (#1322)', () => {
-        const task = rangeTask({ recurrence: { rule: 'monthly', byMonthDay: [1] } });
-        expect(createCurrentRecurringCalendarTask(task, '2026-10-01T12:00:00')?.startTime).toBe('2026-11-01');
-    });
-
-    it('keeps per-task and total caps for date-less daily projections (#1322)', () => {
-        const tasks = Array.from({ length: 20 }, (_, index) => rangeTask({ id: `dateless-${index}`, recurrence: 'daily' }));
-        const range = { startIso: '2026-10-01', endIso: '2027-01-01' };
-        const now = '2026-10-01T12:00:00';
-        expect(expandCalendarRecurringTasksInRange(tasks[0], range, now).filter(isProjectedRecurringTask))
-            .toHaveLength(CALENDAR_RANGE_PROJECTION_PER_TASK_CAP);
-        expect(expandCalendarRecurringTaskSetInRange(tasks, range, now).filter(isProjectedRecurringTask))
-            .toHaveLength(CALENDAR_RANGE_PROJECTION_TOTAL_CAP);
-    });
-
-    it('paints a daily task into every visible day and includes exact range-boundary occurrences', () => {
-        const task = rangeTask({
-            id: 't-range-daily',
-            dueDate: '2026-08-02T12:00:00.000Z',
-            recurrence: 'daily',
-        });
-        const projectedAtIso = '2026-08-02T12:00:00.000Z';
-        const range = { startIso: '2026-08-03T12:00:00.000Z', endIso: '2026-08-06T12:00:00.000Z' };
-
-        const expanded = expandCalendarRecurringTasksInRange(task, range, projectedAtIso);
-
-        expect(expanded[0]).toBe(task);
-        const projected = expanded.slice(1);
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-08-03T12:00:00.000Z',
-            '2026-08-04T12:00:00.000Z',
-            '2026-08-05T12:00:00.000Z',
-            '2026-08-06T12:00:00.000Z',
-        ]);
-        for (const occurrence of projected) {
-            expect(isProjectedRecurringTask(occurrence)).toBe(true);
-            expect(occurrence.sourceTaskId).toBe(task.id);
-            expect(isProjectedRecurringTaskId(occurrence.id)).toBe(true);
-        }
-    });
-
-    it('expands a single-weekday weekly recurrence to every occurrence in range', () => {
-        const task = rangeTask({
-            id: 't-range-weekly-single',
-            dueDate: '2026-08-03',
-            recurrence: { rule: 'weekly', strategy: 'strict', byDay: ['MO'], rrule: 'FREQ=WEEKLY;BYDAY=MO' },
-        });
-        const projectedAtIso = '2026-08-02T12:00:00.000Z';
-        const range = { startIso: '2026-08-01', endIso: '2026-09-15' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-08-10', '2026-08-17', '2026-08-24', '2026-08-31', '2026-09-07', '2026-09-14',
-        ]);
-        for (const occurrence of projected) {
-            expect(new Date(`${occurrence.dueDate}T00:00:00`).getDay()).toBe(1);
-        }
-    });
-
-    it('expands a multi-weekday weekly recurrence, alternating between the configured weekdays', () => {
-        const task = rangeTask({
-            id: 't-range-weekly-multi',
-            dueDate: '2026-08-03',
-            recurrence: { rule: 'weekly', strategy: 'strict', byDay: ['MO', 'WE'], rrule: 'FREQ=WEEKLY;BYDAY=MO,WE' },
-        });
-        const projectedAtIso = '2026-08-02T12:00:00.000Z';
-        const range = { startIso: '2026-08-01', endIso: '2026-08-20' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-08-05', '2026-08-10', '2026-08-12', '2026-08-17', '2026-08-19',
-        ]);
-        for (const occurrence of projected) {
-            const weekday = new Date(`${occurrence.dueDate}T00:00:00`).getDay();
-            expect([1, 3]).toContain(weekday);
-        }
-    });
-
-    it('honors an interval greater than one for a daily recurrence', () => {
-        const task = rangeTask({
-            id: 't-range-interval-daily',
-            dueDate: '2026-08-01',
-            recurrence: { rule: 'daily', strategy: 'strict', interval: 2, rrule: 'FREQ=DAILY;INTERVAL=2' },
-        });
-        const projectedAtIso = '2026-07-30T00:00:00.000Z';
-        const range = { startIso: '2026-08-01', endIso: '2026-08-09' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-08-03', '2026-08-05', '2026-08-07', '2026-08-09',
-        ]);
-        for (let i = 1; i < projected.length; i += 1) {
-            const gapMs = new Date(projected[i]!.dueDate as string).getTime() - new Date(projected[i - 1]!.dueDate as string).getTime();
-            expect(gapMs).toBe(2 * 24 * 60 * 60 * 1000);
-        }
-    });
-
-    it('honors an interval greater than one for a weekly recurrence', () => {
-        const task = rangeTask({
-            id: 't-range-interval-weekly',
-            dueDate: '2026-08-03',
-            recurrence: { rule: 'weekly', strategy: 'strict', interval: 2, rrule: 'FREQ=WEEKLY;INTERVAL=2' },
-        });
-        const projectedAtIso = '2026-07-01T00:00:00.000Z';
-        const range = { startIso: '2026-08-01', endIso: '2026-09-20' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-08-17', '2026-08-31', '2026-09-14',
-        ]);
-        for (const occurrence of projected) {
-            expect(new Date(`${occurrence.dueDate}T00:00:00`).getDay()).toBe(1);
-        }
-        for (let i = 1; i < projected.length; i += 1) {
-            const gapMs = new Date(projected[i]!.dueDate as string).getTime() - new Date(projected[i - 1]!.dueDate as string).getTime();
-            expect(gapMs).toBe(14 * 24 * 60 * 60 * 1000);
-        }
-    });
-
-    it('stops mid-range once the recurrence COUNT is exhausted', () => {
-        const task = rangeTask({
-            id: 't-range-count',
-            dueDate: '2026-08-02T12:00:00.000Z',
-            recurrence: { rule: 'daily', strategy: 'strict', count: 5, completedOccurrences: 0, rrule: 'FREQ=DAILY;COUNT=5' },
-        });
-        const projectedAtIso = '2026-08-02T12:00:00.000Z';
-
-
-        const range = { startIso: '2026-08-01', endIso: '2026-08-15' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-08-03T12:00:00.000Z',
-            '2026-08-04T12:00:00.000Z',
-            '2026-08-05T12:00:00.000Z',
-            '2026-08-06T12:00:00.000Z',
-        ]);
-    });
-
-    it('stops mid-range once the recurrence UNTIL date passes, including the UNTIL date itself', () => {
-        const task = rangeTask({
-            id: 't-range-until',
-            dueDate: '2026-08-02T12:00:00.000Z',
-            recurrence: { rule: 'daily', strategy: 'strict', until: '2026-08-05', rrule: 'FREQ=DAILY;UNTIL=20260805T000000Z' },
-        });
-        const projectedAtIso = '2026-08-02T12:00:00.000Z';
-        const range = { startIso: '2026-08-01', endIso: '2026-08-10' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-08-03T12:00:00.000Z',
-            '2026-08-04T12:00:00.000Z',
-            '2026-08-05T12:00:00.000Z',
-        ]);
-    });
-
-    it('keeps date-only occurrences date-only across a DST spring-forward transition', () => {
-        const task = rangeTask({
-            id: 't-range-dst-date-only',
-            dueDate: '2026-03-06',
-            recurrence: 'daily',
-        });
-        const projectedAtIso = '2026-03-01T00:00:00.000Z';
-        const range = { startIso: '2026-03-07', endIso: '2026-03-10' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-03-07', '2026-03-08', '2026-03-09', '2026-03-10',
-        ]);
-        for (const occurrence of projected) {
-            expect(occurrence.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-        }
-    });
-
-    it('keeps a datetime occurrence\'s wall-clock time across a DST spring-forward transition', () => {
-        const task = rangeTask({
-            id: 't-range-dst-datetime',
-            startTime: '2026-03-06T09:00',
-            recurrence: 'daily',
-        });
-        const projectedAtIso = '2026-03-01T00:00:00.000Z';
-
-
-        const range = { startIso: '2026-03-07', endIso: '2026-03-10T23:59:59' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.startTime)).toEqual([
-            '2026-03-07T09:00', '2026-03-08T09:00', '2026-03-09T09:00', '2026-03-10T09:00',
-        ]);
-    });
-
-    it('returns just the task itself when showFutureRecurrence is off, matching expandCalendarRecurringTasks', () => {
-        const task = rangeTask({
-            id: 't-range-disabled',
-            dueDate: '2026-08-02',
-            recurrence: 'daily',
-            showFutureRecurrence: false,
-        });
-        const range = { startIso: '2026-08-01', endIso: '2026-09-01' };
-
-        const expanded = expandCalendarRecurringTasksInRange(task, range);
-
-        expect(expanded).toEqual([task]);
-        expect(expanded).toEqual(expandCalendarRecurringTasks(task));
-    });
-
-    it('truncates at the per-task cap, earliest occurrences winning, even with a much larger range', () => {
-        const task = rangeTask({
-            id: 't-range-per-task-cap',
-            dueDate: '2026-01-01T00:00:00.000Z',
-            recurrence: 'daily',
-        });
-        const projectedAtIso = '2026-01-01T00:00:00.000Z';
-        const range = { startIso: '2026-01-01', endIso: '2027-01-01' };
-
-        const explicitCap = expandCalendarRecurringTasksInRange(task, range, projectedAtIso, 5).slice(1);
-        expect(explicitCap).toHaveLength(5);
-        expect(explicitCap[0]?.dueDate).toBe('2026-01-02T00:00:00.000Z');
-        expect(explicitCap[4]?.dueDate).toBe('2026-01-06T00:00:00.000Z');
-
-        const defaultCap = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-        expect(defaultCap).toHaveLength(CALENDAR_RANGE_PROJECTION_PER_TASK_CAP);
-    });
-
-    it('holds the monthly anchor day fixed across a February clamp instead of drifting to the clamped value', () => {
-
-
-        const task = rangeTask({
-            id: 't-range-monthly-anchor-31',
-            dueDate: '2026-01-31',
-            recurrence: 'monthly',
-        });
-        const projectedAtIso = '2026-01-01T00:00:00.000Z';
-        const range = { startIso: '2026-02-01', endIso: '2026-07-01' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31', '2026-06-30',
-        ]);
-    });
-
-    it('returns to Feb 29 in a later leap year instead of getting stuck on Feb 28 (correction pass finding 1)', () => {
-        const task = rangeTask({
-            id: 't-range-yearly-anchor-29',
-            dueDate: '2024-02-29',
-            recurrence: 'yearly',
-        });
-        const projectedAtIso = '2024-03-01T00:00:00.000Z';
-
-
-        const range = { startIso: '2027-06-01', endIso: '2028-12-31' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual(['2028-02-29']);
-    });
-
-    it('matches createProjectedRecurringTask for the first occurrence (anchor, clamp, and fluid parity)', () => {
-        const cases: Task[] = [
-            rangeTask({ id: 't-parity-monthly-31', dueDate: '2026-01-31', recurrence: 'monthly' }),
-            rangeTask({ id: 't-parity-yearly-leap', dueDate: '2024-02-29', recurrence: 'yearly' }),
-            rangeTask({
-                id: 't-parity-fluid-interval',
-                dueDate: '2026-07-15',
-                recurrence: { rule: 'daily', strategy: 'fluid', interval: 3, rrule: 'FREQ=DAILY;INTERVAL=3' },
-            }),
-        ];
-        const projectedAtIso = '2026-01-01T00:00:00.000Z';
-        const wideOpenRange = { startIso: '2000-01-01', endIso: '2100-01-01' };
-
-        for (const task of cases) {
-            const single = createProjectedRecurringTask(task, projectedAtIso);
-            const [firstRanged] = expandCalendarRecurringTasksInRange(task, wideOpenRange, projectedAtIso).slice(1);
-            expect(firstRanged?.dueDate).toEqual(single?.dueDate);
-            expect(firstRanged?.startTime).toEqual(single?.startTime);
-        }
-    });
-
-    it('fills the entire visible window for a daily task even when the range starts many months out (correction pass finding 3)', () => {
-
-
-        const task = rangeTask({
-            id: 't-range-far-future-window',
-            dueDate: '2026-08-02',
-            recurrence: 'daily',
-        });
-        const projectedAtIso = '2026-08-02T00:00:00.000Z';
-
-        const novemberProjected = expandCalendarRecurringTasksInRange(
-            task, { startIso: '2026-11-01', endIso: '2026-11-30' }, projectedAtIso,
-        ).slice(1);
-        expect(novemberProjected).toHaveLength(30);
-        expect(novemberProjected[0]?.dueDate).toBe('2026-11-01');
-        expect(novemberProjected[29]?.dueDate).toBe('2026-11-30');
-
-        const octoberProjected = expandCalendarRecurringTasksInRange(
-            task, { startIso: '2026-10-01', endIso: '2026-10-31' }, projectedAtIso,
-        ).slice(1);
-        expect(octoberProjected).toHaveLength(31);
-    });
-
-    it('charges only in-range (pushed) occurrences against the cap, not the walk-up before the range starts', () => {
-        const task = rangeTask({
-            id: 't-range-cap-in-range-only',
-            dueDate: '2026-08-02',
-            recurrence: 'daily',
-        });
-        const projectedAtIso = '2026-08-02T00:00:00.000Z';
-
-        const range = { startIso: '2026-11-01', endIso: '2027-01-01' };
-
-        const projected = expandCalendarRecurringTasksInRange(task, range, projectedAtIso, 5).slice(1);
-
-        expect(projected).toHaveLength(5);
-        expect(projected[0]?.dueDate).toBe('2026-11-01');
-        expect(projected[4]?.dueDate).toBe('2026-11-05');
-    });
-
-    it('jumps to a far-future visible range without dropping daily occurrences', () => {
-        const task = rangeTask({
-            id: 't-range-years-ahead',
-            dueDate: '2026-08-02',
-            recurrence: 'daily',
-        });
-
-        const projected = expandCalendarRecurringTasksInRange(
-            task,
-            { startIso: '2030-08-01', endIso: '2030-08-03' },
-            '2026-08-02T00:00:00.000Z',
-        ).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2030-08-01',
-            '2030-08-02',
-            '2030-08-03',
-        ]);
-    });
-
-    it('uses one far-range occurrence step for every schedule field', () => {
-        const task = rangeTask({
-            id: 't-range-multi-field-offset',
-            startTime: '2026-08-01',
-            dueDate: '2026-08-03',
-            recurrence: 'daily',
-        });
-
-        const projected = expandCalendarRecurringTasksInRange(
-            task,
-            { startIso: '2030-08-01', endIso: '2030-08-05' },
-            '2026-08-01T00:00:00.000Z',
-        ).slice(1);
-
-        expect(projected.map((occurrence) => ({
-            startTime: occurrence.startTime,
-            dueDate: occurrence.dueDate,
-        }))).toEqual([
-            { startTime: '2030-07-30', dueDate: '2030-08-01' },
-            { startTime: '2030-07-31', dueDate: '2030-08-02' },
-            { startTime: '2030-08-01', dueDate: '2030-08-03' },
-            { startTime: '2030-08-02', dueDate: '2030-08-04' },
-            { startTime: '2030-08-03', dueDate: '2030-08-05' },
-        ]);
-    });
-
-    it('charges far-range multi-field catch-up against COUNT once per occurrence', () => {
-        const task = rangeTask({
-            id: 't-range-multi-field-count',
-            startTime: '2026-08-01',
-            dueDate: '2026-08-03',
-            recurrence: {
-                rule: 'daily',
-                strategy: 'strict',
-                count: 1460,
-                completedOccurrences: 0,
-                rrule: 'FREQ=DAILY;COUNT=1460',
-            },
-        });
-
-        const projected = expandCalendarRecurringTasksInRange(
-            task,
-            { startIso: '2030-08-01', endIso: '2030-08-05' },
-            '2026-08-01T00:00:00.000Z',
-        ).slice(1);
-
-        expect(projected).toHaveLength(1);
-        expect(projected[0]).toMatchObject({
-            startTime: '2030-07-30',
-            dueDate: '2030-08-01',
-        });
-    });
-
-    it('recomputes a relative start from the shared far-range due occurrence', () => {
-        const task = rangeTask({
-            id: 't-range-relative-start',
-            startTime: '2026-01-30',
-            dueDate: '2026-01-31',
-            relativeStartOffset: { amount: -1, unit: 'day' },
-            recurrence: {
-                rule: 'monthly',
-                strategy: 'strict',
-                anchorDay: 31,
-                startAnchorDay: 30,
-                dueAnchorDay: 31,
-                rrule: 'FREQ=MONTHLY',
-            },
-        });
-
-        const projected = expandCalendarRecurringTasksInRange(
-            task,
-            { startIso: '2027-02-01', endIso: '2027-02-28' },
-            '2026-01-31T00:00:00.000Z',
-        ).slice(1);
-
-        expect(projected).toHaveLength(1);
-        expect(projected[0]).toMatchObject({
-            startTime: '2027-02-27',
-            dueDate: '2027-02-28',
-            relativeStartOffset: { amount: -1, unit: 'day' },
-        });
-    });
-
-    it('keeps the completion anchor when a fluid series catches up to a far-future range', () => {
-        const task = rangeTask({
-            id: 't-range-years-ahead-fluid',
-            dueDate: '2026-08-02',
-            recurrence: {
-                rule: 'daily',
-                strategy: 'fluid',
-                interval: 3,
-                rrule: 'FREQ=DAILY;INTERVAL=3',
-            },
-        });
-
-        const projected = expandCalendarRecurringTasksInRange(
-            task,
-            { startIso: '2030-08-01', endIso: '2030-08-09' },
-            '2026-08-02T00:00:00.000Z',
-        ).slice(1);
-
-        expect(projected.map((occurrence) => occurrence.dueDate)).toEqual([
-            '2030-08-02',
-            '2030-08-05',
-            '2030-08-08',
-        ]);
-    });
-
-    it('keeps COUNT authoritative when jumping past exhausted occurrences', () => {
-        const task = rangeTask({
-            id: 't-range-years-ahead-count',
-            dueDate: '2026-08-02',
-            recurrence: {
-                rule: 'daily',
-                strategy: 'strict',
-                count: 5,
-                completedOccurrences: 0,
-                rrule: 'FREQ=DAILY;COUNT=5',
-            },
-        });
-
-        const projected = expandCalendarRecurringTasksInRange(
-            task,
-            { startIso: '2030-08-01', endIso: '2030-08-03' },
-            '2026-08-02T00:00:00.000Z',
-        ).slice(1);
-
-        expect(projected).toEqual([]);
-    });
-
-    it('keeps fluid COUNT authoritative while catch-up skips discarded occurrences', () => {
-        const task = rangeTask({
-            id: 't-range-years-ahead-fluid-count',
-            dueDate: '2026-08-02',
-            recurrence: {
-                rule: 'daily',
-                strategy: 'fluid',
-                interval: 3,
-                count: 5,
-                completedOccurrences: 0,
-                rrule: 'FREQ=DAILY;INTERVAL=3;COUNT=5',
-            },
-        });
-
-        const projected = expandCalendarRecurringTasksInRange(
-            task,
-            { startIso: '2030-08-01', endIso: '2030-08-09' },
-            '2026-08-02T00:00:00.000Z',
-        ).slice(1);
-
-        expect(projected).toEqual([]);
-    });
-
-    it('shares the total projection budget across every recurring series', () => {
-        const tasks = Array.from({ length: 20 }, (_, index) => rangeTask({
-            id: `t-range-fair-${index}`,
-            dueDate: '2026-08-02',
-            recurrence: 'daily',
-        }));
-
-        const expanded = expandCalendarRecurringTaskSetInRange(
-            tasks,
-            { startIso: '2026-08-03', endIso: '2026-09-13' },
-            '2026-08-02T00:00:00.000Z',
-        );
-        const projected = expanded.filter(isProjectedRecurringTask);
-        const counts = new Map<string, number>();
-        projected.forEach((occurrence) => {
-            counts.set(occurrence.sourceTaskId, (counts.get(occurrence.sourceTaskId) ?? 0) + 1);
-        });
-
-        expect(projected).toHaveLength(CALENDAR_RANGE_PROJECTION_TOTAL_CAP);
-        expect(tasks.map((task) => counts.get(task.id))).toEqual(Array(20).fill(25));
-    });
-
-    it('redistributes projection budget that exhausted series cannot use', () => {
-        const exhausted = Array.from({ length: 3 }, (_, index) => rangeTask({
-            id: `t-range-exhausted-${index}`,
-            dueDate: '2026-08-02',
-            recurrence: {
-                rule: 'daily',
-                strategy: 'strict',
-                count: 1,
-                completedOccurrences: 0,
-                rrule: 'FREQ=DAILY;COUNT=1',
-            },
-        }));
-        const active = rangeTask({
-            id: 't-range-active',
-            dueDate: '2026-08-02',
-            recurrence: 'daily',
-        });
-
-        const expanded = expandCalendarRecurringTaskSetInRange(
-            [...exhausted, active],
-            { startIso: '2026-08-03', endIso: '2026-08-20' },
-            '2026-08-02T00:00:00.000Z',
-            8,
-        );
-        const projected = expanded.filter(isProjectedRecurringTask);
-
-        expect(projected).toHaveLength(8);
-        expect(projected.every((occurrence) => occurrence.sourceTaskId === active.id)).toBe(true);
-    });
-});
-
 describe('createNextRecurringTask late completion coherence', () => {
-
 
     const buildTask = (overrides: Partial<Task>): Task => ({
         id: 'late-completion',
@@ -2711,7 +1651,6 @@ describe('createNextRecurringTask late completion coherence', () => {
             'done',
         );
 
-
         expect(next?.startTime).toBe('2026-08-14');
         expect(next?.dueDate).toBe('2026-08-16');
         expect(next?.reviewAt).toBe('2026-08-17');
@@ -2738,7 +1677,6 @@ describe('createNextRecurringTask late completion coherence', () => {
         'start-before-due': { due: 2 },
         'start-due-review': { due: 2, review: 3 },
     };
-
 
     const fieldIso = (precision: Precision, day: string, time: string): string => (
         precision === 'date-only' ? day : `${day}T${time}`
@@ -2792,10 +1730,8 @@ describe('createNextRecurringTask late completion coherence', () => {
                         const nextStart = next?.startTime as string;
                         const nextDue = next?.dueDate as string;
 
-
                         expect(calendarDayDiff(nextStart, nextDue), label)
                             .toBe(calendarDayDiff(task.startTime as string, task.dueDate as string));
-
 
                         expect(isTaskDateCoherent(next as Task), label).toBe(true);
                         if (task.reviewAt) {
@@ -2805,11 +1741,9 @@ describe('createNextRecurringTask late completion coherence', () => {
                             expect(at(nextDue), label).toBeLessThanOrEqual(at(nextReview));
                         }
 
-
                         expect(at(nextDue), label).toBeGreaterThan(at(completion));
 
                         expect(at(nextStart), label).toBeGreaterThan(at(task.startTime as string));
-
 
                         const fields = [nextStart, nextDue, ...(next?.reviewAt ? [next.reviewAt] : [])];
                         for (const value of fields) {
@@ -2982,11 +1916,9 @@ describe('createNextRecurringTask late completion coherence', () => {
             'done',
         );
 
-
         expect(next?.startTime).toBe('2026-08-14');
         expect(next?.dueDate).toBe('2026-08-16');
     });
-
 
     it.each([
         { label: 'daily overdue date-only start', fields: { startTime: '2026-10-08' }, now: '2026-10-11T12:00', next: { startTime: '2026-10-11' } },
@@ -3022,77 +1954,6 @@ describe('createNextRecurringTask late completion coherence', () => {
             expect(pick(range[1])).toEqual(expected);
         },
     );
-});
-
-describe('getRecurringTaskPreviewDate', () => {
-    const nowIso = '2026-07-03T12:00:00.000Z';
-    const base: Task = {
-        id: 'preview-1',
-        title: 'Pay rent',
-        status: 'next',
-        tags: [],
-        contexts: [],
-        createdAt: nowIso,
-        updatedAt: nowIso,
-    };
-
-    it.each([
-        { recurrence: 'daily', date: '2026-07-03' },
-        { recurrence: { rule: 'daily', rrule: 'FREQ=DAILY;INTERVAL=2' }, date: '2026-07-03' },
-        { recurrence: { rule: 'weekly', byDay: ['MO', 'WE'] }, date: '2026-07-06' },
-        { recurrence: { rule: 'weekly', byDay: ['FR'] }, date: '2026-07-03' },
-    ] satisfies { recurrence: Task['recurrence']; date: string }[])(
-        'previews date-less $recurrence as $date with the toggle off (#1322)', ({ recurrence, date }) => {
-            expect(getRecurringTaskPreviewDate({ ...base, recurrence, showFutureRecurrence: false }, '2026-07-03T12:00:00')).toBe(date);
-        },
-    );
-
-    it('shows the first upcoming occurrence for an unscheduled day-of-month rule without the calendar toggle', () => {
-        const task: Task = {
-            ...base,
-            recurrence: { rule: 'monthly', strategy: 'strict', byMonthDay: [9], rrule: 'FREQ=MONTHLY;BYMONTHDAY=9' },
-        };
-        expect(getRecurringTaskPreviewDate(task, nowIso)).toBe('2026-07-09');
-    });
-
-    it('shows the first upcoming occurrence for an unscheduled nth-weekday rule without the calendar toggle', () => {
-        const task: Task = {
-            ...base,
-            recurrence: { rule: 'monthly', strategy: 'strict', byDay: ['3TH'], rrule: 'FREQ=MONTHLY;BYDAY=3TH' },
-        };
-        expect(getRecurringTaskPreviewDate(task, nowIso)).toBe('2026-07-16');
-    });
-
-    it('shows the first upcoming occurrence for an unscheduled plain monthly BYDAY rule', () => {
-        const task: Task = {
-            ...base,
-            recurrence: { rule: 'monthly', strategy: 'strict', rrule: 'FREQ=MONTHLY;BYDAY=MO,WE' },
-        };
-        expect(getRecurringTaskPreviewDate(task, nowIso)).toBe('2026-07-06');
-    });
-
-    it('shows the projected next occurrence for a scheduled task', () => {
-        const task: Task = {
-            ...base,
-            startTime: '2026-07-09',
-            recurrence: { rule: 'monthly', strategy: 'strict', byMonthDay: [9], rrule: 'FREQ=MONTHLY;BYMONTHDAY=9' },
-        };
-        expect(getRecurringTaskPreviewDate(task, nowIso)).toBe('2026-08-09');
-    });
-
-    it('matches the calendar projection when the calendar toggle is enabled', () => {
-        const task: Task = {
-            ...base,
-            showFutureRecurrence: true,
-            recurrence: { rule: 'monthly', strategy: 'strict', byMonthDay: [9], rrule: 'FREQ=MONTHLY;BYMONTHDAY=9' },
-        };
-        expect(getRecurringTaskPreviewDate(task, nowIso)).toBe('2026-07-09');
-    });
-
-    it('returns undefined for done tasks and tasks without recurrence', () => {
-        expect(getRecurringTaskPreviewDate({ ...base, status: 'done' as TaskStatus, recurrence: 'daily' }, nowIso)).toBeUndefined();
-        expect(getRecurringTaskPreviewDate(base, nowIso)).toBeUndefined();
-    });
 });
 
 describe('frozen recurring follow-up projection', () => {

@@ -74,13 +74,21 @@ const createBootstrapSqliteClient = async (dbPath: string) => {
   if (isBun()) {
     const mod = await import('bun:sqlite');
     const db = new mod.Database(dbPath);
+    const withStatement = <R>(sql: string, use: (statement: ReturnType<typeof db.prepare>) => R): R => {
+      const statement = db.prepare(sql);
+      try {
+        return use(statement);
+      } finally {
+        statement.finalize();
+      }
+    };
     const run = async (sql: string, params: unknown[] = []) => {
-      db.prepare(sql).run(params);
+      withStatement(sql, (statement) => statement.run(params as never));
     };
     const all = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
-      db.prepare(sql).all(params) as T[];
+      withStatement(sql, (statement) => statement.all(params as never)) as T[];
     const get = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
-      db.prepare(sql).get(params) as T | undefined;
+      withStatement(sql, (statement) => statement.get(params as never)) as T | undefined;
     const exec = async (sql: string) => {
       db.exec(sql);
     };
@@ -217,9 +225,7 @@ export async function openMindwtrDb(options: DbOptions = {}) {
   if (isBun()) {
     const mod = await import('bun:sqlite');
 
-    db = options.readonly
-      ? new mod.Database(path, { readonly: true })
-      : new mod.Database(path);
+    db = new mod.Database(path);
   } else {
     const mod = await loadNodeSqlite();
     const Database = mod.default;
@@ -239,6 +245,7 @@ export async function openMindwtrDb(options: DbOptions = {}) {
   runPragma('journal_mode = WAL');
   runPragma('foreign_keys = ON');
   runPragma('busy_timeout = 5000');
+  if (options.readonly) runPragma('query_only = ON');
 
   return { db, path };
 }
