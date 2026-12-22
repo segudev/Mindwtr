@@ -3,7 +3,22 @@ package tech.dongdongbh.mindwtr.pilot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -14,29 +29,42 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import kotlinx.coroutines.delay
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 internal class QuickFind(private val model: InboxViewModel, private val saved: SavedStateHandle) {
@@ -68,6 +96,8 @@ internal class QuickFind(private val model: InboxViewModel, private val saved: S
             "tag" -> return openSearch(SearchState(filters = row.getJSONObject("filters")))
         }
 
+        if (kind == "area" && menu.screen == MenuScreen.Area && id == menu.own("area").menuText("id")) return
+        if (kind == "project" && id == openProjectId) return
         val origin = screen()
         val previous = returns
         val back = JSONObject().put("from", origin).put("project", openProjectId)
@@ -154,6 +184,7 @@ internal fun QuickFindOverlay(model: InboxViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.QuickFindPanel(model: InboxViewModel, query: String) {
     val find = model.quickFind
@@ -189,22 +220,25 @@ private fun ColumnScope.QuickFindPanel(model: InboxViewModel, query: String) {
     val label = t("things.search")
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val imeVisible = WindowInsets.isImeVisible
+    var keyboardOpened by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) keyboardOpened = true
+        else if (keyboardOpened) find.close()
+    }
     LaunchedEffect(Unit) {
         focus.requestFocus()
         keyboard?.show()
     }
     Row(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Lucide.Search, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
+        Icon(Lucide.Search, announcement.ifBlank { null }, tint = c.secondaryText,
+            modifier = Modifier.size(20.dp).semantics { liveRegion = LiveRegionMode.Polite })
         BasicTextField(query, { if (it.length <= 2000) find.edit(it) }, singleLine = true,
             textStyle = taskTitleStyle.copy(color = c.text), cursorBrush = SolidColor(c.tint),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { active = 0; submitted = true }),
-            modifier = Modifier.weight(1f).focusRequester(focus).semantics {
-                contentDescription = label
-                liveRegion = LiveRegionMode.Polite
-                stateDescription = announcement
-            }.onPreviewKeyEvent {
+            modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = label }.onPreviewKeyEvent {
                 if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (it.key) {
                     Key.Escape -> find.close()
@@ -273,7 +307,7 @@ private fun FindResult(row: JSONObject, active: Boolean, enabled: Boolean, open:
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = taskTitleStyle, color = if (finished) c.secondaryText else c.text)
-            if (subtitle.isNotBlank() && kind != "search" && kind != "list" && kind != "tag" && kind != "area") {
+            if (subtitle.isNotBlank() && (kind == "task" || kind == "project")) {
                 Text(subtitle, style = rnText(13, 400, 18), color = c.secondaryText)
             }
         }

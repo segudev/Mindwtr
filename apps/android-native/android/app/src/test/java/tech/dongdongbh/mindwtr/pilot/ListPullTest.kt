@@ -25,7 +25,7 @@ class ListPullTest {
         pull.onPreFling(Velocity.Zero)
         assertEquals(3, haptics)
         pull.onPostScroll(Offset.Zero, down, drag)
-        assertEquals(-down, pull.onPreScroll(Offset(0f, -120f), drag))
+        assertEquals(Offset(0f, -90f), pull.onPreScroll(Offset(0f, -120f), drag))
         pull.onPreFling(Velocity.Zero)
         assertEquals(listOf(PullStage.Find, PullStage.Sync), actions)
     }
