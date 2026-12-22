@@ -37,6 +37,7 @@ export type MoreMenuModel = {
     savedSearchesTitle: string;
     savedSearches: MoreMenuItem[];
 
+    things: MoreMenuItem[];
     primary: MoreMenuItem[];
 };
 
@@ -144,6 +145,11 @@ export function buildMoreMenuModel(input: {
         savedSearches: (input.savedSearches ?? []).map((search) => (
             item(search.id, search.name, 'tray.fill', iconColor('saved'), `/saved-search/${search.id}`)
         )),
+        things: [
+            item('today', t('things.agenda'), 'sun.max', '', '/today'),
+            item('upcoming', t('things.calendar'), 'calendar', '', '/upcoming'),
+            item('anytime', t('things.anytime'), 'square.stack', '', '/anytime'),
+        ],
         primary: [
             item('waiting', t('nav.waiting'), 'pause.circle.fill', iconColor('waiting'), '/waiting'),
             item('someday', t('nav.someday'), 'arrow.up.circle.fill', iconColor('someday'), '/someday', compactSlashLabel(t('nav.someday'))),

@@ -265,7 +265,7 @@ export type NativeCalendarCommandResult = {
     requestAccess?: true;
 };
 
-export const NATIVE_CALENDAR_FEED_SLOTS = ['calendar', 'weeklyReview', 'dailyReview', 'projectCalendar'] as const;
+export const NATIVE_CALENDAR_FEED_SLOTS = ['calendar', 'weeklyReview', 'dailyReview', 'projectCalendar', 'things'] as const;
 export type NativeCalendarFeedSlot = typeof NATIVE_CALENDAR_FEED_SLOTS[number];
 
 type Session = {
