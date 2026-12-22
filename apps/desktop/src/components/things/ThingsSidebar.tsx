@@ -211,7 +211,7 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
     };
     const orderedAreas = [...areas].filter((a) => !a.deletedAt).sort((a, b) => a.order - b.order);
     const peers = target && 'title' in target
-        ? activeProjects.filter(p => p.areaId === target.areaId) : orderedAreas;
+        ? activeProjects.filter(p => (p.areaId ?? undefined) === (target.areaId ?? undefined)) : orderedAreas;
     const position = peers.findIndex(row => row.id === target?.id);
     return (
         <ThingsSidebarFrame>

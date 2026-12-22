@@ -6,7 +6,7 @@ export type SidebarEdge = 'before' | 'after' | 'inside';
 
 function siblings(area: boolean, areaId?: string) {
     const store = useTaskStore.getState();
-    const rows = area ? store.areas : store._allProjects.filter(p => p.areaId === areaId);
+    const rows = area ? store.areas : store._allProjects.filter(p => (p.areaId ?? undefined) === areaId);
     return rows.filter(row => !row.deletedAt).sort((a, b) => a.order - b.order).map(row => row.id);
 }
 
@@ -19,7 +19,7 @@ export async function moveSidebarItem(source: string, target: string, edge: Side
     if (!area && (!project || project.deletedAt || project.status === 'archived')) return;
     const into = target.startsWith('area:');
     const anchor = target.slice(into ? 5 : 8);
-    const areaId = into ? anchor || undefined : store._projectsById.get(anchor)?.areaId;
+    const areaId = into ? anchor || undefined : store._projectsById.get(anchor)?.areaId ?? undefined;
     if (area && !into || into && anchor && !store.areas.some(a => a.id === anchor && !a.deletedAt)) return;
     const before = siblings(area, areaId);
     const next = before.filter(key => key !== id);
@@ -28,7 +28,7 @@ export async function moveSidebarItem(source: string, target: string, edge: Side
     next.splice(index + Number(edge === 'after'), 0, id);
     if (next.length === before.length && next.every((key, i) => key === before[i])) return;
     const reorder = (ids: string[]) => area ? store.reorderAreas(ids) : store.reorderProjects(ids, areaId);
-    const changingArea = project && areaId !== project.areaId;
+    const changingArea = project && areaId !== (project.areaId ?? undefined);
     const saved = await saveListChange(async () => {
         if (changingArea) {
             const result = await store.updateProject(id, { areaId });
