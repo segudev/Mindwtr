@@ -98,7 +98,7 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
     BackHandler(enabled = adding && model.failedAction == null) { adding = false }
     val entries = remember(content, folded) { content?.let { homeEntries(it, folded) }.orEmpty() }
     PullToSync(model, modifier) {
-        DragList(model, home, entries, Modifier.fillMaxSize().imePadding(),
+        DragList(model, home?.let { DragSource(it.view, it.revision, "projects", manual = true, cross = true) }, entries, Modifier.fillMaxSize().imePadding(),
             PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp + LocalDockInset.current), scroll, before = {
             if (home == null || content == null) return@DragList
             items(content.lists, key = { "list:" + it.getString("id") }) { HomeDestination(model, it, content.counts.optJSONObject(it.getString("id"))) }
@@ -171,7 +171,7 @@ private fun HomeAreaHeading(model: InboxViewModel, area: HomeArea, open: Boolean
     val name = area.json.getString("name")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clip(Corners.controlShape)
-            .clickable(enabled = model.menu.idle, role = Role.Button) { model.menu.openArea(area.id) }.semantics { heading() }
+            .clickable(enabled = model.menu.idle, role = Role.Button) { model.menu.openArea(area.id) }.semantics { heading() }.dragActions()
             .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val color = theme.identityColorOrNull(area.json.menuText("color")) ?: c.secondaryText

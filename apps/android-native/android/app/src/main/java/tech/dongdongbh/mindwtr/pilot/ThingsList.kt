@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,9 +86,13 @@ internal fun ThingsList(
     }
     val entries = remember(shown) { shown?.let(::thingsEntries).orEmpty() }
     val rows = lingering(model, list, entries, ThingsEntry::key, { it.item?.row }, loaded = shown != null) { it.heading != null }
-    val draggable = remember(rows, shown) {
+    val name = shown?.let { if (it.list == "area") "area:" + it.params.optString("areaId") else it.list }.orEmpty()
+    val draggable = remember(rows, shown, projects) {
         buildList {
-            val name = shown?.list.orEmpty()
+            val area = shown?.params?.optString("areaId").orEmpty()
+            fun addProject(entry: ThingsEntry, list: String) =
+                add(DragEntry(entry.key, entry, DropRow(entry.key, "$list:$area", "area:$area", entry.project!!.id)))
+            projects.forEach { addProject(ThingsEntry("project:${it.id}", project = it), "projects") }
             fun placeholder(group: String, title: String) {
                 val key = "target:$group"
                 val heading = JSONObject().put("kind", group).put("title", title).put("collapsed", false).put("id", group)
@@ -97,6 +100,7 @@ internal fun ThingsList(
             }
             if (name == "today" && rows.none { it.item?.json?.menuText("groupId") == "main" }) placeholder("main", t("things.agenda"))
             for (entry in rows) {
+                if (entry.project != null) { addProject(entry, "laterProjects"); continue }
                 val heading = entry.heading
                 val row = when {
                     heading != null && heading.getString("kind") != "month" -> DropRow(entry.key, name, heading.getString("id"))
@@ -111,20 +115,17 @@ internal fun ThingsList(
     val c = LocalTheme.current.colors
     Box(modifier) {
         PullToSync(model, Modifier.fillMaxSize()) {
-            DragList(model, shown, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 16.dp + LocalDockInset.current + bulkRoom(model)), before = {
+            DragList(model, shown?.let { dragSource(it, name) }, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 16.dp + LocalDockInset.current + bulkRoom(model)), before = {
                 if (shown == null) return@DragList
                 item(key = "title") {
                     Text(shown.view.getString("title"), style = pageTitleStyle, color = c.text,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() })
                 }
-                items(projects, key = { "project:" + it.id }) { project ->
-                    Box(rowMotion().padding(horizontal = 8.dp)) { ProjectLine(project, idle && shown.bulk == null) { openProjects(project.id) } }
-                }
                 if (rows.isEmpty() && projects.isEmpty()) item(key = "empty") { IconEmptyState(emptyIcon, t("things.empty"), null) }
             }, after = {
                 if (shown != null && shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
             }) { entry ->
-                Box(Modifier.padding(horizontal = 12.dp)) {
+                Box(Modifier.padding(horizontal = if (entry.project != null) 8.dp else 12.dp)) {
                     when {
                         entry.key.startsWith("target:") -> Text(entry.heading!!.getString("title"), style = sectionLabelStyle,
                             color = c.secondaryText, modifier = Modifier.fillMaxWidth().padding(12.dp))

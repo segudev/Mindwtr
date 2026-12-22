@@ -20,9 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -46,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
@@ -60,6 +59,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+
+private fun projectEntries(rows: List<DetailItem>, projectId: String): List<DragEntry<DetailItem?>> = buildList {
+    val open = "project:$projectId"
+    var list: String? = open
+    var group = "main"
+    val headed = rows.any { it is DetailSection && it.kind == "section" }
+    if (headed && rows.first() !is DetailTask) add(DragEntry("target:main", null, DropRow("target:main", open, group), temporary = true))
+    for (entry in rows) {
+        val row = when (entry) {
+            is DetailTask -> list?.let { DropRow(entry.key, it, group, entry.row.id) }
+            is DetailSection -> {
+                group = if (entry.kind == "later") "main" else "section:${entry.id}"
+                list = when (entry.kind) { "section" -> open; "later", "later-section" -> "later:$projectId"; else -> null }
+                if (entry.kind == "section") DropRow(entry.key, "headings:$projectId", "main", entry.id, open, group)
+                else list?.let { DropRow(entry.key, it, group) }
+            }
+        }
+        add(DragEntry(entry.key, entry, row, (entry as? DetailTask)?.row))
+    }
+}
 
 @Composable
 internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model) {
@@ -93,30 +112,22 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
             return@Column
         }
         val rows = lingering(model, detail?.projectId, detail?.items.orEmpty(), DetailItem::key, { (it as? DetailTask)?.row }, loaded = detail != null)
+        val entries = remember(rows, detail?.projectId) { detail?.let { projectEntries(rows, it.projectId) }.orEmpty() }
+        val source = detail?.let { shown ->
+            DragSource(shown, shown.revision, "project:${shown.projectId}", shown.drag?.optBoolean("manual") == true, shown.drag?.optBoolean("cross") == true,
+                menu.projectBulkView.takeIf { menu.projectBulk != null }, { id -> bulkParams?.let { menu.projectBulkTap(id, it) } }, menu::slideSelection)
+        }
         BoxWithConstraints(Modifier.weight(1f)) {
             val side = maxOf(12.dp, (maxWidth - 640.dp) / 2)
             PullToSync(model, Modifier.background(c.bg).imePadding()) {
-                LazyColumn(Modifier.fillMaxSize().cardList(model), state = listState,
-                    contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 88.dp + bulkRoom(model))) {
+                DragList(model, source, entries, Modifier.fillMaxSize().cardList(model),
+                    PaddingValues(start = side, end = side, top = 4.dp, bottom = 88.dp + bulkRoom(model)), listState, before = {
                     openProjectId?.let { id ->
                         item(key = "project-title") { ProjectTitle(model, id, detail) }
                         item(key = "project-notes") { ProjectNotes(model, id, detail?.readOnly != false) }
                         if (detail != null) item(key = "project-facts") { ProjectFacts(model, detail) }
                     }
-                    items(rows, key = DetailItem::key) { entry ->
-                        Box(rowMotion()) {
-                            when (entry) {
-                                is DetailSection -> ProjectSectionEntry(model, entry, completable)
-                                is DetailTask -> {
-                                    val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable)
-                                    TaskCardSlot(model, entry.key, entry.row, actions, completable = completable) { task, open ->
-                                        TaskRowItem(model, task, status = RowStatus.Icon, completable = completable,
-                                            available = entry.sequenceCue == "available", actions = actions, open = open)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                }, after = {
                     val filtered = (detail?.listFilters?.optJSONObject("filters")?.optInt("activeCount") ?: 0) > 0
                     detail?.listFilters?.optJSONObject("empty")?.takeIf { rows.none { it is DetailTask } && (filtered || rows.isEmpty()) }?.let { empty ->
                         item(key = "empty") {
@@ -129,6 +140,18 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
                     if (detail != null && detail.items.size < detail.total) item(key = "more") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                             PillButton(t("common.more"), onClick = model::loadMoreProject, enabled = writable && !busy && failedAction == null)
+                        }
+                    }
+                }) { entry ->
+                    when (entry) {
+                        null -> Spacer(Modifier.height(32.dp))
+                        is DetailSection -> ProjectSectionEntry(model, entry, completable)
+                        is DetailTask -> {
+                            val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable)
+                            TaskCardSlot(model, entry.key, entry.row, actions, completable = completable) { task, open ->
+                                TaskRowItem(model, task, status = RowStatus.Icon, completable = completable,
+                                    available = entry.sequenceCue == "available", actions = actions, open = open)
+                            }
                         }
                     }
                 }
@@ -224,10 +247,11 @@ private fun FoldRow(entry: DetailSection, enabled: Boolean, tag: String, style: 
     val c = LocalTheme.current.colors
     val folded = entry.collapsed == true
     val state = t(if (folded) "markdown.expand" else "markdown.collapse")
+    val moves = LocalDragActions.current?.moves.orEmpty()
     val spoken = listOfNotNull(entry.title, entry.flowLabel, entry.count.toString()).joinToString(" · ")
     Row(modifier.heightIn(min = 48.dp).clip(Corners.controlShape)
         .clearAndSetSemantics {
-            text = AnnotatedString(spoken); heading(); role = Role.Button; stateDescription = state; testTag = tag
+            text = AnnotatedString(spoken); heading(); role = Role.Button; stateDescription = state; testTag = tag; customActions = moves
             if (enabled) onClick { toggle(); true } else disabled()
         }
         .clickable(enabled = enabled, onClick = toggle).padding(horizontal = 8.dp, vertical = 8.dp),

@@ -25,6 +25,27 @@ class ListDropTest {
         assertEquals(listOf(home, second, work, project), next)
     }
 
+    @Test fun aStepMovesInsideTheGroupThenIntoTheNextOneEvenWhenItIsEmpty() {
+        val empty = DropRow("area:e", "areas", "main", "e", "projects", "area:e")
+        val third = DropRow("r", "projects", "area:h", "r")
+        val rows = listOf(work, project, empty, home, second, third)
+        fun step(row: DropRow, down: Boolean, manual: Boolean = true) = neighbourPlace(rows, row, setOf(row.key), down, manual)
+        assertEquals(InsertionPlace("projects", "area:h", "r", true, "r"), step(second, true))
+        assertEquals(InsertionPlace("projects", "area:h", "q", false, "q"), step(third, false))
+        assertEquals(InsertionPlace("projects", "area:e", null, true, "area:e"), step(project, true))
+        assertEquals(InsertionPlace("projects", "area:e", null, true, "area:e"), step(second, false))
+        assertEquals(InsertionPlace("projects", "area:e", null, true, "area:e"), step(third, false, manual = false))
+        assertEquals(InsertionPlace("areas", "main", "e", true, "area:e"), step(work, true))
+        assertNull(step(project, false))
+    }
+
+    @Test fun aSelectionStepsOverItsOwnRows() {
+        val third = DropRow("r", "projects", "area:h", "r")
+        val rows = listOf(work, project, home, second, third)
+        assertEquals(InsertionPlace("projects", "area:w", "p", true, "p"), neighbourPlace(rows, third, setOf("q", "r"), false, true))
+        assertNull(neighbourPlace(rows, second, setOf("q", "r"), true, true))
+    }
+
     @Test fun reversingASlidePreservesPriorSelectionsAndSelectAllExclusions() {
         val ids = listOf("a", "b", "c", "d")
         assertEquals(ids.toSet(), slideIds(ids, "b", "d", setOf("a"), false))

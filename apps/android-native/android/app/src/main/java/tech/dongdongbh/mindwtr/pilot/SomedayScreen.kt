@@ -35,7 +35,7 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
     val view = shown.view
     val theme = LocalTheme.current
     val details = view.getBoolean("showDetails")
-    DragList(model, shown, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 16.dp + bulkRoom(model)), before = {
+    DragList(model, dragSource(shown), draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 16.dp + bulkRoom(model)), before = {
         item(key = "stats") {
             StatBar(view.getJSONArray("stats"), theme.somedayStat) {
                 view.optJSONObject("filterChip")?.let { chip -> SummaryChip(chip, idle) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }

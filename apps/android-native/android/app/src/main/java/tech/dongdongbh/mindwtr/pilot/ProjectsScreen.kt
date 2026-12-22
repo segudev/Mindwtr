@@ -148,12 +148,12 @@ data class DetailTask(val row: TaskRow, val sequenceCue: String?) : DetailItem
 data class ProjectDetail(val revision: String, val projectId: String, val readOnly: Boolean, val total: Int, val items: List<DetailItem>,
                          val metadata: JSONObject? = null, val controls: JSONObject? = null,
 
-                         val listFilters: JSONObject? = null) {
+                         val listFilters: JSONObject? = null, val drag: JSONObject? = null) {
 
     fun append(window: JSONObject): ProjectDetail {
         val next = parse(window)
         check(next.revision == revision && next.projectId == projectId) { "Unexpected project window" }
-        return next.copy(items = items + next.items, listFilters = listFilters ?: next.listFilters)
+        return next.copy(items = items + next.items, listFilters = listFilters ?: next.listFilters, drag = drag ?: next.drag)
     }
 
     companion object {
@@ -162,7 +162,7 @@ data class ProjectDetail(val revision: String, val projectId: String, val readOn
             val items = json.getJSONArray("items")
             return ProjectDetail(json.getString("revision"), json.getString("projectId"), json.getBoolean("readOnly"),
                 json.getInt("total"), metadata = json.optJSONObject("metadata"),
-                controls = json.optJSONObject("controls"),
+                controls = json.optJSONObject("controls"), drag = json.optJSONObject("drag"),
                 listFilters = json.optJSONObject("filters")?.let { filters -> JSONObject().put("filters", filters).put("chips", json.optJSONArray("chips") ?: JSONArray())
                     .put("filterButtonLabel", json.optString("filterButtonLabel")).put("empty", json.opt("empty") ?: JSONObject.NULL) },
                 items = List(items.length()) { index ->

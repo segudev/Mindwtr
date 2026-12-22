@@ -1235,7 +1235,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
-    private fun projectBulkTap(taskId: String, params: JSONObject) {
+    internal fun projectBulkTap(taskId: String, params: JSONObject) {
         val kept = projectBulk?.takeIf { it.getJSONObject("params").optString("projectId") == params.optString("projectId") }
         val range = kept?.optBoolean("range") == true
         projectBulk = JSONObject((kept ?: JSONObject().put("selected", JSONArray())).toString()).put("params", params).put("range", false)
@@ -1281,6 +1281,10 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
 
     internal fun slideSelection(ids: Set<String>, except: Boolean) {
+        if (projectSelecting) {
+            projectBulk = JSONObject(projectBulk.toString()).put("selected", JSONArray(ids))
+            return readProjectBulk()
+        }
         val list = list?.takeIf { it in BULK_LISTS } ?: return
         editOwn(list) { put("bulk", JSONObject().put(if (except) "except" else "selected", JSONArray(ids))) }
         reload()

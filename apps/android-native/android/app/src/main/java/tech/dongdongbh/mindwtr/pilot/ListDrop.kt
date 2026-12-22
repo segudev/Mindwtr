@@ -3,7 +3,9 @@ package tech.dongdongbh.mindwtr.pilot
 internal data class DropRow(
     val key: String, val list: String, val group: String, val id: String? = null,
     val childList: String? = null, val childGroup: String? = null,
-)
+) {
+    fun groupIn(list: String) = if (childList == list) childGroup else group.takeIf { this.list == list }
+}
 
 internal data class InsertionPlace(
     val list: String, val group: String, val id: String?, val after: Boolean, val key: String,
@@ -11,12 +13,26 @@ internal data class InsertionPlace(
 
 internal data class RowBounds(val row: DropRow, val top: Int, val height: Int)
 
+private fun placeAt(row: DropRow, list: String, after: Boolean): InsertionPlace? {
+    val group = row.groupIn(list) ?: return null
+    val id = row.id.takeIf { row.list == list }
+    return InsertionPlace(list, group, id, id == null || after, row.key)
+}
+
 internal fun insertionAt(rows: List<RowBounds>, y: Float, list: String): InsertionPlace? {
     val hit = rows.firstOrNull { y >= it.top && y < it.top + it.height } ?: return null
-    val row = hit.row
-    if (row.childList == list && row.childGroup != null) return InsertionPlace(list, row.childGroup, null, true, row.key)
-    if (row.list != list) return null
-    return InsertionPlace(list, row.group, row.id, row.id == null || y >= hit.top + hit.height / 2f, row.key)
+    return placeAt(hit.row, list, y >= hit.top + hit.height / 2f)
+}
+
+internal fun neighbourPlace(rows: List<DropRow>, row: DropRow, moving: Set<String>, down: Boolean, manual: Boolean): InsertionPlace? {
+    val ahead = if (down) rows else rows.asReversed()
+    for (target in ahead.drop(ahead.indexOf(row) + 1)) {
+        if (target.key in moving) continue
+        val same = target.groupIn(row.list) == row.group
+        val place = placeAt(target, row.list, same == down) ?: continue
+        if (!same || manual && place.id != null) return place
+    }
+    return null
 }
 
 internal fun <T> placedRows(rows: List<T>, moving: Set<String>, place: InsertionPlace, describe: (T) -> DropRow?): List<T> {

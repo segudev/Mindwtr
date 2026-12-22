@@ -68,7 +68,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
     val draggable = remember(rows) { rows.map { DragEntry(it.key, it, it.dragRow("inbox"), it.row) } }
     Box(modifier) {
         PullToSync(model, Modifier.fillMaxSize()) {
-            DragList(model, shown, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 12.dp + LocalDockInset.current + bulkRoom(model)), before = {
+            DragList(model, shown?.let(::dragSource), draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 12.dp + LocalDockInset.current + bulkRoom(model)), before = {
                 val view = shown?.view ?: return@DragList
                 item(key = "toolbar") { InboxToolbar(model, view) }
                 item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
