@@ -1,4 +1,7 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { undoTaskCompletion, type Task } from '@mindwtr/core';
+import { reportError } from '../../lib/report-error';
+import { getTaskCompletionLingerMs } from '../../lib/task-completion-linger';
 
 function timing(speed: 'fast' | 'medium' | 'slow'): KeyframeAnimationOptions | undefined {
     const style = getComputedStyle(document.documentElement);
@@ -72,4 +75,108 @@ export function useCardMotion(rootRef: RefObject<HTMLElement | null>, enabled: b
         };
         main.onfinish = () => stop.current();
     }, [rootRef, enabled, open]);
+}
+
+const isFinished = (task: Task) => task.status === 'done' || task.status === 'archived';
+
+export function useLingeringTasks(tasks: Task[], listKey: string) {
+    const [state, setState] = useState({ tasks, listKey, before: new Map<string, Task>() });
+    let current = state;
+    if (state.tasks !== tasks || state.listKey !== listKey) {
+        const before = new Map(state.listKey === listKey ? state.before : []);
+        const previous = new Map(state.tasks.map(task => [task.id, task]));
+        for (const task of tasks) {
+            const old = previous.get(task.id);
+            if (!old || old === task) continue;
+            if (!isFinished(task) || task.deletedAt) before.delete(task.id);
+            else if (!isFinished(old) && state.listKey === listKey && getTaskCompletionLingerMs() > 0) before.set(task.id, old);
+        }
+        current = { tasks, listKey, before };
+        setState(current);
+    }
+    const { before } = current;
+    const finished = [...before.keys()].join();
+    useEffect(() => {
+        if (!finished) return;
+        const timer = window.setTimeout(
+            () => setState(value => ({ ...value, before: new Map() })), getTaskCompletionLingerMs(),
+        );
+        return () => window.clearTimeout(timer);
+    }, [finished]);
+    const shown = useMemo(() => before.size ? tasks.map(task => before.get(task.id) ?? task) : tasks, [before, tasks]);
+    return {
+        shown,
+        live: (task: Task) => before.get(task.id) === task ? tasks.find(({ id }) => id === task.id) ?? task : task,
+        undo: (id: string) => {
+            const task = before.get(id);
+            return task && (() => void undoTaskCompletion(id, task.status, task.isFocusedToday === true)
+                .catch(error => reportError('Failed to undo task completion', error)));
+        },
+    };
+}
+
+const MAX_LIST_CHANGES = 12;
+const LIST_ITEMS = ['.things-group', '.things-group > [data-task-id]', '.things-composer']
+    .map(selector => selector + ':not(.things-ghost)').join();
+const FOLDED = { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 };
+
+function currentBox(element: HTMLElement): Keyframe {
+    const { height, marginTop, marginBottom, paddingTop, paddingBottom, opacity } = getComputedStyle(element);
+    return { height, marginTop, marginBottom, paddingTop, paddingBottom, opacity };
+}
+
+const itemId = (element: HTMLElement) =>
+    element.dataset.taskId ?? element.querySelector('h2')?.textContent ?? element.className;
+
+function resize(element: HTMLElement, from: Keyframe, to: Keyframe, options: KeyframeAnimationOptions, onDone: () => void) {
+    element.dataset.thingsFolding = '';
+    element.animate([from, to], options).onfinish = onDone;
+}
+
+export function useListMotion(rootRef: RefObject<HTMLElement | null>, listKey: string) {
+    const seen = useRef<{ listKey: string; items: { element: HTMLElement; parent: HTMLElement; id: string }[] }>(undefined);
+
+    useLayoutEffect(() => {
+        const root = rootRef.current;
+        if (!root) return;
+        const before = seen.current;
+        const items = [...root.querySelectorAll<HTMLElement>(LIST_ITEMS)]
+            .map(element => ({ element, parent: element.parentElement!, id: itemId(element) }));
+        seen.current = { listKey, items };
+        const sameList = before?.listKey === listKey;
+        if (!sameList) root.querySelectorAll('[data-things-ghost-id]').forEach(ghost => ghost.remove());
+        const options = timing('slow');
+        if (!sameList || !options) return;
+
+        const known = new Set(before.items.map(item => item.element));
+        const removed = before.items.filter(({ element, parent }) => !element.isConnected && parent.isConnected);
+        const added = items.filter(({ element, parent }) =>
+            !known.has(element) && (known.has(parent) || !parent.matches('.things-group')));
+        if (removed.length + added.length > MAX_LIST_CHANGES) return;
+
+        for (const { element, parent, id } of removed) {
+            const siblings = before.items.filter(item => item.parent === parent).map(item => item.element);
+            const at = siblings.indexOf(element);
+            const stays = (item: HTMLElement) => item.parentElement === parent;
+            const previous = siblings.slice(0, at).reverse().find(stays);
+            const next = siblings.slice(at + 1).find(stays);
+            if (previous) previous.after(element);
+            else if (next) next.before(element);
+            else parent.append(element);
+            const box = currentBox(element);
+            element.getAnimations().forEach(animation => animation.cancel());
+            leave(element);
+            delete element.dataset.taskId;
+            element.dataset.thingsGhostId = id;
+            resize(element, box, FOLDED, options, () => element.remove());
+        }
+        for (const { element, parent, id } of added) {
+            const box = currentBox(element);
+            const ghost = [...parent.children].find(child =>
+                child instanceof HTMLElement && child.dataset.thingsGhostId === id) as HTMLElement | undefined;
+            const from = ghost ? currentBox(ghost) : FOLDED;
+            ghost?.remove();
+            resize(element, from, box, options, () => delete element.dataset.thingsFolding);
+        }
+    });
 }

@@ -14,7 +14,7 @@ import { Repeat, ArrowRight, CalendarDays, ChevronDown, Plus, Search, Trash2, Mo
 import {
     buildThingsListContent, createDateFormatter, createThingsListContext, getDateFormattingConfig,
     getThingsCreateDefaults, getThingsDay, getThingsWhenPatch, getThingsGroupTitle, getThingsListTitle, getThingsUpcomingDay,
-    isProjectedRecurringTask, isTaskInThingsList, isTaskLaterInProject, planThingsReorder,
+    isProjectedRecurringTask, isTaskCancelled, isTaskInThingsList, isTaskLaterInProject, planThingsReorder,
     safeParseDate, thingsProjectProgress, useTaskStore, type ThingsGroup, type ThingsWhen,
     type Task,
 } from '@mindwtr/core';
@@ -30,6 +30,7 @@ import { ThingsComposer } from './ThingsComposer';
 import { ThingsMove } from './ThingsMove';
 import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
 import { desktopList, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
+import { useLingeringTasks, useListMotion } from './things-motion';
 import { useThingsEvents } from './useThingsEvents';
 import { useTaskListScope } from '../views/list/task-list-scope';
 
@@ -110,8 +111,12 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const events = useThingsEvents(list, now);
     const context = useMemo(() => createThingsListContext(projects, now), [projects, now]);
     const projectMap = context.projectById;
-    const visible = useMemo(() => list ? tasks.filter(task => isTaskInThingsList(task, list, context)) : [],
-        [tasks, list, context]);
+    const listKey = [view, project?.id, tag].join();
+    const lingering = useLingeringTasks(tasks, listKey);
+    const shown = list === 'logbook' ? tasks : lingering.shown;
+    useListMotion(root, listKey);
+    const visible = useMemo(() => list ? shown.filter(task => isTaskInThingsList(task, list, context)) : [],
+        [shown, list, context]);
     const future = useMemo(() => new Set(project && !archivedProject ? visible
         .filter(task => isTaskLaterInProject(task, context)).map(task => task.id) : []),
     [project, archivedProject, visible, context]);
@@ -122,11 +127,11 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     if (tag && !compactTags.includes(tag)) compactTags.splice(2, 1, tag);
     const filterTags = showAllTags ? options : compactTags;
     const content = useMemo(() => list
-        ? buildThingsListContent({ list, now, tasks, projects, areas, sections, allSections, events,
+        ? buildThingsListContent({ list, now, tasks: shown, projects, areas, sections, allSections, events,
             tag, includeLater: showFuture, includeCompleted: showCompleted })
         : { groups: [], laterCount: 0, completedCount: 0, projects: projects
             .filter(p => !p.deletedAt && p.status !== 'archived').sort((a, b) => a.order - b.order) },
-    [list, now, tasks, projects, areas, sections, allSections, events, tag, showFuture, showCompleted]);
+    [list, now, shown, projects, areas, sections, allSections, events, tag, showFuture, showCompleted]);
     const { laterCount, completedCount, projects: childProjects } = content;
     const completed = content.groups.find(g => g.kind === 'completed')?.tasks ?? [];
     const groups = useMemo(() => {
@@ -915,7 +920,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                             </div>
                                         ) : archivedProject ? (
                                             <div className="things-row" data-task-id={task.id} data-finished>
-                                                <ThingsCheckbox checked />
+                                                <ThingsCheckbox checked cancelled={isTaskCancelled(task)} />
                                                 <span className="things-row-text"><span>{task.title}</span></span>
                                             </div>
                                         ) : (
@@ -938,7 +943,8 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                     }}
                                                     thingsDropTarget={dropTarget?.id === task.id ? dropTarget.edge : undefined}
                                                     dragSelectionIds={selectedIds}
-                                                    task={task}
+                                                    task={lingering.live(task)}
+                                                    onThingsUncheck={lingering.undo(task.id)}
                                                     project={
                                                         task.projectId ? projectMap.get(task.projectId) : undefined
                                                     }
@@ -988,7 +994,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             </button>
                             {showCompleted && completed.map(task => (
                                 <div key={task.id} className="things-row" data-finished data-task-id={task.id}>
-                                    <ThingsCheckbox checked />
+                                    <ThingsCheckbox checked cancelled={isTaskCancelled(task)} />
                                     <span className="things-row-text"><span>{task.title}</span></span>
                                 </div>
                             ))}

@@ -672,6 +672,7 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     display: block;
     animation: none;
 }
+[data-things-folding],
 [data-things-motion] .things-task-card__reveal {
     overflow: hidden;
 }

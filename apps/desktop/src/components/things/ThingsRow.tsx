@@ -9,7 +9,6 @@ type Props = {
     projectName?: string;
     completeLabel: string;
     finished: boolean;
-    pending: boolean;
     due?: string;
     today?: boolean;
     onComplete: (cancel: boolean) => void;
@@ -21,7 +20,6 @@ export function ThingsRow({
     projectName,
     completeLabel,
     finished,
-    pending,
     due,
     today,
     onComplete,
@@ -38,18 +36,18 @@ export function ThingsRow({
     ];
     const urgent = !finished && task.dueDate && getThingsDay(task.dueDate) <= getThingsDay(new Date());
     return (
-        <div className="things-row" data-finished={finished || pending || undefined}>
+        <div className="things-row" data-finished={finished || undefined}>
             <button
                 className="things-tick"
                 data-task-complete
                 aria-label={completeLabel}
-                aria-pressed={finished || pending}
+                aria-pressed={finished}
                 onClick={(e) => {
                     e.stopPropagation();
                     onComplete(e.altKey);
                 }}
             >
-                <ThingsCheckbox checked={finished || pending} cancelled={isTaskCancelled(task)} />
+                <ThingsCheckbox checked={finished} cancelled={isTaskCancelled(task)} />
             </button>
             <button
                 className="things-row-text"
