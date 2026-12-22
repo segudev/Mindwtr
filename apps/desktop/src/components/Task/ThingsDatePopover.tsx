@@ -1,4 +1,5 @@
 import { thingsLabel } from '../things/ThingsGlyph';
+import { fadeOnRemove } from '../things/things-motion';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Archive, ChevronLeft, ChevronRight, Bell, Moon, Sun, X } from 'lucide-react';
@@ -98,11 +99,13 @@ export function ThingsDatePopover({
         if (!anchor) return;
         const rect = anchor.getBoundingClientRect();
         const height = popoverRef.current?.offsetHeight ?? 320;
-        const left = Math.max(8, Math.min(rect.right - POPOVER_WIDTH, window.innerWidth - POPOVER_WIDTH - 8));
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - POPOVER_WIDTH - 8));
         const below = rect.bottom + 6;
         const top = below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below;
         setPosition({ top, left });
     }, [anchorRef, page, choices, reminder]);
+
+    useLayoutEffect(() => fadeOnRemove(popoverRef.current), []);
 
     useEffect(() => {
         popoverRef.current?.querySelector<HTMLElement>('[data-things-date-autofocus]')?.focus();
@@ -146,7 +149,7 @@ export function ThingsDatePopover({
     };
 
     const dateLabel = (date: Date) => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
-    const rowClass = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] font-medium text-white/95 hover:bg-white/10 focus:outline-none focus-visible:bg-white/15';
+    const rowClass = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] font-medium hover:bg-foreground/5 focus:outline-none focus-visible:bg-foreground/10';
     const title = thingsLabel(mode);
     const describe = (choice: ThingsWhen) => {
         if (!('day' in choice)) return thingsLabel(choice.kind);
@@ -163,7 +166,7 @@ export function ThingsDatePopover({
             data-things-date-popover={mode}
             onKeyDown={handleKeyDown}
             style={{ top: position?.top ?? -9999, left: position?.left ?? -9999, width: POPOVER_WIDTH }}
-            className="things-date-popover fixed z-[80] rounded-xl border border-white/10 bg-[#2b2e35]/95 p-1.5 text-white shadow-[0_12px_40px_-8px_rgb(0_0_0/0.55)] backdrop-blur-md"
+            className="things-date-popover fixed z-[80] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl"
         >
             <div className="things-typed-date">
                 <input data-things-date-autofocus aria-label={thingsLabel('typeDate')}
@@ -210,7 +213,7 @@ export function ThingsDatePopover({
                 </button>
             )}
             <div className="px-1 pb-1 pt-1.5">
-                <div className="mb-1 flex h-5 items-center justify-between gap-2 px-0.5 text-[11px] font-semibold text-white/70">
+                <div className="mb-1 flex h-5 items-center justify-between gap-2 px-0.5 text-[11px] font-semibold text-muted-foreground">
                     <span className="capitalize">{rangeLabel}</span>
                     <div className="flex gap-1">
                         <button
@@ -218,7 +221,7 @@ export function ThingsDatePopover({
                             aria-label={tFallback(t, 'calendar.prevMonth', 'Previous')}
                             onClick={() => setPage((current) => current - 1)}
                             disabled={page === 0}
-                            className="rounded p-0.5 hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent"
+                            className="rounded p-0.5 hover:bg-foreground/5 hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
                         >
                             <ChevronLeft className="h-3.5 w-3.5" />
                         </button>
@@ -226,7 +229,7 @@ export function ThingsDatePopover({
                             type="button"
                             aria-label={tFallback(t, 'calendar.nextMonth', 'Next')}
                             onClick={() => setPage((current) => current + 1)}
-                            className="rounded p-0.5 hover:bg-white/10 hover:text-white"
+                            className="rounded p-0.5 hover:bg-foreground/5 hover:text-foreground"
                         >
                             <ChevronRight className="h-3.5 w-3.5" />
                         </button>
@@ -234,7 +237,7 @@ export function ThingsDatePopover({
                 </div>
                 <div className="grid grid-cols-7 gap-y-0.5 text-center">
                     {weekdayLabels.map((label) => (
-                        <span key={label} className="pb-1 text-[11px] font-semibold text-white/55">{label}</span>
+                        <span key={label} className="pb-1 text-[11px] font-semibold text-muted-foreground">{label}</span>
                     ))}
                     {days.map((date) => {
                         const key = getThingsDay(date);
@@ -253,12 +256,12 @@ export function ThingsDatePopover({
                                 aria-pressed={isSelected}
                                 onClick={() => chooseDay(key)}
                                 className={cn(
-                                    'relative mx-auto flex h-8 w-8 flex-col items-center justify-center rounded-md text-[14px] font-semibold tabular-nums text-white/95 hover:bg-white/10 focus:outline-none focus-visible:bg-white/15',
-                                    isSelected && 'bg-muted text-foreground',
+                                    'relative mx-auto flex h-8 w-8 flex-col items-center justify-center rounded-md text-[14px] font-medium tabular-nums focus:outline-none',
+                                    isSelected ? 'bg-primary text-primary-foreground' : 'hover:bg-foreground/5 focus-visible:bg-foreground/10',
                                 )}
                             >
                                 {showMonth && (
-                                    <span className="absolute -top-0.5 text-[8px] font-semibold uppercase leading-none text-white/60">
+                                    <span className="absolute -top-0.5 text-[8px] font-semibold uppercase leading-none opacity-75">
                                         {monthFormatter.format(date)}
                                     </span>
                                 )}

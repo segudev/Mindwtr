@@ -16,6 +16,21 @@ function leave(element: HTMLElement) {
     element.setAttribute('aria-hidden', 'true');
 }
 
+export function fadeOnRemove(element: HTMLElement | null) {
+    const parent = element?.parentElement;
+    if (!element || !parent) return;
+    return () => {
+        const options = timing('fast');
+        if (!options) return;
+        const ghost = element.cloneNode(true) as HTMLElement;
+        leave(ghost);
+        ghost.removeAttribute('role');
+        delete ghost.dataset.thingsDatePopover;
+        parent.append(ghost);
+        ghost.animate([{ opacity: 1 }, { opacity: 0 }], options).onfinish = () => ghost.remove();
+    };
+}
+
 const CARD_OVERLAP = 4;
 
 export function useCardMotion(rootRef: RefObject<HTMLElement | null>, enabled: boolean, open: boolean) {

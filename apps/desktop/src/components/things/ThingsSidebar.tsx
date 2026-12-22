@@ -13,6 +13,7 @@ import { useLocalDayKey } from '../../hooks/useLocalDayKey';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { InlineEdit } from './InlineEdit';
 import { ProjectPie, ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
+import { fadeOnRemove } from './things-motion';
 import { canMoveTo, desktopList, moveListTasks, scheduleListTasks } from './things-lists';
 import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 
@@ -225,7 +226,7 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
                     <SlidersHorizontal size={16} />
                 </button>
                 {menu && (
-                    <div className="things-menu" role="menu">
+                    <div ref={fadeOnRemove} className="things-menu" role="menu">
                         {menu === 'new' ? (
                             (['newProject', 'newArea'] as const).map((id) => (
                                 <button

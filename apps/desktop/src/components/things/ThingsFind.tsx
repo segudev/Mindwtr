@@ -5,6 +5,7 @@ import { useUiStore } from '../../store/ui-store';
 import { isImeComposing } from '../../lib/ime';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
+import { fadeOnRemove } from './things-motion';
 import { desktopView } from './things-lists';
 
 type Props = { onNavigate: (view: string, id?: string, options?: { highlightTaskId?: string }) => void };
@@ -100,6 +101,7 @@ export function ThingsFind({ onNavigate }: Props) {
             role="search"
             aria-label={thingsLabel('search')}
             className="things-find things-find-inline"
+            ref={fadeOnRemove}
             onKeyDown={(e) => {
                 if (isImeComposing(e)) return;
                 if (e.key === 'Escape') {

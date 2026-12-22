@@ -128,12 +128,9 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     padding: 0 8px;
     border-radius: 4px;
     font-size: 14px;
-    font-weight: 510;
-    letter-spacing: -0.24px;
+    font-weight: 500;
+    letter-spacing: -0.15px;
     line-height: 20px;
-}
-.things-nav-row {
-    color: color-mix(in srgb, var(--things-ink) 85%, var(--things-sidebar));
 }
 .things-nav-row svg,
 .things-title svg,
@@ -149,12 +146,13 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
 .things-nav-row small {
     margin-inline-start: auto;
     color: var(--things-muted);
-    font-size: 13px;
-    font-weight: 570;
+    font-size: 12px;
+    font-weight: 450;
+    font-variant-numeric: tabular-nums;
 }
 .things-nav-row .things-due-count {
-    color: hsl(var(--destructive-foreground));
-    background: hsl(var(--destructive));
+    color: var(--things-paper);
+    background: var(--things-danger);
     border-radius: 9px;
     padding: 0 5px;
     font-size: 11px;
@@ -164,7 +162,7 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     margin-inline-start: 0;
 }
 .things-progress {
-    color: var(--things-accent);
+    color: var(--things-muted);
     flex: none;
 }
 .things-event,
@@ -233,17 +231,16 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     outline: 2px solid var(--things-accent);
     outline-offset: -2px;
 }
-.things-nav-group:last-child .things-nav-row {
-    font-weight: 450;
-}
 .things-nav-row.nested {
     padding-inline-start: 24px;
+    font-weight: 450;
 }
 .things-area-row {
     position: relative;
 }
 .things-area-row .things-nav-row {
     padding-inline-end: 18px;
+    font-weight: 600;
 }
 .things-disclosure {
     display: grid;
@@ -382,9 +379,15 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
 .things-empty {
     display: grid;
     place-items: center;
-    min-height: 134px;
-    opacity: 0.13;
-    filter: grayscale(1);
+    align-content: center;
+    gap: 10px;
+    min-height: 200px;
+    color: var(--things-muted);
+    font-size: 13px;
+}
+.things-shell .things-empty svg {
+    stroke-width: 1.25;
+    opacity: 0.55;
 }
 .things-project-link {
     height: 29px;
@@ -426,6 +429,9 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     border-radius: 3.5px;
     border-width: 1.25px;
     background-color: transparent;
+}
+.things-shell :is(.things-row, .things-task-card) .things-checkbox:not(.things-checkbox--checked) {
+    border-color: hsl(var(--muted-foreground) / 0.7);
 }
 .things-shell :is(.things-row, .things-task-card) .things-checkbox--checked {
     background-color: var(--things-accent);
@@ -504,7 +510,6 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
 .things-toolbar > div:first-child > button svg {
     width: 16px;
     height: 16px;
-    stroke-width: 2.1;
 }
 .things-toolbar button:disabled {
     opacity: 0.48;
@@ -517,7 +522,7 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     background: var(--things-popover);
     border: 1px solid var(--things-line);
     border-radius: 8px;
-    box-shadow: 0 5px 20px #0003;
+    box-shadow: var(--things-float);
     padding: 4px;
     max-height: min(350px, 70vh);
     overflow-y: auto;
@@ -546,10 +551,6 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
 .things-menu button:focus-visible,
 .things-find-results [data-selected='true'] {
     background: var(--things-row-selection);
-}
-.things-find-overlay {
-    background: rgb(0 0 0 / 8%);
-    padding: min(15vh, 100px) 16px 0;
 }
 .things-find {
     max-width: 420px;
@@ -705,9 +706,6 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
     outline: 2px solid var(--things-accent);
     outline-offset: 1px;
 }
-.things-nav-group:not(:last-child) .things-nav-row {
-    font-weight: 590;
-}
 .things-tick:active {
     transform: scale(0.92);
 }
@@ -729,32 +727,24 @@ body:has(.things-shell, [data-things-quick-window]) [role='dialog'] {
 .things-group [data-task-id]:has(.things-row-text:focus-visible) {
     outline: 1px solid var(--things-accent);
 }
-body:has(.things-shell, [data-things-quick-window]) .things-date-popover {
+.things-date-popover {
     max-height: calc(100vh - 16px);
     overflow: auto;
-    border-color: var(--things-line);
-    background: var(--things-popover);
-    color: var(--things-ink);
 }
-body:has(.things-shell, [data-things-quick-window]) .things-date-popover button {
-    color: var(--things-ink);
-}
-body:has(.things-shell, [data-things-quick-window]) .things-date-popover button:hover {
-    background: var(--things-hover);
-}
-body:has(.things-shell, [data-things-quick-window]) .things-date-popover [aria-pressed='true'] {
-    background: var(--things-accent);
-    color: var(--things-paper);
-}
-body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
-    color: var(--things-muted);
+body:has(.things-shell, [data-things-quick-window]) .things-date-popover {
+    box-shadow: var(--things-float);
 }
 .things-shell > main {
     padding-top: 0;
 }
-.things-title [data-list-glyph],
-.things-nav-row [data-list-glyph] {
-    color: var(--things-accent);
+:is(.things-shell, .things-menu, .things-date-popover) .lucide {
+    stroke-width: 1.75;
+}
+.things-shell [data-list-glyph] {
+    color: var(--things-muted);
+}
+.things-shell :is([data-list-glyph='agenda'], [data-list-glyph='evening'], .things-today-mark) {
+    color: var(--things-today);
 }
 .things-hide-toolbar .things-toolbar {
     height: 0;
@@ -769,18 +759,14 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     box-shadow: none;
     outline: none;
 }
-.things-card-actions {
-    border-top: 1px solid var(--things-line);
-    padding-top: 8px;
-    gap: 5px;
-}
 .things-card-save {
     padding: 4px 11px;
     border-radius: 6px;
-    color: var(--things-paper);
+    margin-inline-start: auto;
+    color: var(--things-on-accent);
     background: var(--things-accent);
     font-size: 12px;
-    font-weight: 650;
+    font-weight: 600;
 }
 .things-card-save:disabled {
     opacity: 0.45;
@@ -792,19 +778,19 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
 .things-checklist > div {
     padding-right: 0;
 }
-.things-checklist :is([aria-roledescription='sortable'], .group\/item) {
-    border: 1px solid var(--things-line);
+.things-checklist .group\/item {
+    border: 0;
     border-radius: 6px;
-    padding: 3px;
+    gap: 8px;
+    min-height: 25px;
+    padding: 2px 3px 2px 0;
 }
 .things-checklist .group\/item > :first-child {
     order: 1;
 }
-.things-checklist .group\/item > :last-child {
-    order: 2;
-}
 .things-checklist .group\/item > input {
     min-width: 0;
+    border: 0;
 }
 .things-checklist .group\/item:focus-within {
     background: var(--things-hover);
@@ -820,34 +806,39 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    border-radius: 5px;
+    border-radius: 999px;
     background: var(--things-row-selection);
-    color: var(--things-ink);
-    padding: 3px 6px;
+    color: var(--things-muted);
+    padding: 3px 8px;
     font-size: 12px;
 }
 .things-tag-input {
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 6px;
-    border: 1px solid var(--things-line);
-    border-radius: 5px;
+    cursor: text;
+    flex: 1;
+    min-width: 28px;
 }
 .things-tag-input input {
-    width: 8em;
+    width: 100%;
     min-width: 0;
+    padding: 2px 0;
+    outline: none;
+    border: 0;
+    caret-color: var(--things-accent);
 }
 .things-tag-options {
     position: absolute;
-    inset: 100% auto auto 0;
+    inset: auto auto calc(100% + 6px) 0;
     z-index: 12;
     border: 1px solid var(--things-line);
     border-radius: 8px;
     background: var(--things-popover);
     padding: 4px;
-    box-shadow: 0 6px 20px #0004;
+    box-shadow: var(--things-float);
     min-width: 145px;
+    max-height: 180px;
+    overflow: auto;
 }
 .things-tag-options button {
     display: flex;
@@ -861,9 +852,6 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
 .things-tag-options [aria-selected='true'],
 .things-tag-options button:hover {
     background: var(--things-row-selection);
-}
-.things-project-heading {
-    color: var(--things-accent);
 }
 .things-heading-grip {
     margin-inline-start: auto;
@@ -897,24 +885,11 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     margin-bottom: 5px;
 }
 .things-project-heading h2 {
+    flex: 1;
+    min-width: 0;
     border: 0;
     margin: 0;
     padding: 0;
-}
-.things-card-actions {
-    border-top: 0;
-}
-.things-checklist .group\/item {
-    border: 0;
-    gap: 8px;
-    min-height: 25px;
-    padding: 2px 3px 2px 12px;
-}
-.things-checklist .group\/item > :last-child {
-    order: initial;
-}
-.things-checklist .group\/item > input {
-    border: 0;
 }
 .things-checklist .group\/item > button:not([data-checklist-grip]) {
     height: 12px;
@@ -923,16 +898,11 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
 }
 .things-checklist [data-checklist-grip] {
     position: absolute;
-    inset: 0 auto 0 -7px;
+    inset: 0 auto 0 -19px;
     width: 17px;
     height: 100%;
     border: 0;
     background: transparent;
-}
-.things-tag-options {
-    inset: auto auto calc(100% + 6px) 0;
-    max-height: 180px;
-    overflow: auto;
 }
 .things-inline-edit {
     width: 100%;
@@ -947,10 +917,6 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
 .things-inline-edit:focus {
     background: var(--things-hover);
     outline: 1px solid var(--things-line);
-}
-.things-project-heading h2 {
-    flex: 1;
-    min-width: 0;
 }
 .things-heading-title {
     text-align: start;
@@ -968,9 +934,6 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
 .things-sidebar .things-inline-edit {
     margin-bottom: 5px;
 }
-.things-shell .things-today-mark {
-    color: var(--things-today);
-}
 .things-row-mark {
     margin-inline-start: 5px;
 }
@@ -981,77 +944,13 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     margin: auto;
     border: 1px solid var(--things-line);
     border-radius: 8px;
-    box-shadow: 0 6px 20px #0004;
+    box-shadow: var(--things-float);
     overflow: auto;
-}
-
-.things-shell [data-list-glyph='inbox'] {
-    color: #2174b4;
-}
-.things-shell [data-list-glyph='agenda'] {
-    color: #a46b11;
-}
-.things-shell [data-list-glyph='calendar'] {
-    color: #b24953;
-}
-.things-shell [data-list-glyph='next'] {
-    color: #087d75;
-}
-.things-shell [data-list-glyph='someday'] {
-    color: #8c58a7;
-}
-.things-shell [data-list-glyph='history'] {
-    color: #35824d;
-}
-.things-shell [data-list-glyph='trash'] {
-    color: var(--things-muted);
-}
-.dark .things-shell [data-list-glyph='inbox'] {
-    color: #64b5ec;
-}
-.dark .things-shell [data-list-glyph='agenda'] {
-    color: #f3be58;
-}
-.dark .things-shell [data-list-glyph='calendar'] {
-    color: #f19199;
-}
-.dark .things-shell [data-list-glyph='next'] {
-    color: #64cfc4;
-}
-.dark .things-shell [data-list-glyph='someday'] {
-    color: #ce9ee7;
-}
-.dark .things-shell [data-list-glyph='history'] {
-    color: #8ad6a1;
 }
 .things-area-icon {
     width: 16px;
     flex: none;
     text-align: center;
-}
-.things-tag-footer {
-    flex: 1;
-    min-width: 40px;
-    margin-inline-end: auto;
-    margin-inline-start: 24px;
-}
-.things-tag-input {
-    border: 0;
-    padding: 0;
-    cursor: text;
-    flex: 1;
-    min-width: 28px;
-}
-.things-tag-input input {
-    width: 100%;
-    padding: 2px 0;
-    outline: none;
-    border: 0;
-    caret-color: var(--things-accent);
-}
-.things-tag-chip {
-    border-radius: 999px;
-    background: var(--things-row-selection);
 }
 .things-tag-filters {
     display: flex;
@@ -1076,13 +975,13 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     justify-content: flex-start;
     gap: 5px;
     margin-top: 6px;
-    padding: 2px 0 6px 22px;
+    padding: 2px 0 6px 16px;
 }
 
 .things-shell .things-card-actions > :is(.things-tag-footer, [data-task-card-when], [data-task-card-deadline]) {
     flex: 0 0 100%;
     margin: 0;
-    padding-inline-start: 0;
+    padding-inline-start: 6px;
     background: transparent;
 }
 
@@ -1090,24 +989,17 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     padding-inline-start: 0;
 }
 
-.things-shell .things-card-save {
-    margin-inline-start: auto;
-}
-
 .things-shell .things-task-card :is(input, textarea) {
     background: transparent;
 }
-
-.things-shell .things-tag-chip {
-    background: #dcece3;
-    color: #234f39;
-    font-weight: 600;
-    padding: 3px 8px;
+.things-shell .things-task-card :is(input, textarea)::placeholder {
+    color: hsl(var(--muted-foreground) / 0.85);
 }
-
-.dark .things-shell .things-tag-chip {
-    background: #315947;
-    color: #e4f6e9;
+.things-shell .things-task-card__reveal > div > :has(> [data-task-card-field]):not(.things-card-actions) {
+    padding-inline: 22px 0;
+}
+.things-shell [data-task-card-field] {
+    animation: things-reveal var(--things-medium) var(--things-ease);
 }
 
 .things-project-heading .things-inline-edit,
@@ -1144,7 +1036,6 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     width: 15px;
     height: 15px;
     flex: none;
-    stroke-width: 1.8;
 }
 .things-menu hr {
     border-color: var(--things-line);
@@ -1156,10 +1047,7 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
     color: var(--things-muted);
 }
 .things-menu .things-menu-delete {
-    color: #b3303a;
-}
-.dark .things-menu .things-menu-delete {
-    color: #ff9399;
+    color: var(--things-danger);
 }
 .things-menu button:focus-visible {
     outline: 1px solid var(--things-accent);
@@ -1172,7 +1060,7 @@ body:has(.things-shell, [data-things-quick-window]) .things-date-popover span {
 
 /* Dialogs live outside the window's React root. */
 body:has(.things-shell) [data-dialog-overlay] {
-    background: rgb(16 19 25 / 19%);
+    background: rgb(0 0 0 / 19%);
 }
 body:has(.things-shell) [data-dialog-panel] {
     font-size: 13px;
@@ -1180,7 +1068,7 @@ body:has(.things-shell) [data-dialog-panel] {
     border-color: var(--things-line);
     color: var(--things-ink);
     background: var(--things-popover);
-    box-shadow: 0 12px 40px rgb(0 0 0 / 19%), 0 2px 6px rgb(0 0 0 / 8%);
+    box-shadow: var(--things-float);
 }
 body:has(.things-shell) [data-dialog-footer] {
     flex-wrap: wrap;
@@ -1229,10 +1117,7 @@ body:has(.things-shell) .things-close [data-dialog-footer] {
     color: var(--things-muted);
     font-size: 13px;
     padding-top: 25vh;
-    animation: things-show-loading 0.2s 0.18s backwards;
-}
-@keyframes things-show-loading {
-    from { opacity: 0; }
+    animation: things-reveal var(--things-slow) 180ms backwards;
 }
 .things-shell [data-toast-host] {
     bottom: 48px;
@@ -1244,7 +1129,7 @@ body:has(.things-shell) .things-close [data-dialog-footer] {
     font-size: 13px;
     min-width: 0;
     border-radius: 8px;
-    box-shadow: 0 3px 14px #0002;
+    box-shadow: var(--things-float);
     align-items: center;
 }
 
@@ -1324,7 +1209,7 @@ body:has(.things-shell) .things-close [data-dialog-footer] {
     border-radius: 12px;
     padding: 12px;
     margin-block: 8px;
-    box-shadow: 0 5px 16px #0001;
+    box-shadow: var(--things-lift);
 }
 .things-shell .things-group form {
     font-size: 13px;
@@ -1372,7 +1257,7 @@ body:has(.things-shell) .things-close [data-dialog-footer] {
 .things-quick-add [data-quick-mode] button.bg-primary {
     background: var(--things-editor);
     color: var(--things-ink);
-    box-shadow: 0 1px 3px #0002;
+    box-shadow: 0 0 0 1px var(--things-line);
 }
 .things-quick-add [data-quick-actions] {
     flex-wrap: wrap;
@@ -1494,7 +1379,7 @@ body:has([data-things-quick-window]) [data-dialog-overlay] {
     inset: 0 3px;
     background: var(--things-accent);
     opacity: 0;
-    transition: opacity 120ms;
+    transition: opacity var(--things-fast) var(--things-ease);
 }
 .things-sidebar-divider:is(:hover, :focus-visible, :active)::after {
     opacity: .7;
@@ -1529,25 +1414,29 @@ body:has([data-things-quick-window]) [data-dialog-overlay] {
         opacity: 1;
     }
 }
-@media (prefers-reduced-motion: no-preference) {
-    .things-disclosure svg,
-    .things-project-disclosure svg {
-        transition: transform 140ms ease-out;
-    }
-    .things-heading-grip,
-    .things-header-menu {
-        transition: opacity 120ms ease-out;
-    }
-    .things-nav-row,
-    .things-tag-filters button,
-    .things-toolbar button {
-        transition: background-color 100ms ease-out, color 100ms ease-out;
-    }
-    .things-menu,
-    .things-find,
-    .things-completed .things-row {
-        animation: things-reveal 120ms ease-out;
-    }
+:is(.things-disclosure, .things-project-disclosure) svg {
+    transition: transform var(--things-medium) var(--things-ease);
+}
+.things-heading-grip,
+.things-header-menu {
+    transition: opacity var(--things-fast) var(--things-ease);
+}
+.things-nav-row,
+.things-tag-filters button,
+.things-toolbar button {
+    transition: background-color var(--things-fast) var(--things-ease), color var(--things-fast) var(--things-ease);
+}
+.things-completed .things-row {
+    animation: things-reveal var(--things-medium) var(--things-ease);
+}
+:is(.things-menu, .things-find, .things-tag-options, .things-date-popover):not(.things-ghost) {
+    animation: things-pop var(--things-medium) var(--things-ease);
+}
+.things-ghost {
+    animation: none;
+}
+@keyframes things-pop {
+    from { opacity: 0; scale: 0.97; }
 }
 @keyframes things-reveal {
     from { opacity: 0; }

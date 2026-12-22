@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { formatTaskTokenInput, universalTagChoices, tagResolver, useTaskStore } from '@mindwtr/core';
 import { serializeTaskDraftTokens } from '@mindwtr/core/task-draft';
 import { isImeComposing } from '../../lib/ime';
+import { fadeOnRemove } from './things-motion';
 
 export function ThingsTags({
     value, contexts, projectId, areaId, onContexts,
@@ -125,7 +126,7 @@ export function ThingsTags({
                 />
             </label>
             {focused && options.length > 0 && (
-                <div className="things-tag-options" id={id} role="listbox" aria-label={label}>
+                <div ref={fadeOnRemove} className="things-tag-options" id={id} role="listbox" aria-label={label}>
                     {options.map((token, index) => (
                         <button
                             key={token}

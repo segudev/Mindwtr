@@ -9,7 +9,7 @@ import { copyTaskReference } from '../../lib/task-clipboard';
 import { registerUndoableAction, showUndoToast } from '../../lib/undo-registry';
 import { ThingsActionMenu, type MenuAnchor } from './ThingsActionMenu';
 import { getDraggedTaskIds, hasCalendarTaskDragData } from '../../lib/calendar-task-drag';
-import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Repeat, ArrowRight, CalendarDays, ChevronDown, Plus, Search, Trash2, MoreHorizontal } from 'lucide-react';
 import {
     buildThingsListContent, createDateFormatter, createThingsListContext, getDateFormattingConfig,
@@ -30,7 +30,7 @@ import { ThingsComposer } from './ThingsComposer';
 import { ThingsMove } from './ThingsMove';
 import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
 import { desktopList, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
-import { useLingeringTasks, useListMotion } from './things-motion';
+import { fadeOnRemove, useLingeringTasks, useListMotion } from './things-motion';
 import { useThingsEvents } from './useThingsEvents';
 import { useTaskListScope } from '../views/list/task-list-scope';
 
@@ -103,6 +103,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const dateButton = useRef<HTMLButtonElement>(null);
     const root = useRef<HTMLDivElement>(null);
     const menu = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => fadeOnRemove(menu.current), [popover]);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
     useLocalDayKey();
     const today = getThingsDay(new Date());
@@ -805,6 +806,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                 </button>
                                                 {headingMenu?.id === g.id && (
                                                     <div
+                                                        ref={fadeOnRemove}
                                                         className="things-menu things-heading-menu"
                                                         role="menu"
                                                     >
@@ -1001,8 +1003,9 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                         </section>
                     )}
                     {!laterCount && !completedCount && !groups.length && !childProjects.length && !composer && prompt !== 'newHeading' && (
-                        <div className="things-empty" role="status" aria-label={label('empty')}>
-                            <ThingsGlyph size={58} view={area ? 'area' : view} />
+                        <div className="things-empty" role="status">
+                            <ThingsGlyph size={40} view={area ? 'area' : view} />
+                            {label('empty')}
                         </div>
                     )}
                 </div>
