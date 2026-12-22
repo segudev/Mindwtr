@@ -1,3 +1,4 @@
+import { listenThingsCommands, thingsDesktop } from '../lib/things-desktop';
 import { tagResolver } from '@mindwtr/core';
 import { Select } from './ui/Select';
 import { useState, useEffect, useId, useMemo, useRef, useCallback } from 'react';
@@ -149,7 +150,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+            if (!thingsDesktop && (e.metaKey || e.ctrlKey) && e.key === 'k') {
                 e.preventDefault();
                 if (isOpenRef.current) setIsOpen(false);
                 else openSearch();
@@ -165,6 +166,10 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
     }, [openSearch]);
 
     useEffect(() => {
+        if (thingsDesktop) return listenThingsCommands(command => {
+            if (command === 'fullSearch' && !document.querySelector('[aria-modal="true"]'))
+                runAfterTaskEditExit(() => openSearch());
+        });
         const handleOpen: EventListener = (event) => {
             const detail = event instanceof CustomEvent && event.detail && typeof event.detail === 'object'
                 ? event.detail as OpenGlobalSearchDetail

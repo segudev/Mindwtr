@@ -1,3 +1,5 @@
+import { dispatchThingsCommand, listenThingsCommands, listShortcut } from '../../lib/things-desktop';
+import { isEditableManualSyncShortcutTarget } from '../../lib/manual-sync-shortcut';
 import { ThingsProjectNotes } from './ThingsProjectNotes';
 import { ThingsListActions } from './ThingsListActions';
 import { deleteTaskWithUndo, duplicateTaskAndReveal } from '../Task/useTaskQuickActionMenuProps';
@@ -443,7 +445,9 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             '[data-task-id="' + CSS.escape(selected.id) + '"] [data-task-complete]',
                         )
                         ?.click();
-            else if (cmd && ['t', 'r', 'o', 'e'].includes(key) && selected && !logged)
+            else if (cmd && e.shiftKey && key === 't' && selected && !logged)
+                act = () => dispatchThingsCommand('tags');
+            else if (cmd && !e.shiftKey && ['t', 'r', 'o', 'e'].includes(key) && selected && !logged)
                 act = () =>
                     changeTask(
                         key === 'e'
@@ -484,8 +488,22 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                 act();
             }
         };
+        const stop = listenThingsCommands(command => {
+            if (command === 'newTask' && !archivedProject && !logged && !composer && !document.querySelector('[aria-modal="true"]'))
+                return beginNew();
+            if (archivedProject || composer || editingId || isEditableManualSyncShortcutTarget(document.activeElement)
+                || document.querySelector('[role="dialog"],[role="menu"],.things-find')) return;
+            if (command === 'delete' && selection.length) return void deleteSelection();
+            if ((command === 'duplicate' || command === 'cancel') && selection.length !== 1) return;
+            if (command === 'complete' && logged) return;
+            const shortcut = listShortcut(command);
+            if (shortcut) key(shortcut);
+        });
         window.addEventListener('keydown', key, true);
-        return () => window.removeEventListener('keydown', key, true);
+        return () => {
+            stop();
+            window.removeEventListener('keydown', key, true);
+        };
     });
     const onPrompt = async (value: string) => {
         if (saving.current || !prompt) return;
@@ -551,7 +569,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             />
         );
     return (
-        <div ref={root} className="things-page" data-things-list={view} tabIndex={-1}>
+        <div ref={root} className="things-page" data-things-list={view} data-project={project?.id} data-readonly={archivedProject || undefined} tabIndex={-1}>
             <div className="things-scroll">
                 <div className="things-sheet">
                     <header>
@@ -1101,7 +1119,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                     </div>
                 )}
                 {popover === 'move' && selected && !anchor && (
-                    <div ref={menu} role="menu" className="things-menu things-move">{destinations}</div>
+                    <div ref={menu} role="menu" className="things-menu things-move visible">{destinations}</div>
                 )}
             </div>
             {anchor && selected && (popover === 'actions' || popover === 'more' || popover === 'move') && (

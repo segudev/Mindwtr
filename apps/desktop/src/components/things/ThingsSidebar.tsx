@@ -1,3 +1,4 @@
+import { listenThingsCommands } from '../../lib/things-desktop';
 import { ThingsSidebarFrame } from './ThingsSidebarFrame';
 import { ThingsListActions } from './ThingsListActions';
 import { ThingsActionMenu, type MenuAnchor } from './ThingsActionMenu';
@@ -68,24 +69,10 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
             window.removeEventListener('keydown', escape);
         };
     }, [menu]);
-    useEffect(() => {
-        const newProject = (event: KeyboardEvent) => {
-            if (
-                event.metaKey &&
-                event.altKey &&
-                !event.ctrlKey &&
-                !event.shiftKey &&
-                event.code === 'KeyN' &&
-                !document.querySelector('[aria-modal="true"]')
-            ) {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                runAfterTaskEditExit(() => setPrompt('newProject'));
-            }
-        };
-        window.addEventListener('keydown', newProject, true);
-        return () => window.removeEventListener('keydown', newProject, true);
-    }, []);
+    useEffect(() => listenThingsCommands(command => {
+        if ((command === 'newProject' || command === 'newArea') && !document.querySelector('[aria-modal="true"]'))
+            runAfterTaskEditExit(() => setPrompt(command));
+    }), []);
     const open = (id: string) =>
         runAfterTaskEditExit(() => {
             if (id.startsWith('project:')) {

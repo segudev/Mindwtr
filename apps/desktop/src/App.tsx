@@ -1,4 +1,4 @@
-import { qaDesktop, thingsDesktop } from './lib/things-desktop';
+import { listenThingsCommands, qaDesktop, thingsDesktop } from './lib/things-desktop';
 import { ThingsLists } from './components/things/ThingsLists';
 import { ThingsFind } from './components/things/ThingsFind';
 import { useTaskDeepLink } from './hooks/use-task-deep-link';
@@ -181,6 +181,10 @@ function App() {
             focusTasks.filter((task) => isTaskFocusedNow(task, now) && !isTaskFinished(task))
         ).map((task) => task.title).join(FOCUS_TITLE_SEPARATOR);
     }, [focusTasks, localDayKey]);
+
+    useEffect(() => {
+        if (qaDesktop) document.title = t('app.qaName');
+    }, [t]);
 
     const trayTooltip = useMemo(() => buildTrayTooltip({
         appName: qaDesktop ? t('app.qaName') : translateWithFallback(t, 'app.name', 'Mindwtr'),
@@ -834,6 +838,8 @@ function App() {
     const renderedView = activeView === 'timeline' && !timelineEnabled ? fallbackView : activeView;
 
     const selectedThingsProject = useUiStore(state => thingsDesktop ? state.projectView.selectedProjectId : null);
+    const [emptyTrashRequested, setEmptyTrashRequested] = useState(false);
+    const pendingEmptyTrash = useRef(false);
     const renderView = () => {
         if (thingsDesktop && (['inbox','agenda','calendar','next','someday','history','projects','waiting','reference'].includes(renderedView) || renderedView.startsWith('area:'))) {
             return <ThingsLists key={renderedView === 'projects' ? 'project-' + selectedThingsProject : renderedView} view={renderedView} onNavigate={handleViewChange}/>;
@@ -889,7 +895,12 @@ function App() {
                     />
                 );
             case 'trash':
-                return <TrashView />;
+                return <TrashView onReadyToEmpty={() => {
+                    if (!emptyTrashRequested || !pendingEmptyTrash.current) return false;
+                    pendingEmptyTrash.current = false;
+                    setEmptyTrashRequested(false);
+                    return true;
+                }} />;
             default:
                 return <ListView title={t('list.inbox')} statusFilter="inbox" />;
         }
@@ -923,6 +934,18 @@ function App() {
         if (nextView === navigationHistory.current.view) changeView();
         else runAfterTaskEditExit(changeView);
     }, [applyViewChange, navigationHistory]);
+
+    useEffect(() => {
+        if (!thingsDesktop) return;
+        return listenThingsCommands(command => {
+            if (command !== 'emptyTrash' || document.querySelector('[aria-modal="true"]')) return;
+            runAfterTaskEditExit(() => {
+                pendingEmptyTrash.current = true;
+                setEmptyTrashRequested(true);
+                handleViewChange('trash');
+            });
+        });
+    }, [handleViewChange]);
 
     const recordContextSelection = useCallback((selection: ContextsViewSelection) => {
         if (navigationHistory.current.view === 'contexts') {
@@ -1089,10 +1112,11 @@ function App() {
                             </>
                         )}
                     </Suspense>
-                    {thingsDesktop ? <ThingsFind onNavigate={handleSearchNavigate} /> : <GlobalSearch
+                    {thingsDesktop && <ThingsFind onNavigate={handleSearchNavigate} />}
+                    <GlobalSearch
                         onNavigate={handleSearchNavigate}
-                    defaultIncludeCompleted={currentView === 'history' || currentView === 'done' || currentView === 'archived'}
-                    />}
+                        defaultIncludeCompleted={currentView === 'history' || currentView === 'done' || currentView === 'archived'}
+                    />
                     <QuickAddModal />
                     {confirmModal}
                     <CloseBehaviorModal
