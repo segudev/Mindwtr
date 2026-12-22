@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
-import { getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
+import { flushPendingSave, getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { getThingsDay, getThingsUpcomingDays } from './things-lists';
 import type { AppData, Project, Task } from './types';
 
@@ -16,7 +16,10 @@ beforeEach(() => {
     const data: AppData = { tasks: [], projects: [], sections: [], areas: [], settings: {} };
     setStorageAdapter({ getData: async () => structuredClone(data), saveData: async () => undefined });
 });
-afterEach(() => setStorageAdapter(adapter));
+afterEach(async () => {
+    await flushPendingSave();
+    setStorageAdapter(adapter);
+});
 
 it('finds tasks and tags from memory without loading or saving again', async () => {
     const now = new Date().toISOString();
@@ -310,7 +313,66 @@ it('moves to a project in Anytime and to a loose area in Someday, preserving sta
     await state.batchMoveTasks(['one', 'two', 'three'], 'someday');
     const page = unwrap(host.getSomedayView({ offset: 0, limit: 10, groupBy: 'area' }));
     unwrap(await host.dropListRows({ list: 'someday', revision: page.revision, requestId: crypto.randomUUID(),
-        group: 'work', ids: ['one'], position: { id: 'three', edge: 'before' } }));
+        group: 'attribute-group:work', ids: ['one'], position: { id: 'three', edge: 'before' } }));
     expect(one()).toMatchObject({ status: 'someday', areaId: 'work' });
     expect(one().projectId).toBeUndefined();
+});
+
+const readProject = (host: ReturnType<typeof createNativeHostContract>, options = {}) => unwrap(host.getProjectDetailFilterView({
+    projectId: 'p', offset: 0, limit: 20, filters: {}, showCompleted: false, showLater: true, collapsedSectionIds: [], ...options,
+}));
+
+it('keeps Later apart from the current tasks of a project and leaves hidden tasks in their place', async () => {
+    const { host } = await dropFixture();
+    const [tomorrow] = getThingsUpcomingDays(new Date());
+    await useTaskStore.getState().updateTask('two', { startTime: tomorrow });
+    const drop = (list: string, ids: string[], group: string, position: 'start' | 'end' | { id: string; edge: 'before' | 'after' }) => host.dropListRows({
+        list, ids, group, position, requestId: crypto.randomUUID(), revision: readProject(host).revision,
+    });
+    expect(unwrap(await drop('project:p', ['one'], 'section:a', { id: 'two', edge: 'after' }))).toEqual({});
+    unwrap(await drop('project:p', ['three'], 'section:a', { id: 'one', edge: 'before' }));
+    const order = () => ['one', 'two', 'three'].sort((a, b) => (
+        useTaskStore.getState()._tasksById.get(a)!.order! - useTaskStore.getState()._tasksById.get(b)!.order!
+    ));
+    expect(order()).toEqual(['three', 'one', 'two']);
+    expect(useTaskStore.getState()._tasksById.get('two')!.startTime).toBe(tomorrow);
+});
+
+it('changes the heading but not the order when a project is sorted by another field', async () => {
+    const { host } = await dropFixture();
+    await useTaskStore.getState().updateProject('p', { taskSortBy: 'title' });
+    const page = readProject(host);
+    expect(page.drag).toEqual({ manual: false, cross: true });
+    const request = { list: 'project:p', revision: page.revision, position: 'start' as const };
+    expect(unwrap(await host.dropListRows({ ...request, ids: ['three'], group: 'section:a', requestId: crypto.randomUUID() }))).toEqual({});
+    unwrap(await host.dropListRows({ ...request, ids: ['three'], group: 'section:b', requestId: crypto.randomUUID() }));
+    expect(useTaskStore.getState()._tasksById.get('three')).toMatchObject({ sectionId: 'b', order: 2 });
+});
+
+it('undoes a move after the data is loaded again and other rows changed', async () => {
+    const { host } = await dropFixture();
+    const { undo } = unwrap(await host.dropListRows({ list: 'project:p', revision: readProject(host).revision, ids: ['three'],
+        group: 'section:b', position: 'start', requestId: crypto.randomUUID() }));
+    const state = useTaskStore.getState();
+    useTaskStore.setState({
+        _allTasks: state._allTasks.map(task => ({ ...task })), tasks: state.tasks.map(task => ({ ...task })),
+        _tasksById: new Map([...state._tasksById].map(([id, task]) => [id, { ...task }])),
+    });
+    await useTaskStore.getState().updateTask('one', { title: 'Revised' });
+    unwrap(await host.dropListRows({ requestId: crypto.randomUUID(), undo: undo! }));
+    expect(useTaskStore.getState()._tasksById.get('three')).toMatchObject({ sectionId: 'a', order: 2 });
+    expect(useTaskStore.getState()._tasksById.get('one')!.title).toBe('Revised');
+});
+
+it('adds a task after the tasks of a folded group', async () => {
+    const { host } = await dropFixture();
+    const state = useTaskStore.getState();
+    await state.batchUpdateTasks([
+        { id: 'one', updates: { projectId: 'q', sectionId: undefined, boardOrder: 0 } },
+        { id: 'two', updates: { projectId: 'q', sectionId: undefined, boardOrder: 1024 } },
+    ]);
+    const { revision } = unwrap(host.getThingsListView({ list: 'anytime', offset: 0, limit: 10, collapsedGroupIds: ['project:q'] }));
+    unwrap(await host.dropListRows({ list: 'anytime', revision, ids: ['three'], group: 'project:q', position: 'end', requestId: crypto.randomUUID() }));
+    const view = unwrap(host.getThingsListView({ list: 'anytime', offset: 0, limit: 10 }));
+    expect(view.items.flatMap(item => item.type === 'task' ? [item.row.id] : [])).toEqual(['one', 'two', 'three']);
 });

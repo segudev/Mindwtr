@@ -50,7 +50,7 @@ const kindLabels = {
 };
 
 type ThingsView = {
-    drag: import('./native-host-contract-drop').DragOptions | null;
+    drag: import('./native-host-contract-drop').DragOptions;
     version: number;
     revision: string;
     title: string;
@@ -101,9 +101,9 @@ function readFolds(ids: unknown): Set<string> | null {
     return new Set(ids);
 }
 
-type NativeThingsContent = ThingsListContent & { laterProjects: Project[] };
+type NativeThingsContent = ThingsListContent & { laterProjects: Project[]; unfolded: ThingsGroup[] };
 
-function splitLater(input: ThingsListInput, content: ThingsListContent): NativeThingsContent {
+function splitLater(input: ThingsListInput, content: ThingsListContent): Omit<NativeThingsContent, 'unfolded'> {
     const context = createThingsListContext(input.projects, input.now);
     const isLater = (task: Task) => isTaskLaterOrSomeday(task, context);
     const laterProjects = content.projects.filter(project => isProjectLaterOrSomeday(project, context));
@@ -117,14 +117,15 @@ function splitLater(input: ThingsListInput, content: ThingsListContent): NativeT
 function visibleContent(input: ThingsListInput, folded: Set<string>): NativeThingsContent {
     const built = buildThingsListContent(input);
     const content = getThingsAreaId(input.list) === undefined ? { ...built, laterProjects: [] } : splitLater(input, built);
-    if (!folded.size) return content;
+    const unfolded = content.groups;
+    if (!folded.size) return { ...content, unfolded };
     let hideProjects = false;
     const groups = content.groups.flatMap(group => {
         if (group.kind === 'area') hideProjects = folded.has(group.id);
         if (group.kind === 'project' && hideProjects) return [];
         return [folded.has(group.id) ? { ...group, tasks: [], events: [] } : group];
     });
-    return { ...content, groups };
+    return { ...content, groups, unfolded };
 }
 
 export function thingsSelectionIds(list: NativeThingsList, params: Record<string, unknown>): string[] | null {
@@ -217,15 +218,17 @@ export function createThingsMethods(deps: ThingsDeps) {
                     })),
                 };
             });
+            const laterProjects = folded.has('later') ? [] : cached.content.laterProjects;
+            if (area) deps.drops.area(area.id, revision, cached.content.projects, laterProjects);
             return { ok: true, value: {
                 version: NATIVE_HOST_CONTRACT_VERSION, revision, title: view.title, groupBy: input.list, validUntil: view.validUntil, total: view.total,
                 area: area ? {
                     ...toNativeThingsArea(area, deps.themePreset()),
                     projects: cached.content.projects.map(deps.projectRow(now)),
-                    laterProjects: folded.has('later') ? [] : cached.content.laterProjects.map(deps.projectRow(now)),
+                    laterProjects: laterProjects.map(deps.projectRow(now)),
                     actions: buildNativeAreaActions(area, t),
                 } : null,
-                drag: area ? null : deps.drops.things(input.list, revision, cached.content.groups, view.today),
+                drag: deps.drops.things(input.list, revision, cached.content.groups, cached.content.unfolded, view.today),
                 groups, items,
             } };
         },

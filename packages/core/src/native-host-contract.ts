@@ -584,6 +584,7 @@ export type NativeProjectDetail = {
         collapsedSectionIds: string[];
         hasReorderTargets: boolean;
     };
+    drag: import('./native-host-contract-drop').DragOptions | null;
 };
 export type NativeProjectDetailFilterView = NativeProjectDetail & {
     filters: NativeListFilterView;
@@ -1424,8 +1425,10 @@ export function createNativeHostContract(options: {
     ): NativeHostResult<NativeProjectDetail> => {
         const { projectId, showCompleted, showLater, collapsedSectionIds } = view;
         const detail = projectDetail(view, currentRevision, resolved, now);
-        const savedProject = useTaskStore.getState()._projectsById.get(projectId);
+        const { _projectsById, settings } = useTaskStore.getState();
+        const savedProject = _projectsById.get(projectId);
         if (!detail || !savedProject) return fail('TASK_NOT_FOUND', 'Project not found');
+        const sortBy = resolveNonDoneTaskSortBy(resolveTaskSortByForFeatures(savedProject.taskSortBy ?? 'default', settings), settings);
         return { ok: true, value: {
             version: NATIVE_HOST_CONTRACT_VERSION,
             revision: currentRevision,
@@ -1453,6 +1456,7 @@ export function createNativeHostContract(options: {
                     }
             )),
             controls: { showCompleted, showLater, collapsedSectionIds, hasReorderTargets: detail.hasReorderTargets },
+            drag: detail.readOnly ? null : drops.project(projectId, currentRevision, detail.items, sortBy === 'default'),
         } };
     };
 
