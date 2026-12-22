@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -170,7 +171,7 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
 
     fun plusPlace(y: Float, margin: Boolean): PlusPlace? {
         val source = source?.takeIf { it.create.isNotEmpty() && lift == null && slide == null && pending == null } ?: return null
-        val current = targets.gap
+        val current = targets.gap?.takeIf { it.place.key.isEmpty() || it.place.key in byKey }
         val shown = scroll.layoutInfo.visibleItemsInfo
         val local = y + scroll.layoutInfo.viewportStartOffset
         val heading = margin && source.manual && source.list.startsWith("project:")
@@ -290,12 +291,20 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
             })
         }
         if (row.key.startsWith("project:")) add(CustomAccessibilityAction(t("things.moveArea")) { model.openAreaMove(id); true })
+        val source = source!!
+        if (entry.task != null && source.manual && source.bulk == null && row.list == source.list && row.list.startsWith("project:") && row.group in source.create)
+            add(CustomAccessibilityAction(t("things.newHeadingAbove")) {
+                model.openPlacedHeading(row.list.removePrefix("project:"), placeRequest(row.list, source.revision, row.group, id, false))
+                true
+            })
         entry.task?.let { task ->
             add(CustomAccessibilityAction(t("things.move")) { model.openDestination(task); true })
             add(CustomAccessibilityAction(t("things.when")) { model.openDates(task); true })
         }
     }
 }
+
+internal val PointerInputChange.cancelled get() = !pressed && isConsumed
 
 internal suspend fun AwaitPointerEventScope.swallowGesture() {
     do {
@@ -370,6 +379,12 @@ internal fun <T> DragList(
     BackHandler(enabled = item?.released == false || slide?.released == false) {
         drag.lift?.let(drag::cancel)
         drag.slide = null
+    }
+    if (plus != null) LaunchedEffect(plus, entries) {
+        repeat(2) {
+            withFrameNanos { }
+            model.plus.follow()
+        }
     }
     if (plus != null) LaunchedEffect(plus) { if (!scroll.canScrollBackward) scroll.requestScrollToItem(0) }
     if (item != null && item.entry.key !in drag.byKey) LaunchedEffect(item) { drag.lift = null }
@@ -461,7 +476,9 @@ internal fun <T> DragList(
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.singleOrNull()
+                    val cancelled = change?.cancelled == true
                     event.changes.forEach { it.consume() }
+                    if (cancelled) break
                     val held = if (item != null) drag.lift === item && !item.released else drag.slide === sliding
                     if (change == null || !held) {
                         if (event.changes.any { it.pressed }) swallowGesture()

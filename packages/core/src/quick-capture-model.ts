@@ -27,7 +27,7 @@ import type { StoreActionResult } from './store-types';
 import { getQuickDateLabel } from './task-editor-schedule';
 import { getRetainedTaskContexts } from './task-token-usage';
 import { normalizeTaxonomyToken } from './taxonomy-catalog';
-import type { ThingsInsertion } from './things-insertion';
+import type { ThingsGroupInsertion } from './things-insertion';
 import type { AppSettings, Area, Project, Section, Task, TaskPriority } from './types';
 
 export type QuickCaptureOptions = {
@@ -44,7 +44,7 @@ export type QuickCaptureOptions = {
         repeat?: 'daily' | 'weekly' | 'monthly' | 'yearly';
     };
 
-    place?: { insertion?: ThingsInsertion; viewSectionId?: string };
+    place?: { insertion?: ThingsGroupInsertion; viewSectionId?: string };
 
     note: string;
 
@@ -197,6 +197,27 @@ export function createQuickCaptureOptions(input: {
         priority: (initialProps?.priority as TaskPriority) ?? null,
         focus: Boolean(initialProps?.isFocusedToday),
         addAnother: Boolean(input.addAnother),
+    };
+}
+
+export function createPlacedCaptureOptions(input: {
+    props: Partial<Task>;
+    projects: readonly Project[];
+    defaultAreaId: string | null;
+    insertion?: ThingsGroupInsertion;
+    addAnother?: boolean;
+}): QuickCaptureOptions {
+    const { projectId, sectionId, areaId, status, viewSectionIds } = input.props;
+    const startTime = hasTimeComponent(input.props.startTime) ? toInstant(input.props.startTime) : input.props.startTime;
+    return {
+        ...createQuickCaptureOptions({ ...input, initialProps: { projectId, sectionId, areaId } }),
+        ...(status === 'next' ? { status } : {}),
+        ...(status !== 'next' && status !== 'inbox' && status !== 'archived' ? { canvas: { status } } : {}),
+        ...(startTime ? { startTime, startDefault: startTime } : {}),
+        place: {
+            ...(input.insertion ? { insertion: input.insertion } : {}),
+            ...(viewSectionIds?.someday ? { viewSectionId: viewSectionIds.someday } : {}),
+        },
     };
 }
 

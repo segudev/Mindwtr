@@ -39,6 +39,12 @@ class WriteJournalTest {
         assertEquals(listOf("complete", "menuCommand", "taskFocus", "update"), open().pending().map { it.method })
     }
 
+    @Test fun aHeadingSavedJustBeforeTheAppDiesIsReplayed() {
+        val heading = """{"requestId":"r","title":"Later","place":{"projectId":"p","group":"main","anchors":[{"id":"a","edge":"before"}]}}"""
+        open().append("menuCommand", listOf("headingCreate", heading))
+        assertEquals(listOf("headingCreate", heading), open().pending().single().args)
+    }
+
     @Test fun aFrozenProjectCalendarReferenceSurvivesJournalRecreation() {
         val envelope = """{"request":{"requestId":"r","projectId":"p","value":null},"prepared":{"version":1}}"""
         val entry = open().append("projectCalendarReferenceCommit", listOf(envelope))!!

@@ -753,6 +753,7 @@ export const en: Record<string, string> = {
         'things.newArea': 'New Area',
         'things.heading': 'Heading',
         'things.newHeading': 'New Heading',
+        'things.newHeadingAbove': 'New Heading Above',
         'things.duplicateProject': 'A project with this name already exists in this area. Rename the heading first.',
         'things.headingFailed': 'Could not update this heading. Check the project and try again.',
         'things.oneResult': '1 result',

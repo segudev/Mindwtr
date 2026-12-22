@@ -115,6 +115,10 @@ export function isTaskLaterOrSomeday(task: Task, context: ThingsListContext): bo
     return isTaskLaterInProject(task, context) || (task.status === 'someday' && !isTaskInThingsList(task, 'today', context));
 }
 
+export const isTaskCurrent = (task: Task, context: ThingsListContext): boolean => (
+    task.status !== 'reference' && !isTaskLaterOrSomeday(task, context)
+);
+
 export function isProjectLaterOrSomeday(project: Pick<Project, 'status' | 'startDate'>, context: ThingsListContext): boolean {
     return project.status === 'someday' || getThingsDay(project.startDate) > context.today;
 }

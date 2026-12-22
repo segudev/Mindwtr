@@ -1739,6 +1739,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         val things = menu.list?.takeIf { it in THINGS_LISTS && projectId == null }
             ?.let { if (it == "area") "area:${menu.own("area").getString("id")}" else it }
         val initialProps = projectId?.let { id -> JSONObject().put("projectId", id).apply { sectionId?.let { put("sectionId", it) } } }
+            ?: menu.own("inbox").menuText("inboxAreaId")?.takeIf { menu.list == "inbox" }?.let { JSONObject().put("areaId", it) }
         perform { runtime ->
             val view = if (things != null) runtime.menuRead("thingsCapture", JSONObject().put("list", things).toString())
                 else runtime.openQuickCapture(initialProps)
@@ -1761,7 +1762,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         if (capture != null || captureModal.open != null) return@whenIdle
         perform { runtime ->
             val view = runtime.menuRead("placedCapture", place.toString())
-            ui { openedCapture(view, "", place) }
+            ui { openedCapture(view, "") }
         }
     }
 
@@ -1772,9 +1773,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         }
     }
 
-    internal fun openedCapture(view: JSONObject, text: String, place: JSONObject? = null) {
+    internal fun openedCapture(view: JSONObject, text: String) {
         captureInFlight = null
-        keepCapture(CaptureDraft.opened(view, place).copy(text = text))
+        keepCapture(CaptureDraft.opened(view).copy(text = text))
         val addAnother = view.getJSONObject("addAnother")
         if (prefs.getString(ADD_ANOTHER_KEY, null) == "true" && !addAnother.getBoolean("value")) editCapture(addAnother.getJSONObject("edit"))
     }
@@ -1949,21 +1950,13 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     openSavedTask(reply.getString("taskId"), reply.menuText("projectId"))
                 }
                 "addAnother" -> {
-                    current.place?.let { place ->
-                        keepCapture(null)
-                        val next = JSONObject(place.toString())
-                        if (next.getString("list") != "upcoming") next.put("id", reply.getString("taskId")).put("after", true)
-                        openPlacedCapture(next)
-                        return
-                    }
                     val list = menu.list
-                    if (list in THINGS_LISTS) {
+                    if (!current.options.has("place") && list in THINGS_LISTS) {
                         keepCapture(null)
                         menu.whenIdle { if (menu.list == list && capture == null) openCapture(projectId = null) }
                         return
                     }
-                    val reset = reply.getJSONObject("reset")
-                    keepCapture(fresh.copy(canvas = CaptureCanvas(), text = reset.getString("text"), options = reset.getJSONObject("options"), picker = null, confirm = null).reading())
+                    keepCapture(fresh.again(reply.getJSONObject("reset")))
                     pumpCapture()
                 }
                 else -> keepCapture(null)
@@ -2030,6 +2023,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         acknowledged(action)
         ui {
             val current = capture ?: return@ui
+            reply.menuText("undo")?.let { menu.offerUndo("things.created", it) }
             if (reply.getString("kind") == "saved") keepCapture(null) else {
                 reply.getJSONObject("notice").let { showToast(it) }
                 keepCapture(current.copy(pending = null, confirm = null, lineIds = emptyList(), linesText = null, snapshot = null, snapshotTaken = false))

@@ -118,7 +118,6 @@ data class CaptureDraft(
     val snapshotTaken: Boolean = false,
     val linesText: String? = null,
     val canvas: CaptureCanvas = CaptureCanvas(),
-    val place: JSONObject? = null,
     val openedStatus: String? = null,
 ) {
 
@@ -127,6 +126,14 @@ data class CaptureDraft(
         if (fields.length() > 0) put("canvas", fields)
     }
 
+    private fun starting(options: JSONObject): CaptureDraft {
+        val status = (options.remove("canvas") as? JSONObject)?.menuText("status")
+        return copy(options = options, canvas = CaptureCanvas(status = status), openedStatus = status)
+    }
+
+    fun again(reset: JSONObject): CaptureDraft =
+        copy(text = reset.getString("text"), picker = null, confirm = null).starting(reset.getJSONObject("options")).reading()
+
     fun reading(): CaptureDraft = if (requests.lastOrNull() === READ) this else copy(requests = requests + READ)
 
     fun state(): JSONObject = JSONObject().put("session", session).put("text", text).put("options", options).put("view", view)
@@ -134,16 +141,12 @@ data class CaptureDraft(
         .put("confirm", confirm ?: JSONObject.NULL).put("lineIds", lineIds.joinToString(","))
         .put("edits", JSONArray().apply { requests.forEach { request -> request.optJSONObject("edit")?.let(::put) } })
         .put("snapshot", snapshot ?: JSONObject.NULL).put("snapshotTaken", snapshotTaken)
-        .put("canvas", canvas.state()).put("place", place ?: JSONObject.NULL).put("openedStatus", openedStatus)
+        .put("canvas", canvas.state()).put("openedStatus", openedStatus)
         .put("linesText", linesText ?: JSONObject.NULL)
         .put("pending", pending?.let { JSONObject().put("kind", it.kind).put("id", it.id).put("title", it.title).put("patch", JSONObject(it.patch)) } ?: JSONObject.NULL)
 
     companion object {
-        fun opened(view: JSONObject, place: JSONObject? = null): CaptureDraft {
-            val options = view.getJSONObject("options")
-            val status = (options.remove("canvas") as? JSONObject)?.menuText("status")
-            return CaptureDraft(UUID.randomUUID().toString(), "", options, view, canvas = CaptureCanvas(status = status), place = place, openedStatus = status)
-        }
+        fun opened(view: JSONObject): CaptureDraft = CaptureDraft(UUID.randomUUID().toString(), "", JSONObject(), view).starting(view.getJSONObject("options"))
 
         fun restore(saved: JSONObject): CaptureDraft = CaptureDraft(
             saved.getString("session"), saved.getString("text"), saved.getJSONObject("options"), saved.getJSONObject("view"),
@@ -158,7 +161,7 @@ data class CaptureDraft(
             requests = saved.optJSONArray("edits")?.let { edits -> List(edits.length()) { JSONObject().put("edit", edits.getJSONObject(it)) } }.orEmpty(),
             snapshot = if (saved.isNull("snapshot")) null else saved.optString("snapshot"), snapshotTaken = saved.optBoolean("snapshotTaken"),
             canvas = CaptureCanvas.restore(saved.optJSONObject("canvas")),
-            place = saved.optJSONObject("place"), openedStatus = saved.menuText("openedStatus"),
+            openedStatus = saved.menuText("openedStatus"),
             linesText = if (saved.isNull("linesText")) null else saved.optString("linesText").ifEmpty { null },
         )
     }

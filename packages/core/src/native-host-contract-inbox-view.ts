@@ -235,7 +235,8 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
                 value: {
                     version: NATIVE_HOST_CONTRACT_VERSION,
                     revision: built.revision,
-                    drag: deps.drops.status('inbox', built.revision, params.groupBy, model.sortBy, model.items, built.data.readOnly),
+                    drag: deps.drops.status('inbox', built.revision, params.groupBy, model.sortBy, model.items,
+                        { readOnly: built.data.readOnly, areaId: params.inboxAreaId || undefined }),
                     total: model.items.length,
                     title: screen.title,
                     items: windowItems.map((item): NativeInboxItem => (item.type === 'section'

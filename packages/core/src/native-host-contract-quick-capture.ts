@@ -14,6 +14,7 @@ import { normalizeTaskReminderPolicy } from './task-reminder-policy';
 import { isThingsEveningPlaceholder } from './things-evening';
 import type { TranslateFn } from './i18n';
 import { NATIVE_HOST_CONTRACT_VERSION, NATIVE_HOST_MAX_WINDOW, type NativeHostResult } from './native-host-contract';
+import { isPosition } from './native-host-contract-drop';
 import { createNativeRequestReceipts, requestProjects, requestRowId, withRequestProject } from './native-request-receipts';
 import { buildQuickAddParseOptions, parseQuickAdd, type QuickAddParseOptions } from './quick-add';
 import {
@@ -24,6 +25,7 @@ import {
     buildQuickCapturePriorityPicker,
     buildQuickCaptureProjectPicker,
     buildQuickCaptureView,
+    createPlacedCaptureOptions,
     createQuickCaptureOptions,
     getQuickCaptureBulkConfirm,
     getQuickCaptureContextChoices,
@@ -74,7 +76,7 @@ export type QuickCaptureDeps = {
     /** The user's date settings for the Date chip; the global configuration only where no host passes them (voice tests). */
     dateFormatting?: () => DateFormattingConfig;
     requestIdPattern: RegExp;
-    created: (taskId: string) => string;
+    created: (taskIds: string[], before?: Task[]) => string;
 };
 
 export type NativeQuickCapturePickerKind = 'project' | 'area' | 'context' | 'priority' | 'destination';
@@ -154,7 +156,7 @@ export type NativeQuickCaptureSubmitResult =
 
     | { kind: 'confirmLines'; confirm: ReturnType<typeof getQuickCaptureBulkConfirm>; lineCount: number };
 
-export type NativeQuickCaptureLinesResult = { kind: 'saved'; taskIds: string[] } | { kind: 'refused'; notice: QuickCaptureNotice };
+export type NativeQuickCaptureLinesResult = { kind: 'saved'; taskIds: string[]; undo?: string } | { kind: 'refused'; notice: QuickCaptureNotice };
 
 export type NativeQuickCaptureInput = {
     text: string;
@@ -224,16 +226,13 @@ const validCanvas = (value: unknown) => value === undefined || (isObjectRecord(v
     && (value.reminderPolicy === undefined || normalizeTaskReminderPolicy(value.reminderPolicy) !== undefined)
     && (value.repeat === undefined || ['daily', 'weekly', 'monthly', 'yearly'].some(rule => rule === value.repeat)));
 
-const isEdge = (value: unknown): value is Record<string, unknown> => isObjectRecord(value)
-    && isText(value.id) && value.id.length > 0 && (value.edge === 'before' || value.edge === 'after');
 const validPlace = (value: unknown) => value === undefined || (isObjectRecord(value)
     && hasKeys(value, [], ['insertion', 'viewSectionId'])
     && (value.viewSectionId === undefined || isText(value.viewSectionId))
-    && (value.insertion === undefined || (isEdge(value.insertion)
-        && hasKeys(value.insertion, ['list', 'id', 'edge'], ['fallback', 'flat'])
-        && isText(value.insertion.list)
-        && (value.insertion.fallback === undefined || isEdge(value.insertion.fallback))
-        && (value.insertion.flat === undefined || typeof value.insertion.flat === 'boolean'))));
+    && (value.insertion === undefined || (isObjectRecord(value.insertion)
+        && hasKeys(value.insertion, ['list', 'group', 'anchors'], [])
+        && isText(value.insertion.list) && isText(value.insertion.group)
+        && Array.isArray(value.insertion.anchors) && value.insertion.anchors.every(isPosition))));
 
 const OPTIONAL_OPTIONS = ['destination', 'sectionId', 'audioDestination', 'status', 'startDefault', 'canvas', 'place'] as const;
 const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, typeof OPTIONAL_OPTIONS[number]>, (value: unknown) => boolean> = {
@@ -719,6 +718,14 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         });
     };
 
+    const nextPlacedOptions = (place: NonNullable<QuickCaptureOptions['place']>, task: Task) => createPlacedCaptureOptions({
+        props: task,
+        projects: useTaskStore.getState().projects,
+        defaultAreaId: null,
+        insertion: place.insertion && { ...place.insertion, anchors: [{ id: task.id, edge: 'after' }] },
+        addAnother: true,
+    });
+
     // A view is built on every keystroke. Re-rank only on a store change.
     let shortcuts: (Pick<QuickCaptureContext, 'projects' | 'areas'> & { tasks: Task[]; taxonomy: AppSettings["taxonomy"]; tagChoices: string[]; data: CaptureShortcuts }) | undefined;
     const view = (text: string, options: QuickCaptureOptions, picker: NativeQuickCapturePickerInput | null): NativeHostResult<NativeQuickCaptureView> => {
@@ -1034,13 +1041,16 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                 input.captureId,
                 JSON.stringify(['capture', text, options, openAfterSave]),
                 async () => {
+                    let before: Task[] | undefined;
                     const saved = (taskId: string, projectId: string | undefined): NativeHostResult<NativeQuickCaptureSubmitResult> => {
                         rebuildParseOptions();
                         const next = openAfterSave ? 'open' : options.addAnother ? 'addAnother' : 'close';
+                        const another = () => options.place
+                            ? nextPlacedOptions(options.place, useTaskStore.getState()._tasksById.get(taskId)!) : freshOptions(true);
                         return {
                             ok: true,
-                            value: { kind: 'saved', taskId, projectId, next, reset: next === 'addAnother' ? { text: '', options: freshOptions(true) } : null,
-                                ...(options.place ? { undo: deps.created(taskId) } : {}) },
+                            value: { kind: 'saved', taskId, projectId, next, reset: next === 'addAnother' ? { text: '', options: another() } : null,
+                                ...(options.place ? { undo: deps.created([taskId], before) } : {}) },
                         };
                     };
                     const owned = ownedContext(input.captureId, [plan.text], options);
@@ -1061,9 +1071,12 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                             context: owned,
                             actions: {
                                 addProject: projects.addProject,
-                                addTask: (title, props) => useTaskStore.getState().addTask(title, props, {
-                                    captureId: input.captureId, insertion: options.place?.insertion,
-                                }),
+                                addTask: (title, props) => {
+                                    before = useTaskStore.getState()._allTasks;
+                                    return useTaskStore.getState().addTask(title, props, {
+                                        captureId: input.captureId, insertion: options.place?.insertion,
+                                    });
+                                },
                             },
                             openAfterSave,
                         });
@@ -1130,6 +1143,11 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                 const owned = ownedContext(ids[0], plan.lines, options);
                 if (!owned) return projectGone();
                 const missing: number[] = [];
+                let before: Task[] | undefined;
+                const saved = (): NativeHostResult<NativeQuickCaptureLinesResult> => {
+                    rebuildParseOptions();
+                    return { ok: true, value: { kind: 'saved', taskIds, ...(options.place ? { undo: deps.created(taskIds, before) } : {}) } };
+                };
 
                 for (const [index, id] of taskIds.entries()) {
                     const existing = state._allTasks.find((task) => task.id === id);
@@ -1140,10 +1158,7 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                     const planned = planQuickCaptureTask({ text: plan.lines[index], options }, owned);
                     if (!planned.success || !isTaskOfPlan(existing, planned, ids[0])) return fail('INVALID_INPUT', 'Capture ID already belongs to another task');
                 }
-                if (missing.length === 0) {
-                    rebuildParseOptions();
-                    return { ok: true, value: { kind: 'saved', taskIds } };
-                }
+                if (missing.length === 0) return saved();
                 if ((!lastSnapshot || input.snapshotFileName === null
                     || !isWrittenSnapshotName(input.snapshotFileName, lastSnapshot.fileName)
                     || state.lastDataChangeAt !== lastSnapshot.changeAt)) {
@@ -1158,14 +1173,16 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                         context: owned,
                         actions: {
                             addProject: projects.addProject,
-                            addTasks: (items) => useTaskStore.getState().addTasks(items),
+                            addTasks: (items) => {
+                                before = useTaskStore.getState()._allTasks;
+                                return useTaskStore.getState().addTasks(items, options.place?.insertion);
+                            },
                         },
                         captureIds: missing.map((index) => ids[index]),
                     });
                     if (projects.made.stale) return projectGone();
                     if (outcome.kind !== 'saved') return notApplied(outcome.kind === 'refused' ? outcome.notice.message : 'Could not create all tasks');
-                    rebuildParseOptions();
-                    return { ok: true, value: { kind: 'saved', taskIds } };
+                    return saved();
                 } catch (error) {
                     return caught(error);
                 }
