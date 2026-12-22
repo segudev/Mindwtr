@@ -18,9 +18,13 @@ export function ThingsFind({ onNavigate }: Props) {
     const settings = useTaskStore(s => s.settings);
     const searching = Boolean(query);
     const progress = useMemo(() => searching ? thingsProjectProgress(tasks) : {}, [searching, tasks]);
-    const results = useMemo(() => query === null ? [] : thingsQuickFind({
-        query, tasks, areas, projects, settings,
-    }, new Date()), [query, tasks, projects, areas, settings]);
+    const results = useMemo(() => {
+        if (query === null) return [];
+        const entries = thingsQuickFind({ query, tasks, areas, projects, settings }, new Date());
+        if (!query.trim()) entries.push({ kind: 'search', id: '', title: thingsLabel('fullSearch'), subtitle: '' });
+        return entries;
+    }, [query, tasks, projects, areas, settings]);
+    const active = Math.min(index, results.length - 1);
     const open = (value: string) => {
         setIndex(0);
         setQuery(value);
@@ -58,7 +62,8 @@ export function ThingsFind({ onNavigate }: Props) {
         setQuery(null);
         runAfterTaskEditExit(() => {
             if (r.kind === 'search' || r.kind === 'tag') {
-                window.dispatchEvent(new CustomEvent('mindwtr:full-search', { detail: { query: r.id } }));
+                const detail = r.kind === 'tag' ? { tag: r.id, includeCompleted: true } : { query: r.id };
+                window.dispatchEvent(new CustomEvent('mindwtr:full-search', { detail }));
                 return;
             }
             if (r.kind === 'area') return onNavigate('area:' + r.id);
@@ -84,8 +89,8 @@ export function ThingsFind({ onNavigate }: Props) {
         });
     };
     useEffect(() => {
-        document.getElementById('things-find-' + index)?.scrollIntoView?.({ block: 'nearest' });
-    }, [index]);
+        document.getElementById('things-find-' + active)?.scrollIntoView?.({ block: 'nearest' });
+    }, [active, query]);
     useEffect(() => {
         if (query === null) return;
         const outside = (event: PointerEvent) => {
@@ -109,13 +114,13 @@ export function ThingsFind({ onNavigate }: Props) {
                 }
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault();
-                    setIndex((i) =>
-                        Math.max(0, Math.min(results.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))),
-                    );
+                    e.stopPropagation();
+                    setIndex((active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length);
                 }
                 if (e.key === 'Enter' && e.target === input.current) {
                     e.preventDefault();
-                    select(results[index]);
+                    e.stopPropagation();
+                    select(results[active]);
                 }
             }}
         >
@@ -123,6 +128,11 @@ export function ThingsFind({ onNavigate }: Props) {
                 <Search size={18} />
                 <input
                     autoFocus
+                    role="combobox"
+                    aria-expanded="true"
+                    aria-autocomplete="list"
+                    aria-controls="things-find-options"
+                    aria-activedescendant={'things-find-' + active}
                     ref={input}
                     placeholder={thingsLabel('search')}
                     aria-label={thingsLabel('search')}
@@ -130,12 +140,15 @@ export function ThingsFind({ onNavigate }: Props) {
                     onChange={(e) => open(e.target.value)}
                 />
             </label>
-            <div className="things-find-results">
+            <div className="things-find-results" id="things-find-options" role="listbox" aria-label={thingsLabel('search')}>
                 {results.map((r, i) => (
                     <button
                         key={r.kind + ':' + r.id}
                         id={'things-find-' + i}
-                        data-selected={i === index}
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={i === active}
+                        data-selected={i === active}
                         onMouseMove={() => setIndex(i)}
                         onClick={() => select(r)}
                     >
@@ -146,7 +159,6 @@ export function ThingsFind({ onNavigate }: Props) {
                         <small>{r.subtitle}</small>
                     </button>
                 ))}
-                {!results.length && <p>{thingsLabel('noResults')}</p>}
             </div>
         </section>
     );
