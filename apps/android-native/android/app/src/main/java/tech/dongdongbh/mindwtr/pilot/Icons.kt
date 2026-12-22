@@ -45,8 +45,8 @@ private const val STAR = "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.12
     "2.122 0 0 0 1.597-1.16z"
 
 object Lucide {
-    val Sun = lucide("Sun", circle(12, 12, 4), "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5")
-    val Moon = lucide("Moon", "M20.9 13.4A9 9 0 0 1 10.6 3.1a7 7 0 0 0 10.3 10.3Z")
+    val Sun = lucide("Sun", circle(12, 12, 4), "M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41")
+    val Moon = lucide("Moon", "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z")
     val Target = lucide("Target", circle(12, 12, 10), circle(12, 12, 6), circle(12, 12, 2))
     val Inbox = lucide("Inbox", "M22 12L16 12L14 15L10 15L8 12L2 12",
         "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z")
