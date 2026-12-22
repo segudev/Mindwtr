@@ -352,7 +352,7 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
           options.transferAdmission.record(attachment, 'upload');
         }
         let shouldPropagateError = false;
-        let snapshot: Awaited<ReturnType<typeof common.createMobileAttachmentUploadSnapshot>> = null;
+        let snapshot: Awaited<ReturnType<typeof common.createMobileAttachmentUploadSnapshotWithLimit>> = null;
         try {
           assertCloudNotAborted(options.signal);
           try {
@@ -380,11 +380,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
           reportProgress(attachment.id, 'upload', 0, totalBytes, 'active');
           const cloudKey = buildCloudKey(attachment);
           const uploadUrl = `${baseSyncUrl}/${cloudKey}`;
-          try {
-          } catch (error) {
-            shouldPropagateError = true;
-            throw error;
-          }
 
           assertCloudNotAborted(options.signal);
           const readResult = await files.readAttachmentBytesForUpload(snapshot.sourcePath);
@@ -393,11 +388,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
             assertBufferedAttachmentUploadSize(readResult.data.byteLength, maxCloudBufferedUploadBytes);
           }
           const buffer = toAttachmentArrayBuffer(readResult.data);
-          try {
-          } catch (error) {
-            shouldPropagateError = true;
-            throw error;
-          }
           await common.assertEncryptionPosture(null);
           await core.cloudPutFile(
             uploadUrl,
@@ -505,7 +495,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
             releaseCheck: 'v1.3.5/cloud-host-response-limit', operation: 'response', outcome: 'refused',
           });
         } catch {
-
         }
         throw error;
       }
@@ -515,7 +504,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
             releaseCheck: 'v1.3.5/cloud-host-upload-limit', operation: 'upload', outcome: 'refused',
           });
         } catch {
-
         }
         throw new CloudHostUploadLimitError();
       }
@@ -1020,4 +1008,3 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
   };
 };
 
-export type MobileAttachmentBackends = ReturnType<typeof createMobileAttachmentBackends>;

@@ -14,7 +14,6 @@ import { getSavedTaxonomyTokens } from './taxonomy-catalog';
 import { minutesToTimeEstimate, parseTimeEstimateInput } from './calendar-scheduling';
 import { normalizeDueReminderLeadMinutes, normalizeStartReminderLeadMinutes } from './due-reminder-lead';
 
-
 export {
     buildQuickAddPreviewEntries,
     type QuickAddPreviewEntry,
@@ -43,26 +42,20 @@ export interface QuickAddParseOptions {
     knownPeople?: readonly string[];
     defaultScheduleTime?: string | null;
 
-
     preserveText?: boolean;
-
 
     naturalLanguageDates?: boolean;
 
-
     parsePriority?: boolean;
-
 
     parseTimeEstimate?: boolean;
 }
-
 
 export function isNaturalLanguageDatesEnabled(
     settings?: { gtd?: { naturalLanguageDates?: boolean } } | null,
 ): boolean {
     return settings?.gtd?.naturalLanguageDates !== false;
 }
-
 
 export interface QuickAddParseSettings {
     taxonomy?: AppSettings['taxonomy'];
@@ -74,13 +67,11 @@ export interface QuickAddParseSettings {
     features?: AppSettings['features'];
 }
 
-
 export interface QuickAddParseSource {
     tasks?: Task[];
     _allTasks?: Task[];
     people?: readonly Person[];
 }
-
 
 export function buildQuickAddParseOptions(
     settings?: QuickAddParseSettings | null,
@@ -120,7 +111,6 @@ export interface ProjectNextActionParseContext {
     parseOptions?: QuickAddParseOptions;
 }
 
-
 export function parseProjectNextActionInput(
     input: string,
     context: ProjectNextActionParseContext,
@@ -129,7 +119,6 @@ export function parseProjectNextActionInput(
     const parsed = parseQuickAdd(input, projects, now, areas, parseOptions);
     const props: Partial<Task> = { ...parsed.props };
     let title = parsed.title;
-
 
     if (parsed.projectTitle) {
         const token = /\s/.test(parsed.projectTitle) ? `+"${parsed.projectTitle}"` : `+${parsed.projectTitle}`;
@@ -154,7 +143,6 @@ export interface ProcessInboxTitleParseContext {
     parseOptions?: QuickAddParseOptions;
 }
 
-
 export function parseProcessInboxTitleInput(
     input: string,
     context: ProcessInboxTitleParseContext = {},
@@ -176,7 +164,6 @@ export interface QuickAddDateCommandsResult {
     props: Pick<Partial<Task>, 'startTime' | 'dueDate' | 'reviewAt' | 'dueReminderLeadMinutes' | 'startReminderLeadMinutes'>;
     invalidDateCommands?: string[];
 }
-
 
 export function splitQuickAddBulkLines(input: string): string[] {
     const normalized = String(input || '').replace(/\r\n?/g, '\n');
@@ -216,14 +203,12 @@ const ESCAPE_SENTINEL = '__MW_ESC__';
 const QUICK_ADD_ESCAPE_CHARS = new Set(['@', '#', '+', '/', '!', '%']);
 const QUICK_ADD_FOCUS_COMMAND_PATTERN = String.raw`\*(?:\s+focus\b)?`;
 
-
 const QUICK_ADD_STATUS_PATTERN = [...QUICK_ADD_STATUS_COMMANDS, 'in-progress'].join('|');
 const QUICK_ADD_STATUS_RE = new RegExp(String.raw`(?:^|\s)\/(${QUICK_ADD_STATUS_PATTERN})(?=\s|$)`, 'i');
 const QUICK_ADD_COMMAND_START = String.raw`(?:^|\s)`;
 const QUICK_ADD_COMMAND_BOUNDARY = String.raw`(?=\s\/(?:${QUICK_ADD_FOCUS_COMMAND_PATTERN}|link:|note:|start:|due:|review:|remind-due:|remind-start:|remind:|project:|area:|energy:|priority:|estimate:|duration:|(?:${QUICK_ADD_STATUS_PATTERN})\b)|$)`;
 const QUICK_ADD_INLINE_CONTROL_BOUNDARY = String.raw`(?=\s(?:[@#+!%]|\/(?:${QUICK_ADD_FOCUS_COMMAND_PATTERN}|link:|note:|start:|due:|review:|remind-due:|remind-start:|remind:|project:|area:|energy:|priority:|estimate:|duration:|(?:${QUICK_ADD_STATUS_PATTERN})\b))|$)`;
 const SIMPLE_TASK_TOKEN_RE = /[@#][\p{L}\p{N}_-]+/gu;
-
 
 const HIERARCHICAL_TASK_TOKEN_RE = /[@#][\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)+(?![\p{L}\p{N}_/-])/gu;
 const RICH_TASK_TOKEN_RE = new RegExp(
@@ -234,7 +219,6 @@ const NATURAL_TIME_HINT_RE = /\b(?:\d{1,2}:\d{2}(?:\s*[ap]m)?|\d{1,2}\s*[ap]m|no
 const PURE_TIME_ONLY_RE = /^(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)?|noon|midnight)$/i;
 const BARE_MONTH_RE = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
 const TRAILING_DATE_SUFFIX_RE = /^[\s).,!?:;'"\]]*$/u;
-
 
 const TRAILING_DATE_SEPARATOR_RE = /[\s,;:()[\]{}\x2D–—]+$/u;
 
@@ -263,7 +247,6 @@ function restoreEscapes(input: string): string {
 
 type DateDefaultTimeMode = 'now' | 'startOfDay';
 
-
 const dotDateParser: chrono.Parser = {
     pattern: () => /(\d{1,2})\.(\d{1,2})\.(\d{4})?(?=[\s,;:!?)\]]|$)/,
     extract: (context, match) => {
@@ -279,7 +262,6 @@ const dotDateParser: chrono.Parser = {
     },
 };
 
-
 let quickAddChrono: chrono.Chrono | null = null;
 let quickAddChronoDayFirst: chrono.Chrono | null = null;
 const withDotDates = (instance: chrono.Chrono): chrono.Chrono => {
@@ -290,7 +272,6 @@ const withDotDates = (instance: chrono.Chrono): chrono.Chrono => {
 const getQuickAddChrono = (dayFirst = isActiveDateFormatDayFirst()): chrono.Chrono => (dayFirst
     ? quickAddChronoDayFirst ??= withDotDates(chronoLocale.en().GB.clone())
     : quickAddChrono ??= withDotDates(chronoLocale.en().casual.clone()));
-
 
 type DateCommandParseOptions = {
     defaultScheduleTime?: string | null;
@@ -324,7 +305,6 @@ function applyDefaultScheduleTime(
     if (!clock) return parsed;
     return {
 
-
         hasExplicitTime: true,
         date: set(parsed.date, { hours: clock.hours, minutes: clock.minutes, seconds: 0, milliseconds: 0 }),
     };
@@ -353,7 +333,6 @@ function resolveChronoDate(
 
     return isValid(parsed) ? { date: parsed, hasExplicitTime } : null;
 }
-
 
 function parseWholeTextResult(chronoInstance: chrono.Chrono, text: string, now: Date): chrono.ParsedResult | null {
     const results = chronoInstance.parse(text, { instant: now }, { forwardDate: true });
@@ -402,7 +381,6 @@ function parseNaturalDate(raw: string, now: Date, defaultTimeMode: DateDefaultTi
 function formatDueDateValue(parsed: ParsedNaturalDate): string {
     return parsed.hasExplicitTime ? parsed.date.toISOString() : format(parsed.date, 'yyyy-MM-dd');
 }
-
 
 function findTrailingDateInResults(
     results: chrono.ParsedResult[],
@@ -469,7 +447,6 @@ function isQuickAddTokenEndBoundary(working: string, index: number): boolean {
 
 function pushQuickAddQuotedTokenMatches(working: string, prefix: '@' | '#', matches: QuickAddTokenMatch[]) {
 
-
     const quotedRe = /(?:^|\s)([@#])(?:"((?:\\.|[^"\\])*)"|[“”„]([^"“”]*)["“”])/gu;
     for (const match of working.matchAll(quotedRe)) {
         if (match[1] !== prefix) continue;
@@ -530,7 +507,6 @@ function getQuickAddTokenMatches(
 
     pushQuickAddQuotedTokenMatches(working, prefix, matches);
 
-
     const quotedStarts = new Set(matches.map((match) => match.index));
     pushQuickAddKnownTokenMatches(working, prefix, knownTokens, matches);
 
@@ -538,7 +514,6 @@ function getQuickAddTokenMatches(
         const token = match[0];
         if (token.startsWith(prefix)) {
             const index = match.index ?? 0;
-
 
             if (!isQuickAddTokenStartBoundary(working, index)) continue;
             matches.push({
@@ -584,7 +559,6 @@ function normalizeQuickAddName(name: string): string {
     return name.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
-
 function matchKnownQuickAddNamePrefix(
     rawToken: string,
     knownNames: readonly string[],
@@ -606,7 +580,6 @@ function matchKnownQuickAddNamePrefix(
 
 function matchQuickAddQuotedName(working: string, marker: '+' | '!' | '%'): { raw: string; value: string } | null {
     const escapedMarker = marker === '+' ? String.raw`\+` : marker;
-
 
     const match = working.match(new RegExp(
         String.raw`(?:^|\s)${escapedMarker}(?:"((?:\\.|[^"\\])*)"|[“”]([^"“”]*)["“”]|„([^"“”]*)["“”]|'([^']*)'|[‘’]([^’]*)’)`,
@@ -637,7 +610,6 @@ function parseDateCommand(
     let commandText = match[0];
     if (!parsedNaturalDate) {
 
-
         const boundaries = [...match[1].matchAll(new RegExp(QUICK_ADD_INLINE_CONTROL_BOUNDARY, 'gi'))];
         for (const boundary of boundaries.reverse()) {
             if (boundary.index === match[1].length) continue;
@@ -645,7 +617,6 @@ function parseDateCommand(
             if (!candidate) continue;
             parsedNaturalDate = parseNaturalDate(candidate, now, defaultTimeMode);
             if (parsedNaturalDate) {
-
 
                 if (parsedNaturalDate.hasExplicitTime && /^\s+\+\d[\d:]*(?=\s|$)/.test(match[1].slice(boundary.index))) {
                     parsedNaturalDate = null;
@@ -667,7 +638,6 @@ function parseDateCommand(
     }
     const nextWorking = stripToken(working, commandText);
     return {
-
 
         value: formatDueDateValue(parsed),
         hasExplicitTime: parsedNaturalDate?.hasExplicitTime,
@@ -799,7 +769,6 @@ export function parseQuickAddDateCommands(
 
     return {
 
-
         title: restoreEscapes(working.replace(/\s{2,}/g, ' ').trim()),
         props: {
             ...(startTime ? { startTime } : {}),
@@ -843,7 +812,6 @@ export function parseQuickAdd(
     tagMatches.forEach((tag) => tags.add(tag.token));
     tagMatches.forEach((tag) => (working = stripToken(working, tag.raw)));
 
-
     let assignedTo: string | undefined;
     const knownPeople = options.knownPeople ?? [];
     const canonicalPersonName = (value: string) =>
@@ -861,7 +829,6 @@ export function parseQuickAdd(
                 assignedTo = canonicalPersonName(prefixMatch.value);
                 working = stripToken(working, `%${prefixMatch.consumedRaw}`);
             } else {
-
 
                 const firstWord = rawFull.match(/\S+/u)?.[0] ?? '';
                 const restoredFirst = restoreEscapes(firstWord).trim();
@@ -898,7 +865,6 @@ export function parseQuickAdd(
 
     let priority: TaskPriority | undefined;
 
-
     const priorityMatch = options.parsePriority === false
         ? null
         : working.match(/(?:^|\s)\/priority:([^\s/]+)/i);
@@ -909,7 +875,6 @@ export function parseQuickAdd(
             working = stripToken(working, priorityMatch[0]);
         }
     }
-
 
     let areaId: string | undefined;
     const areaIdMatch = working.match(/(?:^|\s)\/area:([^\s/]+)/i);
@@ -952,14 +917,12 @@ export function parseQuickAdd(
         }
     }
 
-
     let description: string | undefined;
     const noteMatch = working.match(new RegExp(`${QUICK_ADD_COMMAND_START}\\/note:([\\s\\S]+?)${QUICK_ADD_COMMAND_BOUNDARY}`, 'i'));
     if (noteMatch) {
         description = restoreEscapes(noteMatch[1].trim());
         working = stripToken(working, noteMatch[0]);
     }
-
 
     const {
         working: workingWithoutDates,
@@ -972,9 +935,7 @@ export function parseQuickAdd(
     } = parseDateCommandsFromWorking(working, now, options);
     working = workingWithoutDates;
 
-
     let status: TaskStatus | undefined;
-
 
     const statusMatch = working.match(QUICK_ADD_STATUS_RE);
     if (statusMatch) {
@@ -983,14 +944,12 @@ export function parseQuickAdd(
         working = stripToken(working, statusMatch[0]);
     }
 
-
     const focusMatch = working.match(/(?:^|\s)\/\*(?:\s+focus\b)?(?=\s|$)/i);
     const focusToday = Boolean(focusMatch);
     if (focusMatch) {
         working = stripToken(working, focusMatch[0]);
         if (!status) status = 'next';
     }
-
 
     let projectId: string | undefined;
     let projectTitle: string | undefined;
@@ -1039,7 +998,6 @@ export function parseQuickAdd(
         }
     }
 
-
     const title = restoreEscapes(working.replace(/\s{2,}/g, ' ').trim());
 
     const rawDetectedDate = dueDate || hadExplicitDueCommand || hasInvalidEstimateCommand || invalidDateCommands?.length || options.naturalLanguageDates === false
@@ -1077,7 +1035,6 @@ export function parseQuickAdd(
         detectedDate,
     };
 }
-
 
 const QUICK_ADD_PRIORITY_HELP_TOKEN = /\/priority:<[^>]*>(?:\s*[,،、]\s*|\s+)?/u;
 const QUICK_ADD_ESTIMATE_HELP_TOKEN = /\/estimate:45m(?:\s*[,،、]\s*|\s+)?/u;

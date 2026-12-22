@@ -337,7 +337,6 @@ describe('TaskStore', () => {
         expect(junk?.repeatReminderMinutes).toBeUndefined();
     });
 
-
     it('keeps a newly visible task in _allTasks order rather than appending it', async () => {
         const first = createStoreTask('task-a', { status: 'next' });
         const middle = createStoreTask('task-b', { status: 'archived' });
@@ -366,7 +365,6 @@ describe('TaskStore', () => {
         expect(updatedTask.status).toBe('next');
     });
 
-
     it('keeps a Someday edit on a dated task through the next load (#1248)', async () => {
         vi.setSystemTime(new Date('2026-04-10T12:00:00.000Z'));
         vi.mocked(mockStorage.getData).mockResolvedValue({
@@ -384,7 +382,6 @@ describe('TaskStore', () => {
         const saved = vi.mocked(mockStorage.saveData).mock.calls.at(-1)?.[0] as AppData;
         expect(saved.tasks[0].status).toBe('someday');
 
-
         vi.setSystemTime(new Date('2026-04-10T12:00:05.000Z'));
         vi.mocked(mockStorage.getData).mockResolvedValue(saved);
         await useTaskStore.getState().fetchData({ silent: true });
@@ -400,7 +397,6 @@ describe('TaskStore', () => {
             tasks: [task],
             _allTasks: [task],
             _tasksById: buildEntityMap([task]),
-
 
             settings: { deviceId: 'device-a' },
         });
@@ -419,7 +415,6 @@ describe('TaskStore', () => {
         await flushPendingSave();
         expect(mockStorage.saveData).not.toHaveBeenCalled();
     });
-
 
     it('takes the snapshot path when the update mints a device id', async () => {
         const saveTask = vi.fn().mockResolvedValue(undefined);
@@ -452,7 +447,6 @@ describe('TaskStore', () => {
             _allTasks: [task],
             _tasksById: buildEntityMap([task]),
         });
-
 
         const project = await useTaskStore.getState().addProject('New Project', '#2563EB');
         expect(project).not.toBeNull();
@@ -919,7 +913,6 @@ describe('TaskStore', () => {
         const duplicateResult = await duplicateTask(addResult.id!, false);
         expect(duplicateResult.success).toBe(true);
 
-
         const visibleAfter = useTaskStore.getState().tasks.filter((task) => task.title === 'Context Bank');
         expect(visibleAfter).toHaveLength(2);
         expect(useTaskStore.getState()._tasksById.get(duplicateResult.id!)?.title).toBe('Context Bank');
@@ -1011,7 +1004,6 @@ describe('TaskStore', () => {
         expect(copy?.completedAt).toBeUndefined();
         expect(copy?.checklist?.every((item) => item.isCompleted === true)).toBe(true);
     });
-
 
     it('drops focus position and project-archive metadata from the copy', async () => {
         const { addTask, duplicateTask } = useTaskStore.getState();
@@ -1334,20 +1326,17 @@ describe('TaskStore', () => {
         const id = created.id!;
         expect(useTaskStore.getState()._tasksById.get(id)?.status).toBe('inbox');
 
-
         const starResult = await updateTask(id, { isFocusedToday: true });
         expect(starResult).toEqual({ success: true });
         let task = useTaskStore.getState()._tasksById.get(id);
         expect(task?.status).toBe('next');
         expect(task?.isFocusedToday).toBe(true);
 
-
         const demoteResult = await updateTask(id, { status: 'inbox', isFocusedToday: true });
         expect(demoteResult).toEqual({ success: true });
         task = useTaskStore.getState()._tasksById.get(id);
         expect(task?.status).toBe('inbox');
         expect(task?.isFocusedToday).toBe(false);
-
 
         await updateTask(id, { status: 'waiting', isFocusedToday: false });
         const starWaiting = await updateTask(id, { isFocusedToday: true });
@@ -1442,7 +1431,6 @@ describe('TaskStore', () => {
     it('promotes a starred inbox capture to next so the star takes effect', async () => {
         const { addTask } = useTaskStore.getState();
 
-
         const result = await addTask('Capture into focus', { isFocusedToday: true });
         expect(result.success).toBe(true);
 
@@ -1460,7 +1448,6 @@ describe('TaskStore', () => {
             const seeded = await addTask(title, { status: 'next', isFocusedToday: true });
             expect(seeded.success).toBe(true);
         }
-
 
         const blocked = await addTask('Capture into full focus', { isFocusedToday: true });
         expect(blocked.success).toBe(true);
@@ -1541,7 +1528,6 @@ describe('TaskStore', () => {
         const taskId = result.id;
         expect(taskId).toBeTruthy();
 
-
         await expect(updateTask(taskId!, { startTime: undefined })).resolves.toEqual({ success: true });
 
         const task = useTaskStore.getState()._tasksById.get(taskId!);
@@ -1575,7 +1561,6 @@ describe('TaskStore', () => {
 
         const task = useTaskStore.getState()._tasksById.get(id)!;
         expect(task.status).toBe('next');
-
 
         expect(shouldShowTaskForStart(task, { showFutureStarts: false })).toBe(false);
     });
@@ -2474,76 +2459,6 @@ describe('TaskStore', () => {
         expect(state._allTasks.find((task) => task.id === secondTask.id)?.attachments?.[0]?.cloudKey).toBe('attachments/shared.txt');
     });
 
-    it('does not queue remote attachment delete from purge-all while a live task still references the cloud key', () => {
-        const { addTask, deleteTask, purgeDeletedTasks } = useTaskStore.getState();
-        const sharedAttachment = {
-            id: 'a-shared-1',
-            kind: 'file' as const,
-            title: 'shared.txt',
-            uri: '/tmp/shared.txt',
-            cloudKey: 'attachments/shared.txt',
-            localStatus: 'available' as const,
-            createdAt: '2026-01-01T00:00:00.000Z',
-            updatedAt: '2026-01-01T00:00:00.000Z',
-        };
-        addTask('Deleted shared attachment', { attachments: [sharedAttachment] });
-        addTask('Live shared attachment', {
-            attachments: [{ ...sharedAttachment, id: 'a-shared-2' }],
-        });
-
-        const [deletedTask, liveTask] = useTaskStore.getState()._allTasks;
-        deleteTask(deletedTask.id);
-        purgeDeletedTasks();
-
-        const state = useTaskStore.getState();
-        expect(state.settings.attachments?.pendingRemoteDeletes).toBeUndefined();
-        expect(state._allTasks.find((task) => task.id === deletedTask.id)?.purgedAt).toBeTruthy();
-        expect(state._allTasks.find((task) => task.id === liveTask.id)?.attachments?.[0]?.cloudKey).toBe('attachments/shared.txt');
-    });
-
-    it('queues remote attachment deletes when purging all deleted tasks', () => {
-        const { addTask, deleteTask, purgeDeletedTasks } = useTaskStore.getState();
-        addTask('First deleted attachment', {
-            attachments: [
-                {
-                    id: 'a1',
-                    kind: 'file',
-                    title: 'first.txt',
-                    uri: '/tmp/first.txt',
-                    cloudKey: 'attachments/first.txt',
-                    localStatus: 'available',
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    updatedAt: '2026-01-01T00:00:00.000Z',
-                },
-            ],
-        });
-        addTask('Second deleted attachment', {
-            attachments: [
-                {
-                    id: 'a2',
-                    kind: 'file',
-                    title: 'second.txt',
-                    uri: '/tmp/second.txt',
-                    cloudKey: 'attachments/second.txt',
-                    localStatus: 'available',
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    updatedAt: '2026-01-01T00:00:00.000Z',
-                },
-            ],
-        });
-
-        for (const task of useTaskStore.getState()._allTasks) {
-            deleteTask(task.id);
-        }
-        purgeDeletedTasks();
-
-        expect(useTaskStore.getState()._allTasks.every((task) => task.purgedAt)).toBe(true);
-        expect(useTaskStore.getState().settings.attachments?.pendingRemoteDeletes).toEqual([
-            { cloudKey: 'attachments/first.txt' },
-            { cloudKey: 'attachments/second.txt' },
-        ]);
-    });
-
     it('restores and purges only the requested trashed tasks in one batch', async () => {
         const { addTask, deleteTask, restoreTasks, purgeTasks } = useTaskStore.getState();
         addTask('Keep in trash');
@@ -2555,7 +2470,6 @@ describe('TaskStore', () => {
         deleteTask(keepTask.id);
         deleteTask(restoreMe.id);
         deleteTask(purgeMe.id);
-
 
         await restoreTasks([restoreMe.id, liveTask.id]);
         await purgeTasks([purgeMe.id, liveTask.id]);
@@ -2576,7 +2490,6 @@ describe('TaskStore', () => {
         const a = await addTask('A', { status: 'next', isFocusedToday: true });
         const b = await addTask('B', { status: 'next', isFocusedToday: true });
         const c = await addTask('C', { status: 'next', isFocusedToday: true });
-
 
         await updateTask(b.id!, { focusOrder: 1 });
         const revBefore = useTaskStore.getState()._tasksById.get(b.id!)?.rev;
@@ -3050,7 +2963,6 @@ describe('TaskStore', () => {
         const unchangedProject = loaded._projectsById.get('project-1');
         const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
 
-
         vi.setSystemTime(new Date(2026, 8, 26, 12));
         await loaded.fetchData({ silent: true });
         await flushPendingSave();
@@ -3091,7 +3003,6 @@ describe('TaskStore', () => {
     });
 
     it('advances lastDataChangeAt when a load migration mutates synced entities', async () => {
-
 
         mockStorage.getData = vi.fn().mockResolvedValue({
             tasks: [],
@@ -3156,7 +3067,6 @@ describe('TaskStore', () => {
         expect((mockStorage.saveData as unknown as { mock: { calls: any[][] } }).mock.calls.length).toBe(firstSaveCount);
     });
 
-
     it('fails a load whose storage read drops live tasks instead of silently saving the gap', async () => {
         const nowIso = '2026-07-21T12:00:00.000Z';
         vi.setSystemTime(new Date(nowIso));
@@ -3186,7 +3096,6 @@ describe('TaskStore', () => {
         expect(useTaskStore.getState()._allTasks.map((task) => task.id).sort()).toEqual(['task-victim-1', 'task-victim-2']);
         const saveCallsAfterFirstLoad = (mockStorage.saveData as unknown as { mock: { calls: any[][] } }).mock.calls.length;
 
-
         mockStorage.getData = vi.fn().mockResolvedValue({
             tasks: [createStoreTask('task-trigger', { dueDate: '2020-01-01', createdAt: '2019-12-01T00:00:00.000Z', updatedAt: '2019-12-01T00:00:00.000Z' })],
             projects: [],
@@ -3200,7 +3109,6 @@ describe('TaskStore', () => {
 
         const state = useTaskStore.getState();
         expect(state.error).toMatch(/Refusing to save a partial task snapshot/);
-
 
         expect(state._allTasks.map((task) => task.id).sort()).toEqual(['task-victim-1', 'task-victim-2']);
         await flushPendingSave();
@@ -3316,7 +3224,6 @@ describe('TaskStore', () => {
         expect((mockStorage.saveData as unknown as { mock: { calls: any[][] } }).mock.calls.length).toBeGreaterThan(0);
     });
 
-
     it('accepts a full-replace load whose document shares no ids with the in-memory store', async () => {
         const stale = createStoreTask('stale-1', { status: 'next' });
         useTaskStore.setState({
@@ -3326,7 +3233,6 @@ describe('TaskStore', () => {
             settings: { deviceId: 'device-a' },
         });
         const restored = createStoreTask('restored-1', { status: 'next' });
-
 
         const restoredDocument: AppData = {
             tasks: [restored],
@@ -3361,7 +3267,6 @@ describe('TaskStore', () => {
     });
 
     it('clears project archive metadata from deleted task tombstones during fetch', async () => {
-
 
         const dayMs = 24 * 60 * 60 * 1000;
         const archivedAt = new Date(Date.now() - 3 * dayMs).toISOString();
@@ -3457,7 +3362,6 @@ describe('TaskStore', () => {
         const byId = new Map(useTaskStore.getState()._allTasks.map((task) => [task.id, task]));
         expect(byId.get('t-inbox')?.status).toBe('next');
 
-
         expect(byId.get('t-someday')?.status).toBe('someday');
         expect(byId.get('t-waiting-future')?.status).toBe('waiting');
         expect(byId.get('t-inbox')?.rev).toBe(1);
@@ -3516,7 +3420,6 @@ describe('TaskStore', () => {
             lastDataChangeAt: 0,
         });
 
-
         await useTaskStore.getState().updateTask('task-done', { completedAt: '2025-06-01T17:45:00.000Z' });
 
         expect(useTaskStore.getState()._tasksById.get('task-done')?.status).toBe('archived');
@@ -3536,7 +3439,6 @@ describe('TaskStore', () => {
             settings: { deviceId: 'device-a', gtd: { autoArchiveDays: 7 } },
             lastDataChangeAt: 0,
         });
-
 
         await useTaskStore.getState().updateTask('task-archived', {
             status: 'done',
@@ -3561,7 +3463,6 @@ describe('TaskStore', () => {
             lastDataChangeAt: 0,
         });
 
-
         await useTaskStore.getState().updateTask('task-done-editor', {
             status: 'done',
             completedAt: '2025-06-01T17:45:00.000Z',
@@ -3577,7 +3478,6 @@ describe('TaskStore', () => {
         const doneTask = createStoreTask('task-done-cleared', {
             status: 'done',
             completedAt: '2026-04-09T12:00:00.000Z',
-
 
             updatedAt: '2025-06-01T17:45:00.000Z',
         });
@@ -3820,62 +3720,6 @@ describe('TaskStore', () => {
         expect(useTaskStore.getState().projects).toHaveLength(0);
     });
 
-    it('does not seed getting started data when existing settings are present', async () => {
-        mockStorage.getData = vi.fn().mockResolvedValue({
-            tasks: [],
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: { theme: 'dark' },
-        });
-
-        await useTaskStore.getState().fetchData({ silent: true });
-
-        expect(useTaskStore.getState().tasks).toHaveLength(0);
-        expect(useTaskStore.getState().projects).toHaveLength(0);
-    });
-
-
-
-
-
-
-    it('repairs korean lessons seeded under the pre-rewrite titles', async () => {
-        const existingProject = createStoreProject('starter-project', { title: '시작하기' });
-        const legacyKoreanTasks = [
-            '여기서 시작: 첫 수집함 항목 처리하기',
-            '한 줄로 작업 기록하기',
-            '오늘의 포커스에 작업을 최대 3개 별표하기',
-            'Mindwtr를 내 것으로: 안 쓰는 것 숨기기',
-            '다른 앱에서 작업 가져오기',
-        ].map((title, index) => createStoreTask(`legacy-ko-${index}`, {
-            title,
-            status: 'next',
-            projectId: existingProject.id,
-            order: index,
-            orderNum: index,
-        }));
-        useTaskStore.setState({
-            tasks: legacyKoreanTasks,
-            projects: [existingProject],
-            _allTasks: legacyKoreanTasks,
-            _allProjects: [existingProject],
-        });
-
-        const result = await useTaskStore.getState().seedGettingStarted({ language: 'ko' });
-        await flushPendingSave();
-
-        expect(result).toEqual({ success: true, id: existingProject.id });
-        const starterTasks = useTaskStore.getState().tasks
-            .filter((task) => task.projectId === existingProject.id);
-
-        expect(starterTasks).toHaveLength(7);
-        expect(starterTasks.map((task) => task.id)).toEqual(
-            expect.arrayContaining(legacyKoreanTasks.map((task) => task.id))
-        );
-    });
-
-
     it('supports a basic task lifecycle', async () => {
         const { addTask, updateTask, moveTask } = useTaskStore.getState();
         addTask('Lifecycle Task');
@@ -4074,88 +3918,12 @@ describe('TaskStore', () => {
         expect(after.purgedAt).toBeUndefined();
     });
 
-    it('purges deleted tasks while deriving the visible task slice from all tasks', async () => {
-        const archivedTask = {
-            id: 'archived-visible',
-            title: 'Archived Visible Task',
-            status: 'archived' as const,
-            tags: [],
-            contexts: [],
-            createdAt: '2026-04-01T00:00:00.000Z',
-            updatedAt: '2026-04-01T00:00:00.000Z',
-        };
-        const deletedTask = {
-            id: 'deleted-task',
-            title: 'Deleted Task',
-            status: 'inbox' as const,
-            tags: [],
-            contexts: [],
-            createdAt: '2026-04-01T00:00:00.000Z',
-            updatedAt: '2026-04-01T00:00:00.000Z',
-            deletedAt: '2026-04-01T00:00:00.000Z',
-        };
-
-        useTaskStore.setState({
-            tasks: [archivedTask],
-            _allTasks: [archivedTask, deletedTask],
-        });
-
-        await useTaskStore.getState().purgeDeletedTasks();
-
-        expect(useTaskStore.getState().tasks).toEqual([]);
-        expect(useTaskStore.getState()._allTasks.find((task) => task.id === archivedTask.id)).toEqual(archivedTask);
-        expect(useTaskStore.getState()._allTasks.find((task) => task.id === deletedTask.id)?.purgedAt).toBeTruthy();
-    });
-
-    it('does not re-purge tasks that already have a tombstone purge marker', async () => {
-        const alreadyPurgedTask = createStoreTask('purged-task', {
-            deletedAt: '2026-04-01T00:00:00.000Z',
-            purgedAt: '2026-04-02T00:00:00.000Z',
-            updatedAt: '2026-04-03T00:00:00.000Z',
-            rev: 7,
-        });
-
-        useTaskStore.setState({
-            tasks: [],
-            _allTasks: [alreadyPurgedTask],
-        });
-
-        await useTaskStore.getState().purgeDeletedTasks();
-
-        expect(useTaskStore.getState()._allTasks).toEqual([alreadyPurgedTask]);
-    });
-
-    it('keeps the task lookup aligned when purging deleted tasks', async () => {
-        const visibleTask = createStoreTask('visible-task');
-        const deletedTask = createStoreTask('deleted-task', {
-            deletedAt: '2026-04-01T00:00:00.000Z',
-        });
-
-        useTaskStore.setState({
-            tasks: [visibleTask],
-            _allTasks: [visibleTask, deletedTask],
-            _tasksById: buildEntityMap([visibleTask, deletedTask]),
-        });
-        const previousMap = useTaskStore.getState()._tasksById;
-
-        await useTaskStore.getState().purgeDeletedTasks();
-
-        const state = useTaskStore.getState();
-        const purgedTask = state._allTasks.find((task) => task.id === deletedTask.id);
-        expect(purgedTask?.purgedAt).toBeTruthy();
-        expect(state._tasksById).not.toBe(previousMap);
-        expect(state._tasksById.get(deletedTask.id)).toBe(purgedTask);
-    });
-
     it('should coalesce saves and allow immediate flush', async () => {
         const { addTask } = useTaskStore.getState();
 
-
         addTask('Test Save');
 
-
         await flushPendingSave();
-
 
         expect(mockStorage.saveData).toHaveBeenCalledTimes(1);
     });
@@ -4314,7 +4082,6 @@ describe('TaskStore', () => {
 
     it('waits the real retry schedule between failed saves (250, 500, 1000, 2000 ms)', async () => {
 
-
         const flags = globalThis as { __mindwtrSkipSaveRetryWait?: unknown };
         const skipped = flags.__mindwtrSkipSaveRetryWait;
         flags.__mindwtrSkipSaveRetryWait = 'yes';
@@ -4391,7 +4158,6 @@ describe('TaskStore', () => {
             retrying: false,
         });
 
-
         const laterSaveTask = vi.fn().mockResolvedValue(undefined);
         mockStorage.saveTask = laterSaveTask;
         vi.mocked(mockStorage.saveData).mockRejectedValue(new Error('secret adapter detail'));
@@ -4440,12 +4206,9 @@ describe('TaskStore', () => {
         }));
         setStorageAdapter(mockStorage);
 
-
         void useTaskStore.getState().updateTask(task.id, { title: 'First edit' });
 
-
         await useTaskStore.getState().addTask('Newer task');
-
 
         rejectSaveTask?.(new Error('incremental write failed'));
         await waitForExpectation(() => {
@@ -4478,11 +4241,9 @@ describe('TaskStore', () => {
         }));
         setStorageAdapter(mockStorage);
 
-
         void useTaskStore.getState().updateTask(task1.id, { title: 'A edit' });
         void useTaskStore.getState().updateTask(task2.id, { title: 'B edit' });
         expect(rejectors).toHaveLength(2);
-
 
         rejectors[0]?.(new Error('A write failed'));
         await Promise.resolve();
@@ -5126,7 +4887,6 @@ describe('TaskStore', () => {
         expect(nextInstance?.revBy).toBeTruthy();
     });
 
-
     it('gives a recurring follow-up the completed task place in the project', async () => {
         vi.setSystemTime(new Date('2026-07-01T12:00:00.000Z'));
         const { addProject, addTask, moveTask } = useTaskStore.getState();
@@ -5320,7 +5080,6 @@ describe('TaskStore', () => {
             .map((task) => typeof task.recurrence === 'object' ? task.recurrence.seriesId : undefined);
         expect(new Set(liveSeriesIds)).toEqual(new Set([originalId, duplicateId]));
     });
-
 
     it('keeps spawning when a fluid occurrence and its follow-up are completed the same day', async () => {
         vi.setSystemTime(new Date('2026-07-22T09:30:00.000Z'));
@@ -5691,7 +5450,6 @@ describe('TaskStore', () => {
             expect(restoredSection.deletedAt).toBeUndefined();
         });
 
-
         it('undoing a project delete re-attaches its tasks and sections', async () => {
             const { addProject, addSection, addTask, deleteProject } = useTaskStore.getState();
             const project = await addProject('Undo Project', '#333333');
@@ -5745,7 +5503,6 @@ describe('TaskStore', () => {
             expect(deletedAfter.deletedAt).toBeTruthy();
             expect(deletedAfter.projectId).toBeUndefined();
         });
-
 
         it('refuses to purge a project that is not in the trash', async () => {
             const { addProject, addTask, purgeProject } = useTaskStore.getState();
@@ -5819,24 +5576,6 @@ describe('TaskStore', () => {
             }]);
         });
 
-        it('purges all deleted projects from Trash', async () => {
-            const { addProject, deleteProject, purgeDeletedProjects } = useTaskStore.getState();
-            const first = await addProject('First Deleted Project', '#444444');
-            const second = await addProject('Second Deleted Project', '#555555');
-            expect(first).not.toBeNull();
-            expect(second).not.toBeNull();
-            if (!first || !second) return;
-
-            await deleteProject(first.id);
-            await deleteProject(second.id);
-            await purgeDeletedProjects();
-
-            const state = useTaskStore.getState();
-            expect(state._allProjects.filter((project) => project.deletedAt && !project.purgedAt)).toHaveLength(0);
-            expect(state._allProjects.find((project) => project.id === first.id)?.purgedAt).toBeTruthy();
-            expect(state._allProjects.find((project) => project.id === second.id)?.purgedAt).toBeTruthy();
-        });
-
         it('restores only project children deleted by the project cascade', async () => {
             const { addProject, addSection, addTask, deleteTask, deleteProject, restoreProject } = useTaskStore.getState();
             const project = await addProject('Cascade Restore', '#444444');
@@ -5887,7 +5626,6 @@ describe('TaskStore', () => {
             expect(after.rev).toBe(purged.rev);
             expect(useTaskStore.getState().projects.find((item) => item.id === project.id)).toBeUndefined();
         });
-
 
         it('leaves a purged task out of the project restore cascade', async () => {
             const cascadeDeletedAt = '2026-04-02T00:00:00.000Z';

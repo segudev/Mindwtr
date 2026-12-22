@@ -207,7 +207,6 @@ export const createNativeSync = (bindings: NativeSyncBindings) => {
             readText: refusePath,
             writeBytes: refusePath,
             createExclusive: refusePath,
-            writeCreated: refusePath,
             delete: refusePath,
             rename: refusePath,
         },
@@ -368,8 +367,6 @@ export const createNativeSync = (bindings: NativeSyncBindings) => {
             loadSyncEncryptionLocalState: () => encryptionState.loadSyncEncryptionLocalState(),
             logSyncEncryptionEvent: (event, extra, options) => encryptionState.logSyncEncryptionEvent(event, extra, options),
             syncEncryptionLocalState: encryptionState.syncEncryptionLocalState,
-
-            probeLocationCiphertext: (target) => transitions.probeSyncLocationCiphertext(target),
         },
         fileSync: safPort ? {
             readVersioned: (path, options) => noteFileSync(path, () => fileSync.readSyncFileVersioned(path, options)),

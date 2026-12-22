@@ -289,8 +289,6 @@ const readCaptureRequest = (value: unknown): NativeQuickCaptureInput | null => {
     return options ? { text: value.text, options, captureId: value.captureId.toLowerCase(), openAfterSave: value.openAfterSave === true } : null;
 };
 
-export const readNativeQuickCaptureInput = readCaptureRequest;
-
 const sameJson = (left: unknown, right: unknown) => toStableSyncJson(left) === toStableSyncJson(right);
 const canonicalMetadata = (row: Record<string, unknown>) => isText(row.id, 36) && UUID_PATTERN.test(row.id)
     && row.id === row.id.toLowerCase() && row.rev === 1 && isNonemptyText(row.revBy)
@@ -386,16 +384,6 @@ const readPreparedCapture = (value: unknown): NativePreparedQuickCapture | null 
     const common: Omit<NativePreparedQuickCapture, 'version' | 'request'> = { task, project, deviceIdToInitialize: value.deviceIdToInitialize as string | null,
         result: { kind: 'saved' as const, taskId: task.id, ...(task.projectId ? { projectId: task.projectId } : { projectId: undefined }), next, reset } };
     return { version: 1, request, ...common };
-};
-
-export const validatePreparedQuickCapture = (input: unknown): NativeHostResult<NativePreparedQuickCapture['result']> => {
-    if (!isObjectRecord(input) || !hasKeys(input, ['request', 'prepared'])) return fail('INVALID_INPUT', 'A prepared capture command is required');
-    try {
-        const prepared = readPreparedCapture(JSON.parse(JSON.stringify(input.prepared)));
-        const request = readCaptureRequest(input.request);
-        return prepared && request && sameJson(request, prepared.request) ? { ok: true, value: prepared.result }
-            : fail('INVALID_INPUT', 'Prepared capture request or journal does not match');
-    } catch { return fail('INVALID_INPUT', 'Prepared capture journal is malformed'); }
 };
 
 const jsonBytes = (value: unknown): number => {

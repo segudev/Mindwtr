@@ -4,12 +4,12 @@ import {
     CalendarDays,
     CheckCircle2,
     Circle,
-    Flag,
     Folder,
     Inbox,
     Layers,
     List,
     Moon,
+    Sun,
     Tags,
     Trash2,
 } from 'lucide-react';
@@ -31,7 +31,7 @@ export function ProjectPie({ progress, size = 16 }: { progress?: ThingsProgress;
 
 const glyphs = {
     inbox: Inbox,
-    agenda: Flag,
+    agenda: Sun,
     calendar: CalendarDays,
     next: Layers,
     someday: Archive,

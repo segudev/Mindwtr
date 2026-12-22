@@ -38,11 +38,9 @@ import type {
     TimeEstimate,
 } from './types';
 
-
 type Translate = (key: string) => string;
 
 export type TaskEditorDateField = 'startTime' | 'dueDate' | 'reviewAt';
-
 
 export function formatTaskEditorDate(
     value: string | undefined,
@@ -56,12 +54,10 @@ export function formatTaskEditorDate(
     return formatDate(parsed, hasTimeComponent(value) ? 'P p' : 'P', notSet) || notSet;
 }
 
-
 export function getTaskDraftDateOnly(value: string | undefined, formatDate: DateFormatter): string {
     const parsed = safeParseDate(value);
     return parsed ? formatDate(parsed, 'yyyy-MM-dd') : '';
 }
-
 
 export function setTaskDraftDate(
     field: TaskEditorDateField,
@@ -81,7 +77,6 @@ export function setTaskDraftDate(
     return options.defaultScheduleTime ? `${dateOnly}T${options.defaultScheduleTime}` : dateOnly;
 }
 
-
 export function setTaskDraftTime(
     value: string | undefined,
     time: { hours: number; minutes: number },
@@ -93,7 +88,6 @@ export function setTaskDraftTime(
     return combined.toISOString();
 }
 
-
 export function setTaskDraftReviewTime(
     value: string | undefined,
     time: { hours: number; minutes: number },
@@ -103,7 +97,6 @@ export function setTaskDraftReviewTime(
     const picked = new Date(setTaskDraftTime(value, time, null, now));
     return `${formatDate(picked, 'yyyy-MM-dd')}T${formatDate(picked, 'HH:mm')}`;
 }
-
 
 export function getTaskDraftDateEdit(field: TaskEditorDateField, value: string): Partial<TaskDraft> {
     if (field === 'startTime') return { startTime: value, relativeStartOffset: undefined };
@@ -131,7 +124,6 @@ export type TaskEditorQuickDate = {
 
     value: string;
 };
-
 
 export function getTaskEditorQuickDates(
     field: TaskEditorDateField,
@@ -192,15 +184,12 @@ export function getTaskEditorDatePart(
     };
 }
 
-
 const isSubDayUnit = (unit: RelativeStartOffsetUnit) => unit === 'minute' || unit === 'hour';
-
 
 export const getTaskEditorRelativeStartUnit = (
     dueDate: string | undefined,
     unit: RelativeStartOffsetUnit,
 ): RelativeStartOffsetUnit => (dueDate && !hasTimeComponent(dueDate) && isSubDayUnit(unit) ? 'day' : unit);
-
 
 export function getTaskDraftRelativeStartEdit(
     dueDate: string,
@@ -224,7 +213,6 @@ export type TaskEditorRelativeStart = {
     units: Array<{ unit: RelativeStartOffsetUnit; label: string }>;
 };
 
-
 export function getTaskEditorRelativeStart(
     draft: Pick<TaskDraft, 'dueDate' | 'relativeStartOffset'>,
     t: Translate,
@@ -246,7 +234,6 @@ export function getTaskEditorRelativeStart(
         units: units.map((unit) => ({ unit, label: t(unitLabelKeys[unit]) })),
     };
 }
-
 
 export const DUE_REMINDER_LEAD_OPTIONS = [5, 15, 30, 60, 120, 1440, 2880, 10080] as const;
 
@@ -365,7 +352,6 @@ export function getTaskEditorReminders(
     };
 }
 
-
 export function parseTaskEditorTimeEstimate(text: string): TimeEstimate | null {
     const minutes = parseTimeEstimateInput(text);
     return minutes === null ? null : createCustomTimeEstimate(minutes);
@@ -391,20 +377,16 @@ export function getTaskEditorTimeEstimate(current: TimeEstimate | '', t: Transla
     };
 }
 
-
 export const isTaskEditorTimeSpentEnabled = (settings: AppSettings): boolean => (
     resolveFeatureFlags(settings).pomodoro && settings.gtd?.pomodoro?.linkTask === true
 );
-
 
 export const parseTaskEditorTimeSpent = (text: string): number | undefined => {
     const digits = text.replace(/[^0-9]/g, '');
     return digits ? Number(digits) : undefined;
 };
 
-
 export type TaskDraftRecurrence = Pick<TaskDraft, 'recurrence' | 'recurrenceStrategy' | 'recurrenceRRule'>;
-
 
 export function getTaskEditorRecurrenceCalendarPreviewHint(input: {
     draft: TaskDraft;
@@ -475,7 +457,6 @@ const normalizeRecurrenceInterval = (value: number): number => (
     Number.isFinite(value) && value > 0 ? Math.min(Math.round(value), RECURRENCE_INTERVAL_MAX) : 1
 );
 
-
 export function parseRecurrenceIntervalInput(text: string): number | null {
     const trimmed = text.trim();
     if (!/^\d+$/.test(trimmed)) return null;
@@ -483,16 +464,11 @@ export function parseRecurrenceIntervalInput(text: string): number | null {
     return Number.isSafeInteger(parsed) && parsed > 0 ? normalizeRecurrenceInterval(parsed) : null;
 }
 
-
-export const getRecurrenceIntervalDisplay = normalizeRecurrenceInterval;
-
-
 export function getTaskDraftRecurrenceWeekdays(recurrence: RecurrenceRule | '', rrule: string): RecurrenceWeekday[] {
     if (recurrence !== 'weekly') return [];
     return (parseRRuleString(rrule).byDay ?? [])
         .filter((day): day is RecurrenceWeekday => WEEKDAY_ORDER.includes(day as RecurrenceWeekday));
 }
-
 
 export function getTaskEditorRecurrenceDefaultUntil(
     draft: Pick<TaskDraft, 'recurrenceRRule' | 'dueDate' | 'startTime'>,
@@ -503,7 +479,6 @@ export function getTaskEditorRecurrenceDefaultUntil(
     return parseRRuleString(draft.recurrenceRRule).until
         || formatDate(safeParseDate(draft.dueDate || draft.startTime || task?.dueDate || task?.startTime) ?? now, 'yyyy-MM-dd');
 }
-
 
 export function getTaskEditorMonthlyCustom(rrule: string, anchorDate: Date): TaskEditorMonthlyCustom {
     const parsed = parseRRuleString(rrule);
@@ -534,7 +509,6 @@ export function getTaskEditorMonthlyCustom(rrule: string, anchorDate: Date): Tas
     return state;
 }
 
-
 export function buildTaskEditorMonthlyCustomRRule(rrule: string, custom: TaskEditorMonthlyCustom): string {
     const parsed = parseRRuleString(rrule);
     const intervalValue = Number(custom.interval);
@@ -553,7 +527,6 @@ export function buildTaskEditorMonthlyCustomRRule(rrule: string, custom: TaskEdi
             byMonthDay: custom.mode === 'lastDay' ? [-1] : (custom.monthDays.length > 0 ? custom.monthDays : [1]),
         });
 }
-
 
 export function editTaskDraftRecurrence(
     current: TaskDraftRecurrence,
@@ -639,7 +612,6 @@ export type TaskEditorRecurrenceDetails = {
     untilLabel: string;
 };
 
-
 export function getTaskEditorRecurrenceInputValues(
     draft: Pick<TaskDraft, 'recurrence' | 'recurrenceRRule'>,
     dailyInterval: number,
@@ -675,7 +647,6 @@ export function getTaskEditorRecurrenceDetails(input: {
         untilLabel: formatTaskEditorDate(until, formatDate, input.t('common.notSet')),
     };
 }
-
 
 export function getTaskEditorWeekdayButtons(
     language: string | undefined,

@@ -8,7 +8,6 @@ export function normalizeProjectSequentialScope(value: unknown): Project['sequen
     return undefined;
 }
 
-
 export const TASK_SORT_BY_VALUES = [
     'default', 'due', 'start', 'review', 'priority', 'title', 'timeEstimate', 'created', 'created-desc', 'completed',
 ] as const;
@@ -16,12 +15,10 @@ export const TASK_SORT_BY_VALUES = [
 export const TASK_SORT_BY_VALUE_SET: ReadonlySet<TaskSortBy> =
     new Set<TaskSortBy>(TASK_SORT_BY_VALUES);
 
-
 type _TaskSortByValuesAreExhaustive =
     Exclude<TaskSortBy, (typeof TASK_SORT_BY_VALUES)[number]> extends never ? true : never;
 const _assertTaskSortByValuesAreExhaustive: _TaskSortByValuesAreExhaustive = true;
 void _assertTaskSortByValuesAreExhaustive;
-
 
 const PROJECT_TASK_SORT_BY_VALUES = new Set<TaskSortBy>(
     TASK_SORT_BY_VALUES.filter((value) => value !== 'default'),
@@ -40,7 +37,6 @@ const compareProjectSections = (a: Section, b: Section): number => {
     if (aOrder !== bOrder) return aOrder - bOrder;
     return a.title.localeCompare(b.title);
 };
-
 
 export function getProjectSectionsForView(
     project: Pick<Project, 'id' | 'status'> | null | undefined,
@@ -67,7 +63,6 @@ export type ProjectFlowModeChange = {
     sections: Array<{ id: string; isSequential: boolean }>;
 };
 
-
 export function planProjectFlowModeChange(
     project: Pick<Project, 'id' | 'isSequential' | 'perSectionFlow' | 'sequentialScope'>,
     sections: readonly Section[],
@@ -93,7 +88,6 @@ export function planProjectFlowModeChange(
 
 export type ProjectSequenceTaskCue = 'available' | 'later';
 
-
 export function getSequentialProjectTaskCues(
     project: Pick<Project, 'id' | 'isSequential' | 'sequentialScope' | 'perSectionFlow'> | null | undefined,
     tasks: readonly Task[],
@@ -101,7 +95,6 @@ export function getSequentialProjectTaskCues(
 ): Map<string, ProjectSequenceTaskCue> {
     const cues = new Map<string, ProjectSequenceTaskCue>();
     if (!project || getProjectFlowMode(project) === 'parallel') return cues;
-
 
     const sequencing = getTaskSequencing([{ ...project, deletedAt: undefined,
         sequentialScope: normalizeProjectSequentialScope(project.sequentialScope) }], sections);
@@ -168,7 +161,6 @@ export function isTaskInActiveProject(
     return project.status === 'active' || project.isFocused === true;
 }
 
-
 export function isTaskInCalendarHistoryProject(
     task: Task,
     projectLookup: Map<string, Project> | Record<string, Project>
@@ -190,10 +182,6 @@ export function projectHasNextAction(project: Project, tasks: Task[], excludeTas
         !t.deletedAt &&
         t.status === 'next'
     );
-}
-
-export function filterProjectsNeedingNextAction(projects: Project[], tasks: Task[]): Project[] {
-    return projects.filter(p => p.status === 'active' && !p.deletedAt && !projectHasNextAction(p, tasks));
 }
 
 export function getProjectNextActionCandidates(
@@ -241,7 +229,6 @@ export function getProjectNextActionPromptData(
         };
     }
 
-
     const completedSection = completedTask.sectionId
         ? sections?.find((section) => section.id === completedTask.sectionId && section.projectId === project.id)
         : undefined;
@@ -267,21 +254,6 @@ export function getProjectNextActionPromptData(
     }
 
     return null;
-}
-
-export function shouldPromptForProjectNextAction(
-    completedTask: Task,
-    tasks: Task[],
-    projects: Project[],
-    sections?: readonly Section[],
-): boolean {
-    return getProjectNextActionPromptData(completedTask, tasks, projects, sections) !== null;
-}
-
-export function getProjectsByArea(projects: Project[], areaId: string): Project[] {
-    return projects
-        .filter(p => !p.deletedAt && p.areaId === areaId)
-        .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export function filterProjectsBySelectedArea(projects: Project[], selectedAreaId?: string): Project[] {
@@ -319,7 +291,6 @@ export function getProjectChoiceState(
     };
 }
 
-
 type PickerProject = Pick<Project, 'title'> & Partial<Pick<Project, 'status' | 'areaId' | 'order'>>;
 
 export function groupProjectsForPicker<T extends PickerProject>(
@@ -337,14 +308,8 @@ export function groupProjectsForPicker<T extends PickerProject>(
     return { active, deferred };
 }
 
-
 export function sortProjectsForPicker<T extends PickerProject>(projects: readonly T[], areas: readonly Area[]): T[] {
     const { active, deferred } = groupProjectsForPicker(projects, areas);
     return [...active, ...deferred];
 }
 
-export const getProjectsByTag = (projects: Project[], tagId: string): Project[] => {
-    return projects
-        .filter(p => !p.deletedAt && (p.tagIds || []).includes(tagId))
-        .sort((a, b) => a.title.localeCompare(b.title));
-};

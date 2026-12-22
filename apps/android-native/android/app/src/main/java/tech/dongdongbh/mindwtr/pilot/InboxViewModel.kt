@@ -34,7 +34,7 @@ import java.util.UUID
 
 data class MetaPart(
     val kind: String, val text: String, val detail: Boolean, val dotColor: String? = null, val tone: String? = null,
-    val overflow: Int = 0, val done: Int = 0, val of: Int = 0, val spoken: String? = null,
+    val overflow: Int = 0, val done: Int = 0, val of: Int = 0, val spoken: String? = null, val reminder: Boolean = false,
 )
 
 data class RowSwipe(val target: String, val label: String, val icon: String)
@@ -46,7 +46,6 @@ data class RowMeta(
     val statusHidden: Boolean = false,
 
     val validUntil: Long? = null,
-    val relativeScheduleDates: Boolean = false,
     val ageLabel: String? = null,
 ) {
 
@@ -110,7 +109,7 @@ internal fun toggleProjectSectionFold(prefs: SharedPreferences, projectId: Strin
 
 private fun JSONObject.metaPart(): MetaPart = MetaPart(
     getString("kind"), getString("text"), getBoolean("detail"), text("dotColor"), text("tone"),
-    optInt("overflowCount"), optInt("completed"), optInt("total"), text("accessibilityLabel"),
+    optInt("overflowCount"), optInt("completed"), optInt("total"), text("accessibilityLabel"), optBoolean("reminder"),
 )
 
 private fun JSONObject.text(name: String) = if (!has(name) || isNull(name)) null else getString(name)
@@ -131,7 +130,7 @@ fun JSONObject.taskRow() = getJSONObject("meta").let { meta ->
             meta.getJSONObject("swipe").let { RowSwipe(it.getString("target"), it.getString("label"), it.getString("icon")) },
             meta.getString("textDirection") == "rtl", meta.getString("accessibilityLabel"),
             !meta.text("descriptionPreview").isNullOrEmpty(), meta.optJSONObject("description")?.toString(), meta.optBoolean("statusHidden"),
-            meta.takeIf { it.has("validUntil") && !it.isNull("validUntil") }?.getLong("validUntil"), meta.optBoolean("relativeScheduleDates"),
+            meta.takeIf { it.has("validUntil") && !it.isNull("validUntil") }?.getLong("validUntil"),
             meta.text("ageLabel")),
         text("revealLabel"), getBoolean("laterToday"), optString("taskRevision"), text("focusBlockedLabel"))
 }
@@ -244,6 +243,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     var datesPicker by mutableStateOf<String?>(null)
     private var datesFor: String? = null
     var toast by mutableStateOf<Toast?>(null); private set
+    internal val finished = FinishedRows { delay, run -> main.postDelayed(run, delay) }
+    private var completionToast: Pair<String, Toast?>? = null
 
     var projectDraft by mutableStateOf(saved.get<String>("projectDraft") ?: ""); private set
     var projectAreaId by mutableStateOf(saved.get<String>("projectAreaId")); private set
@@ -684,17 +685,34 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     fun complete(id: String, taskRevision: String, askNext: Boolean = false, inboxFeedback: Boolean = false) {
+        if (!finished.begin(id, taskRevision)) return
         val action = completeAction(id, taskRevision)
-        perform(action) { runtime ->
-            val reply = runtime.completeTask(id, taskRevision)
-            acknowledged(action)
-            val toast = reply.optJSONObject("toast")
-            val undo = reply.optJSONObject("undo")
-            if (toast != null && undo != null) {
-                ui { showToast(null, (if (inboxFeedback) "✓ " else "") + toast.getString("message"), "info", toast.getString("undoLabel"), 5200) { undoCompletion(undo.put("id", id)) } }
-                if (askNext) askNextAction(runtime, id)
+        menu.whenIdle {
+            var saved = false
+            val sent = finished.wanted(id) && tryPerform(action, finished = { if (!saved) finished.drop(id) }) { runtime ->
+                val reply = runtime.completeTask(id, taskRevision)
+                acknowledged(action)
+                val toast = reply.optJSONObject("toast")
+                val undo = reply.optJSONObject("undo")
+                if (toast != null && undo != null) {
+                    saved = true
+                    undo.put("id", id)
+                    ui {
+                        if (finished.saved(id, undo)) {
+                            showToast(null, (if (inboxFeedback) "✓ " else "") + toast.getString("message"), "info", toast.getString("undoLabel"), 5200) { undoCompletion(undo) }
+                            completionToast = id to this.toast
+                        } else undoCompletion(undo)
+                    }
+                    if (askNext) askNextAction(runtime, id)
+                }
             }
+            if (!sent) finished.drop(id)
         }
+    }
+
+    fun uncomplete(id: String) {
+        finished.reopen(id)?.let(::undoCompletion)
+        if (toast != null && completionToast == id to toast) dismissToast()
     }
 
 
@@ -702,7 +720,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
         val prompt = runCatching { runtime.menuRead("projectNextActionPrompt", JSONObject().put("taskId", taskId).toString()).optJSONObject("prompt") }
             .onFailure { Log.w(CoreHost.TAG, "Project next action prompt not read ${failureForLog(it)}") }.getOrNull()
-        if (prompt != null) ui { nextAction.show(prompt) }
+        if (prompt != null) ui { if (!finished.reopening(taskId)) nextAction.show(prompt) }
     }
 
 
@@ -716,10 +734,17 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     fun undoCompletion(undo: JSONObject) {
-        val action = FailedAction("completeUndo", undo.getString("id"), patch = mapOf("undo" to undo.toString()))
-        perform(action) { runtime ->
-            runtime.undoTaskCompletion(undo.toString())
-            acknowledged(action)
+        val id = undo.getString("id")
+        val action = FailedAction("completeUndo", id, patch = mapOf("undo" to undo.toString()))
+        finished.reopen(id)
+        menu.whenIdle {
+            var undone = false
+            val sent = tryPerform(action, finished = { if (undone) finished.reopened(id) else finished.drop(id) }) { runtime ->
+                runtime.undoTaskCompletion(undo.toString())
+                undone = true
+                acknowledged(action)
+            }
+            if (!sent) finished.drop(id)
         }
     }
 

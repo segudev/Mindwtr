@@ -17,8 +17,6 @@ const isOlderThanWriteTempMinAge = (timestampMs: number, nowMs: number): boolean
     Number.isFinite(timestampMs) && nowMs - timestampMs >= ATTACHMENT_WRITE_TEMP_MIN_AGE_MS
 );
 
-export const isAttachmentWriteTempName = (name: string): boolean => ATTACHMENT_WRITE_TEMP_NAME.test(name);
-
 export const isStaleAttachmentWriteTempFile = (
     name: string,
     modifiedAtMs: number | null | undefined,

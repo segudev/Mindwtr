@@ -1,5 +1,5 @@
 import type { AppData, Attachment } from './types';
-import { ATTACHMENTS_DIR_NAME, getBaseSyncUrl, getCloudBaseUrl } from './attachment-paths';
+import { ATTACHMENTS_DIR_NAME, getCloudBaseUrl } from './attachment-paths';
 import { runAttachmentCleanupLifecycle } from './attachment-cleanup';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
 import { decodeUriSafe } from './async-utils';
@@ -13,7 +13,7 @@ import type { MobileSyncAttachmentCleanupOptions } from './mobile-sync-service';
 const ATTACHMENT_CLEANUP_BATCH_LIMIT = 25;
 
 export type MobileAttachmentCleanupCoreFunctions = {
-  getBaseSyncUrl: typeof getBaseSyncUrl;
+
   getCloudBaseUrl: typeof getCloudBaseUrl;
   cloudDeleteFile: typeof cloudDeleteFile;
 };
@@ -35,7 +35,7 @@ export const runMobileAttachmentCleanup = async (
   host: MobileAttachmentCleanupHost,
 ): Promise<MobileAttachmentCleanupResult> => {
   const core: MobileAttachmentCleanupCoreFunctions = {
-    getBaseSyncUrl,
+
     getCloudBaseUrl,
     cloudDeleteFile,
     ...host.core,
@@ -76,7 +76,6 @@ export const runMobileAttachmentCleanup = async (
             outcome: removed ? 'removed' : 'retained',
           });
         } catch {
-
         }
       } else {
         await host.fs.delete(safeUri);

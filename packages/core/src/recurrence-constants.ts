@@ -22,8 +22,6 @@ export const WEEKDAY_FULL_LABELS: Record<RecurrenceWeekday, string> = {
     SA: 'Saturday',
 };
 
-export const MONTHLY_WEEKDAY_LABELS: Record<RecurrenceWeekday, string> = { ...WEEKDAY_FULL_LABELS };
-
 type WeekdayLabelWidth = 'narrow' | 'short' | 'long';
 
 const WEEKDAY_INDEX_MAP: Record<RecurrenceWeekday, number> = {

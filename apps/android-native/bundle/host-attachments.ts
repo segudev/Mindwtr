@@ -153,9 +153,6 @@ const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels:
 
         installerMayBeMissing: () => false,
 
-        timersPaused: () => false,
-
-        uploads: { createUploadTask: () => null },
         ...(options.preparePlaintextDownload ? { preparePlaintextDownload: options.preparePlaintextDownload } : {}),
     });
 

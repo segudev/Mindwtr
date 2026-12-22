@@ -17,7 +17,6 @@ import {
 
 export {
     collectAttachmentsById,
-    getBaseSyncUrl,
     getCloudBaseUrl,
     normalizePendingRemoteDeletes,
     reportProgress,
@@ -28,7 +27,6 @@ type BasicRemoteAttachmentSyncOptions = Omit<
     AttachmentTransferLifecycleOptions,
     'beforeEachAttachment' | 'resolveLocalPath' | 'canUploadFrom' | 'requireUploadSnapshot'
 > & {
-
 
     ensureLocalSnapshotFresh?: () => void;
 };
@@ -42,7 +40,6 @@ type AttachmentUploadSnapshotFactoryOptions = {
         attachment: Attachment,
     ) => Promise<{ sourcePath: string; dispose: () => Promise<void> }>;
 };
-
 
 export const createAttachmentUploadSnapshotFactory = ({
     readLocalFile,
@@ -90,7 +87,6 @@ export const createAttachmentUploadSnapshotFactory = ({
         dispose: staged.dispose,
     };
 };
-
 
 export async function syncBasicRemoteAttachments({
     ensureLocalSnapshotFresh,

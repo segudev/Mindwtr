@@ -187,7 +187,7 @@ const defaultDependencies: DesktopCalendarPushDependencies = {
     upsertSyncEntry: upsertCalendarSyncEntry,
 };
 
-let dependencies: DesktopCalendarPushDependencies = { ...defaultDependencies };
+const dependencies: DesktopCalendarPushDependencies = { ...defaultDependencies };
 
 export const getDesktopCalendarPushTargetCalendars = async (): Promise<SystemCalendarPushTarget[]> => {
     if (!isTauriRuntime()) return [];

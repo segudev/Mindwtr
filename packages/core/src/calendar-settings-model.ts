@@ -1,6 +1,3 @@
-
-
-
 import { CALENDAR_PUSH_COLOR_OPTIONS, normalizeCalendarPushColor, type CalendarPushTargetCalendar } from './calendar-push-service';
 import {
     EXTERNAL_CALENDAR_COLORS,
@@ -17,7 +14,6 @@ type Translate = (key: string) => string;
 type TranslateText = (key: string, values?: I18nTemplateValues) => string;
 
 export type CalendarSettingsToast = { title: string; message: string; tone: 'success' | 'warning' | 'info'; durationMs?: number };
-
 
 export type CalendarPushTargetOption = { id: string | null; name: string; description: string; color?: string };
 
@@ -41,7 +37,6 @@ export function describeCalendarPushTarget(calendar: CalendarPushTargetCalendar,
             : tr('settings.calendarMobile.sharedAccountCalendar');
     return calendar.sourceName ? `${kind} · ${calendar.sourceName}` : kind;
 }
-
 
 export function buildCalendarPushTargetChoices(input: {
     targets: readonly CalendarPushTargetCalendar[];
@@ -89,11 +84,9 @@ export function buildCalendarPushTargetChoices(input: {
     };
 }
 
-
 export const planCalendarPushColor = (current: string, picked: string): string | null => (
     normalizeCalendarPushColor(picked) === normalizeCalendarPushColor(current) ? null : picked
 );
-
 
 export const keptPushTargetEvents = (before: string | null, after: string | null): boolean => before !== null && after === before;
 
@@ -123,7 +116,6 @@ export const getCalendarPushColorOptions = (current: string, t: Translate) => CA
     accessibilityLabel: `${getCalendarPushColorLabel(t)} ${color}`,
 }));
 
-
 export function nextDeviceCalendarSelection(input: {
     calendarIds: readonly string[];
     selectAll: boolean;
@@ -143,7 +135,6 @@ export function nextDeviceCalendarSelection(input: {
     return { selectAll, selectedCalendarIds: selectAll ? [] : nextSelection };
 }
 
-
 export function pruneDeviceCalendarSelection(
     stored: Pick<SystemCalendarSettings, 'selectAll' | 'selectedCalendarIds'>,
     calendarIds: readonly string[],
@@ -162,14 +153,12 @@ export const toggleCalendarAreaId = (current: readonly string[], areaId: string)
     current.includes(areaId) ? current.filter((id) => id !== areaId) : [...current, areaId]
 );
 
-
 export type CalendarAreaChoice = {
 
     label: string;
 
     options: { areaId: string; label: string; accessibilityLabel: string; checked: boolean }[];
 };
-
 
 export function buildCalendarAreaChoice(selectedIds: readonly string[], areas: readonly Area[], t: Translate): CalendarAreaChoice | null {
     const areaOptions = areas.filter((area) => !area.deletedAt);
@@ -186,7 +175,6 @@ export function buildCalendarAreaChoice(selectedIds: readonly string[], areas: r
     };
 }
 
-
 export function resolveCalendarFeedsOnLoad(
     synced: ExternalCalendarSubscription[] | undefined,
     stored: readonly ExternalCalendarSubscription[],
@@ -197,7 +185,6 @@ export function resolveCalendarFeedsOnLoad(
     return { feeds: [...stored], saveDeviceCopy: false };
 }
 
-
 export function addCalendarFeed(
     feeds: readonly ExternalCalendarSubscription[],
     input: { id: string; name: string; url: string; defaultName: string },
@@ -207,7 +194,6 @@ export function addCalendarFeed(
     const name = (input.name.trim() || input.defaultName).trim();
     return [...feeds, { id: input.id, name, url, enabled: true }];
 }
-
 
 export function addCalendarFile(
     feeds: readonly ExternalCalendarSubscription[],
@@ -222,7 +208,6 @@ export function addCalendarFile(
 export const setCalendarFeedEnabled = (feeds: readonly ExternalCalendarSubscription[], id: string, enabled: boolean): ExternalCalendarSubscription[] => (
     feeds.map((feed) => (feed.id === id ? { ...feed, enabled } : feed))
 );
-
 
 export function setCalendarFeedColor(
     feeds: readonly ExternalCalendarSubscription[],
@@ -240,14 +225,9 @@ export function setCalendarFeedColor(
     });
 }
 
-export const toggleCalendarFeedArea = (feeds: readonly ExternalCalendarSubscription[], id: string, areaId: string): ExternalCalendarSubscription[] => (
-    feeds.map((feed) => (feed.id === id ? { ...feed, areaIds: toggleCalendarAreaId(feed.areaIds ?? [], areaId) } : feed))
-);
-
 export const removeCalendarFeed = (feeds: readonly ExternalCalendarSubscription[], id: string): ExternalCalendarSubscription[] => (
     feeds.filter((feed) => feed.id !== id)
 );
-
 
 export const maskCalendarFeedUrl = (url: string): string => {
     const trimmed = url.trim();
@@ -257,7 +237,6 @@ export const maskCalendarFeedUrl = (url: string): string => {
     const host = (origin[2] ?? '').replace(/^.*@/, '');
     return trimmed.length > origin[0].length ? `${scheme}${host}/...` : `${scheme}${host}`;
 };
-
 
 export function getCalendarFeedColorOptions(feed: ExternalCalendarSubscription, t: Translate, themePreset?: string) {
     const explicit = hasExplicitExternalCalendarColor(feed.id, feed.color);
@@ -273,7 +252,6 @@ export function getCalendarFeedColorOptions(feed: ExternalCalendarSubscription, 
     ];
 }
 
-
 export function getCalendarTestRange(now: Date): { start: Date; end: Date } {
     return {
         start: new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0),
@@ -282,7 +260,6 @@ export function getCalendarTestRange(now: Date): { start: Date; end: Date } {
 }
 
 export const isChineseCalendarSettingsLanguage = (language: string): boolean => language === 'zh' || language === 'zh-Hant';
-
 
 export const calendarSettingsToasts = (tr: TranslateText, t: Translate) => ({
     loadWritableCalendarsFailed: (): CalendarSettingsToast => ({
@@ -315,13 +292,6 @@ export const calendarSettingsToasts = (tr: TranslateText, t: Translate) => ({
         durationMs: 3000,
     }),
 
-
-    pushColorFailed: (): CalendarSettingsToast => ({
-        title: tr('settings.syncMobile.error'),
-        message: tr('settings.calendarMobile.calendarColorUpdateFailed'),
-        tone: 'warning',
-        durationMs: 4200,
-    }),
     mindwtrCalendarDeleted: (keptTargetEvents: boolean): CalendarSettingsToast => ({
         title: tr('settings.calendarMobile.calendarDeleted'),
         message: keptTargetEvents

@@ -9,19 +9,6 @@ export const translate: TranslateFn = (key) => en[key] ?? key;
 
 export const getTranslations = (): Record<string, string> => en;
 
-let englishTextToKey: Map<string, string> | null = null;
-
-export function getI18nKeyForEnglishText(text: string): string | undefined {
-    if (!englishTextToKey) {
-        englishTextToKey = new Map();
-        for (const [key, value] of Object.entries(en)) {
-            if (englishTextToKey.has(value)) continue;
-            englishTextToKey.set(value, key);
-        }
-    }
-    return englishTextToKey.get(text);
-}
-
 export function getEnglishI18nValue(key: string): string | undefined {
     return en[key];
 }

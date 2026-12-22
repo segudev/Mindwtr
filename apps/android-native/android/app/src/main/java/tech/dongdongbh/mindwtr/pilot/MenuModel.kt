@@ -1319,7 +1319,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             ++projectBulkReads
             projectBulk = null
             projectBulkView = null
-            for (kind in listOf("organize", "bulkTag", "tokens", "confirm")) closeDialog(kind)
+            for (kind in listOf("organize", "bulkTag", "bulkMore", "tokens", "confirm")) closeDialog(kind)
             return
         }
         editOwn(list) { remove(if (list == "contexts") "selected" else "bulk") }
@@ -1361,8 +1361,8 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
-    fun openOrganize() {
-        keepDialog(JSONObject().put("kind", "organize").put("draft", JSONObject()))
+    fun openOrganize(step: String? = null, value: String? = null) {
+        keepDialog(JSONObject().put("kind", "organize").put("draft", JSONObject()).apply { step?.let { put(it, value) } })
         bulkReload()
     }
 

@@ -3,7 +3,7 @@ import { ThingsTags } from '../things/ThingsTags';
 import { listenThingsCommands, thingsDesktop } from '../../lib/things-desktop';
 import { thingsLabel } from '../things/ThingsGlyph';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Sun, Tag, X } from 'lucide-react';
+import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Moon, Sun, Tag, X } from 'lucide-react';
 import {
     formatTaskRelativeDate,
     getDateFormattingConfig,
@@ -222,7 +222,9 @@ export function TaskThingsCard({
         : draft.startTime
             ? (draft.startTime.slice(0, 10) === todayKey ? tFallback(t, 'quickDate.today', 'Today') : formatShortDate(draft.startTime))
             : null;
-    const whenLabel = isThingsEveningPlaceholder(draft) && draft.startTime.slice(0, 10) === todayKey
+    const isEvening = isThingsEveningPlaceholder(draft) && draft.startTime.slice(0, 10) === todayKey;
+    const WhenIcon = isEvening ? Moon : Sun;
+    const whenLabel = isEvening
         ? thingsLabel('evening')
         : whenDay && !isSomeday && hasTimeComponent(draft.startTime) ? whenDay + ' · ' + draft.startTime.slice(11, 16) : whenDay;
     const dueRelative = draft.dueDate
@@ -255,17 +257,17 @@ export function TaskThingsCard({
     const notesLabel = thingsDesktop ? thingsLabel('notes') : tFallback(t, 'taskEdit.descriptionPlaceholder', 'Notes');
 
     const deadlineDetails = draft.dueDate && (
-            <div data-task-card-deadline className="group/deadline mt-1 flex items-center gap-2 pl-8 text-sm">
+            <div data-task-card-deadline className="group/deadline mt-1 flex items-center gap-2 pl-8 text-[13px]">
                 <button
                     ref={deadlineButtonRef}
                     type="button"
                     onClick={() => setDatePopover('deadline')}
-                    className="flex items-center gap-2 rounded-md py-0.5 text-foreground hover:text-foreground/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    className="flex items-center gap-1.5 rounded-md py-0.5 text-foreground hover:text-foreground/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                 >
-                    <Flag className={cn('h-4 w-4', dueIsPressing ? 'fill-destructive text-destructive' : 'fill-foreground text-foreground')} strokeWidth={1.6} />
-                    <span className="font-medium">{deadlineTitle}: {formatShortDate(draft.dueDate)}</span>
+                    <Flag className={cn('h-3.5 w-3.5', dueIsPressing ? 'text-destructive' : 'text-muted-foreground')} strokeWidth={1.75} />
+                    <span>{deadlineTitle}: {formatShortDate(draft.dueDate)}</span>
                     {dueRelative && (
-                        <span className={cn('font-normal', dueIsPressing ? 'text-destructive' : 'text-muted-foreground')}>
+                        <span className={dueIsPressing ? 'text-destructive' : 'text-muted-foreground'}>
                             {dueRelative.label.toLocaleLowerCase(locale)}
                         </span>
                     )}
@@ -289,7 +291,7 @@ export function TaskThingsCard({
             onKeyDown={handleCardKeyDown}
             className="things-task-card flex-1 min-w-0 rounded-xl border border-border/70 bg-card px-3 pb-2 pt-2 shadow-[0_6px_24px_-6px_rgb(0_0_0/0.14),0_1px_3px_rgb(0_0_0/0.06)] dark:border-white/10 dark:shadow-[0_8px_28px_-6px_rgb(0_0_0/0.6)]"
         >
-            <div className="flex items-start gap-2">
+            <div className="things-card-header flex items-start gap-2">
                 <button
                     type="button"
                     data-task-complete
@@ -297,7 +299,7 @@ export function TaskThingsCard({
                     disabled={!onToggleDone}
                     aria-pressed={isCompleted}
                     aria-label={tFallback(t, 'review.markDone', 'Mark Done')}
-                    className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60"
+                    className="things-tick mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60"
                 >
                     <ThingsCheckbox checked={isCompleted} />
                 </button>
@@ -362,10 +364,10 @@ export function TaskThingsCard({
                                     className="flex items-center gap-1.5 rounded-md py-1 pl-2 pr-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                                 >
                                     {isSomeday
-                                        ? <Archive className="h-3.5 w-3.5 text-[#c8a96a]" />
+                                        ? <Archive className="h-3.5 w-3.5 text-muted-foreground" />
                                         : draft.startTime.slice(0, 10) === todayKey
-                                            ? <Sun className="things-today-mark h-3.5 w-3.5" />
-                                            : <CalendarDays className="h-3.5 w-3.5 text-[#e8384f]" />}
+                                            ? <WhenIcon className="things-today-mark h-3.5 w-3.5" />
+                                            : <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />}
                                     {whenLabel}
                                 </button>
                                 <button
@@ -388,7 +390,7 @@ export function TaskThingsCard({
                                 aria-label={whenTitle}
                                 className={FOOTER_ICON_CLASS}
                             >
-                                <CalendarDays className="h-[17px] w-[17px]" strokeWidth={1.6} />
+                                <CalendarDays className="h-[17px] w-[17px]" strokeWidth={1.75} />
                             </button>
                         )}
                         {thingsDesktop && deadlineDetails}
@@ -404,7 +406,7 @@ export function TaskThingsCard({
                                     aria-label={label}
                                     className={FOOTER_ICON_CLASS}
                                 >
-                                    <Icon className="h-[17px] w-[17px]" strokeWidth={1.6} />
+                                    <Icon className="h-[17px] w-[17px]" strokeWidth={1.75} />
                                 </button>
                             );
                         })}
@@ -418,7 +420,7 @@ export function TaskThingsCard({
                                 aria-label={deadlineTitle}
                                 className={FOOTER_ICON_CLASS}
                             >
-                                <Flag className="h-[17px] w-[17px]" strokeWidth={1.6} />
+                                <Flag className="h-[17px] w-[17px]" strokeWidth={1.75} />
                             </button>
                         )}
                         {thingsDesktop ? <>
@@ -435,7 +437,7 @@ export function TaskThingsCard({
                             aria-label={tFallback(t, 'taskEdit.moreOptions', 'More options')}
                             className={FOOTER_ICON_CLASS}
                         >
-                            <Maximize2 className="h-[15px] w-[15px]" strokeWidth={1.6} />
+                            <Maximize2 className="h-[15px] w-[15px]" strokeWidth={1.75} />
                         </button>
                         </>}
 

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { fadeOnRemove } from './things-motion';
 
 export type MenuAnchor = { x: number; y: number; trigger: HTMLElement; above?: boolean };
 
@@ -11,6 +12,7 @@ type Props = {
 
 export function ThingsActionMenu({ anchor, label, onClose, children }: Props) {
     const menu = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => fadeOnRemove(menu.current), []);
     useLayoutEffect(() => {
         const panel = menu.current!;
         const position = () => {

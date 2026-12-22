@@ -4,11 +4,8 @@ import {
     prepareTaskUpdatesForStore,
 } from './app-data-task-mutations';
 export { planTaskUpdateEffects, prepareTaskUpdatesForStore } from './app-data-task-mutations';
-import { applyPreparedCaptureData, applyPreparedCaptureLinesData } from './prepared-capture-data';
 import { mapSqliteTaskRow, rawReadTaskSnapshot } from './sqlite-adapter';
 import { retainTaskTaxonomy, retainTaxonomyEffects } from './taxonomy-catalog';
-import { rawReadProjectSnapshot } from './sqlite-raw-snapshot';
-import { referenceBatchModules, type ReferenceBatchValidator } from './store-reference-batch-modules';
 import { buildNewTask } from './task-creation';
 import { TASK_SQLITE_COLUMNS, taskFromSqliteRow, taskToSqliteRow } from './task-sync-schema';
 import { taskEditValuesEqual } from './json-value-equality';
@@ -21,13 +18,13 @@ import {
     resolveRowFocusStarAction,
     type FocusStarAction,
 } from './focus-star';
-import type { AppData, Area, Project, Section, Task, TaskStatus } from './types';
-import type { NativePreparedArchivedTaskRestore } from './native-host-contract-archive-task-restore';
+import type { AppData, Project, Section, Task, TaskStatus } from './types';
+
 import { settingsWithPurgedParentAttachmentDeletes } from './attachment-cleanup';
 import type { StorageAdapter, TaskQueryOptions } from './storage';
 import { taskMatchesQuery } from './task-query';
-import type { PreparedAreaAuthority, PreparedBoardMove, PreparedCalendarCreate, PreparedCalendarTask, PreparedChecklistEffect, PreparedChecklistWriteOptions, PreparedFocusOrder, PreparedInboxEffect, PreparedTaskEdit, PreparedTaskEditResult, PreparedTaskFocus, PreparedTaskPromotion, PreparedTaskToSection, StoreActionResult, TaskFocusWitnessRow, TaskStore } from './store-types';
-import { buildFocusControlsModel, canReorderFocusTasks, mergeFocusReorderIds } from './focus-controls';
+import type { PreparedAreaAuthority, PreparedBoardMove, PreparedChecklistEffect, PreparedChecklistWriteOptions, PreparedInboxEffect, PreparedTaskEdit, PreparedTaskEditResult, PreparedTaskPromotion, PreparedTaskToSection, StoreActionResult, TaskFocusWitnessRow, TaskStore } from './store-types';
+import { mergeFocusReorderIds } from './focus-controls';
 import {
     applyTaskProjectReactivationTransition,
     applyTaskUpdates,
@@ -65,10 +62,6 @@ import { resolveProcessInboxPlan } from './process-inbox-plan';
 import { boardOrderForDuplicate, countFocusedTasksBeforeBoundary, isTaskFutureFocusCandidate, sortTasksByFocusOrder,
     type FocusDateLookup } from './task-utils';
 import { sameTaskSqliteRow, sameSectionDeleteJson } from './store-projects/section-actions';
-import { trashItemsRestoreScope, trashItemsRestoreEffect } from './native-host-contract-trash-bulk-restore';
-import { trashItemsPurgeScope, trashItemsPurgeEffect } from './native-host-contract-trash-purge';
-import { sameSectionSqliteRow } from './store-projects/section-actions';
-import { sameProjectSqliteRow } from './store-projects/project-actions';
 import { normalizeTaskForLoad } from './task-status';
 import { normalizeProjectLifecycleFields } from './project-status';
 import { clearDerivedCache } from './store-settings';
@@ -82,8 +75,6 @@ import { findSelectableProjectByTitleAndArea, isSelectableProjectForTaskAssignme
 import { canMoveTaskToChecklist, checklistItemIdForMovedTask, isChecklistMoveTarget } from './task-checklist-move';
 import { resolveQuickCaptureDefaultAreaId } from './quick-capture-model';
 import { isStatusListTaskReadOnly } from './menu-views-model';
-import { getBulkMoveStatusOptions } from './task-list-bulk-actions';
-import { buildBulkTaskTokenUpdates } from './bulk-task-tokens';
 import { buildNewProject, projectAreaOrderMax } from './store-projects/project-actions';
 import {
     compactPurgedTaskForLocalStorage,
@@ -95,34 +86,9 @@ type TaskActions = Pick<
     TaskStore,
     | 'addTask'
     | 'addTasks'
-    | 'commitPreparedCapture'
-    | 'commitPreparedCaptureLines'
-    | 'commitPreparedTaskEdit'
-    | 'commitPreparedTaskEdits'
     | 'commitPreparedTaskDraftV2'
-    | 'commitPreparedArchivedTaskRestore'
-    | 'commitPreparedArchivedTasksRestore'
-    | 'commitPreparedTrashItemsRestore'
-    | 'commitPreparedTrashItemsPurge'
-    | 'commitPreparedReferenceTasksMove'
-    | 'commitPreparedInboxTasksMove'
-    | 'commitPreparedProjectTasksMove'
-    | 'commitPreparedInboxTasksAddTag'
-    | 'commitPreparedProjectTasksAddTag'
-    | 'commitPreparedInboxTasksRemoveTag'
-    | 'commitPreparedProjectTasksRemoveTag'
-    | 'commitPreparedInboxTasksOrganize'
-    | 'commitPreparedProjectTasksOrganize'
-    | 'commitPreparedReferenceTasksAddTag'
-    | 'commitPreparedReferenceTasksRemoveTag'
-    | 'commitPreparedArchivedTasksMutation'
-    | 'commitPreparedTaskChecklistMove'
-    | 'commitPreparedTaskFocus'
-    | 'commitPreparedFocusOrder'
     | 'commitPreparedBoardTask'
     | 'commitPreparedBoardOrder'
-    | 'commitPreparedCalendarTask'
-    | 'commitPreparedCalendarCreate'
     | 'commitPreparedInboxEffect'
     | 'commitPreparedChecklistEffect'
     | 'updateTask'
@@ -133,7 +99,6 @@ type TaskActions = Pick<
     | 'restoreTasks'
     | 'purgeTask'
     | 'purgeTasks'
-    | 'purgeDeletedTasks'
     | 'duplicateTask'
     | 'convertTaskToSection'
     | 'commitPreparedTaskToSection'
@@ -241,10 +206,9 @@ const logStartOnlyRecurringCompletions = (
                 scope: 'store', category: 'storage',
                 context: { releaseCheck: 'v1.3.5/start-only-recurrence', outcome: 'generated', count },
             });
-        } catch {                                                                          }
+        } catch { }
     }
 };
-
 
 export type MutateTasksOptions = {
     selectTasks: (state: TaskStore) => Task[];
@@ -253,7 +217,6 @@ export type MutateTasksOptions = {
     missingMessage?: string;
     ensureDeviceIdWhenEmpty?: boolean;
 };
-
 
 export const planTaskMutations = <TState,>({
     tasks,
@@ -325,11 +288,6 @@ export const mutateTasks = async (
     return missing ? actionFail(options.missingMessage ?? 'Task not found') : actionOk();
 };
 
-
-export const focusOrderToken = (tasks: readonly Task[]): string => JSON.stringify(tasks, (_key, value) =>
-    value && typeof value === 'object' && !Array.isArray(value)
-        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value);
-
 const focusOrderTargets = (orderedIds: readonly string[]) =>
     new Map(Array.from(new Set(orderedIds)).map((id, index) => [id, index]));
 const changedFocusOrder = (task: Task, targets: ReadonlyMap<string, number>): number | undefined => {
@@ -343,31 +301,6 @@ const saveFocusOrder = (context: Parameters<typeof mutateTasks>[0], currentIds: 
         selectTasks: (state) => state._allTasks.filter((task) => !task.deletedAt && changedFocusOrder(task, targetOrderById) !== undefined),
         buildUpdates: (task) => ({ focusOrder: targetOrderById.get(task.id) as number }),
     });
-};
-
-export const focusOrderEffect = (scope: PreparedFocusOrder['scope'], ids: readonly string[],
-    deviceId: string, preparedAt: string, preserveHidden = false): PreparedFocusOrder['effect'] => {
-    const byId = new Map(scope.tasks.map((task) => [task.id, task]));
-    const order = preserveHidden ? mergeFocusReorderIds(scope.tasks.map((task) => task.id), ids) : ids;
-    const targets = focusOrderTargets(order);
-    return { tasks: order.flatMap((id) => {
-        const before = byId.get(id);
-        const target = before && changedFocusOrder(before, targets);
-        return before && target !== undefined ? [{ before, after: compactPurgedTaskForLocalStorage({
-            ...before, focusOrder: target, updatedAt: preparedAt,
-            rev: nextRevision(before.rev), revBy: deviceId,
-        }) }] : [];
-    }) };
-};
-
-const currentFocusOrder = (state: TaskStore, controls: PreparedFocusOrder['request']['controls']) => {
-    const model = buildFocusControlsModel({ state: controls, tasks: state.tasks,
-        projects: state.projects, areas: state.areas, sections: state.sections,
-        settings: state.settings, now: new Date(), t: (key) => key });
-    return { canReorder: model.canReorder, legacyCanReorder: canReorderFocusTasks({
-        effectiveSortBy: model.perspective.effectiveSortBy, hasActiveFilters: model.filter.hasActive,
-        focusedCount: model.globalFocusedTasks.length,
-    }), tasks: model.globalFocusedTasks, visibleTasks: model.lists.focusedTasks };
 };
 
 export const sanitizeRestoredTaskContainerReferences = (
@@ -488,7 +421,6 @@ export const prepareTaskBatchUpdatesForStore = ({
     return { ok: true, preparedUpdatesById, optimisticRetryProjectIds };
 };
 
-
 export const planTaskBatchUpdateEffects = ({
     preparedUpdatesById,
     allTasks,
@@ -545,7 +477,6 @@ export const planTaskBatchUpdateEffects = ({
         );
         onTaskUpdated?.(task, updatedTask);
 
-
         if (stampedNextRecurringTask) {
             const duplicateFollowUp = findExistingRecurringFollowUp(
                 [...newAllTasksBase, ...createdTasks],
@@ -569,62 +500,6 @@ export const planTaskBatchUpdateEffects = ({
     );
     return { ...projectReactivation, createdTasks };
 };
-
-
-export const archiveRestoreScope = (task: Task,
-    data: { tasks: Task[]; projects: Project[]; sections: Section[]; areas: Area[] }): NativePreparedArchivedTaskRestore['scope'] => {
-    const sourceSection = data.sections.find((row) => row.id === task.sectionId);
-    const parentProject = data.projects.find((row) => row.id === (task.projectId ?? sourceSection?.projectId)) ?? null;
-
-
-    const fullParent = Boolean(parentProject?.status === 'archived'
-        && (task.projectId === parentProject.id || sourceSection?.projectId === parentProject.id));
-    const parentSections = parentProject
-        ? data.sections.filter((row) => row.projectId === parentProject.id && (fullParent || row.id === task.sectionId))
-        : [];
-    const sectionIds = new Set(parentSections.map((row) => row.id));
-    const parentTasks = fullParent && parentProject
-        ? data.tasks.filter((row) => row.projectId === parentProject.id
-            || (!row.projectId && row.sectionId !== undefined && sectionIds.has(row.sectionId)))
-        : [task];
-    return { task, parentProject, parentTasks, parentSections,
-
-
-        sourceArea: parentProject ? null : data.areas.find((row) => row.id === task.areaId) ?? null,
-        fullParent };
-};
-
-
-export const archiveRestoreEffect = (scope: NativePreparedArchivedTaskRestore['scope'],
-    deviceId: string, updateAt: string, futureBoundary: string,
-    dates: FocusDateLookup): NativePreparedArchivedTaskRestore['effect'] | null => {
-    const task = scope.task;
-    const prepared = prepareTaskUpdatesForStore({ task, updates: { status: 'inbox' },
-        allProjects: scope.parentProject ? [scope.parentProject] : [],
-        allSections: scope.parentSections, allAreas: scope.sourceArea ? [scope.sourceArea] : [],
-        nowMs: Date.parse(updateAt), futureBoundary, futureDates: dates });
-    if (!prepared.ok) return null;
-    const planned = planTaskUpdateEffects({ task, preparedUpdates: prepared.updates,
-        allTasks: scope.parentTasks, allProjects: scope.parentProject ? [scope.parentProject] : [],
-        allSections: scope.parentSections, now: updateAt, deviceId });
-    if (planned.recurringCandidateTask || planned.recurringDuplicateTask || planned.recurringFollowUpTask) return null;
-    const beforeTasks = new Map(scope.parentTasks.map((row) => [row.id, row]));
-    const beforeSections = new Map(scope.parentSections.map((row) => [row.id, row]));
-    const afterTask = planned.tasks.find((row) => row.id === task.id);
-    if (!afterTask || afterTask.status !== 'inbox') return null;
-    const tasks = planned.tasks.flatMap((after) => {
-        const before = beforeTasks.get(after.id);
-        return before && !taskEditValuesEqual(before, after) ? [{ before, after }] : [];
-    });
-    const sections = planned.sections.flatMap((after) => {
-        const before = beforeSections.get(after.id);
-        return before && !taskEditValuesEqual(before, after) ? [{ before, after }] : [];
-    });
-    const projectAfter = scope.parentProject ? planned.projects.find((row) => row.id === scope.parentProject?.id) : null;
-    return { tasks, sections, project: projectAfter && scope.parentProject && !taskEditValuesEqual(scope.parentProject, projectAfter)
-        ? { before: scope.parentProject, after: projectAfter } : null };
-};
-
 
 export const planSkippedRecurringOccurrence = ({ task, allTasks, now, deviceId, projection, createId }: {
     task: Task;
@@ -653,7 +528,6 @@ export const planSkippedRecurringOccurrence = ({ task, allTasks, now, deviceId, 
         tasks: recurringFollowUpTask ? [...updatedTasks, recurringFollowUpTask] : updatedTasks };
 };
 
-
 export const taskFocusWitnessRow = (task: Task): TaskFocusWitnessRow => ({
     id: task.id, status: task.status, createdAt: task.createdAt,
     projectId: task.projectId ?? null, sectionId: task.sectionId ?? null,
@@ -670,23 +544,6 @@ const asFocusTask = (row: TaskFocusWitnessRow): Task => ({
     isFocusedToday: row.isFocusedToday, recurrence: row.recurrence ?? undefined,
 });
 
-export const taskFocusScope = (state: TaskStore, task: Task): PreparedTaskFocus['scope'] => {
-    const byId = <T extends { id: string }>(rows: T[]) => rows.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    const project = task.projectId ? state._allProjects.find((row) => row.id === task.projectId) ?? null : null;
-    return {
-        task, project,
-        sections: byId(state._allSections.filter((row) => !row.deletedAt && row.projectId === task.projectId)),
-        area: !task.projectId && task.areaId
-            ? state._allAreas.find((row) => row.id === task.areaId) ?? null : null,
-        peers: byId(state._allTasks.filter((row) => project && !row.deletedAt && row.projectId === task.projectId
-            && ['inbox', 'next', 'waiting', 'someday'].includes(row.status)).map(taskFocusWitnessRow)),
-        focused: byId(state._allTasks.filter((row) => !row.deletedAt && row.isFocusedToday === true)
-            .map(taskFocusWitnessRow)),
-        focusLimit: normalizeFocusTaskLimit(state.settings.gtd?.focusTaskLimit),
-    };
-};
-
-
 export const boardReactivationContainerAllowed = (task: Task, projects: readonly Project[], sections: readonly Section[]): boolean => {
     const validId = (id: unknown): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 500;
     const sourceSections = sections.filter(row => row.id === task.sectionId);
@@ -700,7 +557,6 @@ export const boardReactivationContainerAllowed = (task: Task, projects: readonly
     return parents.length === 1 && ['active', 'waiting', 'someday'].includes(parents[0].status)
         && parents[0].deletedAt == null && parents[0].purgedAt == null;
 };
-
 
 export const boardMoveScope = (state: TaskStore, task: Task): PreparedBoardMove['scope'] => {
     const section = state._allSections.find(row => row.id === task.sectionId);
@@ -716,7 +572,6 @@ export const boardMoveScope = (state: TaskStore, task: Task): PreparedBoardMove[
         focusLimit: normalizeFocusTaskLimit(state.settings.gtd?.focusTaskLimit),
     };
 };
-
 
 export const boardMoveEffect = (before: Task, status: Task['status'], move: PreparedBoardMove, at: string): Task => {
     if (!['inbox', 'next', 'waiting', 'someday', 'done'].includes(before.status)
@@ -748,39 +603,6 @@ export const boardMoveEffect = (before: Task, status: Task['status'], move: Prep
     return plan.updatedTask;
 };
 
-
-export const taskFocusAction = (scope: PreparedTaskFocus['scope'], preparedAt: string,
-    futureBoundary: string, dates: FocusDateLookup): FocusStarAction => resolveFocusStarAction(scope.task, {
-    tasks: scope.peers.map(asFocusTask), projects: scope.project ? [scope.project] : [],
-    sections: scope.sections,
-    focusedCount: countFocusedTasksBeforeBoundary(scope.focused.map(asFocusTask), futureBoundary, dates),
-    focusTaskLimit: scope.focusLimit, now: new Date(preparedAt),
-    endOfTodayIso: futureBoundary, frozenDates: dates,
-});
-
-
-export const taskFocusEffect = (scope: PreparedTaskFocus['scope'], focused: boolean,
-    deviceId: string, preparedAt: string, futureBoundary: string, dates: FocusDateLookup): PreparedTaskFocus['effect'] | null => {
-    const action = taskFocusAction(scope, preparedAt, futureBoundary, dates);
-    if (!action.canToggle || action.patch.isFocusedToday !== focused || !isTaskActionable(scope.task)
-        || scope.task.deletedAt || scope.task.purgedAt
-        || isStatusListTaskReadOnly(scope.task, scope.project ? [scope.project] : [])) return null;
-    const normalized = prepareTaskUpdatesForStore({ task: scope.task, updates: action.patch,
-        allProjects: scope.project ? [scope.project] : [], allSections: scope.sections,
-        allAreas: scope.area ? [scope.area] : [], futureBoundary,
-        futureDates: dates, nowMs: Date.parse(preparedAt), reserveProjectOrder: false });
-    if (!normalized.ok) return null;
-    const planned = planTaskUpdateEffects({ task: scope.task, preparedUpdates: normalized.updates,
-        allTasks: [scope.task], allProjects: scope.project ? [scope.project] : [],
-        allSections: scope.sections, now: preparedAt, deviceId });
-    if (planned.recurringFollowUpTask || planned.reactivatedProjectIds.length
-        || !sameSectionDeleteJson(planned.projects, scope.project ? [scope.project] : [])
-        || !sameSectionDeleteJson(planned.sections, scope.sections)
-        || sameTaskSqliteRow(planned.updatedTask, scope.task)) return null;
-    return { task: { before: scope.task, after: planned.updatedTask } };
-};
-
-
 export const buildResetTaskChecklistUpdates = (task: Task): Partial<Task> => {
     const wasDone = task.status === 'done';
     return {
@@ -792,13 +614,8 @@ export const buildResetTaskChecklistUpdates = (task: Task): Partial<Task> => {
 };
 
 const TASK_EDIT_REVISION_FIELDS = new Set(['rev', 'revBy', 'updatedAt']);
-const INDEPENDENT_TASK_EDIT_FIELDS = new Set([
-    'title', 'description', 'contexts', 'tags', 'priority', 'energyLevel', 'timeEstimate',
-    'location', 'assignedTo', 'attachments', 'checklist', 'timeSpentMinutes', 'viewSectionIds', 'textDirection',
-]);
 
 type PreparedAffectedRows = Pick<PreparedInboxEffect, 'tasks' | 'projects' | 'sections'>;
-
 
 const samePreparedSqliteRow = (columns: readonly string[], jsonColumns: ReadonlySet<string>, left: unknown[], right: unknown[]) => (
     left.length === right.length && left.every((value, index) => {
@@ -857,11 +674,9 @@ const applyPreparedAffectedRows = (state: Pick<TaskStore, '_allTasks' | '_allPro
         ...input.sections.filter((row) => !row.before).map((row) => row.after)],
 });
 
-
 export const taskToSectionOrderMax = (allSections: Section[], projectId: string): number => allSections
     .filter((section) => section.projectId === projectId && !section.deletedAt)
     .reduce((max, section) => Math.max(max, Number.isFinite(section.order) ? section.order : -1), -1);
-
 
 export const planTaskToSection = ({ sourceTask, allTasks, allProjects, allSections, allAreas, settings, deviceId, now,
     generateId = uuidv4 }: {
@@ -935,7 +750,6 @@ export const planTaskToSection = ({ sourceTask, allTasks, allProjects, allSectio
     return { ok: true, section, tasks, deletedSource };
 };
 
-
 export const planTaskPromotion = ({ sourceTask, title, color, areaId, allTasks, allProjects, allSections,
     allAreas, settings, deviceId, now, projectId }: {
     sourceTask: Task; title?: string; color?: string; areaId?: string;
@@ -993,45 +807,6 @@ export const buildPreparedTaskEditChanges = (before: Task, after: Task): Prepare
         .map((field) => [field, after[field as keyof Task] ?? null]),
 );
 
-const matchesPreparedTaskEdit = (current: Task, expected: Task, changes: PreparedTaskEdit['changes']): boolean => (
-    [...new Set([...Object.keys(current), ...Object.keys(expected)])].every((field) => (
-        TASK_EDIT_REVISION_FIELDS.has(field)
-        || (INDEPENDENT_TASK_EDIT_FIELDS.has(field) && !Object.prototype.hasOwnProperty.call(changes, field))
-        || taskEditValuesEqual(current[field as keyof Task], expected[field as keyof Task])
-    ))
-);
-
-const PREPARED_TASK_EDIT_CONFLICT: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Prepared task edit conflicts with current data' };
-const PREPARED_TASK_EDIT_PROTECTED: PreparedTaskEditResult = { success: false, reason: 'invalid', error: 'Prepared task edit changes protected fields' };
-const preparedTaskEditChangesProtected = (changes: PreparedTaskEdit['changes']): boolean => ['id', 'createdAt', 'rev', 'revBy', 'updatedAt', 'deletedAt', 'purgedAt']
-    .some((field) => Object.prototype.hasOwnProperty.call(changes, field));
-
-const preparedTaskEditRefusal = (
-    state: Pick<TaskStore, '_allProjects' | '_allSections' | '_allAreas'>, current: Task, edit: PreparedTaskEdit,
-): PreparedTaskEditResult | null => {
-    if (!matchesPreparedTaskEdit(current, edit.before, edit.changes)) return PREPARED_TASK_EDIT_CONFLICT;
-    if (current.deletedAt || current.purgedAt || current.status === 'reference'
-        || isStatusListTaskReadOnly(current, state._allProjects)) {
-        return { success: false, reason: 'invalid', error: 'Task is not editable' };
-    }
-    const after = applyPreparedTaskEditChanges(edit);
-    const container = resolveTaskContainerAssignment({
-        projectId: after.projectId, sectionId: after.sectionId, areaId: after.areaId,
-        allProjects: state._allProjects, allSections: state._allSections, allAreas: state._allAreas,
-    });
-    if (!container.ok || !taskEditValuesEqual(container.projectId, after.projectId)
-        || !taskEditValuesEqual(container.sectionId, after.sectionId) || !taskEditValuesEqual(container.areaId, after.areaId)
-        || (after.projectId && !state._allProjects.some((project) => project.id === after.projectId && isSelectableProjectForTaskAssignment(project)))) {
-        return { success: false, reason: 'invalid', error: 'Prepared task destination is no longer available' };
-    }
-    return null;
-};
-
-const preparedTaskEditUpdate = (current: Task, changes: PreparedTaskEdit['changes'], deviceId: string, updatedAt: string): Task => ({
-    ...applyPreparedTaskEditChanges({ before: current, changes }),
-    rev: nextRevision(current.rev), revBy: deviceId, updatedAt,
-});
-
 export function buildDuplicateTask({ sourceTask, asNextAction, copyId, now, deviceId, projectOrder, boardOrder, generateId = uuidv4 }: {
     sourceTask: Task;
     asNextAction?: boolean;
@@ -1083,7 +858,6 @@ export function buildDuplicateTask({ sourceTask, asNextAction, copyId, now, devi
         archivedAt: undefined,
         isFocusedToday: false,
 
-
         focusOrder: undefined,
         boardOrder: undefined,
         statusBeforeProjectArchive: undefined,
@@ -1105,79 +879,9 @@ export function buildDuplicateTask({ sourceTask, asNextAction, copyId, now, devi
     return newTask;
 }
 
-
 export function createTaskActions({ set, get, getStorage, debouncedSave, flushPendingSave, trackImmediateSave, hasQueuedSnapshotSave, getSaveGeneration }: TaskActionContext): TaskActions {
 
-    const commitPreparedRawReferenceBatch = async (input: {
-        request: { taskIds: string[] }; effect: { tasks: { before: Task; after: Task }[];
-            projects: { before: Project; after: Project }[]; sections: { before: Section; after: Section }[];
-            createdTasks?: Task[] }; deviceIdBefore: string | null; deviceIdToInitialize: string | null; updateAt: string;
-    }, authority: PreparedAreaAuthority, family: ((input: unknown) => ReferenceBatchValidator) | undefined,
-    conflictMessage: string): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: conflictMessage };
-        const adapter = getStorage();
-
-
-        await Promise.resolve();
-        const shared = referenceBatchModules.shared;
-        try {
-            logInfo('Reference bulk action validators read', {
-                scope: 'store', category: 'storage',
-                context: { releaseCheck: 'v1.3.5/reference-batch-registry', outcome: family && shared ? 'registered' : 'missing' },
-            });
-        } catch {                                                       }
-        if (!family || !shared) return result;
-        const { validateEnvelope, authorityMatches, temporal } = family(input);
-        const { historyRowLoadProjection, NativeReceiptSqliteAdapter } = shared;
-        if (getStorage() !== adapter || !(adapter instanceof NativeReceiptSqliteAdapter) || !adapter.concurrentWritesGuarded
-            || !validateEnvelope()) return result;
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            try { if (!authorityMatches(durable)) return memory; } catch { return memory; }
-            const bindRows = <T extends { id: string }>(rows: T[], pairs: { before: T; after: T }[],
-                snapshot: (row: T) => T | null): Map<string, T> | null => {
-                const current = new Map(rows.map((row) => [row.id, row])); const after = new Map<string, T>();
-                for (const pair of pairs) {
-                    const saved = current.get(pair.before.id);
-                    if (!saved || pair.after.id !== pair.before.id || after.has(pair.before.id)
-                        || !taskEditValuesEqual(snapshot(saved), pair.before)) return null;
-                    after.set(pair.before.id, pair.after);
-                }
-                return after;
-            };
-            const taskAfter = bindRows(durable.tasks, input.effect.tasks, rawReadTaskSnapshot);
-            const projectAfter = bindRows(durable.projects, input.effect.projects, rawReadProjectSnapshot);
-            const sectionAfter = bindRows(durable.sections, input.effect.sections, (row) => row);
-            if (!taskAfter || !projectAfter || !sectionAfter) return memory;
-            const tasks = [...durable.tasks.map((row) => taskAfter.get(row.id) ?? row), ...(input.effect.createdTasks ?? [])];
-            const projects = durable.projects.map((row) => projectAfter.get(row.id) ?? row);
-            const sections = durable.sections.map((row) => sectionAfter.get(row.id) ?? row);
-            const settings = retainTaxonomyEffects(input.deviceIdToInitialize ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings, input.effect.tasks, input.effect.projects);
-            const freshTasks = tasks.map((row) => historyRowLoadProjection(row, input.updateAt, temporal));
-            const freshProjects = projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks, _allProjects: durable.projects,
-                _allSections: durable.sections, _allAreas: durable.areas, _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, tasks, projects, sections, settings });
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, ids: [...input.request.taskIds], outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects, _allSections: sections,
-                _allAreas: durable.areas, _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        if (result.success && result.outcome === 'applied') {
-            logStartOnlyRecurringCompletions(input.effect.tasks, input.effect.createdTasks ?? []);
-        }
-        return result;
-    };
     return ({
-
 
     addTask: async (
         title: string,
@@ -1198,7 +902,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         if (!result.success) return result;
         return actionOk({ id: result.ids?.[0] });
     },
-
 
     addTasks: async (items: Array<{
         title: string;
@@ -1292,7 +995,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
             if (currentState.persistenceFailure) {
                 try {
 
-
                     await get().persistSnapshot();
                     await flushPendingSave();
                 } catch (error) {
@@ -1333,76 +1035,9 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return actionOk({ id: resultIds[0], ids: resultIds });
     },
 
-
-    commitPreparedCapture: async ({ task, project, deviceIdToInitialize, deviceIdBefore }, raw) => {
-        if (raw) {
-            let result = actionFail('Prepared capture conflicts with current saved data');
-            set((memory) => {
-                const before = raw.authority.state; const durable = raw.authority.snapshot;
-                if (raw.requireBefore !== true || project !== null
-                    || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                    || memory._allSections !== before._allSections || memory._allAreas !== before._allAreas
-                    || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                    || memory.lastDataChangeAt !== before.lastDataChangeAt
-                    || raw.rawBefore.tasks.length !== 1 || raw.rawBefore.tasks[0].id !== task.id
-                    || raw.rawBefore.tasks[0].before !== null || raw.rawBefore.projects.length || raw.rawBefore.sections.length
-                    || durable.tasks.some((row) => row.id === task.id)
-                    || (durable.settings.deviceId ?? null) !== deviceIdBefore
-                    || (deviceIdBefore === null ? !deviceIdToInitialize : deviceIdToInitialize !== null)) return memory;
-                const container = resolveTaskContainerAssignment({ projectId: task.projectId, sectionId: task.sectionId,
-                    areaId: task.areaId, allProjects: durable.projects, allSections: durable.sections ?? [], allAreas: durable.areas ?? [] });
-                if (!container.ok || container.projectId !== task.projectId || container.sectionId !== task.sectionId
-                    || container.areaId !== task.areaId || task.projectId && !durable.projects.some((row) => row.id === task.projectId
-                        && isSelectableProjectForTaskAssignment(row))) return memory;
-                const tasks = [...durable.tasks, task];
-                const settings = retainTaskTaxonomy(deviceIdToInitialize ? { ...durable.settings, deviceId: deviceIdToInitialize } : durable.settings, undefined, task);
-                const freshTasks = tasks.map((row) => normalizeTaskForLoad(row));
-                const projects = durable.projects.map(normalizeProjectLifecycleFields);
-                clearDerivedCache();
-                persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks, _allProjects: durable.projects,
-                    _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [],
-                    settings: durable.settings }, { ...durable, tasks, settings });
-                const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-                raw.authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                    generation: getSaveGeneration(), failure: memory.persistenceFailure };
-                result = actionOk({ id: task.id });
-                return { _allTasks: freshTasks, _allProjects: projects, _allSections: durable.sections ?? [],
-                    _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-            });
-            return result;
-        }
-        let result = actionFail('Prepared capture conflicts with current data');
-        set((state) => {
-            const next = applyPreparedCaptureData(state, { task, project, deviceIdToInitialize });
-            if (!next) return state;
-            result = actionOk({ id: task.id });
-            if (!next.changed) return state;
-            const { tasks, projects, settings } = next;
-            persist(set, debouncedSave, state, { tasks, projects, ...(settings !== state.settings ? { settings } : {}) });
-            return { _allTasks: tasks, _allProjects: projects, settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedCaptureLines: async ({ tasks: preparedTasks, projects: preparedProjects, deviceIdToInitialize }) => {
-        let result = actionFail('Prepared lines conflict with current data');
-        set((state) => {
-            const next = applyPreparedCaptureLinesData(state, { tasks: preparedTasks, projects: preparedProjects, deviceIdToInitialize });
-            if (!next) return state;
-            result = actionOk({ ids: preparedTasks.map((task) => task.id) });
-            if (!next.changed) return state;
-            const { tasks, projects, settings } = next;
-            persist(set, debouncedSave, state, { tasks, projects, ...(settings !== state.settings ? { settings } : {}) });
-            return { _allTasks: tasks, _allProjects: projects, settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-
     commitPreparedBoardTask: async ({ kind, before, after, move, admitMove, deviceIdBefore, deviceIdToInitialize, respectReadOnly, strictBefore }) => {
         let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Prepared Board action conflicts with current data' };
         const persisted = (task: Task) => {
-
 
             const values = taskToSqliteRow({ ...task, pushCount: task.pushCount ?? 0 });
             return taskFromSqliteRow(Object.fromEntries(TASK_SQLITE_COLUMNS.map((column, index) => [column, values[index]])));
@@ -1410,7 +1045,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         const matches = (left: Task, right: Task) => taskEditValuesEqual(persisted(left), persisted(right));
         set((state) => {
             const target = state._tasksById.get(after.id);
-
 
             if (!strictBefore && target && matches(target, after)) {
                 result = { success: true, id: after.id, outcome: 'replayed' };
@@ -1440,7 +1074,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
             }
             if (kind === 'duplicateTask') {
 
-
                 const projectOrder = before.projectId ? createProjectOrderReserver(state._allTasks)(before.projectId) : undefined;
                 const boardOrder = after.status === before.status ? boardOrderForDuplicate(before.boardOrder,
                     state._allTasks.filter((task) => task.status === before.status && !task.deletedAt)) : undefined;
@@ -1466,129 +1099,10 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return result;
     },
 
-    commitPreparedCalendarTask: async ({ before, after, deviceIdBefore, deviceIdToInitialize }: PreparedCalendarTask) => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Prepared Calendar schedule conflicts with current data' };
-        const persisted = (task: Task) => {
-            const values = taskToSqliteRow(task);
-            return taskFromSqliteRow(Object.fromEntries(TASK_SQLITE_COLUMNS.map((column, index) => [column, values[index]])));
-        };
-        const matches = (left: Task, right: Task) => taskEditValuesEqual(persisted(left), persisted(right));
-        set((state) => {
-            const current = state._tasksById.get(after.id);
-            if (!current) {
-                result = { success: false, reason: 'missing', error: 'Task not found' };
-                return state;
-            }
-
-
-            if (matches(current, after)) {
-                result = { success: true, id: after.id, outcome: 'replayed' };
-                return state;
-            }
-            if (!matches(current, before) || before.id !== after.id
-                || (state.settings.deviceId ?? null) !== deviceIdBefore
-                || (deviceIdToInitialize !== null && (deviceIdBefore !== null || after.revBy !== deviceIdToInitialize))
-                || current.deletedAt || current.purgedAt || current.status === 'reference'
-                || isStatusListTaskReadOnly(current, state._allProjects)) return state;
-            const container = resolveTaskContainerAssignment({
-                projectId: after.projectId, sectionId: after.sectionId, areaId: after.areaId,
-                allProjects: state._allProjects, allSections: state._allSections, allAreas: state._allAreas,
-            });
-            if (!container.ok || container.projectId !== after.projectId
-                || container.sectionId !== after.sectionId || container.areaId !== after.areaId) return state;
-            const tasks = replaceEntityInArray(state._allTasks, before.id, after);
-            const settings = retainTaskTaxonomy(deviceIdToInitialize && !state.settings.deviceId
-                ? { ...state.settings, deviceId: deviceIdToInitialize } : state.settings, before, after);
-            persist(set, debouncedSave, state, { tasks, ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: after.id, outcome: 'applied' };
-            return { _allTasks: tasks, settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedCalendarCreate: async ({ task, project, intent, creation, deviceIdBefore, deviceIdToInitialize, defaultAreaWitness }: PreparedCalendarCreate) => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Prepared Calendar creation conflicts with current data' };
-        const sameTask = (left: Task, right: Task) => JSON.stringify(taskToSqliteRow(left)) === JSON.stringify(taskToSqliteRow(right));
-        set((state) => {
-            const existingTask = state._tasksById.get(task.id);
-
-
-            if (existingTask) {
-                if (sameTask(existingTask, task)) result = { success: true, id: task.id, outcome: 'replayed' };
-                return state;
-            }
-            if (defaultAreaWitness) {
-                const current = state._allAreas.find((area) => area.id === defaultAreaWitness.id);
-                if (defaultAreaWitness.before === null ? Boolean(current)
-                    : !current || (current.deletedAt ?? null) !== defaultAreaWitness.before.deletedAt) return state;
-            }
-
-
-            if (project && state._projectsById.has(project.id)) return state;
-            const usesDefaultArea = !intent.projectToCreate && !intent.props.projectId
-                && !Object.prototype.hasOwnProperty.call(intent.props, 'areaId');
-            if ((state.settings.deviceId ?? null) !== deviceIdBefore
-                || (deviceIdBefore === null ? !deviceIdToInitialize : deviceIdToInitialize !== null)
-                || (usesDefaultArea && (state.settings.gtd?.defaultAreaMode !== (creation.defaultAreaMode ?? undefined)
-                    || state.settings.gtd?.defaultAreaId !== (creation.defaultAreaId ?? undefined)))
-                || (project && state.settings.gtd?.defaultProjectFlowMode !== (creation.defaultProjectFlowMode ?? undefined))) return state;
-            const currentAreas = state._allAreas.filter((area) => creation.areas.some((frozen) => frozen.id === area.id));
-            if (currentAreas.length !== creation.areas.length
-                || creation.areas.some((frozen) => {
-                    const current = currentAreas.find((area) => area.id === frozen.id);
-                    return !current || current.name !== frozen.name || current.deletedAt !== frozen.deletedAt;
-                })) return state;
-            if (creation.selectedProject) {
-                const current = state._projectsById.get(creation.selectedProject.id);
-                if (!current || current.status !== creation.selectedProject.status
-                    || current.deletedAt !== creation.selectedProject.deletedAt
-                    || current.purgedAt !== creation.selectedProject.purgedAt
-                    || current.areaId !== creation.selectedProject.areaId
-                    || current.isSequential !== creation.selectedProject.isSequential
-                    || current.sequentialScope !== creation.selectedProject.sequentialScope
-                    || !isSelectableProjectForTaskAssignment(current)) return state;
-            }
-            if (project) {
-                const targetArea = intent.projectToCreate?.areaId ?? null;
-                const currentMax = state._allProjects.filter((item) => (item.areaId ?? null) === targetArea)
-                    .reduce((max, item) => Math.max(max, Number.isFinite(item.order) ? item.order : -1), -1);
-                if (currentMax !== creation.projectOrderMax
-                    || findSelectableProjectByTitleAndArea(state._allProjects, project.title, project.areaId)) return state;
-            }
-            const projects = project ? [...state._allProjects, project] : state._allProjects;
-            const container = resolveTaskContainerAssignment({
-                projectId: task.projectId, sectionId: task.sectionId, areaId: task.areaId,
-                allProjects: projects, allSections: state._allSections, allAreas: state._allAreas,
-            });
-            if (!container.ok || container.projectId !== task.projectId || container.sectionId !== task.sectionId
-                || container.areaId !== task.areaId || (task.projectId && !projects.some((item) =>
-                    item.id === task.projectId && isSelectableProjectForTaskAssignment(item)))) return state;
-            const currentOrderMax = task.projectId ? (getNextProjectOrder(task.projectId, state._allTasks) ?? 0) - 1 : null;
-            if (currentOrderMax !== creation.taskOrderMax) return state;
-            if (creation.focusRequested) {
-                if (!creation.focusEndOfTodayIso
-                    || countFocusedTasksBeforeBoundary(state.tasks, creation.focusEndOfTodayIso) !== creation.focusCount
-                    || normalizeFocusTaskLimit(state.settings.gtd?.focusTaskLimit) !== creation.focusLimit
-                    || (creation.sequentialEmpty && task.projectId
-                        && state._allTasks.some((entry) => entry.projectId === task.projectId))) return state;
-            }
-            const tasks = [...state._allTasks, task];
-            const settings = retainTaskTaxonomy(deviceIdToInitialize && !state.settings.deviceId
-                ? { ...state.settings, deviceId: deviceIdToInitialize } : state.settings, undefined, task);
-            persist(set, debouncedSave, state, { tasks, projects, ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: task.id, outcome: 'applied' };
-            return { _allTasks: tasks, _allProjects: projects, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-
     commitPreparedInboxEffect: async (input: PreparedInboxEffect) => {
         let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Prepared Process Inbox change conflicts with current data' };
         set((state) => {
             const receipt = inspectPreparedAffectedRows(state, input);
-
 
             if (receipt === 'after') {
                 result = { success: true, id: input.sourceBefore.id, outcome: 'replayed' };
@@ -1672,7 +1186,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return result;
     },
 
-
     commitPreparedChecklistEffect: async (input: PreparedChecklistEffect, options?: PreparedChecklistWriteOptions) => {
         let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Prepared checklist change conflicts with current data' };
         set((memory) => {
@@ -1720,10 +1233,8 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
                     settings: durable.settings };
             }
 
-
             const receipt = inspectPreparedAffectedRows(state, input);
             if (receipt === 'after') {
-
 
                 if (options?.requireBefore) return memory;
                 result = { success: true, id: input.sourceBefore.id, outcome: 'replayed' };
@@ -1781,7 +1292,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
                 ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings, input.tasks, input.projects);
             if (raw && durable) {
 
-
                 const overlay = <T extends { id: string }>(rows: T[], effects: Array<{ before: T | null; after: T }>) =>
                     [...replaceEntitiesInArray(rows, effects.filter((row) => row.before).map((row) => row.after)),
                         ...effects.filter((row) => !row.before).map((row) => row.after)];
@@ -1818,418 +1328,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         if (result.success && result.outcome === 'applied') {
             logStartOnlyRecurringCompletions(input.tasks, input.tasks.filter((row) => !row.before).map((row) => row.after));
         }
-        return result;
-    },
-
-    commitPreparedTaskEdit: async ({ before, changes }) => {
-        let result: PreparedTaskEditResult = PREPARED_TASK_EDIT_CONFLICT;
-        const after = applyPreparedTaskEditChanges({ before, changes });
-        if (preparedTaskEditChangesProtected(changes)) return PREPARED_TASK_EDIT_PROTECTED;
-        set((state) => {
-            const current = state._allTasks.find((entry) => entry.id === before.id);
-            if (!current) {
-                result = { success: false, reason: 'missing', error: 'Task not found' };
-                return state;
-            }
-
-
-            if (matchesPreparedTaskEdit(current, after, changes)) {
-                result = { success: true, id: current.id, outcome: 'replayed' };
-                return state;
-            }
-            const refusal = preparedTaskEditRefusal(state, current, { before, changes });
-            if (refusal) {
-                result = refusal;
-                return state;
-            }
-            const device = ensureDeviceId(state.settings);
-            const updated = preparedTaskEditUpdate(current, changes, device.deviceId, new Date().toISOString());
-            const tasks = replaceEntityInArray(state._allTasks, current.id, updated);
-            const settings = retainTaskTaxonomy(device.settings, current, updated);
-            persist(set, debouncedSave, state, { tasks, settings });
-            result = { success: true, id: current.id, outcome: 'applied' };
-            return { _allTasks: tasks, settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedTaskEdits: async (edits) => {
-        if (!edits.length || new Set(edits.map((edit) => edit.before.id)).size !== edits.length) return PREPARED_TASK_EDIT_CONFLICT;
-        if (edits.some((edit) => preparedTaskEditChangesProtected(edit.changes))) return PREPARED_TASK_EDIT_PROTECTED;
-        let result: PreparedTaskEditResult = PREPARED_TASK_EDIT_CONFLICT;
-        set((state) => {
-            const device = ensureDeviceId(state.settings);
-            const updatedAt = new Date().toISOString();
-            let tasks = state._allTasks;
-            let settings = device.settings;
-            for (const edit of edits) {
-                const current = state._allTasks.find((entry) => entry.id === edit.before.id);
-                if (!current) {
-                    result = { success: false, reason: 'missing', error: 'Task not found' };
-                    return state;
-                }
-                const refusal = preparedTaskEditRefusal(state, current, edit);
-                if (refusal) {
-                    result = refusal;
-                    return state;
-                }
-                const updated = preparedTaskEditUpdate(current, edit.changes, device.deviceId, updatedAt);
-                tasks = replaceEntityInArray(tasks, current.id, updated);
-                settings = retainTaskTaxonomy(settings, current, updated);
-            }
-            persist(set, debouncedSave, state, { tasks, settings });
-            result = { success: true, ids: edits.map((edit) => edit.before.id), outcome: 'applied' };
-            return { _allTasks: tasks, settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedArchivedTaskRestore: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Archived Task restore conflicts with saved data' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const currentRows = durable.tasks.filter((row) => row.id === input.request.taskId);
-            const current = currentRows.length === 1 ? currentRows[0] : null;
-            if (!current || current.status !== 'archived' || current.deletedAt || current.purgedAt
-                || (durable.settings.deviceId ?? null) !== input.deviceIdBefore) return memory;
-            const scope = archiveRestoreScope(current, durable);
-            const sameRows = <T extends { id: string }>(left: T[], right: T[], sameRow: (a: T, b: T) => boolean) => {
-                if (left.length !== right.length || new Set(left.map((row) => row.id)).size !== left.length) return false;
-                const byId = new Map(left.map((row) => [row.id, row]));
-                return right.every((row) => {
-                    const saved = byId.get(row.id);
-                    return saved !== undefined && sameRow(saved, row);
-                });
-            };
-            if (scope.fullParent !== input.scope.fullParent
-                || !sameTaskSqliteRow(current, input.scope.task)
-                || (scope.parentProject === null) !== (input.scope.parentProject === null)
-                || scope.parentProject && input.scope.parentProject
-                    && !sameProjectSqliteRow(scope.parentProject, input.scope.parentProject)
-                || (scope.sourceArea === null) !== (input.scope.sourceArea === null)
-                || scope.sourceArea && input.scope.sourceArea
-                    && !taskEditValuesEqual(scope.sourceArea, input.scope.sourceArea)
-                || !sameRows(scope.parentTasks, input.scope.parentTasks, sameTaskSqliteRow)
-                || !sameRows(scope.parentSections, input.scope.parentSections, sameSectionSqliteRow)) return memory;
-            const effect = archiveRestoreEffect(input.scope,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.updateAt,
-                input.futureBoundary, new Map(input.dates.map((row) => [row.value, row])));
-            if (!effect || !taskEditValuesEqual(effect, input.effect)) return memory;
-            const taskAfter = new Map(effect.tasks.map((pair) => [pair.before.id, pair.after]));
-            const sectionAfter = new Map(effect.sections.map((pair) => [pair.before.id, pair.after]));
-            const tasks = durable.tasks.map((row) => taskAfter.get(row.id) ?? row);
-            const projects = durable.projects.map((row) => row.id === effect.project?.before.id
-                ? effect.project.after : row);
-            const sections = durable.sections.map((row) => sectionAfter.get(row.id) ?? row);
-            const settings = retainTaxonomyEffects(input.deviceIdToInitialize
-                ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings, effect.tasks, effect.project ? [effect.project] : []);
-            const freshTasks = tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections,
-                _allAreas: durable.areas, _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, tasks, projects, sections, settings });
-            result = { success: true, id: current.id, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects, _allSections: sections,
-                _allAreas: durable.areas, _allPeople: durable.people ?? [], settings,
-                lastDataChangeAt: getNextDataChangeAt(memory.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedTrashItemsRestore: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Trash Restore conflicts with saved data' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            if ((durable.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)) return memory;
-            const scope = trashItemsRestoreScope(input.request, durable);
-            if (!sameSectionDeleteJson(scope, input.scope)
-                || !sameSectionDeleteJson(trashItemsRestoreEffect({ ...input, scope }), input.effect)) return memory;
-            const bindRows = <T extends { id: string }>(rows: T[], pairs: { before: T; after: T }[],
-                sameRow: (left: T, right: T) => boolean): Map<string, T> | null => {
-                const current = new Map(rows.map((row) => [row.id, row])), after = new Map<string, T>();
-                for (const pair of pairs) {
-                    const saved = current.get(pair.before.id);
-                    if (!saved || pair.after.id !== pair.before.id || after.has(pair.before.id)
-                        || !sameRow(saved, pair.before) || !sameSectionDeleteJson(saved, pair.before)) return null;
-                    after.set(pair.before.id, pair.after);
-                }
-                return after;
-            };
-            const taskAfter = bindRows(durable.tasks, input.effect.tasks, sameTaskSqliteRow);
-            const projectAfter = bindRows(durable.projects, input.effect.projects, sameProjectSqliteRow);
-            const sectionAfter = bindRows(durable.sections, input.effect.sections, sameSectionSqliteRow);
-            if (!taskAfter || !projectAfter || !sectionAfter) return memory;
-
-            const tasks = durable.tasks.map((row) => taskAfter.get(row.id) ?? row);
-            const projects = durable.projects.map((row) => projectAfter.get(row.id) ?? row);
-            const sections = durable.sections.map((row) => sectionAfter.get(row.id) ?? row);
-            const settings = retainTaxonomyEffects(input.deviceIdToInitialize ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings, input.effect.tasks, input.effect.projects);
-            const freshTasks = tasks.map((row) => normalizeTaskForLoad(row)), freshProjects = projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks, _allProjects: durable.projects,
-                _allSections: durable.sections, _allAreas: durable.areas, _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, tasks, projects, sections, settings });
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, ids: [...input.request.taskIds], outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects, _allSections: sections,
-                _allAreas: durable.areas, _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    commitPreparedTrashItemsPurge: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Trash purge conflicts with saved data' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            if ((durable.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)) return memory;
-            const scope = trashItemsPurgeScope(input.request, durable);
-            if (!sameSectionDeleteJson(scope, input.scope)
-                || !sameSectionDeleteJson(trashItemsPurgeEffect({ ...input, scope }), input.effect)) return memory;
-            const bindRows = <T extends { id: string }>(rows: T[], pairs: { before: T; after: T }[],
-                sameRow: (left: T, right: T) => boolean): Map<string, T> | null => {
-                const current = new Map(rows.map((row) => [row.id, row])), after = new Map<string, T>();
-                for (const pair of pairs) {
-                    const saved = current.get(pair.before.id);
-                    if (!saved || pair.after.id !== pair.before.id || after.has(pair.before.id)
-                        || !sameRow(saved, pair.before) || !sameSectionDeleteJson(saved, pair.before)) return null;
-                    after.set(pair.before.id, pair.after);
-                }
-                return after;
-            };
-            const taskAfter = bindRows(durable.tasks, input.effect.tasks, sameTaskSqliteRow);
-            const projectAfter = bindRows(durable.projects, input.effect.projects, sameProjectSqliteRow);
-            const sectionAfter = bindRows(durable.sections, input.effect.sections, sameSectionSqliteRow);
-            if (!taskAfter || !projectAfter || !sectionAfter) return memory;
-
-            const tasks = durable.tasks.map((row) => taskAfter.get(row.id) ?? row);
-            const projects = durable.projects.map((row) => projectAfter.get(row.id) ?? row);
-            const sections = durable.sections.map((row) => sectionAfter.get(row.id) ?? row);
-            let settings = input.deviceIdToInitialize ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings;
-            if (!sameSectionDeleteJson(input.scope.pendingRemoteDeletes, input.effect.pendingRemoteDeletes)) {
-                settings = { ...settings, attachments: { ...settings.attachments,
-                    pendingRemoteDeletes: input.effect.pendingRemoteDeletes ?? undefined } };
-            }
-            const freshTasks = tasks.map((row) => normalizeTaskForLoad(row)), freshProjects = projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks, _allProjects: durable.projects,
-                _allSections: durable.sections, _allAreas: durable.areas, _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, tasks, projects, sections, settings });
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, ids: [...input.request.taskIds], outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects, _allSections: sections,
-                _allAreas: durable.areas, _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    commitPreparedArchivedTasksRestore: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: input.request.source === 'done' ? input.request.action === 'addTag' ? 'Done Add tag conflicts with saved data'
-                : input.request.action === 'removeTag' ? 'Done Remove tag conflicts with saved data' : 'Done Move conflicts with saved data' : 'Archive Restore conflicts with saved data' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            if ((durable.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)) return memory;
-            const bindRows = <T extends { id: string }>(rows: T[], pairs: { before: T; after: T }[],
-                sameRow: (left: T, right: T) => boolean): Map<string, T> | null => {
-                const current = new Map(rows.map((row) => [row.id, row]));
-                const after = new Map<string, T>();
-                for (const pair of pairs) {
-                    const saved = current.get(pair.before.id);
-                    if (!saved || pair.after.id !== pair.before.id || after.has(pair.before.id)
-                        || !sameRow(saved, pair.before)) return null;
-                    after.set(pair.before.id, pair.after);
-                }
-                return after;
-            };
-            const taskAfter = bindRows(durable.tasks, input.effect.tasks, (left, right) =>
-                sameTaskSqliteRow(left, right) && sameSectionDeleteJson(left, right));
-            const projectAfter = bindRows(durable.projects, input.effect.projects, (left, right) =>
-                sameProjectSqliteRow(left, right) && sameSectionDeleteJson(left, right));
-            const sectionAfter = bindRows(durable.sections, input.effect.sections, (left, right) =>
-                sameSectionSqliteRow(left, right) && sameSectionDeleteJson(left, right));
-            if (!taskAfter || !projectAfter || !sectionAfter) return memory;
-            const addTag = input.request.source === 'done' && input.request.action === 'addTag' && input.request.tags === undefined
-                && typeof input.request.tag === 'string' && input.request.tag.trim() && input.request.tag.length <= 2000;
-            const removeTag = input.request.source === 'done' && input.request.action === 'removeTag' && input.request.tag === undefined
-                && Array.isArray(input.request.tags) && input.request.tags.length > 0 && input.request.tags.length <= 10_000
-                && input.request.tags.every((tag) => typeof tag === 'string' && tag.trim() && tag.length <= 2_000_000)
-                && new Set(input.request.tags).size === input.request.tags.length;
-            if ((addTag || removeTag) && input.request.status === undefined && Object.keys(input.request).length === 6) {
-                const sources = new Map(durable.tasks.map((row) => [row.id, row]));
-                if (!input.request.taskIds.every((id) => {
-                    const row = sources.get(id);
-                    return row?.status === 'done' && !row.deletedAt && !row.purgedAt && !isStatusListTaskReadOnly(row, durable.projects);
-                })) return memory;
-                const updates = buildBulkTaskTokenUpdates(input.request.taskIds, sources, 'tags',
-                    addTag ? input.request.tag! : input.request.tags!, addTag ? 'add' : 'remove');
-                const selected = new Set(input.request.taskIds);
-                if (!updates.length || [...taskAfter.keys()].filter((id) => selected.has(id)).length !== updates.length
-                    || updates.some(({ id, updates: patch }) => taskAfter.get(id)?.status !== 'done'
-                        || !taskEditValuesEqual(taskAfter.get(id)?.tags, patch.tags))) return memory;
-            } else {
-                const target = input.request.source === undefined && input.request.status === undefined
-                    && input.request.action === undefined && input.request.tag === undefined && input.request.tags === undefined ? 'inbox'
-                    : input.request.source === 'done' && input.request.action === undefined && input.request.tag === undefined
-                        && input.request.tags === undefined
-                        && getBulkMoveStatusOptions('done').includes(input.request.status) ? input.request.status : null;
-                if (!target || !input.request.taskIds.every((id) => taskAfter.get(id)?.status === target)) return memory;
-            }
-
-
-            const tasks = durable.tasks.map((row) => taskAfter.get(row.id) ?? row);
-            const projects = durable.projects.map((row) => projectAfter.get(row.id) ?? row);
-            const sections = durable.sections.map((row) => sectionAfter.get(row.id) ?? row);
-            const settings = retainTaxonomyEffects(input.deviceIdToInitialize
-                ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings, input.effect.tasks, input.effect.projects);
-            const freshTasks = tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks, _allProjects: durable.projects,
-                _allSections: durable.sections, _allAreas: durable.areas, _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, tasks, projects, sections, settings });
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, ids: [...input.request.taskIds], outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects, _allSections: sections,
-                _allAreas: durable.areas, _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    commitPreparedReferenceTasksMove: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.move, 'Reference Move conflicts with saved data'),
-
-    commitPreparedInboxTasksMove: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.inboxMove, 'Inbox Move conflicts with saved data'),
-    commitPreparedProjectTasksMove: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.projectMove, 'Project Move conflicts with saved data'),
-
-    commitPreparedInboxTasksAddTag: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.inboxAddTag, 'Inbox Add tag conflicts with saved data'),
-
-    commitPreparedProjectTasksAddTag: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.projectAddTag, 'Project Add tag conflicts with saved data'),
-
-    commitPreparedInboxTasksRemoveTag: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.inboxRemoveTag, 'Inbox Remove tag conflicts with saved data'),
-
-    commitPreparedProjectTasksRemoveTag: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.projectRemoveTag, 'Project Remove tag conflicts with saved data'),
-
-    commitPreparedInboxTasksOrganize: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.inboxOrganize, 'Inbox Organize conflicts with saved data'),
-
-    commitPreparedProjectTasksOrganize: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.projectOrganize, 'Project Organize conflicts with saved data'),
-
-    commitPreparedReferenceTasksAddTag: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.addTag, 'Reference Add tag conflicts with saved data'),
-
-    commitPreparedReferenceTasksRemoveTag: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> =>
-        commitPreparedRawReferenceBatch(input, authority, referenceBatchModules.removeTag, 'Reference Remove tag conflicts with saved data'),
-
-    commitPreparedTaskChecklistMove: async (input, authority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Checklist move conflicts with saved data' };
-        set(memory => {
-            const before = authority.state, shared = referenceBatchModules.shared;
-            if (!shared || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            if ((durable.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !input.before.length || input.before.length > 2 || input.before.length !== input.after.length) return memory;
-            const current = new Map(durable.tasks.map(row => [row.id,row])), after = new Map<string,Task>();
-            for (let index=0;index<input.before.length;index++) {
-                const old=input.before[index],next=input.after[index],saved=current.get(old.id);
-                if (!saved || old.id!==next.id || after.has(old.id) || !sameTaskSqliteRow(saved,old) || !sameSectionDeleteJson(saved,old)) return memory;
-                after.set(next.id,next);
-            }
-            const tasks=durable.tasks.map(row=>after.get(row.id)??row),settings=retainTaxonomyEffects(input.deviceIdToInitialize
-                ? {...durable.settings,deviceId:input.deviceIdToInitialize}:durable.settings,input.after.map((row,index)=>({before:input.before[index],after:row})),[]);
-            const freshTasks=tasks.map(row=>after.has(row.id)?shared.historyRowLoadProjection(row,input.updateAt,input.frozenTemporal):normalizeTaskForLoad(row));
-            clearDerivedCache();persist(set,debouncedSave,{...memory,_allTasks:durable.tasks,_allProjects:durable.projects,_allSections:durable.sections,
-                _allAreas:durable.areas,_allPeople:durable.people??[],settings:durable.settings},{...durable,tasks,settings});
-            const lastDataChangeAt=getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary={taskReference:freshTasks,lastDataChangeAt,generation:getSaveGeneration(),failure:memory.persistenceFailure};
-            result={success:true,ids:input.before.map(row=>row.id),outcome:'applied'};
-            return {_allTasks:freshTasks,_allProjects:durable.projects.map(normalizeProjectLifecycleFields),_allSections:durable.sections,
-                _allAreas:durable.areas,_allPeople:durable.people??[],settings,lastDataChangeAt};
-        });
-        return result;
-    },
-
-    commitPreparedArchivedTasksMutation: async (input, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Archive Trash conflicts with saved data' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            if ((durable.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !input.before.length || input.before.length !== input.after.length) return memory;
-            const current = new Map(durable.tasks.map((row) => [row.id, row]));
-            const after = new Map<string, Task>();
-            for (let index = 0; index < input.before.length; index += 1) {
-                const old = input.before[index]; const next = input.after[index]; const saved = current.get(old.id);
-                if (!saved || next.id !== old.id || after.has(old.id) || saved.purgedAt || next.purgedAt
-                    || !sameTaskSqliteRow(saved, old) || !sameSectionDeleteJson(saved, old)
-                    || (input.operation === 'delete' ? Boolean(old.deletedAt) || !next.deletedAt : !old.deletedAt || Boolean(next.deletedAt))) return memory;
-                after.set(old.id, next);
-            }
-
-            const tasks = durable.tasks.map((row) => after.get(row.id) ?? row);
-            const settings = retainTaxonomyEffects(input.deviceIdToInitialize ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings, input.after.map((after, index) => ({ before: input.before[index], after })), []);
-            const loadFrozen = referenceBatchModules.shared?.historyRowLoadProjection;
-            if (input.frozenTemporal && !loadFrozen) return memory;
-            const freshTasks = tasks.map((row) => input.frozenTemporal && after.has(row.id)
-                ? loadFrozen!(row, input.frozenTemporal.at, input.frozenTemporal) : normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks, _allProjects: durable.projects,
-                _allSections: durable.sections, _allAreas: durable.areas, _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, tasks, settings });
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, ids: input.before.map((row) => row.id), outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects, _allSections: durable.sections,
-                _allAreas: durable.areas, _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
         return result;
     },
 
@@ -2313,82 +1411,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         });
         return result;
     },
-
-    commitPreparedTaskFocus: async (input): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared task Focus conflicts with current data' };
-        set((state) => {
-            const current = state._allTasks.find((row) => row.id === input.request.taskId);
-
-            if (current && sameTaskSqliteRow(current, input.effect.task.after)) {
-                result = { success: true, id: current.id, outcome: 'replayed' };
-                return state;
-            }
-            if (!current || !sameTaskSqliteRow(current, input.scope.task)
-                || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !sameSectionDeleteJson(taskFocusScope(state, current), input.scope)) return state;
-            const planned = taskFocusEffect(input.scope, input.request.focused,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.preparedAt,
-                input.futureBoundary, new Map(input.dates.map((row) => [row.value, row])));
-            if (!planned || !sameTaskSqliteRow(planned.task.before, input.effect.task.before)
-                || !sameTaskSqliteRow(planned.task.after, input.effect.task.after)) return state;
-            const tasks = replaceEntityInArray(state._allTasks, current.id, planned.task.after);
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            persist(set, debouncedSave, state, { tasks,
-                ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: current.id, outcome: 'applied' };
-            return { _allTasks: tasks, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedFocusOrder: async (input): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared Focus order conflicts with current data' };
-        set((state) => {
-            const affected = input.effect.tasks;
-            const currentById = new Map(state._allTasks.map((task) => [task.id, task]));
-            if (affected.length === 0 || currentById.size !== state._allTasks.length
-                || new Set(input.request.ids).size !== input.request.ids.length
-                || new Set(affected.map(({ before }) => before.id)).size !== affected.length) return state;
-
-            if (affected.every(({ after }) => {
-                const current = currentById.get(after.id);
-                return current && sameTaskSqliteRow(current, after) && sameSectionDeleteJson(current, after);
-            })) {
-                result = { success: true, outcome: 'replayed' };
-                return state;
-            }
-            const live = currentFocusOrder(state, input.request.controls);
-            if (!(input.version === 2 ? live.canReorder : live.legacyCanReorder) || live.tasks.length > 100
-                || (input.version === 2 && (input.request.ids.length !== live.visibleTasks.length
-                    || input.request.ids.some((id) => !live.visibleTasks.some((task) => task.id === id))))
-                || focusOrderToken(live.tasks) !== input.request.expectedOrder
-                || !sameSectionDeleteJson(live.tasks, input.scope.tasks)
-                || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || affected.some(({ before }) => {
-                    const current = currentById.get(before.id);
-                    return !current || !sameTaskSqliteRow(current, before) || !sameSectionDeleteJson(current, before);
-                })) return state;
-            const planned = focusOrderEffect(input.scope, input.request.ids,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.preparedAt, input.version === 2);
-            if (!sameSectionDeleteJson(planned, input.effect)) return state;
-            const tasks = replaceEntitiesInArray(state._allTasks, affected.map(({ after }) => after));
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            persist(set, debouncedSave, state, { tasks,
-                ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: tasks, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
 
     updateTask: async (id: string, updates: Partial<Task>) => {
         const updateStartedAt = Date.now();
@@ -2513,7 +1535,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         const persistenceStartedAt = Date.now();
         const storage = getStorage();
 
-
         if (
             incrementalPersistence.task
             && !incrementalPersistence.hasRecurringFollowUp
@@ -2596,7 +1617,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return actionOk();
     },
 
-
     skipRecurringTaskOccurrence: async (id: string) => {
         const task = get()._tasksById.get(id);
         if (!task || !canSkipRecurringTaskOccurrence(task)) {
@@ -2644,7 +1664,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return actionOk();
     },
 
-
     cancelTask: async (id: string) => {
         const task = get()._tasksById.get(id);
         if (!task || task.deletedAt || task.purgedAt) {
@@ -2661,7 +1680,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
             });
             if (!result.success) return result;
         } else if (retryingFailedCancellation) {
-
 
             await get().persistSnapshot();
         }
@@ -2688,7 +1706,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return actionOk({ id });
     },
 
-
     deleteTask: async (id: string) => {
         return mutateTasks({ set, debouncedSave }, {
             selectTasks: (state) => {
@@ -2699,7 +1716,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
             missingMessage: 'Task not found',
         });
     },
-
 
     restoreTask: async (id: string) => {
         return mutateTasks({ set, debouncedSave }, {
@@ -2715,9 +1731,7 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         });
     },
 
-
     purgeTask: async (id: string) => {
-
 
         const current = get()._tasksById.get(id);
         if (current && (!current.deletedAt || current.purgedAt)) {
@@ -2728,7 +1742,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
             });
             return actionFail('Task is not in Trash');
         }
-
 
         const refusal = { purged: null as boolean | null };
         const result = await mutateTasks({ set, debouncedSave }, {
@@ -2761,7 +1774,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return actionFail('Task is not in Trash');
     },
 
-
     restoreTasks: async (ids: string[]) => {
         const idSet = new Set(ids);
         return mutateTasks({ set, debouncedSave }, {
@@ -2773,7 +1785,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
             missingMessage: 'Tasks not found',
         });
     },
-
 
     purgeTasks: async (ids: string[]) => {
         const idSet = new Set(ids);
@@ -2789,23 +1800,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
                 return next === settings ? undefined : next;
             },
             missingMessage: 'Tasks not found',
-        });
-    },
-
-
-    purgeDeletedTasks: async () => {
-        return mutateTasks({ set, debouncedSave }, {
-            selectTasks: (state) => state._allTasks.filter((task) => task.deletedAt && !task.purgedAt),
-            buildUpdates: (_task, { now }) => ({
-                purgedAt: now,
-            }),
-            buildSettings: (state, selectedTasks, { settings }) => {
-                const selectedIds = new Set(selectedTasks.map((task) => task.id));
-                const next = settingsWithPurgedParentAttachmentDeletes(settings,
-                    state._allTasks, state._allProjects, selectedIds, new Set());
-                return next === settings ? undefined : next;
-            },
-            ensureDeviceIdWhenEmpty: true,
         });
     },
 
@@ -2855,7 +1849,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return missingTask ? actionFail('Task not found') : refusedCopyId ? actionFail('Duplicate id does not match source') : actionOk({ id: duplicatedTaskId });
     },
 
-
     convertTaskToSection: async (id: string) => {
         const changeAt = Date.now();
         const now = new Date().toISOString();
@@ -2900,7 +1893,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return actionOk({ id: convertedSectionId });
     },
 
-
     commitPreparedTaskToSection: async (input: PreparedTaskToSection) => {
         let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
             error: 'Prepared Convert to section conflicts with current data' };
@@ -2933,7 +1925,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         });
         return result;
     },
-
 
     promoteTaskToProject: async (id: string, options?: { title?: string; color?: string; areaId?: string }) => {
         const changeAt = Date.now();
@@ -2980,7 +1971,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return actionOk({ id: promotedProjectId, reused: reusedExistingProject });
     },
 
-
     commitPreparedTaskPromotion: async (input: PreparedTaskPromotion & { request: { requestId: string;
         taskId: string; taskRevision: string; title: string }; result: { id: string; reused: boolean } }) => {
         let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
@@ -3006,7 +1996,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
                 const current = state._areasById.get(input.selectedArea.id);
                 if (!current || !taskEditValuesEqual(current, input.selectedArea) || current.deletedAt) return state;
             } else {
-
 
                 const inheritedAreaId = input.sourceBefore.areaId ?? input.sourceProject?.areaId;
                 const current = inheritedAreaId ? state._areasById.get(inheritedAreaId) : undefined;
@@ -3036,7 +2025,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         });
         return result;
     },
-
 
     resetTaskChecklist: async (id: string) => {
         return mutateTasks({ set, debouncedSave }, {
@@ -3095,12 +2083,10 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         });
     },
 
-
     moveTask: async (id: string, newStatus: TaskStatus) => {
 
         return get().updateTask(id, { status: newStatus });
     },
-
 
     batchUpdateTasks: async (updatesList: Array<{ id: string; updates: Partial<Task> }>) => {
         if (updatesList.length === 0) return actionOk();
@@ -3252,7 +2238,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
                 : statusFilter && statusFilter !== 'all'
                     ? derived.activeTasksByStatus.get(statusFilter) ?? []
                     : state.tasks;
-
 
             return indexedTasks.filter((task) => taskMatchesQuery(task, options));
         }

@@ -12,20 +12,12 @@ import {
 export type ProjectActions = Pick<
     TaskStore,
     | 'addProject'
-    | 'commitPreparedProjectCreate'
-    | 'commitPreparedProjectFocus'
     | 'commitPreparedProjectRename'
     | 'commitPreparedProjectFlow'
     | 'commitPreparedProjectTaskSort'
     | 'commitPreparedProjectNotesWrite'
     | 'commitPreparedProjectTagsWrite'
-    | 'commitPreparedProjectAttachmentWrite'
-    | 'commitPreparedProjectFileRemoveWrite'
-    | 'commitPreparedProjectFileAddWrite'
-    | 'commitSelectedProjectAvailability'
-    | 'commitPreparedProjectFileAvailability'
     | 'commitPreparedProjectStatus'
-    | 'commitPreparedTrashProjectRestore'
     | 'commitPreparedProjectDelete'
     | 'commitPreparedProjectDeleteUndo'
     | 'commitPreparedProjectDuplicate'
@@ -38,22 +30,15 @@ export type ProjectActions = Pick<
     | 'commitPreparedProjectSectionDelete'
     | 'commitPreparedProjectSectionOrder'
     | 'commitPreparedProjectTaskOrder'
-    | 'commitPreparedProjectOrder'
-    | 'commitPreparedAreaCreate'
-    | 'commitPreparedInboxOrganizeDestinationCreate'
-    | 'commitPreparedProjectOrganizeDestinationCreate'
     | 'commitPreparedAreaColor'
     | 'commitPreparedAreaRename'
     | 'commitPreparedAreaOrder'
-    | 'commitPreparedAreaDelete'
-    | 'commitPreparedTaxonomy'
     | 'updateProject'
     | 'setProjectFlowMode'
     | 'cancelProject'
     | 'deleteProject'
     | 'restoreProject'
     | 'purgeProject'
-    | 'purgeDeletedProjects'
     | 'duplicateProject'
     | 'toggleProjectFocus'
     | 'convertProjectToSection'
@@ -76,13 +61,10 @@ export type ProjectActions = Pick<
     | 'reorderProjectTasks'
     | 'reorderBoardTasks'
     | 'addPerson'
-    | 'commitPreparedPersonCreate'
-    | 'commitPreparedPersonEdit'
-    | 'commitPreparedPersonDelete'
     | 'updatePerson'
     | 'renamePerson'
     | 'deletePerson'
-    | 'restorePerson'
+   
     | 'deleteTag'
     | 'addTag'
     | 'renameTag'
@@ -102,20 +84,12 @@ export type ProjectActionContext = {
 export type ProjectCoreActions = Pick<
     ProjectActions,
     | 'addProject'
-    | 'commitPreparedProjectCreate'
-    | 'commitPreparedProjectFocus'
     | 'commitPreparedProjectRename'
     | 'commitPreparedProjectFlow'
     | 'commitPreparedProjectTaskSort'
     | 'commitPreparedProjectNotesWrite'
     | 'commitPreparedProjectTagsWrite'
-    | 'commitPreparedProjectAttachmentWrite'
-    | 'commitPreparedProjectFileRemoveWrite'
-    | 'commitPreparedProjectFileAddWrite'
-    | 'commitSelectedProjectAvailability'
-    | 'commitPreparedProjectFileAvailability'
     | 'commitPreparedProjectStatus'
-    | 'commitPreparedTrashProjectRestore'
     | 'commitPreparedProjectDelete'
     | 'commitPreparedProjectDeleteUndo'
     | 'commitPreparedProjectDuplicate'
@@ -129,7 +103,6 @@ export type ProjectCoreActions = Pick<
     | 'deleteProject'
     | 'restoreProject'
     | 'purgeProject'
-    | 'purgeDeletedProjects'
     | 'duplicateProject'
     | 'toggleProjectFocus'
 >;
@@ -139,18 +112,17 @@ export type ProjectToSectionActions = Pick<ProjectActions, 'convertProjectToSect
 export type SectionMoveActions = Pick<ProjectActions, 'moveSectionToProject' | 'undoMoveSectionToProject'>;
 export type SectionToProjectActions = Pick<ProjectActions, 'convertSectionToProject' | 'undoSectionToProject'>;
 
-export type AreaActions = Pick<ProjectActions, 'addArea' | 'commitPreparedAreaCreate' | 'commitPreparedInboxOrganizeDestinationCreate' | 'commitPreparedProjectOrganizeDestinationCreate' | 'commitPreparedAreaColor' | 'commitPreparedAreaRename' | 'commitPreparedAreaOrder' | 'commitPreparedAreaDelete' | 'updateArea' | 'deleteArea' | 'restoreArea' | 'reorderAreas'>;
+export type AreaActions = Pick<ProjectActions, 'addArea' | 'commitPreparedAreaColor' | 'commitPreparedAreaRename' | 'commitPreparedAreaOrder' | 'updateArea' | 'deleteArea' | 'restoreArea' | 'reorderAreas'>;
 
-export type OrderingActions = Pick<ProjectActions, 'reorderProjects' | 'reorderProjectTasks' | 'reorderBoardTasks' | 'reorderSections' | 'commitPreparedProjectSectionOrder' | 'commitPreparedProjectTaskOrder' | 'commitPreparedProjectOrder'>;
+export type OrderingActions = Pick<ProjectActions, 'reorderProjects' | 'reorderProjectTasks' | 'reorderBoardTasks' | 'reorderSections' | 'commitPreparedProjectSectionOrder' | 'commitPreparedProjectTaskOrder'>;
 
-export type PeopleActions = Pick<ProjectActions, 'addPerson' | 'commitPreparedPersonCreate' | 'commitPreparedPersonDelete' | 'commitPreparedPersonEdit' | 'updatePerson' | 'renamePerson' | 'deletePerson' | 'restorePerson'>;
+export type PeopleActions = Pick<ProjectActions, 'addPerson' | 'updatePerson' | 'renamePerson' | 'deletePerson'>;
 
-export type TaxonomyActions = Pick<ProjectActions, 'addTag' | 'addContext' | 'deleteTag' | 'renameTag' | 'deleteContext' | 'renameContext' | 'commitPreparedTaxonomy'>;
+export type TaxonomyActions = Pick<ProjectActions, 'addTag' | 'addContext' | 'deleteTag' | 'renameTag' | 'deleteContext' | 'renameContext'>;
 
 export type { AppData, Area, Person, Project, Section, Task, TaskStatus };
 
 export type DetachedProjectTask = { id: string; sectionId?: string };
-
 
 export function projectDeleteUndoReattachments(projectId: string, links: readonly DetachedProjectTask[],
     sections: readonly Section[], tasks: readonly Task[]): { id: string; updates: Pick<Task, 'projectId' | 'sectionId'> }[] {

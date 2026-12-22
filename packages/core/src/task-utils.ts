@@ -1,5 +1,3 @@
-
-
 import { Task, TaskStatus, TaskSortBy, TaskPriority, Project, ProjectFlowMode, Section, AppData, AppSettings, SortField, Area } from './types';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { differenceInCalendarDays, startOfDay } from 'date-fns';
@@ -14,24 +12,7 @@ const textCollator = new Intl.Collator();
 export const baseTextCollator = new Intl.Collator(undefined, { sensitivity: 'base' });
 export const numericTextCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-export function buildTasksByProjectId(tasks: readonly Task[]): Map<string, Task[]> {
-    const tasksByProjectId = new Map<string, Task[]>();
-
-    tasks.forEach((task) => {
-        if (!task.projectId || task.deletedAt) return;
-
-        const projectTasks = tasksByProjectId.get(task.projectId);
-        if (projectTasks) {
-            projectTasks.push(task);
-        } else {
-            tasksByProjectId.set(task.projectId, [task]);
-        }
-    });
-
-    return tasksByProjectId;
-}
-
-export { STATUS_COLORS, getStatusColor } from './theme-scheme';
+export { STATUS_COLORS } from './theme-scheme';
 
 const TASK_PRIORITY_SORT_RANK: Record<TaskPriority, number> = {
     low: 1,
@@ -692,21 +673,6 @@ export function getNextFutureStartRevealAt(
     return next;
 }
 
-export function getNextReviewDueAt(
-    tasks: ReadonlyArray<Pick<Task, 'reviewAt' | 'deletedAt'>>,
-    now: Date = new Date(),
-): number | null {
-    const nowMs = now.getTime();
-    let next: number | null = null;
-    for (const task of tasks) {
-        if (task.deletedAt) continue;
-        const reviewAt = safeParseDate(task.reviewAt)?.getTime();
-        if (reviewAt === undefined || reviewAt <= nowMs) continue;
-        if (next === null || reviewAt < next) next = reviewAt;
-    }
-    return next;
-}
-
 export function isSequentialChainStatus(status: TaskStatus | undefined): boolean {
     return status === 'next' || status === 'waiting';
 }
@@ -1260,11 +1226,6 @@ export function sortDoneTasksForListView<T extends Pick<Task, 'completedAt' | 'u
             return textCollator.compare(a.title, b.title);
         }
     );
-}
-
-export function groupCompletedTasksLast<T extends Pick<Task, 'status'>>(tasks: T[]): T[] {
-    const { activeTasks, completedTasks } = splitCompletedTasks(tasks);
-    return [...activeTasks, ...completedTasks];
 }
 
 export function sortTasksBySavedPreference<T extends Task>(

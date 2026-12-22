@@ -1,6 +1,5 @@
 import { getProjectAccentColor } from './task-accent-color';
 
-
 import { projectMatchesAreaFilterSelection, type AreaFilterSelection } from './area-filter';
 import { normalizeBulkTaskTokenInput } from './bulk-task-tokens';
 import { formatTimeEstimateLabel } from './calendar-scheduling';
@@ -29,7 +28,6 @@ export const BOARD_COLUMNS: readonly { status: BoardStatus; labelKey: string; la
 
 export const isBoardStatus = (status: unknown): status is BoardStatus => BOARD_COLUMNS.some((column) => column.status === status);
 
-
 export const BOARD_FILTER_VISIBILITY: TaskMetadataFilterVisibility = {
     energyLevel: false,
     location: false,
@@ -40,27 +38,11 @@ export const BOARD_FILTER_VISIBILITY: TaskMetadataFilterVisibility = {
 export type BoardDuePreset = 'today' | 'this_week' | 'this_month' | 'overdue' | 'no_date';
 export const BOARD_DUE_DATE_PRESETS: BoardDuePreset[] = ['today', 'this_week', 'this_month', 'overdue', 'no_date'];
 
-
-export const toggleBoardDuePreset = (criteria: FilterCriteria, preset: BoardDuePreset): FilterCriteria => {
-    const isActive = criteria.dueDateRange
-        && 'preset' in criteria.dueDateRange
-        && criteria.dueDateRange.preset === preset;
-    const next = { ...criteria };
-    if (isActive) {
-        delete next.dueDateRange;
-    } else {
-        next.dueDateRange = { preset };
-    }
-    return next;
-};
-
-
 export const getBoardDuePreset = (criteria: FilterCriteria): BoardDuePreset | null => {
     const dueDateRange = criteria.dueDateRange;
     if (!dueDateRange || !('preset' in dueDateRange)) return null;
     return BOARD_DUE_DATE_PRESETS.includes(dueDateRange.preset as BoardDuePreset) ? dueDateRange.preset as BoardDuePreset : null;
 };
-
 
 export const selectBoardTasks = (visibleTasks: readonly Task[]): Task[] => visibleTasks.filter((task) => task.status !== 'reference');
 
@@ -72,7 +54,6 @@ export type BoardColumn = {
 
     empty: string | null;
 };
-
 
 export function buildBoardColumns(input: {
     tasks: readonly Task[];
@@ -99,9 +80,7 @@ export function buildBoardColumns(input: {
     });
 }
 
-
 export type BoardProjectBadge = { title: string; color?: string };
-
 
 export const getBoardProjectBadges = (projects: readonly Project[], areaById: Map<string, Area>, themePreset?: string | null): Map<string, BoardProjectBadge> => new Map(
     projects.map((project) => [project.id, { title: project.title, color: getProjectAccentColor(project, areaById, themePreset) }]),
@@ -138,12 +117,10 @@ export function getBoardCard(task: Task, options: { badges: Map<string, BoardPro
 
 export type BoardCardAction = 'duplicate' | 'trash';
 
-
 export const BOARD_CARD_SWIPES: Record<'left' | 'right', { labelKey: string; actions: readonly BoardCardAction[] }> = {
     left: { labelKey: 'taskEdit.duplicateTask', actions: ['duplicate'] },
     right: { labelKey: 'board.delete', actions: ['trash'] },
 };
-
 
 export const getBoardCardText = (t: Translate) => ({
     duplicate: t(BOARD_CARD_SWIPES.left.labelKey),
@@ -152,13 +129,11 @@ export const getBoardCardText = (t: Translate) => ({
     duplicateFailed: t('task.duplicateFailed'),
 });
 
-
 export type BoardDropPlan =
 
     | { kind: 'status'; taskId: string; status: BoardStatus }
 
     | { kind: 'reorder'; status: BoardStatus; orderedIds: string[]; taskId: string };
-
 
 export function planBoardDrop(input: {
     task: Pick<Task, 'id' | 'status'>;
@@ -176,7 +151,6 @@ export function planBoardDrop(input: {
     orderedIds.splice(at, 0, task.id);
     return orderedIds.every((id, index) => id === columnIds[index]) ? null : { kind: 'reorder', status, orderedIds, taskId: task.id };
 }
-
 
 export function getBoardFilterOptions(input: {
     tasks: Task[];
@@ -206,7 +180,6 @@ export function getBoardFilterOptions(input: {
         ),
     };
 }
-
 
 export function getBoardFilterSummary(input: { criteria: FilterCriteria; searchQuery: string; t: Translate }) {
     const { criteria, t } = input;
@@ -240,7 +213,6 @@ export function getBoardFilterSummary(input: { criteria: FilterCriteria; searchQ
     };
 }
 
-
 export type BoardFilterState = {
     searchQuery: string;
     tokens: string[];
@@ -267,13 +239,11 @@ export type BoardFilterEdit =
     | { type: 'toggleDuePreset'; preset: BoardDuePreset }
     | { type: 'clearDuePreset' };
 
-
 const withMatchModes = (state: BoardFilterState): BoardFilterState => ({
     ...state,
     contextMatchMode: state.tokens.some((token) => token.startsWith('@')) ? state.contextMatchMode : 'any',
     tagMatchMode: state.tokens.some((token) => token.startsWith('#')) ? state.tagMatchMode : 'any',
 });
-
 
 export function applyBoardFilterEdit(state: BoardFilterState, edit: BoardFilterEdit): BoardFilterState {
     switch (edit.type) {
@@ -302,7 +272,6 @@ export function applyBoardFilterEdit(state: BoardFilterState, edit: BoardFilterE
         }
     }
 }
-
 
 export function resolveBoardFilterState(
     input: BoardFilterState,

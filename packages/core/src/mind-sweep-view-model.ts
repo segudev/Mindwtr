@@ -1,14 +1,9 @@
-
-
-
 import { getMindSweepGroups, type MindSweepScope } from './mind-sweep';
 
 type Translate = (key: string) => string;
 
-
 export const MIND_SWEEP_INTRO_STEP = -1;
 export const MIND_SWEEP_SCOPES: readonly MindSweepScope[] = ['all', 'personal', 'work'];
-
 
 export type MindSweepState = {
     scope: MindSweepScope;
@@ -48,17 +43,6 @@ export type MindSweepView = {
     summary: { title: string; message: string; hint: string | null; finishLabel: string } | null;
     capturedCount: number;
 };
-
-
-export function getMindSweepCaptureTitle(draft: string): string | null {
-    const title = draft.trim();
-    return title ? title : null;
-}
-
-
-export function addMindSweepCapture(captured: Record<string, string[]>, groupId: string, title: string): Record<string, string[]> {
-    return { ...captured, [groupId]: [...(captured[groupId] ?? []), title] };
-}
 
 export function buildMindSweepView(input: {
     state: MindSweepState;

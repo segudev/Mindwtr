@@ -55,7 +55,6 @@ const waitForAbort = async <T>(
     if (!signal) return promise;
     if (signal.aborted) {
 
-
         void promise.catch(() => undefined);
         onAbort?.();
         throw getAbortSignalReason(signal, 'Request cancelled');
@@ -165,7 +164,6 @@ const parseUrlSecurityParts = (rawUrl: string): UrlSecurityParts | null => {
         hostname = typeof parsed.hostname === 'string' ? parsed.hostname.toLowerCase() : '';
     } catch {
 
-
     }
 
     const authorityMatch = trimmed.match(/^([a-z][a-z0-9.+-]*:)?\/\/([^/?#]*)/i);
@@ -233,7 +231,6 @@ export const isAllowedInsecureUrl = (rawUrl: string, options: InsecureUrlOptions
 export const isConnectionAllowed = (rawUrl: string, options: ConnectionAllowedOptions = {}): boolean => {
     if (isAllowedInsecureUrl(rawUrl, options)) return true;
 
-
     if (!options.allowInsecureHttp) return false;
     return parseUrlSecurityParts(rawUrl)?.protocol === 'http:';
 };
@@ -244,12 +241,9 @@ export const assertConnectionAllowed = (url: string, message: string, options?: 
     }
 };
 
-export const assertSecureUrl = assertConnectionAllowed;
-
 export const toUint8Array = async (
     data: ArrayBuffer | Uint8Array | Blob
 ): Promise<Uint8Array<ArrayBuffer>> => {
-
 
     if (ArrayBuffer.isView(data)) {
         const view = data as Uint8Array;
@@ -279,12 +273,9 @@ export const concatChunks = (chunks: Uint8Array[], total: number): Uint8Array =>
     return merged;
 };
 
-
 export const MAX_DOWNLOAD_BYTES = 2 * DEFAULT_MAX_FILE_SIZE_BYTES;
 
-
 export const MAX_SYNC_DOCUMENT_BYTES = 1024 * 1024 * 1024;
-
 
 export const MAX_ERROR_BODY_BYTES = 64 * 1024;
 
@@ -297,7 +288,6 @@ export class ResponseTooLargeError extends Error {
         this.limitBytes = limitBytes;
     }
 }
-
 
 export const isHostResponseTooLargeError = (
     error: unknown,
@@ -322,10 +312,8 @@ const cancelUnlockedResponseBody = (res: Response): void => {
         void reader?.cancel().catch(() => undefined);
     } catch {
 
-
     }
 };
-
 
 export const readResponseBody = async (
     res: Response,
@@ -353,7 +341,6 @@ export const readResponseBody = async (
             void reader.cancel().catch(() => undefined);
         } catch {
 
-
         }
     };
     const chunks: Uint8Array[] = [];
@@ -375,7 +362,6 @@ export const readResponseBody = async (
     return toArrayBuffer(concatChunks(chunks, received));
 };
 
-
 export const readDecodedResponseText = async (
     res: Response,
     limitBytes: number,
@@ -386,7 +372,6 @@ export const readDecodedResponseText = async (
     if (bytes > limitBytes) throw new ResponseTooLargeError(limitBytes);
     return await waitForAbort(res.text(), signal);
 };
-
 
 export const readResponseText = async (
     res: Response,
@@ -407,7 +392,6 @@ export const readResponseText = async (
     if (text.length > limitBytes) throw new ResponseTooLargeError(limitBytes);
     return text;
 };
-
 
 export const discardResponseBody = async (
     res: Response,
@@ -440,11 +424,9 @@ export const createProgressStream = (bytes: Uint8Array, onProgress: (loaded: num
     });
 };
 
-
 const NO_REDIRECT_METHODS = new Set(['PUT', 'POST', 'PATCH', 'DELETE']);
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-
 
 export const refuseWriteRedirect = (context: { releaseCheck: string; method: string; status: number }): never => {
     logWarn('Write request redirect refused', { scope: 'http', category: 'network', context });
@@ -454,7 +436,6 @@ export const refuseWriteRedirect = (context: { releaseCheck: string; method: str
 const UNRESERVED_CHAR = /^[A-Za-z0-9\-._~]$/;
 
 const PATH_OR_QUERY_CHAR = /^[A-Za-z0-9\-._~!$&'()*+,;=:@/?]$/;
-
 
 const normalizePercentEncoding = (text: string): string => {
     let normalized = '';
@@ -480,7 +461,6 @@ const normalizePercentEncoding = (text: string): string => {
     }
     return normalized;
 };
-
 
 const encodePunycode = (label: string): string => {
     const base = 36;
@@ -529,7 +509,6 @@ const encodePunycode = (label: string): string => {
     return output;
 };
 
-
 const asciiHostname = (host: string): string => (typeof host.normalize === 'function' ? host.normalize('NFC') : host)
     .split(/[.。．｡]/)
     .map((label) => {
@@ -538,7 +517,6 @@ const asciiHostname = (host: string): string => (typeof host.normalize === 'func
         return `xn--${encodePunycode(label)}`;
     })
     .join('.');
-
 
 const removeDotSegments = (path: string): string => {
     const segments = path.split('/');
@@ -553,7 +531,6 @@ const removeDotSegments = (path: string): string => {
     });
     return kept.join('/') || '/';
 };
-
 
 const parseIpv6Groups = (text: string): number[] | null => {
     if (!text) return [];
@@ -571,7 +548,6 @@ const parseIpv6Groups = (text: string): number[] | null => {
     }
     return groups;
 };
-
 
 const canonicalIpv6 = (literal: string): string => {
     const zoneAt = literal.indexOf('%');
@@ -592,7 +568,6 @@ const canonicalIpv6 = (literal: string): string => {
     return `[${groups.map((group) => group.toString(16)).join(':')}${zone}]`;
 };
 
-
 const numericIpv4Host = (host: string): string | null => {
     const parts = host.split('.');
     if (parts.length > 1 && parts[parts.length - 1] === '') parts.pop();
@@ -607,7 +582,6 @@ const numericIpv4Host = (host: string): string | null => {
     const address = values.reduce((sum, value, index) => sum + value * 256 ** (3 - index), last);
     return [3, 2, 1, 0].map((shift) => Math.floor(address / 256 ** shift) % 256).join('.');
 };
-
 
 const comparableHttpUrl = (rawUrl: string): string | null => {
 
@@ -640,7 +614,6 @@ const comparableHttpUrl = (rawUrl: string): string | null => {
     return `${scheme}://${comparableHost}:${comparablePort}${path}?${query}`;
 };
 
-
 export const isAnsweredFromAnotherUrl = (requestedUrl: string, answeredUrl: unknown): boolean => {
     if (typeof answeredUrl !== 'string' || !answeredUrl) return false;
     try {
@@ -652,7 +625,6 @@ export const isAnsweredFromAnotherUrl = (requestedUrl: string, answeredUrl: unkn
         return false;
     }
 };
-
 
 export const SUSPENDED_REQUEST_MESSAGE = 'the request was interrupted while the app was suspended';
 const SUSPENDED_REQUEST_FACTOR = 3;
@@ -672,7 +644,6 @@ export const fetchWithTimeoutAndConsume = async <T>(
     const timeoutId = abortController
         ? setTimeout(() => {
             didTimeout = true;
-
 
             firedAfterSuspension = Date.now() - startedAt > timeoutMs * SUSPENDED_REQUEST_FACTOR;
             abortController.abort(createAbortError(timeoutMessage));
@@ -724,7 +695,6 @@ export const fetchWithTimeoutAndConsume = async <T>(
             );
         } finally {
 
-
             cancelUnlockedResponseBody(response);
         }
     } catch (error) {
@@ -747,7 +717,6 @@ export const fetchWithTimeoutAndConsume = async <T>(
         }
     }
 };
-
 
 export const fetchWithTimeout = (
     url: string,

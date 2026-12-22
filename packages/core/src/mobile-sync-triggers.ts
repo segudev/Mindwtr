@@ -445,8 +445,6 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
       return transition;
     },
 
-    hasPendingLocalChange,
-
     isRuntimeActive: (): boolean => isActive,
 
     dispose: stopRuntime,

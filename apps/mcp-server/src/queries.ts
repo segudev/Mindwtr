@@ -8,7 +8,6 @@ import {
   areaFromSqliteRow,
   buildTaskWhere,
   mapSqliteTaskRow,
-  parseQuickAdd as parseQuickAddCore,
   personFromSqliteRow,
   projectFromSqliteRow,
   sectionFromSqliteRow,
@@ -34,16 +33,6 @@ export type Project = CoreProject & { orderNum?: number };
 export type Area = CoreArea;
 export type Person = CorePerson;
 export type Section = CoreSection;
-export type ProjectRef = Pick<CoreProject, 'id' | 'title'>;
-
-
-export const parseQuickAdd = (input: string, projects: ProjectRef[]): { title: string; props: Partial<Task> } => {
-  const parsed = parseQuickAddCore(input, projects as CoreProject[]);
-  return {
-    title: parsed.title,
-    props: parsed.props as Partial<Task>,
-  };
-};
 
 export type ListTasksInput = {
   status?: TaskStatus | 'all';
@@ -60,7 +49,6 @@ export type ListTasksInput = {
   sortBy?: 'updatedAt' | 'createdAt' | 'dueDate' | 'title' | 'priority';
   sortOrder?: 'asc' | 'desc';
 };
-
 
 export type TaskGeneratedCreateFields = Pick<CoreTask,
   | 'viewSectionIds'
@@ -169,7 +157,6 @@ type PersonSqliteRow = Record<string, unknown> & {
   deletedAt?: string | null;
 };
 
-
 const BASE_TASK_COLUMNS = [...TASK_SQLITE_COLUMNS];
 
 const taskColumnsCache = new WeakMap<DbClient, { hasOrderNum: boolean; insertColumns: string[]; selectColumns: string[] }>();
@@ -193,7 +180,6 @@ const getTaskColumns = (db: DbClient) => {
   }
 };
 
-
 const PRIORITY_SQL_CASE = `CASE priority ${Object.entries(PRIORITY_RANK)
   .map(([priority, rank]) => `WHEN '${priority}' THEN ${rank}`)
   .join(' ')} ELSE 0 END`;
@@ -213,11 +199,9 @@ function mapTaskRow(row: TaskSqliteRow): TaskRow {
 export function listTasks(db: DbClient, input: ListTasksInput): TaskRow[] {
   const { selectColumns } = getTaskColumns(db);
 
-
   if (input.isFocusedToday === true && !selectColumns.includes('isFocusedToday')) {
     return [];
   }
-
 
   const { sql: coreWhere, params: coreParams } = buildTaskWhere({
     status: input.status,
@@ -482,7 +466,6 @@ export function getPerson(db: DbClient, input: GetPersonInput): Person {
   }
   return personFromSqliteRow(row);
 }
-
 
 type NullableExceptBooleans<T> = { [K in keyof T]?: T[K] extends boolean | undefined ? T[K] : T[K] | null };
 

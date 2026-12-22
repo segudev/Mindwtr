@@ -11,11 +11,7 @@ export const SYNC_ENCRYPTION_STATE_KEY = '@mindwtr_sync_encryption_state_v1';
 
 export const SYNC_ENCRYPTION_KEY_KEY = '@mindwtr_sync_encryption_key_v1';
 
-export const BACKGROUND_SYNC_LAST_REGISTERED_INTERVAL_KEY = '@mindwtr_background_sync_last_registered_interval';
-
 export const BACKGROUND_SYNC_FAILURE_STATE_KEY = '@mindwtr_background_sync_failure_state_v1';
-
-export type LegacyBackgroundSyncInterval = 'off' | '15m' | '1h' | '6h';
 
 export type SyncKeyValueStoragePort = {
     getItem(key: string): Promise<string | null>;

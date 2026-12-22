@@ -1,11 +1,10 @@
-import type { AppData, Area, SavedFilter, Task, Project } from './types';
+import type { AppData, SavedFilter, Task, Project } from './types';
 import { TASK_SQLITE_COLUMNS, taskToSqliteRow } from './task-sync-schema';
 import { PROJECT_SQLITE_COLUMNS, projectToSqliteRow } from './project-sync-schema';
-import { AREA_SQLITE_COLUMNS, areaToSqliteRow } from './area-sync-schema';
+
 import { isRecord, toJson } from './entity-sync-schema';
 
 type TaskRowEntry = { row: unknown[]; fingerprint: string };
-
 
 const rawReadRowEntries = new WeakMap<object, TaskRowEntry & { projection: string }>();
 const rawReadSettings = new WeakMap<AppData['settings'], { projection: string; json: string | null }>();
@@ -49,14 +48,6 @@ export const rawReadProjectSnapshot = (project: Project): Project | null => {
     } catch { return null; }
 };
 
-export const rawReadAreaSnapshot = (area: Area): Area => {
-    const snapshot = JSON.parse(JSON.stringify(area)) as Area;
-    const entry = rawReadRowEntries.get(area);
-    if (!entry || entry.projection !== JSON.stringify(areaToSqliteRow(area, ''))) return snapshot;
-    for (const field of ['createdAt', 'updatedAt'] as const)
-        snapshot[field] = entry.row[AREA_SQLITE_COLUMNS.indexOf(field)] as string;
-    return snapshot;
-};
 export const savedFilterSqliteRow = (filter: SavedFilter): unknown[] => {
     const textOr = <T>(value: unknown, fallback: T) => typeof value === 'string' ? value : fallback;
     return [filter.id, textOr(filter.name, ''), textOr(filter.icon, null), textOr(filter.view, ''),
@@ -68,7 +59,6 @@ export const retainRawReadSettingsSnapshot = (source: AppData['settings'], sanit
     const settings = rawReadSettings.get(source);
     if (settings && JSON.stringify(source) === settings.projection && JSON.stringify(sanitized) === settings.projection)
         rawReadSettings.set(sanitized, settings);
-
 
     const sourceFilters = Array.isArray(source?.savedFilters) ? source.savedFilters : [];
     if (!sourceFilters.some((filter) => isRecord(filter) && rawReadRowEntries.has(filter))) return;

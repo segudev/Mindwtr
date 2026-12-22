@@ -116,7 +116,7 @@ const isBun = () => typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
 const createSqliteClient = async (dbPath: string, readonly: boolean) => {
   if (isBun()) {
     const mod = await import('bun:sqlite');
-    const db = readonly ? new mod.Database(dbPath, { readonly: true }) : new mod.Database(dbPath);
+    const db = new mod.Database(dbPath);
     const run = async (sql: string, params: unknown[] = []) => {
       db.prepare(sql).run(params);
     };
@@ -130,6 +130,7 @@ const createSqliteClient = async (dbPath: string, readonly: boolean) => {
     await exec(`PRAGMA busy_timeout = ${CORE_SQLITE_BUSY_TIMEOUT_MS};`);
     await exec('PRAGMA journal_mode = WAL;');
     await exec('PRAGMA foreign_keys = ON;');
+    if (readonly) await exec('PRAGMA query_only = ON;');
     return { client: { run, all, get, exec }, close: () => db.close() };
   }
 

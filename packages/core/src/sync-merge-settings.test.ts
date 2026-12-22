@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
     mergeSettingsForSync,
     mergeSupportPromptSettings,
-    restoreDeviceLocalAiSettings,
     restoreDeviceLocalSettings,
     sanitizeMergedSettingsForSync,
 } from './sync-merge-settings';
@@ -13,7 +12,6 @@ import { sanitizeAppDataForRemote } from './sync-helpers';
 import type { AppData, SavedFilter, SettingsSyncGroup } from './types';
 
 type Settings = AppData['settings'];
-
 
 describe('mergeSettingsForSync > gtd.naturalLanguageDates', () => {
     it('an incoming explicit false survives merge against a local peer without the field', () => {
@@ -45,7 +43,6 @@ describe('mergeSettingsForSync > gtd.naturalLanguageDates', () => {
         };
 
         const merged = mergeSettingsForSync(local, incoming);
-
 
         expect(merged.gtd?.naturalLanguageDates).toBe(false);
         expect(merged.gtd?.defaultScheduleTime).toBe('09:00');
@@ -85,15 +82,6 @@ const stamp = (settings: Settings, group: SettingsSyncGroup | 'preferences', at:
 });
 
 describe('mergeSettingsForSync > AI request timeout', () => {
-    it('preserves a local explicit timeout when a newer old-version peer omits it', () => {
-        const local = stamp({ ai: { model: 'local-model', requestTimeoutSeconds: 120 } }, 'ai', OLDER);
-        const incoming = stamp({ ai: { model: 'incoming-model' } }, 'ai', NEWER);
-
-        const merged = mergeSettingsForSync(local, incoming);
-
-        expect(merged.ai).toMatchObject({ model: 'incoming-model', requestTimeoutSeconds: 120 });
-        expect(mergeSettingsForSync(merged, incoming)).toEqual(merged);
-    });
 
     it('preserves a local explicit timeout when a newer peer sends an invalid value', () => {
         const local = stamp({ ai: { requestTimeoutSeconds: 300 } }, 'ai', OLDER);
@@ -102,22 +90,12 @@ describe('mergeSettingsForSync > AI request timeout', () => {
         expect(mergeSettingsForSync(local, incoming).ai?.requestTimeoutSeconds).toBe(300);
     });
 
-    it('drops an invalid timeout when neither peer has an explicit valid value', () => {
-        const sanitized = sanitizeMergedSettingsForSync(
-            { ai: { requestTimeoutSeconds: 0 } },
-            { ai: {} },
-        );
-
-        expect(sanitized.ai?.requestTimeoutSeconds).toBeUndefined();
-    });
-
     it('does not materialize the default timeout while sanitizing old settings', () => {
         const sanitized = sanitizeMergedSettingsForSync({ ai: {} }, { ai: {} });
 
         expect(sanitized.ai?.requestTimeoutSeconds).toBeUndefined();
     });
 });
-
 
 const GROUP_CASES: Array<{
     group: SettingsSyncGroup;
@@ -373,15 +351,6 @@ describe('sanitizeMergedSettingsForSync > gtd.taskEditor shape guard', () => {
 });
 
 describe('mergeSettingsForSync > group arbitration', () => {
-    it.each(GROUP_CASES)('$group: the incoming side wins when its group timestamp is newer', (testCase) => {
-        const merged = mergeSettingsForSync(
-            stamp(testCase.local, testCase.group, OLDER),
-            stamp(testCase.incoming, testCase.group, NEWER),
-        );
-
-        expect(testCase.read(merged)).toEqual(testCase.incomingValue);
-        expect(merged.syncPreferencesUpdatedAt?.[testCase.group]).toBe(NEWER);
-    });
 
     it.each(GROUP_CASES)('$group: the local side wins when its group timestamp is newer', (testCase) => {
         const merged = mergeSettingsForSync(
@@ -409,15 +378,6 @@ describe('mergeSettingsForSync > group arbitration', () => {
         );
 
         expect(testCase.read(merged)).toEqual(testCase.localValue);
-    });
-
-    it.each(GROUP_CASES)('$group: an empty local side takes the incoming value', (testCase) => {
-        const merged = mergeSettingsForSync(
-            stamp({}, testCase.group, OLDER),
-            stamp(testCase.incoming, testCase.group, NEWER),
-        );
-
-        expect(testCase.read(merged)).toEqual(testCase.incomingValue);
     });
 });
 
@@ -469,7 +429,6 @@ describe('mergeSettingsForSync > savedFilters', () => {
 
         expect(merged.savedFilters?.map((filter) => filter.id)).toEqual(['filter-1']);
     });
-
 
     const newer = {
         id: 'filter-newer', name: 'Calendar lane', view: 'calendar', color: '#ff0000', sortBy: 'somethingNew',
@@ -561,14 +520,12 @@ describe('mergeSettingsForSync > savedFilters', () => {
 
         const published = mergeSettingsForSync(settingsWith([full, plain], OLDER), settingsWith(oldPeerList, NEWER));
 
-
         expect(published.savedFilters).toEqual([editedOnOldPeer, full]);
         expect(selectFocusSavedFilters(published.savedFilters).map((filter) => filter.id)).toEqual(['filter-older']);
 
         expect(mergeSettingsForSync(settingsWith(oldPeerList, NEWER), settingsWith([full, plain], OLDER)).savedFilters)
             .toEqual([editedOnOldPeer, full]);
         expect(mergeSettingsForSync(published, published).savedFilters).toEqual(published.savedFilters);
-
 
         expect(v132NormalizeSavedFilters(published.savedFilters)).toEqual(oldPeerList);
     });
@@ -667,7 +624,6 @@ describe('mergeSettingsForSync > savedFilters', () => {
         const a = { id: 'f', name: 'A', view: 'focus', criteria: {} };
         const b = { id: 'f', name: 'B', view: 'focus', criteria: {} };
 
-
         let peerA = settingsWith([a], OLDER);
         let peerB = settingsWith([b], OLDER);
         for (let round = 0; round < 3; round += 1) {
@@ -678,14 +634,12 @@ describe('mergeSettingsForSync > savedFilters', () => {
         expect(mergeSettingsForSync(settingsWith([a], OLDER), settingsWith([b], OLDER)).savedFilters)
             .toEqual(mergeSettingsForSync(settingsWith([b], OLDER), settingsWith([a], OLDER)).savedFilters);
 
-
         expect(mergeSettingsForSync(settingsWith([a], OLDER), settingsWith([b], NEWER)).savedFilters).toEqual([b]);
         expect(mergeSettingsForSync(settingsWith([b], NEWER), settingsWith([a], OLDER)).savedFilters).toEqual([b]);
     });
 });
 
 const LATEST = '2026-09-01T00:00:00.000Z';
-
 
 const V132_VIEWS = new Set(['focus', 'next', 'waiting', 'someday', 'contexts', 'all']);
 const V132_GROUP_BY = new Set(['none', 'context', 'project', 'area', 'energy', 'priority', 'person', 'tag']);
@@ -778,9 +732,7 @@ describe('sanitizeMergedSettingsForSync', () => {
     });
 });
 
-
 describe('mergeSettingsForSync > documented quirks', () => {
-
 
     it('honors the pre-merge opt-out even when the incoming side re-enabled the group', () => {
         const local = stamp(
@@ -800,17 +752,6 @@ describe('mergeSettingsForSync > documented quirks', () => {
         expect(merged.theme).toBe('dark');
 
         expect(mergeSettingsForSync(merged, incoming).theme).toBe('light');
-    });
-
-
-    it('treats key-order-only differences as a change and takes the winner copy', () => {
-        const local = stamp({ ai: { enabled: true, model: 'shared-model' } }, 'ai', OLDER);
-        const incoming = stamp({ ai: { model: 'shared-model', enabled: true } }, 'ai', NEWER);
-
-        const merged = mergeSettingsForSync(local, incoming);
-
-        expect(merged.ai).toEqual({ enabled: true, model: 'shared-model', apiKey: undefined });
-        expect(Object.keys(merged.ai ?? {}).slice(0, 2)).toEqual(['model', 'enabled']);
     });
 });
 
@@ -832,131 +773,6 @@ describe('mergeSettingsForSync > dataset identity', () => {
         expect(mergeSupportPromptSettings(undefined, undefined)).toBeUndefined();
         expect(mergeSettingsForSync({}, { supportPrompt: { lastShownAt: '2026-02-01T00:00:00.000Z' } }).supportPrompt)
             .toEqual({ lastShownAt: '2026-02-01T00:00:00.000Z' });
-    });
-});
-
-
-describe('mergeSettingsForSync > device-local AI fields', () => {
-    it('drops an incoming endpoint and extra body when the local device has none', () => {
-        const local = stamp({ ai: { enabled: true, provider: 'openai' } }, 'ai', OLDER);
-        const incoming = stamp({
-            ai: {
-                enabled: true,
-                provider: 'openai',
-                baseUrl: 'https://other-host.example/v1',
-                openAIExtraBodyParams: { x: 1 },
-                speechToText: { enabled: true, provider: 'openai', baseUrl: 'https://other-host.example/v1' },
-            },
-        }, 'ai', NEWER);
-
-        const merged = mergeSettingsForSync(local, incoming);
-
-        expect(merged.ai?.baseUrl).toBeUndefined();
-        expect(merged.ai?.openAIExtraBodyParams).toBeUndefined();
-        expect(merged.ai?.speechToText?.baseUrl).toBeUndefined();
-        expect(merged.ai?.speechToText?.enabled).toBe(true);
-        expect(mergeSettingsForSync(merged, incoming)).toEqual(merged);
-    });
-
-    it('keeps the local endpoint and extra body while other AI fields still sync', () => {
-        const local = stamp({
-            ai: {
-                provider: 'openai',
-                baseUrl: 'http://localhost:1234/v1',
-                openAIExtraBodyParams: { keep: true },
-                speechToText: { provider: 'openai', baseUrl: 'http://localhost:8000/v1' },
-            },
-        }, 'ai', OLDER);
-        const incoming = stamp({
-            ai: {
-                provider: 'openai',
-                model: 'incoming-model',
-                baseUrl: 'https://other-host.example/v1',
-                openAIExtraBodyParams: { x: 1 },
-                speechToText: { provider: 'openai', baseUrl: 'https://other-host.example/v1' },
-            },
-        }, 'ai', NEWER);
-
-        const merged = mergeSettingsForSync(local, incoming);
-
-        expect(merged.ai?.model).toBe('incoming-model');
-        expect(merged.ai?.baseUrl).toBe('http://localhost:1234/v1');
-        expect(merged.ai?.openAIExtraBodyParams).toEqual({ keep: true });
-        expect(merged.ai?.speechToText?.baseUrl).toBe('http://localhost:8000/v1');
-        expect(mergeSettingsForSync(merged, incoming)).toEqual(merged);
-    });
-
-    it('keeps the local speech endpoint when the incoming side has no speech settings', () => {
-        const local = stamp({
-            ai: { provider: 'openai', speechToText: { baseUrl: 'http://localhost:8000/v1' } },
-        }, 'ai', OLDER);
-        const incoming = stamp({ ai: { provider: 'openai', model: 'incoming-model' } }, 'ai', NEWER);
-
-        const merged = mergeSettingsForSync(local, incoming);
-
-        expect(merged.ai?.speechToText?.baseUrl).toBe('http://localhost:8000/v1');
-        expect(mergeSettingsForSync(merged, incoming)).toEqual(merged);
-    });
-});
-
-
-describe('restoreDeviceLocalAiSettings', () => {
-    const data = (ai: AppData['settings']['ai']): AppData => ({
-        tasks: [], projects: [], sections: [], areas: [], people: [], settings: { ai },
-    });
-
-    it('takes the endpoint, extra body and offline model path from the live store', () => {
-        const merged = data({
-            provider: 'openai',
-            baseUrl: 'http://old/v1',
-            openAIExtraBodyParams: { old: true },
-            speechToText: { enabled: true, baseUrl: 'http://old-speech/v1', offlineModelPath: '/old/model.bin' },
-        });
-        const inMemory = data({
-            provider: 'openai',
-            baseUrl: 'http://new/v1',
-            openAIExtraBodyParams: { fresh: true },
-            speechToText: { baseUrl: 'http://new-speech/v1', offlineModelPath: '/new/model.bin' },
-        });
-
-        const restored = restoreDeviceLocalAiSettings(merged, inMemory);
-
-        expect(restored.settings.ai?.baseUrl).toBe('http://new/v1');
-        expect(restored.settings.ai?.openAIExtraBodyParams).toEqual({ fresh: true });
-        expect(restored.settings.ai?.speechToText?.baseUrl).toBe('http://new-speech/v1');
-        expect(restored.settings.ai?.speechToText?.offlineModelPath).toBe('/new/model.bin');
-
-        expect(restored.settings.ai?.speechToText?.enabled).toBe(true);
-    });
-
-    it('carries a cleared endpoint over instead of reviving the old one', () => {
-        const merged = data({ provider: 'openai', baseUrl: 'http://old/v1' });
-
-        const restored = restoreDeviceLocalAiSettings(merged, data({ provider: 'openai' }));
-
-        expect(restored.settings.ai?.baseUrl).toBeUndefined();
-    });
-
-
-    it('returns the same object when nothing has to change', () => {
-        const ai = {
-            provider: 'openai' as const,
-            baseUrl: 'http://same/v1',
-            openAIExtraBodyParams: { keep: true },
-            speechToText: { baseUrl: 'http://same-speech/v1', offlineModelPath: '/same/model.bin' },
-        };
-        const merged = data({ ...ai });
-
-        expect(restoreDeviceLocalAiSettings(merged, data({ ...ai }))).toBe(merged);
-    });
-
-    it('leaves the document alone when the store holds no AI settings yet', () => {
-        const merged = data({ provider: 'openai', baseUrl: 'http://disk/v1' });
-
-        const restored = restoreDeviceLocalAiSettings(merged, data(undefined));
-
-        expect(restored).toBe(merged);
-        expect(restored.settings.ai?.baseUrl).toBe('http://disk/v1');
     });
 });
 

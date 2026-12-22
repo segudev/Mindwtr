@@ -3,7 +3,6 @@ import { detach, exact } from './native-host-contract-project-shared';
 import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
 import { addCalendarFeed } from './calendar-settings-model';
 import type { ExternalCalendarSubscription } from './ics';
-import { calendarSubscriptionModules } from './store-calendar-subscription-modules';
 
 export type CalendarSubscriptionAddRequest = { requestId: string; name: string; url: string; defaultName: string; expected: CalendarSubscriptionSettingWitness };
 export type CalendarSubscriptionAddResult = { changed: true; toasts: []; open: null; clearDraft: true };
@@ -33,6 +32,4 @@ export function planCalendarSubscriptionAdd(feeds: readonly ExternalCalendarSubs
 
     return next ? JSON.parse(JSON.stringify(next)) as ExternalCalendarSubscription[] : null;
 }
-
-calendarSubscriptionModules.add = planCalendarSubscriptionAdd;
 

@@ -3,8 +3,7 @@ import {
     clearAttachmentPresenceStamp,
     markAttachmentPresenceReconciled,
 } from './attachment-presence-scope';
-import { computeStableValueFingerprint, computeSyncPayloadFingerprint, type AppData } from '@mindwtr/core';
-import { rememberWebdavCapabilityProof } from './webdav-capability-proof';
+import { computeSyncPayloadFingerprint, type AppData } from '@mindwtr/core';
 
 type MockStoreState = {
     _allTasks: AppData['tasks'];
@@ -76,7 +75,6 @@ const buildResponse = (
     } as Headers,
     text: async () => body,
 
-
     arrayBuffer: async () => {
         const bytes = new TextEncoder().encode(body);
         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -90,139 +88,6 @@ const buildResponse = (
     },
 } as unknown as Response);
 
-const REMOTE_FENCE_NAME = '.mindwtr-sync-fence-v1.json';
-const REMOTE_FENCE_SERVER_DATE = 'Wed, 26 Aug 2026 12:00:00 GMT';
-
-
-const withRemoteMutationFence = (
-    delegate: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
-) => {
-    let bytes: Uint8Array | null = null;
-    let version = 0;
-    const currentVersion = () => `fence-v${version}`;
-    const bodyBytes = (body: BodyInit | null | undefined): Uint8Array => {
-        if (body instanceof Uint8Array) return new Uint8Array(body);
-        if (body instanceof ArrayBuffer) return new Uint8Array(body);
-        throw new Error('expected byte-array fence body');
-    };
-
-    return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const method = init?.method ?? 'GET';
-        const headers = new Headers(init?.headers);
-        const apiArg = headers.get('Dropbox-API-Arg');
-        const dropboxArg = apiArg ? JSON.parse(apiArg) as {
-            path?: string;
-            mode?: { '.tag'?: string; update?: string };
-        } : null;
-        const deleteArg = url.endsWith('/delete_v2') && typeof init?.body === 'string'
-            ? JSON.parse(init.body) as { path?: string; parent_rev?: string }
-            : null;
-        const isWebdavFence = url.includes(REMOTE_FENCE_NAME);
-        const isDropboxFence = dropboxArg?.path === `/${REMOTE_FENCE_NAME}`
-            || deleteArg?.path === `/${REMOTE_FENCE_NAME}`;
-
-        if (!isDropboxFence && url.endsWith('/get_metadata') && typeof init?.body === 'string') {
-            const metadataArg = JSON.parse(init.body) as { path?: string };
-            if (metadataArg.path?.startsWith('/attachments/')) {
-                return buildResponse(409, JSON.stringify({
-                    error_summary: 'path/not_found/...',
-                    error: { '.tag': 'path', path: { '.tag': 'not_found' } },
-                }));
-            }
-        }
-
-        if (!isWebdavFence && !isDropboxFence) return delegate(input, init);
-
-        if (method === 'GET' || url.endsWith('/download')) {
-            if (!bytes) {
-                return isDropboxFence
-                    ? buildResponse(409, '{"error_summary":"path/not_found/"}', { date: REMOTE_FENCE_SERVER_DATE })
-                    : buildResponse(404, '', { date: REMOTE_FENCE_SERVER_DATE });
-            }
-            return buildResponse(200, new TextDecoder().decode(bytes), {
-                date: REMOTE_FENCE_SERVER_DATE,
-                ...(isDropboxFence
-                    ? { 'dropbox-api-result': JSON.stringify({ rev: currentVersion() }) }
-                    : { etag: `"${currentVersion()}"` }),
-            });
-        }
-
-        if (method === 'PUT' || url.endsWith('/upload')) {
-            const expected = isDropboxFence
-                ? dropboxArg?.mode?.['.tag'] === 'update' ? dropboxArg.mode.update : null
-                : headers.get('if-match')?.replace(/^"|"$/g, '') ?? null;
-            const createOnly = isDropboxFence
-                ? dropboxArg?.mode?.['.tag'] === 'add'
-                : headers.get('if-none-match') === '*';
-            if ((bytes && createOnly) || (bytes && expected !== currentVersion()) || (!bytes && expected)) {
-                return buildResponse(isDropboxFence ? 409 : 412, '', { date: REMOTE_FENCE_SERVER_DATE });
-            }
-            bytes = bodyBytes(init?.body);
-            version += 1;
-            return buildResponse(isDropboxFence ? 200 : 201, JSON.stringify({ rev: currentVersion() }), {
-                date: REMOTE_FENCE_SERVER_DATE,
-            });
-        }
-
-        if (method === 'DELETE' || url.endsWith('/delete_v2')) {
-            const expected = isDropboxFence
-                ? deleteArg?.parent_rev
-                : headers.get('if-match')?.replace(/^"|"$/g, '');
-            if (!bytes || expected !== currentVersion()) {
-                return buildResponse(isDropboxFence ? 409 : 412, '', { date: REMOTE_FENCE_SERVER_DATE });
-            }
-            bytes = null;
-            return buildResponse(204, '', { date: REMOTE_FENCE_SERVER_DATE });
-        }
-
-        throw new Error(`unexpected fence ${method}`);
-    });
-};
-
-const createRuntimeWebdavCapabilityFetch = (documentBody: string) => {
-    let probeBytes: Uint8Array | null = null;
-    let probeVersion = 0;
-    return withRemoteMutationFence(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const method = init?.method ?? 'GET';
-        const headers = new Headers(init?.headers);
-        if (!url.includes('.mindwtr-etag-probe-')) {
-            if (method === 'PUT') return buildResponse(200, '', { etag: '"pending-write"' });
-            if (method !== 'GET') throw new Error(`unexpected document ${method}`);
-            return buildResponse(200, documentBody, { etag: '"pending-read"' });
-        }
-        if (method === 'GET') {
-            if (!probeBytes) return buildResponse(404, '');
-            return buildResponse(
-                200,
-                new TextDecoder().decode(probeBytes),
-                { etag: `"probe-v${probeVersion}"` },
-            );
-        }
-        if (method === 'PUT') {
-            const body = init?.body;
-            if (!(body instanceof Uint8Array)) throw new Error('expected byte-array probe body');
-            const currentEtag = probeBytes ? `"probe-v${probeVersion}"` : null;
-            if (probeBytes && headers.get('if-none-match') === '*') return buildResponse(412, '');
-            if (probeBytes && headers.has('if-match') && headers.get('if-match') !== currentEtag) {
-                return buildResponse(412, '');
-            }
-            probeBytes = new Uint8Array(body);
-            probeVersion += 1;
-            return buildResponse(currentEtag ? 204 : 201, '');
-        }
-        if (method === 'DELETE') {
-            if (!probeBytes || headers.get('if-match') !== `"probe-v${probeVersion}"`) {
-                return buildResponse(412, '');
-            }
-            probeBytes = null;
-            return buildResponse(204, '');
-        }
-        throw new Error(`unexpected ${method}`);
-    });
-};
-
 const invokeMock = vi.hoisted(() => vi.fn());
 const invokeWithFileSyncLeaseMock = vi.hoisted(() => vi.fn());
 const markLocalWriteMock = vi.hoisted(() => vi.fn());
@@ -235,10 +100,6 @@ const useTaskStoreGetStateMock = vi.hoisted(() => vi.fn());
 const logInfoMock = vi.hoisted(() => vi.fn());
 const logWarnMock = vi.hoisted(() => vi.fn());
 const logSyncErrorMock = vi.hoisted(() => vi.fn());
-const ensureCloudKitReadyMock = vi.hoisted(() => vi.fn());
-const readRemoteCloudKitMock = vi.hoisted(() => vi.fn());
-const writeRemoteCloudKitMock = vi.hoisted(() => vi.fn());
-const commitCloudKitChangeTokenMock = vi.hoisted(() => vi.fn());
 const externalCalendarGetMock = vi.hoisted(() => vi.fn());
 const externalCalendarSetMock = vi.hoisted(() => vi.fn());
 const fsMocks = vi.hoisted(() => ({
@@ -253,10 +114,8 @@ const fsMocks = vi.hoisted(() => ({
     remove: vi.fn(),
     readDir: vi.fn(),
 
-
     stat: vi.fn().mockRejectedValue(new Error('not stubbed')),
 }));
-
 
 const syncFsMocks = vi.hoisted(() => ({
     abandonAttachmentGeneration: vi.fn(),
@@ -296,14 +155,12 @@ vi.mock('@tauri-apps/api/path', () => pathMocks);
 
 const syncServiceModulePromise = import('./sync-service');
 
-
 const ESTABLISHED_FILE_LOCATION_SCOPE = JSON.stringify(['file', '/sync/data.json']);
 
 describe('desktop sync-service runtime', () => {
     beforeEach(async () => {
         const syncServiceModule = await syncServiceModulePromise;
         await syncServiceModule.SyncService.resetForTests();
-
 
         (syncServiceModule.SyncService as any).didMigrate = true;
         vi.clearAllMocks();
@@ -347,16 +204,6 @@ describe('desktop sync-service runtime', () => {
         externalCalendarGetMock.mockResolvedValue([]);
         externalCalendarSetMock.mockResolvedValue(undefined);
         logSyncErrorMock.mockResolvedValue(null);
-        ensureCloudKitReadyMock.mockResolvedValue(undefined);
-        readRemoteCloudKitMock.mockResolvedValue({
-            tasks: [],
-            projects: [],
-            sections: [],
-            areas: [],
-            people: [],
-            settings: {},
-        });
-        writeRemoteCloudKitMock.mockResolvedValue(undefined);
 
         fsMocks.exists.mockImplementation(async (path: string) => path === 'mindwtr/attachments/doc.txt');
         fsMocks.mkdir.mockResolvedValue(undefined);
@@ -459,10 +306,6 @@ describe('desktop sync-service runtime', () => {
             sanitizeLogMessage: (value: string) => value,
             getExternalCalendars: externalCalendarGetMock as typeof externalCalendarGetMock,
             setExternalCalendars: externalCalendarSetMock as typeof externalCalendarSetMock,
-            ensureCloudKitReady: ensureCloudKitReadyMock as typeof ensureCloudKitReadyMock,
-            readRemoteCloudKit: readRemoteCloudKitMock as typeof readRemoteCloudKitMock,
-            writeRemoteCloudKit: writeRemoteCloudKitMock as typeof writeRemoteCloudKitMock,
-            commitCloudKitChangeToken: commitCloudKitChangeTokenMock as typeof commitCloudKitChangeTokenMock,
         });
     }, 30_000);
 
@@ -508,7 +351,6 @@ describe('desktop sync-service runtime', () => {
         expect(fsMocks.writeFile).not.toHaveBeenCalled();
         expect(syncFsMocks.rename).not.toHaveBeenCalled();
     });
-
 
     describe('fresh join on the file backend (#1138 / #1119 stamp)', () => {
         it('skips the attachment prepare phase until a cycle has completed against this location', async () => {
@@ -681,7 +523,6 @@ describe('desktop sync-service runtime', () => {
             }],
         };
 
-
         const editedDuringSync: AppData = {
             ...structuredClone(mergedData),
             tasks: [{
@@ -691,7 +532,6 @@ describe('desktop sync-service runtime', () => {
             }],
         };
         expect(computeSyncPayloadFingerprint(editedDuringSync)).not.toBe(computeSyncPayloadFingerprint(mergedData));
-
 
         const renderedStatuses: Array<{ inFlight: boolean; queued: boolean }> = [];
         let pendingStatus: { inFlight: boolean; queued: boolean } | null = null;
@@ -779,7 +619,6 @@ describe('desktop sync-service runtime', () => {
             throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
         });
 
-
         logWarnMock.mockImplementation(() => {
             throw new Error('log sink offline');
         });
@@ -856,7 +695,6 @@ describe('desktop sync-service runtime', () => {
         const result = await syncServiceModule.SyncService.performSync();
         const saveDataCalls = invokeMock.mock.calls.filter(([command]) => command === 'save_data');
         const savedData = saveDataCalls[saveDataCalls.length - 1]?.[1]?.data as AppData | undefined;
-
 
         expect(result).toEqual({ success: true, skipped: 'requeued' });
         expect(saveDataCalls).toHaveLength(1);
@@ -985,83 +823,6 @@ describe('desktop sync-service runtime', () => {
         );
     });
 
-    it('uses a session-only WebDAV config for its proving round trip', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: [],
-        };
-        const pendingRemote: AppData = {
-            tasks: [],
-            projects: [],
-            sections: [],
-            areas: [],
-            people: [],
-            settings: {},
-        };
-        const httpFetchMock = createRuntimeWebdavCapabilityFetch(JSON.stringify(pendingRemote));
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_data') return structuredClone(pendingRemote);
-            if (command === 'save_data') return undefined;
-            if (command === 'get_webdav_password') return 'persisted-password';
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
-            getTauriFetch: async () => httpFetchMock as unknown as typeof fetch,
-        });
-        performSyncCycleMock.mockImplementation(async (io: {
-            readLocal: () => Promise<AppData>;
-            readRemote: () => Promise<AppData | null>;
-            writeLocal: (data: AppData) => Promise<AppData | void>;
-            writeRemote: (data: AppData) => Promise<void>;
-        }) => {
-            const local = await io.readLocal();
-            await expect(io.readRemote()).resolves.toEqual(pendingRemote);
-            const candidate = await io.writeLocal(local) ?? local;
-            await io.writeRemote(candidate);
-            return { status: 'success', stats: emptyStats, data: candidate };
-        });
-
-        const result = await syncServiceModule.SyncService.performSync({
-            activationProbe: true,
-            manual: true,
-            configOverride: {
-                backend: 'webdav',
-                webdav: {
-                    url: 'https://pending.example.com/mindwtr',
-                    username: 'pending-user',
-                    password: 'pending-password',
-                    allowInsecureHttp: false,
-                },
-            },
-        });
-
-        expect(result).toEqual({ success: true, stats: emptyStats });
-        expect(httpFetchMock.mock.calls.some(([input, init]) => (
-            String(input).includes(REMOTE_FENCE_NAME) && init?.method === 'PUT'
-        ))).toBe(true);
-        expect(httpFetchMock.mock.calls.some(([input, init]) => (
-            String(input).includes(REMOTE_FENCE_NAME) && init?.method === 'DELETE'
-        ))).toBe(true);
-        expect(invokeMock).not.toHaveBeenCalledWith('get_sync_backend', undefined);
-        expect(invokeMock).not.toHaveBeenCalledWith('get_webdav_config', undefined);
-        expect(invokeMock).not.toHaveBeenCalledWith('webdav_get_json', undefined);
-        expect(invokeMock).not.toHaveBeenCalledWith('webdav_put_json', expect.anything());
-        expect(httpFetchMock).toHaveBeenCalledWith(
-            'https://pending.example.com/mindwtr/data.json',
-            expect.objectContaining({
-                headers: expect.objectContaining({
-                    Authorization: `Basic ${btoa('pending-user:pending-password')}`,
-                }),
-            }),
-        );
-        expect(invokeMock.mock.calls.some(([command]) => command === 'save_data')).toBe(false);
-        expect(applySyncedDataToStoreMock).not.toHaveBeenCalled();
-        expect(externalCalendarGetMock).not.toHaveBeenCalled();
-        expect(externalCalendarSetMock).not.toHaveBeenCalled();
-    });
-
     it('does not persist candidate remote data when a desktop activation probe write fails', async () => {
         const syncServiceModule = await syncServiceModulePromise;
         storeStateRef.current = {
@@ -1084,7 +845,7 @@ describe('desktop sync-service runtime', () => {
             people: [],
             settings: {},
         };
-        const httpFetchMock = withRemoteMutationFence(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const httpFetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
             if (init?.method === 'PUT') throw new Error('candidate remote write failed');
             return buildResponse(200, JSON.stringify(pendingRemote), { etag: '"pending-read"' });
         });
@@ -1098,7 +859,6 @@ describe('desktop sync-service runtime', () => {
                 people: [],
                 settings: {},
             } satisfies AppData;
-            if (command === 'get_webdav_password') return 'persisted-password';
             throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
         });
         syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
@@ -1125,11 +885,10 @@ describe('desktop sync-service runtime', () => {
             activationProbe: true,
             manual: true,
             configOverride: {
-                backend: 'webdav',
-                webdav: {
-                    url: 'https://pending.example.com/mindwtr',
-                    username: 'pending-user',
-                    password: 'pending-password',
+                backend: 'cloud',
+                cloud: {
+                    url: 'https://pending.example.com/v1/data',
+                    token: 'pending-token',
                     allowInsecureHttp: false,
                 },
             },
@@ -1386,101 +1145,6 @@ describe('desktop sync-service runtime', () => {
         }
     });
 
-    const runCloudKitCycle = async (options: Record<string, unknown>, writeFails = false, remote?: AppData | null) => {
-        const syncServiceModule = await syncServiceModulePromise;
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'get_sync_backend') return 'off';
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_data') return structuredClone(localData);
-            if (command === 'save_data') return undefined;
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        readRemoteCloudKitMock.mockResolvedValue(remote === undefined ? { ...structuredClone(localData), settings: { theme: 'dark' } } : remote);
-        if (writeFails) writeRemoteCloudKitMock.mockRejectedValue(new Error('CloudKit upload failed'));
-        performSyncCycleMock.mockImplementation(async (io: {
-            readLocal: () => Promise<AppData>;
-            readRemote: () => Promise<AppData | null>;
-            writeLocal: (data: AppData) => Promise<AppData | void>;
-            writeRemote: (data: AppData) => Promise<void>;
-        }) => {
-            const local = await io.readLocal();
-            const remote = await io.readRemote();
-            const merged: AppData = { ...local, settings: { ...remote?.settings, theme: 'light' } };
-            const written = await io.writeLocal(merged) ?? merged;
-            await io.writeRemote(written);
-            return { status: 'success', stats: emptyStats, data: written };
-        });
-        return syncServiceModule.SyncService.performSync(options);
-    };
-
-    it('commits the CloudKit change token only after a sync cycle stored what it read and wrote', async () => {
-        const result = await runCloudKitCycle({ backendOverride: 'cloudkit' });
-
-        expect(result.success).toBe(true);
-        expect(readRemoteCloudKitMock).toHaveBeenCalled();
-        expect(commitCloudKitChangeTokenMock).toHaveBeenCalledTimes(1);
-        expect(commitCloudKitChangeTokenMock.mock.invocationCallOrder[0])
-            .toBeGreaterThan(writeRemoteCloudKitMock.mock.invocationCallOrder[0]);
-    });
-
-    it('commits the CloudKit change token once when an idle sync reads no remote changes', async () => {
-        const result = await runCloudKitCycle({ backendOverride: 'cloudkit' }, false, null);
-
-        expect(result.success).toBe(true);
-        expect(readRemoteCloudKitMock).toHaveBeenCalled();
-        expect(commitCloudKitChangeTokenMock).toHaveBeenCalledTimes(1);
-    });
-
-    it('never commits the CloudKit change token for an activation probe', async () => {
-        const result = await runCloudKitCycle({ activationProbe: true, manual: true, configOverride: { backend: 'cloudkit' } });
-
-        expect(readRemoteCloudKitMock).toHaveBeenCalled();
-        expect(result.success).toBe(true);
-        expect(commitCloudKitChangeTokenMock).not.toHaveBeenCalled();
-    });
-
-    it('does not commit the CloudKit change token when the cycle fails after the read', async () => {
-        const result = await runCloudKitCycle({ backendOverride: 'cloudkit' }, true);
-
-        expect(result.success).toBe(false);
-        expect(readRemoteCloudKitMock).toHaveBeenCalled();
-        expect(commitCloudKitChangeTokenMock).not.toHaveBeenCalled();
-    });
-
-    it('supports a one-off CloudKit sync before the backend is persisted', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'get_sync_backend') return 'off';
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_data') return structuredClone(localData);
-            if (command === 'save_data') return undefined;
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        performSyncCycleMock.mockImplementation(async (io: {
-            readLocal: () => Promise<AppData>;
-            readRemote: () => Promise<AppData | null>;
-        }) => {
-            const merged = await io.readLocal();
-            expect(await io.readRemote()).toEqual({
-                tasks: [],
-                projects: [],
-                sections: [],
-                areas: [],
-                people: [],
-                settings: {},
-            });
-            return { status: 'success', stats: emptyStats, data: merged };
-        });
-
-        const result = await syncServiceModule.SyncService.performSync({ backendOverride: 'cloudkit' });
-
-        expect(result).toEqual({ success: true, stats: emptyStats });
-        expect(ensureCloudKitReadyMock).toHaveBeenCalledTimes(1);
-        expect(readRemoteCloudKitMock).toHaveBeenCalledTimes(1);
-        expect(invokeMock).not.toHaveBeenCalledWith('get_sync_backend', undefined);
-    });
-
     it('skips file-sync writes when remote data only differs by device-local sync history', async () => {
         const syncServiceModule = await syncServiceModulePromise;
         const localSyncedData: AppData = {
@@ -1564,671 +1228,5 @@ describe('desktop sync-service runtime', () => {
 
         expect(result).toEqual({ success: true, stats: emptyStats });
         expect(invokeMock.mock.calls.some(([command]) => command === 'write_sync_file')).toBe(false);
-    });
-
-    it('skips CloudKit writes when the sanitized remote payload is unchanged', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        const syncedData: AppData = {
-            tasks: [],
-            projects: [],
-            sections: [],
-            areas: [],
-            people: [],
-            settings: {
-                syncPreferences: { appearance: true },
-                theme: 'dark',
-            },
-        };
-
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: [],
-            _allProjects: [],
-            _allSections: [],
-            _allAreas: [],
-            settings: structuredClone(syncedData.settings),
-        };
-        readRemoteCloudKitMock.mockResolvedValue(structuredClone(syncedData));
-
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'get_sync_backend') return 'off';
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_data') return structuredClone(syncedData);
-            if (command === 'save_data') return undefined;
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        performSyncCycleMock.mockImplementation(async (io: {
-            readLocal: () => Promise<AppData>;
-            readRemote: () => Promise<AppData | null>;
-            writeLocal: (data: AppData) => Promise<void>;
-            writeRemote: (data: AppData) => Promise<void>;
-        }) => {
-            const local = await io.readLocal();
-            const remote = await io.readRemote();
-            expect(remote).toEqual(syncedData);
-            await io.writeRemote(remote ?? syncedData);
-            await io.writeLocal(local);
-            return { status: 'success', stats: emptyStats, data: local };
-        });
-
-        const result = await syncServiceModule.SyncService.performSync({ backendOverride: 'cloudkit' });
-
-        expect(result).toEqual({ success: true, stats: emptyStats });
-        expect(writeRemoteCloudKitMock).not.toHaveBeenCalled();
-    });
-
-    it('skips the full WebDAV merge when local and remote fingerprints are unchanged', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        const syncedData: AppData = {
-            tasks: [],
-            projects: [],
-            sections: [],
-            areas: [],
-            people: [],
-            settings: {},
-        };
-        const remoteFingerprint = 'webdav:v1:etag="fast"';
-        const scope = computeStableValueFingerprint({
-            backend: 'webdav',
-            url: 'https://sync.example.com/data.json',
-            username: 'user',
-        });
-        const headFetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-            expect(String(input)).toBe('https://sync.example.com/data.json');
-            expect(init?.method).toBe('HEAD');
-            return buildResponse(200, '', { etag: '"fast"', 'content-length': '2' });
-        });
-
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: syncedData.tasks,
-            _allProjects: [],
-            _allSections: [],
-            _allAreas: [],
-            settings: {},
-        };
-        getInMemoryAppDataSnapshotMock.mockReturnValue(syncedData);
-        localStorage.setItem('mindwtr-fast-sync-state-v1', JSON.stringify({
-            scope,
-            localFingerprint: computeSyncPayloadFingerprint(syncedData),
-            remoteFingerprint,
-            checkedAt: '2026-05-07T00:00:00.000Z',
-        }));
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'get_sync_backend') return 'webdav';
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_webdav_config') {
-                return {
-                    url: 'https://sync.example.com/data.json',
-                    username: 'user',
-                    password: 'pass',
-                    hasPassword: true,
-                    allowInsecureHttp: false,
-                };
-            }
-            if (command === 'get_data') return structuredClone(syncedData);
-            if (command === 'save_data') return undefined;
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        rememberWebdavCapabilityProof({
-            url: 'https://sync.example.com/data.json',
-            username: 'user',
-            allowInsecureHttp: false,
-        });
-        syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
-            getTauriFetch: async () => headFetchMock as unknown as typeof fetch,
-        });
-
-        const result = await syncServiceModule.SyncService.performSync();
-
-        expect(result).toEqual({ success: true, skipped: 'unchanged' });
-        expect(performSyncCycleMock).not.toHaveBeenCalled();
-        expect(headFetchMock).toHaveBeenCalled();
-        expect(headFetchMock.mock.calls.some(([input, init]) =>
-            init?.method === 'HEAD' || (typeof Request !== 'undefined' && input instanceof Request && input.method === 'HEAD')
-        )).toBe(true);
-
-
-        expect(headFetchMock.mock.calls).toHaveLength(1);
-        expect(invokeMock.mock.calls.some(([command]) => command === 'save_data')).toBe(false);
-        expect(JSON.parse(localStorage.getItem('mindwtr-local-sync-status-v1') ?? '{}')).toMatchObject({
-            lastSyncStatus: 'success',
-        });
-        expect(storeStateRef.current.updateSettings).not.toHaveBeenCalled();
-        expect(fsMocks.readFile).not.toHaveBeenCalled();
-    });
-
-    it('keeps an edit made after the unchanged WebDAV check read local data pending for auto sync', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        const syncedData: AppData = { tasks: [], projects: [], sections: [], areas: [], people: [], settings: {} };
-        const remoteFingerprint = 'webdav:v1:etag="fast"';
-        const scope = computeStableValueFingerprint({
-            backend: 'webdav',
-            url: 'https://sync.example.com/data.json',
-            username: 'user',
-        });
-        const headFetchMock = vi.fn(async () => buildResponse(200, '', { etag: '"fast"', 'content-length': '2' }));
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: syncedData.tasks,
-            _allProjects: [],
-            _allSections: [],
-            _allAreas: [],
-            settings: {},
-            lastDataChangeAt: 1_000,
-        };
-        getInMemoryAppDataSnapshotMock.mockReturnValue(syncedData);
-        localStorage.setItem('mindwtr-fast-sync-state-v1', JSON.stringify({
-            scope,
-            localFingerprint: computeSyncPayloadFingerprint(syncedData),
-            remoteFingerprint,
-            checkedAt: '2026-05-07T00:00:00.000Z',
-        }));
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'get_sync_backend') return 'webdav';
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_webdav_config') {
-                return {
-                    url: 'https://sync.example.com/data.json',
-                    username: 'user',
-                    password: 'pass',
-                    hasPassword: true,
-                    allowInsecureHttp: false,
-                };
-            }
-            if (command === 'get_data') return structuredClone(syncedData);
-            if (command === 'save_data') return undefined;
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        rememberWebdavCapabilityProof({
-            url: 'https://sync.example.com/data.json',
-            username: 'user',
-            allowInsecureHttp: false,
-        });
-        syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
-            getTauriFetch: async () => headFetchMock as unknown as typeof fetch,
-        });
-        const setItem = localStorage.setItem.bind(localStorage);
-        const setItemSpy = vi.spyOn(localStorage, 'setItem').mockImplementation((name: string, value: string) => {
-            if (name === 'mindwtr-fast-sync-state-v1') storeStateRef.current.lastDataChangeAt = 2_000;
-            setItem(name, value);
-        });
-
-        try {
-            await expect(syncServiceModule.SyncService.performSync()).resolves.toEqual({ success: true, skipped: 'unchanged' });
-        } finally {
-            setItemSpy.mockRestore();
-        }
-
-        expect(storeStateRef.current.lastDataChangeAt).toBe(2_000);
-        expect(syncServiceModule.SyncService.hasPendingLocalChangesForAutoSync()).toBe(true);
-    });
-
-    it('reuses the fast-check local snapshot when falling back to a full WebDAV sync', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        const syncedData: AppData = {
-            tasks: [],
-            projects: [],
-            sections: [],
-            areas: [],
-            people: [],
-            settings: {},
-        };
-        const remoteChangedData: AppData = {
-            ...syncedData,
-            settings: {
-                syncPreferences: { appearance: true },
-                theme: 'dark',
-            },
-        };
-        const cachedRemoteFingerprint = 'webdav:v1:etag="old"';
-        const freshRemoteFingerprint = 'webdav:v1:etag="new"';
-        const scope = computeStableValueFingerprint({
-            backend: 'webdav',
-            url: 'https://sync.example.com/data.json',
-            username: 'user',
-        });
-        const headFetchMock = withRemoteMutationFence(async (input: RequestInfo | URL, init?: RequestInit) => {
-            expect(String(input)).toBe('https://sync.example.com/data.json');
-            expect(init?.method).toBe('HEAD');
-            return buildResponse(200, '', { etag: '"new"', 'content-length': '2' });
-        });
-
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: [],
-            _allProjects: [],
-            _allSections: [],
-            _allAreas: [],
-            settings: {},
-        };
-        getInMemoryAppDataSnapshotMock.mockReturnValue(syncedData);
-        localStorage.setItem('mindwtr-fast-sync-state-v1', JSON.stringify({
-            scope,
-            localFingerprint: computeSyncPayloadFingerprint(syncedData),
-            remoteFingerprint: cachedRemoteFingerprint,
-            checkedAt: '2026-05-07T00:00:00.000Z',
-        }));
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'get_sync_backend') return 'webdav';
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_webdav_config') {
-                return {
-                    url: 'https://sync.example.com/data.json',
-                    username: 'user',
-                    password: 'pass',
-                    hasPassword: true,
-                    allowInsecureHttp: false,
-                };
-            }
-            if (command === 'get_data') return structuredClone(syncedData);
-            if (command === 'webdav_get_json') {
-                return {
-                    data: structuredClone(remoteChangedData),
-                    exists: true,
-                    strongEtag: '"remote-v2"',
-                };
-            }
-            if (command === 'save_data') return undefined;
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        rememberWebdavCapabilityProof({
-            url: 'https://sync.example.com/data.json',
-            username: 'user',
-            allowInsecureHttp: false,
-        });
-        syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
-            getTauriFetch: async () => headFetchMock as unknown as typeof fetch,
-        });
-        performSyncCycleMock.mockImplementation(async (io: {
-            readLocal: () => Promise<AppData>;
-            readRemote: () => Promise<AppData | null>;
-        }) => {
-            const local = await io.readLocal();
-            const remote = await io.readRemote();
-            expect(local.tasks).toEqual([]);
-            expect(remote?.settings.theme).toBe('dark');
-            return { status: 'success', stats: emptyStats, data: remoteChangedData };
-        });
-
-        const result = await syncServiceModule.SyncService.performSync();
-
-        const getDataCalls = invokeMock.mock.calls.filter(([command]) => command === 'get_data');
-        expect(result).toEqual({ success: true, stats: emptyStats });
-        expect(getDataCalls).toHaveLength(1);
-        expect(performSyncCycleMock).toHaveBeenCalledTimes(1);
-        expect(headFetchMock).toHaveBeenCalled();
-        expect(freshRemoteFingerprint).not.toBe(cachedRemoteFingerprint);
-    });
-
-    it('proves a first Dropbox connection with attachments using only the staged credential handle', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        fsMocks.stat.mockResolvedValue({ mtime: new Date('2026-01-01T00:00:00.000Z'), size: 3 });
-        const fetchMock = withRemoteMutationFence(async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            if (url === 'https://content.dropboxapi.com/2/files/upload') {
-                expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer first-connect-token');
-                return buildResponse(200, '{"rev":"attachment-rev"}');
-            }
-            if (url === 'https://content.dropboxapi.com/2/files/download') {
-                expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer first-connect-token');
-                return buildResponse(200, JSON.stringify({
-                    tasks: [],
-                    projects: [],
-                    sections: [],
-                    areas: [],
-                    people: [],
-                    settings: {},
-                }), { 'dropbox-api-result': '{"rev":"data-rev"}' });
-            }
-            throw new Error(`Unexpected Dropbox fetch input: ${url}`);
-        });
-        vi.spyOn(syncServiceModule.SyncService, 'getDropboxAppKey').mockResolvedValue('dropbox-app-key');
-        syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
-            getTauriFetch: async () => fetchMock as unknown as typeof fetch,
-        });
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: structuredClone(localData.tasks),
-            _allProjects: [],
-            _allSections: [],
-            _allAreas: [],
-            _allPeople: [],
-            settings: {},
-        };
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_data') return structuredClone(localData);
-            if (command === 'get_dropbox_access_token') {
-                if (args?.credentialHandle !== 'first-connect-handle') {
-                    throw new Error('Dropbox is not connected');
-                }
-                return 'first-connect-token';
-            }
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        performSyncCycleMock.mockImplementation(async (io: {
-            prepareRemoteWrite: (data: AppData) => Promise<AppData>;
-            readLocal: () => Promise<AppData>;
-            readRemote: () => Promise<AppData | null>;
-            writeRemote: (data: AppData) => Promise<void>;
-        }) => {
-            const candidateLocal = await io.readLocal();
-            expect(candidateLocal.tasks[0]?.attachments?.[0]).toMatchObject({
-                uri: '/data/mindwtr/attachments/doc.txt',
-            });
-            await io.readRemote();
-            const provenCandidate = await io.prepareRemoteWrite(candidateLocal);
-            expect(provenCandidate.tasks[0]?.attachments?.[0]).toMatchObject({
-                cloudKey: 'attachments/att-1.txt',
-                localStatus: 'available',
-            });
-            await io.writeRemote(provenCandidate);
-            return { status: 'success', stats: emptyStats, data: provenCandidate };
-        });
-
-        try {
-            const result = await syncServiceModule.SyncService.performSync({
-                activationProbe: true,
-                configOverride: {
-                    backend: 'cloud',
-                    cloudProvider: 'dropbox',
-                    dropboxCredentialHandle: 'first-connect-handle',
-                },
-                manual: true,
-            });
-
-            expect(result).toEqual(expect.objectContaining({ success: true }));
-            expect(fetchMock.mock.calls.some(([, init]) => (
-                new Headers(init?.headers).get('Dropbox-API-Arg')?.includes(REMOTE_FENCE_NAME)
-            ))).toBe(true);
-            const tokenCalls = invokeMock.mock.calls.filter(([command]) => (
-                command === 'get_dropbox_access_token'
-            ));
-            expect(tokenCalls.length).toBeGreaterThan(0);
-            expect(tokenCalls.every(([, args]) => (
-                args?.credentialHandle === 'first-connect-handle'
-            ))).toBe(true);
-        } finally {
-            vi.restoreAllMocks();
-        }
-    });
-
-    it('never falls back to the old Dropbox account while refreshing reconnect attachment credentials', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        fsMocks.stat.mockResolvedValue({ mtime: new Date('2026-01-01T00:00:00.000Z'), size: 3 });
-        let attachmentUploadAttempts = 0;
-        const authorizationHeaders: string[] = [];
-        const fetchMock = withRemoteMutationFence(async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            const authorization = new Headers(init?.headers).get('Authorization') ?? '';
-            authorizationHeaders.push(authorization);
-            if (url === 'https://content.dropboxapi.com/2/files/upload') {
-                attachmentUploadAttempts += 1;
-                return attachmentUploadAttempts === 1
-                    ? buildResponse(401, 'expired candidate token')
-                    : buildResponse(200, '{"rev":"attachment-rev"}');
-            }
-            if (url === 'https://content.dropboxapi.com/2/files/download') {
-                return buildResponse(200, JSON.stringify({
-                    tasks: [],
-                    projects: [],
-                    sections: [],
-                    areas: [],
-                    people: [],
-                    settings: {},
-                }), { 'dropbox-api-result': '{"rev":"data-rev"}' });
-            }
-            throw new Error(`Unexpected Dropbox fetch input: ${url}`);
-        });
-        vi.spyOn(syncServiceModule.SyncService, 'getDropboxAppKey').mockResolvedValue('dropbox-app-key');
-        syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
-            getTauriFetch: async () => fetchMock as unknown as typeof fetch,
-        });
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: structuredClone(localData.tasks),
-            _allProjects: [],
-            _allSections: [],
-            _allAreas: [],
-            _allPeople: [],
-            settings: {},
-        };
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_data') return structuredClone(localData);
-            if (command === 'get_dropbox_access_token') {
-                if (!args?.credentialHandle) return 'durable-old-account-token';
-                return args.forceRefresh
-                    ? 'refreshed-new-account-token'
-                    : 'new-account-token';
-            }
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        performSyncCycleMock.mockImplementation(async (io: {
-            prepareRemoteWrite: (data: AppData) => Promise<AppData>;
-            readLocal: () => Promise<AppData>;
-            readRemote: () => Promise<AppData | null>;
-            writeRemote: (data: AppData) => Promise<void>;
-        }) => {
-            const candidateLocal = await io.readLocal();
-            await io.readRemote();
-            const provenCandidate = await io.prepareRemoteWrite(candidateLocal);
-            await io.writeRemote(provenCandidate);
-            return { status: 'success', stats: emptyStats, data: provenCandidate };
-        });
-
-        try {
-            const result = await syncServiceModule.SyncService.performSync({
-                activationProbe: true,
-                configOverride: {
-                    backend: 'cloud',
-                    cloudProvider: 'dropbox',
-                    dropboxCredentialHandle: 'reconnect-handle',
-                },
-                manual: true,
-            });
-
-            expect(result).toEqual(expect.objectContaining({ success: true }));
-            expect(invokeMock).toHaveBeenCalledWith('get_dropbox_access_token', {
-                clientId: 'dropbox-app-key',
-                credentialHandle: 'reconnect-handle',
-                forceRefresh: false,
-            });
-            expect(invokeMock).toHaveBeenCalledWith('get_dropbox_access_token', {
-                clientId: 'dropbox-app-key',
-                credentialHandle: 'reconnect-handle',
-                forceRefresh: true,
-            });
-            expect(authorizationHeaders).toContain('Bearer new-account-token');
-            expect(authorizationHeaders).toContain('Bearer refreshed-new-account-token');
-            expect(authorizationHeaders).not.toContain('Bearer durable-old-account-token');
-        } finally {
-            vi.restoreAllMocks();
-        }
-    });
-
-    it('keeps a staged Dropbox handle bound to both initial and refreshed token resolution', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        const remoteData: AppData = {
-            tasks: [],
-            projects: [],
-            sections: [],
-            areas: [],
-            people: [],
-            settings: {},
-        };
-        let downloadAttempts = 0;
-        const fetchMock = withRemoteMutationFence(async (input: RequestInfo | URL) => {
-            if (String(input) !== 'https://content.dropboxapi.com/2/files/download') {
-                throw new Error(`Unexpected Dropbox fetch input: ${String(input)}`);
-            }
-            downloadAttempts += 1;
-            return downloadAttempts === 1
-                ? buildResponse(401, 'expired token')
-                : buildResponse(200, JSON.stringify(remoteData), {
-                    'dropbox-api-result': '{"rev":"rev-candidate"}',
-                });
-        });
-        vi.spyOn(syncServiceModule.SyncService, 'getDropboxAppKey').mockResolvedValue('dropbox-app-key');
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: [],
-            _allProjects: [],
-            _allSections: [],
-            _allAreas: [],
-            _allPeople: [],
-            settings: {},
-        };
-        syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
-            getTauriFetch: async () => fetchMock as unknown as typeof fetch,
-        });
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_data') return structuredClone(remoteData);
-            if (command === 'get_dropbox_access_token') {
-                return args?.forceRefresh
-                    ? 'refreshed-staged-access-token'
-                    : 'staged-access-token';
-            }
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        performSyncCycleMock.mockImplementation(async (io: {
-            readRemote: () => Promise<AppData | null>;
-        }) => {
-            const remote = await io.readRemote();
-            return { status: 'success', stats: emptyStats, data: remote ?? remoteData };
-        });
-
-        try {
-            const result = await syncServiceModule.SyncService.performSync({
-                activationProbe: true,
-                configOverride: {
-                    backend: 'cloud',
-                    cloudProvider: 'dropbox',
-                    dropboxCredentialHandle: 'opaque-candidate-handle',
-                },
-                manual: true,
-            });
-
-            expect(result).toEqual(expect.objectContaining({ success: true }));
-            expect(invokeMock).toHaveBeenCalledWith('get_dropbox_access_token', {
-                clientId: 'dropbox-app-key',
-                credentialHandle: 'opaque-candidate-handle',
-                forceRefresh: false,
-            });
-            expect(invokeMock).toHaveBeenCalledWith('get_dropbox_access_token', {
-                clientId: 'dropbox-app-key',
-                credentialHandle: 'opaque-candidate-handle',
-                forceRefresh: true,
-            });
-        } finally {
-            vi.restoreAllMocks();
-        }
-    });
-
-    it('falls back to browser fetch when native Dropbox download returns an empty body', async () => {
-        const syncServiceModule = await syncServiceModulePromise;
-        const dropboxRemoteData: AppData = {
-            tasks: [
-                {
-                    id: 'remote-task-1',
-                    title: 'Remote from Dropbox',
-                    status: 'next',
-                    tags: [],
-                    contexts: [],
-                    createdAt: '2026-04-23T00:00:00.000Z',
-                    updatedAt: '2026-04-23T00:00:00.000Z',
-                },
-            ],
-            projects: [],
-            sections: [],
-            areas: [],
-            people: [],
-            settings: {},
-        };
-        const localDropboxData: AppData = {
-            tasks: [],
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: {},
-        };
-        const nativeFetchMock = withRemoteMutationFence(async (input: RequestInfo | URL) => {
-            if (String(input) === 'https://content.dropboxapi.com/2/files/download') {
-                return buildResponse(200, '', { 'dropbox-api-result': '{"rev":"rev-native"}' });
-            }
-            throw new Error(`Unexpected native fetch input: ${String(input)}`);
-        });
-        const browserFetchMock = vi.fn(async (input: RequestInfo | URL) => {
-            if (String(input) === 'https://content.dropboxapi.com/2/files/download') {
-                return buildResponse(200, JSON.stringify(dropboxRemoteData), { 'dropbox-api-result': '{"rev":"rev-browser"}' });
-            }
-            throw new Error(`Unexpected browser fetch input: ${String(input)}`);
-        });
-        const originalFetch = globalThis.fetch;
-
-        globalThis.fetch = browserFetchMock as unknown as typeof fetch;
-        storeStateRef.current = {
-            ...storeStateRef.current,
-            _allTasks: [],
-            _allProjects: [],
-            _allSections: [],
-            _allAreas: [],
-            settings: {},
-        };
-
-        invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-            if (command === 'get_sync_backend') return 'cloud';
-            if (command === 'get_sync_cloud_provider') return 'dropbox';
-            if (command === 'get_dropbox_access_token') return 'dropbox-token';
-            if (command === 'create_data_snapshot') return undefined;
-            if (command === 'get_data') return structuredClone(localDropboxData);
-            if (command === 'save_data') return undefined;
-            throw new Error(`Unexpected command: ${command} ${JSON.stringify(args)}`);
-        });
-        syncServiceModule.__syncServiceTestUtils.setDependenciesForTests({
-            getTauriFetch: async () => nativeFetchMock as unknown as typeof fetch,
-        });
-        vi.spyOn(syncServiceModule.SyncService, 'getDropboxAppKey').mockResolvedValue('dropbox-app-key');
-        performSyncCycleMock.mockImplementation(async (io: {
-            readLocal: () => Promise<AppData>;
-            readRemote: () => Promise<AppData | null>;
-            writeLocal: (data: AppData) => Promise<void>;
-        }) => {
-            const remote = await io.readRemote();
-            expect(remote).toEqual(dropboxRemoteData);
-            await io.writeLocal(remote ?? localDropboxData);
-            return { status: 'success', stats: emptyStats, data: remote ?? localDropboxData };
-        });
-
-        try {
-            const result = await syncServiceModule.SyncService.performSync();
-
-            expect(result).toEqual({ success: true, stats: emptyStats });
-            const nativeDocumentCalls = nativeFetchMock.mock.calls.filter(([, init]) => {
-                const apiArg = new Headers(init?.headers).get('Dropbox-API-Arg');
-                return apiArg?.includes('"path":"/data.json"');
-            });
-            expect(nativeDocumentCalls).toHaveLength(1);
-            expect(browserFetchMock).toHaveBeenCalledTimes(1);
-            expect(logInfoMock).toHaveBeenCalledWith(
-                'Retrying Dropbox remote read with browser fetch fallback',
-                expect.objectContaining({ scope: 'sync' }),
-            );
-            expect(logInfoMock).toHaveBeenCalledWith(
-                'Recovered Dropbox remote read via browser fetch fallback',
-                expect.objectContaining({ scope: 'sync' }),
-            );
-            expect(invokeMock).toHaveBeenCalledWith('save_data', {
-                data: dropboxRemoteData,
-                baselineEntities: {
-                    observedEntityIds: entityIds(),
-                },
-            });
-        } finally {
-            globalThis.fetch = originalFetch;
-            vi.restoreAllMocks();
-        }
     });
 });

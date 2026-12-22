@@ -159,14 +159,6 @@ export const planSectionToProject = (
     return { ok: true, preview, command: JSON.parse(JSON.stringify(command)) as PreparedSectionToProject };
 };
 
-export const replanSectionToProject = (command: PreparedSectionToProject): SectionToProjectPreparation =>
-    planSectionToProject({
-        _allProjects: command.areaProjects,
-        _allSections: [command.section.before],
-        _allTasks: command.sectionTasks,
-        _allAreas: command.area ? [command.area] : [],
-    }, command.sectionId, command.projectId, command.preparedAt, command.deviceIdBefore, command.deviceIdToInitialize);
-
 export const prepareSectionToProject = (
     state: ConversionState & Pick<TaskStore, 'settings'>,
     sectionId: string,

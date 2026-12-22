@@ -67,11 +67,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
@@ -930,7 +929,7 @@ private fun DeadlineMarkers(model: InboxViewModel, markers: List<JSONObject>, la
 private fun DayBlock(model: InboxViewModel, item: JSONObject, dayKey: String, extent: Int, lane: Dp) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
-    val haptics = LocalHapticFeedback.current
+    val haptics = LocalView.current
     val event = item.getString("kind") == "event"
     val place = blockBox(item, lane, if (event) 16.dp else 24.dp)
     val projected = item.optBoolean("projected")
@@ -970,13 +969,14 @@ private fun DayBlock(model: InboxViewModel, item: JSONObject, dayKey: String, ex
             .pointerInput(item.getString("id"), pressable) { detectTapGestures { if (pressable && idle) calendar.openItem(item) } }
             .then(if (movable) Modifier.pointerInput(item.getString("id"), extent) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { dragging = true; shift = 0f; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                    onDragStart = { dragging = true; shift = 0f; haptics.haptic(Haptic.Lift) },
                     onDragEnd = {
                         val timed = itemNow.getJSONObject("timed")
                         val top = timed.getInt("startMinutes").coerceAtLeast(0) * PPM + shift / density
                         val minutes = ((top / PPM / SNAP_MINUTES).roundToInt() * SNAP_MINUTES).coerceIn(0, extent - timed.getInt("durationMinutes"))
                         dragging = false
                         shift = 0f
+                        haptics.haptic(Haptic.Drop)
                         if (idle) calendar.move(itemNow, dayNow, minutes)
                     },
                     onDragCancel = { dragging = false; shift = 0f },

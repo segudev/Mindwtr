@@ -8,7 +8,6 @@ import { sanitizeAttachmentCloudKeyForSyncMerge } from './sync-normalization';
 export const PENDING_REMOTE_ATTACHMENT_DELETE_MAX_ATTEMPTS = 12;
 export const PENDING_REMOTE_ATTACHMENT_DELETE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-
 export function settingsWithPurgedParentAttachmentDeletes(
     settings: AppData['settings'],
     tasks: readonly Task[],
@@ -41,12 +40,6 @@ export function settingsWithPurgedParentAttachmentDeletes(
     }
     return added ? { ...settings, attachments: { ...settings.attachments,
         pendingRemoteDeletes: [...pending.values()] } } : settings;
-}
-
-export interface CleanupResult {
-    orphanedCount: number;
-    cleanedIds: string[];
-    errors: Array<{ id: string; error: string }>;
 }
 
 export type AttachmentCleanupPolicyAttachment = Pick<Attachment, 'id' | 'uri'> & {
@@ -86,7 +79,6 @@ export function findOrphanedAttachments<T extends AttachmentCleanupPolicyAttachm
     return Array.from(allAttachments.values()).filter((attachment) => !activeReferenceIds.has(attachment.id));
 }
 
-
 function findPurgedParentAttachmentIds(appData: AppData): Set<string> {
     const ids = new Set<string>();
     for (const task of appData.tasks) {
@@ -99,7 +91,6 @@ function findPurgedParentAttachmentIds(appData: AppData): Set<string> {
     }
     return ids;
 }
-
 
 const attachmentHasFreshCleanupWork = (
     attachment: Attachment,
@@ -118,7 +109,6 @@ const attachmentHasFreshCleanupWork = (
 export function hasFreshAttachmentCleanupWork(appData: AppData): boolean {
     const pendingRemoteDeletes = normalizePendingRemoteDeletes(appData.settings.attachments?.pendingRemoteDeletes);
     const held = heldRestoreUndoAttachments();
-
 
     if (
         pendingRemoteDeletes.some(
@@ -176,7 +166,6 @@ export type AttachmentCleanupLifecycleOptions = {
     deleteRemoteAttachment?: AttachmentCleanupRemoteDelete;
     resolveRemoteDeleteAttachment?: () => Promise<AttachmentCleanupRemoteDelete | undefined>;
 
-
     shouldRetainRemoteAttachment?: (target: AttachmentCleanupRemoteTarget) => boolean;
     now?: () => string;
     maxAttachmentTargets?: number;
@@ -200,12 +189,10 @@ const isLocalSyncAbortError = (error: unknown): boolean => (
     error instanceof Error && error.name === 'LocalSyncAbort'
 );
 
-
 export function normalizeAttachmentCleanupUri(uri?: string): string | undefined {
     if (!uri) return undefined;
     if (/^https?:\/\//i.test(uri) || uri.startsWith('content://')) return undefined;
     let path = uri.replace(/^file:\/\//i, '').replace(/\\/g, '/');
-
 
     if (/^\/[a-z]:\//i.test(path)) path = path.slice(1);
     try {
@@ -213,7 +200,6 @@ export function normalizeAttachmentCleanupUri(uri?: string): string | undefined 
     } catch {
 
     }
-
 
     path = path.replace(
         /^\/private(?=\/var\/mobile\/Containers\/Data\/Application\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/)/,
@@ -257,7 +243,6 @@ export function isAttachmentLocalResourceReferenced(
     return Boolean(localUri && references.localUris.has(localUri));
 }
 
-
 export function shouldDeleteAttachmentLocalResource(
     attachment: Pick<AttachmentCleanupPolicyAttachment, 'uri' | 'deletedAt' | 'localStatus'>,
     references: LiveAttachmentResourceReferences,
@@ -273,16 +258,10 @@ export function isAttachmentCloudResourceReferenced(
     return Boolean(attachment.cloudKey && references.cloudKeys.has(attachment.cloudKey));
 }
 
-
 let restoreUndoHold: LiveAttachmentResourceReferences | null = null;
-
 
 export function holdRestoreUndoAttachments(references: LiveAttachmentResourceReferences): void {
     restoreUndoHold = references;
-}
-
-export function resetRestoreUndoAttachmentHold(): void {
-    restoreUndoHold = null;
 }
 
 const heldRestoreUndoAttachments = (): LiveAttachmentResourceReferences | null => restoreUndoHold;
@@ -294,7 +273,6 @@ const isRestoreUndoAttachmentHeld = (
     isAttachmentLocalResourceReferenced(attachment, held!)
     || isAttachmentCloudResourceReferenced({ cloudKey: sanitizeAttachmentCloudKeyForSyncMerge(attachment.cloudKey) }, held!)
 );
-
 
 export async function markMissingLocalAttachmentFiles(
     data: AppData,
@@ -324,7 +302,6 @@ export async function markMissingLocalAttachmentFiles(
     return applyAttachmentPatches(data, patches);
 }
 
-
 export type AttachmentCleanupApplyResult = {
     lastCleanupAt: string;
     pendingRemoteDeletes?: readonly PendingRemoteAttachmentDelete[];
@@ -332,12 +309,9 @@ export type AttachmentCleanupApplyResult = {
     processedOrphanedIds?: Iterable<string>;
     reachedBatchLimit?: boolean;
 
-
     removableAttachmentIds?: Iterable<string>;
 
-
     processedFileTombstoneIds?: Iterable<string>;
-
 
     clearedCloudKeys?: Iterable<string>;
 };
@@ -471,7 +445,6 @@ export async function runAttachmentCleanupLifecycle(
     const orphanedIds = new Set(orphanedAttachments.map((attachment) => attachment.id));
     const purgedParentAttachmentIds = findPurgedParentAttachmentIds(options.appData);
 
-
     const pendingCloudKeys = new Set(previousPendingByCloudKey.keys());
     const hasFreshWork = (attachment: Attachment) => (
         attachmentHasFreshCleanupWork(attachment, purgedParentAttachmentIds.has(attachment.id), pendingCloudKeys, null)
@@ -501,7 +474,6 @@ export async function runAttachmentCleanupLifecycle(
         }
         if (!cloudKey) continue;
         if (isAttachmentCloudResourceReferenced({ cloudKey }, liveResourceReferences)) {
-
 
             clearedCloudKeys.add(cloudKey);
             continue;
@@ -563,7 +535,6 @@ export async function runAttachmentCleanupLifecycle(
         processedRemoteTargetCount += 1;
         if (options.shouldRetainRemoteAttachment?.(target)) {
 
-
             clearedCloudKeys.add(target.cloudKey);
             continue;
         }
@@ -582,7 +553,6 @@ export async function runAttachmentCleanupLifecycle(
             await deleteRemoteAttachment(target);
             clearedCloudKeys.add(target.cloudKey);
         } catch (error) {
-
 
             if (isLocalSyncAbortError(error)) throw error;
             if (getErrorStatus(error) === 404 || options.isRemoteMissingError?.(error)) {
@@ -626,7 +596,6 @@ export async function runAttachmentCleanupLifecycle(
         orphanedAttachments,
         processedOrphanedIds,
         reachedBatchLimit,
-
 
         shouldInvalidateFastSyncState: removableAttachmentIds.length > 0 || clearedCloudKeys.size > 0,
     };

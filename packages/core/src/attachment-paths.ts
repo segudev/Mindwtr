@@ -2,9 +2,7 @@ import { normalizeCloudUrl } from './sync-helpers';
 import { isSha256Hex } from './attachment-hash';
 import type { Attachment } from './types';
 
-
 export const ATTACHMENTS_DIR_NAME = 'attachments';
-
 
 export const extractExtension = (value?: string): string => {
     if (!value) return '';
@@ -14,12 +12,10 @@ export const extractExtension = (value?: string): string => {
     return match ? match[0].toLowerCase() : '';
 };
 
-
 export const buildCloudKey = (attachment: Attachment): string => {
     const ext = extractExtension(attachment.title) || extractExtension(attachment.uri);
     return `${ATTACHMENTS_DIR_NAME}/${attachment.id}${ext}`;
 };
-
 
 export const buildFileSyncGenerationCloudKey = (
     attachment: Attachment,
@@ -35,20 +31,8 @@ export const buildFileSyncGenerationCloudKey = (
 
 const FILE_SYNC_GENERATION_CLOUD_KEY_PATTERN = /^attachments\/[^/]+\.[a-f0-9]{64}(?:\.[a-z0-9]{1,8})?$/;
 
-
 export const isFileSyncGenerationCloudKey = (value: unknown): value is string =>
     typeof value === 'string' && FILE_SYNC_GENERATION_CLOUD_KEY_PATTERN.test(value);
-
-
-export const getBaseSyncUrl = (fullUrl: string): string => {
-    const trimmed = fullUrl.replace(/\/+$/, '');
-    if (trimmed.toLowerCase().endsWith('.json')) {
-        const lastSlash = trimmed.lastIndexOf('/');
-        return lastSlash >= 0 ? trimmed.slice(0, lastSlash) : trimmed;
-    }
-    return trimmed;
-};
-
 
 export const getCloudBaseUrl = (fullUrl: string): string =>
     normalizeCloudUrl(fullUrl).slice(0, -'/data'.length);

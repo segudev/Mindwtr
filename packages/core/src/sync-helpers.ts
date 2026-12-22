@@ -149,12 +149,6 @@ export const assertNoPendingAttachmentUploads = (data: AppData): void => {
     assertNoPendingUploadList(findPendingAttachmentUploads(data));
 };
 
-export const assertNoPendingAttachmentContentReplacements = (data: AppData): void => {
-    assertNoPendingUploadList(
-        findPendingAttachmentUploads(data).filter((item) => item.reason === 'content-replacement'),
-    );
-};
-
 export const hasPendingSyncSideEffects = (data: AppData): boolean => (
     Boolean(data.settings.pendingRemoteWriteAt)
     || findPendingAttachmentUploads(data).length > 0

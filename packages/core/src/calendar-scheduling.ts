@@ -8,14 +8,11 @@ import { getTaskDateCoherenceIssues, type TaskDateCoherenceIssue } from './task-
 import { isTaskActionable } from './task-status';
 import type { Area, CustomTimeEstimate, Project, Task, TimeEstimate, TimeEstimateFilterValue, TimeEstimatePreset } from './types';
 
-
 type TranslateFn = (key: string) => string;
 
 type CalendarLabelOptions = {
 
-
     t?: TranslateFn;
-
 
     locale?: string;
 };
@@ -38,12 +35,10 @@ export const CALENDAR_TIME_ESTIMATE_OPTIONS: Array<{ estimate: TimeEstimatePrese
     { estimate: '4hr', minutes: 240 },
 ];
 
-
 export const TIME_ESTIMATE_OPTIONS: TimeEstimate[] = [
     ...CALENDAR_TIME_ESTIMATE_OPTIONS.map((option) => option.estimate),
     '4hr+',
 ];
-
 
 export const TIME_ESTIMATE_FILTER_OPTIONS: TimeEstimateFilterValue[] = ['none', ...TIME_ESTIMATE_OPTIONS];
 
@@ -184,7 +179,6 @@ export function formatTimeEstimateLabel(estimate: TimeEstimate, options?: Calend
         case '4hr': return formatI18nTemplate(t('units.hoursShort'), { hours: 4 });
         case '4hr+': return formatI18nTemplate(t('units.hoursPlusShort'), { hours: 4 });
         default: {
-
 
             const minutes = timeEstimateToMinutes(estimate);
             const hours = Math.floor(minutes / 60);
@@ -355,7 +349,6 @@ export function parseCalendarTimeOnDate(
     date: Date,
     value: string,
 
-
     _options?: { timeFormat?: string; locale?: string },
 ): Date | null {
     const trimmed = value.trim();
@@ -391,7 +384,6 @@ export function formatCalendarDurationLabel(minutes: number, options?: CalendarL
     const hours = minutes / 60;
     const hoursValue = Number.isInteger(hours)
         ? String(hours)
-
 
         : new Intl.NumberFormat(options?.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(hours);
     return formatI18nTemplate(t('units.hoursShort'), { hours: hoursValue });
@@ -502,7 +494,6 @@ export function isSlotFreeForDay(options: IsSlotFreeOptions): boolean {
     return !intervals.some((interval) => overlaps(startMs, endMs, interval.start, interval.end));
 }
 
-
 const CALENDAR_PUSH_LINK_SCHEME_RE = /^(?:https?|mailto):/i;
 const CALENDAR_PUSH_MIRROR_START = '[Mindwtr Calendar Mirror]';
 const CALENDAR_PUSH_MIRROR_END = '[/Mindwtr Calendar Mirror]';
@@ -531,14 +522,8 @@ function formatCalendarPushTaskMarker(taskId: string): string {
     return line ? `${CALENDAR_PUSH_MIRROR_START}\n${line}\n${CALENDAR_PUSH_MIRROR_END}` : '';
 }
 
-export function notesCarryCalendarPushTaskMarker(notes: unknown, markerLine: string): boolean {
-    return typeof notes === 'string' && notes.split(/\r\n?|\n/).some((line) => line.replace(/[ \t\u00a0]+$/, '') === markerLine);
-}
-
-
 export function hasCalendarPushTaskMarker(description: unknown): boolean {
     if (typeof description !== 'string') return false;
-
 
     const normalized = description.replace(/\r\n?/g, '\n').replace(/[ \t\u00a0]+$/gm, '').trim();
     CALENDAR_PUSH_MIRROR_RE.lastIndex = 0;
@@ -603,7 +588,6 @@ export interface CalendarPushEventFields {
     url: string | null;
 }
 
-
 export function buildCalendarPushEventFields(
     task: Pick<Task, 'id' | 'attachments' | 'description' | 'status' | 'timeEstimate'>,
     context: CalendarPushEventContext = {},
@@ -618,7 +602,6 @@ export function buildCalendarPushEventFields(
     }
     const statusLabel = context.statusLabel?.trim() || formatCalendarPushStatusLabel(task.status);
     if (statusLabel) metaLines.push(`Status: ${statusLabel}`);
-
 
     if (task.timeEstimate) {
         const effortLabel = context.effortLabel?.trim() || formatCalendarPushEffortLabel(task.timeEstimate);

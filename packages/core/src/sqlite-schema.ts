@@ -1,6 +1,5 @@
 export const SQLITE_SCHEMA_VERSION = 18;
 
-
 export const SQLITE_BASE_SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -267,7 +266,6 @@ CREATE INDEX IF NOT EXISTS idx_saved_filters_view ON saved_filters(view);
 
 export type FtsMaintenanceTrigger = { name: string; sql: string };
 
-
 export const FTS_MAINTENANCE_TRIGGERS: readonly FtsMaintenanceTrigger[] = [
     {
         name: 'tasks_ai',
@@ -342,4 +340,3 @@ CREATE VIRTUAL TABLE IF NOT EXISTS projects_fts USING fts5(
 ${FTS_MAINTENANCE_TRIGGERS.map((trigger) => trigger.sql).join('\n\n')}
 `;
 
-export const SQLITE_SCHEMA = `${SQLITE_BASE_SCHEMA}\n${SQLITE_FTS_SCHEMA}`;

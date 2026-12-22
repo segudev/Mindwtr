@@ -1,10 +1,6 @@
-
-
-
 import type { AppTheme, TaskStatus } from './types';
 
 export type ThemeColorScheme = 'light' | 'dark';
-
 
 export type ThemeStatusPreset = 'eink' | 'nord' | 'sepia' | 'oled' | 'catppuccin-macchiato' | 'dracula' | 'gruvbox-light' | 'gruvbox-dark';
 
@@ -19,7 +15,6 @@ export type ThemeDescriptor = {
 
     desktop: boolean;
 };
-
 
 export const THEME_DESCRIPTORS = {
     'light': { scheme: 'light', statusPreset: null, desktop: true },
@@ -37,14 +32,11 @@ export const THEME_DESCRIPTORS = {
     'gruvbox-dark': { scheme: 'dark', statusPreset: 'gruvbox-dark', desktop: true },
 } as const satisfies Record<Exclude<AppTheme, 'system'>, ThemeDescriptor>;
 
-
 const DESCRIPTOR_BY_THEME = new Map<string, ThemeDescriptor>(Object.entries(THEME_DESCRIPTORS));
-
 
 export function themeDescriptor(theme: string | null | undefined): ThemeDescriptor | undefined {
     return theme ? DESCRIPTOR_BY_THEME.get(theme) : undefined;
 }
-
 
 export function resolveThemeColorScheme(theme: AppTheme, systemScheme: ThemeColorScheme): ThemeColorScheme {
     const scheme = themeDescriptor(theme)?.scheme;
@@ -58,7 +50,6 @@ export function resolveThemeStatusPreset(theme: AppTheme, systemScheme: ThemeCol
 
 const TASK_STATUSES: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'reference', 'done', 'archived'];
 
-
 export const tone = (hex: string): StatusColorSet => ({ bg: `${hex}26`, text: hex, border: hex });
 
 const buildPalette = (hues: Record<TaskStatus, string>): StatusPalette => {
@@ -66,7 +57,6 @@ const buildPalette = (hues: Record<TaskStatus, string>): StatusPalette => {
     for (const status of TASK_STATUSES) palette[status] = tone(hues[status]);
     return palette;
 };
-
 
 export const STATUS_COLORS: StatusPalette = {
     'inbox': { bg: '#6B728020', text: '#6B7280', border: '#6B7280' },
@@ -78,10 +68,6 @@ export const STATUS_COLORS: StatusPalette = {
     'archived': { bg: '#6B728020', text: '#6B7280', border: '#6B7280' },
 };
 
-export function getStatusColor(status: TaskStatus): StatusColorSet {
-    return STATUS_COLORS[status] || STATUS_COLORS['inbox'];
-}
-
 const DARK_STATUS_COLORS = buildPalette({
     inbox: '#9CA3AF',
     next: '#60A5FA',
@@ -91,7 +77,6 @@ const DARK_STATUS_COLORS = buildPalette({
     done: '#4ADE80',
     archived: '#9CA3AF',
 });
-
 
 const NORD_STATUS_COLORS = buildPalette({
     inbox: '#81A1C1',
@@ -103,7 +88,6 @@ const NORD_STATUS_COLORS = buildPalette({
     archived: '#81A1C1',
 });
 
-
 const SEPIA_STATUS_COLORS = buildPalette({
     inbox: '#9C6F3C',
     next: '#509550',
@@ -113,7 +97,6 @@ const SEPIA_STATUS_COLORS = buildPalette({
     done: '#725A5A',
     archived: '#9C6F3C',
 });
-
 
 const CATPPUCCIN_MACCHIATO_STATUS_COLORS = buildPalette({
     inbox: '#939ab7',
@@ -125,9 +108,7 @@ const CATPPUCCIN_MACCHIATO_STATUS_COLORS = buildPalette({
     archived: '#939ab7',
 });
 
-
 const DRACULA_STATUS_COLORS = buildPalette({
-
 
     inbox: '#adb5cb',
     next: '#bd93f9',
@@ -138,7 +119,6 @@ const DRACULA_STATUS_COLORS = buildPalette({
     archived: '#adb5cb',
 });
 
-
 const GRUVBOX_LIGHT_STATUS_COLORS = buildPalette({
     inbox: '#504945',
     next: '#075f70',
@@ -148,7 +128,6 @@ const GRUVBOX_LIGHT_STATUS_COLORS = buildPalette({
     done: '#665c54',
     archived: '#504945',
 });
-
 
 const GRUVBOX_DARK_STATUS_COLORS = buildPalette({
     inbox: '#a89984',
@@ -169,7 +148,6 @@ const EINK_STATUS_COLORS = buildPalette({
     done: '#000000',
     archived: '#000000',
 });
-
 
 export const STATUS_COLORS_BY_THEME: Record<ThemeStatusPreset | ThemeColorScheme, StatusPalette> = {
     light: STATUS_COLORS,

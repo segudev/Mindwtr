@@ -8,7 +8,7 @@ import { resolveNonDoneTaskSortBy } from './task-list-sort-options';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { getTaskMetadataFilterVisibility } from './task-metadata-filter-visibility';
 import { readFilterState } from './native-host-contract-menu-views';
-import { resolveListFilterState, type ListFilterState, type ResolvedListFilter } from './list-filter-state';
+import { type ListFilterState, type ResolvedListFilter } from './list-filter-state';
 import { record } from './native-host-contract-project-shared';
 
 export type NativeProjectBulkParams = { projectId: string; showCompleted: boolean; completedCollapsed: boolean;
@@ -61,11 +61,4 @@ export const nativeProjectTaskModel = (data: NativeProjectTaskListData, sources:
         collapsedSectionIds: collapsedSectionIds === undefined ? undefined : new Set(collapsedSectionIds),
         showEmptySections: collapsedSectionIds !== undefined && sources.options.allowAdd && !resolved?.hasActive, t });
 };
-export const nativeProjectSelectableTasks = (data: NativeProjectTaskListData, params: NativeProjectBulkParams) => {
-    const sources = nativeProjectTaskSources(data, params.projectId, params.showCompleted);
-    if (!sources || sources.options.readOnly || sources.project.purgedAt) return [];
-    const t = (key: string) => key;
-    const resolved = resolveListFilterState(params.filters, { visibility: nativeProjectFilterVisibility(sources, data.settings), t });
-    return nativeProjectTaskModel(data, sources, params.completedCollapsed, resolved, t, params.collapsedSectionIds)
-        .items.flatMap(item => item.type === 'task' ? [item.task] : []);
-};
+

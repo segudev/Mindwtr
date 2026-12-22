@@ -129,8 +129,9 @@ fun WeeklyReview(model: InboxViewModel) = with(model.menu) {
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            val rows = shown?.let { lingering(model, it.view.getJSONObject("content").getString("step"), it.items, MenuItem::key, MenuItem::row) }.orEmpty()
             if (shown != null && labels != null) LazyColumn(Modifier.fillMaxSize().testTag("review-step-scroll"), contentPadding = PaddingValues(20.dp)) {
-                weeklyContent(model, shown, labels)
+                weeklyContent(model, shown, rows, labels)
                 if (shown.items.size < shown.total) item(key = "more") {
                     if (current?.optString("id") == "someday" || current?.optString("id") == "completed") {
                         TextButton(onClick = { loadMore() }, enabled = idle, modifier = Modifier.testTag("weekly-review-more")) { Text(t("common.more")) }
@@ -246,10 +247,9 @@ private fun LazyListScope.emptyLine(text: String, icon: ImageVector? = null) = i
 
 
 @OptIn(ExperimentalLayoutApi::class)
-private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, labels: JSONObject) {
+private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, rows: List<MenuItem>, labels: JSONObject) {
     val menu = model.menu
     val content = shown.view.getJSONObject("content")
-    val rows = { list: List<MenuItem> -> items(list, key = { it.key }) { item -> item.row?.let { ReviewRow(model, it) } } }
     when (content.getString("step")) {
         "inbox" -> {
             item(key = "inbox") {
@@ -271,13 +271,13 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
                     MindSweepLink(labels.getString("mindSweep"), enabled = menu.idle) { menu.openMindSweep() }
                 }
             }
-            rows(shown.items)
-            content.menuText("empty")?.let { emptyLine(it, Lucide.CheckCircle2Thin) }
+            items(rows, key = { it.key }) { item -> item.row?.let { Box(rowMotion()) { ReviewRow(model, it) } } }
+            content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it, Lucide.CheckCircle2Thin) }
         }
         "stale" -> {
             stepHeading(Lucide.History, labels.getString("stale"), labels.getString("staleDesc"))
 
-            projectEntries(model, shown.items, labels)
+            projectEntries(model, rows, labels)
             val projects = shown.collection("staleProjects")
             items(projects, key = { "stale:${it.getString("id")}" }) { project -> InfoCard(project.getString("title"), project.getString("daysLabel")) }
             if (projects.size < shown.collectionTotal("staleProjects")) item(key = "stale-more") { MoreChip(menu.idle) { menu.loadCollection("staleProjects") } }
@@ -306,21 +306,21 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
         }
         "waiting" -> {
             stepHeading(Lucide.Clock, labels.getString("waitingDesc"), labels.getString("waitingGuide"))
-            content.menuText("empty")?.let { emptyLine(it) }
+            content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it) }
 
-            val split = shown.items.indexOfFirst { it.json.optBoolean("scheduled") }.takeIf { it >= 0 } ?: shown.items.size
-            val later = shown.items.subList(split, shown.items.size)
+            val split = rows.indexOfFirst { it.json.optBoolean("scheduled") }.takeIf { it >= 0 } ?: rows.size
+            val later = rows.subList(split, rows.size)
             val reactivate = labels.getString("reactivate")
-            deferredRows(model, shown.items.subList(0, split), reactivate)
+            deferredRows(model, rows.subList(0, split), reactivate)
             content.optJSONObject("scheduled")?.let { scheduled ->
                 val open = menu.own("weekly").optBoolean("scheduled")
                 item(key = "scheduled") {
                     val c = LocalTheme.current.colors
                     val label = scheduled.getString("label")
-                    Row(Modifier.padding(top = 12.dp).clickable(role = Role.Button) { menu.editOwn("weekly") { put("scheduled", !open) } }
+                    Row(rowMotion().padding(top = 12.dp).clickable(role = Role.Button) { menu.editOwn("weekly") { put("scheduled", !open) } }
                         .semantics { contentDescription = label }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
+                        FoldChevron(open, c.secondaryText, 14.dp)
                         Text(label.uppercase(), style = rnText(12, 600, letterSpacing = 0.5f), color = c.secondaryText)
                     }
                 }
@@ -329,18 +329,18 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
         }
         "someday" -> {
             stepHeading(Lucide.Lightbulb, labels.getString("somedayDesc"), labels.getString("somedayGuide"))
-            content.menuText("empty")?.let { emptyLine(it) }
-            somedayEntries(model, shown.items, labels.getString("reactivate"))
+            content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it) }
+            somedayEntries(model, rows, labels.getString("reactivate"))
         }
         "contexts" -> {
             stepHeading(Lucide.Tag, labels.getString("contexts"), labels.getString("contextsDesc"))
-            content.menuText("empty")?.let { emptyLine(it) }
-            items(shown.items, key = { it.key }) { item -> ContextCard(model, shown, item.json, content.getInt("previewCount"), labels) }
+            content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it) }
+            items(rows, key = { it.key }) { item -> Box(rowMotion()) { ContextCard(model, shown, item.json, content.getInt("previewCount"), labels) } }
         }
         "projects" -> {
             stepHeading(Lucide.FolderOpen, labels.getString("projectsDesc"), labels.getString("projectsGuide"))
-            content.menuText("empty")?.let { emptyLine(it) }
-            projectEntries(model, shown.items, labels)
+            content.menuText("empty")?.takeIf { rows.isEmpty() }?.let { emptyLine(it) }
+            projectEntries(model, rows, labels)
         }
         else -> {
             item(key = "completed") { CompletedStep(content, labels) }
@@ -361,13 +361,12 @@ private fun LazyListScope.somedayEntries(model: InboxViewModel, entries: List<Me
         val header = entry.json
         val sectionId = header.getString("sectionId")
         val start = nextHeader + 1
-        val count = header.getInt("count")
         val futureCount = header.getInt("scheduledCount")
-        nextHeader = minOf(start + count, entries.size)
-        val scheduledStart = minOf(start + count - futureCount, nextHeader)
+        nextHeader = (start until entries.size).firstOrNull { entries[it].type == "somedaySection" } ?: entries.size
+        val scheduledStart = (start until nextHeader).firstOrNull { entries[it].json.optBoolean("scheduled") } ?: nextHeader
         val open = collapsed?.optBoolean(sectionId) != true
         item(key = entry.key) {
-            ReviewDisclosure("${header.getString("title")} ($count)", open, menu.idle, "weekly-someday-section-$sectionId") { expand ->
+            ReviewDisclosure("${header.getString("title")} (${header.getInt("count")})", open, menu.idle, "weekly-someday-section-$sectionId", rowMotion()) { expand ->
                 menu.editOwn("weekly") {
                     val sections = optJSONObject("collapsedSomedaySections") ?: JSONObject()
                     if (expand) sections.remove(sectionId) else sections.put(sectionId, true)
@@ -380,7 +379,7 @@ private fun LazyListScope.somedayEntries(model: InboxViewModel, entries: List<Me
         if (futureCount > 0) {
             val expanded = future?.optBoolean(sectionId) == true
             item(key = "somedayScheduled:$sectionId") {
-                ReviewDisclosure(header.getString("scheduledLabel"), expanded, menu.idle, "weekly-someday-scheduled-$sectionId", Modifier.padding(start = 12.dp)) {
+                ReviewDisclosure(header.getString("scheduledLabel"), expanded, menu.idle, "weekly-someday-scheduled-$sectionId", rowMotion().padding(start = 12.dp)) {
                     menu.editOwn("weekly") {
                         val sections = optJSONObject("somedayScheduledSections") ?: JSONObject()
                         if (it) sections.put(sectionId, true) else sections.remove(sectionId)
@@ -396,8 +395,10 @@ private fun LazyListScope.somedayEntries(model: InboxViewModel, entries: List<Me
 
 private fun LazyListScope.deferredRows(model: InboxViewModel, entries: List<MenuItem>, reactivate: String) {
     items(entries, key = { it.key }) { entry ->
-        if (entry.type == "somedayProject" || entry.type == "waitingProject") Box(Modifier.padding(bottom = TaskRowGap)) { ParkedProject(model, entry.json, reactivate) }
-        else entry.row?.let { ReviewRow(model, it) }
+        Box(rowMotion()) {
+            if (entry.type == "somedayProject" || entry.type == "waitingProject") ParkedProject(model, entry.json, reactivate)
+            else entry.row?.let { ReviewRow(model, it) }
+        }
     }
 }
 
@@ -408,7 +409,7 @@ private fun ReviewDisclosure(label: String, open: Boolean, enabled: Boolean, tag
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(open, enabled = enabled, role = Role.Button, onValueChange = change)
         .testTag(tag).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
+        FoldChevron(open, c.secondaryText, 18.dp)
         Text(label, style = rnText(14, 600), color = c.text)
     }
 }
@@ -563,19 +564,21 @@ private fun LazyListScope.projectEntries(model: InboxViewModel, list: List<MenuI
         val id = open?.getString("id")
         if (entry.type == "later") {
             val inOpen = id != null && entry.json.menuText("projectId") == id
-            item(key = "later:${entry.key}") { if (inOpen) ExpandedTask { ReviewLater(model, entry.json, "weekly") } else ReviewLater(model, entry.json, "weekly") }
+            item(key = "later:${entry.key}") {
+                Box(rowMotion()) { if (inOpen) ExpandedTask { ReviewLater(model, entry.json, "weekly") } else ReviewLater(model, entry.json, "weekly") }
+            }
         } else if (row == null) {
             open = entry.json.takeIf { it.getBoolean("expanded") }
-            item(key = entry.key) { ProjectCard(model, entry.json, labels) }
+            item(key = entry.key) { Box(rowMotion()) { ProjectCard(model, entry.json, labels) } }
         } else if (id != null && entry.json.menuText("projectId") == id) {
-            item(key = "$id:${entry.key}") { ExpandedTask { ReviewRow(model, row) } }
-        } else item(key = entry.key) { ReviewRow(model, row) }
+            item(key = "$id:${entry.key}") { Box(rowMotion()) { ExpandedTask { ReviewRow(model, row) } } }
+        } else item(key = entry.key) { Box(rowMotion()) { ReviewRow(model, row) } }
 
         val card = open ?: return@forEachIndexed
         val next = list.getOrNull(index + 1)
         if (next != null && (next.row != null || next.type == "later") && next.json.menuText("projectId") == card.getString("id")) return@forEachIndexed
         item(key = "open:${card.getString("id")}") {
-            ExpandedTask { Column(Modifier.padding(bottom = 8.dp)) { OpenProjectLink(model, card); CompleteProjectLink(model, card) } }
+            Box(rowMotion()) { ExpandedTask { Column(Modifier.padding(bottom = 8.dp)) { OpenProjectLink(model, card); CompleteProjectLink(model, card) } } }
         }
         open = null
     }

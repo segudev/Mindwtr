@@ -52,7 +52,7 @@ Only one Opus task runs at a time, to stay inside the usage limit. Order: 1A and
 |---|---|---|---|
 | 1A | Android lists: Today with This Evening and calendar events, Upcoming agenda, Anytime; host bridge to 0A | GPT-6.3 Astra | new list screens and their host methods |
 | 1B | Android home as root, area page, dock, project rows with progress pie | Opus 5.6 | MoreSheet, ProjectsScreen, navigation in MainActivity |
-| 1C | Android task row, completion animation, section folding, haptics | Opus 5.6 | TaskRowView, BulkBar, shared motion |
+| 1C (done) | Android task row, completion animation, section folding, haptics | Opus 5.6 | TaskRowView, BulkBar, shared motion |
 | 1D | Android When sheet (Today, This Evening, typed date, reminder), checklist paste, heading archive | GPT-6.3 Astra | SchedulePicker, ScheduleSheet in TaskEditor, heading actions in ProjectDetails |
 | 1E (done) | Desktop: interface out of QA, native menus, Slim Mode gesture | GPT-6.3 Astra | `src-tauri`, app shell |
 | 1F (done) | Desktop: 0A and 0B adopted, calendar events, repeat projections, progress pie, full project menu, reminder in When | GPT-6.3 Astra | `components/things`, ThingsDatePopover |
@@ -65,7 +65,7 @@ Only one Opus task runs at a time, to stay inside the usage limit. Order: 1A and
 | 2B | Android task opens in place as a card; list, project and editor transitions | Opus 5.6 | TaskView, TaskEditor shell |
 | 2C | Android Quick Find: pull down, visible button, lists, areas and tags as destinations | GPT-6.3 Astra | SearchScreen, Quick Find overlay |
 | 2D (done) | Desktop: drag projects, areas and headings; Quick Find tags and full search; new project in Move; repeat and convert in the task menu; checklist paste | GPT-6.3 Astra | `components/things` |
-| 2E | Desktop: card and completion motion, glyphs in Ink | Opus 5.6 | `things.css`, TaskThingsCard |
+| 2E (done) | Desktop: card and completion motion, glyphs in Ink | Opus 5.6 | `things.css`, TaskThingsCard |
 
 ### Wave 3 - Magic Plus and windows
 

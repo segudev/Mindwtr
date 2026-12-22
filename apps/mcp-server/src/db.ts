@@ -74,13 +74,21 @@ const createBootstrapSqliteClient = async (dbPath: string) => {
   if (isBun()) {
     const mod = await import('bun:sqlite');
     const db = new mod.Database(dbPath);
+    const withStatement = <R>(sql: string, use: (statement: ReturnType<typeof db.prepare>) => R): R => {
+      const statement = db.prepare(sql);
+      try {
+        return use(statement);
+      } finally {
+        statement.finalize();
+      }
+    };
     const run = async (sql: string, params: unknown[] = []) => {
-      db.prepare(sql).run(params);
+      withStatement(sql, (statement) => statement.run(params as never));
     };
     const all = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
-      db.prepare(sql).all(params) as T[];
+      withStatement(sql, (statement) => statement.all(params as never)) as T[];
     const get = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
-      db.prepare(sql).get(params) as T | undefined;
+      withStatement(sql, (statement) => statement.get(params as never)) as T | undefined;
     const exec = async (sql: string) => {
       db.exec(sql);
     };
@@ -123,7 +131,6 @@ async function bootstrapMindwtrDbFromJson(dbPath: string, dataJsonPath: string):
 
   mkdirSync(dirname(dbPath), { recursive: true });
 
-
   const tempPath = `${dbPath}.bootstrap-${randomUUID()}.tmp`;
   const removeTemp = () => {
     rmSync(tempPath, { force: true });
@@ -142,7 +149,6 @@ async function bootstrapMindwtrDbFromJson(dbPath: string, dataJsonPath: string):
     await adapter.ensureSchema();
     await adapter.saveData(data);
 
-
     await client.exec('PRAGMA wal_checkpoint(TRUNCATE);');
     closeOnce();
     try {
@@ -157,7 +163,6 @@ async function bootstrapMindwtrDbFromJson(dbPath: string, dataJsonPath: string):
     removeTemp();
   }
 }
-
 
 function findSiblingLayoutDbPath(dbPath: string): string | null {
   const dir = dirname(dbPath);
@@ -182,7 +187,6 @@ export async function ensureMindwtrDbPath(options: DbOptions = {}): Promise<stri
 
   const dataJsonPath = resolveMindwtrDataJsonPath(options.dbPath);
   if (existsSync(dataJsonPath)) {
-
 
     const bootstrapPath = join(dirname(dataJsonPath), basename(path));
     try {
@@ -221,9 +225,7 @@ export async function openMindwtrDb(options: DbOptions = {}) {
   if (isBun()) {
     const mod = await import('bun:sqlite');
 
-    db = options.readonly
-      ? new mod.Database(path, { readonly: true })
-      : new mod.Database(path);
+    db = new mod.Database(path);
   } else {
     const mod = await loadNodeSqlite();
     const Database = mod.default;
@@ -232,7 +234,6 @@ export async function openMindwtrDb(options: DbOptions = {}) {
       fileMustExist: true,
     });
   }
-
 
   const runPragma = (sql: string) => {
     if (db.pragma) {
@@ -244,6 +245,7 @@ export async function openMindwtrDb(options: DbOptions = {}) {
   runPragma('journal_mode = WAL');
   runPragma('foreign_keys = ON');
   runPragma('busy_timeout = 5000');
+  if (options.readonly) runPragma('query_only = ON');
 
   return { db, path };
 }
@@ -256,11 +258,3 @@ export function closeDb(db: DbClient) {
   }
 }
 
-export function parseJson<T>(value: unknown, fallback: T): T {
-  if (typeof value !== 'string' || !value.trim()) return fallback;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return fallback;
-  }
-}

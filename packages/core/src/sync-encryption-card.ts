@@ -1,6 +1,3 @@
-
-
-
 import { generateDicewarePassphrase } from './diceware';
 import { SyncCryptoAuthError, SyncCryptoUnsupportedError } from './sync-crypto';
 import type { AppData } from './types';
@@ -18,7 +15,6 @@ import {
 } from './sync-encryption';
 
 type Translate = (key: string) => string;
-
 
 export type SyncEncryptionCardError =
     | 'mismatch'
@@ -41,7 +37,6 @@ type TransitionOptions = {
     onProgress?: (progress: SyncEncryptionTransitionProgress) => void;
     allowTrustedLocalPublish?: boolean;
 };
-
 
 export type SyncEncryptionCardHost = {
     getStatus(): Promise<SyncEncryptionStatus>;
@@ -71,7 +66,6 @@ export type SyncEncryptionCardState = {
 
     incompleteTransitionKind: SyncEncryptionTransitionKind | null;
 
-
     partlyEncrypted: boolean;
     flow: SyncEncryptionCardFlow;
     busy: boolean;
@@ -84,7 +78,6 @@ export type SyncEncryptionCardState = {
     confirmPassphrase: string;
     revealed: boolean;
     generated: boolean;
-
 
     pendingFirstSync: boolean;
 };
@@ -156,7 +149,6 @@ export const classifySyncEncryptionUpgradeFailure = (error: unknown): 'wrong-pas
     return null;
 };
 
-
 export const formatSyncEncryptionReconciliationSummary = (
     details: SyncEncryptionUpgradeReconciliationDetails | null | undefined,
     t: Translate,
@@ -215,7 +207,6 @@ export function createSyncEncryptionCard(host: SyncEncryptionCardHost) {
         for (const listener of listeners) listener();
     };
 
-
     const readState = async (): Promise<{
         state: SyncEncryptionState | null;
         unavailable: boolean;
@@ -238,7 +229,6 @@ export function createSyncEncryptionCard(host: SyncEncryptionCardHost) {
         }
     };
 
-
     const refresh = (): (() => void) & { done: Promise<void> } => {
         let cancelled = false;
         const read = readState().then((next) => {
@@ -256,15 +246,6 @@ export function createSyncEncryptionCard(host: SyncEncryptionCardHost) {
             cancelled = true;
         }, { done: Promise.all([read, pending]).then(() => undefined) });
     };
-
-
-    const clearPassphrases = () => set({
-        currentPassphrase: '',
-        nextPassphrase: '',
-        confirmPassphrase: '',
-        revealed: false,
-        generated: false,
-    });
 
     const closeFlow = () => {
         set({
@@ -295,7 +276,6 @@ export function createSyncEncryptionCard(host: SyncEncryptionCardHost) {
             warning: null,
         });
     };
-
 
     const setField = (field: SyncEncryptionPassphraseField, value: string) => {
         set(field === 'current' ? { currentPassphrase: value } : field === 'next' ? { nextPassphrase: value } : { confirmPassphrase: value });
@@ -401,7 +381,6 @@ export function createSyncEncryptionCard(host: SyncEncryptionCardHost) {
             const outcome = await host.provide(card.currentPassphrase);
             accepted = outcome === 'ok';
 
-
             if (outcome === 'no-encrypted-remote') {
                 accepted = true;
                 cleanupDeferred = 'no-encrypted-remote';
@@ -433,12 +412,9 @@ export function createSyncEncryptionCard(host: SyncEncryptionCardHost) {
         }
     };
 
-
     const submitAbandon = () => run(async () => { await host.abandon(); }, 'generic');
 
-
     const recheckLocation = () => run(async () => { await host.recheck(); }, 'generic');
-
 
     const decline = () => {
         closeFlow();
@@ -467,7 +443,7 @@ export function createSyncEncryptionCard(host: SyncEncryptionCardHost) {
         refresh,
         openFlow,
         closeFlow,
-        clearPassphrases,
+
         generate,
         setField,
         toggleRevealed,

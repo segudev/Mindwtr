@@ -15,8 +15,8 @@ import { decodeUriSafe } from './async-utils';
 import { sanitizeAttachmentUriForSyncMerge } from './sync-normalization';
 import { readSyncLocationScope } from './sync-encryption-local-state';
 import { ATTACHMENT_PRESENCE_RECONCILE_KEY, CLOUD_ALLOW_INSECURE_HTTP_KEY, CLOUD_TOKEN_KEY, CLOUD_URL_KEY, type SyncKeyValueStoragePort } from './sync-storage-keys';
-import { isLikelyFilePath,    } from './mobile-sync-utils';
-import type { MobileCloudSyncConfig,  MobileSyncLogPort } from './mobile-sync-service';
+import { isLikelyFilePath, } from './mobile-sync-utils';
+import type { MobileCloudSyncConfig, MobileSyncLogPort } from './mobile-sync-service';
 
 export const DEFAULT_ATTACHMENT_CONTENT_TYPE = 'application/octet-stream';
 export const ATTACHMENT_LOCAL_MIGRATION_MAX_PER_SYNC = 3;
@@ -117,7 +117,7 @@ export type PersistAttachmentOutcome = {
 };
 
 export const isHttpAttachmentUri = (uri: string): boolean => /^https?:\/\//i.test(uri);
-export const isContentAttachmentUri = (uri: string): boolean => uri.startsWith('content://');
+
 export const getAttachmentLocalStatus = (
   uri: string,
   presence: Exclude<LocalAttachmentPresence, 'unreadable'>,
@@ -171,9 +171,6 @@ const isExplicitLocalFileNotFoundError = (error: unknown): boolean => {
 const isTraversalFreeAttachmentUri = (uri: string): boolean =>
   Boolean(sanitizeAttachmentUriForSyncMerge(uri));
 
-export type MobileAttachmentFilesCoreFunctions = {
-};
-
 export type MobileAttachmentFilesHost = {
   fs: MobileAttachmentFileSystemPort;
 
@@ -183,7 +180,6 @@ export type MobileAttachmentFilesHost = {
   log: Pick<MobileSyncLogPort, 'info' | 'warn' | 'sanitize'>;
 
   fetch: typeof fetch;
-  core?: Partial<MobileAttachmentFilesCoreFunctions>;
 };
 
 export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => {
@@ -244,7 +240,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
           try {
             await fs.delete(tempUri);
           } catch {
-
           }
         }
       }
@@ -273,7 +268,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
       try {
         await fs.delete(tempUri);
       } catch {
-
       }
     }
   };
@@ -304,7 +298,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
         try {
           await fs.delete(tempUri);
         } catch {
-
         }
       }
     }
@@ -349,7 +342,7 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     attachment: Attachment,
     options?: { keep?: () => boolean },
   ): Promise<boolean> => {
-    
+
     if (attachment.kind !== 'file' || !attachment.uri || !attachment.id) return false;
     const dir = await getAttachmentsDir();
     if (!dir || !attachment.uri.startsWith(dir)) return false;
@@ -612,7 +605,7 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
   };
 
   const persistAttachmentLocallyDetailed = async (attachment: Attachment): Promise<PersistAttachmentOutcome> => {
-    
+
     if (attachment.kind !== 'file') return { attachment, status: 'not-applicable' };
     const uri = attachment.uri || '';
     if (!uri || isHttpAttachmentUri(uri)) return { attachment, status: 'not-applicable' };
@@ -829,14 +822,14 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     logAttachmentInfo,
     readAttachmentBytesForUpload,
     writeBytesSafely,
-    copyFileSafely,
+
     loadCloudConfig,
     getManagedAttachmentsDir,
     getAttachmentsDir,
     deleteManagedAttachmentFile,
     cleanupAttachmentTempFiles,
     resolveFileSyncDir,
-    readSafDirectoryEntriesByName,
+
     inspectSafDirectoryEntriesByName,
     findSafEntry,
     readFileAsBytes,
@@ -848,7 +841,7 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     persistAttachmentLocally,
     ensureAttachmentStoredLocally,
     canUploadAttachmentFrom,
-    describeAttachmentUriForLog,
+
     attachmentNeedsManagedLocalCopy,
     createAttachmentLocalMigrationLimiter,
     isAttachmentPresenceReconciliationDue,

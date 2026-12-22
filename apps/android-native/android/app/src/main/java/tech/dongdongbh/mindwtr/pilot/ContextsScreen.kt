@@ -57,6 +57,7 @@ import org.json.JSONObject
 @Composable
 fun ContextsList(model: InboxViewModel) = with(model.menu) {
     val shown = page ?: return
+    val rows = lingering(model, shown)
     val view = shown.view
     val c = LocalTheme.current.colors
     val theme = LocalTheme.current
@@ -136,14 +137,14 @@ fun ContextsList(model: InboxViewModel) = with(model.menu) {
             }
         }
         bulk?.let { bar -> item(key = "bulk") { ContextsBulkBar(model, bar, selected, view.optJSONObject("taskRevisions") ?: JSONObject()) } }
-        if (shown.items.isEmpty()) view.optJSONObject("empty")?.let { empty ->
+        if (rows.isEmpty()) view.optJSONObject("empty")?.let { empty ->
             item(key = "empty") {
                 IconEmptyState(if (empty.getString("icon") == "tag") Lucide.TagThin else Lucide.CheckCircle2Thin, empty.getString("title"), empty.getString("message"))
             }
         }
-        items(shown.items, key = { it.key }) { item ->
+        items(rows, key = { it.key }) { item ->
             val row = item.row ?: return@items
-            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = if (item === shown.items.first()) 16.dp else 0.dp)) {
+            Box(rowMotion().padding(start = 16.dp, end = 16.dp, top = if (item === rows.first()) 16.dp else 0.dp)) {
                 TaskRowItem(model, row, status = RowStatus.Icon, details = true, actions = RowActions(
                     status = { status -> act("contextsAction", setTaskStatus(row.id, status, row.taskRevision)) },
                     delete = { act("contextsAction", trashTask(row.id, row.taskRevision)) },
