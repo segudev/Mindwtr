@@ -22,7 +22,7 @@ Things for iPhone's calm hierarchy, density and gestures, combined with full GTD
 
 - Device: Pixel 8a, Android gesture or button navigation, real font size settings, edge-to-edge.
 - Entry points beyond the app: share sheet, widgets, app shortcuts, capture intent, assistant notes, deep links.
-- Sync with the user's desktop Mindwtr (the fork's compact desktop interface in `apps/desktop/src/components/things/`). Desktop gets fixes only.
+- Sync with the user's desktop Mindwtr (the fork's compact desktop interface in `apps/desktop/src/components/things/`). Desktop follows the same list rules, defined once in core.
 - Reference app for comparison: Things for iPhone, side by side with the same populated screens.
 
 ## Capabilities and Constraints
@@ -33,7 +33,7 @@ Things for iPhone's calm hierarchy, density and gestures, combined with full GTD
 - Durability is non-negotiable: pending captures and commands are written to disk before the call and replayed after process death. Data loss, sync, startup and upgrade problems are fixed before any design work.
 - GTD views stay reachable even when demoted from the primary navigation: tags, Review, Waiting, Someday, Reference, Calendar, Board, History, Trash, saved searches, Mind Sweep, Inbox processing.
 - One Tags picker. Contexts were converted to tags; nothing new depends on contexts.
-- Open decisions, to settle after a week of daily use (see the roadmap): single scrolling home with Today and Inbox one tap away; Things list semantics (Today/This Evening, Upcoming, Anytime, Someday, Logbook) mapped onto Focus, Calendar and status rules without reinterpreting task dates; Quick Find.
+- Things parity is the current goal: home as root screen, Today, This Evening, Upcoming, Anytime, Someday, Logbook and Quick Find, without reinterpreting task dates. Rules and order of work are in `plans/139-things-parity.md`.
 
 ## Brand Commitments
 
