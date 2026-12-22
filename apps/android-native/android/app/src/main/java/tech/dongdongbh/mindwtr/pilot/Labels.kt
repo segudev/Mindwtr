@@ -10,7 +10,7 @@ import java.util.Collections
 
 
 val LABEL_KEYS = listOf(
-    "things.moved", "things.dropFailed", "things.moveUp", "things.moveDown", "things.moveArea", "things.move",
+    "things.moved", "things.dropFailed", "things.moveUp", "things.moveDown", "things.moveArea",
     "things.search", "things.sync", "things.when", "things.deadline", "things.typeDate", "things.evening", "things.reminder", "things.hours", "things.minutes", "things.clear", "things.scheduled",
     "things.checklistPasted", "things.archiveHeading", "things.archiveHeadingConfirm",
     "things.agenda", "things.calendar", "things.anytime", "things.projection", "things.empty",

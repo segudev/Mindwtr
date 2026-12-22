@@ -25,8 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.remember
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.PlainTooltip
@@ -66,10 +65,11 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
     BackHandler(enabled = model.failedAction == null && (dialog != null || page?.bulk != null)) { if (dialog != null) backInDialog() else endBulk("inbox") }
     val shown = page
     val rows = shown?.let { lingering(model, it) }.orEmpty()
+    val draggable = remember(rows) { rows.map { DragEntry(it.key, it, it.dragRow("inbox"), it.row) } }
     Box(modifier) {
         PullToSync(model, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize().cardList(model), contentPadding = PaddingValues(bottom = 12.dp + LocalDockInset.current + bulkRoom(model))) {
-                val view = shown?.view ?: return@LazyColumn
+            DragList(model, shown, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 12.dp + LocalDockInset.current + bulkRoom(model)), before = {
+                val view = shown?.view ?: return@DragList
                 item(key = "toolbar") { InboxToolbar(model, view) }
                 item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
                 if (rows.isEmpty()) item(key = "empty") {
@@ -85,19 +85,19 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                         }
                     }
                 }
-                items(rows, key = { it.key }) { item ->
-                    Box(rowMotion().padding(horizontal = 12.dp)) {
-                        val row = item.row
-                        if (row == null) GroupHeading(model, item.json)
-                        else {
-                            val readOnly = item.json.getJSONObject("row").optBoolean("readOnly")
-                            TaskCardSlot(model, item.key, row, bulkRow(row, readOnly), inboxRow = true, completable = !readOnly) { task, open ->
-                                TaskRowItem(model, task, inboxRow = true, status = RowStatus.Icon, completable = !readOnly, actions = bulkRow(row, readOnly), open = open)
-                            }
+            }, after = {
+                if (shown != null && shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
+            }) { item ->
+                Box(Modifier.padding(horizontal = 12.dp)) {
+                    val row = item.row
+                    if (row == null) GroupHeading(model, item.json)
+                    else {
+                        val readOnly = item.json.getJSONObject("row").optBoolean("readOnly")
+                        TaskCardSlot(model, item.key, row, bulkRow(row, readOnly), inboxRow = true, completable = !readOnly) { task, open ->
+                            TaskRowItem(model, task, inboxRow = true, status = RowStatus.Icon, completable = !readOnly, actions = bulkRow(row, readOnly), open = open)
                         }
                     }
                 }
-                if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
             }
         }
         BulkBar(model)

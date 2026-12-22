@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -85,11 +84,32 @@ internal fun ThingsList(
     }
     val entries = remember(shown) { shown?.let(::thingsEntries).orEmpty() }
     val rows = lingering(model, list, entries, ThingsEntry::key, { it.item?.row }, loaded = shown != null) { it.heading != null }
+    val draggable = remember(rows, shown) {
+        buildList {
+            val name = shown?.list.orEmpty()
+            fun placeholder(group: String, title: String) {
+                val key = "target:$group"
+                val heading = JSONObject().put("kind", group).put("title", title).put("collapsed", false).put("id", group)
+                add(DragEntry(key, ThingsEntry(key, heading = heading), DropRow(key, name, group), temporary = true))
+            }
+            if (name == "today" && rows.none { it.item?.json?.menuText("groupId") == "main" }) placeholder("main", t("things.agenda"))
+            for (entry in rows) {
+                val heading = entry.heading
+                val row = when {
+                    heading != null && heading.getString("kind") != "month" -> DropRow(entry.key, name, heading.getString("id"))
+                    entry.item != null -> entry.item.dragRow(name)
+                    else -> null
+                }
+                add(DragEntry(entry.key, entry, row, entry.item?.row))
+            }
+            if (name == "today" && rows.none { it.heading?.getString("id") == "evening" }) placeholder("evening", t("things.evening"))
+        }
+    }
     val c = LocalTheme.current.colors
     Box(modifier) {
         PullToSync(model, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize().cardList(model), contentPadding = PaddingValues(bottom = 16.dp + LocalDockInset.current + bulkRoom(model))) {
-                if (shown == null) return@LazyColumn
+            DragList(model, shown, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 16.dp + LocalDockInset.current + bulkRoom(model)), before = {
+                if (shown == null) return@DragList
                 item(key = "title") {
                     Text(shown.view.getString("title"), style = pageTitleStyle, color = c.text,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() })
@@ -98,26 +118,28 @@ internal fun ThingsList(
                     Box(rowMotion().padding(horizontal = 8.dp)) { ProjectLine(project, idle && shown.bulk == null) { openProjects(project.id) } }
                 }
                 if (rows.isEmpty() && projects.isEmpty()) item(key = "empty") { IconEmptyState(emptyIcon, t("things.empty"), null) }
-                items(rows, key = { it.key }) { entry ->
-                    Box(rowMotion().padding(horizontal = 12.dp)) {
-                        when {
-                            entry.heading != null -> groupHeading(entry.heading)
-                            entry.event != null -> AgendaEvent(entry.event)
-                            entry.item != null -> Column {
-                                entry.day?.let { day ->
-                                    Text(day, style = sectionLabelStyle, color = c.secondaryText,
-                                        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp).semantics { heading() })
-                                }
-                                val row = entry.item.row
-                                if (row == null) RepeatProjection(entry.item.json.getString("title"))
-                                else TaskCardSlot(model, entry.key, row, bulkRow(row)) { task, open ->
-                                    TaskRowItem(model, task, status = RowStatus.Icon, actions = bulkRow(row), open = open)
-                                }
+            }, after = {
+                if (shown != null && shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
+            }) { entry ->
+                Box(Modifier.padding(horizontal = 12.dp)) {
+                    when {
+                        entry.key.startsWith("target:") -> Text(entry.heading!!.getString("title"), style = sectionLabelStyle,
+                            color = c.secondaryText, modifier = Modifier.fillMaxWidth().padding(12.dp))
+                        entry.heading != null -> groupHeading(entry.heading)
+                        entry.event != null -> AgendaEvent(entry.event)
+                        entry.item != null -> Column {
+                            entry.day?.let { day ->
+                                Text(day, style = sectionLabelStyle, color = c.secondaryText,
+                                    modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp).semantics { heading() })
+                            }
+                            val row = entry.item.row
+                            if (row == null) RepeatProjection(entry.item.json.getString("title"))
+                            else TaskCardSlot(model, entry.key, row, bulkRow(row)) { task, open ->
+                                TaskRowItem(model, task, status = RowStatus.Icon, actions = bulkRow(row), open = open)
                             }
                         }
                     }
                 }
-                if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
             }
         }
         BulkBar(model)
