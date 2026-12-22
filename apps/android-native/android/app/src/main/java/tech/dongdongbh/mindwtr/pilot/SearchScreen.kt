@@ -65,7 +65,7 @@ import java.util.UUID
 private const val SEARCH_LIMIT = 50
 
 
-private val SEARCH_ROUTES = mapOf("/inbox" to Screen.Inbox, "/focus" to Screen.Focus, "/projects-screen" to Screen.Projects)
+private val SEARCH_ROUTES = mapOf("/today" to Screen.Today, "/inbox" to Screen.Inbox, "/focus" to Screen.Focus, "/projects-screen" to Screen.Projects)
 
 
 data class SearchState(

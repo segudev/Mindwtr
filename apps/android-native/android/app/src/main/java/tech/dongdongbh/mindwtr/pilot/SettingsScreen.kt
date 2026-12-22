@@ -1219,7 +1219,7 @@ private fun Picker(model: InboxViewModel, view: JSONObject, picker: String) = wi
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ManageEditor(model: InboxViewModel, view: JSONObject, open: JSONObject) = with(model.menu) {
+internal fun ManageEditor(model: InboxViewModel, view: JSONObject, open: JSONObject) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
     val type = open.getJSONObject("target").getString("type")

@@ -6,6 +6,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -164,6 +166,7 @@ class MainActivity : ComponentActivity() {
                 val flow = processing?.takeUnless { it.hidden }
                 val searching = search
                 val listed = menu.screen
+                val homeScroll = rememberLazyListState()
 
 
                 Column(Modifier.fillMaxSize()) {
@@ -192,8 +195,8 @@ class MainActivity : ComponentActivity() {
                                 val adaptive = rememberAdaptiveWindow()
                                 val hazeState = rememberHazeState()
                                 val railed = adaptive.isExpanded
+                                BackHandler(enabled = screen != Screen.Home && failedAction == null) { show(Screen.Home) }
                                 val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-                                val sheetFrame = moreSheetFrame(adaptive, tabBarHeight(navigation).value)?.let { it.copy(left = it.left - adaptive.insets.left) }
                                 Box(Modifier.weight(1f)) {
                                     val quick = screen == Screen.Projects && menu.quickView != "projects"
                                     val projectOpen = screen == Screen.Projects && openProjectId != null && !quick
@@ -219,16 +222,11 @@ class MainActivity : ComponentActivity() {
                                                         .then(if (quick) Modifier.padding(bottom = dockInset) else Modifier).then(if (tabContentNeedsNavigationBarPadding(railed, projectOpen)) Modifier.navigationBarsPadding() else Modifier).clipToBounds()) {
                                                         CompositionLocalProvider(LocalDockInset provides if (quick) 0.dp else dockInset) {
                                                             when (screen) {
+                                                                Screen.Home -> HomeScreen(model, homeScroll, Modifier.fillMaxSize())
+                                                                Screen.Today -> TodayList(model, Modifier.fillMaxSize())
                                                                 Screen.Inbox -> InboxList(model, Modifier.fillMaxSize())
                                                                 Screen.Focus -> FocusList(model, Modifier.fillMaxSize())
                                                                 Screen.Projects -> if (quick) QuickList(model, Modifier.fillMaxSize()) else ProjectsTab(model, Modifier.fillMaxSize())
-                                                            }
-                                                        }
-
-                                                        if (menu.sheet && !railed) {
-                                                            // Keep the last destination tappable above the floating dock.
-                                                            Box(Modifier.fillMaxSize().padding(bottom = if (quick || sheetFrame != null) 0.dp else dockInset)) {
-                                                                CompositionLocalProvider(LocalMoreSheetFrame provides sheetFrame) { MoreSheet(model) }
                                                             }
                                                         }
                                                     }
@@ -242,7 +240,7 @@ class MainActivity : ComponentActivity() {
                                                     capture?.let { CapturePopup(model, it) }
                                                     if (areaSheet) AreaSheet(model)
 
-                                                    if (quick || screen == Screen.Inbox) MenuDialogs(model)
+                                                    if (quick || screen == Screen.Inbox || screen == Screen.Today) MenuDialogs(model)
                                                     if (screen == Screen.Focus) FocusDialogs(model)
                                                     if (quick && menu.list == "calendar") CalendarSheets(model)
                                                     StatusMenu(model)
@@ -250,7 +248,6 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
-                                    if (menu.sheet && railed) CompositionLocalProvider(LocalMoreSheetFrame provides sheetFrame) { MoreSheet(model) }
                                     if (capture == null && railed) Box(Modifier.fillMaxSize().navigationBarsPadding()) {
                                         ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(railed)))
                                     }
@@ -325,8 +322,8 @@ private fun TopBar(model: InboxViewModel, title: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).background(c.bg)
         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Inbox and Focus carry their own large heading, so the bar stays a quiet utility strip there.
-        val titled = model.screen != Screen.Inbox && model.screen != Screen.Focus
+        // Inbox, Focus and Today carry their own large heading, so the bar stays a quiet utility strip there.
+        val titled = model.screen != Screen.Inbox && model.screen != Screen.Focus && model.screen != Screen.Today
         Box(Modifier.weight(1f)) {
             if (titled) Text(title, style = pageTitleStyle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() })
@@ -459,7 +456,7 @@ private fun TabBar(model: InboxViewModel, hazeState: HazeState) {
                 verticalAlignment = Alignment.CenterVertically) {
                 // Two equal halves keep capture centred.
                 Row(Modifier.weight(2f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                    TabItem(model, Screen.Focus, Lucide.Target)
+                    TabItem(model, Screen.Today, Lucide.Sun)
                     TabItem(model, Screen.Inbox, Lucide.Inbox)
                 }
                 CaptureButton(model)
@@ -507,7 +504,7 @@ private fun TabRail(model: InboxViewModel, adaptive: AdaptiveWindow) {
         .then(pane?.let { Modifier.padding(top = (it.y - adaptive.insets.top).dp).height(it.height.dp) } ?: Modifier.fillMaxHeight())
         .background(c.cardBg).railEdge(c.border).padding(start = 8.dp, end = 8.dp, bottom = 16.dp + if (pane == null) navigation else 0.dp)
         .testTag("tab-rail"), verticalArrangement = Arrangement.Bottom) {
-        RailSlot(2.dp) { TabItem(model, Screen.Focus, Lucide.Target) }
+        RailSlot(2.dp) { TabItem(model, Screen.Today, Lucide.Sun) }
         RailSlot(2.dp) { TabItem(model, Screen.Inbox, Lucide.Inbox) }
         RailSlot(6.dp) { CaptureButton(model) }
         RailSlot(2.dp) { TabItem(model, Screen.Projects, quickIcon(model.menu.quickView), model.menu.quickLabel) }
@@ -530,16 +527,16 @@ private fun Modifier.railEdge(color: Color) = drawBehind {
 @Composable
 private fun RowScope.TabItem(model: InboxViewModel, tab: Screen, icon: ImageVector, label: String = tab.label) = with(model) {
     val c = LocalTheme.current.colors
-    val active = screen == tab && !menu.sheet
+    val active = screen == tab
     val color = if (active) c.tabIconSelected else c.tabIconDefault
     if (LocalDock.current) {
-        DockSlot(active, t(label), { menu.closeSheet(); if (tab == Screen.Focus) menu.focusControls.openMainFocus(); show(tab) }) {
+        DockSlot(active, t(label), { show(tab) }) {
             Icon(icon, null, tint = it, modifier = Modifier.size(22.dp))
         }
         return@with
     }
     Column(
-        Modifier.weight(1f).fillMaxHeight().rnTabPress(active) { menu.closeSheet(); if (tab == Screen.Focus) menu.focusControls.openMainFocus(); show(tab) },
+        Modifier.weight(1f).fillMaxHeight().rnTabPress(active) { show(tab) },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(if (active) 26.dp else 24.dp).fade(if (active) 1f else RN_TAB_ICON_IDLE))
@@ -570,7 +567,7 @@ private fun RowScope.CaptureButton(model: InboxViewModel) {
     val label = t("nav.addTask")
     Box(
 
-        Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) { model.menu.closeSheet(); model.openCapture() }
+        Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) { model.openCapture() }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
