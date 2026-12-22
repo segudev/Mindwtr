@@ -103,10 +103,12 @@ fun JSONObject.menuText(name: String): String? = if (!has(name) || isNull(name))
 @Composable
 fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
     val c = LocalTheme.current.colors
-    val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { menu.refresh() } }
+    if (menu.list !in THINGS_LISTS) {
+        val owner = LocalLifecycleOwner.current
+        LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { menu.refresh() } }
 
-    ReadAgainAt(menu.page?.let { shown -> clockReadAt(shown.items.map { it.row }, shown.view) }) { menu.refresh() }
+        ReadAgainAt(menu.page?.let { shown -> clockReadAt(shown.items.map { it.row }, shown.view) }) { menu.refresh() }
+    }
 
     BackHandler(enabled = failedAction == null) { if (menu.dialog != null) menu.backInDialog() else if (menu.page?.bulk != null) menu.list?.let(menu::endBulk) else menu.closeScreen() }
     val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
@@ -127,7 +129,8 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                     MenuScreen.WidgetList -> menu.page?.view?.menuText("title").orEmpty()
                     else -> t(screen.title)
                 }
-                if (screen != MenuScreen.Projects || openProjectId == null) MenuHeader(title, enabled = failedAction == null, onBack = menu::closeScreen,
+                if (list in THINGS_LISTS) ThingsMenuTools(model)
+                else if (screen != MenuScreen.Projects || openProjectId == null) MenuHeader(title, enabled = failedAction == null, onBack = menu::closeScreen,
                     area = if (showsAreaFilter(screen)) model else null,
 
                     right = if (list == "reference" || list == "done") { { OverflowTrigger(plain = true) { menu.openDialog("overflow") } } } else null)
@@ -141,6 +144,9 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (list) {
+                        "today" -> TodayList(model, Modifier.fillMaxSize())
+                        "upcoming" -> UpcomingList(model, Modifier.fillMaxSize())
+                        "anytime" -> AnytimeList(model, Modifier.fillMaxSize())
                         "waiting" -> WaitingList(model)
                         "someday" -> SomedayList(model)
                         "reference", "done" -> StatusList(model)
@@ -155,7 +161,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                         "widgetList" -> WidgetList(model)
                     }
                     if (screen == MenuScreen.Projects) ProjectsTab(model, Modifier.fillMaxSize())
-                    if (screen != MenuScreen.Projects) BulkBar(model)
+                    if (screen != MenuScreen.Projects && list !in THINGS_LISTS) BulkBar(model)
                     ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = toastBottomAboveNavigationBar()))
                 }
             }
