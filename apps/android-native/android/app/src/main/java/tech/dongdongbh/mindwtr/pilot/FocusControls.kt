@@ -101,7 +101,7 @@ fun FocusToolbar(model: InboxViewModel, controls: JSONObject, others: Int, other
             HeaderButton(Lucide.SlidersHorizontal, filters.getString("label"), filters.getBoolean("active"), filters.menuText("badge"), enabled) {
                 model.menu.focusControls.open("filters")
             }
-            QuickFindButton(model)
+            QuickFindTool(model)
             var more by remember { mutableStateOf(false) }
             Box {
                 HeaderButton(Lucide.MoreHorizontal, t("common.more"), viewOptions.getBoolean("active") || model.focusView.showDetails || !othersOpen, null, true) { more = true }
@@ -122,7 +122,7 @@ fun FocusToolbar(model: InboxViewModel, controls: JSONObject, others: Int, other
 @Composable
 internal fun ToolCapsule(content: @Composable RowScope.() -> Unit) {
     val c = LocalTheme.current.colors
-    Row(Modifier.height(48.dp).clip(Corners.controlShape).background(c.filterBg).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    Row(Modifier.height(40.dp).clip(Corners.controlShape).background(c.filterBg).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 @Composable

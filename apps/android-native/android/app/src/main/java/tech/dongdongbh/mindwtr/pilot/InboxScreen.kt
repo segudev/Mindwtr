@@ -121,7 +121,7 @@ private fun InboxToolbar(model: InboxViewModel, view: JSONObject) = with(model.m
             Text(view.getString("title"), style = pageTitleStyle, color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
             ToolCapsule {
                 HeaderButton(Lucide.Brain, view.getJSONObject("mindSweep").getString("accessibilityLabel"), false, null, idle) { openMindSweep() }
-                QuickFindButton(model)
+                QuickFindTool(model)
                 HeaderButton(Lucide.MoreHorizontal, t("taskEdit.moreOptions"), false, null, idle) { openDialog("overflow") }
             }
         }

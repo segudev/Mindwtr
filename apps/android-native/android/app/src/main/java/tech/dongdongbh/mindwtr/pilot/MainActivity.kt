@@ -359,7 +359,7 @@ private fun TopBar(model: InboxViewModel, title: String) {
         }
         // Inbox stays global and has its own area chips, so the area lens lives on the other tabs.
         if (model.screen != Screen.Inbox) AreaTrigger(model, compact = true)
-        ToolCapsule { QuickFindButton(model) }
+        ToolCapsule { QuickFindTool(model) }
     }
 }
 
