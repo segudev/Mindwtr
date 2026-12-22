@@ -18,6 +18,28 @@ beforeEach(() => {
 });
 afterEach(() => setStorageAdapter(adapter));
 
+it('finds tasks and tags from memory without loading or saving again', async () => {
+    const now = new Date().toISOString();
+    const getData = vi.fn(async (): Promise<AppData> => ({
+        tasks: [{ id: 'coffee', title: 'Café', status: 'done', tags: ['#trip'], contexts: [], createdAt: now, updatedAt: now }],
+        projects: [], sections: [], areas: [], settings: {},
+    }));
+    const saveData = vi.fn(async () => undefined);
+    setStorageAdapter({ getData, saveData });
+    const host = createNativeHostContract();
+    unwrap(await host.activate({ writeSafetyReady: true }));
+    getData.mockClear();
+    saveData.mockClear();
+    const state = useTaskStore.getState();
+    unwrap(host.getQuickFind({ query: '' }));
+    expect(unwrap(host.getQuickFind({ query: 'cafe' })).rows[0]).toMatchObject({ id: 'coffee', finished: true });
+    const tag = unwrap(host.getQuickFind({ query: 'trip' })).rows.find(row => row.kind === 'tag');
+    expect(tag?.filters).toMatchObject({ selectedTokens: ['#trip'], includeCompleted: true });
+    expect(useTaskStore.getState()).toBe(state);
+    expect(getData).not.toHaveBeenCalled();
+    expect(saveData).not.toHaveBeenCalled();
+});
+
 it('captures date-only starts without assigning a deadline or focus star', async () => {
     const host = createNativeHostContract();
     unwrap(await host.activate({ writeSafetyReady: true }));
