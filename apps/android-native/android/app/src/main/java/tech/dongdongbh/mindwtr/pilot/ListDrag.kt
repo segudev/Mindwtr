@@ -154,11 +154,15 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
 
     fun place(y: Float, list: String) = insertionAt(visible(), y, list)
 
+    private fun stacked(entry: DragEntry<T>, row: DropRow) = entry.task != null && source!!.picked(row)
+
+    private fun carried(entry: DragEntry<T>, row: DropRow): List<DropRow> =
+        if (stacked(entry, row)) rows.filter { it.list == row.list && it.id != null && source!!.picked(it) } else listOf(row)
+
     fun carry(entry: DragEntry<T>, row: DropRow, start: Offset = Offset.Zero): Lift<T> {
         val source = source!!
-        val stack = entry.task != null && source.picked(row)
-        val moving = if (stack) rows.filter { it.list == row.list && it.id != null && source.picked(it) } else listOf(row)
-        val except = stack && source.except
+        val moving = carried(entry, row)
+        val except = stacked(entry, row) && source.except
         val ids = if (except) source.selected else moving.mapNotNullTo(LinkedHashSet()) { it.id }
         val info = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.key == entry.key }
         return Lift(entry, row, moving.mapTo(HashSet()) { it.key }, ids, except, if (except) source.bulk!!.getInt("selectedCount") else ids.size,
@@ -167,16 +171,22 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
 
     private fun ordered(row: DropRow) = byKey[row.key]?.task == null || source!!.manual
 
-    fun allowed(item: Lift<T>, target: InsertionPlace): Boolean = when {
-        item.row.list != target.list || target.key in item.moving -> false
-        item.row.group == target.group -> ordered(item.row) || item.moving.size > 1
-        else -> item.entry.task == null || source!!.cross
+    private fun allowed(row: DropRow, moving: Set<String>, target: InsertionPlace): Boolean = when {
+        row.list != target.list || target.key in moving -> false
+        row.group == target.group -> ordered(row) || moving.size > 1
+        else -> byKey[row.key]?.task == null || source!!.cross
+    }
+
+    private fun put(item: Lift<T>, place: InsertionPlace?) {
+        if (item.place == place) return
+        item.place = place
+        scroll.requestScrollToItem(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
     }
 
     fun follow(item: Lift<T>) {
         val place = place(item.point.y, item.row.list) ?: return
         if (place.key in item.moving) return
-        item.place = place.takeIf { allowed(item, it) }
+        put(item, place.takeIf { allowed(item.row, item.moving, it) })
     }
 
     fun follow(range: Slide): Boolean {
@@ -190,6 +200,11 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     fun beginMove(item: Lift<T>) {
         item.moved = true
         keepInPlace(item)
+    }
+
+    fun cancel(item: Lift<T>) {
+        put(item, null)
+        release(item)
     }
 
     fun release(item: Lift<T>) {
@@ -206,7 +221,7 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
 
     fun drop(item: Lift<T>, place: InsertionPlace) {
         val source = source ?: return
-        if (!allowed(item, place)) return
+        if (!allowed(item.row, item.moving, place)) return
         val position = place.id?.let { JSONObject().put("id", it).put("edge", if (place.after) "after" else "before") } ?: "start"
         val input = JSONObject().put("revision", source.revision).put("list", place.list).put("group", place.group)
             .put("ids", JSONArray(if (item.except) emptySet<String>() else item.ids)).put("position", position)
@@ -232,9 +247,9 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     fun moves(model: InboxViewModel, entry: DragEntry<T>): List<CustomAccessibilityAction> = buildList {
         val row = entry.row ?: return@buildList
         val id = row.id ?: return@buildList
-        val moving = carry(entry, row).moving
+        val moving = carried(entry, row).mapTo(HashSet()) { it.key }
         for ((label, down) in listOf("things.moveUp" to false, "things.moveDown" to true)) {
-            val place = neighbourPlace(rows, row, moving, down, ordered(row))?.takeIf { allowed(carry(entry, row), it) } ?: continue
+            val place = neighbourPlace(rows, row, moving, down, ordered(row))?.takeIf { allowed(row, moving, it) } ?: continue
             add(CustomAccessibilityAction(t(label)) {
                 val free = menu.idle && pending == null && lift == null
                 if (free) drop(carry(entry, row), place)
@@ -299,7 +314,7 @@ internal fun <T> DragList(
         }
     }
     BackHandler(enabled = item?.released == false || slide?.released == false) {
-        drag.lift?.let { it.place = null; drag.release(it) }
+        drag.lift?.let(drag::cancel)
         drag.slide = null
     }
     if (item != null && item.entry.key !in drag.byKey) LaunchedEffect(item) { drag.lift = null }
@@ -405,17 +420,15 @@ internal fun <T> DragList(
                     break
                 }
             } finally {
-                if (item != null && drag.lift === item && !item.released) {
-                    item.place = null
-                    drag.release(item)
-                }
+                if (item != null && drag.lift === item && !item.released) drag.cancel(item)
                 if (sliding != null && drag.slide === sliding && !sliding.released) drag.slide = null
             }
         }
     }
     val gap = drag.targets.gap
     val shown = remember(entries, item, item?.moved, item?.released, item?.place, drag.pending, gap) { drag.shown() }
-    val colors = LocalTheme.current.colors
+    val theme = LocalTheme.current
+    val colors = theme.colors
     Box(modifier.onGloballyPositioned { coordinates[0] = it }.then(input)) {
         LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = padding) {
             before()
@@ -428,7 +441,7 @@ internal fun <T> DragList(
                             if (item.moved && !item.released) DropGap()
                         }
                     } else {
-                        val actions = remember(source, entries, entry) { if (source?.movable == true) drag.moves(model, entry) else emptyList() }
+                        val actions = remember(source?.version, source?.bulk, source?.manual, source?.cross, entries, entry) { if (source?.movable == true) drag.moves(model, entry) else emptyList() }
                         val picked by remember(slide, row?.id) { derivedStateOf { slide?.let { (row?.id in it.current) != it.source.except } } }
                         CompositionLocalProvider(LocalDragActions provides if (row?.id != null && (source?.movable == true || slide != null)) DragActions(actions, picked) else null) {
                             content(entry.value)
@@ -453,7 +466,7 @@ internal fun <T> DragList(
             val offset = Offset(4.dp.toPx(), 4.dp.toPx() * (1f - item.settled))
             drawRoundRect(colors.cardBg, offset, Size(size.width - 2 * offset.x, size.height), corner)
             drawRoundRect(colors.border, offset, Size(size.width - 2 * offset.x, size.height), corner, Stroke(1.dp.toPx()))
-        }.background(colors.bg, Corners.controlShape).clearAndSetSemantics { }) {
+        }.background(colors.bg, Corners.controlShape).then(if (theme.isEink) Modifier.rnBorder(1.dp, colors.border, Corners.controlShape) else Modifier).clearAndSetSemantics { }) {
             content(item.entry.value)
             if (item.count > 1) Text(item.count.toString(), style = sectionLabelStyle, color = colors.onTint,
                 modifier = Modifier.align(Alignment.TopEnd).background(colors.tint, Corners.controlShape).padding(horizontal = 8.dp, vertical = 4.dp))
