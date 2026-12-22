@@ -74,7 +74,16 @@ export function registerCardScheduleUndo(before: Task, patch: Partial<Task>, fai
     registerListUndo([before], [{ id: before.id, updates }], failure);
 }
 
-function registerListUndo(before: Task[], changes: Change[], failure: string) {
+export async function saveTaskOrder(
+    kind: 'board' | 'project', write: () => Promise<StoreActionResult | void>, failure: string,
+) {
+    const before = useTaskStore.getState()._allTasks;
+    if (await saveListChange(write, failure)) {
+        registerListUndo(before, [], failure, kind === 'board' ? ['boardOrder'] : ['sectionId', 'order', 'orderNum']);
+    }
+}
+
+function registerListUndo(before: Task[], changes: Change[], failure: string, orderFields: (keyof Task)[] = ['focusOrder']) {
     const after = useTaskStore.getState()._tasksById;
     const byId = new Map(changes.map(change => [change.id, change.updates]));
     const undo: Change[] = [];
@@ -84,13 +93,23 @@ function registerListUndo(before: Task[], changes: Change[], failure: string) {
         const patch = byId.get(task.id);
         const fields: (keyof Task)[] = patch ? [
             ...Object.keys(patch) as (keyof Task)[], 'focusOrder', 'boardOrder', 'isFocusedToday', 'relativeStartOffset', 'order', 'orderNum', 'pushCount',
-        ] : ['focusOrder'];
+        ] : orderFields;
         const keys = fields.filter(key => current[key] !== task[key]);
         if (!keys.length) continue;
         const updates = Object.fromEntries(keys.map(key => [key, key === 'reminderPolicy' ? getTaskReminderPolicy(task) : task[key]]));
         undo.push({ id: task.id, updates });
     }
-    if (undo.length) registerUndoableAction(() => void saveListChange(() => writeChanges(undo), failure));
+    if (undo.length) registerUndoableAction(() => {
+        const latest = useTaskStore.getState()._tasksById;
+        const changedAgain = undo.some(({ id, updates }) => {
+            const task = latest.get(id);
+            const expected = after.get(id);
+            return !task || task.deletedAt || task.purgedAt || !expected ||
+                (Object.keys(updates) as (keyof Task)[]).some(key => task[key] !== expected[key]);
+        });
+        if (changedAgain) useUiStore.getState().showToast(failure, 'error');
+        else void saveListChange(() => writeChanges(undo), failure);
+    });
 }
 
 export function moveListTasks(ids: string[], destination: ThingsDestination | undefined, failure: string) {

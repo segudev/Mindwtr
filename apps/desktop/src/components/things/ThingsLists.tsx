@@ -4,7 +4,7 @@ import { deleteTaskWithUndo, duplicateTaskAndReveal } from '../Task/useTaskQuick
 import { Archive, Copy, Flag, FolderInput, Link, ListPlus, Pencil, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { ThingsCheckbox } from '../Task/ThingsCheckbox';
 import { copyTaskReference } from '../../lib/task-clipboard';
-import { showUndoToast } from '../../lib/undo-registry';
+import { registerUndoableAction, showUndoToast } from '../../lib/undo-registry';
 import { ThingsActionMenu, type MenuAnchor } from './ThingsActionMenu';
 import { getDraggedTaskIds, hasCalendarTaskDragData } from '../../lib/calendar-task-drag';
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
@@ -27,7 +27,7 @@ import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 import { ThingsComposer } from './ThingsComposer';
 import { ThingsMove } from './ThingsMove';
 import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
-import { desktopList, moveListTasks, saveListChange, scheduleListTasks, updateListTasks } from './things-lists';
+import { desktopList, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
 import { useThingsEvents } from './useThingsEvents';
 import { useTaskListScope } from '../views/list/task-list-scope';
 
@@ -188,7 +188,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             setComposer(getThingsCreateDefaults(destination, new Date(), { sectionId: anchor?.sectionId, tag }) ?? null);
         });
     }
-    function reorderHeading(source: string, target: string) {
+    async function reorderHeading(source: string, target: string) {
         if (!project || source === target) return;
         const ids = sections
             .filter((section) => !section.deletedAt && section.projectId === project.id)
@@ -197,9 +197,12 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         const from = ids.indexOf(source);
         const to = ids.indexOf(target);
         if (from < 0 || to < 0) return;
+        const before = ids.slice();
         ids.splice(from, 1);
         ids.splice(to, 0, source);
-        void saveListChange(() => useTaskStore.getState().reorderSections(project.id, ids), t('projects.sectionReorderFailed'));
+        const saveOrder = (order: string[]) => saveListChange(
+            () => useTaskStore.getState().reorderSections(project.id, order), t('projects.sectionReorderFailed'));
+        if (await saveOrder(ids)) registerUndoableAction(() => void saveOrder(before));
     }
     function editSelected() {
         if (selected) useUiStore.getState().setEditingTaskId(selected.id);
@@ -227,7 +230,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         if (project) {
             const plan = planThingsReorder(ids, moving, atStart ? 'start' : position,
                 { projectId: project.id, sectionId: group.key || null, orderedIds: target });
-            if (plan) void saveListChange(() => store.reorderProjectTasks(project.id, plan.orderedIds, plan.sectionId, {
+            if (plan) void saveTaskOrder('project', () => store.reorderProjectTasks(project.id, plan.orderedIds, plan.sectionId, {
                 moveIntoSection: plan.movedIds,
             }), t('viewSections.moveFailed'));
             return;
@@ -236,7 +239,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         if (!status) return;
         const peers = group.tasks.filter(task => task.status === status).map(task => task.id);
         const plan = planThingsReorder(peers, moving, position);
-        if (plan) void saveListChange(() => store.reorderBoardTasks(status, plan.orderedIds,
+        if (plan) void saveTaskOrder('board', () => store.reorderBoardTasks(status, plan.orderedIds,
             moving.length === 1 ? moving[0] : undefined), t('bulk.moveFailed'));
     }
     function changeWhen(value: ThingsWhen) {

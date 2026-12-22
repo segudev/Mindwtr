@@ -3,7 +3,7 @@ import {
     flushPendingSave, getThingsDay, getThingsWhenPatch, resetForTests, setStorageAdapter, useTaskStore,
 } from '@mindwtr/core';
 import { takeUndoableAction } from '../../lib/undo-registry';
-import { moveListTasks, updateListTasks } from './things-lists';
+import { moveListTasks, saveTaskOrder, updateListTasks } from './things-lists';
 
 const initialState = useTaskStore.getState();
 const task = (id: string) => useTaskStore.getState()._tasksById.get(id)!;
@@ -56,4 +56,31 @@ it('undoes an evening move and the resulting order together, including unstarred
     expect(task(first).startTime).toBe(startTime);
     expect(task(first).focusOrder).toBeUndefined();
     expect(task(second).focusOrder).toBeUndefined();
+});
+
+it('undoes a move into a heading without changing unrelated task edits', async () => {
+    const { addProject, addSection, addTask, reorderProjectTasks, updateTask } = useTaskStore.getState();
+    const projectId = (await addProject('Work', '#444444'))!.id;
+    const section = (await addSection(projectId, 'Review'))!.id;
+    const id = (await addTask('Draft', { projectId, status: 'next' })).id!;
+    const before = task(id);
+    await saveTaskOrder('project', () => reorderProjectTasks(projectId, [id], section, { moveIntoSection: [id] }), 'move');
+    expect(task(id).sectionId).toBe(section);
+    await updateTask(id, { title: 'Revised' });
+    await undo();
+    expect(task(id).title).toBe('Revised');
+    expect(task(id).sectionId).toBeUndefined();
+    expect(task(id).order).toBe(before.order);
+    expect(task(id).orderNum).toBe(before.orderNum);
+});
+
+it('does not undo a batch over a newer schedule', async () => {
+    const { addTask, updateTask } = useTaskStore.getState();
+    const first = (await addTask('Draft', { status: 'next' })).id!;
+    const second = (await addTask('Review', { status: 'next' })).id!;
+    await moveListTasks([first, second], 'today', 'move');
+    await updateTask(first, { startTime: '2031-07-12' });
+    await undo();
+    expect(task(first).startTime).toBe('2031-07-12');
+    expect(task(second).startTime).toBe(getThingsDay(new Date()));
 });
