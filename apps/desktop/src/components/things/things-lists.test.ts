@@ -1,9 +1,10 @@
+import { moveSidebarItem } from './things-sidebar-order';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
     flushPendingSave, getThingsDay, getThingsWhenPatch, resetForTests, setStorageAdapter, useTaskStore,
 } from '@mindwtr/core';
 import { takeUndoableAction } from '../../lib/undo-registry';
-import { moveListTasks, saveTaskOrder, updateListTasks } from './things-lists';
+import { createProjectAndMove, moveListTasks, saveTaskOrder, updateListTasks } from './things-lists';
 
 const initialState = useTaskStore.getState();
 const task = (id: string) => useTaskStore.getState()._tasksById.get(id)!;
@@ -83,4 +84,50 @@ it('does not undo a batch over a newer schedule', async () => {
     await undo();
     expect(task(first).startTime).toBe('2031-07-12');
     expect(task(second).startTime).toBe(getThingsDay(new Date()));
+});
+
+it('moves a project between siblings, across areas and out of an area with order-preserving undo', async () => {
+    const { addProject, addArea } = useTaskStore.getState();
+    const areaId = (await addArea('A'))!.id;
+    const other = (await addArea('B'))!.id;
+    const a = (await addProject('First', '#444444', { areaId }))!.id;
+    const b = (await addProject('Second', '#444444', { areaId }))!.id;
+    const c = (await addProject('Third', '#444444', { areaId: other }))!.id;
+    const ids = (area?: string) => useTaskStore.getState()._allProjects.filter(p => p.areaId === area)
+        .sort((x, y) => x.order - y.order).map(p => p.id);
+    await moveSidebarItem('project:' + a, 'project:' + b, 'after', 'move');
+    expect(ids(areaId)).toEqual([b, a]);
+    await undo();
+    expect(ids(areaId)).toEqual([a, b]);
+    await moveSidebarItem('project:' + a, 'project:' + c, 'before', 'move');
+    expect(ids(other)).toEqual([a, c]);
+    await undo();
+    expect(ids(areaId)).toEqual([a, b]);
+    await moveSidebarItem('project:' + a, 'area:', 'inside', 'move');
+    expect(ids()).toEqual([a]);
+    await undo();
+    expect(ids(areaId)).toEqual([a, b]);
+    const areas = () => [...useTaskStore.getState().areas].sort((x, y) => x.order - y.order).map(x => x.id);
+    await moveSidebarItem('area:' + areaId, 'area:' + other, 'after', 'move');
+    expect(areas()).toEqual([other, areaId]);
+    await undo();
+    expect(areas()).toEqual([areaId, other]);
+    expect(ids(areaId)).toEqual([a, b]);
+});
+
+it('moves the full selection into a heading or new project and undoes task placement', async () => {
+    const { addProject, addSection, addTask } = useTaskStore.getState();
+    const project = (await addProject('Work', '#444444'))!.id;
+    const section = (await addSection(project, 'Review'))!.id;
+    const ids = await Promise.all(['One', 'Two'].map(async name => (await addTask(name, { status: 'inbox' })).id!));
+    await moveListTasks(ids, `project:${project}`, 'move', section);
+    for (const id of ids) expect(task(id)).toMatchObject({ projectId: project, sectionId: section, status: 'next' });
+    await createProjectAndMove(ids, 'Another', 'move');
+    const created = useTaskStore.getState()._allProjects.find(row => row.title === 'Another')!;
+    for (const id of ids) {
+        expect(task(id).projectId).toBe(created.id);
+        expect(task(id).sectionId).toBeUndefined();
+    }
+    await undo();
+    for (const id of ids) expect(task(id)).toMatchObject({ projectId: project, sectionId: section });
 });

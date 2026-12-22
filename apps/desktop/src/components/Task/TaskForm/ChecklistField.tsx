@@ -179,9 +179,16 @@ export function ChecklistField({
     const checklistSelectionRefs = useRef<Array<MarkdownSelection>>([]);
     const lastChecklistPairSelectionRefs = useRef<Array<{ value: string; selection: MarkdownSelection } | null>>([]);
 
+    const pasteUndo = useRef<{
+        before: NonNullable<Task['checklist']>;
+        after: NonNullable<Task['checklist']>;
+        index: number;
+        selection: MarkdownSelection;
+    } | null>(null);
     const lastTaskIdRef = useRef(taskId);
 
     useEffect(() => {
+        pasteUndo.current = null;
         checklistInputRefs.current = [];
         checklistSelectionRefs.current = [];
         lastChecklistPairSelectionRefs.current = [];
@@ -333,24 +340,15 @@ export function ChecklistField({
         const current = list[index];
         if (!current) return;
         const selection = getInputSelection(event.currentTarget);
-        const newlineIndex = normalized.indexOf('\n');
-        const firstSegment = normalized.slice(0, newlineIndex);
-        const restItems = parsePastedChecklistItems(normalized.slice(newlineIndex + 1));
+        const [first, ...restItems] = parsePastedChecklistItems(normalized);
+        if (!first) return;
         const replacingWholeTitle = selection.start === 0 && selection.end === current.title.length;
-
-
-        const firstParsed = parsePastedChecklistItems(firstSegment)[0];
-        const updatedCurrent = replacingWholeTitle
-            ? {
-                ...current,
-                title: firstParsed?.title ?? '',
-                isCompleted: current.isCompleted || (firstParsed?.isCompleted ?? false),
-            }
-            : {
-                ...current,
-                title: `${current.title.slice(0, selection.start)}${firstSegment}${current.title.slice(selection.end)}`,
-            };
-        const cursor = replacingWholeTitle ? updatedCurrent.title.length : selection.start + firstSegment.length;
+        const updatedCurrent = {
+            ...current,
+            title: current.title.slice(0, selection.start) + first.title + current.title.slice(selection.end),
+            isCompleted: current.isCompleted || (replacingWholeTitle && first.isCompleted),
+        };
+        const cursor = selection.start + first.title.length;
         checklistSelectionRefs.current[index] = { start: cursor, end: cursor };
         lastChecklistPairSelectionRefs.current[index] = null;
         const inserted = restItems.map((item) => ({
@@ -359,11 +357,35 @@ export function ChecklistField({
             isCompleted: item.isCompleted,
         }));
         const nextList = [...list.slice(0, index), updatedCurrent, ...inserted, ...list.slice(index + 1)];
-        setChecklistDraft(nextList);
-        checklistDraftRef.current = nextList;
-        checklistDirtyRef.current = false;
-        commitChecklistUpdate(nextList);
-    }, [commitChecklistUpdate, getInputSelection]);
+        pasteUndo.current = { before: list, after: nextList, index, selection };
+        updateChecklistDraft(nextList);
+        commitChecklistDraft(nextList);
+        restoreInputSelection(event.currentTarget, { start: cursor, end: cursor });
+    }, [commitChecklistDraft, getInputSelection, restoreInputSelection, updateChecklistDraft]);
+
+    const undoPaste = useCallback(() => {
+        const paste = pasteUndo.current;
+        if (!paste || !areChecklistsEqual(checklistDraftRef.current, paste.after)) return false;
+        pasteUndo.current = null;
+        updateChecklistDraft(paste.before);
+        commitChecklistDraft(paste.before);
+        const input = checklistInputRefs.current[paste.index];
+        if (input) {
+            input.focus({ preventScroll: true });
+            restoreInputSelection(input, paste.selection);
+        }
+        return true;
+    }, [commitChecklistDraft, restoreInputSelection, updateChecklistDraft]);
+
+    const field = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const element = field.current;
+        const beforeInput = (event: InputEvent) => {
+            if (event.inputType === 'historyUndo' && event.cancelable && undoPaste()) event.preventDefault();
+        };
+        element?.addEventListener('beforeinput', beforeInput);
+        return () => element?.removeEventListener('beforeinput', beforeInput);
+    }, [undoPaste]);
 
     const handleChecklistDragEnd = useCallback((event: DragEndEvent) => {
         const { active, over } = event;
@@ -386,6 +408,7 @@ export function ChecklistField({
 
     return (
         <div
+            ref={field}
             className={cn("flex flex-col gap-2 w-full pt-2 border-t border-border/50", compact && "things-checklist")}
             onBlur={(event) => {
 
@@ -480,6 +503,11 @@ export function ChecklistField({
                                                     const eventSelection = getInputSelection(event.currentTarget);
                                                     const lowerKey = event.key.toLowerCase();
                                                     if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+                                                        if (lowerKey === 'z' && !event.shiftKey && undoPaste()) {
+                                                            event.preventDefault();
+                                                            event.stopPropagation();
+                                                            return;
+                                                        }
                                                         if (lowerKey !== 'b' && lowerKey !== 'i') return;
                                                         checklistSelectionRefs.current[index] = eventSelection;
                                                         const next = applyMarkdownKeyboardShortcut(currentValue, eventSelection, {

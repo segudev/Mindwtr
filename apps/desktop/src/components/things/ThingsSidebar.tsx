@@ -1,11 +1,12 @@
 import { listenThingsCommands } from '../../lib/things-desktop';
+import { moveSidebarItem, type SidebarEdge } from './things-sidebar-order';
 import { ThingsSidebarFrame } from './ThingsSidebarFrame';
 import { ThingsListActions } from './ThingsListActions';
 import { ThingsActionMenu, type MenuAnchor } from './ThingsActionMenu';
 import type { Area } from '@mindwtr/core';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createThingsListContext, DEFAULT_PROJECT_COLOR, getThingsCounts, getThingsDay, safeParseDate, thingsProjectProgress, useTaskStore } from '@mindwtr/core';
-import { ChevronRight, Plus, SlidersHorizontal, RefreshCw, Settings } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Plus, SlidersHorizontal, RefreshCw, Settings } from 'lucide-react';
 import { useLanguage } from '../../contexts/language-context';
 import { useUiStore } from '../../store/ui-store';
 import { getDraggedTaskIds, hasCalendarTaskDragData } from '../../lib/calendar-task-drag';
@@ -13,7 +14,7 @@ import { useLocalDayKey } from '../../hooks/useLocalDayKey';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { InlineEdit } from './InlineEdit';
 import { ProjectPie, ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
-import { canMoveTo, desktopList, moveListTasks, scheduleListTasks } from './things-lists';
+import { canMoveTo, desktopList, headingDragType, moveListTasks, saveListChange, scheduleListTasks } from './things-lists';
 import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 
 type Props = { children?: ReactNode; view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
@@ -35,6 +36,21 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
     const upcoming = useRef<HTMLButtonElement>(null);
     const [scheduleIds, setScheduleIds] = useState<string[]>([]);
     const [drop, setDrop] = useState<string | null>(null);
+    const [drag, setDrag] = useState<string>();
+    const [edge, setEdge] = useState<SidebarEdge>('inside');
+    const endDrag = () => {
+        setDrop(null);
+        setDrag(undefined);
+    };
+    useEffect(() => {
+        const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') endDrag(); };
+        window.addEventListener('keydown', escape);
+        window.addEventListener('dragend', endDrag);
+        return () => {
+            window.removeEventListener('keydown', escape);
+            window.removeEventListener('dragend', endDrag);
+        };
+    }, []);
     useLocalDayKey();
     const today = getThingsDay(new Date());
     const activeProjects = useMemo(
@@ -101,6 +117,20 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
         }
     };
     const onDrop = (e: DragEvent, id: string) => {
+        if (drag) {
+            e.preventDefault();
+            endDrag();
+            if (drop === id) void moveSidebarItem(drag, id, edge, t('bulk.moveFailed'));
+            return;
+        }
+        const heading = e.dataTransfer.getData(headingDragType);
+        if (heading && selectedProject && id.startsWith('project:')) {
+            e.preventDefault();
+            endDrag();
+            void saveListChange(() => useTaskStore.getState().transferSection(selectedProject, heading,
+                { kind: 'move', destination: id.slice(8) }), label('headingFailed'));
+            return;
+        }
         const ids = getDraggedTaskIds(e.dataTransfer);
         setDrop(null);
         if (id === 'calendar' && ids.length) {
@@ -113,6 +143,7 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
         void moveListTasks(ids, desktopList(id), t('bulk.moveFailed'));
     };
     const item = (id: string, name: string, glyph: string, nested = false, area?: Area) => {
+        const movable = Boolean(area) || id.startsWith('project:');
         const count = id === 'agenda' ? counts.today - deadlines : id === 'inbox' ? counts.inbox : 0;
         const active =
             view === id ||
@@ -126,7 +157,14 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
                 data-sidebar-item
                 data-view={id}
                 aria-current={active ? 'page' : undefined}
-                data-drop={drop === id || undefined}
+                data-drop={drop === id && edge === 'inside' || undefined}
+                data-insert={drop === id && !area ? edge : undefined}
+                draggable={movable}
+                onDragStart={e => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('application/x-mindwtr-sidebar', id);
+                    setDrag(id);
+                }}
                 title={name}
                 onClick={() => open(id)}
                 onContextMenu={area || id.startsWith('project:') ? event => {
@@ -137,8 +175,20 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
                     runAfterTaskEditExit(() => setContext({ id, anchor }));
                 } : undefined}
                 onDragOver={(e) => {
-                    if (hasCalendarTaskDragData(e.dataTransfer) && (id === 'calendar' || canMoveTo(id))) {
+                    if (drag) {
+                        if (drag === id || (!movable && id !== 'area:') || (drag.startsWith('area:') && !area)) return;
                         e.preventDefault();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setEdge(drag.startsWith('project:') && id.startsWith('area:') ? 'inside' :
+                            e.clientY < rect.top + rect.height / 2 ? 'before' : 'after');
+                        setDrop(id);
+                        return;
+                    }
+                    const heading = e.dataTransfer.types.includes(headingDragType);
+                    if (heading ? id.startsWith('project:') && id !== 'project:' + selectedProject
+                        : hasCalendarTaskDragData(e.dataTransfer) && (id === 'calendar' || canMoveTo(id))) {
+                        e.preventDefault();
+                        setEdge('inside');
                         setDrop(id);
                     }
                 }}
@@ -160,9 +210,17 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
         );
     };
     const orderedAreas = [...areas].filter((a) => !a.deletedAt).sort((a, b) => a.order - b.order);
+    const peers = target && 'title' in target
+        ? activeProjects.filter(p => p.areaId === target.areaId) : orderedAreas;
+    const position = peers.findIndex(row => row.id === target?.id);
     return (
         <ThingsSidebarFrame>
-            <nav data-sidebar-nav>
+            <nav data-sidebar-nav onDragOver={event => {
+                const nav = event.currentTarget;
+                const rect = nav.getBoundingClientRect();
+                if (event.clientY < rect.top + 64) nav.scrollTop -= 18;
+                else if (event.clientY > rect.bottom - 32) nav.scrollTop += 18;
+            }}>
                 {[[mainLists[0]], mainLists.slice(1, 5), mainLists.slice(5)].map((group) => (
                     <div className="things-nav-group" key={group[0]}>
                         {group.map(id => (id === 'someday' || id === 'trash') && hidden.includes(id) ? null : item(id, label(id), id))}
@@ -177,11 +235,13 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
                             onCancel={() => setPrompt(null)}
                         />
                     )}
+                    {drag?.startsWith('project:') && item('area:', t('projects.noArea'), 'area')}
                     {activeProjects
                         .filter((p) => !orderedAreas.some((a) => a.id === p.areaId))
                         .map((p) => item('project:' + p.id, p.title, 'projects'))}
                     {orderedAreas.map((area) => (
-                        <div key={area.id} className="things-area">
+                        <div key={area.id} className="things-area"
+                            data-insert={drop === 'area:' + area.id ? edge : undefined}>
                             <div className="things-area-row">
                                 {item('area:' + area.id, area.name, 'area', false, area)}
                                 {activeProjects.some((p) => p.areaId === area.id) && (
@@ -274,7 +334,20 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
                         onCreated={id => {
                             setClosed(prev => { const next = new Set(prev); next.delete(target.id); return next; });
                             open('project:' + id);
-                        }} />
+                        }}>
+                        {(['before', 'after'] as const).map(direction => {
+                            const up = direction === 'before';
+                            const peer = peers[position + (up ? -1 : 1)];
+                            return <button key={direction} disabled={!peer} onClick={() => {
+                                setContext(null);
+                                context.anchor.trigger.focus();
+                                void moveSidebarItem(context.id, ('title' in target ? 'project:' : 'area:') + peer.id,
+                                    direction, t('bulk.moveFailed'));
+                            }}>
+                                {up ? <ArrowUp /> : <ArrowDown />}{label(up ? 'moveUp' : 'moveDown')}
+                            </button>;
+                        })}
+                    </ThingsListActions>
                 </ThingsActionMenu>
             )}
             {scheduleIds.length > 0 && (

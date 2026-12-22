@@ -57,6 +57,7 @@ interface GlobalSearchProps {
 }
 
 export type OpenGlobalSearchDetail = {
+    tag?: string;
     query?: string;
     includeCompleted?: boolean;
 };
@@ -132,10 +133,10 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
         setFiltersOpen(false);
         setSelectedStatuses([]);
         setSelectedArea('all');
-        setSelectedTokens([]);
+        setSelectedTokens(detail.tag ? [detail.tag] : []);
         setLocationQuery('');
         setDuePreset('any');
-        setScope('all');
+        setScope(detail.tag ? 'tasks' : 'all');
 
 
         isComposingRef.current = false;

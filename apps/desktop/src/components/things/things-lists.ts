@@ -1,9 +1,11 @@
 import {
-    flushPendingSave, getTaskReminderPolicy, getThingsMovePatch, getThingsWhenPatch, THINGS_NEW_TASK, useTaskStore,
+    DEFAULT_PROJECT_COLOR, flushPendingSave, getTaskReminderPolicy, getThingsMovePatch, getThingsWhenPatch, THINGS_NEW_TASK, useTaskStore,
     type StoreActionResult, type Task, type ThingsDestination, type ThingsList, type ThingsWhen,
 } from '@mindwtr/core';
 import { useUiStore } from '../../store/ui-store';
 import { registerUndoableAction } from '../../lib/undo-registry';
+
+export const headingDragType = 'application/x-mindwtr-heading';
 
 const views: Record<string, ThingsList> = {
     agenda: 'today', calendar: 'upcoming', next: 'anytime', history: 'logbook', archived: 'logbook', done: 'logbook',
@@ -112,10 +114,30 @@ function registerListUndo(before: Task[], changes: Change[], failure: string, or
     });
 }
 
-export function moveListTasks(ids: string[], destination: ThingsDestination | undefined, failure: string) {
+export async function createProjectAndMove(ids: string[], name: string, failure: string) {
+    const store = useTaskStore.getState();
+    if (!ids.length || ids.some(id => !store._tasksById.has(id) || store._tasksById.get(id)?.deletedAt)) return;
+    let projectId: string | undefined;
+    const created = await saveListChange(async () => {
+        const project = await store.addProject(name, DEFAULT_PROJECT_COLOR);
+        if (!project) return { success: false, error: useTaskStore.getState().error || failure };
+        projectId = project.id;
+    }, failure);
+    if (created && projectId) await moveListTasks(ids, `project:${projectId}`, failure);
+}
+
+export function moveListTasks(ids: string[], destination: ThingsDestination | undefined, failure: string, sectionId?: string) {
     if (!destination) return;
     const now = new Date();
-    return updateListTasks(ids, task => getThingsMovePatch(destination, task, now), failure);
+    if (sectionId && !useTaskStore.getState()._allSections.some(section =>
+        section.id === sectionId && !section.deletedAt && destination === 'project:' + section.projectId)) {
+        useUiStore.getState().showToast(failure, 'error');
+        return;
+    }
+    return updateListTasks(ids, task => {
+        const patch = getThingsMovePatch(destination, task, now);
+        return patch && sectionId ? { ...patch, sectionId } : patch;
+    }, failure);
 }
 
 export function scheduleListTasks(ids: string[], value: ThingsWhen, failure: string) {
