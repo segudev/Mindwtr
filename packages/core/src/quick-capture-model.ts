@@ -50,6 +50,7 @@ export type QuickCaptureOptions = {
     dueDateHasTime: boolean;
 
     startTime: string | null;
+    startDefault?: string;
 
     contexts: string[];
     projectId: string | null;
@@ -166,6 +167,10 @@ export function resolveQuickCaptureDefaultAreaId(
     const value = areaFilterSelectionToValue(resolveAreaFilterSelection(settings.filters, liveAreas));
     return value === AREA_FILTER_ALL || value === AREA_FILTER_NONE ? null : value;
 }
+
+export const resolveQuickCaptureStart = (options: QuickCaptureOptions, typed: string | undefined) => (
+    typed && options.startTime === options.startDefault ? typed : options.startTime ?? typed
+);
 
 const toInstant = (value: string | undefined | null): string | null => (value ? safeParseDate(value)?.toISOString() ?? null : null);
 
@@ -562,7 +567,8 @@ export function buildQuickCaptureRequest(
                 }
                 if (prioritiesEnabled && options.priority) taskProps.priority = options.priority;
                 if (pickedDueDate) taskProps.dueDate = pickedDueDate;
-                if (options.startTime) taskProps.startTime = options.startTime;
+                const start = resolveQuickCaptureStart(options, taskProps.startTime);
+                if (start) taskProps.startTime = start;
                 const canvas = options.canvas;
                 if (canvas?.contexts?.length) taskProps.contexts = [...new Set([...(taskProps.contexts ?? []), ...canvas.contexts])];
                 if (canvas?.tags?.length) taskProps.tags = [...new Set([...(taskProps.tags ?? []), ...canvas.tags])];

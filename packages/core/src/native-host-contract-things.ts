@@ -141,7 +141,7 @@ export function createThingsMethods(deps: ThingsDeps) {
             if (defaults?.status !== 'next') return fail('INVALID_INPUT', 'This list cannot create a task');
             const { settings, areas, projects } = useTaskStore.getState();
             const options = createQuickCaptureOptions({ projects, defaultAreaId: resolveQuickCaptureDefaultAreaId(settings, areas) });
-            return deps.getQuickCaptureView({ text: '', options: { ...options, status: defaults.status, startTime: defaults.startTime ?? null } });
+            return deps.getQuickCaptureView({ text: '', options: { ...options, status: defaults.status, startTime: defaults.startTime ?? null, startDefault: defaults.startTime } });
         },
     };
 }

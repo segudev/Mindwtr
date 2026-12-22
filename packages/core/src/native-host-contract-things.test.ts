@@ -33,6 +33,10 @@ it('captures date-only starts without assigning a deadline or focus star', async
         expect(task.dueDate).toBeUndefined();
         expect(task.isFocusedToday).toBeFalsy();
     }
+    const { options } = unwrap(host.openThingsCapture({ list: 'today' }));
+    const captureId = crypto.randomUUID();
+    unwrap(await host.submitQuickCapture({ captureId, text: 'Read /start:today 19:00', options }));
+    expect(useTaskStore.getState()._tasksById.get(captureId)?.startTime).toContain('T');
     expect(host.openThingsCapture({ list: 'today', status: 'done' } as never)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
 });
 
