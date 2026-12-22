@@ -4,7 +4,7 @@ import { isTauriRuntime } from './runtime';
 import { invokeNative } from './tauri-invoke';
 import { parseEntityOpenUrl } from '@mindwtr/core';
 import { isUpNoteHref, openExternalLink } from './external-link';
-import { OpenAttachmentTaskEvent } from './navigation-events';
+import { OpenAttachmentEntityEvent } from './navigation-events';
 import { logInfo, logWarn } from './app-log';
 
 const EXTERNAL_ATTACHMENT_LINK = /^(?:(?:https?|upnote|joplin|obsidian|ms-windows-store):\/\/|(?:mailto|tel|mid):)\S+$/i;
@@ -14,8 +14,8 @@ export async function openAttachmentTarget(uri: string, attachmentId?: string): 
     const trimmed = uri.trim();
     if (!trimmed) return;
     const target = parseEntityOpenUrl(trimmed);
-    if (target?.kind === 'task') {
-        window.dispatchEvent(new OpenAttachmentTaskEvent(target.id));
+    if (target) {
+        window.dispatchEvent(new OpenAttachmentEntityEvent(target));
         return;
     }
     if (!isLocalAttachmentPath(trimmed) && !EXTERNAL_ATTACHMENT_LINK.test(trimmed)) {

@@ -1,3 +1,5 @@
+import type { EntityOpenPayload } from '@mindwtr/core';
+
 export type DesktopViewId =
     | 'inbox'
     | 'agenda'
@@ -15,6 +17,7 @@ export type DesktopViewId =
     | 'settings'
     | 'archived'
     | 'trash'
+    | `area:${string}`
     | `savedSearch:${string}`;
 
 export type NavigateEventDetail = {
@@ -49,10 +52,10 @@ export function subscribeNavigateEvent(
     return () => window.removeEventListener(MINDWTR_NAVIGATE_EVENT, listener);
 }
 
-export class OpenAttachmentTaskEvent extends Event {
-    static readonly eventName = 'mindwtr:open-attachment-task';
+export class OpenAttachmentEntityEvent extends Event {
+    static readonly eventName = 'mindwtr:open-attachment-entity';
 
-    constructor(readonly taskId: string) {
-        super(OpenAttachmentTaskEvent.eventName);
+    constructor(readonly entity: EntityOpenPayload) {
+        super(OpenAttachmentEntityEvent.eventName);
     }
 }

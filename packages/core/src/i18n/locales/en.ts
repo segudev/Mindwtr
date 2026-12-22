@@ -233,6 +233,7 @@ export const en: Record<string, string> = {
         'desktop.today': 'Today',
         'desktop.upcoming': 'Upcoming',
         'desktop.someday': 'Someday',
+        'desktop.listLinkMissing': 'This list is missing from this library. It may have been deleted or has not synced yet.',
         'desktop.allProjects': 'All Projects',
         'desktop.gtd': 'GTD',
         'desktop.newTask': 'New To-Do',
