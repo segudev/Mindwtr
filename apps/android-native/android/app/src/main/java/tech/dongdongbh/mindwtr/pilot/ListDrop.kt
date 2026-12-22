@@ -20,11 +20,20 @@ internal fun insertionAt(rows: List<RowBounds>, y: Float, list: String): Inserti
 }
 
 internal fun <T> placedRows(rows: List<T>, moving: Set<String>, place: InsertionPlace, describe: (T) -> DropRow?): List<T> {
-    val carried = rows.filter { describe(it)?.key in moving }
-    val rest = rows.filterNot { describe(it)?.key in moving }.toMutableList()
+    val parents = rows.mapNotNull(describe).filter { it.key in moving && it.childList != null }
+    val (carried, stationary) = rows.partition { value ->
+        val row = describe(value)
+        row != null && (row.key in moving || parents.any { it.childList == row.list && it.childGroup == row.group })
+    }
+    val rest = stationary.toMutableList()
     val anchor = rest.indexOfFirst { describe(it)?.key == place.key }
     if (anchor < 0) return rows
-    rest.addAll(if (place.after) anchor + 1 else anchor, carried)
+    val target = describe(rest[anchor]) ?: return rows
+    var index = if (place.after) anchor + 1 else anchor
+    if (place.after && target.list == place.list && target.childList != null) {
+        while (index < rest.size && describe(rest[index])?.group == target.childGroup) index++
+    }
+    rest.addAll(index, carried)
     return rest
 }
 

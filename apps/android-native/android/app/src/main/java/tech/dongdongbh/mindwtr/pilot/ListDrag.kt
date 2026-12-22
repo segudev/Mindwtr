@@ -279,6 +279,7 @@ internal fun <T> DragList(
                         }
                         peers.getOrNull(at - 1)?.let { move(t("things.moveUp"), it, false) }
                         peers.getOrNull(at + 1)?.let { move(t("things.moveDown"), it, true) }
+                        if (row.list == "projects") add(CustomAccessibilityAction(t("things.moveArea")) { model.openAreaMove(row.id); true })
                         entry.task?.let { task ->
                             add(CustomAccessibilityAction(t("things.move")) { model.openDestination(task); true })
                             add(CustomAccessibilityAction(t("things.when")) { model.openDates(task); true })

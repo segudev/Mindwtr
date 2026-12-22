@@ -57,7 +57,7 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
             }
         }
     }, after = {
-        if (shown != null && shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
+        if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
     }) { item ->
         Box(Modifier.padding(horizontal = 16.dp)) {
             val row = item.row
