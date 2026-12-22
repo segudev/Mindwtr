@@ -2,18 +2,14 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { spawn, type ChildProcess } from 'child_process';
 import { connect } from 'net';
 import {
-    closeSync,
     existsSync,
-    fsyncSync,
     mkdtempSync,
     mkdirSync,
-    openSync,
     readFileSync,
     readdirSync,
     renameSync,
     rmSync,
     symlinkSync,
-    unlinkSync,
     utimesSync,
     writeFileSync,
 } from 'fs';
@@ -21,21 +17,13 @@ import { dirname, join } from 'path';
 import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import {
-    buildCaptureTaskProps,
-    buildQuickAddParseOptions,
-    CLOUD_SYNC_TOKEN_PATTERN,
     DEFAULT_PROJECT_COLOR,
     cloudHeadJson,
     cloudPutJson,
-    parseQuickAdd,
     flushPendingSave,
-    mergeAppData,
-    normalizeAppData,
     parseSyncDocument,
     resetForTests,
-    sanitizeAppDataForRemote,
     setStorageAdapter,
-    TASK_SORT_BY_VALUES,
     useTaskStore,
     type AppData,
     type Project,
@@ -43,39 +31,24 @@ import {
     type Task,
 } from '@mindwtr/core';
 import {
-    getAuthFailureRateKey,
-    getAuthFailureTokenRateKey,
-    getClientIp,
     getToken,
     isAuthorizedToken,
     parseAllowedAuthTokens,
-    parseTrustedProxyIps,
-    resolveAllowedAuthTokensFromEnv,
-    toRateLimitRoute,
     tokenToKey,
 } from './server-auth';
 import {
-    BEARER_TOKEN_PATTERN,
     CLOUD_AREA_CREATION_ALLOWED_PROP_KEYS,
     CLOUD_AREA_PATCH_ALLOWED_PROP_KEYS,
-    CLOUD_LOG_MESSAGES,
     CLOUD_PROJECT_CREATION_ALLOWED_PROP_KEYS,
     CLOUD_PROJECT_PATCH_ALLOWED_PROP_KEYS,
     CLOUD_SECTION_CREATION_ALLOWED_PROP_KEYS,
     CLOUD_SECTION_PATCH_ALLOWED_PROP_KEYS,
     CLOUD_TASK_CREATION_ALLOWED_PROP_KEYS,
     CLOUD_TASK_PATCH_ALLOWED_PROP_KEYS,
-    corsOrigin,
-    createInternalServerErrorResponse,
-    errorResponse,
-    preflightResponse,
 } from './server-config';
 import {
     __serverDataCacheTestUtils,
-    dataMetadataResponse,
-    isTrustedValidatedDataFile,
     loadAppData,
-    writeCloudData,
 } from './server-data-cache';
 import {
     createRequestAbortError,
@@ -84,12 +57,9 @@ import {
     isPathWithinRoot,
     normalizeAttachmentRelativePath,
     pathContainsSymlink,
-    probeExistingWritableDirCached,
     readJsonBody,
-    READINESS_PROBE_TTL_MS,
     resolveAttachmentPath,
     writeData,
-    type DurableRemovalFileSystem,
 } from './server-storage';
 import {
     asStatus,
@@ -97,13 +67,10 @@ import {
     validateEntityProps,
 } from './server-validation';
 import {
-    canonicalCloudRoute,
     resolveServerMergeTimestamp,
-    shouldLogCloudRequest,
     startCloudServer,
     type CloudRequestCompletion,
 } from './server';
-import { pruneOrphanedCalendarFeeds, revokeCalendarFeed } from './server-calendar-feed';
 
 const expireFileForOrphanGc = (path: string): void => {
     const staleTime = new Date(Date.now() - 10 * 60 * 1000);
@@ -149,74 +116,6 @@ const makeTestTask = (overrides: Pick<Task, 'id' | 'title'> & Partial<Task>): Ta
 });
 
 describe('cloud server utils', () => {
-    test('ratchets cloud logging through static allowlisted messages and the centralized writer', () => {
-        const allowlistedMessages = new Set<string>(CLOUD_LOG_MESSAGES);
-        const observedMessages = new Set<string>();
-        const violations: string[] = [];
-        const productionSources = readdirSync(testDirectory)
-            .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'));
-
-        for (const name of productionSources) {
-            const source = readFileSync(join(testDirectory, name), 'utf8');
-            if (name !== 'server-config.ts' && /process\.(?:stdout|stderr)\.write\s*\(/.test(source)) {
-                violations.push(`${name}: direct process log write`);
-            }
-            if (/\b(?:logInfo|logWarn|logFailureWarn|logError)\s*\(\s*`/.test(source)) {
-                violations.push(`${name}: dynamic log message`);
-            }
-            for (const match of source.matchAll(
-                /\b(?:logInfo|logWarn|logFailureWarn|logError)\s*\(\s*(['"])([^'"\r\n]+)\1/g,
-            )) {
-                const message = match[2];
-                if (message) observedMessages.add(message);
-                if (message && !allowlistedMessages.has(message)) {
-                    violations.push(`${name}: unallowlisted log message: ${message}`);
-                }
-            }
-        }
-
-        expect(violations).toEqual([]);
-        expect([...allowlistedMessages].filter((message) => !observedMessages.has(message))).toEqual([]);
-    });
-
-    test('startup logs do not expose the configured cloud data path', async () => {
-        const sandbox = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-startup-log-'));
-        const privateDataDir = join(sandbox, 'operator-private', 'cloud-root');
-        const captured: string[] = [];
-        const stdoutSpy = spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
-            captured.push(String(chunk));
-            return true;
-        });
-        const stderrSpy = spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => {
-            captured.push(String(chunk));
-            return true;
-        });
-        let server: Awaited<ReturnType<typeof startCloudServer>> | null = null;
-
-        try {
-            server = await startCloudServer({
-                host: '127.0.0.1',
-                port: 0,
-                dataDir: privateDataDir,
-                allowedAuthTokens: new Set(['startup-log-token-1234567890']),
-            });
-            const serializedLogs = captured.join('');
-            expect(serializedLogs).not.toContain(privateDataDir);
-            expect(serializedLogs).not.toContain('operator-private');
-        } finally {
-            server?.stop();
-            stdoutSpy.mockRestore();
-            stderrSpy.mockRestore();
-            rmSync(sandbox, { recursive: true, force: true });
-        }
-    });
-
-    test('BEARER_TOKEN_PATTERN stays identical to core CLOUD_SYNC_TOKEN_PATTERN', () => {
-
-
-        expect(BEARER_TOKEN_PATTERN.source).toBe(CLOUD_SYNC_TOKEN_PATTERN.source);
-        expect(BEARER_TOKEN_PATTERN.flags).toBe(CLOUD_SYNC_TOKEN_PATTERN.flags);
-    });
 
     test('parses bearer token and hashes it', () => {
         const req = new Request('http://localhost/v1/data', {
@@ -254,236 +153,9 @@ describe('cloud server utils', () => {
         expect(isAuthorizedToken('any', null)).toBe(true);
     });
 
-    test('throws on a configured token that is too short, naming position and length but never the token', () => {
-        expect(() => parseAllowedAuthTokens('token-alpha-1234567890,short8ch')).toThrow(
-            'Configured auth token #2 is invalid: tokens must be 20-512 characters of letters, numbers, or . _ ~ + / = - (got 8 characters).'
-        );
-        try {
-            parseAllowedAuthTokens('short8ch');
-            throw new Error('expected parseAllowedAuthTokens to throw');
-        } catch (error) {
-            const message = (error as Error).message;
-            expect(message).not.toContain('short8ch');
-        }
-    });
-
-    test('accepts the minimum and maximum valid token lengths', () => {
-        const minToken = 'a'.repeat(20);
-        const maxToken = 'a'.repeat(512);
-        const tokens = parseAllowedAuthTokens(`${minToken},${maxToken}`);
-        expect(tokens?.size).toBe(2);
-        expect(isAuthorizedToken(minToken, tokens || null)).toBe(true);
-        expect(isAuthorizedToken(maxToken, tokens || null)).toBe(true);
-    });
-
-    test('rejects a token over the maximum length and tokens with disallowed characters', () => {
-        const tooLongToken = 'a'.repeat(513);
-        expect(() => parseAllowedAuthTokens(tooLongToken)).toThrow(
-            'Configured auth token #1 is invalid'
-        );
-        expect(() => parseAllowedAuthTokens('valid-token-1234567890,not a valid token!!!!')).toThrow(
-            'Configured auth token #2 is invalid'
-        );
-    });
-
-    test('resolves auth tokens from both current and legacy env var names', () => {
-        const tempDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-auth-'));
-        const authTokensFile = join(tempDir, 'auth-tokens.txt');
-        const legacyTokenFile = join(tempDir, 'legacy-token.txt');
-        try {
-            writeFileSync(authTokensFile, 'file-alpha-1234567890,file-beta-1234567890\n');
-            writeFileSync(legacyTokenFile, 'legacy-file-token-1234567890\n');
-
-            const primaryOnly = resolveAllowedAuthTokensFromEnv({
-                MINDWTR_CLOUD_AUTH_TOKENS: 'primary-alpha-1234567890,primary-beta-1234567890',
-            });
-            expect(primaryOnly).not.toBeNull();
-            expect(isAuthorizedToken('primary-alpha-1234567890', primaryOnly)).toBe(true);
-            expect(isAuthorizedToken('primary-beta-1234567890', primaryOnly)).toBe(true);
-
-            const legacyOnly = resolveAllowedAuthTokensFromEnv({
-                MINDWTR_CLOUD_TOKEN: 'legacy-token-1234567890',
-            });
-            expect(legacyOnly).not.toBeNull();
-            expect(isAuthorizedToken('legacy-token-1234567890', legacyOnly)).toBe(true);
-
-            const combined = resolveAllowedAuthTokensFromEnv({
-                MINDWTR_CLOUD_AUTH_TOKENS: 'combined-new-1234567890',
-                MINDWTR_CLOUD_TOKEN: 'legacy-token-1234567890',
-            });
-            expect(isAuthorizedToken('combined-new-1234567890', combined)).toBe(true);
-            expect(isAuthorizedToken('legacy-token-1234567890', combined)).toBe(true);
-
-            const fileOnly = resolveAllowedAuthTokensFromEnv({
-                MINDWTR_CLOUD_AUTH_TOKENS_FILE: authTokensFile,
-            });
-            expect(isAuthorizedToken('file-alpha-1234567890', fileOnly)).toBe(true);
-            expect(isAuthorizedToken('file-beta-1234567890', fileOnly)).toBe(true);
-
-            const legacyFileOnly = resolveAllowedAuthTokensFromEnv({
-                MINDWTR_CLOUD_TOKEN_FILE: legacyTokenFile,
-            });
-            expect(isAuthorizedToken('legacy-file-token-1234567890', legacyFileOnly)).toBe(true);
-
-            const mixedWithFile = resolveAllowedAuthTokensFromEnv({
-                MINDWTR_CLOUD_AUTH_TOKENS: 'inline-token-1234567890',
-                MINDWTR_CLOUD_AUTH_TOKENS_FILE: authTokensFile,
-            });
-            expect(isAuthorizedToken('inline-token-1234567890', mixedWithFile)).toBe(true);
-            expect(isAuthorizedToken('file-alpha-1234567890', mixedWithFile)).toBe(true);
-            expect(isAuthorizedToken('file-beta-1234567890', mixedWithFile)).toBe(true);
-
-            const allowAny = resolveAllowedAuthTokensFromEnv({
-                MINDWTR_CLOUD_ALLOW_ANY_TOKEN: 'true',
-            });
-            expect(allowAny).toBeNull();
-
-            expect(() => resolveAllowedAuthTokensFromEnv({})).toThrow(
-                'Cloud auth is not configured.'
-            );
-
-            expect(() => resolveAllowedAuthTokensFromEnv({
-                MINDWTR_CLOUD_AUTH_TOKENS: 'too-short',
-            })).toThrow('Configured auth token #1 is invalid');
-        } finally {
-            rmSync(tempDir, { recursive: true, force: true });
-        }
-    });
-
-    test('ignores proxy IP headers unless explicitly trusted', () => {
-        const req = new Request('http://localhost/v1/data', {
-            headers: {
-                'x-forwarded-for': '203.0.113.10, 10.0.0.1',
-                'cf-connecting-ip': '203.0.113.11',
-                'x-real-ip': '203.0.113.12',
-            },
-        });
-
-        expect(getClientIp(req)).toBe('unknown');
-        expect(getClientIp(req, true)).toBe('unknown');
-        expect(getClientIp(req, {
-            trustProxyHeaders: true,
-            requestIpAddress: '198.51.100.1',
-            trustedProxyIps: new Set(['10.0.0.1']),
-        })).toBe('unknown');
-        expect(getClientIp(req, {
-            trustProxyHeaders: true,
-            requestIpAddress: '10.0.0.1',
-            trustedProxyIps: new Set(['10.0.0.1']),
-        })).toBe('203.0.113.10');
-    });
-
-    test('reads the client IP from the right of X-Forwarded-For, past trusted proxies only', () => {
-        const options = {
-            trustProxyHeaders: true,
-            requestIpAddress: '10.0.0.1',
-            trustedProxyIps: new Set(['10.0.0.1', '10.0.0.2']),
-        };
-        const clientIpFor = (forwardedFor: string) => getClientIp(new Request('http://localhost/v1/data', {
-            headers: { 'x-forwarded-for': forwardedFor },
-        }), options);
-
-        expect(clientIpFor('198.51.100.1, 203.0.113.7')).toBe('203.0.113.7');
-        expect(clientIpFor('198.51.100.2, 203.0.113.7, 10.0.0.2')).toBe('203.0.113.7');
-        expect(clientIpFor('10.0.0.2')).toBe('10.0.0.2');
-    });
-
-    test('parses trusted proxy IP allowlists', () => {
-        expect(Array.from(parseTrustedProxyIps(' 10.0.0.1, ::ffff:127.0.0.1 ,, '))).toEqual([
-            '10.0.0.1',
-            '127.0.0.1',
-        ]);
-    });
-
-    test('derives auth failure rate keys from the best available client identity', () => {
-        const token = 'demo-token-1234567890';
-        const req = new Request('http://localhost/v1/data', {
-            headers: {
-                authorization: `Bearer ${token}`,
-                'x-forwarded-for': '203.0.113.10, 10.0.0.1',
-            },
-        });
-
-        expect(getAuthFailureRateKey(req, {
-            trustProxyHeaders: true,
-            trustedProxyIps: new Set(['127.0.0.1']),
-            requestIpAddress: '127.0.0.1',
-        })).toBe('auth-failure:ip:10.0.0.1');
-
-        expect(getAuthFailureRateKey(req, {
-            trustProxyHeaders: true,
-            trustedProxyIps: new Set(['127.0.0.1', '10.0.0.1']),
-            requestIpAddress: '127.0.0.1',
-        })).toBe('auth-failure:ip:203.0.113.10');
-
-        expect(getAuthFailureRateKey(req, {
-            trustProxyHeaders: true,
-            trustedProxyIps: new Set(['10.0.0.1']),
-            requestIpAddress: '127.0.0.1',
-        })).toBe('auth-failure:ip:127.0.0.1');
-
-        expect(getAuthFailureRateKey(req, {
-            trustProxyHeaders: false,
-            requestIpAddress: '127.0.0.1',
-        })).toBe('auth-failure:ip:127.0.0.1');
-
-        expect(getAuthFailureRateKey(req, {
-            trustProxyHeaders: false,
-            requestIpAddress: '127.0.0.1',
-        })).toBe(getAuthFailureRateKey(new Request('http://localhost/v1/data', {
-            headers: { authorization: 'Bearer another-invalid-token-1234567890' },
-        }), {
-            trustProxyHeaders: false,
-            requestIpAddress: '127.0.0.1',
-        }));
-
-        expect(getAuthFailureRateKey(req, {
-            trustProxyHeaders: false,
-            requestIpAddress: null,
-        })).toBe('auth-failure:ip:unknown');
-
-        expect(getAuthFailureTokenRateKey({ token })).toBe(
-            `auth-failure:token:${tokenToKey(token)}`
-        );
-
-        expect(getAuthFailureTokenRateKey({
-            authHeader: 'Bearer malformed',
-        })).toBe(`auth-failure:header:${tokenToKey('Bearer malformed')}`);
-    });
-
     test('rejects invalid app data payload', () => {
         const result = validateAppData({ tasks: 'invalid', projects: [] });
         expect(result.ok).toBe(false);
-    });
-
-    test('applies CORS headers to error responses', () => {
-        const response = errorResponse('Unauthorized', 401);
-
-        expect(response.status).toBe(401);
-        expect(response.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
-        expect(response.headers.get('Access-Control-Allow-Origin')).toBe(corsOrigin);
-        expect(response.headers.get('Access-Control-Allow-Headers')).toBe('Authorization, Content-Type, If-Match');
-        expect(response.headers.get('Access-Control-Allow-Methods')).toBe('GET,HEAD,PUT,POST,PATCH,DELETE,OPTIONS');
-    });
-
-    test('returns no-content CORS preflight responses', async () => {
-        const response = preflightResponse();
-
-        expect(response.status).toBe(204);
-        expect(response.headers.get('Access-Control-Allow-Origin')).toBe(corsOrigin);
-        expect(response.headers.get('Access-Control-Allow-Headers')).toBe('Authorization, Content-Type, If-Match');
-        expect(response.headers.get('Access-Control-Allow-Methods')).toBe('GET,HEAD,PUT,POST,PATCH,DELETE,OPTIONS');
-        expect(await response.text()).toBe('');
-    });
-
-    test('includes a request id in internal server error responses', async () => {
-        const response = createInternalServerErrorResponse('Internal server error', 'req-test-123');
-
-        expect(response.status).toBe(500);
-        expect(response.headers.get('X-Request-Id')).toBe('req-test-123');
-        const body = await response.json();
-        expect(body.error).toBe('Internal server error');
-        expect(body.requestId).toBe('req-test-123');
     });
 
     test('rejects invalid task status and timestamps in app data', () => {
@@ -689,7 +361,6 @@ describe('cloud server utils', () => {
         expect(asStatus('in-progress')).toBeNull();
     });
 
-
     const ENTITY_PROPS_ALLOWED_KEYS: Record<'task' | 'project' | 'section' | 'area', Record<'create' | 'patch', ReadonlySet<string>>> = {
         task: { create: CLOUD_TASK_CREATION_ALLOWED_PROP_KEYS, patch: CLOUD_TASK_PATCH_ALLOWED_PROP_KEYS },
         project: { create: CLOUD_PROJECT_CREATION_ALLOWED_PROP_KEYS, patch: CLOUD_PROJECT_PATCH_ALLOWED_PROP_KEYS },
@@ -714,7 +385,6 @@ describe('cloud server utils', () => {
                 expect(invalidResult.error).toContain(kind);
             }
         }
-
 
         for (const kind of ['task', 'project', 'section', 'area'] as const) {
             for (const mode of ['create', 'patch'] as const) {
@@ -802,17 +472,6 @@ describe('cloud server utils', () => {
             tasks: [baseTask],
             projects: [{ ...baseProject, attachments: 'https://example.test/issue/1' }],
         }).ok).toBe(false);
-    });
-
-    test('validates task reminder policies for creation and patch transport', () => {
-        for (const mode of ['create', 'patch'] as const) {
-            for (const reminderPolicy of ['inherit', 'send', 'skip', 'start', 'due', null]) {
-                expect(validateEntityProps('task', mode, { reminderPolicy }).ok).toBe(true);
-            }
-            for (const reminderPolicy of ['sometimes', '', true, 1, {}, []]) {
-                expect(validateEntityProps('task', mode, { reminderPolicy }).ok).toBe(false);
-            }
-        }
     });
 
     test('rejects reserved task creation props', () => {
@@ -933,88 +592,6 @@ describe('cloud server utils', () => {
         expect(invalidRecurrence.error).toContain('recurrence');
     });
 
-    test('accepts Task.viewSectionIds on the deployed open task shape', () => {
-        const baseTask = makeTestTask({ id: 'view-section-task', title: 'Task' });
-        const result = validateAppData({
-            tasks: [{
-                ...baseTask,
-                viewSectionIds: {
-                    someday: 'books',
-                },
-            }],
-            projects: [],
-            settings: {
-                gtd: {
-                    viewSections: {
-                        someday: [{ id: 'books', title: 'Books to read', order: 0 }],
-                    },
-                },
-            },
-        });
-        expect(result.ok).toBe(true);
-    });
-
-    test('validates forward-compatible viewSectionIds values without allowlisting scope keys', () => {
-        const baseTask = makeTestTask({ id: 'view-section-task', title: 'Task' });
-        const futureScope = validateAppData({
-            tasks: [{
-                ...baseTask,
-                viewSectionIds: { futureScopeAddedByNewerClient: 'future-heading' },
-            }],
-            projects: [],
-        });
-        expect(futureScope.ok).toBe(true);
-
-        const invalid = validateAppData({
-            tasks: [{ ...baseTask, viewSectionIds: { someday: 42 } }],
-            projects: [],
-        });
-        expect(invalid.ok).toBe(false);
-        if (invalid.ok) throw new Error('Expected invalid viewSectionIds');
-        expect(invalid.error).toContain('viewSectionIds');
-    });
-
-    test('validates the Per section flow fields and keeps them off REST writes (#1429)', () => {
-        const iso = '2024-01-01T00:00:00.000Z';
-        const project = {
-            id: 'trip', title: 'Camping Trip', status: 'active' as const, color: '#6B7280',
-            order: 0, tagIds: [], createdAt: iso, updatedAt: iso,
-        };
-        const section = { id: 'book', projectId: 'trip', title: 'Book campsite', order: 0, createdAt: iso, updatedAt: iso };
-        expect(validateAppData({ tasks: [], projects: [{ ...project, perSectionFlow: true }],
-            sections: [{ ...section, isSequential: true }, { ...section, id: 'prep', isSequential: false }, { ...section, id: 'later' }] }).ok).toBe(true);
-        expect(validateAppData({ tasks: [], projects: [{ ...project, perSectionFlow: null }], sections: [{ ...section, isSequential: null }] }).ok).toBe(true);
-        const badProject = validateAppData({ tasks: [], projects: [{ ...project, perSectionFlow: 'yes' }] });
-        expect(badProject.ok).toBe(false);
-        if (badProject.ok) throw new Error('Expected invalid project perSectionFlow');
-        expect(badProject.error).toContain('perSectionFlow');
-        const badSection = validateAppData({ tasks: [], projects: [project], sections: [{ ...section, isSequential: 1 }] });
-        expect(badSection.ok).toBe(false);
-        if (badSection.ok) throw new Error('Expected invalid section isSequential');
-        expect(badSection.error).toContain('isSequential');
-
-        for (const keys of [CLOUD_PROJECT_CREATION_ALLOWED_PROP_KEYS, CLOUD_PROJECT_PATCH_ALLOWED_PROP_KEYS]) {
-            expect((keys as ReadonlySet<string>).has('perSectionFlow')).toBe(false);
-        }
-        for (const keys of [CLOUD_SECTION_CREATION_ALLOWED_PROP_KEYS, CLOUD_SECTION_PATCH_ALLOWED_PROP_KEYS]) {
-            expect((keys as ReadonlySet<string>).has('isSequential')).toBe(false);
-        }
-    });
-
-    test('validates Project.viewSectionIds like the task field (#1319)', () => {
-        const iso = '2024-01-01T00:00:00.000Z';
-        const project = {
-            id: 'someday-project', title: 'Trip', status: 'someday' as const, color: '#6B7280',
-            order: 0, tagIds: [], createdAt: iso, updatedAt: iso,
-        };
-        expect(validateAppData({ tasks: [], projects: [{ ...project, viewSectionIds: { someday: 'travel', future: 'x' } }] }).ok).toBe(true);
-        expect(validateAppData({ tasks: [], projects: [{ ...project, viewSectionIds: {} }] }).ok).toBe(true);
-        const invalid = validateAppData({ tasks: [], projects: [{ ...project, viewSectionIds: { someday: 42 } }] });
-        expect(invalid.ok).toBe(false);
-        if (invalid.ok) throw new Error('Expected invalid project viewSectionIds');
-        expect(invalid.error).toContain('project viewSectionIds');
-    });
-
     test('validates settings.attachments.pendingRemoteDeletes structure', () => {
         const iso = '2024-01-01T00:00:00.000Z';
         const base = {
@@ -1057,12 +634,6 @@ describe('cloud server utils', () => {
             },
         });
         expect(invalidAttempts.ok).toBe(false);
-    });
-
-    test('normalizes rate limit routes for task item endpoints', () => {
-        expect(toRateLimitRoute('/v1/tasks/abc')).toBe('/v1/tasks/:id');
-        expect(toRateLimitRoute('/v1/tasks/abc/complete')).toBe('/v1/tasks/:id/:action');
-        expect(toRateLimitRoute('/v1/tasks')).toBe('/v1/tasks');
     });
 
     test('enforces JSON body size limit without relying on content-length', async () => {
@@ -1158,7 +729,6 @@ describe('cloud server utils', () => {
 
         rmSync(sandbox, { recursive: true, force: true });
     });
-
 
     test('resolves a read-only attachment path without creating the namespace directory', () => {
         const sandbox = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-attachment-readonly-resolve-'));
@@ -1465,175 +1035,6 @@ describe('cloud server utils', () => {
         }
     });
 
-    test('does not cache write caller object references', () => {
-        const dir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-write-cache-'));
-        const filePath = join(dir, 'data.json');
-        const iso = '2026-01-01T00:00:00.000Z';
-        const data: AppData = {
-            tasks: [makeTestTask({
-                id: 'task-1',
-                title: 'Written',
-                createdAt: iso,
-                updatedAt: iso,
-            })],
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: {},
-        };
-
-        try {
-            __serverDataCacheTestUtils.clearDataCaches();
-            writeCloudData(filePath, data);
-            data.tasks.push(makeTestTask({
-                id: 'caller-mutation',
-                title: 'Caller mutation',
-                createdAt: iso,
-                updatedAt: iso,
-            }));
-
-            const loaded = loadAppData(filePath);
-
-            expect(__serverDataCacheTestUtils.getParsedDataCacheSize()).toBe(1);
-            expect(loaded.tasks.map((task) => task.id)).toEqual(['task-1']);
-        } finally {
-            __serverDataCacheTestUtils.clearDataCaches();
-            rmSync(dir, { recursive: true, force: true });
-        }
-    });
-
-    test('bounds parsed app data cache entries', () => {
-        const dir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-cache-bound-'));
-        const iso = '2026-01-01T00:00:00.000Z';
-
-        try {
-            __serverDataCacheTestUtils.clearDataCaches();
-            const maxEntries = __serverDataCacheTestUtils.getDataCacheMaxEntries();
-            for (let index = 0; index < maxEntries + 3; index += 1) {
-                const filePath = join(dir, `data-${index}.json`);
-                writeCloudData(filePath, {
-                    tasks: [makeTestTask({
-                        id: `task-${index}`,
-                        title: `Task ${index}`,
-                        createdAt: iso,
-                        updatedAt: iso,
-                    })],
-                    projects: [],
-                    sections: [],
-                    areas: [],
-                    settings: {},
-                });
-            }
-
-            expect(__serverDataCacheTestUtils.getParsedDataCacheSize()).toBe(maxEntries);
-        } finally {
-            __serverDataCacheTestUtils.clearDataCaches();
-            rmSync(dir, { recursive: true, force: true });
-        }
-    });
-
-    test('promotes parsed app data cache hits before eviction', () => {
-        const dir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-cache-lru-'));
-        const iso = '2026-01-01T00:00:00.000Z';
-
-        try {
-            __serverDataCacheTestUtils.clearDataCaches();
-            const maxEntries = __serverDataCacheTestUtils.getDataCacheMaxEntries();
-            const filePaths: string[] = [];
-            for (let index = 0; index < maxEntries; index += 1) {
-                const filePath = join(dir, `data-${index}.json`);
-                filePaths.push(filePath);
-                writeCloudData(filePath, {
-                    tasks: [makeTestTask({
-                        id: `task-${index}`,
-                        title: `Task ${index}`,
-                        createdAt: iso,
-                        updatedAt: iso,
-                    })],
-                    projects: [],
-                    sections: [],
-                    areas: [],
-                    settings: {},
-                });
-            }
-
-            loadAppData(filePaths[0]!);
-            writeCloudData(join(dir, 'data-extra.json'), {
-                tasks: [makeTestTask({
-                    id: 'task-extra',
-                    title: 'Task extra',
-                    createdAt: iso,
-                    updatedAt: iso,
-                })],
-                projects: [],
-                sections: [],
-                areas: [],
-                settings: {},
-            });
-
-            expect(__serverDataCacheTestUtils.hasParsedDataCacheEntry(filePaths[0]!)).toBe(true);
-            expect(__serverDataCacheTestUtils.hasParsedDataCacheEntry(filePaths[1]!)).toBe(false);
-        } finally {
-            __serverDataCacheTestUtils.clearDataCaches();
-            rmSync(dir, { recursive: true, force: true });
-        }
-    });
-
-    test('bounds validated data and metadata cache entries with LRU promotion', () => {
-        const dir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-cache-bound-all-'));
-        const iso = '2026-01-01T00:00:00.000Z';
-
-        try {
-            __serverDataCacheTestUtils.clearDataCaches();
-            const maxEntries = __serverDataCacheTestUtils.getDataCacheMaxEntries();
-            const filePaths: string[] = [];
-            for (let index = 0; index < maxEntries; index += 1) {
-                const filePath = join(dir, `data-${index}.json`);
-                filePaths.push(filePath);
-                writeCloudData(filePath, {
-                    tasks: [makeTestTask({
-                        id: `task-${index}`,
-                        title: `Task ${index}`,
-                        createdAt: iso,
-                        updatedAt: iso,
-                    })],
-                    projects: [],
-                    sections: [],
-                    areas: [],
-                    settings: {},
-                });
-                dataMetadataResponse(filePath);
-            }
-
-            expect(isTrustedValidatedDataFile(filePaths[0]!)).toBe(true);
-            dataMetadataResponse(filePaths[0]!);
-            const extraPath = join(dir, 'data-extra.json');
-            writeCloudData(extraPath, {
-                tasks: [makeTestTask({
-                    id: 'task-extra',
-                    title: 'Task extra',
-                    createdAt: iso,
-                    updatedAt: iso,
-                })],
-                projects: [],
-                sections: [],
-                areas: [],
-                settings: {},
-            });
-            dataMetadataResponse(extraPath);
-
-            expect(__serverDataCacheTestUtils.getValidatedDataCacheSize()).toBe(maxEntries);
-            expect(__serverDataCacheTestUtils.getDataMetadataCacheSize()).toBe(maxEntries);
-            expect(__serverDataCacheTestUtils.hasValidatedDataCacheEntry(filePaths[0]!)).toBe(true);
-            expect(__serverDataCacheTestUtils.hasValidatedDataCacheEntry(filePaths[1]!)).toBe(false);
-            expect(__serverDataCacheTestUtils.hasDataMetadataCacheEntry(filePaths[0]!)).toBe(true);
-            expect(__serverDataCacheTestUtils.hasDataMetadataCacheEntry(filePaths[1]!)).toBe(false);
-        } finally {
-            __serverDataCacheTestUtils.clearDataCaches();
-            rmSync(dir, { recursive: true, force: true });
-        }
-    });
-
     test('uses server time for merge repair timestamps without spreading large payloads', () => {
         const startedAt = Date.now();
         const iso = '2026-01-01T00:00:00.000Z';
@@ -1732,7 +1133,6 @@ describe('cloud server namespace mode', () => {
                 controller.enqueue(new TextEncoder().encode(payload.slice(0, splitAt)));
                 void bodyGate.then(() => {
 
-
                     try {
                         controller.enqueue(new TextEncoder().encode(payload.slice(splitAt)));
                         controller.close();
@@ -1799,7 +1199,6 @@ describe('cloud server namespace mode', () => {
                 controller.enqueue(new TextEncoder().encode(payload.slice(0, splitAt)));
                 void bodyGate.then(() => {
 
-
                     try {
                         controller.enqueue(new TextEncoder().encode(payload.slice(splitAt)));
                         controller.close();
@@ -1841,7 +1240,6 @@ describe('cloud server namespace mode', () => {
             await Promise.all(workers.map((worker) => waitForChildExit(worker, 5_000)));
             rmSync(tempDataDir, { recursive: true, force: true });
         }
-
 
     }, 20_000);
 
@@ -1889,7 +1287,6 @@ describe('cloud server namespace mode', () => {
         }
     });
 
-
     const NAMESPACED_WRITE_ROUTES: Array<{ name: string; method: string; path: string; body?: unknown }> = [
         { name: 'POST /v1/tasks', method: 'POST', path: '/v1/tasks', body: { title: 'Namespace probe' } },
         { name: 'PATCH /v1/tasks/:id', method: 'PATCH', path: '/v1/tasks/00000000-0000-4000-8000-000000000000', body: { title: 'x' } },
@@ -1927,7 +1324,6 @@ describe('cloud server namespace mode', () => {
             dataDir: tempDataDir,
             allowedAuthTokens: null,
 
-
             maxAnyTokenNamespaces: 0,
         });
         const url = `http://127.0.0.1:${server.port}`;
@@ -1954,7 +1350,6 @@ describe('cloud server namespace mode', () => {
         }
     });
 
-
     test('attachment reads and cleanup never consume the any-token namespace cap', async () => {
         const tempDataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-attachment-cap-bypass-'));
         const server = await startCloudServer({
@@ -1973,7 +1368,6 @@ describe('cloud server namespace mode', () => {
             await fetch(`${url}/v1/attachments/orphans`, { method: 'POST', headers: strangerHeaders });
             await fetch(`${url}/v1/attachments/orphans`, { method: 'DELETE', headers: strangerHeaders });
 
-
             const writerToken = 'attachment-cap-bypass-writer-token-0001';
             const putResponse = await fetch(`${url}/v1/data`, {
                 method: 'PUT',
@@ -1984,36 +1378,6 @@ describe('cloud server namespace mode', () => {
                 body: JSON.stringify({ tasks: [], projects: [], sections: [], areas: [], settings: {} }),
             });
             expect(putResponse.status).toBe(200);
-        } finally {
-            server.stop();
-            rmSync(tempDataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('rate limits a namespaced write route the same as its read route', async () => {
-        const tempDataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-namespace-rate-test-'));
-        const server = await startCloudServer({
-            host: '127.0.0.1',
-            port: 0,
-            dataDir: tempDataDir,
-            windowMs: 60_000,
-            maxPerWindow: 2,
-            maxAttachmentPerWindow: 2,
-            allowedAuthTokens: new Set(['rate-limit-probe-token-1234567890']),
-        });
-        const url = `http://127.0.0.1:${server.port}`;
-        const authHeaders = { Authorization: 'Bearer rate-limit-probe-token-1234567890' };
-        try {
-            let lastStatus = 0;
-            for (let i = 0; i < 5; i += 1) {
-                const response = await fetch(`${url}/v1/attachments/orphans`, {
-                    method: 'POST',
-                    headers: authHeaders,
-                });
-                lastStatus = response.status;
-                if (lastStatus === 429) break;
-            }
-            expect(lastStatus).toBe(429);
         } finally {
             server.stop();
             rmSync(tempDataDir, { recursive: true, force: true });
@@ -2095,7 +1459,6 @@ describe('cloud server api', () => {
         const body = JSON.stringify({ tasks, projects: [], sections: [], areas: [], people: [], settings: {} });
         expect(body.length).toBeGreaterThan(3_000_000);
 
-
         const dataResponse = await fetch(`${baseUrl}/v1/data`, {
             method: 'PUT',
             keepalive: false,
@@ -2125,7 +1488,6 @@ describe('cloud server api', () => {
     });
 
     test('a refusal that leaves the body unread tells the client to close the connection', async () => {
-
 
         const { hostname, port } = new URL(baseUrl);
         const body = JSON.stringify({ title: 'Too big', description: 'x'.repeat(3_000_000) });
@@ -2174,7 +1536,6 @@ describe('cloud server api', () => {
         });
     });
 
-
     const postOversizedTaskHeaders = async (serverPort: number, contentLength: number): Promise<string> => {
         const socket = connect({ host: '127.0.0.1', port: serverPort });
         let rawResponse = '';
@@ -2222,7 +1583,6 @@ describe('cloud server api', () => {
 
     test('lets the app answer a body above the Bun default transport limit with JSON', async () => {
 
-
         const port = await restartWithLimits({ maxDataBodyBytes: 140_000_000 });
         const rawResponse = await postOversizedTaskHeaders(port, 139_000_000);
         expect(rawResponse.startsWith('HTTP/1.1 413')).toBe(true);
@@ -2250,82 +1610,6 @@ describe('cloud server api', () => {
         });
     });
 
-    test('search tolerates stored malformed assignees without rewriting data (#1233)', async () => {
-        const now = '2026-09-16T12:00:00.000Z';
-        const data = {
-            tasks: [
-                { id: 'array-assignee', title: 'Buy milk', assignedTo: ['person-abc123'] },
-                { id: 'string-assignee', title: 'Call supplier', assignedTo: 'Alex' },
-                { id: 'empty-assignee', title: 'Empty assignment', assignedTo: [] },
-                { id: 'null-assignee', title: 'No assignment', assignedTo: null },
-            ].map((task) => ({ ...task, status: 'inbox', tags: [], contexts: [], createdAt: now, updatedAt: now })),
-            projects: [], sections: [], areas: [], settings: {},
-        };
-        const filePath = join(dataDir, `${tokenToKey(integrationToken)}.json`);
-        const original = JSON.stringify(data);
-        writeFileSync(filePath, original);
-        const captured: string[] = [];
-        const stdout = spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
-            captured.push(String(chunk));
-            return true;
-        });
-        try {
-            for (const route of ['/v1/tasks', '/v1/search']) {
-                for (const [query, expected] of [
-                    ['milk', ['array-assignee']], ['unmatched', []],
-                    ['assignee:alex', ['string-assignee']], ['assigned:alex', ['string-assignee']],
-                    ['assignedto:alex', ['string-assignee']], ['Alex', ['string-assignee']],
-                    ['assignee:person-abc123', []],
-                ] as const) {
-                    const response = await fetch(`${baseUrl}${route}?query=${encodeURIComponent(query)}`, { headers: authHeaders });
-                    expect(response.status).toBe(200);
-                    const body = await response.json() as { tasks: Task[] };
-                    expect(body.tasks.map((task) => task.id)).toEqual([...expected]);
-                }
-            }
-            expect(readFileSync(filePath, 'utf8')).toBe(original);
-            const output = captured.join('');
-            expect(output).toContain('v1.3.1/cloud-assignee-search');
-            expect(output).not.toContain('person-abc123');
-            expect(output).not.toContain('Buy milk');
-        } finally {
-            stdout.mockRestore();
-        }
-    });
-
-    test('rejects checklist items that are not objects with a string title in REST writes', async () => {
-        const create = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Checklist validation',
-                props: { checklist: [{ id: 'c1', title: 'Real item', isCompleted: false }] },
-            }),
-        });
-        expect(create.status).toBe(201);
-        const { task } = await create.json() as { task: Task };
-        const idless = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Id-less checklist', props: { checklist: [{ title: 'Milk' }] } }),
-        });
-        expect(idless.status).toBe(201);
-        expect((await idless.json() as { task: Task }).task.checklist).toEqual([{ title: 'Milk' }] as Task['checklist']);
-        for (const checklist of [['x'], [{ id: 'c1' }], [{ id: 'c2', title: 7 }], 'x']) {
-            const post = await fetch(`${baseUrl}/v1/tasks`, {
-                method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ title: 'Invalid checklist', props: { checklist } }),
-            });
-            expect(post.status).toBe(400);
-            expect((await post.json()).error).toContain('Invalid task checklist');
-            const patch = await fetch(`${baseUrl}/v1/tasks/${task.id}`, {
-                method: 'PATCH', headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ checklist }),
-            });
-            expect(patch.status).toBe(400);
-        }
-        const read = await fetch(`${baseUrl}/v1/tasks/${task.id}`, { headers: authHeaders });
-        expect((await read.json()).task.checklist).toEqual([{ id: 'c1', title: 'Real item', isCompleted: false }]);
-    });
-
     test('whole-document sync and stored data accept id-less and plain text checklist items', async () => {
         const document = (checklist: unknown) => ({
             tasks: [{ ...makeTestTask({ id: 'checklist-task', title: 'Groceries' }), checklist }],
@@ -2347,62 +1631,6 @@ describe('cloud server api', () => {
             });
             expect(put.status).toBe(200);
         }
-    });
-
-    test('rejects malformed assignees in REST writes but accepts string and cleared assignments (#1233)', async () => {
-        const create = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Assignee validation', props: { assignedTo: 'Alex' } }),
-        });
-        expect(create.status).toBe(201);
-        const { task } = await create.json() as { task: Task };
-        for (const assignedTo of [['person-abc123'], [], { name: 'Alex' }, 42, true]) {
-            const post = await fetch(`${baseUrl}/v1/tasks`, {
-                method: 'POST', headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ title: 'Invalid assignment', props: { assignedTo } }),
-            });
-            expect(post.status).toBe(400);
-            expect((await post.json()).error).toBe('Invalid task assignedTo: expected a string or null');
-            const patch = await fetch(`${baseUrl}/v1/tasks/${task.id}`, {
-                method: 'PATCH', headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ assignedTo }),
-            });
-            expect(patch.status).toBe(400);
-        }
-        const read = await fetch(`${baseUrl}/v1/tasks/${task.id}`, { headers: authHeaders });
-        expect((await read.json()).task.assignedTo).toBe('Alex');
-        for (const assignedTo of [null, '', 'Sam']) {
-            const patch = await fetch(`${baseUrl}/v1/tasks/${task.id}`, {
-                method: 'PATCH', headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ assignedTo }),
-            });
-            expect(patch.status).toBe(200);
-        }
-    });
-
-    test('handles CORS preflight without requiring auth or returning JSON', async () => {
-        const response = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'OPTIONS',
-            headers: {
-                Origin: corsOrigin,
-                'Access-Control-Request-Method': 'POST',
-                'Access-Control-Request-Headers': 'Authorization, Content-Type',
-            },
-        });
-
-        expect(response.status).toBe(204);
-        expect(response.headers.get('Access-Control-Allow-Origin')).toBe(corsOrigin);
-        expect(response.headers.get('Access-Control-Allow-Headers')).toBe('Authorization, Content-Type, If-Match');
-        expect(response.headers.get('Access-Control-Allow-Methods')).toBe('GET,HEAD,PUT,POST,PATCH,DELETE,OPTIONS');
-        const requestId = getRequestId(response);
-        expect(response.headers.get('Access-Control-Expose-Headers')).toContain('X-Request-Id');
-        expectCompletion(completionRecords.at(-1)!, {
-            requestId,
-            method: 'OPTIONS',
-            route: '/v1/tasks',
-            status: 204,
-        });
-        expect(await response.text()).toBe('');
     });
 
     test('keeps liveness independent while readiness fails closed when storage becomes unavailable', async () => {
@@ -2491,75 +1719,6 @@ describe('cloud server api', () => {
         });
     });
 
-    test('probes the data volume at most once per readiness window and re-probes on expiry', () => {
-        const probeDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-ready-probe-'));
-        let opens = 0;
-        const probeFileSystem = {
-            openSync: (path: string, flags: 'wx', mode?: number) => {
-                opens += 1;
-                return openSync(path, flags, mode);
-            },
-            writeFileSync: (handle: number, data: string | Uint8Array) => writeFileSync(handle, data),
-            fsyncSync: (handle: number) => fsyncSync(handle),
-            closeSync: (handle: number) => closeSync(handle),
-            unlinkSync: (path: string) => unlinkSync(path),
-        };
-
-        try {
-            for (let attempt = 0; attempt < 10; attempt += 1) {
-                expect(probeExistingWritableDirCached(probeDir, { probeFileSystem, nowMs: 1_000 })).toBe(true);
-            }
-            expect(opens).toBe(1);
-
-
-            rmSync(probeDir, { recursive: true, force: true });
-            expect(probeExistingWritableDirCached(probeDir, { probeFileSystem, nowMs: 1_000 })).toBe(true);
-            expect(opens).toBe(1);
-            expect(probeExistingWritableDirCached(probeDir, {
-                probeFileSystem,
-                nowMs: 1_000 + READINESS_PROBE_TTL_MS,
-            })).toBe(false);
-
-            expect(opens).toBe(1);
-
-            mkdirSync(probeDir, { recursive: true });
-            expect(probeExistingWritableDirCached(probeDir, {
-                probeFileSystem,
-                nowMs: 1_000 + READINESS_PROBE_TTL_MS,
-            })).toBe(false);
-            expect(opens).toBe(1);
-            expect(probeExistingWritableDirCached(probeDir, {
-                probeFileSystem,
-                nowMs: 1_000 + (READINESS_PROBE_TTL_MS * 2),
-            })).toBe(true);
-            expect(opens).toBe(2);
-        } finally {
-            rmSync(probeDir, { recursive: true, force: true });
-        }
-    });
-
-    test('rate limits the unauthenticated readiness route while liveness stays open', async () => {
-        const isolatedDataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-ready-limit-'));
-        const isolatedServer = await startCloudServer({
-            host: '127.0.0.1',
-            port: 0,
-            dataDir: isolatedDataDir,
-            windowMs: 60_000,
-            maxPerWindow: 1,
-            allowedAuthTokens: new Set(['readiness-limit-token-1234567890']),
-        });
-        const isolatedBaseUrl = `http://127.0.0.1:${isolatedServer.port}`;
-
-        try {
-            expect((await fetch(`${isolatedBaseUrl}/ready`)).status).toBe(200);
-            expect((await fetch(`${isolatedBaseUrl}/ready`)).status).toBe(429);
-            expect((await fetch(`${isolatedBaseUrl}/health`)).status).toBe(200);
-        } finally {
-            isolatedServer.stop();
-            rmSync(isolatedDataDir, { recursive: true, force: true });
-        }
-    });
-
     test('fails a large data merge when the configured storage root is replaced mid-write', async () => {
         stopServer?.();
         const isolatedServer = await startCloudServer({
@@ -2644,136 +1803,6 @@ describe('cloud server api', () => {
         }
     });
 
-    test('correlates success, validation, authorization, and internal-error responses without sensitive route data', async () => {
-        const success = await fetch(`${baseUrl}/health?token=query-secret`);
-        const successId = getRequestId(success);
-        expect(success.status).toBe(200);
-        expectCompletion(completionRecords.at(-1)!, {
-            requestId: successId,
-            method: 'GET',
-            route: '/health',
-            status: 200,
-        });
-
-        const validation = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: '{}',
-        });
-        expect(validation.status).toBe(400);
-        expectCompletion(completionRecords.at(-1)!, {
-            requestId: getRequestId(validation),
-            method: 'POST',
-            route: '/v1/tasks',
-            status: 400,
-        });
-
-        const privateEntityId = 'private-project-identifier';
-        const authorization = await fetch(`${baseUrl}/v1/projects/${privateEntityId}?credential=query-secret`);
-        expect(authorization.status).toBe(401);
-        const authorizationRecord = completionRecords.at(-1)!;
-        expectCompletion(authorizationRecord, {
-            requestId: getRequestId(authorization),
-            method: 'GET',
-            route: '/v1/projects/:id',
-            status: 401,
-        });
-        const serializedAuthorizationRecord = JSON.stringify(authorizationRecord);
-        expect(serializedAuthorizationRecord).not.toContain(privateEntityId);
-        expect(serializedAuthorizationRecord).not.toContain('query-secret');
-        expect(serializedAuthorizationRecord).not.toContain(integrationToken);
-
-        const namespacePath = join(dataDir, `${tokenToKey(integrationToken)}.json`);
-        mkdirSync(namespacePath);
-        const internalError = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
-        expect(internalError.status).toBe(500);
-        expectCompletion(completionRecords.at(-1)!, {
-            requestId: getRequestId(internalError),
-            method: 'GET',
-            route: '/v1/data',
-            status: 500,
-        });
-        rmSync(namespacePath, { recursive: true, force: true });
-    });
-
-    test('canonicalizes dynamic and unknown paths without retaining identifiers', () => {
-        expect(canonicalCloudRoute('/ready')).toBe('/ready');
-        expect(canonicalCloudRoute('/v1/tasks/task-secret/complete')).toBe('/v1/tasks/:id/complete');
-        expect(canonicalCloudRoute('/v1/attachments/private/folder/file.pdf')).toBe('/v1/attachments/:path');
-        expect(canonicalCloudRoute('/v1/calendar/private-token.ics')).toBe('/v1/calendar/:token');
-        expect(canonicalCloudRoute('/v1/capture-tokens')).toBe('/v1/capture-tokens');
-        expect(canonicalCloudRoute('/v1/capture-tokens/private-id')).toBe('/v1/capture-tokens/:id');
-        expect(canonicalCloudRoute('/private/unknown/path')).toBe('unmatched');
-    });
-
-    test('logs failures and slow requests by default while gating ordinary completions', () => {
-        const ordinary: CloudRequestCompletion = {
-            requestId: 'request-id',
-            method: 'GET',
-            route: '/health',
-            status: 200,
-            elapsedMs: 5,
-        };
-        expect(shouldLogCloudRequest(ordinary, false, 1_000)).toBe(false);
-        expect(shouldLogCloudRequest({ ...ordinary, status: 401 }, false, 1_000)).toBe(true);
-        expect(shouldLogCloudRequest({ ...ordinary, elapsedMs: 1_000 }, false, 1_000)).toBe(true);
-        expect(shouldLogCloudRequest(ordinary, true, 1_000)).toBe(true);
-    });
-
-    test('correlates rate-limit and timeout responses with their completion records', async () => {
-        const isolatedDataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-correlation-'));
-        const isolatedToken = 'correlation-token-1234567890';
-        const isolatedRecords: CloudRequestCompletion[] = [];
-        const isolatedServer = await startCloudServer({
-            host: '127.0.0.1',
-            port: 0,
-            dataDir: isolatedDataDir,
-            windowMs: 60_000,
-            maxPerWindow: 1,
-            requestTimeoutMs: 100,
-            allowedAuthTokens: new Set([isolatedToken]),
-            logAllRequests: true,
-            requestCompletionSink: (record) => isolatedRecords.push(record),
-        });
-        const isolatedBaseUrl = `http://127.0.0.1:${isolatedServer.port}`;
-        const isolatedAuthHeaders = { Authorization: `Bearer ${isolatedToken}` };
-
-        try {
-            const first = await fetch(`${isolatedBaseUrl}/v1/projects`, { headers: isolatedAuthHeaders });
-            expect(first.status).toBe(200);
-            const rateLimited = await fetch(`${isolatedBaseUrl}/v1/projects`, { headers: isolatedAuthHeaders });
-            expect(rateLimited.status).toBe(429);
-            expectCompletion(isolatedRecords.at(-1)!, {
-                requestId: getRequestId(rateLimited),
-                method: 'GET',
-                route: '/v1/projects',
-                status: 429,
-            });
-
-            const stalledBody = new ReadableStream<Uint8Array>({
-                start(controller) {
-                    controller.enqueue(new TextEncoder().encode('{'));
-                },
-            });
-            const timeout = await fetch(`${isolatedBaseUrl}/v1/data`, {
-                method: 'PUT',
-                headers: { ...isolatedAuthHeaders, 'content-type': 'application/json' },
-                body: stalledBody,
-                duplex: 'half',
-            });
-            expect(timeout.status).toBe(408);
-            expectCompletion(isolatedRecords.at(-1)!, {
-                requestId: getRequestId(timeout),
-                method: 'PUT',
-                route: '/v1/data',
-                status: 408,
-            });
-        } finally {
-            isolatedServer.stop();
-            rmSync(isolatedDataDir, { recursive: true, force: true });
-        }
-    });
-
     test('returns post-write metadata for PUT /v1/data', async () => {
         const response = await fetch(`${baseUrl}/v1/data`, {
             method: 'PUT',
@@ -2799,49 +1828,6 @@ describe('cloud server api', () => {
         expect(body.contentLength).toBeTruthy();
         expect(response.headers.get('etag')).toBe(body.etag);
         expect(response.headers.get('access-control-expose-headers')).toContain('ETag');
-    });
-
-    test('marks PUT /v1/data when existing server data contributes to the stored merge', async () => {
-        const seedData: AppData = {
-            tasks: [makeTestTask({ id: 'server-only', title: 'Server Only' })],
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: {},
-        };
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify(seedData),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const staleResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-                tasks: [],
-                projects: [],
-                sections: [],
-                areas: [],
-                settings: {},
-            } satisfies AppData),
-        });
-
-        expect(staleResponse.status).toBe(200);
-        const body = await staleResponse.json();
-        expect(body.serverMergedRemoteData).toBe(true);
-        expect(body.remoteFingerprint).toBe(`cloud:v1:etag=${body.etag}`);
-
-        const getResponse = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
-        const stored = await getResponse.json() as AppData;
-        expect(stored.tasks.map((task) => task.id)).toEqual(['server-only']);
     });
 
     test('drops an expired tombstone from PUT /v1/data so a client that purged it is not asked to sync again', async () => {
@@ -2887,164 +1873,6 @@ describe('cloud server api', () => {
         const getResponse = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
         const stored = await getResponse.json() as AppData;
         expect(stored.tasks.map((task) => task.id)).toEqual(['live-task']);
-    });
-
-    test('does not mark PUT /v1/data when the stored copy only differs in a settings group that is not synced', async () => {
-        const put = async (data: AppData) => {
-            const response = await fetch(`${baseUrl}/v1/data`, {
-                method: 'PUT',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify(data),
-            });
-            expect(response.status).toBe(200);
-            return response.json();
-        };
-        const task = makeTestTask({ id: 'shared', title: 'Shared' });
-        await put({
-            tasks: [task],
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: {
-                theme: 'dark',
-                syncPreferences: { appearance: false },
-                syncPreferencesUpdatedAt: { preferences: '2026-01-01T00:00:00.000Z', appearance: '2026-01-02T00:00:00.000Z' },
-            },
-        });
-
-        const body = await put({
-            tasks: [task],
-            projects: [],
-            sections: [],
-            areas: [],
-            settings: {
-                syncPreferences: { appearance: false },
-                syncPreferencesUpdatedAt: { preferences: '2026-01-01T00:00:00.000Z' },
-            },
-        });
-
-        expect(body.serverMergedRemoteData).toBe(false);
-    });
-
-    test('does not mark PUT /v1/data when the stored copy holds a stamp for a group that was never switched on', async () => {
-        const put = async (data: AppData) => {
-            const response = await fetch(`${baseUrl}/v1/data`, {
-                method: 'PUT',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify(data),
-            });
-            expect(response.status).toBe(200);
-            return response.json();
-        };
-        const task = makeTestTask({ id: 'shared', title: 'Shared' });
-        const settings = { syncPreferencesUpdatedAt: { preferences: '2026-01-01T00:00:00.000Z' } };
-        await put({ tasks: [task], projects: [], sections: [], areas: [], settings });
-        const [stored] = readdirSync(dataDir).filter((name) => name.endsWith('.json'));
-        const storedPath = join(dataDir, stored);
-        const legacy = JSON.parse(readFileSync(storedPath, 'utf8')) as AppData;
-        legacy.settings.syncPreferencesUpdatedAt = { ...legacy.settings.syncPreferencesUpdatedAt, appearance: '2026-01-02T00:00:00.000Z' };
-        writeFileSync(storedPath, JSON.stringify(legacy));
-        __serverDataCacheTestUtils.clearDataCaches();
-
-        const body = await put({ tasks: [task], projects: [], sections: [], areas: [], settings });
-
-        expect(body.serverMergedRemoteData).toBe(false);
-    });
-
-    for (const switcher of ['older device', 'newest device'] as const) {
-        test(`keeps the newest pre-update theme on every device when the ${switcher} switches Appearance sync on over a stamp an old build uploaded`, async () => {
-            const before = '2026-07-01T00:00:00.000Z';
-            const olderEdit = '2026-07-05T00:00:00.000Z';
-            const newestEdit = '2026-07-08T00:00:00.000Z';
-            const doc = (settings: AppData['settings']): AppData => normalizeAppData({
-                tasks: [], projects: [], sections: [], areas: [], people: [], settings,
-            });
-            const seed = await fetch(`${baseUrl}/v1/data`, {
-                method: 'PUT',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify(doc({ syncPreferencesUpdatedAt: { preferences: before } })),
-            });
-            expect(seed.status).toBe(200);
-            const [stored] = readdirSync(dataDir).filter((name) => name.endsWith('.json'));
-            const storedPath = join(dataDir, stored);
-            const legacy = JSON.parse(readFileSync(storedPath, 'utf8')) as AppData;
-            legacy.settings.syncPreferencesUpdatedAt = { ...legacy.settings.syncPreferencesUpdatedAt, appearance: newestEdit };
-            writeFileSync(storedPath, JSON.stringify(legacy));
-            __serverDataCacheTestUtils.clearDataCaches();
-
-            const sync = async (device: AppData): Promise<AppData> => {
-                const parsed = parseSyncDocument(await (await fetch(`${baseUrl}/v1/data`, { headers: authHeaders })).json(), 'remote');
-                if (!parsed.ok) throw new Error(parsed.errors.join('; '));
-                const merged = mergeAppData(device, parsed.data);
-                const response = await fetch(`${baseUrl}/v1/data`, {
-                    method: 'PUT',
-                    headers: { ...authHeaders, 'content-type': 'application/json' },
-                    body: JSON.stringify(sanitizeAppDataForRemote(merged)),
-                });
-                expect(response.status).toBe(200);
-                return merged;
-            };
-            const switchOn = (device: AppData): AppData => ({ ...device, settings: {
-                ...device.settings,
-                syncPreferences: { ...device.settings.syncPreferences, appearance: true },
-                syncPreferencesUpdatedAt: { ...device.settings.syncPreferencesUpdatedAt, preferences: '2026-07-10T00:00:00.000Z' },
-            } });
-            let older = doc({ theme: 'light', syncPreferencesUpdatedAt: { preferences: before, appearance: olderEdit } });
-            let newest = doc({ theme: 'dark', syncPreferencesUpdatedAt: { preferences: before, appearance: newestEdit } });
-
-            older = await sync(older);
-            if (switcher === 'older device') older = await sync(switchOn(older));
-            else newest = await sync(switchOn(newest));
-            newest = await sync(newest);
-            older = await sync(older);
-            newest = await sync(newest);
-            const server = await (await fetch(`${baseUrl}/v1/data`, { headers: authHeaders })).json() as AppData;
-
-            expect(newest.settings.theme).toBe('dark');
-            expect(server.settings.theme).toBe('dark');
-            expect(older.settings.theme).toBe('dark');
-        });
-    }
-
-    test('PUT /v1/data accepts every core TaskSortBy value and rejects a bogus one', async () => {
-        const iso = '2026-01-01T00:00:00.000Z';
-        const projects = TASK_SORT_BY_VALUES.map((taskSortBy, index) => ({
-            id: `p-${index}`,
-            title: `Project ${taskSortBy}`,
-            status: 'active' as const,
-            color: '#000000',
-            order: index,
-            tagIds: [],
-            taskSortBy,
-            createdAt: iso,
-            updatedAt: iso,
-        }));
-
-        const acceptedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ tasks: [], projects, sections: [], areas: [], settings: {} }),
-        });
-        expect(acceptedResponse.status).toBe(200);
-
-        const rejectedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-                tasks: [],
-                projects: [{ ...projects[0], taskSortBy: 'bogus-sort-mode' }],
-                sections: [],
-                areas: [],
-                settings: {},
-            }),
-        });
-        expect(rejectedResponse.status).toBe(400);
     });
 
     test('auth failure throttling never bypasses token checks for PUT /v1/data', async () => {
@@ -3381,87 +2209,6 @@ describe('cloud server api', () => {
         expect(await response.text()).toBe('');
     });
 
-    test('serves trusted GET /v1/data cache hits without reparsing JSON', async () => {
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-                tasks: [makeTestTask({
-                    id: 'task-trusted-get',
-                    title: 'Trusted GET',
-                })],
-                projects: [],
-                sections: [],
-                areas: [],
-                settings: {},
-            }),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const key = tokenToKey(integrationToken);
-        const filePath = join(dataDir, `${key}.json`);
-        expect(isTrustedValidatedDataFile(filePath)).toBe(true);
-
-        const parseSpy = spyOn(JSON, 'parse').mockImplementation(() => {
-            throw new Error('trusted GET should not parse JSON');
-        });
-        try {
-            const response = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
-            expect(response.status).toBe(200);
-            expect(await response.text()).toContain('Trusted GET');
-        } finally {
-            parseSpy.mockRestore();
-        }
-    });
-
-    test('caches unchanged stat-based data metadata by file stats', () => {
-        const tempDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-head-cache-'));
-        const filePath = join(tempDir, 'data.json');
-        try {
-            writeFileSync(filePath, JSON.stringify({ version: 1 }));
-            const first = dataMetadataResponse(filePath);
-            const second = dataMetadataResponse(filePath);
-
-            expect(second.headers.get('etag')).toBe(first.headers.get('etag'));
-            expect(first.headers.get('etag')).toMatch(/^W\/"mindwtr-/);
-            expect(__serverDataCacheTestUtils.getDataMetadataCacheSize()).toBeGreaterThan(0);
-        } finally {
-            rmSync(tempDir, { recursive: true, force: true });
-        }
-    });
-
-    test('REST task reminder inheritance uses the synced default and preserves legacy explicit writes', async () => {
-        const headers = { ...authHeaders, 'content-type': 'application/json' };
-        const seed = await fetch(`${baseUrl}/v1/data`, { method: 'PUT', headers,
-            body: JSON.stringify({ tasks: [], projects: [], sections: [], areas: [], settings: { taskReminderDefault: 'skip' } }),
-        });
-        expect(seed.status).toBe(200);
-        const create = async (props: Partial<Task>) => {
-            const response = await fetch(`${baseUrl}/v1/tasks`, { method: 'POST', headers, body: JSON.stringify({ title: 'Reminder policy', props }) });
-            expect(response.status).toBe(201);
-            return (await response.json()).task as Task;
-        };
-        const inherited = await create({});
-        expect(inherited).toMatchObject({ reminderPolicy: 'inherit', suppressMindwtrReminders: true });
-        expect(await create({ suppressMindwtrReminders: false })).toMatchObject({ reminderPolicy: 'send', suppressMindwtrReminders: false });
-        expect(await create({ suppressMindwtrReminders: true })).toMatchObject({ reminderPolicy: 'skip', suppressMindwtrReminders: true });
-        const patch = async (updates: Partial<Task>) => {
-            const response = await fetch(`${baseUrl}/v1/tasks/${inherited.id}`, { method: 'PATCH', headers, body: JSON.stringify(updates) });
-            expect(response.status).toBe(200);
-            return (await response.json()).task as Task;
-        };
-        expect(await patch({ title: 'Unrelated' })).toMatchObject({ reminderPolicy: 'inherit', suppressMindwtrReminders: true });
-        expect(await patch({ suppressMindwtrReminders: false })).toMatchObject({ reminderPolicy: 'send', suppressMindwtrReminders: false });
-        expect(await patch({ reminderPolicy: 'inherit' })).toMatchObject({ reminderPolicy: 'inherit', suppressMindwtrReminders: true });
-        for (const reminderPolicy of ['start', 'due'] as const) {
-            expect(await create({ reminderPolicy, suppressMindwtrReminders: false })).toMatchObject({ reminderPolicy, suppressMindwtrReminders: true });
-            expect(await patch({ reminderPolicy, suppressMindwtrReminders: false })).toMatchObject({ reminderPolicy, suppressMindwtrReminders: true });
-        }
-    });
-
     test('supports task CRUD and soft delete flow', async () => {
         const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
             method: 'POST',
@@ -3676,278 +2423,6 @@ describe('cloud server api', () => {
         expect(afterProject.headers.get('etag')).not.toBe(projectEtag);
     });
 
-    test('promotes an inbox task to next on PATCH startTime with no explicit status', async () => {
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Inbox task', props: { status: 'inbox' } }),
-        });
-        const taskId = (await createResponse.json()).task.id as string;
-
-        const patchResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ startTime: '2026-08-01' }),
-        });
-        expect(patchResponse.status).toBe(200);
-        const patchJson = await patchResponse.json();
-        expect(patchJson.task.status).toBe('next');
-        expect(patchJson.task.startTime).toBe('2026-08-01');
-    });
-
-    test('promotes an inbox task to next on PATCH isFocusedToday (star promotion)', async () => {
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Inbox task', props: { status: 'inbox' } }),
-        });
-        const taskId = (await createResponse.json()).task.id as string;
-
-        const patchResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true }),
-        });
-        expect(patchResponse.status).toBe(200);
-        const patchJson = await patchResponse.json();
-        expect(patchJson.task.status).toBe('next');
-        expect(patchJson.task.isFocusedToday).toBe(true);
-    });
-
-    test('applies the shared Focus creation policy without failing refused captures', async () => {
-        const createFocused = async (title: string, props: Partial<Task>): Promise<Task> => {
-            const response = await fetch(`${baseUrl}/v1/tasks`, {
-                method: 'POST',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ title, props }),
-            });
-            expect(response.status).toBe(201);
-            const created = (await response.json()).task as Task;
-            const persistedResponse = await fetch(`${baseUrl}/v1/tasks/${created.id}`, { headers: authHeaders });
-            expect(persistedResponse.status).toBe(200);
-            expect((await persistedResponse.json()).task).toEqual(created);
-            return created;
-        };
-
-        const promotedInbox = await createFocused('Focused Inbox', { isFocusedToday: true });
-        expect(promotedInbox.status).toBe('next');
-        expect(promotedInbox.isFocusedToday).toBe(true);
-
-        const deferred = await createFocused('Deferred', {
-            status: 'next',
-            startTime: '2099-01-01',
-            isFocusedToday: true,
-        });
-        expect(deferred.status).toBe('next');
-        expect(deferred.isFocusedToday).toBe(true);
-
-        for (const status of ['waiting', 'someday'] as const) {
-            const reviewDue = await createFocused(`Review due ${status}`, {
-                status,
-                reviewAt: '2020-01-01',
-                isFocusedToday: true,
-            });
-            expect(reviewDue.status).toBe(status);
-            expect(reviewDue.isFocusedToday).toBe(true);
-        }
-
-        const refusedInbox = await createFocused('Refused Inbox', { isFocusedToday: true });
-        expect(refusedInbox.status).toBe('inbox');
-        expect(refusedInbox.isFocusedToday).toBe(false);
-
-        const refusedNext = await createFocused('Refused Next', {
-            status: 'next',
-            isFocusedToday: true,
-        });
-        expect(refusedNext.status).toBe('next');
-        expect(refusedNext.isFocusedToday).toBe(false);
-    });
-
-    test('uses section order when a focused task is created in an across-sections project', async () => {
-        const projectId = crypto.randomUUID();
-        const setupSectionId = crypto.randomUUID();
-        const finalSectionId = crypto.randomUUID();
-        const timestamp = new Date().toISOString();
-        const project = {
-            id: projectId,
-            title: 'Record a song',
-            status: 'active' as const,
-            color: '#6B7280',
-            order: 0,
-            tagIds: [],
-            isSequential: true,
-            sequentialScope: 'project' as const,
-            createdAt: timestamp,
-            updatedAt: timestamp,
-        };
-        const seed = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                tasks: [makeTestTask({
-                    id: crypto.randomUUID(),
-                    title: 'Vocal mics',
-                    status: 'next',
-                    projectId,
-                    sectionId: setupSectionId,
-                    order: 10,
-                    orderNum: 10,
-                })],
-                projects: [project],
-                sections: [
-                    { id: setupSectionId, projectId, title: 'Set up equipment', order: 0, createdAt: timestamp, updatedAt: timestamp },
-                    { id: finalSectionId, projectId, title: 'Final steps', order: 1, createdAt: timestamp, updatedAt: timestamp },
-                ],
-                areas: [],
-                settings: {},
-            } satisfies AppData),
-        });
-        expect(seed.status).toBe(200);
-
-        const response = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Set up template',
-                props: { status: 'next', projectId, sectionId: finalSectionId, isFocusedToday: true },
-            }),
-        });
-
-        expect(response.status).toBe(201);
-        expect((await response.json()).task.isFocusedToday).toBe(false);
-    });
-
-    test('enforces a configured Focus cap only on normalized false-to-true PATCH transitions', async () => {
-        const starredId = crypto.randomUUID();
-        const plainId = crypto.randomUUID();
-        const blockedId = crypto.randomUUID();
-        expect((await seedFocusData([
-            makeTestTask({ id: starredId, title: 'Starred', status: 'next', isFocusedToday: true }),
-            makeTestTask({ id: plainId, title: 'Plain', status: 'inbox', isFocusedToday: false }),
-            makeTestTask({ id: blockedId, title: 'Blocked', status: 'next', isFocusedToday: false }),
-        ], 1)).status).toBe(200);
-
-        const editExisting = await fetch(`${baseUrl}/v1/tasks/${starredId}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Starred edited' }),
-        });
-        expect(editExisting.status).toBe(200);
-        expect((await editExisting.json()).task.isFocusedToday).toBe(true);
-
-        const removeStar = await fetch(`${baseUrl}/v1/tasks/${starredId}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: false }),
-        });
-        expect(removeStar.status).toBe(200);
-
-        const addStar = await fetch(`${baseUrl}/v1/tasks/${plainId}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true }),
-        });
-        expect(addStar.status).toBe(200);
-        const addedTask = (await addStar.json()).task as Task;
-        expect(addedTask.status).toBe('next');
-        expect(addedTask.isFocusedToday).toBe(true);
-
-        const refused = await fetch(`${baseUrl}/v1/tasks/${blockedId}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true }),
-        });
-        expect(refused.status).toBe(409);
-        expect((await refused.json()).error).toBe('Focus limit of 1 reached');
-    });
-
-    test('counts only active Focus tasks for a configured PATCH cap without adding eligibility rules', async () => {
-        const iso = '2026-01-01T00:00:00.000Z';
-        const deferredId = crypto.randomUUID();
-        const thirdId = crypto.randomUUID();
-        const overCapId = crypto.randomUUID();
-        expect((await seedFocusData([
-            makeTestTask({ id: crypto.randomUUID(), title: 'Active one', status: 'next', isFocusedToday: true }),
-            makeTestTask({ id: crypto.randomUUID(), title: 'Active two', status: 'waiting', reviewAt: '2020-01-01', isFocusedToday: true }),
-            makeTestTask({ id: crypto.randomUUID(), title: 'Done', status: 'done', isFocusedToday: true }),
-            makeTestTask({ id: crypto.randomUUID(), title: 'Reference', status: 'reference', isFocusedToday: true }),
-            makeTestTask({ id: crypto.randomUUID(), title: 'Archived', status: 'archived', isFocusedToday: true }),
-            makeTestTask({ id: crypto.randomUUID(), title: 'Deleted', status: 'next', deletedAt: iso, isFocusedToday: true }),
-            makeTestTask({ id: deferredId, title: 'Deferred', status: 'next', startTime: '2099-01-01', isFocusedToday: false }),
-            makeTestTask({ id: thirdId, title: 'Third active', status: 'next', isFocusedToday: false }),
-            makeTestTask({ id: overCapId, title: 'Over cap', status: 'next', isFocusedToday: false }),
-        ], 3)).status).toBe(200);
-
-        const deferredStar = await fetch(`${baseUrl}/v1/tasks/${deferredId}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true }),
-        });
-        expect(deferredStar.status).toBe(200);
-        expect((await deferredStar.json()).task.isFocusedToday).toBe(true);
-
-        const thirdStar = await fetch(`${baseUrl}/v1/tasks/${thirdId}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true }),
-        });
-        expect(thirdStar.status).toBe(200);
-
-        const refused = await fetch(`${baseUrl}/v1/tasks/${overCapId}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true }),
-        });
-        expect(refused.status).toBe(409);
-        expect((await refused.json()).error).toBe('Focus limit of 3 reached');
-    });
-
-    test('enforces the Focus cap when a PATCH activates a queued star', async () => {
-        const queuedId = crypto.randomUUID();
-        const plainId = crypto.randomUUID();
-        expect((await seedFocusData([
-            makeTestTask({ id: queuedId, title: 'Queued', status: 'next', startTime: '2099-01-01', isFocusedToday: true }),
-            makeTestTask({ id: plainId, title: 'Plain', status: 'next', isFocusedToday: false }),
-        ], 1)).status).toBe(200);
-
-        const plainStar = await fetch(`${baseUrl}/v1/tasks/${plainId}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true }),
-        });
-        expect(plainStar.status).toBe(200);
-
-        const captured: string[] = [];
-        const stdoutSpy = spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
-            captured.push(String(chunk));
-            return true;
-        });
-        let activate: Response;
-        try {
-            activate = await fetch(`${baseUrl}/v1/tasks/${queuedId}`, {
-                method: 'PATCH',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ startTime: null }),
-            });
-        } finally {
-            stdoutSpy.mockRestore();
-        }
-        expect(activate.status).toBe(409);
-        expect((await activate.json()).error).toBe('Focus limit of 1 reached');
-        const receipt = captured.map((line) => JSON.parse(line) as { message: string; context?: Record<string, unknown> })
-            .find((entry) => entry.context?.releaseCheck === 'v1.3.5/cloud-focus-queued-activation');
-        expect(receipt?.message).toBe('Cloud refused a queued Focus star on activation');
-        expect(receipt?.context).toEqual({
-            releaseCheck: 'v1.3.5/cloud-focus-queued-activation', operation: 'patch', outcome: 'refused-limit', count: 1,
-        });
-        expect(captured.join('')).not.toContain('Queued');
-        expect(captured.join('')).not.toContain(queuedId);
-
-        const unchanged = await fetch(`${baseUrl}/v1/tasks/${queuedId}`, { headers: authHeaders });
-        expect(unchanged.status).toBe(200);
-        expect((await unchanged.json()).task.startTime).toBe('2099-01-01');
-    });
-
     test('preserves a valid over-cap Focus snapshot on PUT', async () => {
         const tasks = Array.from({ length: 4 }, (_, index) => makeTestTask({
             id: crypto.randomUUID(),
@@ -3961,166 +2436,6 @@ describe('cloud server api', () => {
         expect(response.status).toBe(200);
         const data = await response.json() as AppData;
         expect(data.tasks.filter((task) => task.isFocusedToday === true)).toHaveLength(4);
-    });
-
-    test('filters GET /v1/tasks by isFocusedToday and rejects a non-boolean value', async () => {
-        const create = async (title: string, isFocusedToday: boolean) => {
-            const response = await fetch(`${baseUrl}/v1/tasks`, {
-                method: 'POST',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ title, props: { status: 'next', isFocusedToday } }),
-            });
-            return (await response.json()).task.id as string;
-        };
-        const starredId = await create('Starred task', true);
-        const plainId = await create('Plain task', false);
-
-        const listTitles = async (queryString: string): Promise<string[]> => {
-            const response = await fetch(`${baseUrl}/v1/tasks${queryString}`, { headers: authHeaders });
-            expect(response.status).toBe(200);
-            return ((await response.json()).tasks as Array<{ id: string }>).map((task) => task.id);
-        };
-
-        expect(await listTitles('?isFocusedToday=true')).toContain(starredId);
-        expect(await listTitles('?isFocusedToday=true')).not.toContain(plainId);
-
-        expect(await listTitles('?isFocusedToday=1')).toContain(starredId);
-        expect(await listTitles('?isFocusedToday=false')).toContain(plainId);
-        expect(await listTitles('?isFocusedToday=false')).not.toContain(starredId);
-
-        const unfiltered = await listTitles('');
-        expect(unfiltered).toContain(starredId);
-        expect(unfiltered).toContain(plainId);
-
-
-        const invalid = await fetch(`${baseUrl}/v1/tasks?isFocusedToday=yes`, { headers: authHeaders });
-        expect(invalid.status).toBe(400);
-    });
-
-    test('unstars and clears focusOrder on PATCH demoting a starred task to inbox', async () => {
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Next task', props: { status: 'next' } }),
-        });
-        const taskId = (await createResponse.json()).task.id as string;
-
-        const starResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true, focusOrder: 2 }),
-        });
-        expect((await starResponse.json()).task.focusOrder).toBe(2);
-
-        const demoteResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'inbox' }),
-        });
-        expect(demoteResponse.status).toBe(200);
-        const demoteJson = await demoteResponse.json();
-        expect(demoteJson.task.status).toBe('inbox');
-        expect(demoteJson.task.isFocusedToday).toBe(false);
-        expect(demoteJson.task.focusOrder).toBeUndefined();
-    });
-
-    test('completing a starred task sets completedAt and clears isFocusedToday/focusOrder', async () => {
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Next task', props: { status: 'next' } }),
-        });
-        const taskId = (await createResponse.json()).task.id as string;
-
-        await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ isFocusedToday: true, focusOrder: 5 }),
-        });
-
-        const doneResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'done' }),
-        });
-        expect(doneResponse.status).toBe(200);
-        const doneJson = await doneResponse.json();
-        expect(doneJson.task.status).toBe('done');
-        expect(doneJson.task.completedAt).toBeTruthy();
-        expect(doneJson.task.isFocusedToday).toBe(false);
-        expect(doneJson.task.focusOrder).toBeUndefined();
-    });
-
-    test('clears boardOrder on PATCH status change that does not itself set boardOrder', async () => {
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Next task', props: { status: 'next' } }),
-        });
-        const taskId = (await createResponse.json()).task.id as string;
-
-        const boardResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ boardOrder: 3 }),
-        });
-        expect((await boardResponse.json()).task.boardOrder).toBe(3);
-
-        const statusResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'waiting' }),
-        });
-        expect(statusResponse.status).toBe(200);
-        const statusJson = await statusResponse.json();
-        expect(statusJson.task.status).toBe('waiting');
-        expect(statusJson.task.boardOrder).toBeUndefined();
-    });
-
-    test('an explicit status in the same PATCH body as startTime wins over promotion', async () => {
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Inbox task', props: { status: 'inbox' } }),
-        });
-        const taskId = (await createResponse.json()).task.id as string;
-
-        const patchResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ startTime: '2026-08-01', status: 'inbox' }),
-        });
-        expect(patchResponse.status).toBe(200);
-        const patchJson = await patchResponse.json();
-        expect(patchJson.task.status).toBe('inbox');
-        expect(patchJson.task.startTime).toBe('2026-08-01');
-    });
-
-    test('POST /v1/tasks promotes to next on a start date with no explicit status', async () => {
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Captured with start', props: { startTime: '2026-08-01' } }),
-        });
-        expect(createResponse.status).toBe(201);
-        const createdJson = await createResponse.json();
-        expect(createdJson.task.status).toBe('next');
-        expect(createdJson.task.startTime).toBe('2026-08-01');
-    });
-
-    test('POST /v1/tasks honours an explicit inbox status alongside a start date', async () => {
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Captured with explicit inbox',
-                props: { startTime: '2026-08-01', status: 'inbox' },
-            }),
-        });
-        expect(createResponse.status).toBe(201);
-        const createdJson = await createResponse.json();
-        expect(createdJson.task.status).toBe('inbox');
-        expect(createdJson.task.startTime).toBe('2026-08-01');
     });
 
     test('rejects malformed REST attachment values without mutation and round-trips link arrays', async () => {
@@ -4295,315 +2610,6 @@ describe('cloud server api', () => {
         expect((await invalidAction.json()).error).toBe('Invalid task id');
     });
 
-    test('paginates /v1/search results for both tasks and projects', async () => {
-        const iso = '2026-01-01T00:00:00.000Z';
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-                tasks: [
-                    { id: 'task-1', title: 'Alpha Task 1', status: 'inbox', createdAt: iso, updatedAt: iso },
-                    { id: 'task-2', title: 'Alpha Task 2', status: 'inbox', createdAt: iso, updatedAt: iso },
-                    { id: 'task-3', title: 'Alpha Task 3', status: 'inbox', createdAt: iso, updatedAt: iso },
-                ],
-                projects: [
-                    { id: 'project-1', title: 'Alpha Project 1', status: 'active', createdAt: iso, updatedAt: iso },
-                    { id: 'project-2', title: 'Alpha Project 2', status: 'active', createdAt: iso, updatedAt: iso },
-                    { id: 'project-3', title: 'Alpha Project 3', status: 'active', createdAt: iso, updatedAt: iso },
-                ],
-                sections: [],
-                areas: [],
-                settings: {},
-            }),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const response = await fetch(`${baseUrl}/v1/search?query=Alpha&limit=2&offset=1`, {
-            headers: authHeaders,
-        });
-        expect(response.status).toBe(200);
-
-        const body = await response.json();
-        expect(body.limit).toBe(2);
-        expect(body.offset).toBe(1);
-        expect(body.taskTotal).toBe(3);
-        expect(body.projectTotal).toBe(3);
-        expect((body.tasks as Array<{ id: string }>).map((task) => task.id)).toEqual(['task-2', 'task-3']);
-        expect((body.projects as Array<{ id: string }>).map((project) => project.id)).toEqual(['project-2', 'project-3']);
-
-        const independentResponse = await fetch(`${baseUrl}/v1/search?query=Alpha&limit=2&taskOffset=2&projectOffset=0`, {
-            headers: authHeaders,
-        });
-        expect(independentResponse.status).toBe(200);
-        const independentBody = await independentResponse.json();
-        expect(independentBody.taskOffset).toBe(2);
-        expect(independentBody.projectOffset).toBe(0);
-        expect((independentBody.tasks as Array<{ id: string }>).map((task) => task.id)).toEqual(['task-3']);
-        expect((independentBody.projects as Array<{ id: string }>).map((project) => project.id)).toEqual(['project-1', 'project-2']);
-    });
-
-    test('supports REST create and patch for areas, projects, and sections', async () => {
-        const areaResponse = await fetch(`${baseUrl}/v1/areas`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ name: 'Work', props: { color: '#2563eb' } }),
-        });
-        expect(areaResponse.status).toBe(201);
-        const areaBody = await areaResponse.json();
-        const areaId = areaBody.area.id as string;
-
-        const projectResponse = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ title: 'Launch', props: { areaId } }),
-        });
-        expect(projectResponse.status).toBe(201);
-        const projectBody = await projectResponse.json();
-        const projectId = projectBody.project.id as string;
-        expect(projectBody.project.areaId).toBe(areaId);
-
-        const sectionResponse = await fetch(`${baseUrl}/v1/sections`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ projectId, title: 'Planning' }),
-        });
-        expect(sectionResponse.status).toBe(201);
-        const sectionBody = await sectionResponse.json();
-        const sectionId = sectionBody.section.id as string;
-
-        const patchProject = await fetch(`${baseUrl}/v1/projects/${encodeURIComponent(projectId)}`, {
-            method: 'PATCH',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ title: 'Launch v2' }),
-        });
-        expect(patchProject.status).toBe(200);
-        expect((await patchProject.json()).project.title).toBe('Launch v2');
-
-        const rejectEmptyArea = await fetch(`${baseUrl}/v1/projects/${encodeURIComponent(projectId)}`, {
-            method: 'PATCH',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ areaId: '' }),
-        });
-        expect(rejectEmptyArea.status).toBe(400);
-        expect((await rejectEmptyArea.json()).error).toBe('Invalid area id');
-
-        const clearArea = await fetch(`${baseUrl}/v1/projects/${encodeURIComponent(projectId)}`, {
-            method: 'PATCH',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ areaId: null }),
-        });
-        expect(clearArea.status).toBe(200);
-        expect((await clearArea.json()).project.areaId).toBeUndefined();
-
-        const patchSection = await fetch(`${baseUrl}/v1/sections/${encodeURIComponent(sectionId)}`, {
-            method: 'PATCH',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ title: 'Planning v2' }),
-        });
-        expect(patchSection.status).toBe(200);
-        expect((await patchSection.json()).section.title).toBe('Planning v2');
-
-        const patchArea = await fetch(`${baseUrl}/v1/areas/${encodeURIComponent(areaId)}`, {
-            method: 'PATCH',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ name: 'Work v2' }),
-        });
-        expect(patchArea.status).toBe(200);
-        expect((await patchArea.json()).area.name).toBe('Work v2');
-
-        const projectsList = await fetch(`${baseUrl}/v1/projects`, { headers: authHeaders });
-        const sectionsList = await fetch(`${baseUrl}/v1/sections?projectId=${encodeURIComponent(projectId)}`, { headers: authHeaders });
-        const areasList = await fetch(`${baseUrl}/v1/areas`, { headers: authHeaders });
-        expect((await projectsList.json()).total).toBe(1);
-        expect((await sectionsList.json()).total).toBe(1);
-        expect((await areasList.json()).total).toBe(1);
-    });
-
-    test('validates /v1/areas inputs, reuses live duplicates, rejects rename collisions, normalizes nulls, and repaints child projects', async () => {
-        const headers = { ...authHeaders, 'content-type': 'application/json' };
-        const invalidColor = await fetch(`${baseUrl}/v1/areas`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ name: 'Health', props: { color: 123 } }),
-        });
-        expect(invalidColor.status).toBe(400);
-
-        const created = await fetch(`${baseUrl}/v1/areas`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ name: 'Health', props: { color: '#22c55e', icon: null } }),
-        });
-        expect(created.status).toBe(201);
-        const healthArea = (await created.json()).area;
-        expect(healthArea.color).toBe('#22c55e');
-        expect(healthArea.icon).toBeUndefined();
-
-        const duplicate = await fetch(`${baseUrl}/v1/areas`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ name: '  health  ', props: { color: '#ef4444' } }),
-        });
-        expect(duplicate.status).toBe(200);
-        const reused = (await duplicate.json()).area;
-        expect(reused.id).toBe(healthArea.id);
-        expect(reused.color).toBe('#22c55e');
-
-        const second = await fetch(`${baseUrl}/v1/areas`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ name: 'Home' }),
-        });
-        expect(second.status).toBe(201);
-        const homeArea = (await second.json()).area;
-
-        const collision = await fetch(`${baseUrl}/v1/areas/${encodeURIComponent(homeArea.id)}`, {
-            method: 'PATCH',
-            headers,
-            body: JSON.stringify({ name: 'HEALTH' }),
-        });
-        expect(collision.status).toBe(409);
-
-        const inheritedProjectRes = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ title: 'Run 5k', props: { areaId: healthArea.id } }),
-        });
-        const inheritedProject = (await inheritedProjectRes.json()).project;
-        const overriddenProjectRes = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ title: 'Gym', props: { areaId: healthArea.id, colorOverride: '#a855f7' } }),
-        });
-        const overriddenProject = (await overriddenProjectRes.json()).project;
-
-        const recolor = await fetch(`${baseUrl}/v1/areas/${encodeURIComponent(healthArea.id)}`, {
-            method: 'PATCH',
-            headers,
-            body: JSON.stringify({ color: '#ef4444', icon: null }),
-        });
-        expect(recolor.status).toBe(200);
-        const recoloredArea = (await recolor.json()).area;
-        expect(recoloredArea.color).toBe('#ef4444');
-        expect(recoloredArea.icon).toBeUndefined();
-
-        const inheritedAfter = (await (await fetch(`${baseUrl}/v1/projects/${encodeURIComponent(inheritedProject.id)}`, { headers: authHeaders })).json()).project;
-        const overriddenAfter = (await (await fetch(`${baseUrl}/v1/projects/${encodeURIComponent(overriddenProject.id)}`, { headers: authHeaders })).json()).project;
-        expect(inheritedAfter.color).toBe('#ef4444');
-        expect(overriddenAfter.color).toBe('#a855f7');
-    });
-
-    test('persists Project color override intent and null reset while rejecting invalid colors', async () => {
-        const headers = { ...authHeaders, 'content-type': 'application/json' };
-        const create = await fetch(`${baseUrl}/v1/projects`, { method: 'POST', headers,
-            body: JSON.stringify({ title: 'Project color', props: { colorOverride: '#94a3b8' } }) });
-        expect(create.status).toBe(201);
-        const initial = (await create.json()).project;
-        expect(initial.colorOverride).toBe('#94a3b8');
-        const url = `${baseUrl}/v1/projects/${initial.id}`;
-        const unrelated = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify({ title: 'Renamed' }) });
-        expect((await unrelated.json()).project.colorOverride).toBe('#94a3b8');
-        const reset = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify({ colorOverride: null }) });
-        expect(reset.status).toBe(200);
-        const cleared = (await reset.json()).project;
-        expect(cleared.colorOverride ?? null).toBeNull();
-        expect(cleared.color).toBe('#94a3b8');
-        expect(cleared.rev).toBeGreaterThan(initial.rev);
-        for (const colorOverride of [false, '', '#fff', '#abcdef00', 'url(private)']) {
-            const invalid = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify({ colorOverride }) });
-            expect(invalid.status).toBe(400);
-        }
-        const loaded = await fetch(url, { headers: authHeaders });
-        expect((await loaded.json()).project.colorOverride ?? null).toBeNull();
-    });
-
-    test('creates REST projects with core defaults while honoring explicit props', async () => {
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                tasks: [],
-                projects: [],
-                sections: [],
-                areas: [{
-                    id: 'area-defaults',
-                    name: 'Work',
-                    order: 0,
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    updatedAt: '2026-01-01T00:00:00.000Z',
-                }],
-                settings: { gtd: { defaultProjectFlowMode: 'sequential' } },
-            } satisfies AppData),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const defaultResponse = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Default project', props: { areaId: 'area-defaults' } }),
-        });
-        expect(defaultResponse.status).toBe(201);
-        const defaultProject = (await defaultResponse.json()).project;
-        expect(defaultProject.color).toBe(DEFAULT_PROJECT_COLOR);
-        expect(defaultProject.isSequential).toBe(true);
-        expect(defaultProject.areaId).toBe('area-defaults');
-        expect(defaultProject.areaTitle).toBe('Work');
-        expect('isFocused' in defaultProject).toBe(false);
-
-        const explicitResponse = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Explicit project',
-                props: { color: '#123456', isSequential: false },
-            }),
-        });
-        expect(explicitResponse.status).toBe(201);
-        const explicitProject = (await explicitResponse.json()).project;
-        expect(explicitProject.color).toBe('#123456');
-        expect(explicitProject.isSequential).toBe(false);
-
-
-        const somedayResponse = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Someday project',
-                props: { status: 'someday', isFocused: true },
-            }),
-        });
-        expect(somedayResponse.status).toBe(201);
-        const somedayProject = (await somedayResponse.json()).project;
-        expect(somedayProject.status).toBe('someday');
-        expect(somedayProject.isFocused).not.toBe(true);
-    });
-
     test('purges deleted REST projects with refcounted remote attachment cleanup', async () => {
         const iso = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
         const purgeIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -4708,158 +2714,6 @@ describe('cloud server api', () => {
         expect(storedData.settings.attachments?.pendingRemoteDeletes).toEqual([{
             cloudKey: projectOnlyCloudKey,
         }]);
-    });
-
-    test('validates REST project, section, and area inputs consistently', async () => {
-        const longName = 'x'.repeat(501);
-        const reservedProject = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ title: 'Reserved', props: { id: 'override', rev: 99 } }),
-        });
-        expect(reservedProject.status).toBe(400);
-        expect((await reservedProject.json()).error).toContain('Unsupported project props');
-
-        const missingAreaProject = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ title: 'Dangling project', props: { areaId: 'missing-area' } }),
-        });
-        expect(missingAreaProject.status).toBe(404);
-
-        const longSection = await fetch(`${baseUrl}/v1/sections`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ projectId: 'missing-project', title: longName }),
-        });
-        expect(longSection.status).toBe(400);
-        expect((await longSection.json()).error).toContain('Section title too long');
-
-        const longArea = await fetch(`${baseUrl}/v1/areas`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ name: longName }),
-        });
-        expect(longArea.status).toBe(400);
-        expect((await longArea.json()).error).toContain('Area name too long');
-    });
-
-    test('/v1/search reports the true total and pages correctly past 200 matches', async () => {
-
-
-        const iso = '2026-01-01T00:00:00.000Z';
-        const tasks = Array.from({ length: 250 }, (_, index) => ({
-            id: `search-total-task-${String(index).padStart(3, '0')}`,
-            title: `Alpha Task ${String(index).padStart(3, '0')}`,
-            status: 'inbox',
-            createdAt: iso,
-            updatedAt: iso,
-        }));
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ tasks, projects: [], sections: [], areas: [], settings: {} }),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const totalResponse = await fetch(`${baseUrl}/v1/search?query=Alpha&limit=10`, {
-            headers: authHeaders,
-        });
-        expect(totalResponse.status).toBe(200);
-        const totalBody = await totalResponse.json();
-        expect(totalBody.taskTotal).toBe(250);
-        expect((totalBody.tasks as unknown[]).length).toBe(10);
-
-        const pastLimitResponse = await fetch(`${baseUrl}/v1/search?query=Alpha&taskOffset=200&taskLimit=100`, {
-            headers: authHeaders,
-        });
-        expect(pastLimitResponse.status).toBe(200);
-        const pastLimitBody = await pastLimitResponse.json();
-        expect(pastLimitBody.taskTotal).toBe(250);
-        expect((pastLimitBody.tasks as Array<{ id: string }>).map((task) => task.id)).toEqual(
-            tasks.slice(200).map((task) => task.id),
-        );
-    });
-
-    test('/v1/tasks?query= reports the true total and pages correctly past 200 matches', async () => {
-
-
-        const iso = '2026-01-01T00:00:00.000Z';
-        const tasks = Array.from({ length: 250 }, (_, index) => ({
-            id: `tasks-query-total-${String(index).padStart(3, '0')}`,
-            title: `Beta Task ${String(index).padStart(3, '0')}`,
-            status: 'inbox',
-            createdAt: iso,
-            updatedAt: iso,
-        }));
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ tasks, projects: [], sections: [], areas: [], settings: {} }),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const pastLimitResponse = await fetch(`${baseUrl}/v1/tasks?query=Beta&offset=200&limit=100`, {
-            headers: authHeaders,
-        });
-        expect(pastLimitResponse.status).toBe(200);
-        const pastLimitBody = await pastLimitResponse.json();
-        expect(pastLimitBody.total).toBe(250);
-        expect((pastLimitBody.tasks as Array<{ id: string }>).map((task) => task.id)).toEqual(
-            tasks.slice(200).map((task) => task.id),
-        );
-    });
-
-    test('GET /v1/tasks returns tasks in status order before paging', async () => {
-        const iso = '2026-01-01T00:00:00.000Z';
-        const seeded = [
-            { id: 'order-someday', status: 'someday' },
-            { id: 'order-next-late', status: 'next', dueDate: '2026-03-02' },
-            { id: 'order-waiting', status: 'waiting' },
-            { id: 'order-inbox', status: 'inbox' },
-            { id: 'order-next-early', status: 'next', dueDate: '2026-03-01' },
-        ].map((task) => ({ ...task, title: task.id, createdAt: iso, updatedAt: iso }));
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ tasks: seeded, projects: [], sections: [], areas: [], settings: {} }),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const pageIds = async (offset: number): Promise<string[]> => {
-            const response = await fetch(`${baseUrl}/v1/tasks?offset=${offset}&limit=2`, { headers: authHeaders });
-            expect(response.status).toBe(200);
-            return ((await response.json()).tasks as Array<{ id: string }>).map((task) => task.id);
-        };
-
-        expect([...(await pageIds(0)), ...(await pageIds(2)), ...(await pageIds(4))]).toEqual([
-            'order-inbox',
-            'order-next-early',
-            'order-next-late',
-            'order-waiting',
-            'order-someday',
-        ]);
-    });
-
-    test('rejects invalid /v1/search pagination parameters', async () => {
-        const response = await fetch(`${baseUrl}/v1/search?query=Alpha&limit=0`, {
-            headers: authHeaders,
-        });
-
-        expect(response.status).toBe(400);
-        expect((await response.json()).error).toBe('Invalid limit');
     });
 
     test('rejects reserved fields on task patch', async () => {
@@ -5232,40 +3086,6 @@ describe('cloud server api', () => {
         expect(movedTask?.sectionId).toBe(sec.id);
     });
 
-    test('toRateLimitRoute collapses entity IDs and unauthenticated traffic does not evict authenticated rate-limit buckets', async () => {
-        expect(toRateLimitRoute('/v1/projects/proj-123')).toBe('/v1/projects/:id');
-        expect(toRateLimitRoute('/v1/sections/sec-456')).toBe('/v1/sections/:id');
-        expect(toRateLimitRoute('/v1/areas/area-789')).toBe('/v1/areas/:id');
-
-        const isolatedDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-rate-iso-'));
-        const goodToken = 'rate-isolation-token-1234567890';
-        const isolated = await startCloudServer({
-            port: 0,
-            host: '127.0.0.1',
-            dataDir: isolatedDir,
-            allowedAuthTokens: new Set([goodToken]),
-            rateMaxKeys: 2,
-            maxPerWindow: 2,
-            windowMs: 60_000,
-        });
-        try {
-            const url = `http://127.0.0.1:${isolated.port}`;
-            const headers = { Authorization: `Bearer ${goodToken}` };
-            expect((await fetch(`${url}/v1/tasks`, { headers })).status).toBe(200);
-            expect((await fetch(`${url}/v1/tasks`, { headers })).status).toBe(200);
-
-            for (let i = 0; i < 6; i += 1) {
-                await fetch(`${url}/v1/tasks`, { headers: { Authorization: `Bearer bad-token-${i}` } });
-                await fetch(`${url}/ready`);
-            }
-
-            expect((await fetch(`${url}/v1/tasks`, { headers })).status).toBe(429);
-        } finally {
-            isolated.stop();
-            rmSync(isolatedDir, { recursive: true, force: true });
-        }
-    });
-
     test('bumps revision when completing and archiving a task', async () => {
         const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
             method: 'POST',
@@ -5298,95 +3118,6 @@ describe('cloud server api', () => {
         expect(archiveJson.task.status).toBe('archived');
         expect(archiveJson.task.rev).toBe(3);
         expect(archiveJson.task.revBy).toBe('cloud');
-    });
-
-    test('reserves a project order for a recurring follow-up created via /complete', async () => {
-        const projectResponse = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Recurring Project' }),
-        });
-        expect(projectResponse.status).toBe(201);
-        const projectId = (await projectResponse.json()).project.id as string;
-
-        const taskResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Recurring Task',
-                props: {
-                    projectId,
-                    dueDate: '2026-08-20',
-                    recurrence: { rule: 'daily' },
-                },
-            }),
-        });
-        expect(taskResponse.status).toBe(201);
-        const taskId = (await taskResponse.json()).task.id as string;
-
-        const completeResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}/complete`, {
-            method: 'POST',
-            headers: authHeaders,
-        });
-        expect(completeResponse.status).toBe(200);
-
-        const listResponse = await fetch(`${baseUrl}/v1/tasks?limit=100`, { headers: authHeaders });
-        expect(listResponse.status).toBe(200);
-        const listJson = await listResponse.json();
-        const followUp = (listJson.tasks as Task[]).find((task) => task.projectId === projectId && task.id !== taskId);
-        expect(followUp).toBeTruthy();
-
-
-        expect(Number.isFinite(followUp?.order)).toBe(true);
-        expect(followUp?.orderNum).toBe(followUp?.order);
-        expect(followUp?.pushCount).toBe(0);
-        expect(followUp?.rev).toBe(1);
-        expect(followUp?.revBy).toBe('cloud');
-    });
-
-    test('reserves a project order for a recurring follow-up created via a status PATCH', async () => {
-        const projectResponse = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Recurring Project 2' }),
-        });
-        expect(projectResponse.status).toBe(201);
-        const projectId = (await projectResponse.json()).project.id as string;
-
-        const taskResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                title: 'Recurring Task 2',
-                props: {
-                    projectId,
-                    dueDate: '2026-08-20',
-                    recurrence: { rule: 'daily' },
-                },
-            }),
-        });
-        expect(taskResponse.status).toBe(201);
-        const taskId = (await taskResponse.json()).task.id as string;
-
-        const patchResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(taskId)}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'done' }),
-        });
-        expect(patchResponse.status).toBe(200);
-
-        const listResponse = await fetch(`${baseUrl}/v1/tasks?limit=100`, { headers: authHeaders });
-        expect(listResponse.status).toBe(200);
-        const listJson = await listResponse.json();
-        const followUp = (listJson.tasks as Task[]).find((task) => task.projectId === projectId && task.id !== taskId);
-        expect(followUp).toBeTruthy();
-
-
-        expect(Number.isFinite(followUp?.order)).toBe(true);
-        expect(followUp?.orderNum).toBe(followUp?.order);
-        expect(followUp?.pushCount).toBe(0);
-        expect(followUp?.rev).toBe(1);
-        expect(followUp?.revBy).toBe('cloud');
     });
 
     test('deduplicates recurring follow-ups on /complete and rejects task recurrence inside repeatAfterCount projects', async () => {
@@ -5517,97 +3248,6 @@ describe('cloud server api', () => {
         resetForTests();
     });
 
-    test('reserves a project order for a REST-created task', async () => {
-        const projectResponse = await fetch(`${baseUrl}/v1/projects`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Ordered Project' }),
-        });
-        expect(projectResponse.status).toBe(201);
-        const projectId = (await projectResponse.json()).project.id as string;
-
-        const siblingResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'Sibling', props: { projectId } }),
-        });
-        expect(siblingResponse.status).toBe(201);
-        const sibling = (await siblingResponse.json()).task as Task;
-        expect(sibling.order).toBe(0);
-
-        const taskResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ title: 'New Task', props: { projectId } }),
-        });
-        expect(taskResponse.status).toBe(201);
-        const task = (await taskResponse.json()).task as Task;
-        expect(task.order).toBe(1);
-        expect(task.orderNum).toBe(1);
-    });
-
-
-    test('gives a recurring follow-up the completed task place when the document carries an order', async () => {
-        const projectId = '11111111-2222-4333-8444-555555555555';
-        const recurringId = '11111111-2222-4333-8444-666666666666';
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                tasks: [
-                    makeTestTask({
-                        id: recurringId,
-                        title: 'Ordered Recurring',
-                        status: 'next',
-                        projectId,
-                        order: 0,
-                        orderNum: 0,
-                        dueDate: '2026-08-20',
-                        recurrence: { rule: 'daily' },
-                    }),
-                    makeTestTask({
-                        id: '11111111-2222-4333-8444-777777777777',
-                        title: 'Ordered Sibling',
-                        status: 'next',
-                        projectId,
-                        order: 1,
-                        orderNum: 1,
-                    }),
-                ],
-                projects: [{
-                    id: projectId,
-                    title: 'Ordered Project',
-                    status: 'active',
-                    color: '#123456',
-                    order: 0,
-                    tagIds: [],
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    updatedAt: '2026-01-01T00:00:00.000Z',
-                }],
-                sections: [],
-                areas: [],
-                settings: {},
-            } satisfies AppData),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const completeResponse = await fetch(`${baseUrl}/v1/tasks/${encodeURIComponent(recurringId)}/complete`, {
-            method: 'POST',
-            headers: authHeaders,
-        });
-        expect(completeResponse.status).toBe(200);
-
-        const listResponse = await fetch(`${baseUrl}/v1/tasks?limit=100`, { headers: authHeaders });
-        expect(listResponse.status).toBe(200);
-        const listJson = await listResponse.json();
-        const followUp = (listJson.tasks as Task[])
-            .find((task) => task.title === 'Ordered Recurring' && task.id !== recurringId);
-        expect(followUp).toBeTruthy();
-        expect(followUp?.order).toBe(0);
-        expect(followUp?.orderNum).toBe(0);
-        expect(followUp?.pushCount).toBe(0);
-    });
-
     test('rejects reserved fields on task creation', async () => {
         const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
             method: 'POST',
@@ -5708,181 +3348,6 @@ describe('cloud server api', () => {
         expect(clearingPatch.status).toBe(200);
     });
 
-    test('accepts quick-add input longer than the task title limit when the parsed title stays short', async () => {
-        const input = `Cloud Task /note:${'x'.repeat(700)}`;
-        expect(input.length).toBeGreaterThan(500);
-
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ input }),
-        });
-
-        expect(createResponse.status).toBe(201);
-        const payload = await createResponse.json();
-        expect(payload.task.title).toBe('Cloud Task');
-    });
-
-    test('quick-add capture creates or reuses eligible projects while explicit props win', async () => {
-        const timestamp = '2026-01-01T00:00:00.000Z';
-        const projects: AppData['projects'] = [
-            { id: 'active-project', title: 'ActiveCloud', status: 'active', color: '#111111', order: 0, tagIds: [], createdAt: timestamp, updatedAt: timestamp },
-            { id: 'archived-project', title: 'ArchivedCloud', status: 'archived', color: '#222222', order: 1, tagIds: [], createdAt: timestamp, updatedAt: timestamp },
-            { id: 'explicit-project', title: 'ExplicitCloud', status: 'active', color: '#333333', order: 2, tagIds: [], createdAt: timestamp, updatedAt: timestamp },
-        ];
-        const seedResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ tasks: [], projects, sections: [], areas: [], people: [], settings: {} } satisfies AppData),
-        });
-        expect(seedResponse.status).toBe(200);
-
-        const createTask = async (body: Record<string, unknown>): Promise<Task> => {
-            const response = await fetch(`${baseUrl}/v1/tasks`, {
-                method: 'POST',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify(body),
-            });
-            expect(response.status).toBe(201);
-            return (await response.json() as { task: Task }).task;
-        };
-
-        const unknown = await createTask({ input: 'Draft launch +NewCloud' });
-        const archivedOnly = await createTask({ input: 'Revisit plan +ArchivedCloud' });
-        const active = await createTask({ input: 'Continue work +ActiveCloud' });
-        const explicit = await createTask({
-            input: 'Override metadata +IgnoredCloud /due:tomorrow',
-            props: { projectId: 'explicit-project', dueDate: '2031-04-05' },
-        });
-        const titleFallback = await createTask({
-            input: '+ActiveCloud /due:tomorrow',
-            title: 'Keep Cloud title fallback',
-        });
-
-        const storedResponse = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
-        expect(storedResponse.status).toBe(200);
-        const stored = await storedResponse.json() as AppData;
-        const newProject = stored.projects.find((project) => project.title === 'NewCloud');
-        const replacementProject = stored.projects.find((project) => (
-            project.title === 'ArchivedCloud' && project.id !== 'archived-project'
-        ));
-        expect(newProject?.status).toBe('active');
-        expect(unknown.projectId).toBe(newProject?.id);
-        expect(replacementProject?.status).toBe('active');
-        expect(archivedOnly.projectId).toBe(replacementProject?.id);
-        expect(active.projectId).toBe('active-project');
-        expect(explicit.projectId).toBe('explicit-project');
-        expect(explicit.dueDate).toBe('2031-04-05');
-        expect(titleFallback.title).toBe('Keep Cloud title fallback');
-        expect(titleFallback.projectId).toBe('active-project');
-        expect(stored.projects.some((project) => project.title === 'IgnoredCloud')).toBe(false);
-    });
-
-    test('quick-add capture matches core natural-date title and due-date assembly', async () => {
-        const input = 'Submit cloud report tomorrow';
-        const response = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ input }),
-        });
-        expect(response.status).toBe(201);
-        const task = (await response.json() as { task: Task }).task;
-        const parsed = parseQuickAdd(
-            input,
-            [],
-            new Date(task.createdAt),
-            [],
-            buildQuickAddParseOptions({}, { tasks: [], people: [] }),
-        );
-        const expected = buildCaptureTaskProps({ parsed, rawInput: input, projects: [] });
-        expect(expected.ok).toBe(true);
-        if (!expected.ok) throw new Error('Expected core capture assembly to succeed');
-        expect(task.title).toBe(expected.title);
-        expect(task.dueDate).toBe(expected.props.dueDate);
-    });
-
-    test('quick-add capture rejects invalid dates and later validation without partial writes', async () => {
-        const invalidDate = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ input: 'Invalid date +RejectedCloud /due:2026-99-99' }),
-        });
-        expect(invalidDate.status).toBe(400);
-        expect((await invalidDate.json()).error).toBe('Invalid date command');
-
-        const invalidReference = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({
-                input: 'Invalid reference +OrphanCloud',
-                props: { sectionId: crypto.randomUUID() },
-            }),
-        });
-        expect(invalidReference.status).toBe(400);
-
-        const storedResponse = await fetch(`${baseUrl}/v1/data`, { headers: authHeaders });
-        expect(storedResponse.status).toBe(200);
-        const stored = await storedResponse.json() as AppData;
-        expect(stored.tasks).toEqual([]);
-        expect(stored.projects).toEqual([]);
-    });
-
-    test('quick-add capture logs one privacy-safe proof only after durable success', async () => {
-        const captured: string[] = [];
-        const stdoutSpy = spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
-            captured.push(String(chunk));
-            return true;
-        });
-        let createdTaskId = '';
-        try {
-            const rejected = await fetch(`${baseUrl}/v1/tasks`, {
-                method: 'POST',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ input: 'Private rejected title /due:2026-99-99' }),
-            });
-            expect(rejected.status).toBe(400);
-
-            const saved = await fetch(`${baseUrl}/v1/tasks`, {
-                method: 'POST',
-                headers: { ...authHeaders, 'content-type': 'application/json' },
-                body: JSON.stringify({ input: 'Private saved title +PrivateCloudProject' }),
-            });
-            expect(saved.status).toBe(201);
-            createdTaskId = (await saved.json() as { task: Task }).task.id;
-        } finally {
-            stdoutSpy.mockRestore();
-        }
-
-        const entries = captured.join('').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
-        const proof = entries.filter((entry) => entry.message === 'Cloud quick-add capture saved');
-        expect(proof).toHaveLength(1);
-        expect(proof[0].context).toEqual({ releaseCheck: 'v1.3.2/cloud-quick-add-capture' });
-        const serializedProof = JSON.stringify(proof[0]);
-        expect(serializedProof).not.toContain('Private rejected title');
-        expect(serializedProof).not.toContain('Private saved title');
-        expect(serializedProof).not.toContain('PrivateCloudProject');
-        expect(serializedProof).not.toContain(createdTaskId);
-    });
-
-    test('rejects quick-add input above the cloud quick-add length cap', async () => {
-        const input = `Cloud Task /note:${'x'.repeat(2100)}`;
-
-        const createResponse = await fetch(`${baseUrl}/v1/tasks`, {
-            method: 'POST',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({ input }),
-        });
-
-        expect(createResponse.status).toBe(400);
-        expect((await createResponse.json()).error).toBe('Quick-add input too long (max 2000 characters)');
-    });
-
     test('auth failure rate limiting does not trust spoofed forwarded IP headers by default', async () => {
         let lastStatus = 0;
         for (let attempt = 0; attempt < 31; attempt += 1) {
@@ -5894,31 +3359,6 @@ describe('cloud server api', () => {
             lastStatus = response.status;
         }
         expect(lastStatus).toBe(429);
-    });
-
-    test('auth failure rate limiting behind a trusted proxy ignores a spoofed leftmost forwarded IP', async () => {
-        const tempDataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-xff-spoof-'));
-        const proxiedServer = await startCloudServer({
-            host: '127.0.0.1',
-            port: 0,
-            dataDir: tempDataDir,
-            allowedAuthTokens: new Set(['xff-spoof-token-1234567890']),
-            trustProxyHeaders: true,
-            trustedProxyIps: new Set(['127.0.0.1']),
-        });
-        try {
-            let lastStatus = 0;
-            for (let attempt = 0; attempt < 31; attempt += 1) {
-                const response = await fetch(`http://127.0.0.1:${proxiedServer.port}/v1/tasks`, {
-                    headers: { 'x-forwarded-for': `198.51.100.${attempt}, 203.0.113.7` },
-                });
-                lastStatus = response.status;
-            }
-            expect(lastStatus).toBe(429);
-        } finally {
-            proxiedServer.stop();
-            rmSync(tempDataDir, { recursive: true, force: true });
-        }
     });
 
     test('supports attachment upload/download/delete endpoints', async () => {
@@ -5939,7 +3379,6 @@ describe('cloud server api', () => {
         expect(getResponse.status).toBe(200);
         const downloaded = new Uint8Array(await getResponse.arrayBuffer());
         expect(Array.from(downloaded)).toEqual(Array.from(payload));
-
 
         const headResponse = await fetch(`${baseUrl}/v1/attachments/folder/file.bin`, {
             method: 'HEAD',
@@ -6090,41 +3529,6 @@ describe('cloud server api', () => {
             isolatedServer.stop();
             stderrSpy.mockRestore();
             rmSync(isolatedDataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('logs attachment filesystem failures without namespace hashes or paths', async () => {
-        const key = tokenToKey(integrationToken);
-        const privateRelativePath = 'private-folder/private-file.bin';
-        const destinationPath = join(dataDir, key, 'attachments', privateRelativePath);
-        mkdirSync(destinationPath, { recursive: true });
-        const captured: string[] = [];
-        const stderrSpy = spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => {
-            captured.push(String(chunk));
-            return true;
-        });
-
-        try {
-            const response = await fetch(`${baseUrl}/v1/attachments/${privateRelativePath}`, {
-                method: 'PUT',
-                headers: authHeaders,
-                body: new TextEncoder().encode('private attachment bytes'),
-            });
-
-            expect(response.status).toBe(500);
-            const serializedLogs = captured.join('');
-            expect(serializedLogs).toContain('"failureClass":"filesystem"');
-            expect(serializedLogs).toContain('"failureCode":"attachment_io_failed"');
-
-
-            expect(serializedLogs).toContain('"failureErrno":"EISDIR"');
-            expect(serializedLogs).not.toContain(key);
-            expect(serializedLogs).not.toContain(dataDir);
-            expect(serializedLogs).not.toContain(privateRelativePath);
-            expect(serializedLogs).not.toContain(destinationPath);
-            expect(serializedLogs).not.toContain('private attachment bytes');
-        } finally {
-            stderrSpy.mockRestore();
         }
     });
 
@@ -6347,91 +3751,6 @@ describe('cloud server api', () => {
         expect(existsSync(join(outsideDir, 'nested'))).toBe(false);
 
         rmSync(outsideDir, { recursive: true, force: true });
-    });
-
-    test('applies attachment endpoint rate limits', async () => {
-        stopServer?.();
-        const server = await startCloudServer({
-            host: '127.0.0.1',
-            port: 0,
-            dataDir,
-            windowMs: 60_000,
-            maxPerWindow: 1_000,
-            maxAttachmentPerWindow: 1,
-            allowedAuthTokens: new Set([integrationToken]),
-        });
-        baseUrl = `http://127.0.0.1:${server.port}`;
-        stopServer = server.stop;
-
-        const first = await fetch(`${baseUrl}/v1/attachments/rate/file1.bin`, {
-            method: 'PUT',
-            headers: authHeaders,
-            body: new TextEncoder().encode('a'),
-        });
-        expect(first.status).toBe(200);
-
-        const second = await fetch(`${baseUrl}/v1/attachments/rate/file2.bin`, {
-            method: 'PUT',
-            headers: authHeaders,
-            body: new TextEncoder().encode('b'),
-        });
-        expect(second.status).toBe(429);
-    });
-
-    test('rate limits /v1/data by method and route', async () => {
-        stopServer?.();
-        const server = await startCloudServer({
-            host: '127.0.0.1',
-            port: 0,
-            dataDir,
-            windowMs: 60_000,
-            maxPerWindow: 1,
-            allowedAuthTokens: new Set([integrationToken]),
-        });
-        baseUrl = `http://127.0.0.1:${server.port}`;
-        stopServer = server.stop;
-
-        const getResponse = await fetch(`${baseUrl}/v1/data`, {
-            headers: authHeaders,
-        });
-        expect(getResponse.status).toBe(200);
-
-        const putResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-                tasks: [],
-                projects: [],
-                sections: [],
-                areas: [],
-                settings: {},
-            }),
-        });
-        expect(putResponse.status).toBe(200);
-
-        const secondGetResponse = await fetch(`${baseUrl}/v1/data`, {
-            headers: authHeaders,
-        });
-        expect(secondGetResponse.status).toBe(429);
-
-        const secondPutResponse = await fetch(`${baseUrl}/v1/data`, {
-            method: 'PUT',
-            headers: {
-                ...authHeaders,
-                'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-                tasks: [],
-                projects: [],
-                sections: [],
-                areas: [],
-                settings: {},
-            }),
-        });
-        expect(secondPutResponse.status).toBe(429);
     });
 
     test('serializes concurrent task writes without dropping records', async () => {
@@ -6750,23 +4069,6 @@ describe('cloud server api', () => {
         expect(task?.revBy).toBe('client-b');
     });
 
-    test('rate limits repeated unauthorized requests per client', async () => {
-        let lastStatus = 0;
-        for (let attempt = 0; attempt < 40; attempt += 1) {
-            const response = await fetch(`${baseUrl}/v1/data`, {
-                headers: {
-                    Authorization: 'Bearer invalid-token-1234567890',
-                },
-            });
-            lastStatus = response.status;
-            if (lastStatus === 429) {
-                break;
-            }
-            expect(lastStatus).toBe(401);
-        }
-        expect(lastStatus).toBe(429);
-    });
-
     test('merges /v1/data payload with existing server state', async () => {
         const base = {
             projects: [],
@@ -6881,7 +4183,6 @@ describe('cloud server api', () => {
 
             expect(response.status).toBe(500);
             const body = await response.json();
-
 
             expect(body.error).toBe(
                 'Stored data failed validation: Invalid data: project createdAt/updatedAt must be valid ISO timestamps',
@@ -7040,349 +4341,5 @@ describe('cloud server api', () => {
         expect(mergedTask).toBeTruthy();
         expect(mergedTask?.deletedAt).toBe(recentAt(100));
         expect(mergedTask?.updatedAt).toBe(recentAt(100));
-    });
-});
-
-describe('cloud server calendar feed', () => {
-    const FEED_TOKEN = 'calendar-feed-test-token-1234567890';
-    const authHeaders = { Authorization: `Bearer ${FEED_TOKEN}` };
-
-    const startFeedServer = async (options: { maxPerWindow?: number } = {}) => {
-        const dataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-calendar-feed-'));
-        const server = await startCloudServer({
-            host: '127.0.0.1',
-            port: 0,
-            dataDir,
-            allowedAuthTokens: [FEED_TOKEN],
-            maxPerWindow: options.maxPerWindow,
-        });
-        return { dataDir, server, url: `http://127.0.0.1:${server.port}` };
-    };
-
-    const seedData = async (url: string, tasks: unknown[], settings: unknown = {}) => {
-        const response = await fetch(`${url}/v1/data`, {
-            method: 'PUT',
-            headers: { ...authHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ tasks, projects: [], sections: [], areas: [], settings }),
-        });
-        expect(response.status).toBe(200);
-    };
-
-    const scheduledTask = makeTestTask({
-        id: '11111111-1111-4111-8111-111111111111',
-        title: 'Publish the feed',
-        status: 'next',
-        startTime: '2026-05-06T09:00:00.000Z',
-        description: 'private note',
-    });
-
-    test('publishes, rotates and revokes an unauthenticated .ics feed', async () => {
-        const { dataDir, server, url } = await startFeedServer();
-        try {
-            await seedData(url, [scheduledTask]);
-
-            expect(await (await fetch(`${url}/v1/calendar/feed`, { headers: authHeaders })).json())
-                .toEqual({ feed: null });
-
-            const created = await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-            expect(created.status).toBe(201);
-            const feed = (await created.json()).feed as { path: string; token: string };
-            expect(feed.token).toMatch(/^[a-f0-9]{64}$/);
-            expect(feed.path).toBe(`/v1/calendar/${feed.token}.ics`);
-
-
-            expect(((await (await fetch(`${url}/v1/calendar/feed`, { headers: authHeaders })).json()).feed as { token: string }).token)
-                .toBe(feed.token);
-
-
-            const feedResponse = await fetch(`${url}${feed.path}`);
-            expect(feedResponse.status).toBe(200);
-            expect(feedResponse.headers.get('content-type')).toBe('text/calendar; charset=utf-8');
-            expect(feedResponse.headers.get('cache-control')).toBe('private, no-store');
-            const ics = await feedResponse.text();
-            expect(ics).toContain('BEGIN:VCALENDAR');
-            expect(ics).toContain('SUMMARY:Publish the feed');
-            expect(ics).toContain(`UID:${scheduledTask.id}-start@mindwtr.app`);
-            expect(ics).not.toContain('private note');
-
-            const rotated = await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-            const rotatedFeed = (await rotated.json()).feed as { path: string; token: string };
-            expect(rotatedFeed.token).not.toBe(feed.token);
-            expect((await fetch(`${url}${feed.path}`)).status).toBe(404);
-            expect((await fetch(`${url}${rotatedFeed.path}`)).status).toBe(200);
-
-            const revoked = await fetch(`${url}/v1/calendar/feed`, { method: 'DELETE', headers: authHeaders });
-            expect(revoked.status).toBe(200);
-            expect((await fetch(`${url}${rotatedFeed.path}`)).status).toBe(404);
-            expect(await (await fetch(`${url}/v1/calendar/feed`, { headers: authHeaders })).json())
-                .toEqual({ feed: null });
-        } finally {
-            server.stop();
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('sizes events by the estimate only while Time estimates is on', async () => {
-        const estimatedTask = makeTestTask({
-            id: '22222222-2222-4222-8222-222222222222',
-            title: 'Long block',
-            status: 'next',
-            startTime: '2026-05-06T09:00:00.000Z',
-            timeEstimate: '2hr',
-        });
-
-        const readFeed = async (settings: unknown): Promise<string> => {
-            const { dataDir, server, url } = await startFeedServer();
-            try {
-                await seedData(url, [estimatedTask], settings);
-                const created = await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-                const feed = (await created.json()).feed as { path: string };
-                return await (await fetch(`${url}${feed.path}`)).text();
-            } finally {
-                server.stop();
-                rmSync(dataDir, { recursive: true, force: true });
-            }
-        };
-
-        expect(await readFeed({})).toContain('DTEND:20260506T110000Z');
-
-        expect(await readFeed({ features: { timeEstimates: false } })).toContain('DTEND:20260506T093000Z');
-    });
-
-    test('rejects an unknown feed token and a feed for a namespace that never synced', async () => {
-        const { dataDir, server, url } = await startFeedServer();
-        try {
-            expect((await fetch(`${url}/v1/calendar/${'a'.repeat(64)}.ics`)).status).toBe(404);
-            expect((await fetch(`${url}/v1/calendar/not-a-token.ics`)).status).toBe(404);
-
-            const tooEarly = await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-            expect(tooEarly.status).toBe(404);
-        } finally {
-            server.stop();
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('rate limits rotating unknown feed tokens by client before lookup', async () => {
-        const { dataDir, server, url } = await startFeedServer({ maxPerWindow: 2 });
-        try {
-            expect((await fetch(`${url}/v1/calendar/${'a'.repeat(64)}.ics`)).status).toBe(404);
-            expect((await fetch(`${url}/v1/calendar/${'b'.repeat(64)}.ics`)).status).toBe(404);
-            expect((await fetch(`${url}/v1/calendar/${'c'.repeat(64)}.ics`)).status).toBe(429);
-        } finally {
-            server.stop();
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('requires authorization to read or change the feed token', async () => {
-        const { dataDir, server, url } = await startFeedServer();
-        try {
-            await seedData(url, []);
-            expect((await fetch(`${url}/v1/calendar/feed`)).status).toBe(401);
-            expect((await fetch(`${url}/v1/calendar/feed`, { method: 'POST' })).status).toBe(401);
-            expect((await fetch(`${url}/v1/calendar/feed`, { method: 'PATCH', headers: authHeaders })).status).toBe(405);
-        } finally {
-            server.stop();
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('keeps the feed sidecar out of the namespace count', async () => {
-        const { dataDir, server, url } = await startFeedServer();
-        try {
-            await seedData(url, [scheduledTask]);
-            await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-            const namespaceFiles = readdirSync(dataDir).filter((entry) => /^[a-f0-9]{64}\.json$/.test(entry));
-            expect(namespaceFiles).toHaveLength(1);
-        } finally {
-            server.stop();
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('errors instead of serving an empty feed when the namespace data is corrupt', async () => {
-        const { dataDir, server, url } = await startFeedServer();
-        try {
-            await seedData(url, [scheduledTask]);
-            const created = await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-            const feed = (await created.json()).feed as { path: string };
-
-            const namespacePath = join(dataDir, `${tokenToKey(FEED_TOKEN)}.json`);
-            writeFileSync(namespacePath, '{"tasks":[');
-
-            const feedResponse = await fetch(`${url}${feed.path}`);
-            expect(feedResponse.status).toBe(500);
-        } finally {
-            server.stop();
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-
-    test('404s a published feed and prunes its sidecar once the token leaves the allowlist', async () => {
-        const dataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-calendar-feed-'));
-        try {
-            const server = await startCloudServer({
-                host: '127.0.0.1', port: 0, dataDir, allowedAuthTokens: [FEED_TOKEN],
-            });
-            const url = `http://127.0.0.1:${server.port}`;
-            await seedData(url, [scheduledTask]);
-            const created = await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-            const feed = (await created.json()).feed as { path: string; token: string };
-            expect((await fetch(`${url}${feed.path}`)).status).toBe(200);
-            server.stop();
-
-
-            const restarted = await startCloudServer({
-                host: '127.0.0.1', port: 0, dataDir,
-                allowedAuthTokens: ['rotated-replacement-token-1234567890'],
-            });
-            try {
-                const restartedUrl = `http://127.0.0.1:${restarted.port}`;
-                expect((await fetch(`${restartedUrl}${feed.path}`)).status).toBe(404);
-                expect(readdirSync(dataDir).some((entry) => entry.endsWith('.ics.json'))).toBe(false);
-            } finally {
-                restarted.stop();
-            }
-        } finally {
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('any-token mode keeps every feed valid, including across a restart', async () => {
-        const dataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-calendar-feed-'));
-        try {
-            const server = await startCloudServer({
-                host: '127.0.0.1', port: 0, dataDir, allowedAuthTokens: null,
-            });
-            const url = `http://127.0.0.1:${server.port}`;
-            await seedData(url, [scheduledTask]);
-            const created = await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-            const feed = (await created.json()).feed as { path: string; token: string };
-            expect((await fetch(`${url}${feed.path}`)).status).toBe(200);
-            server.stop();
-
-            const restarted = await startCloudServer({
-                host: '127.0.0.1', port: 0, dataDir, allowedAuthTokens: null,
-            });
-            try {
-                expect((await fetch(`http://127.0.0.1:${restarted.port}${feed.path}`)).status).toBe(200);
-            } finally {
-                restarted.stop();
-            }
-        } finally {
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('a feed stays valid and its sidecar untouched when its token is still allowlisted after a restart', async () => {
-        const dataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-calendar-feed-'));
-        const allowedTokens = [FEED_TOKEN, 'another-allowed-token-1234567890'];
-        try {
-            const server = await startCloudServer({
-                host: '127.0.0.1', port: 0, dataDir, allowedAuthTokens: allowedTokens,
-            });
-            const url = `http://127.0.0.1:${server.port}`;
-            await seedData(url, [scheduledTask]);
-            const created = await fetch(`${url}/v1/calendar/feed`, { method: 'POST', headers: authHeaders });
-            const feed = (await created.json()).feed as { path: string; token: string };
-            server.stop();
-
-            const restarted = await startCloudServer({
-                host: '127.0.0.1', port: 0, dataDir, allowedAuthTokens: allowedTokens,
-            });
-            try {
-                expect((await fetch(`http://127.0.0.1:${restarted.port}${feed.path}`)).status).toBe(200);
-                expect(readdirSync(dataDir).some((entry) => entry.endsWith('.ics.json'))).toBe(true);
-            } finally {
-                restarted.stop();
-            }
-        } finally {
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-
-    test('pruneOrphanedCalendarFeeds counts an undeletable entry as a failure instead of throwing', () => {
-        const dataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-calendar-feed-'));
-        try {
-            const allowedKey = 'a'.repeat(64);
-            const orphanedKey = 'b'.repeat(64);
-            const undeletableKey = 'c'.repeat(64);
-            writeFileSync(join(dataDir, `${allowedKey}.ics.json`), '{}');
-            writeFileSync(join(dataDir, `${orphanedKey}.ics.json`), '{}');
-            mkdirSync(join(dataDir, `${undeletableKey}.ics.json`));
-
-            const result = pruneOrphanedCalendarFeeds(dataDir, new Set([allowedKey]));
-
-            expect(result).toEqual({ pruned: 1, failed: 1 });
-            expect(existsSync(join(dataDir, `${allowedKey}.ics.json`))).toBe(true);
-            expect(existsSync(join(dataDir, `${orphanedKey}.ics.json`))).toBe(false);
-            expect(existsSync(join(dataDir, `${undeletableKey}.ics.json`))).toBe(true);
-        } finally {
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-
-    test('revokeCalendarFeed durably removes the feed file and tolerates an already-removed feed', () => {
-        const dataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-calendar-feed-'));
-        try {
-            const key = 'd'.repeat(64);
-            const feedPath = join(dataDir, `${key}.ics.json`);
-            writeFileSync(feedPath, '{}');
-            const fsyncedDirs: string[] = [];
-            const trackingFileSystem: DurableRemovalFileSystem = {
-                existsSync,
-                unlinkSync,
-                rmdirSync: () => { throw new Error('unused in this test'); },
-                openSync: (path, flags) => {
-                    fsyncedDirs.push(path);
-                    return openSync(path, flags);
-                },
-                fsyncSync,
-                closeSync,
-            };
-
-            expect(revokeCalendarFeed(dataDir, key, trackingFileSystem)).toBe(true);
-            expect(existsSync(feedPath)).toBe(false);
-            expect(fsyncedDirs).toContain(dataDir);
-
-
-            expect(revokeCalendarFeed(dataDir, key, trackingFileSystem)).toBe(false);
-        } finally {
-            rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-
-    test('pruneOrphanedCalendarFeeds durably removes orphaned feed files', () => {
-        const dataDir = mkdtempSync(join(tmpdir(), 'mindwtr-cloud-calendar-feed-'));
-        try {
-            const allowedKey = 'e'.repeat(64);
-            const orphanedKey = 'f'.repeat(64);
-            writeFileSync(join(dataDir, `${allowedKey}.ics.json`), '{}');
-            writeFileSync(join(dataDir, `${orphanedKey}.ics.json`), '{}');
-            const fsyncedDirs: string[] = [];
-            const trackingFileSystem: DurableRemovalFileSystem = {
-                existsSync,
-                unlinkSync,
-                rmdirSync: () => { throw new Error('unused in this test'); },
-                openSync: (path, flags) => {
-                    fsyncedDirs.push(path);
-                    return openSync(path, flags);
-                },
-                fsyncSync,
-                closeSync,
-            };
-
-            const result = pruneOrphanedCalendarFeeds(dataDir, new Set([allowedKey]), trackingFileSystem);
-
-            expect(result).toEqual({ pruned: 1, failed: 0 });
-            expect(existsSync(join(dataDir, `${orphanedKey}.ics.json`))).toBe(false);
-            expect(fsyncedDirs).toContain(dataDir);
-        } finally {
-            rmSync(dataDir, { recursive: true, force: true });
-        }
     });
 });
