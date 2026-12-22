@@ -392,7 +392,8 @@ data class TaskEditor(
 
     fun withChecklist(next: String?) = copy(checklist = next, checklistFrom = if (next == null) checklistFrom else checklistFrom ?: model.checklistBase)
 
-    val dirty get() = patch.isNotEmpty() || waiting || checklistChanged || attachmentsChanged || checklistAdd.isNotBlank()
+    val unsaved get() = patch.isNotEmpty() || checklistChanged || attachmentsChanged
+    val dirty get() = unsaved || waiting || checklistAdd.isNotBlank()
 
 
     fun closesOnNavigation(editsPending: Boolean, covered: Boolean) = readOnly || (!dirty && !editsPending && waitingFor == null && !covered)
@@ -468,6 +469,18 @@ data class TaskEditor(
         return TaskEditor(fresh, edited.filterKeys(kept), inputs.filterKeys(kept), resolved.filterKeys(kept), waitingFor = waitingFor, view = view,
             checklist = list, tab = tab, attachments = attachments, attachmentsFrom = attachmentsFrom, checklistFrom = checklistFrom.takeIf { list != null },
             checklistAdd = checklistAdd)
+    }
+
+
+    fun saved(fresh: TaskEditor, action: FailedAction): TaskEditor {
+        val changed = { field: String -> (edited[field] ?: loaded(field)) != (action.patch[field] ?: base(field)) }
+        val kept = { field: String -> changed(field) || unresolved(field) }
+        fun value(half: String, unchanged: String) = if (half.isEmpty()) unchanged else JSONObject(half).getJSONArray("value").toString()
+        val list = checklist?.takeIf { !sameChecklist(it, value(action.title, checklistFrom ?: model.checklistBase)) }
+        val files = attachments?.takeIf { !sameAttachments(it, value(action.attachments, attachmentsFrom ?: model.attachmentsBase)) }
+        val next = copy(model = fresh.model, edited = edited.filterKeys(changed), bases = emptyMap(), inputs = inputs.filterKeys(kept),
+            resolved = resolved.filterKeys(kept), checklist = list, checklistFrom = null, attachments = files, attachmentsFrom = null)
+        return if (next.edited.isEmpty() && list == null) next.copy(view = fresh.view) else next.queued("", null)
     }
 
 

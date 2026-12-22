@@ -259,6 +259,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     private var saveQueued = false
 
+    private var staysOpen = false
+    private var backgroundSaveQueued = false
+
     var suggestions by mutableStateOf<Map<String, EditorSuggestions>>(emptyMap()); private set
 
     var conflict by mutableStateOf(false); private set
@@ -398,7 +401,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun appState(state: String) {
         active = state == "active"
-        if (state == "active") resumes += 1
+        if (state == "active") { resumes += 1; backgroundSaveQueued = false } else saveOpenEditor()
 
         if (state == "background") keepLastRoute(force = true)
         ProcessCoreHost.appState(state)
@@ -628,13 +631,15 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             editorKey?.let(drafts::delete)
             keepKey(null)
             pendingSave = null
+            staysOpen = false
+            backgroundSaveQueued = false
             return
         }
         val key = editorKey ?: UUID.randomUUID().toString().also(::keepKey)
         val state = value.state()
         pendingSave?.let {
             state.put("pending", JSONObject().put("base", JSONObject(it.base)).put("patch", JSONObject(it.patch)).put("checklist", it.title).put("requestId", it.requestId)
-                .put("attachments", it.attachments))
+                .put("attachments", it.attachments).put("staysOpen", staysOpen))
         }
         drafts.write(key, state)
     }
@@ -649,6 +654,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             requestId = pending.optString("requestId"), attachments = pending.optString("attachments"))
         failedAction = action
         pendingSave = action
+        staysOpen = pending.optBoolean("staysOpen")
         keepEditor(restored)
         sendDraft(action)
     }
@@ -842,10 +848,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         val current = editor
         val runtime = host
         if (inFlight != null || current == null || runtime == null || busy || failedAction != null) return
-        val next = current.pending.firstOrNull() ?: run {
-            if (saveQueued && !current.waiting) { saveQueued = false; saveEditor() }
-            return
-        }
+        val next = current.pending.firstOrNull() ?: return runQueuedSave()
         val ticket = current.session to next.seq
         inFlight = ticket
         val sent = current.fullDraft()
@@ -874,8 +877,13 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 saveQueued = false
             }
             pumpEdits()
-            if (!editsPending && saveQueued && editor?.waiting == false) { saveQueued = false; saveEditor() }
         }
+    }
+
+    private fun runQueuedSave() {
+        if (editsPending || editor?.waiting != false) return
+        if (saveQueued) { saveQueued = false; saveEditor() }
+        else if (backgroundSaveQueued) saveOpenEditor()
     }
 
 
@@ -1029,7 +1037,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             if (field !in TYPED_FIELDS) return@background
             val resolved = current.resolve(field, text, found.draftValue)
             keepEditor(resolved)
-            if (saveQueued && !resolved.waiting && !editsPending) { saveQueued = false; saveEditor() }
+            runQueuedSave()
         }
     }
 
@@ -1100,10 +1108,29 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         if (editor?.checklistAdd?.isNotBlank() == true) submitChecklistAdd()
         val current = editor ?: return
         if (current.waiting || editsPending) { saveQueued = true; return }
-        if (current.patch.isEmpty() && !current.checklistChanged && !current.attachmentsChanged) { closeEditor(); return }
-        if (busy || (failedAction != null && failedAction != saveDraftAction(current))) return
+        if (!current.unsaved) { closeEditor(); return }
+        if (failedAction != null && failedAction != saveDraftAction(current)) return
+        if (busy) { saveQueued = true; return }
+        sendEditor(current, staysOpen = false)
+    }
+
+    private fun saveOpenEditor() {
+        backgroundSaveQueued = false
+        if (editor?.let { it.readOnly || it.previewCompletionSeq != null } != false || saveQueued || failedAction != null) return
+        submitChecklistAdd()
+        val current = editor?.takeIf { it.dirty || editsPending } ?: return
+        if (busy || current.waiting || editsPending) {
+            backgroundSaveQueued = true
+            if (!busy) TYPED_FIELDS.filter(current::unresolved).forEach { suggest(it, current.input(it)) }
+            return
+        }
+        sendEditor(current, staysOpen = true)
+    }
+
+    private fun sendEditor(current: TaskEditor, staysOpen: Boolean) {
         val action = saveDraftAction(current)
         pendingSave = action
+        this.staysOpen = staysOpen
         keepEditor(current)
         sendDraft(action)
     }
@@ -1112,12 +1139,13 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private fun sendDraft(action: FailedAction) {
         val owner = editor?.takeIf { it.id == action.id }
         val previewCompletion = owner?.previewCompletionSeq != null
+        val keep = staysOpen
         perform(action) { runtime ->
             try {
                 runtime.saveTaskDraft(action.id, draftJson(action.base), draftJson(action.patch), action.title, action.attachments, action.requestId)
             } catch (failure: Exception) {
                 if (UPDATE_REFUSALS.any { failure.message?.startsWith(it) == true }) ui {
-                    pendingSave = null; failedAction = null
+                    pendingSave = null; failedAction = null; saveQueued = false
                     editor?.let { keepEditor(it.copy(previewCompletionSeq = null)) }
                 }
                 throw failure
@@ -1131,8 +1159,13 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     Log.i(CoreHost.TAG, "Native Android Preview task completion saved releaseCheck=v1.3.9/preview-mark-done platform=android outcome=saved")
                 }
             }
+            val fresh = if (!keep) null else runCatching { withView(runtime, TaskEditor.open(readEditor(runtime, action.id), "task")) }.getOrNull()
             ui {
-                if (!previewCompletion || editor?.session == owner?.session) {
+                val open = editor
+                if (fresh != null && open != null) {
+                    pendingSave = null
+                    keepEditor(open.saved(fresh, action))
+                } else if (!previewCompletion || open?.session == owner?.session) {
                     editorMenu.saved(action.id)
                     closeEditor(settle = false)
                 }
@@ -2606,6 +2639,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     busy = false
                     if ((done || stale) && action != null) refreshAfter(action, stale)
                     finished?.invoke()
+                    pumpEdits()
                 }
             }
         }, "mindwtr-action").start()
