@@ -365,7 +365,7 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
             }
         }
 
-        ToastCard(model, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = 16.dp))
+        ToastCard(model, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = 132.dp))
         draft.picker?.let { picker -> view.child("picker")?.takeIf { it.getString("kind") == picker.getString("kind") }?.let { CapturePicker(model, draft, it, locked) } }
         draft.confirm?.let { LinesConfirm(model, it, locked) }
     }

@@ -242,7 +242,7 @@ class MainActivity : ComponentActivity() {
 
                                             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
 
-                                                if (capture == null && !railed) ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(projectOpen)))
+                                                if (capture == null && !railed) ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(projectOpen) + if (projectOpen && menu.projectBulk == null) PlusToastLift else 0.dp))
                                                 capture?.let { CapturePopup(model, it) }
                                                 if (areaSheet) AreaSheet(model)
 

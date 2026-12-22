@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 
 internal val PlusRoom = 88.dp
 
+// Lifts a toast over the floating button.
+internal val PlusToastLift = 72.dp
+
 @Composable
 internal fun PlusButton(model: InboxViewModel, label: String, modifier: Modifier, shape: Shape = CircleShape, width: Dp = 44.dp, height: Dp = 44.dp,
                         lift: Dp = 0.dp, shadow: Dp = 0.dp, enabled: Boolean = true, onClick: () -> Unit) {

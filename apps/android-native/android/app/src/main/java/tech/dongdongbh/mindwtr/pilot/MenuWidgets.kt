@@ -169,7 +169,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                         }
                         PlusInbox(model)
                     }
-                    ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = toastBottomAboveNavigationBar()))
+                    ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = toastBottomAboveNavigationBar() + if (list in PLUS_LISTS && menu.page?.bulk == null) PlusToastLift else 0.dp))
                 }
             }
         }
