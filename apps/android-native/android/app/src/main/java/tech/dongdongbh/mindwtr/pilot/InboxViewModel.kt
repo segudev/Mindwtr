@@ -227,7 +227,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     var projectShowCompleted by mutableStateOf(prefs.getString(PROJECT_SHOW_COMPLETED_KEY, null) == "true"); private set
 
-    var projectCompletedCollapsed by mutableStateOf(true); private set
+    var projectShowLater by mutableStateOf(false); private set
 
     var areaFilter by mutableStateOf<AreaFilter?>(null); private set
 
@@ -404,7 +404,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun appState(state: String) {
         active = state == "active"
-        if (state == "active") { resumes += 1; backgroundSaveQueued = false } else saveOpenEditor()
+        if (state == "active") { resumes += 1; backgroundSaveQueued = false } else { saveOpenEditor(); projectDetails.storeTyped() }
 
         if (state == "background") keepLastRoute(force = true)
         ProcessCoreHost.appState(state)
@@ -2338,7 +2338,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun openProject(id: String) {
         if (id != openProjectId) {
-            projectCompletedCollapsed = true
+            projectShowLater = false
             projectDetails.resetFilters()
         }
         val mine = ++issued
@@ -2461,7 +2461,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private fun projectWindow(runtime: CoreHost, id: String, offset: Int, revision: String, filterEdit: JSONObject? = null): JSONObject =
         runtime.menuRead("projectDetailFilterView", JSONObject().put("projectId", id).put("offset", offset).put("limit", PAGE)
             .apply { if (revision.isNotEmpty()) put("revision", revision) }
-            .put("showCompleted", projectShowCompleted).put("completedCollapsed", projectCompletedCollapsed)
+            .put("showCompleted", projectShowCompleted).put("showLater", projectShowLater)
             .put("collapsedSectionIds", projectSectionFolds(prefs, id))
             .put("filters", projectDetails.listFilterState).put("filterSheetOpen", projectDetails.listFilterSheet != null)
             .apply { filterEdit?.let { put("filterEdit", it) } }.toString())
@@ -2486,8 +2486,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    fun toggleProjectCompleted() {
-        projectCompletedCollapsed = !projectCompletedCollapsed
+    fun toggleProjectLater() {
+        projectShowLater = !projectShowLater
         refreshProjects()
     }
 

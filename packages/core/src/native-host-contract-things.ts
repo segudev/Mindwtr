@@ -14,7 +14,7 @@ import { createQuickCaptureOptions, resolveQuickCaptureDefaultAreaId } from './q
 import { isProjectedRecurringTask } from './recurrence';
 import { useTaskStore } from './store';
 import type { TaskRowMetaInput } from './task-row-meta';
-import { getThingsAreaId, getThingsCreateDefaults, getThingsUpcomingDay } from './things-lists';
+import { createThingsListContext, getThingsAreaId, getThingsCreateDefaults, getThingsUpcomingDay, isProjectLaterOrSomeday, isTaskLaterOrSomeday } from './things-lists';
 import { buildThingsListContent, buildThingsListViewModel, type ThingsGroup, type ThingsListContent, type ThingsListInput } from './things-lists-model';
 import type { Area, Project, Task } from './types';
 
@@ -56,7 +56,7 @@ type ThingsView = {
     groupBy: string;
     validUntil: number;
     total: number;
-    area: (NativeThingsArea & { projects: NativeListedProjectRow[]; actions: ReturnType<typeof buildNativeAreaActions> }) | null;
+    area: (NativeThingsArea & { projects: NativeListedProjectRow[]; laterProjects: NativeListedProjectRow[]; actions: ReturnType<typeof buildNativeAreaActions> }) | null;
     items: ThingsItem[];
     groups: {
         id: string; kind: string; key: string; title: string; start: number; count: number; collapsed: boolean;
@@ -100,8 +100,22 @@ function readFolds(ids: unknown): Set<string> | null {
     return new Set(ids);
 }
 
-function visibleContent(input: ThingsListInput, folded: Set<string>): ThingsListContent {
-    const content = buildThingsListContent(input);
+type NativeThingsContent = ThingsListContent & { laterProjects: Project[] };
+
+function splitLater(input: ThingsListInput, content: ThingsListContent): NativeThingsContent {
+    const context = createThingsListContext(input.projects, input.now);
+    const isLater = (task: Task) => isTaskLaterOrSomeday(task, context);
+    const laterProjects = content.projects.filter(project => isProjectLaterOrSomeday(project, context));
+    const later = content.groups.flatMap(group => group.tasks.filter(isLater));
+    const groups = content.groups.map(group => ({ ...group, tasks: group.tasks.filter(task => !isLater(task)) }))
+        .filter(group => group.tasks.length > 0);
+    if (later.length > 0 || laterProjects.length > 0) groups.push({ id: 'later', kind: 'later', key: '', name: '', tasks: later, events: [] });
+    return { ...content, groups, projects: content.projects.filter(project => !laterProjects.includes(project)), laterProjects };
+}
+
+function visibleContent(input: ThingsListInput, folded: Set<string>): NativeThingsContent {
+    const built = buildThingsListContent(input);
+    const content = getThingsAreaId(input.list) === undefined ? { ...built, laterProjects: [] } : splitLater(input, built);
     if (!folded.size) return content;
     let hideProjects = false;
     const groups = content.groups.flatMap(group => {
@@ -120,7 +134,7 @@ export function thingsSelectionIds(list: NativeThingsList, params: Record<string
 }
 
 export function createThingsMethods(deps: ThingsDeps) {
-    let cached: { revision: string; input: ThingsListInput; content: ThingsListContent } | undefined;
+    let cached: { revision: string; input: ThingsListInput; content: NativeThingsContent } | undefined;
 
     return {
         getQuickFind(input: { query: string }): NativeHostResult<{ rows: FindRow[]; countLabel: string }> {
@@ -207,6 +221,7 @@ export function createThingsMethods(deps: ThingsDeps) {
                 area: area ? {
                     ...toNativeThingsArea(area, deps.themePreset()),
                     projects: cached.content.projects.map(deps.projectRow(now)),
+                    laterProjects: folded.has('later') ? [] : cached.content.laterProjects.map(deps.projectRow(now)),
                     actions: buildNativeAreaActions(area, t),
                 } : null,
                 groups, items,

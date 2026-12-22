@@ -40,6 +40,7 @@ export type ThingsGroupKind =
     | 'area'
     | 'project'
     | 'section'
+    | 'later'
     | 'completed-day'
     | 'completed';
 
@@ -338,6 +339,7 @@ export function getThingsGroupTitle(
     const yearSuffix = group.key.slice(0, 4) === getThingsDay(now).slice(0, 4) ? '' : ' yyyy';
     switch (group.kind) {
         case 'evening': return tFallback(t, 'things.evening', 'This Evening');
+        case 'later': return tFallback(t, 'things.later', 'Later');
         case 'completed': return tFallback(t, 'things.logbook', 'Logbook');
         case 'day':
             return group.key === getThingsUpcomingDays(now)[0]

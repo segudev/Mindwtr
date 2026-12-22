@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,12 +27,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,14 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,9 +63,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import org.json.JSONArray
 import org.json.JSONObject
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 
 data class ProjectRow(
     val id: String,
@@ -148,11 +137,11 @@ data class ProjectsView(val buckets: Map<String, List<ProjectGroup>>, val moves:
 }
 
 sealed interface DetailItem {
-    val key: String get() = when (this) { is DetailSection -> "section:$id"; is DetailTask -> "task:${row.id}" }
+    val key: String get() = when (this) { is DetailSection -> "$kind:$id"; is DetailTask -> "task:${row.id}" }
 }
 
-data class DetailSection(val id: String, val title: String, val count: Int, val muted: Boolean, val collapsible: Boolean = false,
-                         val collapsed: Boolean = false, val flowLabel: String? = null, val sectionId: String? = null) : DetailItem
+data class DetailSection(val kind: String, val id: String, val title: String, val count: Int, val collapsed: Boolean?,
+                         val flowLabel: String?) : DetailItem
 data class DetailTask(val row: TaskRow, val sequenceCue: String?) : DetailItem
 
 
@@ -179,8 +168,8 @@ data class ProjectDetail(val revision: String, val projectId: String, val readOn
                 items = List(items.length()) { index ->
                     items.getJSONObject(index).let { item ->
                         if (item.getString("type") == "section") {
-                            DetailSection(item.getString("id"), item.getString("title"), item.getInt("count"), item.getBoolean("muted"),
-                                item.optBoolean("collapsible"), item.optBoolean("collapsed"), item.menuText("flowLabel"), item.menuText("sectionId"))
+                            DetailSection(item.getString("kind"), item.getString("id"), item.getString("title"), item.getInt("count"),
+                                if (item.isNull("collapsed")) null else item.getBoolean("collapsed"), item.menuText("flowLabel"))
                         } else {
                             DetailTask(item.getJSONObject("row").taskRow(), if (item.isNull("sequenceCue")) null else item.getString("sequenceCue"))
                         }
@@ -202,65 +191,7 @@ fun ProjectsTab(model: InboxViewModel, modifier: Modifier) {
         model.refreshProjects()
     }
     if (model.openProjectId == null) PullToSync(model, modifier) { ProjectList(model, Modifier.fillMaxSize()) }
-    else ProjectDetailList(model, modifier)
-}
-
-
-@Composable
-private fun SyntheticSectionHeading(entry: DetailSection, enabled: Boolean, toggle: (() -> Unit)?) {
-    val c = LocalTheme.current.colors
-    val open = !entry.collapsed
-    val behavior = if (toggle == null) {
-        Modifier.clearAndSetSemantics { text = AnnotatedString(listOfNotNull(entry.title, entry.flowLabel, entry.count.toString()).joinToString(" · ")); heading() }
-    } else {
-        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = toggle)
-            .semantics { stateDescription = t(if (open) "markdown.collapse" else "markdown.expand") }.testTag("project-completed-heading")
-    }
-    Row(Modifier.fillMaxWidth().then(behavior).padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (toggle != null) FoldChevron(open, c.secondaryText, 15.dp)
-            Text(entry.title, style = sectionLabelStyle, color = if (entry.muted) c.secondaryText else c.text,
-                modifier = Modifier.weight(1f, fill = false))
-            entry.flowLabel?.let { Text(it, style = rnText(11, 600), color = c.secondaryText) }
-        }
-        Text("${entry.count}", style = rnText(11, 600), color = c.secondaryText)
-    }
-}
-
-@Composable
-private fun ProjectSectionHeading(entry: DetailSection, enabled: Boolean, toggle: () -> Unit, add: (() -> Unit)?) {
-    val colors = LocalTheme.current.colors
-    val toggleLabel = t(if (entry.collapsed) "markdown.expand" else "markdown.collapse")
-    val spoken = listOfNotNull(entry.title, entry.flowLabel, entry.count.toString()).joinToString(" · ")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min = 48.dp)
-            .clearAndSetSemantics {
-                text = AnnotatedString(spoken)
-                heading()
-                role = Role.Button
-                stateDescription = toggleLabel
-                testTag = "project-section-heading-${entry.id}"
-                if (enabled) onClick(label = toggleLabel) { toggle(); true } else disabled()
-            }
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = toggleLabel, onClick = toggle),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FoldChevron(!entry.collapsed, colors.secondaryText, 15.dp)
-                Text(entry.title, style = sectionLabelStyle, color = if (entry.muted) colors.secondaryText else colors.text,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                entry.flowLabel?.let { Text(it, style = rnText(11, 600), color = colors.secondaryText) }
-            }
-            Text("${entry.count}", style = rnText(11, 600), color = colors.secondaryText)
-        }
-        if (add != null) {
-            val addLabel = t("viewSections.addTask").replace("{section}", entry.title)
-            IconButton(onClick = add, enabled = enabled, modifier = Modifier.size(48.dp)
-                .semantics { contentDescription = addLabel }.testTag("project-section-add-${entry.id}")) {
-                Icon(Lucide.PlusPlain, null, tint = if (enabled) colors.tint else colors.secondaryText, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
+    else ProjectPage(model, modifier)
 }
 
 
@@ -550,174 +481,6 @@ fun ProjectListOverlays(model: InboxViewModel) = with(model) {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 for (area in options.menuObjects("areas")) AreaRow(area.getString("label"), area, enabled = enabled, tag = "project-area-picker-${area.getString("id")}") { moveToArea(area) }
             }
-        }
-    }
-}
-
-
-@Composable
-private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(model) {
-
-    BackHandler(enabled = failedAction == null) { backFromProject() }
-    val c = LocalTheme.current.colors
-    val detail = project
-    val projectId = detail?.projectId
-    val completable = detail?.readOnly == false
-    val bulkParams = detail?.takeIf { !it.readOnly && it.projectId == openProjectId }?.let { shown ->
-        JSONObject().put("projectId", shown.projectId).put("showCompleted", shown.controls?.optBoolean("showCompleted") == true)
-            .put("completedCollapsed", shown.controls?.optBoolean("completedCollapsed") == true)
-            .put("collapsedSectionIds", shown.controls?.optJSONArray("collapsedSectionIds"))
-            .put("filters", shown.listFilters?.optJSONObject("filters")?.optJSONObject("state") ?: JSONObject()).put("filterSheetOpen", false)
-    }
-    BackHandler(enabled = menu.projectBulk != null && failedAction == null) { if (menu.dialog != null) menu.backInDialog() else menu.endBulk("project") }
-    LaunchedEffect(openProjectId) { projectDetails.follow(openProjectId) }
-    LaunchedEffect(bulkParams?.toString(), detail?.revision) { menu.followProjectBulk(bulkParams) }
-    LaunchedEffect(projectDetails.reorderMode) { if (projectDetails.reorderMode) menu.endBulk("project") }
-    DisposableEffect(Unit) {
-        menu.projectShown = true
-        onDispose { menu.projectShown = false; projectDetails.closeOverlays() }
-    }
-    Column(modifier.navigationBarsPadding()) {
-
-
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.3.dp).bottomBorder(c.border).padding(start = 12.dp, end = 11.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            val back = t("common.back")
-            IconButton(onClick = model::backFromProject, enabled = failedAction == null, modifier = Modifier.semantics { contentDescription = back }) {
-                Icon(Lucide.ChevronLeft, null, tint = c.tint, modifier = Modifier.size(24.dp))
-            }
-            ProjectTitleField(model, projects?.title(openProjectId.orEmpty()).orEmpty(), detail?.readOnly != false, Modifier.weight(1f).padding(start = 8.dp))
-
-            QuickFindButton(model)
-            val actionsLabel = t("projects.actionsLabel")
-            val actionsShape = Corners.controlShape
-            val actionsPress = remember { MutableInteractionSource() }
-            Box(Modifier.padding(start = 3.dp).size(48.dp)
-                .clickable(actionsPress, null, enabled = writable && detail != null && failedAction == null, role = Role.Button) { projectDetails.openActions() }
-                .semantics { contentDescription = actionsLabel }.testTag("project-actions-menu-button"), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(38.dp).clip(actionsShape).background(c.filterBg).rnBorder(1.dp, c.border, actionsShape).indication(actionsPress, LocalIndication.current),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Ionicons.EllipsisHorizontal, null, tint = c.secondaryText, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-
-
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-
-            detail?.listFilters?.let { view ->
-                if (view.getJSONObject("filters").optInt("activeCount") > 0) {
-                    val label = view.getString("filterButtonLabel")
-                    val chipShape = Corners.controlShape
-                    Row(Modifier.heightIn(min = 44.dp).clip(chipShape).background(c.tint.copy(alpha = 0x20 / 255f)).rnBorder(1.dp, c.tint, chipShape)
-                        .clickable(enabled = writable && failedAction == null, role = Role.Button) { projectDetails.openFilters() }
-                        .semantics { contentDescription = label; selected = true }.testTag("project-task-filter-button").padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Ionicons.FilterOutline, null, tint = c.tint, modifier = Modifier.size(18.dp))
-                        Text(label, style = rnText(13, 700), color = c.tint)
-                    }
-                }
-            }
-
-            LaunchedEffect(openProjectId) { projectDetails.readSort() }
-            val optionsLabel = t("taskEdit.moreOptions")
-            val active = projectShowCompleted || projectDetails.customSort || projectDetails.reorderMode
-            val optionsShape = Corners.controlShape
-            Box(Modifier.size(44.dp).clip(optionsShape).background(if (active) c.tint.copy(alpha = 0x20 / 255f) else c.filterBg)
-                .rnBorder(1.dp, if (active) c.tint else c.border, optionsShape)
-                .clickable(enabled = writable && detail != null && failedAction == null, role = Role.Button) { projectDetails.openViewOptions() }
-                .semantics { contentDescription = optionsLabel; selected = active }.testTag("project-task-view-options-button"), contentAlignment = Alignment.Center) {
-                Icon(Ionicons.EllipsisHorizontal, null, tint = if (active) c.tint else c.secondaryText, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            if (detail?.readOnly == false) {
-                val theme = LocalTheme.current
-                val addLabel = t("nav.addTask")
-                val addShape = Corners.controlShape
-                Box(Modifier.size(width = 56.dp, height = 44.dp).clip(addShape).background(theme.filledBg).rnBorder(1.dp, theme.filledBg, addShape)
-                    .clickable(enabled = writable && failedAction == null, role = Role.Button) { openProjectId?.let { openProjectCapture(it) } }
-                    .semantics { contentDescription = addLabel }.testTag("project-add-task-button"), contentAlignment = Alignment.Center) {
-                    Icon(SettingsIonicons.Add, null, tint = theme.filledText, modifier = Modifier.size(24.dp))
-                }
-            }
-        }
-
-
-        val listState = remember(openProjectId) { LazyListState() }
-
-        var scrolledTo by remember(openProjectId) { mutableStateOf<String?>(null) }
-        LaunchedEffect(highlightTaskId, detail) {
-            val id = highlightTaskId ?: return@LaunchedEffect
-            val items = detail?.items ?: return@LaunchedEffect
-            val entry = items.indexOfFirst { it is DetailTask && it.row.id == id }
-            if (entry < 0 || scrolledTo == id || !isHighlighted(id)) return@LaunchedEffect
-            scrolledTo = id
-
-            val after = items.size - entry + (if (items.size < detail.total) 1 else 0)
-            listState.animateScrollToItem(maxOf(0, listState.layoutInfo.totalItemsCount - after))
-        }
-
-        LaunchedEffect(listState) {
-            snapshotFlow { listState.layoutInfo.let { info -> firstViewedTask(info.visibleItemsInfo.map { Triple(it.key, it.offset, it.size) },
-                info.viewportStartOffset, info.viewportEndOffset) } }.collect { if (!projectDetails.reorderMode) projectDetails.viewedTaskId = it }
-        }
-
-        if (projectDetails.reorderMode) {
-
-
-            LaunchedEffect(detail) { projectDetails.readOrder() }
-            LazyColumn(Modifier.fillMaxWidth().background(c.bg), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp), userScrollEnabled = false) {
-                openProjectId?.let { id -> projectDetailsItems(model, id, detail) }
-            }
-            ProjectReorderList(model, Modifier.weight(1f))
-            return@Column
-        }
-
-        val rows = lingering(model, projectId, detail?.items.orEmpty(), DetailItem::key, { (it as? DetailTask)?.row }, loaded = detail != null)
-        Box(Modifier.weight(1f)) {
-            PullToSync(model, Modifier.background(c.bg).imePadding()) {
-                LazyColumn(Modifier.fillMaxSize().cardList(model), state = listState,
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + bulkRoom(model))) {
-
-                    openProjectId?.let { id -> projectDetailsItems(model, id, detail) }
-                    items(rows, key = DetailItem::key) { entry -> Box(rowMotion()) { when (entry) {
-                        is DetailSection -> {
-                            val enabled = !busy && failedAction == null
-                            when {
-                                entry.sectionId != null -> ProjectSectionHeading(entry, enabled, toggle = { toggleProjectSection(entry.sectionId) },
-                                    add = if (writable && completable && projectId != null && projectId == openProjectId) {
-                                        { openProjectCapture(projectId, entry.sectionId) }
-                                    } else null)
-                                entry.collapsible -> SyntheticSectionHeading(entry, enabled, toggle = model::toggleProjectCompleted)
-                                else -> SyntheticSectionHeading(entry, enabled, toggle = null)
-                            }
-                        }
-                        is DetailTask -> {
-                            val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable)
-                            TaskCardSlot(model, entry.key, entry.row, actions, completable = completable) { task, open ->
-                                TaskRowItem(model, task, status = RowStatus.Icon, completable = completable,
-                                    available = entry.sequenceCue == "available", actions = actions, open = open)
-                            }
-                        }
-                    } } }
-
-                    detail?.listFilters?.optJSONObject("empty")?.takeIf { rows.none { it is DetailTask } }?.let { empty ->
-                        item(key = "empty") {
-                            val clear = empty.optJSONObject("action")?.optJSONObject("filterEdit")
-                            IconEmptyState(Lucide.Folder, empty.getString("message"), empty.optString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
-                                clear?.let(projectDetails::filterEdit)
-                            }
-                        }
-                    }
-                    if (detail != null && detail.items.size < detail.total) item(key = "more") {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            PillButton(t("common.more"), onClick = model::loadMoreProject, enabled = writable && !busy && failedAction == null)
-                        }
-                    }
-                }
-            }
-            BulkBar(model)
         }
     }
 }

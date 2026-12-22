@@ -1,6 +1,6 @@
 import { foldContextsIntoTags, tagResolver } from './tag-rules';
 import { buildContextsFilterModel, CONTEXTS_FILTER_STATUSES, getContextsSaveCriteria } from './contexts-filter';
-import { isProjectSectionIdList, nativeProjectTaskSources, nativeProjectTaskModel, nativeProjectFilterVisibility } from './native-host-project-task-list';
+import { isProjectSectionIdList, nativeProjectTaskSources, nativeProjectPageModel, nativeProjectFilterVisibility, type NativeProjectBulkParams } from './native-host-project-task-list';
 import { getFocusHiddenByAreaLabel } from './focus-controls';
 import { getPomodoroTaskChoices } from './pomodoro';
 import { MAX_FOCUSED_PROJECTS } from './store-projects/project-actions';
@@ -14,10 +14,8 @@ import { noopStorage, type StorageAdapter } from './storage';
 import { getTaskSortByLabel, getVisibleTaskSortOptions, resolveNonDoneTaskSortBy, TASK_LIST_SORT_OPTIONS } from './task-list-sort-options';
 import { getProjectSectionsForView, getSequentialProjectTaskCues, isSelectableProjectForTaskAssignment, type ProjectSequenceTaskCue } from './project-utils';
 import { getProjectDetailsPresentation, type ProjectDetailsMetadata } from './project-details-presentation';
-import {
-    getProjectDetailTaskListOptions,
-    type ProjectTaskListItem,
-} from './project-task-list-model';
+import { getProjectDetailTaskListOptions } from './project-task-list-model';
+import type { ProjectPageItem, ProjectPageSectionKind } from './project-page-model';
 import { buildProjectTaskReorderModel, projectTaskOrderIdentities, projectTaskOrderToken } from './project-task-reorder';
 import { buildProjectGroups, getProjectMoveOptions, type ProjectAreaGroup, type ProjectTagFilter } from './project-grouping';
 import { isTaskFutureFocusCandidate, resolveTaskSortByForFeatures, sortTasksBy, splitTodayTasksByStartTime, sortTasksBySavedPreference } from './task-utils';
@@ -563,7 +561,7 @@ const projectMoves = (view: NativeProjectsView): NativeProjectMoves => {
 };
 
 export type NativeProjectDetailItem =
-    | { type: 'section'; id: string; title: string; count: number; muted: boolean }
+    | { type: 'section'; kind: ProjectPageSectionKind; id: string; title: string; count: number; collapsed: boolean | null; flowLabel?: string }
 
     | { type: 'task'; row: NativeTaskRow; sectionId: string | null; sequenceCue: ProjectSequenceTaskCue | null };
 export type NativeProjectDetail = {
@@ -579,26 +577,14 @@ export type NativeProjectDetail = {
 
     total: number;
     items: NativeProjectDetailItem[];
-};
-export type NativeProjectDetailView = Omit<NativeProjectDetail, 'items'> & {
-    items: (Extract<NativeProjectDetailItem, { type: 'task' }> | {
-        type: 'section'; id: string; title: string; count: number; muted: boolean;
-        collapsible: boolean; collapsed: boolean;
-
-        sectionId?: string;
-        flowLabel?: string;
-    })[];
     controls: {
         showCompleted: boolean;
-        completedCollapsed: boolean;
-        collapsedSectionIds?: string[];
-        canToggleCompleted: boolean;
-        groupCompletedTasksLast: boolean;
+        showLater: boolean;
+        collapsedSectionIds: string[];
         hasReorderTargets: boolean;
-        label: string;
     };
 };
-export type NativeProjectDetailFilterView = NativeProjectDetailView & {
+export type NativeProjectDetailFilterView = NativeProjectDetail & {
     filters: NativeListFilterView;
     chips: NativeListChip[];
     filterButtonLabel: string;
@@ -650,10 +636,9 @@ export type NativeProjectNotes = {
 
 type ProjectDetailCache = {
     readOnly: boolean;
-    groupCompletedTasksLast: boolean;
     hasReorderTargets: boolean;
     metadata: ProjectDetailsMetadata;
-    items: ProjectTaskListItem[];
+    items: ProjectPageItem[];
     cues: Map<string, ProjectSequenceTaskCue>;
     projectTitles: Map<string, string>;
 };
@@ -1403,22 +1388,19 @@ export function createNativeHostContract(options: {
         return sources ? { ...sources, state, data } : null;
     };
 
-    const projectDetail = (projectId: string, currentRevision: string, showCompleted = false, completedCollapsed = false,
-        filter?: { resolved: ResolvedListFilter; sheetOpen: boolean; collapsedSectionIds?: string[] }): ProjectDetailCache | null => {
-        const key = JSON.stringify([currentRevision, projectId, showCompleted, completedCollapsed, filter?.resolved.state, filter?.sheetOpen]);
-        if (cachedProjectDetailKey === key && cachedProjectDetail) return cachedProjectDetail;
-        const sources = projectTaskSources(projectId, showCompleted);
+    type ProjectPageRead = Pick<NativeProjectBulkParams, 'projectId' | 'showCompleted' | 'showLater' | 'collapsedSectionIds'>;
+
+    const projectDetail = (view: ProjectPageRead, currentRevision: string, resolved: ResolvedListFilter, now: Date): ProjectDetailCache | null => {
+        if (cachedProjectDetailKey === currentRevision && cachedProjectDetail) return cachedProjectDetail;
+        const sources = projectTaskSources(view.projectId, view.showCompleted);
         if (!sources) return null;
         const { state, project, options, projectTasks } = sources;
         const projectSortBy = resolveTaskSortByForFeatures(project.taskSortBy ?? 'default', state.settings);
-        const model = nativeProjectTaskModel(sources.data, sources, completedCollapsed, filter?.resolved, translate, filter?.collapsedSectionIds);
+        const model = nativeProjectPageModel(sources.data, sources, view, resolved, now, translate);
         const area = state.areas.find((candidate) => candidate.id === project.areaId);
         cachedProjectDetail = {
             readOnly: options.readOnly,
-            groupCompletedTasksLast: options.groupCompletedTasksLast,
-            hasReorderTargets: model.sections.length > 1 || model.items.some((item) => item.type === 'section'
-                ? item.collapsed && !item.synthetic && item.count > 0
-                : item.task.status !== 'reference' && !(options.groupCompletedTasksLast && item.task.status === 'done')),
+            hasReorderTargets: model.hasReorderTargets,
             metadata: getProjectDetailsPresentation(project, {
                 isArchivedProject: project.status === 'archived',
                 areaName: area?.name || tFallback(translate, 'projects.noArea', 'No Area'),
@@ -1432,79 +1414,54 @@ export function createNativeHostContract(options: {
                 : new Map(),
             projectTitles: new Map(state.projects.map((candidate) => [candidate.id, candidate.title])),
         };
-        cachedProjectDetailKey = key;
+        cachedProjectDetailKey = currentRevision;
         return cachedProjectDetail;
     };
 
     const readProjectDetail = (
-        projectId: string, offset: number, limit: number, currentRevision: string, now: Date,
-        showCompleted = false, completedCollapsed = false, filter?: { resolved: ResolvedListFilter; sheetOpen: boolean; collapsedSectionIds?: string[] },
-    ): NativeHostResult<{ value: NativeProjectDetail; cache: ProjectDetailCache }> => {
-        const detail = projectDetail(projectId, currentRevision, showCompleted, completedCollapsed, filter);
-        if (!detail) return fail('TASK_NOT_FOUND', 'Project not found');
+        view: ProjectPageRead, offset: number, limit: number, currentRevision: string, now: Date, resolved: ResolvedListFilter,
+    ): NativeHostResult<NativeProjectDetail> => {
+        const { projectId, showCompleted, showLater, collapsedSectionIds } = view;
+        const detail = projectDetail(view, currentRevision, resolved, now);
         const savedProject = useTaskStore.getState()._projectsById.get(projectId);
-        if (!savedProject) return fail('TASK_NOT_FOUND', 'Project not found');
+        if (!detail || !savedProject) return fail('TASK_NOT_FOUND', 'Project not found');
         return { ok: true, value: {
-            cache: detail,
-            value: {
-                version: NATIVE_HOST_CONTRACT_VERSION,
-                revision: currentRevision,
-                mutationRevision: projectMutationRevision(),
-                projectId,
-                projectRevision: revisionOf(savedProject),
-                readOnly: detail.readOnly,
-                ...(!detail.readOnly && !canCompleteProject(savedProject) ? { completionBlocked: true } : {}),
-                metadata: detail.metadata,
+            version: NATIVE_HOST_CONTRACT_VERSION,
+            revision: currentRevision,
+            mutationRevision: projectMutationRevision(),
+            projectId,
+            projectRevision: revisionOf(savedProject),
+            readOnly: detail.readOnly,
+            ...(!detail.readOnly && !canCompleteProject(savedProject) ? { completionBlocked: true } : {}),
+            metadata: detail.metadata,
 
-                total: detail.items.length,
-                items: detail.items.slice(offset, offset + limit).map((item): NativeProjectDetailItem => (
-                    item.type === 'section'
-                        ? { type: 'section', id: item.id, title: item.title, count: item.count, muted: item.muted === true }
-                        : {
-                            type: 'task',
+            total: detail.items.length,
+            items: detail.items.slice(offset, offset + limit).map((item): NativeProjectDetailItem => (
+                item.type === 'section'
+                    ? { ...item, collapsed: item.collapsed ?? null }
+                    : {
+                        type: 'task',
 
-                            row: toNativeTaskRow(item.task, detail.projectTitles, rowMeta(item.task, now, {
-                                hideProjectMeta: true,
-                                sequenceCue: detail.cues.get(item.task.id),
-                                sequenceLabel: tFallback(translate, 'projects.availableNextAction', 'Available next action'),
-                            })),
-                            sectionId: item.reorderSectionId ?? null,
-                            sequenceCue: detail.cues.get(item.task.id) ?? null,
-                        }
-                )),
-            },
+                        row: toNativeTaskRow(item.task, detail.projectTitles, rowMeta(item.task, now, {
+                            hideProjectMeta: true,
+                            sequenceCue: detail.cues.get(item.task.id),
+                            sequenceLabel: tFallback(translate, 'projects.availableNextAction', 'Available next action'),
+                        })),
+                        sectionId: item.sectionId,
+                        sequenceCue: detail.cues.get(item.task.id) ?? null,
+                    }
+            )),
+            controls: { showCompleted, showLater, collapsedSectionIds, hasReorderTargets: detail.hasReorderTargets },
         } };
     };
 
-    const projectDetailView = (
-        value: NativeProjectDetail, cache: ProjectDetailCache, offset: number,
-        showCompleted: boolean, completedCollapsed: boolean, collapsedSectionIds?: string[],
-    ): NativeProjectDetailView => ({
-        ...value,
-        items: value.items.map((item, index) => {
-            if (item.type !== 'section') return item;
-            const source = cache.items[offset + index];
-            return { ...item, collapsible: source.type === 'section' && source.collapsible === true,
-                collapsed: source.type === 'section' && source.collapsed === true,
-                ...(collapsedSectionIds !== undefined && source.type === 'section' && !source.synthetic ? { sectionId: source.id } : {}),
-                ...(source.type === 'section' && source.flowLabel ? { flowLabel: source.flowLabel } : {}) };
-        }),
-        controls: {
-            showCompleted,
-            completedCollapsed,
-            ...(collapsedSectionIds === undefined ? {} : { collapsedSectionIds }),
-            canToggleCompleted: !cache.readOnly,
-            groupCompletedTasksLast: cache.groupCompletedTasksLast,
-            hasReorderTargets: cache.hasReorderTargets,
-            label: showCompleted
-                ? tFallback(translate, 'common.hideCompleted', 'Hide completed')
-                : tFallback(translate, 'common.showCompleted', 'Show completed'),
-        },
-    });
+    const projectPageRead = ({ projectId, showCompleted, showLater, collapsedSectionIds }: ProjectPageRead): ProjectPageRead => (
+        { projectId, showCompleted, showLater, collapsedSectionIds: [...new Set(collapsedSectionIds)].sort() }
+    );
 
     const projectFilterData = (
-        projectId: string, showCompleted: boolean, completedCollapsed: boolean,
-        filters: ListFilterState, filterEdit: ListFilterEdit | undefined, sheetOpen: boolean, now: Date, collapsedSectionIds?: string[],
+        { projectId, showCompleted, showLater, collapsedSectionIds }: ProjectPageRead,
+        filters: ListFilterState, filterEdit: ListFilterEdit | undefined, sheetOpen: boolean, now: Date,
     ) => {
         const sources = projectTaskSources(projectId, showCompleted);
         if (!sources) return null;
@@ -1523,26 +1480,24 @@ export function createNativeHostContract(options: {
         };
         const tokens = tokenOptions(options, resolved.state);
         const viewRevision = JSON.stringify([
-            projectId, showCompleted, completedCollapsed, resolved.state, sheetOpen, revision(), displayRevision(now),
-            ...(collapsedSectionIds === undefined ? [] : [collapsedSectionIds]),
+            projectId, showCompleted, showLater, collapsedSectionIds, resolved.state, sheetOpen, revision(), displayRevision(now),
         ]);
         return { resolved, options, tokens, viewRevision };
     };
 
     const projectTaskOrderSnapshot = (projectId: string, showCompleted: boolean,
         filters: ListFilterState, now: Date) => {
-        const data = projectFilterData(projectId, showCompleted, false, filters, undefined, false, now);
+        const data = projectFilterData({ projectId, showCompleted, showLater: false, collapsedSectionIds: [] }, filters, undefined, false, now);
         const sources = projectTaskSources(projectId, showCompleted);
         if (!data || !sources) return null;
-        const { state, project, options, projectTasks, filterableTasks } = sources;
+        const { state, project, options, projectTasks, pageTasks } = sources;
         const projectSortBy = resolveTaskSortByForFeatures(project.taskSortBy ?? 'default', state.settings);
         const sortBy = resolveNonDoneTaskSortBy(projectSortBy, state.settings);
         const model = buildProjectTaskReorderModel({
-            project, tasks: filterableTasks, visibleTasks: state.tasks,
+            project, tasks: pageTasks.filter((task) => !isTaskFinished(task)),
             sections: state.sections, allSections: state._allSections,
-            statusFilter: 'all', criteria: data.resolved.criteria, searchQuery: data.resolved.searchQuery,
-            sortBy, projectOrder: options.enableProjectReorder, reorderMode: true,
-            groupCompletedTasksLast: options.groupCompletedTasksLast, completedCollapsed: false, t: translate,
+            criteria: data.resolved.criteria, searchQuery: data.resolved.searchQuery,
+            sortBy, projectOrder: options.enableProjectReorder, reorderMode: true, t: translate,
         });
         const sections = getProjectSectionsForView(project, state.sections, state._allSections);
         const tasks = state._allTasks.filter((task) => task.projectId === projectId && !task.deletedAt)
@@ -2323,26 +2278,6 @@ export function createNativeHostContract(options: {
             return { ok: true, value: input.moves === true ? { ...view, moves: projectMoves(view) } : view };
         },
 
-        getProjectDetail(input: { projectId: string; offset: number; limit: number; revision?: string }): NativeHostResult<NativeProjectDetail> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            if (!input || typeof input.projectId !== 'string' || !input.projectId.trim()
-                || !Number.isSafeInteger(input.offset) || input.offset < 0
-                || !Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > NATIVE_HOST_MAX_WINDOW
-                || (input.offset > 0 && typeof input.revision !== 'string')
-                || (input.revision !== undefined && typeof input.revision !== 'string')) {
-                return fail('INVALID_INPUT', 'A project ID, valid offset, bounded limit, and revision for later pages are required');
-            }
-
-            const now = new Date();
-            const currentRevision = `${revision()}:${displayRevision(now)}`;
-            if (input.revision !== undefined && input.revision !== currentRevision) {
-                return fail('STALE_REVISION', 'Project changed; restart paging from offset zero');
-            }
-            const result = readProjectDetail(input.projectId, input.offset, input.limit, currentRevision, now);
-            return result.ok ? { ok: true, value: result.value.value } : result;
-        },
-
         getProjectTaskOrderView(input: {
             projectId: string; offset: number; limit: number; revision?: string;
             showCompleted: boolean; filters: Partial<ListFilterState>;
@@ -2412,21 +2347,21 @@ export function createNativeHostContract(options: {
 
         getProjectDetailFilterView(input: {
             projectId: string; offset: number; limit: number; revision?: string;
-            showCompleted: boolean; completedCollapsed: boolean; filters: Partial<ListFilterState>;
-            filterEdit?: ListFilterEdit; filterSheetOpen?: boolean; collapsedSectionIds?: string[];
+            showCompleted: boolean; showLater: boolean; filters: Partial<ListFilterState>;
+            filterEdit?: ListFilterEdit; filterSheetOpen?: boolean; collapsedSectionIds: string[];
         }): NativeHostResult<NativeProjectDetailFilterView> {
             const ready = readiness();
             if (!ready.ok) return ready;
             if (!isObjectRecord(input) || !isNativeJsonWithinBytes(input)
-                || !['projectId', 'offset', 'limit', 'showCompleted', 'completedCollapsed', 'filters'].every((key) => Object.prototype.hasOwnProperty.call(input, key))
-                || Object.keys(input).some((key) => !['projectId', 'offset', 'limit', 'revision', 'showCompleted', 'completedCollapsed', 'filters', 'filterEdit', 'filterSheetOpen', 'collapsedSectionIds'].includes(key))
+                || !['projectId', 'offset', 'limit', 'showCompleted', 'showLater', 'collapsedSectionIds', 'filters'].every((key) => Object.prototype.hasOwnProperty.call(input, key))
+                || Object.keys(input).some((key) => !['projectId', 'offset', 'limit', 'revision', 'showCompleted', 'showLater', 'filters', 'filterEdit', 'filterSheetOpen', 'collapsedSectionIds'].includes(key))
                 || typeof input.projectId !== 'string' || !input.projectId.trim() || input.projectId.length > 500
                 || !Number.isSafeInteger(input.offset) || input.offset < 0
                 || !Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > NATIVE_HOST_MAX_WINDOW
                 || (input.offset > 0 && typeof input.revision !== 'string')
                 || (input.revision !== undefined && typeof input.revision !== 'string')
-                || typeof input.showCompleted !== 'boolean' || typeof input.completedCollapsed !== 'boolean'
-                || (input.collapsedSectionIds !== undefined && !isProjectSectionIdList(input.collapsedSectionIds))
+                || typeof input.showCompleted !== 'boolean' || typeof input.showLater !== 'boolean'
+                || !isProjectSectionIdList(input.collapsedSectionIds)
                 || (input.filterSheetOpen !== undefined && typeof input.filterSheetOpen !== 'boolean')
                 || !isObjectRecord(input.filters)) {
                 return fail('INVALID_INPUT', 'A bounded Project filter view and revision for later pages are required');
@@ -2439,18 +2374,15 @@ export function createNativeHostContract(options: {
             }
             const now = new Date();
             const sheetOpen = input.filterSheetOpen === true;
-            const collapsedSectionIds = input.collapsedSectionIds === undefined ? undefined : [...new Set(input.collapsedSectionIds)].sort();
-            const data = projectFilterData(input.projectId, input.showCompleted, input.completedCollapsed,
-                filters, input.filterEdit, sheetOpen, now, collapsedSectionIds);
+            const page = projectPageRead(input);
+            const data = projectFilterData(page, filters, input.filterEdit, sheetOpen, now);
             if (!data) return fail('TASK_NOT_FOUND', 'Project not found');
             if (input.revision !== undefined && input.revision !== data.viewRevision) {
                 return fail('STALE_REVISION', 'Project filters changed; restart paging from offset zero');
             }
-            const result = readProjectDetail(input.projectId, input.offset, input.limit, data.viewRevision, now,
-                input.showCompleted, input.completedCollapsed, { resolved: data.resolved, sheetOpen, collapsedSectionIds });
+            const result = readProjectDetail(page, input.offset, input.limit, data.viewRevision, now, data.resolved);
             if (!result.ok) return result;
-            const view = projectDetailView(result.value.value, result.value.cache, input.offset,
-                input.showCompleted, input.completedCollapsed, collapsedSectionIds);
+            const view = result.value;
             const chips: NativeListChip[] = data.resolved.chips.map((chip) => ({
                 id: chip.id, label: chip.label, excluded: chip.excluded, action: { filterEdit: chip.edit },
             }));
@@ -2472,19 +2404,19 @@ export function createNativeHostContract(options: {
         },
 
         getProjectDetailFilterOptions(input: {
-            projectId: string; showCompleted: boolean; completedCollapsed: boolean;
+            projectId: string; showCompleted: boolean; showLater: boolean;
             filters: Partial<ListFilterState>; picker: 'tokens'; query: string;
-            offset: number; limit: number; revision?: string; collapsedSectionIds?: string[];
+            offset: number; limit: number; revision?: string; collapsedSectionIds: string[];
         }): NativeHostResult<NativeProjectDetailFilterOptions> {
             const ready = readiness();
             if (!ready.ok) return ready;
             if (!isObjectRecord(input) || !isNativeJsonWithinBytes(input)
-                || !['projectId', 'showCompleted', 'completedCollapsed', 'filters', 'picker', 'query', 'offset', 'limit'].every((key) => Object.prototype.hasOwnProperty.call(input, key))
-                || Object.keys(input).some((key) => !['projectId', 'showCompleted', 'completedCollapsed', 'filters', 'picker', 'query', 'offset', 'limit', 'revision', 'collapsedSectionIds'].includes(key))
+                || !['projectId', 'showCompleted', 'showLater', 'collapsedSectionIds', 'filters', 'picker', 'query', 'offset', 'limit'].every((key) => Object.prototype.hasOwnProperty.call(input, key))
+                || Object.keys(input).some((key) => !['projectId', 'showCompleted', 'showLater', 'filters', 'picker', 'query', 'offset', 'limit', 'revision', 'collapsedSectionIds'].includes(key))
                 || typeof input.projectId !== 'string' || !input.projectId.trim() || input.projectId.length > 500
-                || typeof input.showCompleted !== 'boolean' || typeof input.completedCollapsed !== 'boolean'
+                || typeof input.showCompleted !== 'boolean' || typeof input.showLater !== 'boolean'
                 || !isObjectRecord(input.filters) || input.picker !== 'tokens'
-                || (input.collapsedSectionIds !== undefined && !isProjectSectionIdList(input.collapsedSectionIds))
+                || !isProjectSectionIdList(input.collapsedSectionIds)
                 || typeof input.query !== 'string' || input.query.length > 500
                 || !Number.isSafeInteger(input.offset) || input.offset < 0
                 || !Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > NATIVE_HOST_MAX_WINDOW
@@ -2496,9 +2428,8 @@ export function createNativeHostContract(options: {
             if (!filters || filters.projects.length || filters.timeEstimates.length) {
                 return fail('INVALID_INPUT', 'Project and Time Estimate filters are not offered by this list');
             }
-            const collapsedSectionIds = input.collapsedSectionIds === undefined ? undefined : [...new Set(input.collapsedSectionIds)].sort();
-            const data = projectFilterData(input.projectId, input.showCompleted, input.completedCollapsed,
-                filters, undefined, true, new Date(), collapsedSectionIds);
+            const page = projectPageRead(input);
+            const data = projectFilterData(page, filters, undefined, true, new Date());
             if (!data) return fail('TASK_NOT_FOUND', 'Project not found');
             const pickerRevision = JSON.stringify([data.viewRevision, input.query]);
             if (input.revision !== undefined && input.revision !== pickerRevision) {

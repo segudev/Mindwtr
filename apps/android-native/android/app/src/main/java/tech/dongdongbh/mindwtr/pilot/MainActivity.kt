@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
                         else if (listed != null && writable) MenuScreenHost(model, listed)
                         else Column(
 
-                            Modifier.fillMaxSize().background(if (screen == Screen.Projects && openProjectId != null) c.cardBg else c.bg).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                            Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                                 .semantics { testTagsAsResourceId = true },
                         ) {
                             if (loading) {
@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
                                         Box(Modifier.weight(1f)) {
                                             ScreenStage(if (projectOpen) null else if (quick) menu.quickView else screen.name, root = Screen.Home.name, slides = tabSlides,
                                                 ready = { screenReady() }, Modifier.fillMaxSize().hazeSource(hazeState).clipToBounds()) {
-                                                key(if (quick) menu.quickView else screen.name) { Column(Modifier.fillMaxSize().background(if (projectOpen) c.cardBg else c.bg)) {
+                                                key(if (quick) menu.quickView else screen.name) { Column(Modifier.fillMaxSize().background(c.bg)) {
                                                     // Inbox and Focus fold search into their own title rows, so they need no bar above them.
                                                     if (!projectOpen && screen != Screen.Inbox && screen != Screen.Focus) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
 
@@ -315,12 +315,6 @@ class MainActivity : ComponentActivity() {
 fun Modifier.hairline(color: Color, top: Boolean) = drawBehind {
 
     drawRect(color, Offset(0f, if (top) 0f else size.height - 1f), Size(size.width, 1f))
-}
-
-
-fun Modifier.bottomBorder(color: Color) = drawBehind {
-    val width = 1.dp.toPx()
-    drawRect(color, Offset(0f, size.height - width), Size(size.width, width))
 }
 
 
@@ -589,22 +583,9 @@ internal const val RN_TAB_ICON_IDLE = 0.64f
 
 @Composable
 private fun RowScope.CaptureButton(model: InboxViewModel) {
-    val theme = LocalTheme.current
     val dock = LocalDock.current
-    val shape = if (dock) CircleShape else RoundedCornerShape(theme.captureRadius)
-
-    val label = t("nav.addTask")
-    Box(
-
-        Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) { model.openCapture() }
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.offset(y = if (dock) 0.dp else (-6).dp).size(if (dock) 44.dp else 48.dp, if (dock) 44.dp else 38.dp).shadow(if (dock) 0.dp else 3.dp, shape).clip(shape).background(theme.colors.tint),
-            contentAlignment = Alignment.Center) {
-            Icon(Lucide.Plus, null, tint = theme.colors.onTint, modifier = Modifier.size(28.dp))
-        }
-    }
+    PlusButton(t("nav.addTask"), Modifier.weight(1f).fillMaxHeight(), if (dock) CircleShape else RoundedCornerShape(LocalTheme.current.captureRadius),
+        width = if (dock) 44.dp else 48.dp, height = if (dock) 44.dp else 38.dp, lift = if (dock) 0.dp else 6.dp, shadow = if (dock) 0.dp else 3.dp) { model.openCapture() }
 }
 
 

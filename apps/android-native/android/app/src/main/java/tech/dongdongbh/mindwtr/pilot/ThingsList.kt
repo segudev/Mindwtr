@@ -41,12 +41,15 @@ private class ThingsEntry(
     val event: JSONObject? = null,
     val item: MenuItem? = null,
     val day: String? = null,
+    val project: ProjectRow? = null,
 )
 
 private fun thingsEntries(page: MenuPage) = buildList {
     for (group in page.thingsGroups) {
         val id = group.getString("id")
         if (group.getString("kind") != "main") add(ThingsEntry("heading:$id", heading = group))
+        if (group.getString("kind") == "later") page.view.optJSONObject("area")?.menuObjects("laterProjects").orEmpty().map { it.projectRow() }
+            .forEach { add(ThingsEntry("project:${it.id}", project = it)) }
         group.menuObjects("events").forEachIndexed { index, event ->
             add(ThingsEntry("event:$id:$index", event = event))
         }
@@ -103,6 +106,7 @@ internal fun ThingsList(
                         when {
                             entry.heading != null -> groupHeading(entry.heading)
                             entry.event != null -> AgendaEvent(entry.event)
+                            entry.project != null -> ProjectLine(entry.project, idle && shown.bulk == null) { openProjects(entry.project.id) }
                             entry.item != null -> Column {
                                 entry.day?.let { day ->
                                     Text(day, style = sectionLabelStyle, color = c.secondaryText,

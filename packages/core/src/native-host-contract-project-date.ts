@@ -1,5 +1,5 @@
 import type { NativeHostResult } from './native-host-contract';
-import { safeFormatDate, safeParseDate } from './date';
+import { getWeekStartsOnIndex, safeFormatDate, safeParseDate } from './date';
 import { taskEditValuesEqual } from './json-value-equality';
 import { detach, exact, iso, record, validProject } from './native-host-contract-project-shared';
 import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
@@ -115,7 +115,7 @@ export function createProjectDateMethods(deps: {
     return {
         getProjectDateOptions(input: { projectId: string; field: NativeProjectDateField }): NativeHostResult<{
             revision: string; project: { id: string } & NativeProjectDateRequest['expected'];
-            canEdit: boolean; picker: { date: string; time: '12:00'; instant?: string;
+            canEdit: boolean; today: string; weekStart: number; picker: { date: string; time: '12:00'; instant?: string;
                 preserveUnchanged?: boolean } }> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -130,12 +130,14 @@ export function createProjectDateMethods(deps: {
                 return fail('INVALID_INPUT', 'Project date token exceeds the bounded native response');
             const selected = project[input.field];
             const parsed = safeParseDate(selected);
-            const selectedDate = parsed ?? new Date();
+            const now = new Date();
+            const selectedDate = parsed ?? now;
             const picker = { date: safeFormatDate(selectedDate, 'yyyy-MM-dd'), time: '12:00' as const,
                 ...(input.field === 'reviewAt'
                     ? { instant: selectedDate.toISOString(), preserveUnchanged: parsed !== null } : {}) };
             const value = { revision: deps.revision(), project: { id: project.id, ...expected },
-                canEdit: project.status !== 'archived', picker };
+                canEdit: project.status !== 'archived', picker, today: safeFormatDate(now, 'yyyy-MM-dd'),
+                weekStart: getWeekStartsOnIndex(useTaskStore.getState().settings.weekStart) };
             return isNativeJsonWithinBytes(value) ? { ok: true, value }
                 : fail('INVALID_INPUT', 'Project date options exceed the bounded native response');
         },
