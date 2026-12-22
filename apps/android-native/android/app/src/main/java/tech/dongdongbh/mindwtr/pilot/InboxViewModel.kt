@@ -272,6 +272,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     var checklistFocus by mutableStateOf<String?>(null); private set
 
+    internal val quickFind = QuickFind(this, saved)
+
     var search by mutableStateOf(saved.get<String>("search")?.let(SearchState::restore)); private set
 
     var searchView by mutableStateOf<SearchView?>(null); private set
@@ -617,7 +619,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun show(target: Screen, slides: Boolean = false) {
         val switched = target != screen
         tabSlides = slides
-        if (switched) { keepProjectReturn(null); closeRowChecklists() }
+        if (switched) { quickFind.clearReturns(); keepProjectReturn(null); closeRowChecklists() }
         screen = target
         saved["screen"] = target.name
         if (switched) focused(target)
@@ -2352,6 +2354,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
     fun backFromProject() {
+        if (quickFind.back()) return
         val back = projectReturn
         closeProject()
         back?.let(menu::returnTo)

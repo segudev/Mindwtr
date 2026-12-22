@@ -147,13 +147,13 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                         "area" -> AreaPage(model, Modifier.fillMaxSize())
                         "upcoming" -> UpcomingList(model, Modifier.fillMaxSize())
                         "anytime" -> AnytimeList(model, Modifier.fillMaxSize())
-                        "waiting" -> WaitingList(model)
-                        "someday" -> SomedayList(model)
+                        "waiting" -> PullToSync(model, Modifier.fillMaxSize()) { WaitingList(model) }
+                        "someday" -> PullToSync(model, Modifier.fillMaxSize()) { SomedayList(model) }
                         "reference", "done" -> StatusList(model)
-                        "archive" -> ArchiveList(model)
-                        "contexts" -> ContextsList(model)
-                        "trash" -> TrashList(model)
-                        "review" -> ReviewList(model)
+                        "archive" -> PullToSync(model, Modifier.fillMaxSize()) { ArchiveList(model) }
+                        "contexts" -> PullToSync(model, Modifier.fillMaxSize()) { ContextsList(model) }
+                        "trash" -> PullToSync(model, Modifier.fillMaxSize()) { TrashList(model) }
+                        "review" -> PullToSync(model, Modifier.fillMaxSize()) { ReviewList(model) }
                         "calendar" -> CalendarList(model)
                         "board" -> BoardList(model)
                         "settings" -> SettingsList(model)
@@ -184,8 +184,8 @@ fun QuickList(model: InboxViewModel, modifier: Modifier) = with(model) {
     BackHandler(enabled = failedAction == null && menu.dialog != null) { menu.backInDialog() }
     Box(modifier) {
         when (menu.list) {
-            "contexts" -> ContextsList(model)
-            "review" -> ReviewList(model)
+            "contexts" -> PullToSync(model, Modifier.fillMaxSize()) { ContextsList(model) }
+            "review" -> PullToSync(model, Modifier.fillMaxSize()) { ReviewList(model) }
             "calendar" -> CalendarList(model)
         }
     }
@@ -200,7 +200,7 @@ fun MenuHeader(title: String, enabled: Boolean, onBack: () -> Unit, area: InboxV
         HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), enabled, onBack)
         Text(title, style = rnText(21, 650, 27, -0.4f), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 6.dp, end = 4.dp).semantics { heading() })
-        area?.let { AreaTrigger(it) }
+        area?.let { QuickFindButton(it); AreaTrigger(it, compact = true) }
         right?.let { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { it() } }
     }
 }

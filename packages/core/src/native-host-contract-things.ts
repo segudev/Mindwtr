@@ -1,3 +1,7 @@
+import { DEFAULT_GLOBAL_SEARCH_FILTERS, type GlobalSearchFilterState } from './global-search-model';
+import { en } from './i18n/locales/en';
+import { isTaskFinished } from './task-status';
+import { thingsQuickFind, type ThingsFindEntry } from './things-find';
 import { isAreaFilterSelectionActive, resolveAreaFilterSelection, taskMatchesAreaFilterSelection } from './area-filter';
 import { themeAccentDisplayColor } from './color-constants';
 import { filterCalendarEventsForAreas } from './external-calendar-ingestion';
@@ -32,6 +36,18 @@ type ThingsItem = { groupId: string; day: string | null } & (
     | { type: 'task'; row: NativeTaskRow }
     | { type: 'projection'; id: string; title: string }
 );
+
+type FindRow = ThingsFindEntry & {
+    kindLabel: string;
+    project?: NativeListedProjectRow;
+    finished?: boolean;
+    filters?: GlobalSearchFilterState;
+};
+
+const kindLabels = {
+    list: en['taskEdit.tab.list'], area: en['things.area'], project: en['search.resultProject'],
+    task: en['search.resultTask'], tag: en['things.tag'], search: en['search.title'],
+};
 
 type ThingsView = {
     version: number;
@@ -107,6 +123,36 @@ export function createThingsMethods(deps: ThingsDeps) {
     let cached: { revision: string; input: ThingsListInput; content: ThingsListContent } | undefined;
 
     return {
+        getQuickFind(input: { query: string }): NativeHostResult<{ rows: FindRow[]; countLabel: string }> {
+            const ready = deps.readiness();
+            if (!ready.ok) return ready;
+            if (!isObjectRecord(input) || !isText(input.query, 2000)) return fail('INVALID_INPUT', 'A search query is required');
+            const now = new Date();
+            const state = useTaskStore.getState();
+            const entries = thingsQuickFind({
+                query: input.query, tasks: state._allTasks, projects: state._allProjects, areas: state.areas, settings: state.settings,
+            }, now);
+            if (!input.query.trim()) entries.push({ kind: 'search', id: '', title: en['things.fullSearch'], subtitle: '' });
+            let projectRow: ReturnType<ThingsDeps['projectRow']> | undefined;
+            const rows = entries.map((entry): FindRow => {
+                const row: FindRow = { ...entry, kindLabel: kindLabels[entry.kind] };
+                if (entry.kind === 'project') {
+                    const project = state._projectsById.get(entry.id);
+                    projectRow ??= deps.projectRow(now);
+                    if (project) row.project = projectRow(project);
+                } else if (entry.kind === 'task') {
+                    const task = state._tasksById.get(entry.id);
+                    if (task) row.finished = isTaskFinished(task);
+                } else if (entry.kind === 'tag') {
+                    row.filters = { ...DEFAULT_GLOBAL_SEARCH_FILTERS, selectedTokens: [entry.id], includeCompleted: true };
+                }
+                return row;
+            });
+            const count = rows.length - 1;
+            const countLabel = count === 1 ? en['things.oneResult'] : en['things.results'].replace('{{count}}', String(count));
+            return { ok: true, value: { rows, countLabel } };
+        },
+
         getThingsListView(input: PageInput & { list: NativeThingsList; calendar?: NativeCalendarFeed; collapsedGroupIds?: string[] }): NativeHostResult<ThingsView> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
