@@ -32,18 +32,19 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun WaitingList(model: InboxViewModel) = with(model.menu) {
     val shown = page ?: return
+    val rows = lingering(model, shown)
     val view = shown.view
     val theme = LocalTheme.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + bulkRoom(model))) {
         item(key = "stats") { StatBar(view.getJSONArray("stats"), theme.waitingStat) }
         item(key = "people") { PersonFilter(model, shown) }
         item(key = "deferred") { Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { DeferredProjects(model, shown) } }
         val empty = view.optJSONObject("empty")
-        if (shown.items.isEmpty() && empty != null) item(key = "empty") {
+        if (rows.isEmpty() && empty != null) item(key = "empty") {
             IconEmptyState(Lucide.CirclePauseThin, empty.getString("title"), empty.getString("hint"))
         }
-        items(shown.items, key = { it.key }) { item ->
-            Box(Modifier.padding(horizontal = 16.dp)) { item.row?.let { TaskRowItem(model, it, status = RowStatus.Icon, details = true, actions = bulkRow(it)) } }
+        items(rows, key = { it.key }) { item ->
+            Box(rowMotion().padding(horizontal = 16.dp)) { item.row?.let { TaskRowItem(model, it, status = RowStatus.Icon, details = true, actions = bulkRow(it)) } }
         }
         if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
     }

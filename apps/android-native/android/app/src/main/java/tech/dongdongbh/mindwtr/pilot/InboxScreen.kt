@@ -65,15 +65,14 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
 
     BackHandler(enabled = model.failedAction == null && (dialog != null || page?.bulk != null)) { if (dialog != null) backInDialog() else endBulk("inbox") }
     val shown = page
-    Column(modifier) {
-        BulkBar(model)
-
-        PullToSync(model, Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp + LocalDockInset.current)) {
+    val rows = shown?.let { lingering(model, it) }.orEmpty()
+    Box(modifier) {
+        PullToSync(model, Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp + LocalDockInset.current + bulkRoom(model))) {
                 val view = shown?.view ?: return@LazyColumn
                 item(key = "toolbar") { InboxToolbar(model, view) }
                 item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
-                if (shown.items.isEmpty()) item(key = "empty") {
+                if (rows.isEmpty()) item(key = "empty") {
                     val empty = view.getJSONObject("empty")
                     Box(Modifier.padding(horizontal = 12.dp)) {
 
@@ -86,8 +85,8 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                         }
                     }
                 }
-                items(shown.items, key = { it.key }) { item ->
-                    Box(Modifier.animateItem().padding(horizontal = 12.dp)) {
+                items(rows, key = { it.key }) { item ->
+                    Box(rowMotion().padding(horizontal = 12.dp)) {
                         val row = item.row
                         if (row == null) GroupHeading(model, item.json)
                         else {
@@ -99,6 +98,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                 if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
             }
         }
+        BulkBar(model)
     }
 }
 

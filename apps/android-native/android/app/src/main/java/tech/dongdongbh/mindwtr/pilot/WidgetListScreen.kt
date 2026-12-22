@@ -1,5 +1,6 @@
 package tech.dongdongbh.mindwtr.pilot
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,17 +20,18 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun WidgetList(model: InboxViewModel) = with(model.menu) {
     val shown = page ?: return
+    val rows = lingering(model, shown)
     val c = LocalTheme.current.colors
 
     PullToRead(Modifier.fillMaxSize(), { done -> refresh(done) }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-            shown.view.optJSONObject("empty")?.takeIf { shown.items.isEmpty() }?.let { empty ->
+            shown.view.optJSONObject("empty")?.takeIf { rows.isEmpty() }?.let { empty ->
                 item(key = "empty") {
                     Text(empty.getString("message"), style = rnText(14, 400), color = c.secondaryText, textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
-            items(shown.items, key = { it.key }) { item -> item.row?.let { TaskRowItem(model, it, status = RowStatus.Icon, details = true) } }
+            items(rows, key = { it.key }) { item -> item.row?.let { Box(rowMotion()) { TaskRowItem(model, it, status = RowStatus.Icon, details = true) } } }
             if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
         }
     }

@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -266,7 +267,7 @@ fun FocusGroupHeading(heading: JSONObject, onToggle: () -> Unit) {
             if (collapsed) expand { onToggle(); true } else collapse { onToggle(); true } }
         .clickable(onClick = onToggle).padding(top = 4.dp, start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(if (collapsed) Lucide.ChevronRight else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
+        FoldChevron(!collapsed, c.secondaryText, 14.dp)
         Box(Modifier.size(8.dp).clip(CircleShape).background(if (muted) c.secondaryText else LocalTheme.current.identityColorOrNull(heading.menuText("dotColor")) ?: c.tint))
         Text(title, style = rnText(14, 600), color = if (muted) c.secondaryText else c.text, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -307,6 +308,7 @@ fun FocusReorder(model: InboxViewModel, screen: JSONObject, modifier: Modifier) 
                 Text(done, style = rnText(14, 700), color = theme.filledText)
             }
         }
+        val view = LocalView.current
         val density = LocalDensity.current
         val rowHeight = with(density) { 80.dp.toPx() }
         var dragged by remember { mutableStateOf<String?>(null) }
@@ -332,9 +334,10 @@ fun FocusReorder(model: InboxViewModel, screen: JSONObject, modifier: Modifier) 
                         .pointerInput(id, enabled) {
                             if (!enabled) return@pointerInput
                             detectDragGesturesAfterLongPress(
-                                onDragStart = { dragged = id; shift = 0f; hint = false },
+                                onDragStart = { view.haptic(Haptic.Lift); dragged = id; shift = 0f; hint = false },
                                 onDragEnd = {
                                     val to = (index + (shift / rowHeight).roundToInt()).coerceIn(0, ids.size - 1)
+                                    view.haptic(Haptic.Drop)
                                     dragged = null; shift = 0f
 
                                     if (to != index) reorderTo(ids.toMutableList().apply { add(to, removeAt(index)) }, revisions)

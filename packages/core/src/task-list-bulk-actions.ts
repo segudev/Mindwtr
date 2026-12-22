@@ -33,8 +33,8 @@ export const TASK_LIST_BULK_SCREENS: Record<TaskListBulkScreen, {
     removeTags: boolean;
 }> = {
     inbox: { status: 'inbox', organize: true, moveToSection: false, removeTags: true },
-    waiting: { status: 'waiting', organize: false, moveToSection: false, removeTags: false },
-    someday: { status: 'someday', organize: false, moveToSection: true, removeTags: false },
+    waiting: { status: 'waiting', organize: true, moveToSection: false, removeTags: false },
+    someday: { status: 'someday', organize: true, moveToSection: true, removeTags: false },
     reference: { status: 'reference', organize: false, moveToSection: false, removeTags: true },
     done: { status: 'done', organize: false, moveToSection: false, removeTags: true },
     project: { status: 'all', organize: true, moveToSection: false, removeTags: true },

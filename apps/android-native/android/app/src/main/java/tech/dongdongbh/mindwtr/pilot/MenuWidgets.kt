@@ -139,7 +139,6 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                 }
                 if (screen == MenuScreen.History) HistoryTabs(model)
 
-                BulkBar(model)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (list) {
                         "waiting" -> WaitingList(model)
@@ -156,6 +155,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                         "widgetList" -> WidgetList(model)
                     }
                     if (screen == MenuScreen.Projects) ProjectsTab(model, Modifier.fillMaxSize())
+                    if (screen != MenuScreen.Projects) BulkBar(model)
                     ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = toastBottomAboveNavigationBar()))
                 }
             }
@@ -374,7 +374,7 @@ fun GroupHeading(model: InboxViewModel, item: JSONObject, archive: Boolean = fal
         .semantics { contentDescription = "$title · $count"; heading() }
         .padding(start = if (archive) 4.dp else 6.dp, end = if (archive) 4.dp else 6.dp, top = if (archive) 14.dp else 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (collapsible) Icon(if (collapsed) Lucide.ChevronRight else Lucide.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(15.dp))
+        if (collapsible) FoldChevron(!collapsed, c.secondaryText, 15.dp)
         Text(title, style = sectionLabelStyle, color = if (muted) c.secondaryText else c.text,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text("$count", style = if (archive) rnText(12, 400) else rnText(11, 600), color = c.secondaryText)
@@ -433,12 +433,12 @@ fun DeferredProjects(model: InboxViewModel, page: MenuPage) = with(model.menu) {
     val c = LocalTheme.current.colors
     var open by rememberSaveable { mutableStateOf(true) }
     val shape = Corners.controlShape
-    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().flatCard()
+    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().flatCard().foldMotion()
         .padding(horizontal = 12.dp, vertical = if (open) 12.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val title = deferred.getString("title")
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(open, role = Role.Button) { open = it }.semantics { contentDescription = title },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
+            FoldChevron(open, c.secondaryText, 18.dp)
             Text(title.uppercase(), style = rnText(12, 600, letterSpacing = 0.5f), color = c.secondaryText)
         }
         if (!open) return@Column
@@ -523,6 +523,7 @@ fun MenuDialogs(model: InboxViewModel) = with(model.menu) {
         }
         "completedAt" -> CompletedAtPicker(model, open)
         "bulkTag" -> AddTagDialog(model, open)
+        "bulkMore" -> BulkMoreSheet(model)
         "organize" -> OrganizeDialog(model, open)
         "move" -> MoveDialog(model, open)
         "newSection", "addTask", "contextsSave" -> CreateDialog(model, open)
