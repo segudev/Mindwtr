@@ -172,7 +172,6 @@ export function CalendarSelectedDayPanel({ controller }: CalendarSelectedDayPane
                                         style={{ borderLeftColor: getExternalCalendarColor(event.sourceId) }}
                                     >
                                         <span className="w-28 shrink-0 text-xs font-medium text-muted-foreground">{timeLabel}</span>
-                                        {                                                                                         }
                                         <span className="min-w-[8rem] flex-1 truncate">{event.title}</span>
                                         {sourceLabel && <span className="truncate text-xs text-muted-foreground">{sourceLabel}</span>}
                                         <button

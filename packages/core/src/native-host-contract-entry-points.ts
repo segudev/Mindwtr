@@ -1,6 +1,3 @@
-
-
-
 import {
     normalizeShortcutTags,
     parseEntityOpenUrl,
@@ -21,15 +18,12 @@ import { CAPTURE_MODAL_PARAM_LIMIT } from './native-host-contract-capture-modal'
 import { tFallback, type TranslateFn } from './i18n';
 import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord, isText } from './native-host-contract-menu-views';
-import { splitQuickAddBulkLines } from './quick-add';
 import {
     createQuickCaptureOptions,
-    getQuickCaptureBulkConfirm,
     resolveQuickCaptureDefaultAreaId,
     type QuickCaptureNotice,
     type QuickCaptureOptions,
 } from './quick-capture-model';
-import { isSandboxMode } from './sandbox';
 import { logError, logInfo, logWarn } from './logger';
 import type { NativeAttachmentsHost } from './native-host-contract-attachments';
 import { requestRowId } from './native-request-receipts';
@@ -45,9 +39,7 @@ type EntryPointDeps = {
     attachments: () => NativeAttachmentsHost | null;
 };
 
-
 export type NativeSharedFile = { path: string | null; name: string | null; mimeType: string | null; size: number | null };
-
 
 export type NativeEntryPointInput =
     | { kind: 'link'; url: string; scheme: string }
@@ -56,7 +48,6 @@ export type NativeEntryPointInput =
 
 export type NativeEntryPoint = {
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
-
 
     route: string | null;
 
@@ -72,17 +63,8 @@ export type NativeEntryPoint = {
 
     notice: QuickCaptureNotice | Omit<QuickCaptureNotice, 'title'> | null;
 
-
     contextAutomation: ContextAutomationPayload | null;
 };
-
-
-export type NativeQuickCaptureImport =
-
-    | { kind: 'confirmLines'; confirm: ReturnType<typeof getQuickCaptureBulkConfirm>; lineCount: number; text: string }
-    | { kind: 'setText'; text: string }
-    | { kind: 'empty' }
-    | { kind: 'refused'; notice: QuickCaptureNotice };
 
 const URL_LIMIT = 16_000;
 
@@ -90,7 +72,6 @@ const TEXT_LIMIT = 100_000;
 const SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 const isOptionalString = (value: unknown): value is string | null => value === null || typeof value === 'string';
 const longerThan = (value: string | null, max: number) => (value?.length ?? 0) > max;
-
 
 const captureModalParams = (title: string, props: { description?: string; tags?: string[] }, project?: string): CaptureModalParams => ({
     initialValue: encodeURIComponent(title),
@@ -109,10 +90,8 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
         tone: 'warning', title: tFallback(deps.t(), titleKey, title), message: tFallback(deps.t(), messageKey, message),
     });
 
-
     const shareUnreadable = () => notice('share.unavailable', 'Share unavailable',
         'share.readFailed', 'Mindwtr could not read text, a URL, or a file from the shared item.');
-
 
     const emptyPopup = () => {
         const state = useTaskStore.getState();
@@ -124,7 +103,6 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
         return { text: '', options };
     };
 
-
     const payloadCapture = (payload: ShortcutCapturePayload): Pick<NativeEntryPoint, 'captureModal'> | null => {
         const tags = normalizeShortcutTags(payload.tags);
         const props = { ...(payload.note ? { description: payload.note } : {}), ...(tags.length > 0 ? { tags } : {}) };
@@ -132,21 +110,16 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
         return fitsCaptureModal(params) ? { captureModal: { params } } : null;
     };
 
-
     const resolveLink = (url: string, scheme: string): NativeHostResult<NativeEntryPoint> => {
         if (url.slice(0, scheme.length + 1).toLowerCase() !== `${scheme}:`) return opened({});
         const path = `mindwtr:${url.slice(scheme.length + 1)}`;
 
-        const sandbox = isSandboxMode();
-
-        const automation = sandbox ? null : parseContextAutomationUrl(path);
+        const automation = parseContextAutomationUrl(path);
         if (automation) return opened({ contextAutomation: automation });
         const route = resolveSystemPath(path, true);
         switch (route.kind) {
             case 'shareHandoff':
                 return opened({});
-            case 'dropboxCallback':
-                return opened({ route: route.path.split('?')[0] });
             case 'openFeature':
 
                 return route.path.startsWith('/capture-quick')
@@ -154,10 +127,10 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
                     : opened({ route: route.path });
             case 'entityOpen': {
                 const entity = parseEntityOpenUrl(path);
-                const target = entity && !sandbox ? resolveEntityOpenTarget(entity.kind, entity.id, useTaskStore.getState()) : null;
+                const target = entity ? resolveEntityOpenTarget(entity.kind, entity.id, useTaskStore.getState()) : null;
                 if (!target) {
 
-                    return opened(entity?.kind === 'task' && !sandbox
+                    return opened((entity?.kind === 'task')
                         ? { route: '/inbox', notice: { tone: 'error', message: tFallback(deps.t(), 'task.linkNotFound',
                             'This task is not in this library. It may have been deleted or not synced to this device.') } }
                         : { route: '/inbox' });
@@ -167,7 +140,7 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
                     : opened({ route: '/projects-screen', projectId: target.projectId ?? null });
             }
             case 'capture': {
-                if (sandbox) return opened({ route: '/inbox' });
+                
                 const payload = parseShortcutCaptureUrl(path);
                 const capture = payload && payloadCapture(payload);
                 if (!capture) {
@@ -209,7 +182,6 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
 
     return {
 
-
         resolveNativeEntryPoint(input: NativeEntryPointInput): NativeHostResult<NativeEntryPoint> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -225,11 +197,10 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
                     return fail('INVALID_INPUT', 'A share\'s text, title and subject are text or null');
                 }
 
-                const share = isSandboxMode() ? null : readAndroidTextShare(input);
+                const share = readAndroidTextShare(input);
                 if (!share) return opened({});
                 const draft = buildShareCaptureDraft({ shareSubject: share.subject, shareText: share.text, shareWebUrl: share.webUrl });
                 const params = draft && captureModalParams(draft.title, draft.description !== undefined ? { description: draft.description } : {});
-
 
                 if (!params || !fitsCaptureModal(params) || longerThan(input.text, TEXT_LIMIT * 5)
                     || longerThan(input.title, TEXT_LIMIT) || longerThan(input.subject, TEXT_LIMIT)) {
@@ -244,9 +215,6 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
                 }
                 const payload = buildCreateNoteCapture(input);
 
-                if (isSandboxMode()) return opened(payload ? { route: '/inbox' } : {});
-
-
                 const capture = payload && payloadCapture(payload);
                 if (!capture || [input.name, input.text, input.extraText].some((value) => longerThan(value, TEXT_LIMIT))) {
                     return opened({ notice: shareUnreadable() });
@@ -255,7 +223,6 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
             }
             return fail('INVALID_INPUT', 'An entry point is a link, a share or a note');
         },
-
 
         async prepareSharedFiles(input: { requestId: string; files: NativeSharedFile[]; text: string | null; subject: string | null }): Promise<NativeHostResult<NativeEntryPoint>> {
             const ready = deps.readiness();
@@ -270,8 +237,6 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
             }
             const host = deps.attachments();
             const persist = host?.persistAttachmentLocallyDetailed;
-
-            if (isSandboxMode()) return opened({});
 
             if (!host || !persist) return opened({ notice: shareUnreadable() });
             const id = input.requestId.toLowerCase();
@@ -298,7 +263,6 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
                 logError: (error, context) => logError(`Shared file copy failed: ${error instanceof Error ? error.name : 'unknown'}`, { scope: context.scope, context: context.extra }),
             });
 
-
             const unreadable = input.files.filter((file) => !file.path?.trim()).length;
             const skipped = result.candidateCount - result.attachedCount + (result.attachedCount > 0 ? unreadable : 0);
             try {
@@ -318,32 +282,5 @@ export function createEntryPointMethods(deps: EntryPointDeps) {
             return opened({ notice: unreadable === 0 && skippedNotice ? skippedNotice : shareUnreadable() });
         },
 
-
-        planQuickCaptureImport(input: { text: string | null }): NativeHostResult<NativeQuickCaptureImport> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || (input.text !== null && typeof input.text !== 'string')) {
-                return fail('INVALID_INPUT', 'The file\'s text, or null when it could not be read, is required');
-            }
-            const t = deps.t();
-            if (isSandboxMode()) {
-                return { ok: true, value: { kind: 'refused', notice: { tone: 'warning', title: t('common.notice'), message: t('sandbox.unavailable'), durationMs: 4200 } } };
-            }
-
-            if (input.text === null || input.text.length > TEXT_LIMIT) {
-                return {
-                    ok: true,
-                    value: {
-                        kind: 'refused',
-                        notice: { tone: 'warning', title: t('common.notice'), message: tFallback(t, 'quickAdd.bulkImportError', 'Could not read that text file.'), durationMs: 4200 },
-                    },
-                };
-            }
-
-            const lines = splitQuickAddBulkLines(input.text);
-            if (lines.length === 0) return { ok: true, value: { kind: 'empty' } };
-            if (lines.length === 1) return { ok: true, value: { kind: 'setText', text: lines[0] } };
-            return { ok: true, value: { kind: 'confirmLines', confirm: getQuickCaptureBulkConfirm(lines, t), lineCount: lines.length, text: input.text } };
-        },
     };
 }

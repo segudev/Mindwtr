@@ -2,22 +2,15 @@ import { useCallback, useMemo, useState } from 'react';
 import { safeFormatDate, useTaskStore, type AppData } from '@mindwtr/core';
 
 import { clearLog, saveLogCopy } from '../../../lib/app-log';
-import {
-    isDesktopAnalyticsHeartbeatConfigured,
-    resetDesktopAnalyticsOptOutMarker,
-    sendDesktopAnalyticsOptOut,
-} from '../../../lib/analytics-heartbeat';
 import { reportError } from '../../../lib/report-error';
 import { SyncService } from '../../../lib/sync-service';
 import { useUiStore } from '../../../store/ui-store';
 import type { ConfirmationRequestOptions } from '../../../hooks/useConfirmDialog';
-import type { Language } from '../../../contexts/language-context';
 import type { SettingsLabels } from './labels';
 import type { SettingsDataPageProps, SettingsDataTransferProps } from './sync/types';
 
 type UseSettingsDataPageOptions = {
     isTauri: boolean;
-    language: Language;
     logPath: string;
     cancelLabel: string;
     translate: (key: string) => string;
@@ -25,16 +18,9 @@ type UseSettingsDataPageOptions = {
     requestConfirmation: (options: ConfirmationRequestOptions) => Promise<boolean>;
     t: Pick<
         SettingsLabels,
-        | 'analyticsHeartbeatDisableTitle'
-        | 'analyticsHeartbeatDisableDesc'
-        | 'analyticsHeartbeatDisableConfirm'
-        | 'analyticsHeartbeatKeepEnabled'
         | 'attachmentsCleanupPendingDeletesConfirm'
         | 'attachmentsCleanupPendingDeletesConfirmAction'
         | 'attachmentsCleanupPendingDeletesConfirmTitle'
-        | 'gettingStartedContentConfirm'
-        | 'gettingStartedContentConfirmDesc'
-        | 'gettingStartedContentConfirmTitle'
     >;
 
     dataTransferProps: SettingsDataTransferProps;
@@ -43,7 +29,6 @@ type UseSettingsDataPageOptions = {
 
 export function useSettingsDataPage({
     isTauri,
-    language,
     logPath,
     cancelLabel,
     translate,
@@ -56,16 +41,9 @@ export function useSettingsDataPage({
     const settings =
         useTaskStore((state) => state.settings) ?? ({} as AppData['settings']);
     const updateSettings = useTaskStore((state) => state.updateSettings);
-    const seedGettingStarted = useTaskStore((state) => state.seedGettingStarted);
-    const visibleDataCount = useTaskStore((state) => (
-        state.tasks.length + state.projects.length + state.sections.length + state.areas.length
-    ));
     const showToast = useUiStore((state) => state.showToast);
 
     const loggingEnabled = settings?.diagnostics?.loggingEnabled === true;
-    const analyticsHeartbeatAvailable = isDesktopAnalyticsHeartbeatConfigured();
-    const analyticsHeartbeatEnabled =
-        analyticsHeartbeatAvailable && settings?.analytics?.heartbeatEnabled !== false;
     const attachmentsLastCleanupAt = settings?.attachments?.lastCleanupAt;
     const pendingRemoteDeleteCount =
         settings?.attachments?.pendingRemoteDeletes?.length ?? 0;
@@ -88,47 +66,6 @@ export function useSettingsDataPage({
                 reportError('Failed to update logging settings', error),
             );
     }, [loggingEnabled, settings?.diagnostics, showSaved, updateSettings]);
-
-    const onAnalyticsHeartbeatChange = useCallback(async (enabled: boolean) => {
-        if (!analyticsHeartbeatAvailable) return;
-        if (!enabled) {
-            const confirmed = await requestConfirmation({
-                title: t.analyticsHeartbeatDisableTitle,
-                description: t.analyticsHeartbeatDisableDesc,
-                confirmLabel: t.analyticsHeartbeatDisableConfirm,
-                cancelLabel: t.analyticsHeartbeatKeepEnabled,
-            });
-            if (!confirmed) return;
-        }
-
-        await updateSettings({
-            analytics: {
-                ...(settings?.analytics ?? {}),
-                heartbeatEnabled: enabled,
-            },
-        })
-            .then(async () => {
-                if (enabled) {
-                    await resetDesktopAnalyticsOptOutMarker();
-                    return;
-                }
-                await sendDesktopAnalyticsOptOut();
-            })
-            .then(showSaved)
-            .catch((error) =>
-                reportError('Failed to update analytics heartbeat setting', error),
-            );
-    }, [
-        analyticsHeartbeatAvailable,
-        requestConfirmation,
-        settings?.analytics,
-        showSaved,
-        t.analyticsHeartbeatDisableConfirm,
-        t.analyticsHeartbeatDisableDesc,
-        t.analyticsHeartbeatDisableTitle,
-        t.analyticsHeartbeatKeepEnabled,
-        updateSettings,
-    ]);
 
     const onClearLog = useCallback(async () => {
         await clearLog();
@@ -189,50 +126,11 @@ export function useSettingsDataPage({
         updateSettings,
     ]);
 
-    const onAddGettingStartedContent = useCallback(async () => {
-        if (visibleDataCount > 0) {
-            const confirmed = await requestConfirmation({
-                title: t.gettingStartedContentConfirmTitle,
-                description: t.gettingStartedContentConfirmDesc,
-                confirmLabel: t.gettingStartedContentConfirm,
-                cancelLabel,
-            });
-            if (!confirmed) return;
-        }
-
-        try {
-            const result = await seedGettingStarted({ language });
-            if (result.id) {
-                useUiStore.getState().setProjectView({ selectedProjectId: result.id });
-                showToast(translate('onboarding.toastReady'), 'success');
-                return;
-            }
-            showToast(translate('onboarding.toastNotCreated'), 'info');
-        } catch (error) {
-            showToast(translate('onboarding.toastFailed'), 'error');
-            reportError('Failed to add Getting Started content', error);
-        }
-    }, [
-        cancelLabel,
-        language,
-        requestConfirmation,
-        seedGettingStarted,
-        showToast,
-        t.gettingStartedContentConfirm,
-        t.gettingStartedContentConfirmDesc,
-        t.gettingStartedContentConfirmTitle,
-        translate,
-        visibleDataCount,
-    ]);
-
     return {
         isTauri,
         loggingEnabled,
-        analyticsHeartbeatAvailable,
-        analyticsHeartbeatEnabled,
         logPath,
         onToggleLogging,
-        onAnalyticsHeartbeatChange,
         onClearLog,
         onSaveLog,
         ...dataTransferProps,
@@ -241,6 +139,5 @@ export function useSettingsDataPage({
         onClearPendingRemoteDeletes,
         onRunAttachmentsCleanup,
         isCleaningAttachments,
-        onAddGettingStartedContent,
     };
 }

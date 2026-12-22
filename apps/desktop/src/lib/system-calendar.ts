@@ -93,7 +93,6 @@ const calendarReadDiagnosticCounts = (
         else if (localDay < utcDay) localDayBehindCount += 1;
     }
 
-
     const nativeColorCount = calendars.filter((calendar) => (
         [calendar.color, calendar.feedColor].some((value) => typeof value === 'string' && value.trim().length > 0)
     )).length;
@@ -273,11 +272,6 @@ export async function createSystemCalendarEventResult(details: SystemCalendarEve
     }
 }
 
-export async function createSystemCalendarEvent(details: SystemCalendarEventDetails): Promise<string | null> {
-    const result = await createSystemCalendarEventResult(details);
-    return result.ok ? result.eventId : null;
-}
-
 export async function updateSystemCalendarEventResult(
     eventId: string,
     details: SystemCalendarEventDetails
@@ -296,11 +290,6 @@ export async function updateSystemCalendarEventResult(
     }
 }
 
-export async function updateSystemCalendarEvent(eventId: string, details: SystemCalendarEventDetails): Promise<string | null> {
-    const result = await updateSystemCalendarEventResult(eventId, details);
-    return result.ok ? result.eventId : null;
-}
-
 export async function deleteSystemCalendarEventResult(eventId: string): Promise<SystemCalendarEventWriteResult> {
     const platform = getSystemCalendarPlatform();
     if (!isTauriRuntime() || !platform) {
@@ -316,7 +305,3 @@ export async function deleteSystemCalendarEventResult(eventId: string): Promise<
     }
 }
 
-export async function deleteSystemCalendarEvent(eventId: string): Promise<boolean> {
-    const result = await deleteSystemCalendarEventResult(eventId);
-    return result.ok;
-}

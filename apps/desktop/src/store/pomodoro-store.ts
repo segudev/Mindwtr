@@ -26,7 +26,7 @@ import {
     type PomodoroState,
     type StoredPomodoroSession,
 } from '@mindwtr/core';
-import { getWorkspaceCache } from '../lib/workspace-cache';
+import { getLocalStorage } from '../lib/local-storage';
 
 export const DESKTOP_POMODORO_SESSION_STORAGE_KEY = 'mindwtr:pomodoro:session:v1';
 export const DESKTOP_POMODORO_COLLAPSED_STORAGE_KEY = 'mindwtr:pomodoro:collapsed:v1';
@@ -201,7 +201,7 @@ const parseStoredPomodoroSnapshot = (value: unknown, nowMs: number): PomodoroSna
 const readStoredPomodoroSnapshot = (nowMs: number): PomodoroSnapshot => {
     if (typeof window === 'undefined') return createInitialSnapshot(nowMs);
     try {
-        const raw = getWorkspaceCache()?.getItem(DESKTOP_POMODORO_SESSION_STORAGE_KEY);
+        const raw = getLocalStorage()?.getItem(DESKTOP_POMODORO_SESSION_STORAGE_KEY);
         if (!raw) return createInitialSnapshot(nowMs);
         return parseStoredPomodoroSnapshot(JSON.parse(raw) as unknown, nowMs);
     } catch {
@@ -213,7 +213,7 @@ const readStoredPomodoroSnapshot = (nowMs: number): PomodoroSnapshot => {
 const saveStoredPomodoroSnapshot = (snapshot: PomodoroSnapshot): boolean => {
     if (typeof window === 'undefined') return false;
     try {
-        const cache = getWorkspaceCache();
+        const cache = getLocalStorage();
         if (!cache) return false;
         cache.setItem(DESKTOP_POMODORO_SESSION_STORAGE_KEY, JSON.stringify({
             durations: snapshot.durations,
@@ -245,7 +245,7 @@ const isCountdownTickOnly = (prev: PomodoroSnapshot, next: PomodoroSnapshot): bo
 const readStoredCollapsed = (): boolean => {
     if (typeof window === 'undefined') return false;
     try {
-        return getWorkspaceCache()?.getItem(DESKTOP_POMODORO_COLLAPSED_STORAGE_KEY) === 'true';
+        return getLocalStorage()?.getItem(DESKTOP_POMODORO_COLLAPSED_STORAGE_KEY) === 'true';
     } catch {
         return false;
     }
@@ -254,7 +254,7 @@ const readStoredCollapsed = (): boolean => {
 const saveStoredCollapsed = (collapsed: boolean) => {
     if (typeof window === 'undefined') return;
     try {
-        getWorkspaceCache()?.setItem(DESKTOP_POMODORO_COLLAPSED_STORAGE_KEY, collapsed ? 'true' : 'false');
+        getLocalStorage()?.setItem(DESKTOP_POMODORO_COLLAPSED_STORAGE_KEY, collapsed ? 'true' : 'false');
     } catch {
 
     }

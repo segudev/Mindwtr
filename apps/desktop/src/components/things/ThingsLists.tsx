@@ -51,7 +51,7 @@ function nextWeek() {
 
 export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (view: string) => void }) {
     const { language, t } = useLanguage();
-    const label = (id: string) => thingsLabel(id, language);
+    const label = (id: string) => thingsLabel(id);
     const projects = useTaskStore((s) => s.projects);
     const areas = useTaskStore((s) => s.areas);
     const selectedProjectId = useUiStore((s) => s.projectView.selectedProjectId);
@@ -147,7 +147,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         const locale = new Intl.DateTimeFormat(language, { weekday: 'long', month: 'long', day: 'numeric' });
         const week = nextWeek();
         const formattedDay = (key: string) => {
-            if (view === 'calendar' && key === week[0]) return thingsLabel('tomorrow', language);
+            if (view === 'calendar' && key === week[0]) return thingsLabel('tomorrow');
             const date = safeParseDate(key);
             return date ? locale.format(date) : key;
         };
@@ -171,7 +171,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                 scheduleDay(task.startTime) === today &&
                 (safeParseDate(task.startTime)?.getHours() ?? 0) >= 18
             )
-                group('evening', thingsLabel('evening', language)).tasks.push(task);
+                group('evening', thingsLabel('evening')).tasks.push(task);
             else if (
                 (view === 'next' || view === 'someday') &&
                 task.projectId &&
@@ -643,7 +643,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 role="group"
                             >
                                 <button type="button" aria-pressed={!tag} onClick={() => setTag('')}>
-                                    {language === 'fr' ? 'Tout' : 'All'}
+                                    {'All'}
                                 </button>
                                 {filterTags.map((name) => (
                                     <button
@@ -810,7 +810,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                     }
                                                     draggable
                                                     aria-label={
-                                                        (language === 'fr' ? 'Réordonner ' : 'Reorder ') +
+                                                        'Reorder ' +
                                                         g.name
                                                     }
                                                     onDragStart={(event) => {
@@ -850,9 +850,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                     }
                                                                 >
                                                                     <Archive size={15} />
-                                                                    {language === 'fr'
-                                                                        ? 'Archiver'
-                                                                        : 'Archive'}
+                                                                    Archive
                                                                 </button>
                                                                 <button
                                                                     disabled={busy}
@@ -864,9 +862,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                     }
                                                                 >
                                                                     <ArrowRight size={15} />
-                                                                    {language === 'fr'
-                                                                        ? 'Déplacer…'
-                                                                        : 'Move…'}
+                                                                    Move…
                                                                 </button>
                                                                 <button
                                                                     disabled={busy}
@@ -875,9 +871,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                     }
                                                                 >
                                                                     <FolderInput size={15} />
-                                                                    {language === 'fr'
-                                                                        ? 'Convertir en projet'
-                                                                        : 'Convert to Project'}
+                                                                    Convert to Project
                                                                 </button>
                                                                 <button
                                                                     disabled={busy}
@@ -918,9 +912,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                     }
                                                                 >
                                                                     <Trash2 size={15} />
-                                                                    {language === 'fr'
-                                                                        ? 'Supprimer l’en-tête'
-                                                                        : 'Delete heading'}
+                                                                    Delete heading
                                                                 </button>
                                                                 <button
                                                                     onClick={() =>
@@ -1190,7 +1182,6 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                     mode={popover}
                     anchorRef={anchor ? rowAnchor : dateButton}
                     value={(popover === 'deadline' ? selected.dueDate : selected.startTime) ?? ''}
-                    language={language}
                     t={t}
                     onSelectDate={(date) =>
                         changeTask(

@@ -11,6 +11,3 @@ export const setTaskCompletionLingerMs = (value: number): void => {
     lingerMs = Math.max(0, value);
 };
 
-export const resetTaskCompletionLingerMs = (): void => {
-    lingerMs = DEFAULT_TASK_COMPLETION_LINGER_MS;
-};

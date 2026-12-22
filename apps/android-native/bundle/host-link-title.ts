@@ -4,7 +4,6 @@ import {
     enrichCapturedTaskLinkTitle,
     fetchWebPageTitle,
     getBareHttpUrl,
-    isSandboxMode,
     type Attachment,
 } from '@mindwtr/core';
 
@@ -59,11 +58,11 @@ const announceAppliedTitle = (applied: boolean) => {
     }
 };
 
-const isAndroidHost = () => (globalThis as { __mindwtrHostPlatform?: unknown }).__mindwtrHostPlatform === 'android';
+const isAndroidHost = () => true;
 
 export function enrichAndroidCaptureTitle(taskId: string | null | undefined, text: string, loadTitle = fetchAndroidLinkTitle): void {
     try {
-        if (!isAndroidHost() || !taskId || isSandboxMode()) return;
+        if (!isAndroidHost() || !taskId) return;
         const url = getBareHttpUrl(text);
         if (url) void enrichCapturedTaskLinkTitle(taskId, url, loadTitle).then(announceAppliedTitle);
     } catch {
@@ -74,7 +73,7 @@ export function enrichAndroidCaptureTitle(taskId: string | null | undefined, tex
 export function enrichAndroidEditorLinkTitles(input: { taskId: string; baseline: Attachment[]; committed: Attachment[] },
     loadTitle = fetchAndroidLinkTitle): void {
     try {
-        if (!isAndroidHost() || isSandboxMode()) return;
+        if (!isAndroidHost()) return;
         const before = new Set(input.baseline.map((attachment) => attachment.id));
         for (const attachment of input.committed) {
             if (attachment.kind === 'link' && !attachment.deletedAt && !before.has(attachment.id)

@@ -400,7 +400,6 @@ export function ChecklistField({
                 {fieldLabel}
             </TaskEditorFieldLabel>}
             <div className="space-y-2 pr-3">
-                {                                                                                   }
                 <div className="space-y-2">
                     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleChecklistDragEnd}>
                         <SortableContext items={checklistItems.map((item) => item.id)} strategy={verticalListSortingStrategy}>

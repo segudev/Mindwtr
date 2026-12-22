@@ -1,9 +1,6 @@
 import type { AppData } from '@mindwtr/core';
 import { THEME_DESCRIPTORS, resolveThemeColorScheme, themeDescriptor } from '@mindwtr/core';
 
-import { invokeNative } from './tauri-invoke';
-import { isLinuxRuntime } from './runtime';
-
 
 type DesktopThemeName = {
     [K in keyof typeof THEME_DESCRIPTORS]: (typeof THEME_DESCRIPTORS)[K]['desktop'] extends true ? K : never;
@@ -28,13 +25,11 @@ type NativeThemeWindowModule = {
 
 export const THEME_STORAGE_KEY = 'mindwtr-theme';
 const SYSTEM_THEME_MEDIA_QUERY = '(prefers-color-scheme: dark)';
-const SYSTEM_THEME_PORTAL_CHANGED_EVENT = 'system-theme-portal-changed';
 let cachedSystemThemePreference: SystemThemePreference = null;
 
 const isDesktopThemeMode = (value: string | null | undefined): value is DesktopThemeMode => (
     value === 'system' || themeDescriptor(value)?.desktop === true
 );
-
 
 const collapseUnsupportedDesktopTheme = (value: string): DesktopThemeMode | null => (
     themeDescriptor(value)?.scheme ?? null
@@ -71,22 +66,6 @@ export const resolveSystemThemePreference = (override?: SystemThemePreference): 
     return window.matchMedia(SYSTEM_THEME_MEDIA_QUERY).matches ? 'dark' : 'light';
 };
 
-export const coerceSystemThemePreference = (value: unknown): SystemThemePreference => {
-    if (value === 'light' || value === 'dark') return value;
-    return null;
-};
-
-export const resolveSystemThemeCommandPreference = async (
-    onError?: (step: 'resolveSystem', error: unknown) => void,
-): Promise<SystemThemePreference> => {
-    try {
-        return coerceSystemThemePreference(await invokeNative('get_system_theme_preference'));
-    } catch (error) {
-        onError?.('resolveSystem', error);
-        return null;
-    }
-};
-
 export const watchSystemThemePreference = (
     onChange: (theme: NativeThemePreference) => void
 ): (() => void) => {
@@ -111,7 +90,6 @@ export const watchNativeSystemThemePreference = (
     onError?: (step: 'resolveSystem' | 'watch', error: unknown) => void,
 ): (() => void) => {
 
-    if (isLinuxRuntime()) return () => { };
     let cancelled = false;
     let stopWatchingNativeTheme = () => { };
 
@@ -160,35 +138,6 @@ export const watchNativeSystemThemePreference = (
     };
 };
 
-export const watchSystemThemePortalPreference = (
-    loadEventModule: () => Promise<{
-        listen: (event: string, listener: (event: { payload: unknown }) => void) => Promise<() => void>;
-    }>,
-    onChange: (theme: NativeThemePreference) => void,
-    onError?: (step: 'watch', error: unknown) => void,
-): (() => void) => {
-    let cancelled = false;
-    let unlisten = () => { };
-    void loadEventModule()
-        .then(({ listen }) => listen(SYSTEM_THEME_PORTAL_CHANGED_EVENT, ({ payload }) => {
-            const theme = coerceSystemThemePreference(payload);
-            if (!cancelled && theme) onChange(theme);
-        }))
-        .then((stop) => {
-            if (cancelled) stop();
-            else unlisten = stop;
-        })
-        .catch((error) => {
-            if (!cancelled) onError?.('watch', error);
-        });
-
-    return () => {
-        cancelled = true;
-        unlisten();
-    };
-};
-
-
 const THEME_MODE_CLASSES = {
     eink: 'theme-eink',
     nord: 'theme-nord',
@@ -236,30 +185,9 @@ export const watchThemeBackgroundColor = (onChange: (color: RgbColor) => void): 
     return () => observer.disconnect();
 };
 
-export const applySystemThemeChange = (
-    mode: DesktopThemeMode | null,
-    theme: NativeThemePreference,
-    applyNative: (theme: NativeThemePreference) => void,
-): void => {
-    applyThemeMode(mode, theme);
-    if (isLinuxRuntime()) applyNative(theme);
-};
-
-export const applyStartupSystemThemeBeforeApp = async (
-    result: Promise<SystemThemePreference>,
-    appOwnsTheme: () => boolean,
-    apply: (theme: NativeThemePreference) => void,
-): Promise<void> => {
-    const theme = await result;
-    if (theme && !appOwnsTheme()) apply(theme);
-};
-
-export const resolveNativeTheme = (
-    mode: DesktopThemeMode | null,
-    systemTheme = resolveSystemThemePreference(),
-): 'light' | 'dark' | null => {
+export const resolveNativeTheme = (mode: DesktopThemeMode | null): 'light' | 'dark' | null => {
     if (!mode || mode === 'system' || mode === 'system-oled') {
-        return isLinuxRuntime() ? systemTheme : null;
+        return null;
     }
     return resolveThemeColorScheme(mode, 'light');
 };

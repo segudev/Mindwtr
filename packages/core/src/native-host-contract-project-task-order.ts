@@ -166,12 +166,6 @@ export function createProjectTaskOrderMethods(deps: {
         { canReorder: boolean; token: string | null; scope: PreparedProjectTaskOrder['scope'] } | null;
 }) {
     return {
-        probeProjectTaskOrderOutcome(input: NativeProjectTaskOrderRequest): NativeHostResult<NativeProjectTaskOrderResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project task order outcome is unknown')
-                : fail('INVALID_INPUT', 'A bounded Project task order request is required');
-        },
 
         prepareProjectTaskOrder(input: NativeProjectTaskOrderRequest): NativeHostResult<NativeProjectTaskOrderPreparation> {
             const ready = deps.readiness();
@@ -196,12 +190,6 @@ export function createProjectTaskOrderMethods(deps: {
                 : fail('INVALID_INPUT', 'Project task order exceeds the bounded journal');
         },
 
-        validatePreparedProjectTaskOrder(input: { request: NativeProjectTaskOrderRequest;
-            prepared: NativePreparedProjectTaskOrder }): NativeHostResult<NativeProjectTaskOrderResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project task order request or journal does not match');
-        },
 
         async commitPreparedProjectTaskOrder(input: { request: NativeProjectTaskOrderRequest;
             prepared: NativePreparedProjectTaskOrder }): Promise<NativeHostResult<NativeProjectTaskOrderResult>> {

@@ -9,8 +9,6 @@ import {
     type PointerEvent,
     type ReactNode,
 } from 'react';
-import { ContextualHelp } from '../ContextualHelp';
-import { dismissDesktopOnboardingHint, isDesktopOnboardingHintDismissed } from '../../lib/desktop-onboarding-events';
 import {
     Archive,
     ArrowRight,
@@ -21,7 +19,6 @@ import {
     Check,
     Flag,
     FolderPlus,
-    HelpCircle,
     Hourglass,
     Layers,
     ListTodo,
@@ -70,8 +67,6 @@ import {
 } from './TaskEditorFieldRow';
 import { findAttachmentsSection } from './task-item-helpers';
 import { FocusStarIcon } from '../FocusStarIcon';
-import { TaskEditorAiMenu, TaskEditorAiPanels } from './TaskEditorAiPanels';
-import type { useTaskItemAi } from './useTaskItemAi';
 import { TaskEditorSection } from './TaskEditorSection';
 import { TaskCapturedLine } from './TaskCapturedLine';
 import {
@@ -124,9 +119,6 @@ interface TaskItemEditorProps {
     autoFocusTitle?: boolean;
     isModalEditor?: boolean;
 
-
-    ai: ReturnType<typeof useTaskItemAi>;
-    timeEstimatesEnabled: boolean;
     projects: Project[];
     sections: Section[];
     areas: Area[];
@@ -148,7 +140,6 @@ interface TaskItemEditorProps {
     };
     sectionOpenDefaults: Record<TaskEditorSectionId, boolean>;
     renderField: (fieldId: TaskEditorFieldId) => ReactNode;
-    language: string;
     createdAt?: string;
     inputContexts: string[];
 
@@ -177,8 +168,6 @@ export function TaskItemEditor({
     setField,
     autoFocusTitle = false,
     isModalEditor = false,
-    ai,
-    timeEstimatesEnabled,
     projects,
     sections,
     areas,
@@ -196,7 +185,6 @@ export function TaskItemEditor({
     sectionCounts,
     sectionOpenDefaults,
     renderField,
-    language,
     createdAt,
     inputContexts,
     inputPeople,
@@ -214,7 +202,6 @@ export function TaskItemEditor({
     onFilesDropped,
 }: TaskItemEditorProps) {
 
-
     const {
         title: editTitle,
         projectId: editProjectId,
@@ -227,24 +214,7 @@ export function TaskItemEditor({
     const setEditProjectId = (value: string) => setField('projectId', value);
     const setEditSectionId = (value: string) => setField('sectionId', value);
     const setEditAreaId = (value: string) => setField('areaId', value);
-    const titleDirection = resolveAutoTextDirection(editTitle, language);
-    const { resetCopilotDraft } = ai;
-    const taskEditorLayoutHelpLabel = tFallback(t, 'taskEdit.editorLayoutHelpLabel', 'Editor layout help');
-    const taskEditorLayoutHelpText = tFallback(
-        t,
-        'taskEdit.editorLayoutHelpText',
-        'You can customize which fields appear here in Settings -> GTD -> Task Editor Layout.'
-    );
-    const [editorLayoutHelpDismissed, setEditorLayoutHelpDismissed] = useState(() =>
-        isDesktopOnboardingHintDismissed('editor-layout'),
-    );
-    const [editorLayoutHelpOpen, setEditorLayoutHelpOpen] = useState(false);
-    const closeEditorLayoutHelp = () => {
-        dismissDesktopOnboardingHint('editor-layout');
-        setEditorLayoutHelpDismissed(true);
-        setEditorLayoutHelpOpen(false);
-    };
-
+    const titleDirection = resolveAutoTextDirection(editTitle);
     const destinationValue: TaskMoveDestination = editProjectId
         ? { kind: 'project', id: editProjectId }
         : editAreaId
@@ -394,7 +364,6 @@ export function TaskItemEditor({
         }
     };
 
-
     const attachmentsSection = findAttachmentsSection(schedulingFields, organizationFields, detailsFields);
     const attachmentsFieldRef = useRef<HTMLDivElement | null>(null);
     const [isFileDragOver, setIsFileDragOver] = useState(false);
@@ -407,7 +376,6 @@ export function TaskItemEditor({
         event.preventDefault();
         setIsFileDragOver(true);
     };
-
 
     const handleFormDragLeave = (event: DragEvent<HTMLFormElement>) => {
         const next = event.relatedTarget;
@@ -429,7 +397,6 @@ export function TaskItemEditor({
         if (attachmentsSection) setRevealAttachmentsToken((prev) => prev + 1);
     };
 
-
     useEffect(() => {
         if (revealAttachmentsToken === 0) return;
         const raf = requestAnimationFrame(() => {
@@ -438,7 +405,6 @@ export function TaskItemEditor({
         return () => cancelAnimationFrame(raf);
     }, [revealAttachmentsToken]);
     const handleTitleSuggestionAccept = async (suggestion: TaskInputAcceptedSuggestion) => {
-        resetCopilotDraft();
         if (await onAcceptTitleSuggestion?.(suggestion)) {
             return true;
         }
@@ -698,7 +664,6 @@ export function TaskItemEditor({
                         value={editTitle}
                         onChange={(value) => {
                             setEditTitle(value);
-                            resetCopilotDraft();
                         }}
                         projects={projects}
                         contexts={inputContexts}
@@ -732,9 +697,7 @@ export function TaskItemEditor({
                             <FocusStarIcon filled={focusStar.isFocused} className="w-4 h-4" />
                         </button>
                     )}
-                    <TaskEditorAiMenu ai={ai} t={t} />
                 </div>
-            <TaskEditorAiPanels ai={ai} timeEstimatesEnabled={timeEstimatesEnabled} t={t} />
             <div
                 ref={columnsContainerRef}
                 style={columnsStyle}
@@ -792,9 +755,6 @@ export function TaskItemEditor({
             )}
             {showFallbackSomedaySection ? <TaskEditorFieldRows>{somedaySectionRow}</TaskEditorFieldRows> : null}
             <div className="space-y-3">
-                {(schedulingFields.length > 0 || detailsFields.length > 0) && (
-                    <ContextualHelp topic={schedulingOpen && schedulingFields.length > 0 ? 'scheduling' : 'details'} t={t} />
-                )}
                 <div>
                     {schedulingFields.length > 0 && (
                         <TaskEditorSection
@@ -822,7 +782,7 @@ export function TaskItemEditor({
             )}
             {!isModalEditor && detailsSection}
             </div>
-            <TaskCapturedLine createdAt={createdAt} language={language} t={t} />
+            <TaskCapturedLine createdAt={createdAt} t={t} />
             </div>
             <div
                 data-editor-actions
@@ -831,28 +791,6 @@ export function TaskItemEditor({
                     isModalEditor ? 'border-t border-border pt-4' : 'sticky bottom-0 z-10 -mx-1 border-t border-border/60 bg-card px-1 py-2',
                 )}
             >
-                {!editorLayoutHelpDismissed && (
-                    <div className="relative">
-                        <button
-                            type="button"
-                            aria-label={taskEditorLayoutHelpLabel}
-                            aria-expanded={editorLayoutHelpOpen}
-                            title={taskEditorLayoutHelpLabel}
-                            onClick={() => (editorLayoutHelpOpen ? closeEditorLayoutHelp() : setEditorLayoutHelpOpen(true))}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                        >
-                            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                        {editorLayoutHelpOpen && (
-                            <div
-                                role="note"
-                                className="absolute bottom-9 left-0 z-30 w-72 rounded-md border border-border bg-popover px-3 py-2 text-xs leading-5 text-popover-foreground shadow-lg"
-                            >
-                                {taskEditorLayoutHelpText}
-                            </div>
-                        )}
-                    </div>
-                )}
                 {editStatus === 'reference' && (
                     <button
                         type="button"

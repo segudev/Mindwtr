@@ -179,11 +179,6 @@ export function createProjectDuplicateMethods(deps: {
                 ? { ok: true, value: { kind: 'prepared', prepared } }
                 : fail('INVALID_INPUT', 'Project Duplicate exceeds the bounded native journal');
         },
-        validatePreparedProjectDuplicate(input: NativeProjectDuplicateEnvelope): NativeHostResult<NativeProjectDuplicateResult> {
-            const envelope = readEnvelope(input);
-            return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project Duplicate is malformed');
-        },
         async commitPreparedProjectDuplicate(input: NativeProjectDuplicateEnvelope): Promise<NativeHostResult<NativeProjectDuplicateResult>> {
             const envelope = readEnvelope(input);
             if (!envelope) return fail('INVALID_INPUT', 'Prepared Project Duplicate is malformed');

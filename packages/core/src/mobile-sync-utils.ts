@@ -1,10 +1,6 @@
-
-
-
 import {
   formatSyncErrorMessage as formatCoreSyncErrorMessage,
   getFileSyncDir,
-  coerceSupportedSyncBackend,
   isLikelyOfflineSyncError as isCoreLikelyOfflineSyncError,
   isSyncFileGenerationCorruptError,
   isSyncFileLockUnavailableError,
@@ -16,15 +12,6 @@ import {
 } from './sync-service-utils';
 import { summarizeMergeStats } from './sync-log-utils';
 import type { MergeStats } from './sync-types';
-import { isDropboxUnauthorizedError } from './dropbox';
-import { assertConnectionAllowed, SYNC_LOCAL_INSECURE_URL_OPTIONS } from './http-utils';
-import {
-  WEBDAV_ALLOW_INSECURE_HTTP_KEY,
-  WEBDAV_PASSWORD_KEY,
-  WEBDAV_URL_KEY,
-  WEBDAV_USERNAME_KEY,
-  type SyncKeyValueStoragePort,
-} from './sync-storage-keys';
 
 type SyncBackend = CoreSyncBackend;
 export type SyncFailureKind =
@@ -49,10 +36,8 @@ const RATE_LIMIT_ERROR_PATTERN = /\b429\b|rate limit|too many requests|retry aft
 const MISCONFIGURED_SYNC_PATTERN = /not configured|missing .*config|save .*settings first|finish setup/i;
 const SAF_UNAVAILABLE_ERROR_PATTERN = /SAF_DOCUMENTS?_UNAVAILABLE/;
 
-
 const CONFLICT_ERROR_PATTERN = /\bconflict\b|stale remote state|precondition failed|SAF_DOCUMENT_INCOMPLETE/i;
 const ENCRYPTION_STATE_ERROR_PATTERN = /SyncEncryptionStateUnavailableError/i;
-
 
 const ENCRYPTION_ERROR_PATTERN =
   /SyncEncryptionNoKeyError|SyncEncryptionPartlyEncryptedError|SYNC_ENCRYPTION_PARTLY_ENCRYPTED|SyncEncryptionTerminalError|SyncEncryptionKeyMissingError|SyncEncryptionRemotePlaintextError|SyncEncryptionTransitionIncompleteError|SYNC_ENCRYPTION_TRANSITION_INCOMPLETE|sync passphrase|wrong passphrase or corrupted data|MWENC1|no longer encrypted/i;
@@ -62,7 +47,7 @@ export const formatMobileSyncErrorMessage = (error: unknown, backend: SyncBacken
   const raw = String(error);
   if (backend === 'file') {
     if (IOS_TEMP_INBOX_PATTERN.test(raw) && READONLY_ERROR_PATTERN.test(raw)) {
-      return 'Selected iOS sync file is a temporary Files copy. Re-select it in Settings → Sync so Mindwtr can store durable access, or use iCloud Drive or WebDAV instead.';
+      return 'Selected iOS sync file is a temporary Files copy. Re-select it in Settings → Sync so Mindwtr can store durable access.';
     }
   }
   return formatCoreSyncErrorMessage(error, backend);
@@ -127,9 +112,6 @@ export const getFileSyncBaseDir = (syncPath: string) => {
 
 export const resolveBackend = (value: string | null): SyncBackend => resolveSyncBackend(value);
 
-export const coerceSupportedBackend = (backend: SyncBackend, allowCloudKit: boolean): SyncBackend =>
-  coerceSupportedSyncBackend(backend, { allowCloudKit });
-
 const collectConflictIds = (stats?: MergeStats | null): string[] => {
   return summarizeMergeStats(stats).conflictIds.sort();
 };
@@ -160,64 +142,7 @@ export const hasSameUserFacingSyncConflictSummary = (
   return JSON.stringify(currentConflictIds) === JSON.stringify(previousConflictIds);
 };
 
-export const getMobileWebDavRequestOptions = (allowInsecureHttp?: boolean) => (
-  allowInsecureHttp === true ? { allowInsecureHttp: true } : {}
-);
-
 export const getMobileCloudRequestOptions = (allowInsecureHttp?: boolean) => (
   allowInsecureHttp === true ? { allowInsecureHttp: true } : {}
 );
 
-const MOBILE_WEBDAV_HTTPS_ERROR =
-  'WebDAV requires HTTPS for public URLs (HTTP allowed for localhost, private IPs, and local hostnames).';
-
-
-export const assertMobileWebdavConnection = (url: string, allowInsecureHttp?: boolean): void => {
-  assertConnectionAllowed(url, MOBILE_WEBDAV_HTTPS_ERROR, {
-    ...SYNC_LOCAL_INSECURE_URL_OPTIONS,
-    allowInsecureHttp: allowInsecureHttp === true,
-  });
-};
-
-export type MobileWebDavStoredConfig = { url: string; username: string; password: string; allowInsecureHttp?: boolean };
-
-
-export const loadWebDavSyncConfig = async (
-  storage: Pick<SyncKeyValueStoragePort, 'getItem'>,
-  getSecureConfigValue: (key: string) => Promise<string | null>,
-): Promise<MobileWebDavStoredConfig | null> => {
-  const [url, username, password, allowInsecureHttp] = await Promise.all([
-    storage.getItem(WEBDAV_URL_KEY),
-    storage.getItem(WEBDAV_USERNAME_KEY),
-    getSecureConfigValue(WEBDAV_PASSWORD_KEY),
-    storage.getItem(WEBDAV_ALLOW_INSECURE_HTTP_KEY),
-  ]);
-  if (!url) return null;
-  return {
-    url,
-    username: username || '',
-    password: password || '',
-    allowInsecureHttp: allowInsecureHttp === 'true',
-  };
-};
-
-
-export const readDropboxAppKey = (extra: unknown): string => {
-  const appKey = (extra as { dropboxAppKey?: unknown } | null | undefined)?.dropboxAppKey;
-  return typeof appKey === 'string' ? appKey.trim() : '';
-};
-
-
-export const runDropboxAuthorized = async <T>(
-  resolveAccessToken: (forceRefresh: boolean) => Promise<string>,
-  operation: (accessToken: string) => Promise<T>,
-): Promise<T> => {
-  let accessToken = await resolveAccessToken(false);
-  try {
-    return await operation(accessToken);
-  } catch (error) {
-    if (!isDropboxUnauthorizedError(error)) throw error;
-    accessToken = await resolveAccessToken(true);
-    return operation(accessToken);
-  }
-};

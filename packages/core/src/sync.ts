@@ -1,6 +1,6 @@
 import type { AppData, Attachment, Area, Person, Project, Section, Task } from './types';
 import { logInfo, logWarn } from './logger';
-import { parseCloudKitRetryAfterMs, resolveSyncFailureCooldownMs } from './sync-runtime-utils';
+import {  resolveSyncFailureCooldownMs } from './sync-runtime-utils';
 import {
     PREPARED_UNCHANGED,
     type ClockSkewWarning,
@@ -129,13 +129,11 @@ function createEmptyEntityStats(localTotal: number, incomingTotal: number): Enti
     };
 }
 
-
 function createLocalOnlyMergeStats(data: AppData): MergeStats {
     const forCollection = (items?: readonly unknown[]): EntityMergeStats => {
         const stats = createEmptyEntityStats(items?.length ?? 0, 0);
         stats.mergedTotal = stats.localTotal;
         stats.localOnly = stats.localTotal;
-
 
         stats.resolvedUsingLocal = stats.localTotal;
         return stats;
@@ -273,7 +271,6 @@ type MergeAppDataOptions = {
     nowIso?: string;
     preferIncomingAttachmentCloudKeys?: boolean;
 
-
     preferIncomingAttachmentCloudKeyIds?: ReadonlySet<string>;
 };
 
@@ -304,7 +301,6 @@ const repairTaskRecurrenceSeriesIdentity = (
         const identifiedTask = localSeriesId ? localTask : incomingTask;
         const legacyTask = localSeriesId ? incomingTask : localTask;
 
-
         if ((legacyTask.rev ?? 0) !== (identifiedTask.rev ?? 0) + 1) return winner;
         if (normalizeRecurrenceForLoad(winner.recurrence)?.seriesId) return winner;
     }
@@ -325,7 +321,6 @@ const hasSamePersistedOperationIdentity = (left: MergeableEntity, right: Mergeab
     && (left.revBy ?? '') === (right.revBy ?? '')
     && left.updatedAt === right.updatedAt
 );
-
 
 const preserveTaskCancellationFromStrippedPeer = (
     localTask: Task,
@@ -372,7 +367,6 @@ const preserveProjectCancellationFromStrippedPeer = (
     return winner.cancelledAt === cancelledAt ? winner : { ...winner, cancelledAt };
 };
 
-
 const isArchiveClockTwin = <T,>(
     local: T,
     incoming: T,
@@ -398,7 +392,6 @@ function mergeEntitiesWithStats<T extends MergeableEntity>(
 ): { merged: T[]; stats: EntityMergeStats } {
     return runToEnd(mergeEntitiesPass(local, incoming, mergeConflict, normalizeForComparison, entityType, nowIso));
 }
-
 
 function* mergeEntitiesPass<T extends MergeableEntity>(
     local: T[],
@@ -702,7 +695,6 @@ function* mergeEntitiesPass<T extends MergeableEntity>(
             } else if (comparableUpdatedTimeDiff !== 0) {
                 winner = comparableUpdatedTimeDiff > 0 ? normalizedIncomingItem : normalizedLocalItem;
 
-
             } else if (revByDiff && localRevBy && incomingRevBy) {
                 winner = incomingRevBy > localRevBy ? normalizedIncomingItem : normalizedLocalItem;
             } else {
@@ -797,7 +789,6 @@ function* mergeEntitiesPass<T extends MergeableEntity>(
 
         if (differs && (stats.conflictSamples?.length || 0) < CONFLICT_SAMPLE_LIMIT) {
 
-
             const comparableLocalValue = contentDiff
                 ? toComparableValue(normalizeForComparison ? normalizeForComparison(normalizedLocalItem) : normalizedLocalItem)
                 : undefined;
@@ -832,7 +823,6 @@ function* mergeEntitiesPass<T extends MergeableEntity>(
 
         let mergedItem = mergeConflict ? mergeConflict(normalizedLocalItem, normalizedIncomingItem, winner) : winner;
         if (archiveTwin) {
-
 
             archiveTwinMerges += 1;
             const localArchivedAt = (normalizedLocalItem as unknown as Task).archivedAt as string;
@@ -943,10 +933,8 @@ export function mergeAppDataWithStats(local: AppData, incoming: AppData, options
     return runToEnd(mergeAppDataWithStatsPass(local, incoming, options));
 }
 
-
 export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, options: MergeAppDataOptions = {}): CooperativePass<MergeResult> {
     const nowIso = isValidTimestamp(options.nowIso) ? options.nowIso : new Date().toISOString();
-
 
     let tombstoneRepairs = 0;
     const countRepair = <T extends { rev?: number; purgedAt?: string }>(before: T, after: T): T => {
@@ -1007,7 +995,6 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
         ): string | undefined => {
             if (mergedAttachment.deletedAt) return mergedAttachment.cloudKey;
 
-
             if (
                 options.preferIncomingAttachmentCloudKeys
                 && incomingAttachment
@@ -1026,7 +1013,6 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
                 || localAttachment?.cloudKey
                 || incomingAttachment?.cloudKey;
         };
-
 
         const resolveContentIdentity = (
             winner: Attachment,
@@ -1050,7 +1036,6 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
                 : (localRev > incomingRev ? localAttachment : incomingAttachment);
             const contentRev = contentSource.contentRev;
 
-
             const localPendingCandidateWon = localAttachment.pendingContentUpload === true
                 && contentSource === localAttachment;
             const fileHash = localPendingCandidateWon
@@ -1058,7 +1043,6 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
                 : contentSource.fileHash || localAttachment.fileHash || incomingAttachment.fileHash;
             const normalizedLocalFileHash = localAttachment.fileHash?.trim().toLowerCase();
             const normalizedResolvedFileHash = fileHash?.trim().toLowerCase();
-
 
             const localIdentitySurvived = (contentRev ?? 0) === localRev
                 && (
@@ -1069,13 +1053,10 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
                         && !normalizedResolvedFileHash)
                 );
 
-
             const localPendingIdentitySurvived = localAttachment.pendingContentUpload === true
                 && localIdentitySurvived;
 
-
             const localFileStatSource = localIdentitySurvived ? localAttachment : contentSource;
-
 
             const hasRecordedFileStat = (attachment: Attachment) => attachment.contentMtimeMs !== undefined && attachment.contentSize !== undefined;
             const normalizedLocalStaleHash = localAttachment.staleContentHash?.trim().toLowerCase();
@@ -1170,14 +1151,12 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
 
     let unchangedAttachmentCopiesSkipped = 0;
 
-
     const keepViewSectionIdsFromPeer = <T extends Task | Project>(winner: T, other: T): T => (
         Object.prototype.hasOwnProperty.call(winner, 'viewSectionIds')
             || !Object.prototype.hasOwnProperty.call(other, 'viewSectionIds')
             ? winner
             : { ...winner, viewSectionIds: other.viewSectionIds }
     );
-
 
     const keepProjectCalendarReferenceFromPeer = (winner: Project, other: Project): Project => (
         winner.calendarReference !== undefined || other.calendarReference === undefined || winner.purgedAt
@@ -1201,7 +1180,6 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
         return preserved;
     };
     const withMergedAttachments = <T extends Task | Project>(winner: T, attachments: Attachment[] | undefined): T => {
-
 
         if (winner.attachments === attachments) {
             unchangedAttachmentCopiesSkipped += 1;
@@ -1275,7 +1253,6 @@ export function* mergeAppDataWithStatsPass(local: AppData, incoming: AppData, op
     const sectionsResult = mergeEntitiesWithStats(
         localNormalized.sections,
         incomingNormalized.sections,
-
 
         (localSection: Section, incomingSection: Section, winner: Section) => {
             const other = winner === localSection ? incomingSection : localSection;
@@ -1386,7 +1363,6 @@ const isLocalSyncAbortError = (error: unknown): boolean => (
     error instanceof Error && error.name === 'LocalSyncAbort'
 );
 
-
 const saveRemoteWriteRetrySchedule = async (io: SyncCycleIO, data: AppData): Promise<void> => {
     try {
         await io.writeLocal(data);
@@ -1423,24 +1399,10 @@ const withPendingRemoteWriteRetry = (data: AppData, nowIso: string, error?: unkn
     const nextAttempts = Math.min(rawNextAttempts, PENDING_REMOTE_WRITE_MAX_ATTEMPTS);
     const reachedAttemptCeiling = rawNextAttempts >= PENDING_REMOTE_WRITE_MAX_ATTEMPTS;
     const backoffMs = resolveSyncFailureCooldownMs({
-        error,
         consecutiveFailures: nextAttempts,
         baseMs: PENDING_REMOTE_WRITE_RETRY_BASE_MS,
         maxMs: PENDING_REMOTE_WRITE_RETRY_MAX_MS,
     });
-    const retryAfterMs = parseCloudKitRetryAfterMs(error);
-    if (retryAfterMs !== null) {
-        logInfo('Sync upload waits for the interval iCloud asked for', {
-            scope: 'sync',
-            force: true,
-            context: {
-                releaseCheck: 'v1.4.0/cloudkit-retry-after-honoured',
-                retryAfterMs,
-                nextRetryMs: backoffMs,
-                attempts: nextAttempts,
-            },
-        });
-    }
     const baseMs = Date.parse(nowIso);
     const retryAt = Number.isFinite(baseMs)
         ? new Date(baseMs + backoffMs).toISOString()
@@ -1449,7 +1411,6 @@ const withPendingRemoteWriteRetry = (data: AppData, nowIso: string, error?: unkn
         ...data,
         settings: {
             ...data.settings,
-
 
             lastSyncStatus: 'error',
             lastSyncError: reachedAttemptCeiling
@@ -1540,7 +1501,6 @@ async function performSyncCycleUnlocked(io: SyncCycleIO): Promise<SyncCycleResul
     io.onStep?.('merge');
     await yieldToUi();
 
-
     const remoteIsEmpty = remoteData.tasks.length === 0
         && remoteData.projects.length === 0
         && remoteData.sections.length === 0
@@ -1606,10 +1566,8 @@ async function performSyncCycleUnlocked(io: SyncCycleIO): Promise<SyncCycleResul
         },
     };
 
-
     const remoteSectionIds = new Set(remoteData.sections.map((section) => section.id));
     const remoteProjectIds = new Set(remoteData.projects.map((project) => project.id));
-
 
     const referencedSectionIds = new Set(
         nextMergedData.tasks.map((task) => task.sectionId).filter((id): id is string => Boolean(id)),
@@ -1683,7 +1641,6 @@ async function performSyncCycleUnlocked(io: SyncCycleIO): Promise<SyncCycleResul
         }
     }
 
-
     if (
         !pendingRemoteWriteMeta
         && typeof io.isLocalPersistUnchanged === 'function'
@@ -1697,7 +1654,6 @@ async function performSyncCycleUnlocked(io: SyncCycleIO): Promise<SyncCycleResul
         } catch (error) {
             if (!isLocalSyncAbortError(error)) {
 
-
                 io.onStep?.('write-local');
                 await yieldToUi();
                 await saveRemoteWriteRetrySchedule(
@@ -1710,7 +1666,6 @@ async function performSyncCycleUnlocked(io: SyncCycleIO): Promise<SyncCycleResul
         try {
             await io.persistSyncStatusOnly(finalData);
         } catch (error) {
-
 
             logWarn('Failed to persist sync status after an unchanged local write', {
                 error: error instanceof Error ? error.message : String(error),

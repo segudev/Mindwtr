@@ -5655,14 +5655,6 @@ fn create_task_from_body(
     Ok(task)
 }
 
-pub(crate) fn apply_task_patch(
-    task: &mut Map<String, Value>,
-    patch: &Map<String, Value>,
-    device_id: &str,
-) -> Result<(), String> {
-    apply_task_patch_internal(task, patch, device_id, None, false)
-}
-
 fn apply_task_patch_with_containers(
     task: &mut Map<String, Value>,
     patch: &Map<String, Value>,
@@ -6757,6 +6749,15 @@ fn hex_value(value: u8) -> Option<u8> {
         b'A'..=b'F' => Some(value - b'A' + 10),
         _ => None,
     }
+}
+
+#[cfg(test)]
+pub(crate) fn apply_task_patch(
+    task: &mut Map<String, Value>,
+    patch: &Map<String, Value>,
+    device_id: &str,
+) -> Result<(), String> {
+    apply_task_patch_internal(task, patch, device_id, None, false)
 }
 
 #[cfg(test)]

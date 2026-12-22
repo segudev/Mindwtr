@@ -2,7 +2,7 @@ import { thingsDesktop } from '../../lib/things-desktop';
 import { Select } from '../ui/Select';
 import { getClipboardImageFiles, getImageExtension, isEmptyPasteEvent, readAsyncClipboardImageFiles } from '../../lib/clipboard-images';
 import { Calendar, CalendarClock, CalendarDays, Navigation, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
     applyMarkdownKeyboardShortcut,
     applyMarkdownPairInsertion,
@@ -11,8 +11,6 @@ import {
     continueMarkdownOnEnter,
     computeRelativeStartTime,
     editRRuleString,
-    flushPendingSave,
-    generateUUID,
     getProjectedRecurringTaskCalendarDate,
     getRecurrenceCompletedOccurrencesValue,
     getTaskDateCoherenceIssues,
@@ -24,7 +22,6 @@ import {
     safeFormatDate,
     safeParseDate,
     tFallback,
-    updateTaskFromLatest,
     useTaskStore,
     type Attachment,
     type MarkdownSelection,
@@ -44,7 +41,6 @@ import {
     type TimeEstimate,
 } from '@mindwtr/core';
 import { joinDateTime, splitDateTime } from '@mindwtr/core/date-draft';
-import { remove } from '@tauri-apps/plugin-fs';
 
 import { useMarkdownReferenceAutocomplete } from '../MarkdownReferenceAutocomplete';
 import { isImeComposing } from '../../lib/ime';
@@ -72,11 +68,7 @@ import {
     keepTextareaSelectionVisible,
     restoreScrollSnapshotSoon,
 } from '../../lib/scroll-preservation';
-import { logInfo, logWarn } from '../../lib/app-log';
-import { startAudioCapture, type AudioCaptureSession } from '../../lib/audio-capture';
-import { processAudioCapture, resolveSpeechCapture } from '../../lib/speech-to-text';
-
-type DescriptionAudioState = 'idle' | 'recording' | 'transcribing';
+import { logInfo } from '../../lib/app-log';
 
 const isRangeSelection = (selection: MarkdownSelection | null | undefined): selection is MarkdownSelection => (
     selection != null && selection.start !== selection.end
@@ -105,7 +97,6 @@ export type MonthlyRecurrenceInfo = {
     interval: number;
 };
 
-
 export type TaskEditorEnv = {
     t: (key: string) => string;
     language: string;
@@ -113,9 +104,7 @@ export type TaskEditorEnv = {
     nativeDateInputLocale: string;
     defaultScheduleTime: string;
     timeSpentEnabled: boolean;
-    showObsidianNoteAttachment: boolean;
 };
-
 
 export type TaskEditorOptionLists = {
     allContextOptions: string[];
@@ -125,7 +114,6 @@ export type TaskEditorOptionLists = {
     assignedToOptions: string[];
 };
 
-
 export type TaskEditorAttachments = {
     attachmentError: string | null;
     visibleEditAttachments: Attachment[];
@@ -133,9 +121,7 @@ export type TaskEditorAttachments = {
     addDroppedFileAttachments: (files: File[]) => Promise<Attachment[] | null>;
     addLinkAttachment: () => void;
     addFolderLinkAttachment: () => void;
-    addObsidianNoteAttachment: () => void;
     editLinkAttachment: (attachment: Attachment) => void;
-    appendRetainedAttachment: (attachment: Attachment, latestStoreAttachments: Attachment[]) => void;
     openAttachment: (attachment: Attachment) => void;
     removeAttachment: (id: string) => void;
 };
@@ -185,7 +171,6 @@ export function TaskItemFieldRenderer({
         nativeDateInputLocale,
         defaultScheduleTime,
         timeSpentEnabled,
-        showObsidianNoteAttachment,
     } = env;
     const {
         allContextOptions,
@@ -201,9 +186,7 @@ export function TaskItemFieldRenderer({
         addDroppedFileAttachments,
         addLinkAttachment,
         addFolderLinkAttachment,
-        addObsidianNoteAttachment,
         editLinkAttachment,
-        appendRetainedAttachment,
         openAttachment,
         removeAttachment,
     } = attachments;
@@ -217,7 +200,6 @@ export function TaskItemFieldRenderer({
     const showDescriptionPreview = descriptionPreview.visible;
     const toggleDescriptionPreview = descriptionPreview.toggle;
     const editDescriptionFromPreview = descriptionPreview.editSource;
-
 
     const {
         description: editDescription,
@@ -274,20 +256,8 @@ export function TaskItemFieldRenderer({
     });
     const descriptionUndoRef = useRef<Array<{ value: string; selection: MarkdownSelection }>>([]);
     const [descriptionUndoDepth, setDescriptionUndoDepth] = useState(0);
-    const [descriptionAudioState, setDescriptionAudioState] = useState<DescriptionAudioState>('idle');
     const descriptionRendererActiveRef = useRef(true);
-    const [descriptionAudioError, setDescriptionAudioError] = useState<string | null>(null);
-    const descriptionAudioStateRef = useRef<DescriptionAudioState>('idle');
-    const descriptionCaptureRef = useRef<AudioCaptureSession | null>(null);
-    useEffect(() => {
-        descriptionAudioStateRef.current = descriptionAudioState;
-    }, [descriptionAudioState]);
-    useEffect(() => () => {
-        const session = descriptionCaptureRef.current;
-        descriptionCaptureRef.current = null;
-        if (descriptionAudioStateRef.current !== 'recording' || !session) return;
-        void session.cancel();
-    }, []);
+    const [descriptionError, setDescriptionError] = useState<string | null>(null);
     useEffect(() => {
         descriptionSelectionRef.current = {
             start: editDescription.length,
@@ -296,7 +266,7 @@ export function TaskItemFieldRenderer({
         lastDescriptionPairSelectionRef.current = null;
         descriptionUndoRef.current = [];
         setDescriptionUndoDepth(0);
-        setDescriptionAudioError(null);
+        setDescriptionError(null);
         descriptionRendererActiveRef.current = true;
         return () => { descriptionRendererActiveRef.current = false; };
     }, [taskId]);
@@ -347,7 +317,7 @@ export function TaskItemFieldRenderer({
         }), 'PP')
         : '';
 
-    const resolvedDirection = resolveAutoTextDirection([task.title, editDescription].filter(Boolean).join(' '), language);
+    const resolvedDirection = resolveAutoTextDirection([task.title, editDescription].filter(Boolean).join(' '));
     const isRtl = resolvedDirection === 'rtl';
     const pushDescriptionUndoEntry = (value: string, selection: MarkdownSelection) => {
         const previousEntry = descriptionUndoRef.current[descriptionUndoRef.current.length - 1];
@@ -536,7 +506,7 @@ export function TaskItemFieldRenderer({
                 extra: { releaseCheck: 'v1.3.8/description-clipboard-images', count: imported.length },
             });
             if (textarea.isConnected && document.activeElement === textarea) restoreDescriptionTextareaSelection(textarea, selection);
-        }).catch((error) => setDescriptionAudioError(error instanceof Error ? error.message : t('attachments.fileNotReadable')));
+        }).catch((error) => setDescriptionError(error instanceof Error ? error.message : t('attachments.fileNotReadable')));
     };
     const handleDescriptionPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
         const images = getClipboardImageFiles(event.clipboardData);
@@ -600,149 +570,6 @@ export function TaskItemFieldRenderer({
         applyDescriptionValue(value);
         descriptionSelectionRef.current = selection;
     };
-    const insertDescriptionTranscript = useCallback((transcript: string) => {
-        const trimmedTranscript = transcript.trim();
-        if (!trimmedTranscript) return;
-
-        const currentValue = editDescription;
-        const rawSelection = descriptionSelectionRef.current;
-        const start = Math.max(0, Math.min(rawSelection.start, currentValue.length));
-        const end = Math.max(start, Math.min(rawSelection.end, currentValue.length));
-        const before = currentValue.slice(0, start);
-        const after = currentValue.slice(end);
-        const prefix = before.length > 0 && !/\s$/.test(before) ? '\n' : '';
-        const suffix = after.length > 0 && !/^\s/.test(after) ? '\n' : '';
-        const insertion = `${prefix}${trimmedTranscript}${suffix}`;
-        const nextValue = `${before}${insertion}${after}`;
-        const nextCursor = before.length + insertion.length;
-        const nextSelection = { start: nextCursor, end: nextCursor };
-
-        lastDescriptionPairSelectionRef.current = null;
-        applyDescriptionValue(nextValue, {
-            baseSelection: rawSelection,
-            nextSelection,
-        });
-        descriptionSelectionRef.current = nextSelection;
-
-        const textarea = descriptionTextareaRef.current;
-        if (textarea) restoreDescriptionTextareaSelection(textarea, nextSelection);
-    }, [editDescription]);
-    const handleDescriptionAudioInput = useCallback(async () => {
-        if (descriptionAudioState === 'transcribing') return;
-
-        if (descriptionAudioState !== 'recording') {
-            setDescriptionAudioError(null);
-            try {
-
-
-                descriptionCaptureRef.current = await startAudioCapture();
-                setDescriptionAudioState('recording');
-            } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
-                setDescriptionAudioError(message || tFallback(t, 'quickAdd.audioErrorBody', 'Could not start audio recording.'));
-            }
-            return;
-        }
-
-        const session = descriptionCaptureRef.current;
-        descriptionCaptureRef.current = null;
-        if (!session) {
-            setDescriptionAudioState('idle');
-            return;
-        }
-
-        let capture: { path: string; size?: number } | null = null;
-        let transcriptApplied = false;
-        setDescriptionAudioError(null);
-        try {
-            const stopped = await session.stop();
-            capture = stopped;
-            setDescriptionAudioState('transcribing');
-
-            const currentSettings = useTaskStore.getState().settings;
-            const { ready: speechReady, config: speechConfig } = await resolveSpeechCapture(currentSettings.ai);
-            if (!speechReady) {
-                throw new Error(tFallback(t, 'attachments.transcriptionUnavailable', 'Speech-to-text is not ready. Check your AI settings and try again.'));
-            }
-
-            const audioBytes = await stopped.bytes();
-            const timeZone = typeof Intl === 'object' && typeof Intl.DateTimeFormat === 'function'
-                ? Intl.DateTimeFormat().resolvedOptions().timeZone
-                : undefined;
-            const result = await processAudioCapture(
-                {
-                    bytes: audioBytes,
-                    mimeType: 'audio/wav',
-                    name: stopped.name,
-                    path: stopped.path,
-                },
-                {
-                    ...speechConfig,
-                    mode: 'transcribe_only',
-                    fieldStrategy: 'description_only',
-                    now: new Date(),
-                    timeZone,
-                },
-            );
-            const transcript = (result.description || result.transcript || '').trim();
-            if (!transcript) {
-                throw new Error(tFallback(t, 'attachments.transcriptionFailed', 'Transcription failed. Please try again.'));
-            }
-            insertDescriptionTranscript(transcript);
-            transcriptApplied = true;
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            setDescriptionAudioError(message || tFallback(t, 'attachments.transcriptionFailed', 'Transcription failed. Please try again.'));
-
-
-            const { tasks: currentTasks } = useTaskStore.getState();
-            const existing = currentTasks.find((item) => item.id === taskId);
-            if (capture && existing) {
-                const nowIso = new Date().toISOString();
-                const retainedAttachment: Attachment = {
-                    id: generateUUID(),
-                    kind: 'file',
-                    title: `${tFallback(t, 'quickAdd.audioNoteTitle', 'Audio note')} ${safeFormatDate(new Date(), 'Pp')}`,
-                    uri: capture.path,
-                    mimeType: 'audio/wav',
-                    size: capture.size,
-                    createdAt: nowIso,
-                    updatedAt: nowIso,
-                };
-                appendRetainedAttachment(retainedAttachment, existing.attachments ?? []);
-                try {
-
-
-                    const updateResult = await updateTaskFromLatest(taskId, (latest) => ({
-                        attachments: [...(latest.attachments ?? []), retainedAttachment],
-                    }));
-                    if (!updateResult.success) {
-                        throw new Error(updateResult.error || tFallback(t, 'task.updateFailed', 'Could not update task.'));
-                    }
-                    await flushPendingSave();
-                    await logInfo('Dictation audio retained after task save completed', {
-                        scope: 'audio',
-                        extra: { releaseCheck: 'v1.3.2/dictation-audio-retained' },
-                    });
-                } catch (attachError) {
-                    void logWarn('Failed to keep the dictation audio', {
-                        scope: 'audio',
-                        extra: { error: attachError instanceof Error ? attachError.message : String(attachError) },
-                    });
-                }
-            }
-        } finally {
-            if (transcriptApplied && capture?.path) {
-                remove(capture.path).catch((error) => {
-                    void logWarn('Description audio cleanup failed', {
-                        scope: 'audio',
-                        extra: { error: error instanceof Error ? error.message : String(error) },
-                    });
-                });
-            }
-            setDescriptionAudioState('idle');
-        }
-    }, [appendRetainedAttachment, descriptionAudioState, insertDescriptionTranscript, t, taskId]);
     const handleEditDescriptionFromPreview = (source?: HTMLElement) => {
         const scrollSnapshot = captureScrollSnapshot(source);
         editDescriptionFromPreview();
@@ -829,12 +656,11 @@ export function TaskItemFieldRenderer({
                     isRtl={isRtl}
                     resolvedDirection={resolvedDirection}
                     descriptionExpanded={descriptionExpanded}
+                    descriptionError={descriptionError}
                     descriptionUndoDepth={descriptionUndoDepth}
                     descriptionTextareaRef={descriptionTextareaRef}
                     descriptionSelection={descriptionSelectionRef.current}
                     descriptionAutocomplete={descriptionAutocomplete}
-                    descriptionAudioState={descriptionAudioState}
-                    descriptionAudioError={descriptionAudioError || attachmentError}
                     onTogglePreview={toggleDescriptionPreview}
                     onEditFromPreview={handleEditDescriptionFromPreview}
                     onExpand={() => setDescriptionExpanded(true)}
@@ -851,7 +677,6 @@ export function TaskItemFieldRenderer({
                     onApplyAction={handleDescriptionApplyAction}
                     onKeyDown={handleDescriptionKeyDown}
                     onPaste={handleDescriptionPaste}
-                    onDescriptionAudioInput={handleDescriptionAudioInput}
                 />
             );
         case 'attachments':
@@ -863,8 +688,6 @@ export function TaskItemFieldRenderer({
                     addFileAttachment={addFileAttachment}
                     addLinkAttachment={addLinkAttachment}
                     addFolderLinkAttachment={addFolderLinkAttachment}
-                    addObsidianNoteAttachment={addObsidianNoteAttachment}
-                    showObsidianNoteAttachment={showObsidianNoteAttachment}
                     editLinkAttachment={editLinkAttachment}
                     openAttachment={openAttachment}
                     removeAttachment={removeAttachment}
@@ -1217,7 +1040,6 @@ export function TaskItemFieldRenderer({
                 />
             );
         case 'timeEstimate':
-
 
             if (!timeSpentEnabled) {
                 return <TimeEstimateField t={t} value={editTimeEstimate} onChange={setEditTimeEstimate} />;

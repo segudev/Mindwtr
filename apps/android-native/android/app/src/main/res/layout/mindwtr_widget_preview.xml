@@ -1,0 +1,362 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mindwtr_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/mindwtr_widget_surface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/mindwtr_widget_surface" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/mindwtr_widget_header"
+            android:layout_width="match_parent"
+            android:layout_height="44dp">
+
+            <ImageView
+                android:id="@+id/mindwtr_widget_band"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/mindwtr_widget_band" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="6dp">
+
+
+                <LinearLayout
+                    android:id="@+id/mindwtr_widget_title_target"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/mindwtr_widget_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:singleLine="true"
+                        android:textColor="@color/mindwtr_widget_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold" android:text="Monday, Sep 7" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:id="@+id/mindwtr_widget_chooser"
+                    android:layout_width="44dp"
+                    android:layout_height="match_parent">
+
+                    <ImageView
+                        android:id="@+id/mindwtr_widget_chooser_icon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/mindwtr_widget_chevron" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/mindwtr_widget_subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:singleLine="true"
+                    android:textColor="@color/mindwtr_widget_muted_text"
+                    android:textSize="12sp" android:text="Inbox: 3" />
+
+                <TextView
+                    android:id="@+id/mindwtr_widget_capture"
+                    android:layout_width="40dp"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="+"
+                    android:textColor="@color/mindwtr_widget_accent"
+                    android:textSize="24sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/mindwtr_widget_header_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:background="@color/mindwtr_widget_border" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/mindwtr_widget_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+           
+           
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+             android:orientation="vertical"><LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mindwtr_widget_section"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/mindwtr_widget_section_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/mindwtr_widget_border" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="12dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:id="@+id/mindwtr_widget_section_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="@color/mindwtr_widget_text"
+            android:textSize="13sp"
+            android:textStyle="bold" android:text="Today's Focus" />
+
+        <TextView
+            android:id="@+id/mindwtr_widget_section_detail"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="@color/mindwtr_widget_muted_text"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>
+
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mindwtr_widget_item_preview_0"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="40dp"
+        android:orientation="horizontal"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+
+        <FrameLayout
+            android:id="@+id/mindwtr_widget_item_ring_target_preview_0"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="-11dp"
+            android:layout_marginEnd="1dp">
+
+            <ImageView
+                android:id="@+id/mindwtr_widget_item_priority_preview_0"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/mindwtr_widget_ring" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/mindwtr_widget_item_title_preview_0"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/mindwtr_widget_text"
+                android:textSize="14sp" android:text="Plan the week" />
+
+            <LinearLayout
+                android:id="@+id/mindwtr_widget_item_context_row_preview_0"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="visible">
+
+                <ImageView
+                    android:id="@+id/mindwtr_widget_item_identity_preview_0"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginEnd="5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/mindwtr_widget_circle" />
+
+                <TextView
+                    android:id="@+id/mindwtr_widget_item_context_preview_0"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:textColor="@color/mindwtr_widget_muted_text"
+                    android:textSize="12sp" android:text="Work" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/mindwtr_widget_item_due_preview_0"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:singleLine="true"
+            android:textColor="@color/mindwtr_widget_muted_text"
+            android:textSize="12sp"
+            android:textStyle="bold" android:text="Today" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/mindwtr_widget_item_divider_preview_0"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="30dp"
+        android:background="@color/mindwtr_widget_border" />
+</LinearLayout>
+
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mindwtr_widget_item_preview_1"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="40dp"
+        android:orientation="horizontal"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+
+        <FrameLayout
+            android:id="@+id/mindwtr_widget_item_ring_target_preview_1"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="-11dp"
+            android:layout_marginEnd="1dp">
+
+            <ImageView
+                android:id="@+id/mindwtr_widget_item_priority_preview_1"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/mindwtr_widget_ring" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/mindwtr_widget_item_title_preview_1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/mindwtr_widget_text"
+                android:textSize="14sp" android:text="Pick up groceries" />
+
+            <LinearLayout
+                android:id="@+id/mindwtr_widget_item_context_row_preview_1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="visible">
+
+                <ImageView
+                    android:id="@+id/mindwtr_widget_item_identity_preview_1"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginEnd="5dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/mindwtr_widget_circle" />
+
+                <TextView
+                    android:id="@+id/mindwtr_widget_item_context_preview_1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:textColor="@color/mindwtr_widget_muted_text"
+                    android:textSize="12sp" android:text="Personal" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/mindwtr_widget_item_due_preview_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:singleLine="true"
+            android:textColor="@color/mindwtr_widget_muted_text"
+            android:textSize="12sp"
+            android:textStyle="bold" android:text="" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/mindwtr_widget_item_divider_preview_1"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="30dp"
+        android:background="@color/mindwtr_widget_border" />
+</LinearLayout>
+</LinearLayout>
+
+        <TextView
+            android:id="@+id/mindwtr_widget_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="14dp"
+            android:textColor="@color/mindwtr_widget_muted_text"
+            android:textSize="13sp" android:visibility="gone" />
+        <FrameLayout
+            android:id="@+id/mindwtr_widget_spacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

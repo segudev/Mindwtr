@@ -22,20 +22,18 @@ import {
     ChevronsLeft,
     ChevronsRight,
     Trash2,
-    BookOpen,
     AlertCircle,
     AlertTriangle,
     RefreshCw,
     type LucideIcon,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { isSandboxMode, shallow, useTaskStore, resolveFeatureFlags, safeFormatDate, tFallback, formatTaskMovedMessage, isSyncFileLockUnavailableError } from '@mindwtr/core';
+import { shallow, useTaskStore, resolveFeatureFlags, safeFormatDate, tFallback, formatTaskMovedMessage, isSyncFileLockUnavailableError } from '@mindwtr/core';
 import type { StoreActionResult, TaskStatus } from '@mindwtr/core';
 import { showUndoToast } from '../lib/undo-registry';
 import { undoTaskCompletion } from '../lib/undo-task-completion';
 import { useLanguage } from '../contexts/language-context';
 import { useUiStore } from '../store/ui-store';
-import { useObsidianStore } from '../store/obsidian-store';
 import { reportError } from '../lib/report-error';
 import { showSyncErrorToast } from '../lib/sync-error-toast';
 import { ToastHost } from './ToastHost';
@@ -44,11 +42,9 @@ import { areaFilterSelectionToFilters, isTaskVisibleInInbox, resolveAreaFilterSe
 import { SyncService } from '../lib/sync-service';
 import { SidebarAreaFilter } from './ui/SidebarAreaFilter';
 import { SidebarPinnedProjects } from './SidebarPinnedProjects';
-import { SidebarWorkspaceSwitcher } from './workspaces/SidebarWorkspaceSwitcher';
 import { getCalendarTaskDragTaskId, hasCalendarTaskDragData } from '../lib/calendar-task-drag';
 import { stageCalendarDropLanding } from '../lib/calendar-view-params';
-import { SandboxBanner } from './sandbox/SandboxBanner';
-import { getWorkspaceCache } from '../lib/workspace-cache';
+import { getLocalStorage } from '../lib/local-storage';
 import { TASK_STATUS_ICONS } from '../lib/task-status-icons';
 import { dismissCleartextSyncWarning, getCleartextSyncDestination, isCleartextSyncDismissed } from '../lib/cleartext-sync-warning';
 
@@ -149,9 +145,7 @@ type NavSection = {
     items: NavItem[];
 };
 
-
 const TASK_DRAG_IDLE_MS = 1_000;
-
 
 const NAV_DROP_STATUSES: Record<string, TaskStatus> = {
     inbox: 'inbox',
@@ -172,12 +166,11 @@ function createDefaultCollapsedSections(): Set<string> {
 function loadCollapsedSections(): Set<string> {
     if (typeof window === 'undefined') return new Set();
     try {
-        const raw = getWorkspaceCache()?.getItem(SECTION_COLLAPSE_STORAGE_KEY);
+        const raw = getLocalStorage()?.getItem(SECTION_COLLAPSE_STORAGE_KEY);
         if (!raw) return createDefaultCollapsedSections();
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return createDefaultCollapsedSections();
         const stored = new Set(parsed.filter((v): v is string => typeof v === 'string'));
-
 
         if (stored.has('archive')) stored.add('secondary');
         return stored;
@@ -189,7 +182,7 @@ function loadCollapsedSections(): Set<string> {
 function saveCollapsedSections(keys: Set<string>) {
     if (typeof window === 'undefined') return;
     try {
-        getWorkspaceCache()?.setItem(SECTION_COLLAPSE_STORAGE_KEY, JSON.stringify(Array.from(keys)));
+        getLocalStorage()?.setItem(SECTION_COLLAPSE_STORAGE_KEY, JSON.stringify(Array.from(keys)));
     } catch {
 
     }
@@ -202,7 +195,6 @@ export function Layout({
     onViewChange,
     onOpenSyncSettings,
 }: LayoutProps) {
-    const sandboxMode = isSandboxMode();
     const { tasks, projects, areas, settings, updateSettings, error, setError } = useTaskStore((state) => ({
         tasks: state.tasks,
         projects: state.projects,
@@ -225,7 +217,6 @@ export function Layout({
     const hiddenSidebarViews = useUiStore((state) => state.hiddenSidebarViews);
     const shownOptInSidebarViews = useUiStore((state) => state.shownOptInSidebarViews);
     const showToast = useUiStore((state) => state.showToast);
-    const isObsidianEnabled = useObsidianStore((state) => state.config.enabled);
 
     const isTimelineEnabled = resolveFeatureFlags(settings).timeline;
     const [syncStatus, setSyncStatus] = useState(() => SyncService.getSyncStatus());
@@ -240,11 +231,10 @@ export function Layout({
         ? tFallback(
             t,
             'settings.syncFileLockUnavailable',
-            'Mindwtr cannot safely lock this File Sync location. Re-select the folder, restart or update Mindwtr, or use WebDAV.',
+            'Mindwtr cannot safely lock this File Sync location. Re-select the folder, or restart Mindwtr.',
         )
         : persistedLastSyncError;
     const lastSyncStats = settings?.lastSyncStats;
-
 
     const getSyncFreshnessBucket = useCallback((syncAt: string | undefined): 'fresh' | 'stale' | 'old' | 'none' => {
         if (!syncAt) return 'none';
@@ -298,7 +288,6 @@ export function Layout({
     }, [lastSyncAt, lastSyncStats, lastSyncStatus]);
     useEffect(() => {
 
-
         if (syncStatus.backend === null || syncStatus.backend === 'off') return;
 
         if (syncStatus.inFlight || syncStatus.lastResult !== 'success'
@@ -310,11 +299,9 @@ export function Layout({
     }, [lastSyncStatus, showToast, syncConflictNotice, syncConflictToastKey,
         syncStatus.backend, syncStatus.inFlight, syncStatus.lastResult, syncStatus.lastResultAt]);
 
-
     const syncBusy = syncStatus.inFlight || syncStatus.queued;
 
-
-    const syncOff = sandboxMode || syncStatus.backend === 'off';
+    const syncOff = syncStatus.backend === 'off';
     const syncIndicatorState: SidebarSyncIndicatorState = syncBusy
         ? 'syncing'
         : !isOnline
@@ -392,14 +379,12 @@ export function Layout({
         'contexts',
         'search',
         'agenda',
-        'obsidian',
     ]);
     const isWideView = wideViews.has(contentView);
     const fullWidthViews = new Set([
         'board',
         'projects',
         'contexts',
-        'obsidian',
         'settings',
     ]);
     const isFullWidthView = fullWidthViews.has(contentView);
@@ -437,9 +422,6 @@ export function Layout({
                 ...(isTimelineEnabled
                     ? [{ id: 'timeline', labelKey: 'nav.timeline', fallbackLabel: 'Timeline', icon: GanttChartSquare }]
                     : []),
-                ...(isObsidianEnabled
-                    ? [{ id: 'obsidian', labelKey: 'nav.obsidian', fallbackLabel: 'Obsidian', icon: BookOpen }]
-                    : []),
             ],
         },
         {
@@ -464,14 +446,13 @@ export function Layout({
             ...section,
             items: section.items.filter((item) => !isSidebarRowHidden(item.id, hiddenSidebarViews, shownOptInSidebarViews)),
         }))
-        .filter((section) => section.items.length > 0), [hiddenSidebarViews, inboxCount, isObsidianEnabled, isTimelineEnabled, shownOptInSidebarViews, t]);
+        .filter((section) => section.items.length > 0), [hiddenSidebarViews, inboxCount, isTimelineEnabled, shownOptInSidebarViews, t]);
 
     const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => loadCollapsedSections());
 
     useEffect(() => {
         saveCollapsedSections(collapsedSections);
     }, [collapsedSections]);
-
 
     useEffect(() => {
         const activeSection = navSections.find((section) => section.items.some(
@@ -502,15 +483,12 @@ export function Layout({
 
     useEffect(() => clearCalendarDragNavTimeout, [clearCalendarDragNavTimeout]);
 
-
     const [taskDragActive, setTaskDragActive] = useState(false);
     const [dragOverNavId, setDragOverNavId] = useState<string | null>(null);
-
 
     const [dragOpenedSectionKey, setDragOpenedSectionKey] = useState<string | null>(null);
 
     useEffect(() => {
-
 
         let idleTimer: number | null = null;
         const endDrag = () => {
@@ -536,7 +514,6 @@ export function Layout({
             keepAlive();
         };
 
-
         document.addEventListener('dragstart', handleDragStart);
         document.addEventListener('dragover', handleDragOver, true);
         document.addEventListener('dragend', endDrag, true);
@@ -555,7 +532,6 @@ export function Layout({
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
         setDragOverNavId(navId);
-
 
         if (navId !== 'calendar') return;
         if (currentView === 'calendar' || calendarDragNavTimeoutRef.current !== null) return;
@@ -607,7 +583,6 @@ export function Layout({
                 }
                 if (nextStatus === 'done') openProjectNextActionPrompt(taskId);
                 showUndoToast(formatTaskMovedMessage(t, title, nextStatus), () => {
-
 
                     if (nextStatus === 'done') {
                         void undoTaskCompletion(taskId, previousStatus, wasFocusedToday)
@@ -672,20 +647,8 @@ export function Layout({
                 showToast(tFallback(
                     t,
                     'settings.syncFileLockUnavailable',
-                    'Mindwtr cannot safely lock this File Sync location. Re-select the folder, restart or update Mindwtr, or use WebDAV.',
+                    'Mindwtr cannot safely lock this File Sync location. Re-select the folder, or restart Mindwtr.',
                 ), 'error', 6000);
-            } else if (result.success && result.remoteFenceDeferred === 'busy') {
-                showToast(tFallback(
-                    t,
-                    'settings.syncRemoteBusy',
-                    'Another compatible Mindwtr device is updating this sync location. Wait for it to finish, then sync again.',
-                ), 'info', 6000);
-            } else if (result.success && result.remoteFenceDeferred === 'cleanup') {
-                showToast(tFallback(
-                    t,
-                    'settings.syncRemoteCleanupDeferred',
-                    'The sync operation completed. Mindwtr could not remove the temporary sync lock, but it expires automatically. No retry is needed.',
-                ), 'info', 6000);
             } else if (result.success) {
                 showToast(tFallback(t, 'settings.lastSyncSuccess', 'Sync completed'), 'success');
             } else {
@@ -702,7 +665,6 @@ export function Layout({
 
     useEffect(() => {
         if (areas.length === 0) return;
-
 
         const stored = settings?.filters;
         const next = areaFilterSelectionToFilters(resolvedAreaFilter);
@@ -724,25 +686,15 @@ export function Layout({
         };
     }, []);
 
-
     const applyCleartextWarningFromConfiguration = useCallback((
         configuration: ReturnType<typeof SyncService.getLastKnownSyncSelection>['configuration'],
     ) => {
         if (!configuration) return;
-        const destination = configuration.backend === 'webdav'
-            ? getCleartextSyncDestination('webdav', configuration.webdav.url)
-            : configuration.backend === 'cloud' && configuration.cloudProvider === 'selfhosted'
-                ? getCleartextSyncDestination('cloud', configuration.cloud.url)
-                : null;
+        const destination = configuration.backend === 'cloud'
+            ? getCleartextSyncDestination(configuration.cloud.url)
+            : null;
         if (!destination || dismissedCleartextDestinations.current.has(destination) || isCleartextSyncDismissed(destination)) {
             setCleartextSyncWarning(null);
-            return;
-        }
-        if (configuration.backend === 'webdav') {
-            setCleartextSyncWarning({ destination, message: tFallback(t,
-                'settings.cleartextSyncWarningWebdav',
-                'WebDAV sync is using HTTP. Data is unencrypted; use it only on a trusted network.'
-            ) });
             return;
         }
         if (configuration.backend === 'cloud') {
@@ -756,15 +708,14 @@ export function Layout({
     }, [t]);
 
     useEffect(() => {
-        if (sandboxMode) return;
+        
         void SyncService.refreshSyncBackendStatus();
-
 
         return SyncService.subscribeSyncStatus((status) => {
             setSyncStatus(status);
             applyCleartextWarningFromConfiguration(SyncService.getLastKnownSyncSelection().configuration);
         });
-    }, [applyCleartextWarningFromConfiguration, sandboxMode]);
+    }, [applyCleartextWarningFromConfiguration]);
 
     useEffect(() => {
         if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -774,7 +725,6 @@ export function Layout({
         mediaQuery.addEventListener?.('change', updateCompactViewport);
         return () => mediaQuery.removeEventListener?.('change', updateCompactViewport);
     }, []);
-
 
     const refreshCleartextSyncWarning = useCallback(async () => {
         try {
@@ -786,8 +736,6 @@ export function Layout({
     }, [applyCleartextWarningFromConfiguration]);
 
     useEffect(() => {
-        if (sandboxMode) return;
-
 
         applyCleartextWarningFromConfiguration(SyncService.getLastKnownSyncSelection().configuration);
         void refreshCleartextSyncWarning();
@@ -799,13 +747,12 @@ export function Layout({
             window.removeEventListener('storage', handleStorage);
             window.removeEventListener('focus', handleFocus);
         };
-    }, [applyCleartextWarningFromConfiguration, refreshCleartextSyncWarning, sandboxMode]);
+    }, [applyCleartextWarningFromConfiguration, refreshCleartextSyncWarning]);
 
     const handleAreaFilterChange = (selection: AreaFilterSelection) => {
         updateSettings({ filters: { ...(settings?.filters ?? {}), ...areaFilterSelectionToFilters(selection) } })
             .catch((error) => reportError('Failed to update area filter', error));
     };
-
 
     const [qaToolbarHidden, setQaToolbarHidden] = useState(false);
     const [qaSidebarHidden, setQaSidebarHidden] = useState(false);
@@ -850,21 +797,19 @@ export function Layout({
             thingsDesktop && 'things-shell',
             thingsDesktop && qaToolbarHidden && 'things-hide-toolbar',
             "flex h-screen overflow-hidden bg-background text-foreground",
-            sandboxMode && "pt-10",
+            false,
         )} onContextMenu={thingsDesktop ? (event) => {
             if (!(event.target instanceof Element)) return;
             if (event.target.closest('input, textarea, select, [contenteditable], a[href], img')) return;
             if (!window.getSelection()?.toString()) event.preventDefault();
         } : undefined}>
             {thingsDesktop && <div className="things-drag" data-tauri-drag-region />}
-            <SandboxBanner />
             <a
                 href="#main-content"
                 className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded-md focus:bg-primary focus:text-primary-foreground"
             >
                 {tFallback(t, 'accessibility.skipToContent', 'Skip to content')}
             </a>
-            {             }
             {thingsDesktop && !qaSidebarHidden && <ThingsSidebar view={currentView} onNavigate={onViewChange} onOpenSync={onOpenSyncSettings ?? (() => onViewChange('settings'))}/>}
             {!thingsDesktop && !isFocusMode && (
                 <aside className={cn(
@@ -954,7 +899,6 @@ export function Layout({
                                             isActiveItem ? "bg-foreground/[0.08] text-foreground dark:bg-foreground/[0.1]" : inactiveItemClass,
                                             isCollapsed ? "h-10 justify-center px-2" : "h-7 justify-between px-2",
 
-
                                             isDropTarget && taskDragActive && "outline-dashed outline-2 -outline-offset-2 outline-primary/50 bg-primary/10 text-primary",
                                             isDropTarget && dragOverNavId === item.id && "outline outline-2 -outline-offset-2 outline-primary bg-primary/25 text-primary"
                                         )}
@@ -1025,7 +969,6 @@ export function Layout({
 
                 <div className="mt-auto border-t border-border/60 px-2 py-1.5" data-sidebar-footer>
                     <div className={cn("pb-1.5", isCollapsed && "flex flex-col items-center")}>
-                        <SidebarWorkspaceSwitcher collapsed={isCollapsed} />
                         <SidebarAreaFilter
                             areas={sortedAreas}
                             selection={resolvedAreaFilter}
@@ -1083,7 +1026,6 @@ export function Layout({
                                     onClick={handleManualSyncNow}
                                     disabled={manualSyncBusy}
 
-
                                     className={cn(
                                         "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-60",
                                         "hover:bg-accent/70 hover:text-accent-foreground",
@@ -1101,10 +1043,8 @@ export function Layout({
                 </aside>
             )}
 
-            {                  }
             <main
                 id="main-content"
-
 
                 className="flex-1 overflow-auto focus:outline-none"
                 data-things-view={thingsDesktop ? contentView : undefined}
@@ -1119,7 +1059,6 @@ export function Layout({
                         ? "max-w-[800px]"
                         : isFullWidthView
                             ? "w-full max-w-none"
-
 
                             : contentView === 'calendar' || contentView === 'timeline'
                             ? "w-full max-w-screen-2xl"

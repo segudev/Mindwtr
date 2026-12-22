@@ -1,4 +1,4 @@
-import { type Attachment, DEFAULT_MAX_FILE_SIZE_BYTES, generateUUID, isSandboxMode, normalizeAttachmentInput } from '@mindwtr/core';
+import { type Attachment, DEFAULT_MAX_FILE_SIZE_BYTES, generateUUID, normalizeAttachmentInput } from '@mindwtr/core';
 import { logWarn } from './app-log';
 import { FOLDER_LINK_MIME_TYPE } from './attachment-reference';
 import { getManagedPath } from './managed-paths';
@@ -9,9 +9,8 @@ export type ImportPickedFileResult =
     | { attachment: Attachment }
     | { errorKey: 'attachments.fileTooLarge' | 'attachments.fileNotReadable' };
 
-
 export async function browseForLinkTarget(dialogTitle: string): Promise<string | null> {
-    if (isSandboxMode()) return null;
+    
     const { open } = await import('./native-dialog');
     const selected = await open({
         multiple: false,
@@ -21,9 +20,8 @@ export async function browseForLinkTarget(dialogTitle: string): Promise<string |
     return typeof selected === 'string' ? selected : null;
 }
 
-
 export async function pickFolderLinkAttachment(dialogTitle: string): Promise<Attachment | null> {
-    if (isSandboxMode()) return null;
+    
     const { open } = await import('./native-dialog');
     const selected = await open({
         multiple: false,
@@ -53,9 +51,8 @@ export async function pickFolderLinkAttachment(dialogTitle: string): Promise<Att
     return attachment;
 }
 
-
 export async function importPickedFileAttachment(selectedPath: string): Promise<ImportPickedFileResult> {
-    if (isSandboxMode()) return { errorKey: 'attachments.fileNotReadable' };
+    
     const title = selectedPath.split(/[/\\]/).pop() || selectedPath;
     const id = generateUUID();
     try {
@@ -91,9 +88,8 @@ export async function importPickedFileAttachment(selectedPath: string): Promise<
     }
 }
 
-
 export async function importDroppedFileAttachment(file: File): Promise<ImportPickedFileResult> {
-    if (isSandboxMode()) return { errorKey: 'attachments.fileNotReadable' };
+    
     if (file.size > DEFAULT_MAX_FILE_SIZE_BYTES) {
         return { errorKey: 'attachments.fileTooLarge' };
     }

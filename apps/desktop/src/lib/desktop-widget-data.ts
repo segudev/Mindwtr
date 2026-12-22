@@ -1,19 +1,14 @@
-
-
-
 import {
     type AppData,
     type AppTheme,
-    type Language,
     computeTodayFocusTasks,
     resolveWidgetTaskSort,
-    getTranslationsSync,
+    getTranslations,
     isTaskActionable,
     isTaskVisibleInArea,
     getFocusSelection,
     resolveAreaFilterSelection,
     taskMatchesAreaFilterSelection,
-    loadTranslations,
     resolveTaskSortByForFeatures,
     resolveThemeColorScheme,
     resolveThemeStatusPreset,
@@ -98,33 +93,8 @@ const resolveDesktopWidgetPalette = (themeMode: string | undefined, systemIsDark
     return isDark ? DARK_PALETTE : LIGHT_PALETTE;
 };
 
-const loadDesktopWidgetTranslations = (language: Language): Record<string, string> => {
-    void loadTranslations(language);
-    return getTranslationsSync(language);
-};
-
-export function buildLockedDesktopWidgetPayload(
-    data: AppData,
-    language: Language,
-    systemIsDark: boolean,
-): DesktopWidgetPayload {
-    const tr = loadDesktopWidgetTranslations(language);
-    const themeMode = typeof data.settings?.theme === 'string' ? data.settings.theme : 'system';
-    const palette = resolveDesktopWidgetPalette(themeMode, systemIsDark);
-    return {
-        headerTitle: 'Mindwtr',
-        subtitle: '',
-        focusedCount: 0,
-        items: [],
-        emptyMessage: 'Unlock Mindwtr to view your focus list.',
-        captureLabel: tr['widget.capture'] ?? 'Quick capture',
-        themeMode,
-        palette,
-    };
-}
-
-export function buildDesktopWidgetPayload(data: AppData, language: Language, systemIsDark: boolean): DesktopWidgetPayload {
-    const tr = loadDesktopWidgetTranslations(language);
+export function buildDesktopWidgetPayload(data: AppData, systemIsDark: boolean): DesktopWidgetPayload {
+    const tr = getTranslations();
     const tasks = data.tasks || [];
     const projects = data.projects || [];
     const projectById = new Map(projects.map((project) => [project.id, project]));

@@ -1,8 +1,5 @@
-
-
-
-import { loadTranslations } from './i18n/i18n-loader';
-import type { Language } from './i18n/i18n-types';
+import { getTranslations } from './i18n';
+import type { Language } from './i18n';
 import { logInfo, logWarn } from './logger';
 import {
     buildReminderAlarmDetails,
@@ -28,8 +25,6 @@ import {
 import type { NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord, isText } from './native-host-contract-menu-views';
 import { createNativeRequestReceipts, runStoreWrite, settleWrite } from './native-request-receipts';
-import { exact, record } from './native-host-contract-project-shared';
-import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
 import { useTaskStore } from './store';
 import { getDigestSchedule } from './schedule-utils';
 import { isTaskReminderSelectionCurrent, shouldSendTaskReminders } from './task-reminder-policy';
@@ -77,66 +72,13 @@ type ReminderDeps = {
     reminderPlatform: 'android' | 'ios';
 };
 
-
 const ID_SPAN = 2 ** 30 - 1;
 const REMINDER_ID_BASE = 1;
 const SNOOZE_ID_BASE = 2 ** 30;
 const TASK_ID_LIMIT = 500;
-type ReminderCompletionRequest = { requestId: string; taskId: string };
-const COMPLETION_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const completionRequest = (input: unknown): ReminderCompletionRequest | null => {
-    if (!isNativeJsonWithinBytes(input, 4096) || !record(input) || !exact(input, ['requestId', 'taskId'])
-        || typeof input.requestId !== 'string' || !COMPLETION_UUID.test(input.requestId)
-        || !isText(input.taskId, TASK_ID_LIMIT) || !input.taskId) return null;
-    return { requestId: input.requestId, taskId: input.taskId };
-};
-const completionPayload = (request: ReminderCompletionRequest) => JSON.stringify(['reminderComplete', request.taskId]);
-const completionResult = (result: NativeHostResult<unknown>): NativeHostResult<ReminderCompletion> => {
-    if (!result.ok) return result;
-    const value = result.value;
-    if (!record(value) || !exact(value, ['changed', 'outcome'])
-        || !(value.changed === true && value.outcome === 'completed'
-            || value.changed === false && (value.outcome === 'task-not-found'
-                || value.outcome === 'task-deleted' || value.outcome === 'not-actionable'))) {
-        return fail('INVALID_INPUT', 'Saved reminder completion receipt is malformed');
-    }
-    return { ok: true, value: value as ReminderCompletion };
-};
-const unknownCompletion = () => fail('STALE_REVISION', 'Reminder completion is unconfirmed; no changes were replayed');
 type ReminderSnoozeRequest = { requestId: string; requestedAt: number; details: Record<string, unknown> };
-const snoozeInstant = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value)
-    && Math.abs(value) <= 8_640_000_000_000_000;
-const snoozeOwner = (value: unknown): value is string => typeof value === 'string'
-    && (/^(task|project):.+$/.test(value) || ['digest:morning', 'digest:evening', 'digest:weekly-review'].includes(value));
-const snoozeJson = (input: unknown): boolean => {
-    const pending = [input], seen = new Set<object>();
-    while (pending.length) {
-        const value = pending.pop();
-        if (value === null || typeof value === 'string' || typeof value === 'boolean'
-            || typeof value === 'number' && Number.isFinite(value)) continue;
-        if (typeof value !== 'object' || seen.has(value) || !Array.isArray(value)
-            && Object.prototype.toString.call(value) !== '[object Object]') return false;
-        seen.add(value); pending.push(...Object.values(value));
-    }
-    return true;
-};
-const snoozeRequest = (input: unknown): ReminderSnoozeRequest | null => {
-    if (!isNativeJsonWithinBytes(input, 65_536) || !record(input) || !exact(input, ['requestId', 'requestedAt', 'details'])
-        || typeof input.requestId !== 'string' || !COMPLETION_UUID.test(input.requestId) || !snoozeInstant(input.requestedAt)
-        || !record(input.details) || !snoozeJson(input.details) || !isText(input.details.title, 10_000)
-        || typeof input.details.message !== 'string' || typeof input.details.tag !== 'string'
-        || typeof input.details.play_sound !== 'boolean' || !record(input.details.data)
-        || !Object.values(input.details.data).every((value) => typeof value === 'string')
-        || !snoozeOwner(input.details.data.alarmKey) || typeof input.details.snooze_interval !== 'number'
-        || !Number.isFinite(input.details.snooze_interval) || input.details.snooze_interval <= 0) return null;
-    return { requestId: input.requestId, requestedAt: input.requestedAt, details: input.details };
-};
-const snoozePayload = (request: ReminderSnoozeRequest) => JSON.stringify(['reminderSnooze', request.requestedAt, request.details]);
-const unknownSnooze = () => fail('STALE_REVISION', 'Reminder Snooze is unconfirmed; no changes were replayed');
-
 
 const NATIVE_SIGNATURE_MARK = 'native:';
-
 
 const readNativeAlarmMap = (raw: string | null): Map<string, ReminderAlarmEntry> => new Map(Array.from(readReminderAlarmMap(raw), ([key, entry]) => {
     const { signature, ...rest } = entry;
@@ -147,18 +89,15 @@ const writeNativeAlarmMap = (map: ReadonlyMap<string, ReminderAlarmEntry>): stri
     [key, entry.signature === undefined ? entry : { ...entry, signature: `${NATIVE_SIGNATURE_MARK}${entry.signature}` }]
 ))));
 
-
 export const NATIVE_REMINDER_STATE_STORAGE_KEY = 'mindwtr:native:reminders:v1';
 const DELIVERED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const SNOOZE_LATE_LIMIT_MS = 24 * 60 * 60 * 1000;
 
-
 type DeliveredReminder = { kind: 'delivered'; id: number; signature?: string; firedAtMs: number };
 
 type SnoozeReminder = { kind: 'snooze'; id: number; fireAtMs: number; details: Record<string, unknown>; armed: boolean };
 type NativeReminderState = Map<string, DeliveredReminder | SnoozeReminder>;
-
 
 const readNativeReminderState = (raw: string | null | undefined): NativeReminderState => {
     const state: NativeReminderState = new Map();
@@ -185,7 +124,6 @@ const snoozeAlarm = (key: string, entry: SnoozeReminder): NativeReminderAlarm =>
     { key, id: entry.id, fireAtMs: entry.fireAtMs, repeat: 'once', details: entry.details, replacing: null }
 );
 
-
 const snoozedKey = (entry: SnoozeReminder): string => {
     const data = entry.details.data;
     return isObjectRecord(data) && typeof data.alarmKey === 'string' ? data.alarmKey : '';
@@ -210,7 +148,6 @@ const signedFireAtMs = (signature: string | undefined): number | null => {
     }
 };
 
-
 const allocateAlarmId = (key: string, taken: Set<number>, base: number): number => {
     let hash = 0x811c9dc5;
     for (let index = 0; index < key.length; index += 1) {
@@ -222,27 +159,10 @@ const allocateAlarmId = (key: string, taken: Set<number>, base: number): number 
     return id;
 };
 
-
 const buildNativeReminderSnooze = (input: ReminderSnoozeRequest): NativeReminderAlarm | null => {
     const key = `snooze:${input.requestId.toLowerCase()}`;
     const snooze = buildReminderSnooze(input.details, input.requestedAt, key);
     return snooze ? { ...snooze, id: allocateAlarmId(key, new Set(), SNOOZE_ID_BASE), repeat: 'once', replacing: null } : null;
-};
-const previewSnooze = (input: unknown): NativeHostResult<NativeReminderAlarm> => {
-    const request = snoozeRequest(input), alarm = request && buildNativeReminderSnooze(request);
-    return alarm && snoozeInstant(alarm.fireAtMs) ? { ok: true, value: alarm }
-        : fail('INVALID_INPUT', 'A bounded reminder Snooze request is required');
-};
-const snoozeResult = (result: NativeHostResult<unknown>, expected: NativeReminderAlarm): NativeHostResult<NativeReminderAlarm> => {
-    if (!result.ok) return result;
-    const value = result.value;
-    if (!record(value) || !exact(value, ['key', 'id', 'fireAtMs', 'repeat', 'details', 'replacing'])
-        || value.key !== expected.key || value.id !== expected.id || value.fireAtMs !== expected.fireAtMs
-        || value.repeat !== 'once' || value.replacing !== null || !snoozeJson(value.details) || !isNativeJsonWithinBytes(value.details, 65_536)
-        || JSON.stringify(value.details) !== JSON.stringify(expected.details)) {
-        return fail('INVALID_INPUT', 'Saved reminder Snooze receipt is malformed');
-    }
-    return { ok: true, value: expected };
 };
 
 export function createReminderMethods(deps: ReminderDeps) {
@@ -294,11 +214,10 @@ export function createReminderMethods(deps: ReminderDeps) {
                 if (entry) held.set(key, { ...entry, pending: true });
             }
 
-            const translations = await loadTranslations(deps.language());
+            const translations = getTranslations();
             const state = useTaskStore.getState();
             const digest = deps.reminderPlatform === 'ios' ? getDigestSchedule(state.settings) : null;
             const storedState = readNativeReminderState(input.storedState);
-
 
             const snoozeSlots = deps.reminderPlatform === 'ios' ? [...storedState.values()].filter((entry) =>
                 entry.kind === 'snooze' && (entry.fireAtMs > Date.now() || !entry.armed)).length : 0;
@@ -319,7 +238,6 @@ export function createReminderMethods(deps: ReminderDeps) {
                 context: { releaseCheck: 'v1.3.9/selective-task-reminder', outcome: 'planned', count: selectiveCount } });
             const requests = new Map([...plan.recurring, ...plan.oneShot].map((request) => [request.key, request]));
             const nowMs = Date.now();
-
 
             let taskById: Map<string, Task> | null = null;
             let projectById: Map<string, Project> | null = null;
@@ -350,7 +268,6 @@ export function createReminderMethods(deps: ReminderDeps) {
 
                         withdrawnDelivered.push({ key, id: entry.id, reason: 'expired' });
                     } else if (entry.fireAtMs >= nowMs - DELIVERED_RETENTION_MS) {
-
 
                         const missed = Boolean(input.fired) && entry.fireAtMs <= nowMs;
                         if (!entry.armed || (remakeAll && (entry.fireAtMs > nowMs || missed))
@@ -423,7 +340,6 @@ export function createReminderMethods(deps: ReminderDeps) {
             };
         },
 
-
         async completeReminderTask(input: { requestId: string; taskId: string }): Promise<NativeHostResult<ReminderCompletion>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -439,7 +355,6 @@ export function createReminderMethods(deps: ReminderDeps) {
             });
         },
 
-
         async snoozeReminder(input: { requestId: string; requestedAt: number; details: Record<string, unknown> }): Promise<NativeHostResult<NativeReminderAlarm>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -453,7 +368,6 @@ export function createReminderMethods(deps: ReminderDeps) {
                 { ok: true, value: alarm }
             ));
         },
-
 
         planReminderSnooze(input: { storedState: string | null; alarm: NativeReminderAlarm; permissionGranted: boolean; fired?: number[] }): NativeHostResult<{
             schedule: NativeReminderAlarm[];
@@ -484,7 +398,6 @@ export function createReminderMethods(deps: ReminderDeps) {
             return { ok: true, value: { schedule: [snoozeAlarm(key, entry)], stateAhead, state: writeNativeReminderState(new Map(state).set(key, { ...entry, armed: true })) } };
         },
 
-
         routeNotificationOpen(payload: Record<string, unknown>): NativeHostResult<NotificationOpenRoute> {
             if (!isObjectRecord(payload)) return fail('INVALID_INPUT', 'A notification payload object is required');
             return {
@@ -499,57 +412,8 @@ export function createReminderMethods(deps: ReminderDeps) {
             };
         },
     };
-    const savedCompletion = (request: ReminderCompletionRequest): NativeHostResult<ReminderCompletion> | null => {
-        const saved = receipts.saved<unknown>(request.requestId, completionPayload(request));
-        return saved ? completionResult(saved) : null;
-    };
-    const savedSnooze = (request: ReminderSnoozeRequest, expected: NativeReminderAlarm): NativeHostResult<NativeReminderAlarm> | null => {
-        const saved = receipts.saved<unknown>(request.requestId, snoozePayload(request));
-        return saved ? snoozeResult(saved, expected) : null;
-    };
     return {
         ...methods,
 
-        previewReminderSnooze: previewSnooze,
-        async commitReminderSnooze(input: unknown): Promise<NativeHostResult<NativeReminderAlarm>> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const expected = previewSnooze(input); if (!expected.ok) return expected;
-            const request = snoozeRequest(input)!;
-            return savedSnooze(request, expected.value) ?? snoozeResult(await methods.snoozeReminder(request), expected.value);
-        },
-        probeReminderSnoozeOutcome(input: unknown): NativeHostResult<NativeReminderAlarm> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const expected = previewSnooze(input); if (!expected.ok) return expected;
-            return savedSnooze(snoozeRequest(input)!, expected.value) ?? unknownSnooze();
-        },
-        async retryReminderSnooze(input: unknown): Promise<NativeHostResult<NativeReminderAlarm>> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const expected = previewSnooze(input); if (!expected.ok) return expected;
-            const request = snoozeRequest(input)!;
-            return savedSnooze(request, expected.value) ?? snoozeResult(await receipts.run<NativeReminderAlarm>(
-                request.requestId, snoozePayload(request), async () => unknownSnooze()), expected.value);
-        },
-
-        async commitReminderCompletion(input: unknown): Promise<NativeHostResult<ReminderCompletion>> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const request = completionRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A bounded reminder completion request is required');
-            return savedCompletion(request) ?? completionResult(await methods.completeReminderTask(request));
-        },
-
-        probeReminderCompletionOutcome(input: unknown): NativeHostResult<ReminderCompletion> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const request = completionRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A bounded reminder completion request is required');
-            return savedCompletion(request) ?? unknownCompletion();
-        },
-
-        async retryReminderCompletion(input: unknown): Promise<NativeHostResult<ReminderCompletion>> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const request = completionRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A bounded reminder completion request is required');
-            return savedCompletion(request) ?? completionResult(await receipts.run<ReminderCompletion>(
-                request.requestId, completionPayload(request), async () => unknownCompletion()));
-        },
     };
 }

@@ -75,7 +75,6 @@ import {
     type SyncSecretAccessibility,
 } from '@mindwtr/core';
 
-
 export type HostKeyValue = {
     get(key: string): Promise<string | null>;
     set(key: string, value: string): Promise<void>;
@@ -123,13 +122,11 @@ const IOS_SERVER_ANSWER_WINDOW_MS = 20_000;
 const IOS_REMOTE_WRITE_RETRY_MARGIN_MS = 1_000;
 const NATIVE_DROPBOX_SEEN_KEY = 'mindwtr-native-dropbox-seen';
 
-
 type HostCryptoCall = (request: Record<string, unknown>) => Promise<Uint8Array>;
 
 const unavailableCipher = (): never => {
     throw new Error('Sync encryption is not available on this build yet');
 };
-
 
 export const createHostSyncCrypto = (call: HostCryptoCall | undefined): SyncCryptoPrimitives => {
     if (!call) {
@@ -154,11 +151,9 @@ export const createHostSyncCrypto = (call: HostCryptoCall | undefined): SyncCryp
     };
 };
 
-
 const EXTERNAL_CALENDARS_KEY = 'mindwtr-external-calendars';
 
 type ExternalCalendar = NonNullable<AppData['settings']['externalCalendars']>[number];
-
 
 export const createDeadlineFetch = (send: typeof fetch) => {
     let deadline: number | null = null;
@@ -174,7 +169,6 @@ const unavailable = (what: string) => async (): Promise<never> => {
     throw new Error(`${what} is not available on this build yet`);
 };
 
-
 export type HostDocumentCall = (request: Record<string, unknown>, bytes?: Uint8Array) => Promise<{ value: unknown; bytes: Uint8Array | null }>;
 
 export type HostSyncLockCall = (request: Record<string, unknown>) => Promise<unknown>;
@@ -182,7 +176,6 @@ export type HostSyncLockCall = (request: Record<string, unknown>) => Promise<unk
 const refusePath = (): never => {
     throw new Error('File Sync paths (file://) are not available on this host: pick a folder in Settings › Sync');
 };
-
 
 export const createHostSafPort = (call: HostDocumentCall): MobileFileSyncSafPort => ({
     listChildren: async (uri) => (await call({ op: 'listChildren', uri })).value as Awaited<ReturnType<MobileFileSyncSafPort['listChildren']>>,
@@ -199,14 +192,13 @@ export const createHostSafPort = (call: HostDocumentCall): MobileFileSyncSafPort
     rename: async (uri, name) => (await call({ op: 'rename', uri, name })).value as { uri: string; name: string },
 });
 
-
 export const isNativeIosSelfHostedProvider = (value: string | null | undefined): boolean => {
     const provider = value?.trim() || null;
     return (provider === null || provider === 'selfhosted') && normalizeCloudProvider(provider) === 'selfhosted';
 };
 
 export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionState?: ReturnType<typeof createSyncEncryptionStateStore>) => {
-    const platform = (globalThis as typeof globalThis & { __mindwtrHostPlatform?: unknown }).__mindwtrHostPlatform === 'ios' ? 'ios' : 'android';
+    const platform = 'android';
     const cloudKitBinding = platform === 'ios' ? bindings.cloudKit : undefined;
     if (platform === 'ios' && typeof bindings.retireLocalAttachment !== 'function') {
         throw new Error('Foreground sync requires owned attachment cleanup on this iOS build');
@@ -216,7 +208,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         throw new Error('Foreground sync requires native attachment files on this iOS build');
     }
 
-
     if (!channels) setSha256HexProvider((bytes) => bytesToHex(sha256(bytes)));
     const { keyValue } = bindings;
     const storage = {
@@ -225,12 +216,10 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         removeItem: (key: string) => keyValue.remove(key),
     };
 
-
     const logLine = (level: 'info' | 'warn', message: string, context?: { scope?: string; extra?: Record<string, unknown>; force?: boolean }) =>
         bindings.appendLog(buildDiagnosticsLogEntry(level, message, context), context?.force).catch(() => null);
     const logError = (error: unknown, context: { scope: string; url?: string; extra?: Record<string, unknown> }) =>
         bindings.appendLog(buildDiagnosticsErrorEntry(error, context)).catch(() => null);
-
 
     const secretStorage: SyncSecretStoragePort = {
         isAvailable: async () => true,
@@ -294,7 +283,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
 
     const crypto = createHostSyncCrypto((globalThis as { __mindwtrCryptoCall?: HostCryptoCall }).__mindwtrCryptoCall);
 
-
     const documentCall = (globalThis as { __mindwtrDocumentCall?: HostDocumentCall }).__mindwtrDocumentCall;
     const syncLockCall = (globalThis as { __mindwtrSyncLockCall?: HostSyncLockCall }).__mindwtrSyncLockCall;
 
@@ -343,7 +331,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         } : null),
     });
 
-
     const transitions = createSyncEncryptionService<MobileFileSyncLease | NativeFileSyncLease>({
         readTrustedLocalData: async () => {
             await flushPendingSave();
@@ -385,7 +372,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         } : {}),
     });
 
-
     let fileCycle: { outcome: string | null; provider: string; retained: number } | null = null;
     const takeFileCycle = () => {
         const ended = fileCycle;
@@ -413,7 +399,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
     };
 
     const networkListeners = new Set<(state: MobileSyncNetworkState) => void>();
-
 
     const attachments = channels ? createNativeAttachments({
         ...(cloudKitBinding ? { cloudKit: cloudKitBinding.assets } : {}),
@@ -465,7 +450,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
             readTokenOf: (data) => bindings.localData().readTokenOf(data),
             prepareSave: (data) => bindings.localData().prepareSaveRows(data),
         },
-
 
         ...(platform === 'android' ? { sliceYield: () => new Promise<void>((resolve) => { setTimeout(resolve, 0); }) } : {}),
         log: {
@@ -565,10 +549,8 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         },
     });
 
-
     let configured = false;
     let cycles = 0;
-
 
     let contentRevision = 0;
     const storeReferences = (): unknown[] => {
@@ -599,7 +581,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
     };
     const state = () => {
         const current = badge();
-
 
         return { type: 'sync', badge: current, color: current === 'hidden' ? null : einkSafeColor(SETTINGS_SYNC_BADGE_COLORS[current], themeDescriptor(useTaskStore.getState().settings.theme)?.statusPreset), cycles,
             contentRevision, active: service.getMobileSyncActivityState() === 'syncing' };
@@ -682,7 +663,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         }
         return backend;
     };
-
 
     const performSync: NativeSyncSettingsHost['performSync'] = async (syncPathOverride, options) => {
         if (fatalCleanupError) throw fatalCleanupError;
@@ -874,7 +854,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         } finally { iosAutomaticFrame = null; }
     };
 
-
     const syncChangeObservation = () => ({ pending: hasPendingLocalChange() });
 
     const syncChangeSchedule = (eligible: boolean, backend?: 'file'): { delayMs: number | null } => {
@@ -941,7 +920,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         },
     });
 
-
     const logSelectedEncryptionCompleted = async (operation: 'enable' | 'upgrade' | 'change' | 'disable' | 'abandon' | 'recheck'): Promise<void> => {
         if (platform !== 'ios' || (settingsHost.encryption.mode !== 'saved-webdav-enable-unlock'
             && settingsHost.encryption.mode !== 'saved-webdav' && settingsHost.encryption.mode !== 'saved-webdav-or-local')) return;
@@ -981,10 +959,8 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         },
         performSync,
 
-
         answersMissingFilesQuestion: platform === 'android',
         defersMissingFilesQuestion: platform === 'ios',
-
 
         ...(bindings.pickSyncFolder ? { pickSyncFolder: bindings.pickSyncFolder } : documentCall ? {
             pickSyncFolder: async () => {
@@ -1070,10 +1046,8 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         },
     };
 
-
     let triggers: MobileSyncTriggers | null = null;
     let online: boolean | null = null;
-
 
     const showSyncIssue = (classification: string) => {
         const t = bindings.translate;
@@ -1089,7 +1063,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         } as Record<string, string>)[classification] ?? 'settings.syncFailureGeneric';
         bindings.emit({ type: 'toast', title: t('settings.syncBadgeWarning'), message: t(key), tone: 'warning', durationMs: 5200, action: t('common.open'), open: 'sync' });
     };
-
 
     const pullSync = async () => {
         const outcome = await runManualPullSync({
@@ -1126,7 +1099,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
         selectedBackend: () => service.getMobileSelectedSyncBackend(),
 
         waitForSyncIdle: () => service.waitForMobileSyncIdle(),
-
 
         start(appState: string) {
             if (platform === 'ios') throw new Error('Automatic sync is not available on this iOS build');
@@ -1176,7 +1148,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
             return state();
         },
 
-
         async backgroundSync(trigger: MobileBackgroundSyncTrigger, stored: number, deadlineMs = 0) {
             if (platform === 'ios') throw new Error('Background sync is not available on this iOS build');
             imported += stored;
@@ -1185,7 +1156,6 @@ export const createNativeSync = (bindings: NativeSyncBindings, fileEncryptionSta
             else await runner.run('scheduled');
             return { schedule: await backgroundSyncWanted() };
         },
-
 
         network(next: MobileSyncNetworkState) {
             for (const listener of Array.from(networkListeners)) {

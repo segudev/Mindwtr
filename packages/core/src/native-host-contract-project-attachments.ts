@@ -84,7 +84,6 @@ const addedIds = (request: NativeProjectAttachmentWriteRequest, now: string): st
     return batch.kind === 'add' ? batch.added.map((attachment) => attachment.id) : null;
 };
 
-
 const writeEffect = (project: Project, request: NativeProjectAttachmentWriteRequest, ids: string[],
     deviceId: string, now: string, version: AttachmentWriteVersion) => version === 1
     ? projectAttachmentWriteEffect(project, request.intent, ids, deviceId, now)
@@ -150,10 +149,6 @@ function createAttachmentWriteMethods<V extends AttachmentWriteVersion>(deps: At
     const noun = version === 1 ? 'link' : 'file';
     const plural = version === 1 ? 'links' : 'files';
     return {
-        getProjectAttachmentEditOptions(input: { projectId: string }): NativeHostResult<{ revision: string;
-            project: { id: string } & NativeProjectAttachmentWriteToken; canEdit: boolean }> {
-            return readProjectAttachmentEditOptions(deps, input);
-        },
 
         probeProjectAttachmentWriteOutcome(input: AttachmentWriteRequest<V>): NativeHostResult<NativeProjectAttachmentWriteResult> {
             const ready = deps.readiness();
@@ -217,39 +212,11 @@ function createAttachmentWriteMethods<V extends AttachmentWriteVersion>(deps: At
                 : fail('INVALID_INPUT', `Prepared Project ${noun} request or journal does not match`);
         },
 
-        async commitPreparedProjectAttachmentWrite(input: { request: AttachmentWriteRequest<V>;
-            prepared: PreparedAttachmentWrite<V> }): Promise<NativeHostResult<NativeProjectAttachmentWriteResult>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const prepared = readPrepared(input, version);
-            if (!prepared) return fail('INVALID_INPUT', `Prepared Project ${noun} request or journal does not match`);
-            const store = useTaskStore.getState();
-            const applied = version === 1 ? await store.commitPreparedProjectAttachmentWrite(prepared)
-                : await store.commitPreparedProjectFileRemoveWrite(prepared as NativePreparedProjectFileRemoveWrite);
-            if (!applied.success) return fail('STALE_REVISION', `Prepared Project ${noun} edit conflicts with current data`);
-            try {
-                if (useTaskStore.getState().persistenceFailure) await useTaskStore.getState().retryPersistence();
-            } catch { return fail('SAVE_FAILED', `Could not save Project ${plural}`); }
-            const saved = await deps.save();
-            return saved.ok ? { ok: true, value: prepared.result } : fail('SAVE_FAILED', `Could not save Project ${plural}`);
-        },
     };
 }
-
 
 export function createProjectAttachmentWriteMethods(deps: AttachmentWriteDependencies) {
     return createAttachmentWriteMethods(deps, 1);
-}
-
-
-export function createProjectFileRemoveWriteMethods(deps: AttachmentWriteDependencies) {
-    const methods = createAttachmentWriteMethods(deps, 2);
-    return {
-        probeProjectFileRemoveWriteOutcome: methods.probeProjectAttachmentWriteOutcome,
-        prepareProjectFileRemoveWrite: methods.prepareProjectAttachmentWrite,
-        validatePreparedProjectFileRemoveWrite: methods.validatePreparedProjectAttachmentWrite,
-        commitPreparedProjectFileRemoveWrite: methods.commitPreparedProjectAttachmentWrite,
-    };
 }
 
 

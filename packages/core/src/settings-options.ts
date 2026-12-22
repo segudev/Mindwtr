@@ -1,7 +1,4 @@
-import { SUPPORTED_LANGUAGES } from './i18n/i18n-constants';
-import type { AIProviderId, AIReasoningEffort } from './ai/types';
 import type {
-    AiSettings,
     AppearanceSettings,
     AppData,
     GtdSettings,
@@ -10,7 +7,6 @@ import type {
 } from './types';
 
 type ThemeValue = NonNullable<AppData['settings']['theme']>;
-type LanguageValue = NonNullable<AppData['settings']['language']>;
 type WeekStartValue = NonNullable<AppData['settings']['weekStart']>;
 type TimeFormatValue = NonNullable<AppData['settings']['timeFormat']>;
 type KeybindingStyleValue = NonNullable<AppData['settings']['keybindingStyle']>;
@@ -20,10 +16,6 @@ type MobileQuickAccessViewValue = NonNullable<AppearanceSettings['mobileQuickAcc
 type FocusGroupByValue = NonNullable<GtdSettings['focusGroupBy']>;
 type DefaultProjectFlowModeValue = NonNullable<GtdSettings['defaultProjectFlowMode']>;
 type DefaultTaskAreaModeValue = NonNullable<GtdSettings['defaultAreaMode']>;
-type SpeechToTextSettings = NonNullable<AiSettings['speechToText']>;
-type SpeechToTextProviderValue = NonNullable<SpeechToTextSettings['provider']>;
-type SpeechToTextModeValue = NonNullable<SpeechToTextSettings['mode']>;
-type SpeechToTextFieldStrategyValue = NonNullable<SpeechToTextSettings['fieldStrategy']>;
 
 const THEME_VALUE_FLAGS: Record<ThemeValue, true> = {
     light: true,
@@ -103,43 +95,14 @@ const DEFAULT_TASK_AREA_MODE_VALUE_FLAGS: Record<DefaultTaskAreaModeValue, true>
     active: true,
 };
 
-const AI_PROVIDER_VALUE_FLAGS: Record<AIProviderId, true> = {
-    gemini: true,
-    openai: true,
-    anthropic: true,
-    'openai-compatible': true,
-};
 
-const AI_REASONING_EFFORT_VALUE_FLAGS: Record<AIReasoningEffort, true> = {
-    minimal: true,
-    low: true,
-    medium: true,
-    high: true,
-};
 
-const STT_PROVIDER_VALUE_FLAGS: Record<SpeechToTextProviderValue, true> = {
-    openai: true,
-    gemini: true,
-    whisper: true,
-    parakeet: true,
-};
 
-const STT_MODE_VALUE_FLAGS: Record<SpeechToTextModeValue, true> = {
-    smart_parse: true,
-    transcribe_only: true,
-};
 
-const STT_FIELD_STRATEGY_VALUE_FLAGS: Record<SpeechToTextFieldStrategyValue, true> = {
-    smart: true,
-    title_only: true,
-    description_only: true,
-};
 
 export const SETTINGS_THEME_VALUES = Object.keys(THEME_VALUE_FLAGS) as ThemeValue[];
 export const SETTINGS_THEME_VALUE_SET = new Set<ThemeValue>(SETTINGS_THEME_VALUES);
 
-export const SETTINGS_LANGUAGE_VALUES: LanguageValue[] = [...SUPPORTED_LANGUAGES, 'system'];
-export const SETTINGS_LANGUAGE_VALUE_SET = new Set<LanguageValue>(SETTINGS_LANGUAGE_VALUES);
 
 export const SETTINGS_WEEK_START_VALUES = Object.keys(WEEK_START_VALUE_FLAGS) as WeekStartValue[];
 export const SETTINGS_WEEK_START_VALUE_SET = new Set<WeekStartValue>(SETTINGS_WEEK_START_VALUES);
@@ -168,20 +131,10 @@ export const SETTINGS_DEFAULT_PROJECT_FLOW_MODE_VALUE_SET = new Set<DefaultProje
 export const SETTINGS_DEFAULT_TASK_AREA_MODE_VALUES = Object.keys(DEFAULT_TASK_AREA_MODE_VALUE_FLAGS) as DefaultTaskAreaModeValue[];
 export const SETTINGS_DEFAULT_TASK_AREA_MODE_VALUE_SET = new Set<DefaultTaskAreaModeValue>(SETTINGS_DEFAULT_TASK_AREA_MODE_VALUES);
 
-export const AI_PROVIDER_VALUES = Object.keys(AI_PROVIDER_VALUE_FLAGS) as AIProviderId[];
-export const AI_PROVIDER_VALUE_SET = new Set<AIProviderId>(AI_PROVIDER_VALUES);
 
-export const AI_REASONING_EFFORT_VALUES = Object.keys(AI_REASONING_EFFORT_VALUE_FLAGS) as AIReasoningEffort[];
-export const AI_REASONING_EFFORT_VALUE_SET = new Set<AIReasoningEffort>(AI_REASONING_EFFORT_VALUES);
 
-export const STT_PROVIDER_VALUES = Object.keys(STT_PROVIDER_VALUE_FLAGS) as SpeechToTextProviderValue[];
-export const STT_PROVIDER_VALUE_SET = new Set<SpeechToTextProviderValue>(STT_PROVIDER_VALUES);
 
-export const STT_MODE_VALUES = Object.keys(STT_MODE_VALUE_FLAGS) as SpeechToTextModeValue[];
-export const STT_MODE_VALUE_SET = new Set<SpeechToTextModeValue>(STT_MODE_VALUES);
 
-export const STT_FIELD_STRATEGY_VALUES = Object.keys(STT_FIELD_STRATEGY_VALUE_FLAGS) as SpeechToTextFieldStrategyValue[];
-export const STT_FIELD_STRATEGY_VALUE_SET = new Set<SpeechToTextFieldStrategyValue>(STT_FIELD_STRATEGY_VALUES);
 
 
 export const isSettingsSyncGroupEnabled = (

@@ -148,12 +148,6 @@ export function createAreaOrderMethods(deps: {
             return isNativeJsonWithinBytes(value) ? { ok: true, value }
                 : fail('INVALID_INPUT', 'Area manager exceeds the bounded native response');
         },
-        probeAreaOrderOutcome(input: NativeAreaOrderRequest): NativeHostResult<NativeAreaOrderResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Area order outcome is unknown; refresh before saving again')
-                : fail('INVALID_INPUT', 'A bounded Area order request is required');
-        },
         prepareAreaOrder(input: NativeAreaOrderRequest): NativeHostResult<NativeAreaOrderPreparation> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -178,11 +172,6 @@ export function createAreaOrderMethods(deps: {
             return frozen && readPrepared({ request, prepared: frozen })
                 ? { ok: true, value: { kind: 'prepared', prepared: frozen } }
                 : fail('INVALID_INPUT', 'Area order exceeds the bounded journal');
-        },
-        validatePreparedAreaOrder(input: { request: NativeAreaOrderRequest; prepared: NativePreparedAreaOrder }): NativeHostResult<NativeAreaOrderResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Area order request or journal does not match');
         },
         async commitPreparedAreaOrder(input: { request: NativeAreaOrderRequest; prepared: NativePreparedAreaOrder }): Promise<NativeHostResult<NativeAreaOrderResult>> {
             const ready = deps.readiness();

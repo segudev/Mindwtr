@@ -9,7 +9,7 @@ import {
     PROJECTS_SIDEBAR_WIDTH_STORAGE_KEY,
     PROJECTS_WORKSPACE_MIN_WIDTH,
 } from '../../../constants/layout';
-import { getWorkspaceCache } from '../../../lib/workspace-cache';
+import { getLocalStorage } from '../../../lib/local-storage';
 
 export {
     PROJECTS_SIDEBAR_COLLAPSED_WIDTH,
@@ -24,7 +24,7 @@ type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
 function resolveStorage(storage?: StorageLike | null): StorageLike | null {
     if (storage !== undefined) return storage ?? null;
-    return getWorkspaceCache();
+    return getLocalStorage();
 }
 
 export function getProjectsSidebarMaxWidth(containerWidth?: number) {

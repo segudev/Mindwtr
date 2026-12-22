@@ -5,12 +5,10 @@ import type { CloudProvider, PreparedStorePublish } from './sync-client-helpers'
 import type { CooperativePass } from './cooperative';
 import type { SyncBackend } from './sync-service-utils';
 import type { buildMergeSummaryLog } from './sync-log-utils';
-import type { SyncRemoteMutationFenceLease } from './sync-remote-fence';
 import type { SyncCryptoKdfParams, SyncKeyMaterial } from './sync-crypto';
 import type { SyncEncryptionRemoteReadLogInput } from './sync-encryption-diagnostics';
 import type { AttachmentTransferAdmission } from './attachment-transfer';
 import type { SqliteReadToken, SqliteStaleOption } from './sqlite-adapter';
-
 
 export type SyncEncryptionPosture = {
 
@@ -26,11 +24,10 @@ export type SyncEncryptionPosture = {
 
     noKeyError(): Error;
 
-
     onWeakEtagPlaintextRead?(etag: string | null): void;
 };
 
-export type SyncRunSkipReason = 'offline' | 'requeued' | 'unchanged' | 'pendingRemoteWriteBackoff' | 'remoteFenceBusy' | 'fileSyncLockBusy' | 'disabled';
+export type SyncRunSkipReason = 'offline' | 'requeued' | 'unchanged' | 'pendingRemoteWriteBackoff' | 'fileSyncLockBusy' | 'disabled';
 
 export type SyncRunResult = {
     success: boolean;
@@ -38,34 +35,23 @@ export type SyncRunResult = {
     error?: string;
     skipped?: SyncRunSkipReason;
 
-
     hadAttachmentWarning?: boolean;
-
 
     localWriteSkipped?: boolean;
 
-
     remoteWriteDeferred?: boolean;
-
 
     attachmentWriteDeferred?: boolean;
 
-
     fileAttachmentUploadBlocked?: 'too-large';
-
-
-    remoteFenceDeferred?: 'busy' | 'cleanup';
-
 
     fileSyncLockDeferred?: 'busy' | 'cleanup';
 
     fileSyncLockUnavailable?: boolean;
 
-
     fileGenerationCorrupt?: boolean;
 
     retryAfterMs?: number;
-
 
     activationMissingAttachments?: ActivationMissingAttachment[];
 };
@@ -79,14 +65,11 @@ export type ActivationMissingAttachment = {
     ownerTitle: string;
 };
 
-
 export type SyncRemoteWriteOutcome = {
     fingerprint?: string | null;
 
-
     serverMergedRemoteData?: boolean;
 } | void;
-
 
 export class SyncRemoteWriteConflict extends Error {
     constructor(message = 'Remote write conflict: another device wrote between read and write') {
@@ -95,33 +78,19 @@ export class SyncRemoteWriteConflict extends Error {
     }
 }
 
-
 export interface SyncBackendIO {
-
-
-    acquireRemoteMutationFence?(): Promise<SyncRemoteMutationFenceLease | null>;
-
 
     readRemote(): Promise<AppData | null | undefined>;
 
-
-    writeRemote(
-        sanitized: AppData,
-        assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>,
-    ): Promise<SyncRemoteWriteOutcome>;
-
+    writeRemote(sanitized: AppData): Promise<SyncRemoteWriteOutcome>;
 
     requiresRemoteRepair?(): boolean;
 
-
     readRemoteFingerprint?(): Promise<string | null>;
-
 
     getCachedRemoteFingerprint?(): string | null;
 
-
     adoptRemoteFingerprintForWrite?(fingerprint: string): boolean;
-
 
     syncAttachments?(data: AppData, helpers: SyncRunAttachmentHelpers): Promise<AppData | boolean | null | undefined>;
 
@@ -132,12 +101,9 @@ export type SyncStatusUpdates = Partial<Pick<AppSettings,
     'lastSyncAt' | 'lastSyncStatus' | 'lastSyncError' | 'lastSyncStats' | 'lastSyncHistory'
 >>;
 
-
 export interface SyncRunStorage {
 
-
     readPersistedLocal(options?: SqliteStaleOption): Promise<AppData>;
-
 
     persistLocal(data: AppData, options?: { token?: SqliteReadToken } & SqliteStaleOption): Promise<AppData | void>;
 
@@ -145,18 +111,15 @@ export interface SyncRunStorage {
 
     afterPersistLocal?(): Promise<void>;
 
-
     applyDataToStore?(data: AppData, prepared?: PreparedStorePublish): boolean | void;
 
     prepareLocalSave?(data: AppData): CooperativePass<void> | undefined;
 
     prepareStorePublish?(data: AppData): CooperativePass<PreparedStorePublish>;
 
-
     persistSyncStatus(updates: SyncStatusUpdates): Promise<void>;
     readFastSyncState(scope: string): Promise<FastSyncState | null>;
     writeFastSyncState(state: FastSyncState): Promise<void>;
-
 
     readUnreachableAttachments?(): Promise<string | null>;
     writeUnreachableAttachments?(raw: string): Promise<void>;
@@ -176,7 +139,6 @@ export type SyncPayloadTraceEvent =
     | 'core-result'
     | 'post-attachment';
 
-
 export type SyncFollowUpReason = 'stale-local' | 'stale-db' | 'remote-conflict' | 'server-contribution'
     | 'remote-fence-busy' | 'remote-fence-release' | 'file-lock-busy';
 
@@ -195,7 +157,6 @@ export type SyncRunDiagnosticEvent = {
     extra?: Record<string, string>;
 };
 
-
 export interface SyncRunNotifier {
     setStep(step: string): void;
     logInfo(message: string, extra?: Record<string, string>): void;
@@ -205,9 +166,7 @@ export interface SyncRunNotifier {
 
     sanitizeLogMessage(message: string): string;
 
-
     logSyncError(error: unknown, context: { backend: string; step: string; url?: string }): Promise<string | null | undefined>;
-
 
     logMergeSummary(log: NonNullable<ReturnType<typeof buildMergeSummaryLog>>): void;
 
@@ -217,10 +176,8 @@ export interface SyncRunNotifier {
 
     yieldToUi?(): Promise<void>;
 
-
     sliceYield?(): Promise<void>;
 }
-
 
 export interface SyncRunStoreBridge {
     getLastDataChangeAt(): number;
@@ -244,16 +201,13 @@ export type SyncRunCycleSetup =
 
         fastSyncScope: string | null;
 
-
         locationScope?: string | null;
     };
 
 export type SyncRunErrorContext = {
     step: string;
 
-
     getWroteLocal(): boolean;
-
 
     persistPreSyncedData(): Promise<void>;
 };
@@ -264,20 +218,13 @@ export type SyncRunAttachmentHelpers = {
 
     ensureLocalSnapshotFresh(): void;
 
-
-    assertRemoteMutationFenceHeld?(minRemainingMs?: number): Promise<void>;
-
     activationProbe: boolean;
-
 
     activationContinuation?: boolean;
 
-
     onTransferBatchDeferred?: () => void;
 
-
     phase?: SyncRunAttachmentPhase;
-
 
     transferAdmission?: AttachmentTransferAdmission;
 };
@@ -285,10 +232,8 @@ export type SyncRunAttachmentHelpers = {
 export type SyncRunAttachmentCleanupContext = {
     setStep(step: string): void;
 
-
     ensureLocalSnapshotFresh(expectedData?: AppData): void;
     ensureNetworkStillAvailable(): Promise<void>;
-    assertRemoteMutationFenceHeld(minRemainingMs?: number): Promise<void>;
 };
 
 export type SyncRunErrorStatusDetails = {
@@ -303,19 +248,14 @@ export type SyncRunSuccessInfo = {
     status: 'success' | 'conflict';
     wroteLocal: boolean;
 
-
     localWriteSkipped?: boolean;
 
-
     getLocalSnapshotChangeAt(): number;
-
 
     acceptCoveredSnapshot(expectedData: AppData): boolean;
 };
 
-
 export interface SyncRunPlatformHooks {
-
 
     setupCycle(context: {
         setStep(step: string): void;
@@ -324,32 +264,25 @@ export interface SyncRunPlatformHooks {
 
     requestFollowUp(): void;
 
-
     requestFollowUpAfter?(delayMs: number): void;
 
     requestFileSyncLockBusyFollowUpAfter?(delayMs: number, nextAttempt: number): void;
 
-
     ensureNetworkStillAvailable?(): Promise<void> | void;
-
 
     acceptCoveredSnapshot?(expectedData: AppData): boolean;
 
     onStaleSnapshot?(details: { localSnapshotChangeAt: number; currentChangeAt: number; step: string }): void;
 
-
     shouldRunAttachmentPhase?(data: AppData, phase: SyncRunAttachmentPhase): Promise<boolean>;
-
 
     hasDeferredAttachmentWork?(): boolean;
 
     onMergePhaseStart?(): void;
 
-
     isCycleAborted?(): boolean;
 
     cleanupAttachmentTempFiles?(data: AppData): Promise<void>;
-
 
     runAttachmentCleanup?(
         data: AppData,
@@ -358,54 +291,39 @@ export interface SyncRunPlatformHooks {
 
     formatErrorMessage(error: unknown, backend: SyncBackend): string;
 
-
     handleRunErrorBeforeRequeue?(error: unknown, context: SyncRunErrorContext): Promise<SyncRunResult | null>;
-
 
     handleRunErrorAfterRequeue?(error: unknown, context: SyncRunErrorContext): Promise<SyncRunResult | null>;
 
-
     finalizeErrorStatus(details: SyncRunErrorStatusDetails): Promise<void>;
 
-
     finalizeSuccess(mergedData: AppData, info: SyncRunSuccessInfo): Promise<void> | void;
-
 
     onUnchangedSkip?(localSnapshotChangeAt: number): void | Promise<void>;
 }
 
-
 export type SyncRunPolicy = {
-
 
     preSyncAttachmentsBeforeFastCheck: boolean;
 
-
     carryIdleCycleSnapshot?: boolean;
-
 
     enableReadCheckSkip: boolean;
 
-
     postMergeAttachmentErrorPolicy: 'warn' | 'fail';
-
 
     attachmentPhasesEnabled: boolean;
 };
 
 export type SyncRunOptions = {
 
-
     manual?: boolean;
-
 
     activationProbe?: boolean;
 
     fileSyncLockBusyRetryAttempt?: number;
 
-
     ignorePendingRemoteWriteBackoff?: boolean;
-
 
     acceptMissingAttachmentIds?: readonly string[];
 };
@@ -421,7 +339,6 @@ export interface SyncRunPorts {
     now?: () => Date;
 
     attachmentCleanupIntervalMs?: number;
-
 
     performSyncCycle?: (io: SyncCycleIO) => Promise<SyncCycleResult>;
 };

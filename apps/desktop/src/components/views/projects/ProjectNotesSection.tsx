@@ -39,7 +39,6 @@ type ProjectNotesSectionProps = {
     onRemoveAttachment: (attachmentId: string) => void;
     onUpdateNotes: (notes: string) => void;
     t: (key: string) => string;
-    language: string;
     readOnly?: boolean;
     readOnlyHint?: string;
     showHeading?: boolean;
@@ -59,7 +58,6 @@ export function ProjectNotesSection({
     onRemoveAttachment,
     onUpdateNotes,
     t,
-    language,
     readOnly = false,
     readOnlyHint,
     showHeading = true,
@@ -85,7 +83,7 @@ export function ProjectNotesSection({
     });
     const notesUndoRef = useRef<Array<{ value: string; selection: MarkdownSelection }>>([]);
     const [notesUndoDepth, setNotesUndoDepth] = useState(0);
-    const resolvedDirection = resolveAutoTextDirection([project.title, draftNotes].filter(Boolean).join(' '), language);
+    const resolvedDirection = resolveAutoTextDirection([project.title, draftNotes].filter(Boolean).join(' '));
     const isRtl = resolvedDirection === 'rtl';
 
     useEffect(() => {

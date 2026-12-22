@@ -1,8 +1,8 @@
 import { DEFAULT_PROJECT_COLOR } from './color-constants';
 import { logInfo } from './logger';
-import { normalizeFocusTaskLimit } from './focus-utils';
+
 import { safeParseDate } from './date';
-import { countFocusedTasksBeforeBoundary } from './task-utils';
+
 import {
     answerProcessInboxStep,
     buildProcessInboxDecisionRequest,
@@ -23,17 +23,16 @@ import {
 import type { ProcessInboxPlan } from './process-inbox-plan';
 import { resolveProcessInboxPlan } from './process-inbox-plan';
 import { resolveProcessInboxWorkflowEvent } from './process-inbox-workflow';
-import { projectNextRecurringTask, type RecurrenceProjection } from './recurrence';
+import { type RecurrenceProjection } from './recurrence';
 import { findSelectableProjectByTitleAndArea } from './project-utils';
 import { buildNewProject } from './store-projects/project-actions';
 import { buildNewTask } from './task-creation';
-import { getTaskReminderDefault } from './task-reminder-policy';
-import { createProjectOrderReserver, ensureDeviceId, getNextProjectOrder, getTaskOrder, nextRevision } from './store-helpers';
+
+import { createProjectOrderReserver, getNextProjectOrder, nextRevision } from './store-helpers';
 import { planTaskUpdateEffects, prepareTaskUpdatesForStore } from './store-tasks';
 import { taskEditValuesEqual } from './json-value-equality';
-import type { PreparedInboxEffect, TaskStore } from './store-types';
+import type { PreparedInboxEffect } from './store-types';
 import type { AppData, Area, Project, Section, Task } from './types';
-import { generateUUID } from './uuid';
 
 export type NativeInboxCommitRequest = {
     sessionId: string; taskId: string; step: string; decision: { choice: string }; requestId: string;
@@ -169,26 +168,6 @@ export const isNativeInboxWriteRequest = (value: unknown, kind?: 'commit' | 'ski
             && value.decision.choice.length <= 100;
     }
     return exactKeys(value, ['sessionId', 'taskId', 'requestId']);
-};
-
-const minimalSettings = (settings: AppData['settings']): AppData['settings'] => JSON.parse(JSON.stringify({
-    deviceId: settings.deviceId,
-    features: { priorities: settings.features?.priorities, timeEstimates: settings.features?.timeEstimates },
-    gtd: {
-        inboxProcessing: settings.gtd?.inboxProcessing,
-        taskEditor: { hidden: settings.gtd?.taskEditor?.hidden },
-        defaultScheduleTime: settings.gtd?.defaultScheduleTime,
-        defaultProjectFlowMode: settings.gtd?.defaultProjectFlowMode,
-        defaultAreaMode: settings.gtd?.defaultAreaMode,
-        defaultAreaId: settings.gtd?.defaultAreaId,
-        focusTaskLimit: settings.gtd?.focusTaskLimit,
-        viewSections: settings.gtd?.viewSections,
-    },
-}));
-const futureBoundary = (now: string): string => {
-    const end = new Date(now);
-    end.setHours(23, 59, 59, 999);
-    return end.toISOString();
 };
 
 type PlanningContext = {
@@ -431,135 +410,6 @@ const planWrite = ({ request, witness, parseTitle, nextId, allowMembershipDiscov
     };
     return { effect, result, decisionRequest, preparedDecision };
 };
-
-
-export function prepareNativeInboxWrite(input: {
-    request: NativeInboxWriteRequest;
-    source: Task;
-    mode: ProcessInboxMode;
-    answers: ProcessInboxAnswers;
-    draft: ProcessInboxDraft;
-    plan: ProcessInboxPlan;
-    committed: ProcessInboxCommitted | null;
-    decisionKind: ProcessInboxCommitKind | 'convert' | null;
-    state: TaskStore;
-    parseTitle: (title: string) => ProcessInboxParsedTitle;
-}): NativeInboxPreparation {
-    const { request, state, source } = input;
-    if (!isNativeInboxWriteRequest(request)) throw new Error('Invalid Inbox request');
-    const preparedAt = new Date().toISOString();
-    const boundary = futureBoundary(preparedAt);
-    const preparedOffsetMinutes = new Date(preparedAt).getTimezoneOffset();
-    const boundaryOffsetMinutes = new Date(boundary).getTimezoneOffset();
-    const preparedLocalDay = new Date(Date.parse(preparedAt) - preparedOffsetMinutes * 60_000).toISOString().slice(0, 10);
-    const device = ensureDeviceId(state.settings);
-    const parser: ParserRecord[] = [];
-    const parseTitle = (title: string): ProcessInboxParsedTitle => {
-        const existing = parser.find((record) => record.input === title);
-        if (existing) return existing.parsed;
-        if (title.length > 10_000 || parser.length >= 12) throw new Error('Inbox title parser limit exceeded');
-        const parsed = input.parseTitle(title);
-        parser.push({ input: title, parsed });
-        return parsed;
-    };
-    const ids: string[] = [];
-    const nextId = () => {
-        if (ids.length >= Math.floor(LIMIT_BYTES / 38)) throw new Error('Inbox generated ID limit exceeded');
-        const id = generateUUID();
-        ids.push(id);
-        return id;
-    };
-    const lists: Lists = { tasks: state._allTasks, projects: state._allProjects,
-        sections: state._allSections, areas: state._allAreas };
-    const witness: NativeInboxWitness = {
-        source, mode: input.mode, answers: input.answers, draft: input.draft, plan: input.plan,
-        decisionKind: input.decisionKind, committed: input.committed, parser,
-        preparedAt, futureBoundary: boundary, preparedOffsetMinutes, boundaryOffsetMinutes, preparedLocalDay,
-        deviceIdBefore: state.settings.deviceId ?? null,
-        deviceIdToInitialize: device.updated ? device.deviceId : null,
-        settings: minimalSettings(state.settings), lists,
-        recurrenceProjection: input.decisionKind === 'complete' ? projectNextRecurringTask(source, preparedAt) : null,
-        ids, membership: null, undefinedFields: [],
-        focusCount: countFocusedTasksBeforeBoundary(state.tasks, boundary),
-        focusLimit: normalizeFocusTaskLimit(state.settings.gtd?.focusTaskLimit),
-    };
-    const taskReminderDefault = getTaskReminderDefault(state.settings);
-    const planned = planWrite({ request, witness, parseTitle, nextId, allowMembershipDiscovery: true, taskReminderDefault });
-    if (planned.reason !== undefined) return { kind: 'notice', reason: planned.reason,
-        ...('invalidDateCommands' in planned ? { invalidDateCommands: planned.invalidDateCommands } : {}) };
-    if (planned.decisionRequest) witness.decisionRequest = planned.decisionRequest;
-    if (planned.preparedDecision) {
-        witness.undefinedFields = undefinedFields(planned.preparedDecision);
-        witness.preparedDecision = planned.preparedDecision;
-    }
-    const reopened = planned.effect.projects.find((row) => row.before?.status === 'archived' && row.after.status === 'active');
-    if (reopened) {
-        witness.membership = { projectId: reopened.after.id,
-            taskIds: state._allTasks.filter((task) => task.projectId === reopened.after.id).map((task) => task.id).sort(),
-            sectionIds: state._allSections.filter((section) => section.projectId === reopened.after.id).map((section) => section.id).sort() };
-        planned.effect.guards.reactivation = witness.membership;
-    }
-
-
-    const relevantTasks = new Set<string>([
-        source.id,
-        ...planned.effect.tasks.flatMap((row) => [row.before?.id, row.after.id].filter((id): id is string => Boolean(id))),
-        ...planned.effect.guards.reactivation?.taskIds ?? [],
-        ...(planned.effect.guards.recurringDuplicate ? [planned.effect.guards.recurringDuplicate.id] : []),
-    ]);
-    for (const { projectId } of planned.effect.guards.taskOrders) {
-        const ranked = state._allTasks.filter((task) => task.projectId === projectId && !task.deletedAt)
-            .sort((left, right) => (getTaskOrder(right) ?? -1) - (getTaskOrder(left) ?? -1));
-        if (ranked[0]) relevantTasks.add(ranked[0].id);
-    }
-    const relevantProjects = new Set<string>([
-        ...planned.effect.projects.flatMap((row) => [row.before?.id, row.after.id].filter((id): id is string => Boolean(id))),
-        ...[source.projectId, input.draft.projectId, planned.effect.guards.selectedProject?.id,
-            planned.effect.guards.reactivation?.projectId].filter((id): id is string => Boolean(id)),
-    ]);
-    if (planned.effect.guards.projectOrder) {
-        const ranked = state._allProjects.filter((project) =>
-            (project.areaId ?? null) === planned.effect.guards.projectOrder!.areaId)
-            .sort((left, right) => (right.order ?? -1) - (left.order ?? -1));
-        if (ranked[0]) relevantProjects.add(ranked[0].id);
-    }
-    const relevantSections = new Set<string>([
-        ...planned.effect.sections.flatMap((row) => [row.before?.id, row.after.id].filter((id): id is string => Boolean(id))),
-        ...planned.effect.guards.reactivation?.sectionIds ?? [],
-
-        ...[source.sectionId, input.draft.sectionId].filter((id): id is string => Boolean(id)),
-    ]);
-    witness.lists = {
-        tasks: state._allTasks.filter((task) => relevantTasks.has(task.id)),
-        projects: state._allProjects.filter((project) => relevantProjects.has(project.id)),
-        sections: state._allSections.filter((section) => relevantSections.has(section.id)),
-        areas: state._allAreas.filter((area) => area.id === input.draft.areaId
-            || area.id === source.areaId || area.id === state.settings.gtd?.defaultAreaId
-            || area.id === planned.effect.guards.selectedArea?.id
-            || planned.effect.projects.some((row) => row.after.areaId === area.id)
-            || planned.effect.tasks.some((row) => row.after.areaId === area.id)),
-    };
-    let idIndex = 0;
-    const check = planWrite({ request, witness, taskReminderDefault, parseTitle: (title) => {
-        const record = parser.find((entry) => entry.input === title);
-        if (!record) throw new Error('Missing frozen Inbox parser result');
-        return record.parsed;
-    }, nextId: () => {
-        const id = ids[idIndex++];
-        if (!id) throw new Error('Missing frozen Inbox ID');
-        return id;
-    } });
-    if (check.reason !== undefined || idIndex !== ids.length
-        || !same(check.effect, planned.effect) || !same(check.result, planned.result)) {
-        throw new Error('Inbox effect exceeds the bounded witness');
-    }
-    const prepared = detach<NativePreparedInboxWrite>(JSON.parse(JSON.stringify({ version: 1, request, kind: planned.result.kind,
-        witness, effect: planned.effect, result: planned.result })));
-    if (!prepared) throw new Error('Inbox effect exceeds journal bounds');
-    if (!readNativePreparedInboxWrite({ request, prepared })) throw new Error('Inbox effect failed journal self-validation');
-    return { kind: 'prepared', prepared };
-}
-
 
 export function readNativePreparedInboxWrite(input: unknown): NativePreparedInboxWrite | null {
     const envelope = detach(input);

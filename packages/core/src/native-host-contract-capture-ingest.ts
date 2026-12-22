@@ -1,6 +1,3 @@
-
-
-
 import {
     buildContextAutomationNotification,
     createContextAutomationThrottle,
@@ -19,7 +16,6 @@ import {
     type PendingCaptureQueuePort,
     type PendingCaptureRecordPort,
 } from './pending-captures';
-import { isSandboxMode, isWorkspaceTransitionActive } from './sandbox';
 import { useTaskStore } from './store';
 
 type CaptureIngestDeps = {
@@ -28,7 +24,6 @@ type CaptureIngestDeps = {
     t: () => TranslateFn;
     requestIdPattern: RegExp;
 };
-
 
 const log: PendingCaptureLog = {
     info: (message, context) => logInfo(message, { scope: context.scope, context: context.extra }),
@@ -61,10 +56,8 @@ const isOptionalText = (value: unknown) => value === undefined || value === null
 
 export function createCaptureIngestMethods(deps: CaptureIngestDeps) {
 
-
     let drainChain: Promise<unknown> = Promise.resolve();
     const throttle = createContextAutomationThrottle();
-
 
     const flushDurably = async (): Promise<void> => {
         let saved = await deps.save();
@@ -76,7 +69,6 @@ export function createCaptureIngestMethods(deps: CaptureIngestDeps) {
     };
 
     return {
-
 
         async ingestPendingCaptures(input: {
             requestId: string;
@@ -98,7 +90,7 @@ export function createCaptureIngestMethods(deps: CaptureIngestDeps) {
             const { queue, lastApplied } = input;
             const unfinished = { owed: 0, queued: 0 };
             const run = drainChain.then(async () => {
-                if (isSandboxMode() || isWorkspaceTransitionActive()) return 0;
+                
                 const { addTask, updateTask, addProject, projects, areas, tasks, people, settings } = useTaskStore.getState();
                 return drainPendingCaptureQueue({
                     addTask,
@@ -130,44 +122,11 @@ export function createCaptureIngestMethods(deps: CaptureIngestDeps) {
                 thrown = error;
             }
 
-
             if (unfinished.owed > 0) return fail('SAVE_FAILED', `${unfinished.owed} queued item(s) stored but not yet saved, recorded or removed`);
             if (thrown !== undefined) return fail('ACTION_FAILED', thrown instanceof Error ? thrown.message : String(thrown));
             if (unfinished.queued > 0) return fail('ACTION_FAILED', `${unfinished.queued} queued item(s) left for a later drain`);
             return { ok: true, value: { ingested } };
         },
-
-
-        async ingestPendingAudio(input: {
-            queue: PendingCaptureQueuePort;
-            lastApplied: PendingCaptureRecordPort;
-            audio: PendingCaptureAudioPort;
-        }): Promise<NativeHostResult<{ ingested: number }>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || !isQueuePort(input.queue) || !isRecordPort(input.lastApplied) || !isAudioPort(input.audio)) {
-                return fail('INVALID_INPUT', 'A queue, a lastApplied record and an audio port with resolvePath, transcribe and delete are required');
-            }
-            const { queue, lastApplied, audio } = input;
-            const run = drainChain.then(async () => {
-                if (isSandboxMode() || isWorkspaceTransitionActive()) return 0;
-                const { addTask, updateTask, addProject, projects, areas, tasks, people, settings } = useTaskStore.getState();
-                return drainPendingCaptureQueue({
-                    addTask, updateTask, addProject, projects, areas, tasks, people, settings,
-                    getTasks: () => useTaskStore.getState()._allTasks,
-                    getProjects: () => useTaskStore.getState()._allProjects,
-                    flushPendingSave: flushDurably,
-                    queue, lastApplied, log, audio, audioOnly: true,
-                });
-            });
-            drainChain = run.catch(() => undefined);
-            try {
-                return { ok: true, value: { ingested: await run } };
-            } catch (error) {
-                return fail('ACTION_FAILED', error instanceof Error ? error.message : String(error));
-            }
-        },
-
 
         runContextAutomation(input: { url?: string | null; action?: string | null; context?: string | null }): NativeHostResult<{
             notification: ContextAutomationNotification | null;

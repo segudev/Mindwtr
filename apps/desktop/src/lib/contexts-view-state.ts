@@ -1,6 +1,6 @@
 import type { ContextOrTagMatchMode, TaskStatus } from '@mindwtr/core';
 import { CONTEXTS_AXES, sanitizeAxis, type ContextsGroupBy } from '../components/views/list/next-grouping';
-import { getWorkspaceCache } from './workspace-cache';
+import { getLocalStorage } from './local-storage';
 
 export const CONTEXTS_VIEW_STATE_STORAGE_KEY = 'mindwtr:view:contexts:v1';
 export const NO_CONTEXT_TOKEN = '__no_context__';
@@ -71,7 +71,7 @@ export function sanitizeContextsViewState(
 }
 
 export function readContextsViewState(): ContextsPersistedViewState {
-    const storage = getWorkspaceCache();
+    const storage = getLocalStorage();
     if (!storage) return DEFAULT_CONTEXTS_VIEW_STATE;
     try {
         const raw = storage.getItem(CONTEXTS_VIEW_STATE_STORAGE_KEY);
@@ -87,7 +87,7 @@ export function dispatchContextsViewSelection(selection: ContextsViewSelection):
         ...readContextsViewState(),
         ...selection,
     };
-    const storage = getWorkspaceCache();
+    const storage = getLocalStorage();
     if (storage) {
         try {
             storage.setItem(CONTEXTS_VIEW_STATE_STORAGE_KEY, JSON.stringify(nextState));

@@ -20,7 +20,6 @@ import {
     shallow,
     useTaskStore,
     isTaskInActiveProject,
-    isSandboxMode,
 } from '@mindwtr/core';
 import { cn } from '../../../lib/utils';
 import { isImeComposing } from '../../../lib/ime';
@@ -34,7 +33,7 @@ import { useTaskDisplayClock } from '../../../hooks/useTaskDisplayClock';
 import { fetchExternalCalendarEvents, summarizeExternalCalendarWarnings } from '../../../lib/external-calendar-events';
 import { resolveNonDoneTaskSortBy } from '@mindwtr/core';
 import { useLocalDayKey } from '../../../hooks/useLocalDayKey';
-import { getWorkspaceCache } from '../../../lib/workspace-cache';
+import { getLocalStorage } from '../../../lib/local-storage';
 import { filterVisibleReviewCalendarEvents } from '../calendar/use-calendar-external-events';
 
 type DailyReviewStep = 'today' | 'focus' | 'inbox' | 'waiting' | 'completed';
@@ -52,7 +51,7 @@ function loadStoredDailyReviewSession(): StoredReviewStepSession<DailyReviewStep
     const now = new Date();
     const stored = typeof window === 'undefined'
         ? null
-        : getWorkspaceCache()?.getItem(DAILY_REVIEW_STEP_STORAGE_KEY) ?? null;
+        : getLocalStorage()?.getItem(DAILY_REVIEW_STEP_STORAGE_KEY) ?? null;
     return parseStoredReviewStepSession(stored, DAILY_REVIEW_STEPS, { cadence: 'daily', now })
         ?? { step: 'today', startedAt: now.toISOString() };
 }
@@ -62,7 +61,6 @@ interface DailyReviewGuideModalProps {
 }
 
 export function DailyReviewGuideModal({ onClose }: DailyReviewGuideModalProps) {
-    const sandboxMode = isSandboxMode();
     const [reviewSession, setReviewSession] = useState<StoredReviewStepSession<DailyReviewStep>>(
         () => loadStoredDailyReviewSession(),
     );
@@ -101,14 +99,12 @@ export function DailyReviewGuideModal({ onClose }: DailyReviewGuideModalProps) {
 
     const projectMap = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
 
-
     const activeTasks = useMemo(
         () => tasks.filter((task) => !task.deletedAt && task.status !== 'reference' && isTaskInActiveProject(task, projectMap)),
         [projectMap, tasks],
     );
     const allContexts = getUsedTaskTokens(activeTasks, (task) => task.contexts, { prefix: '@' });
     const allTags = getUsedTaskTokens(activeTasks, (task) => task.tags, { prefix: '#' });
-
 
     const dailyBuckets = useMemo(
         () => getDailyReviewBuckets(tasks, projects, { now: today, sortBy, sections }),
@@ -129,7 +125,7 @@ export function DailyReviewGuideModal({ onClose }: DailyReviewGuideModalProps) {
     }, [currentStep, isProcessing]);
 
     useEffect(() => {
-        getWorkspaceCache()?.setItem(DAILY_REVIEW_STEP_STORAGE_KEY, JSON.stringify(reviewSession));
+        getLocalStorage()?.setItem(DAILY_REVIEW_STEP_STORAGE_KEY, JSON.stringify(reviewSession));
     }, [reviewSession]);
 
     useEffect(() => {
@@ -144,7 +140,7 @@ export function DailyReviewGuideModal({ onClose }: DailyReviewGuideModalProps) {
     }, [onClose]);
 
     useEffect(() => {
-        if (sandboxMode) return;
+        
         let cancelled = false;
         const loadCalendar = async () => {
             setExternalCalendarLoading(true);
@@ -171,7 +167,7 @@ export function DailyReviewGuideModal({ onClose }: DailyReviewGuideModalProps) {
         return () => {
             cancelled = true;
         };
-    }, [sandboxMode, today]);
+    }, [today]);
 
     const getEventsForDay = useCallback((date: Date) => {
         const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
@@ -211,7 +207,6 @@ export function DailyReviewGuideModal({ onClose }: DailyReviewGuideModalProps) {
         ];
         visibleSteps.push({ id: 'inbox', title: t('dailyReview.inboxStep'), description: t('dailyReview.inboxDesc'), icon: CheckSquare, hasWork: stepHasWork.get('inbox') ?? false });
 
-
         visibleSteps.push({ id: 'waiting', title: t('dailyReview.waitingStep'), description: t('dailyReview.waitingDesc'), icon: ArrowRight, hasWork: stepHasWork.get('waiting') ?? false });
         if (includeFocusStep) {
             visibleSteps.push({ id: 'focus', title: t('dailyReview.focusStep'), description: t('dailyReview.focusDesc'), icon: CheckSquare, hasWork: stepHasWork.get('focus') ?? false });
@@ -241,7 +236,7 @@ export function DailyReviewGuideModal({ onClose }: DailyReviewGuideModalProps) {
     }, [activeStep]);
 
     const finishReview = () => {
-        getWorkspaceCache()?.removeItem(DAILY_REVIEW_STEP_STORAGE_KEY);
+        getLocalStorage()?.removeItem(DAILY_REVIEW_STEP_STORAGE_KEY);
         onClose();
     };
 
@@ -339,7 +334,6 @@ export function DailyReviewGuideModal({ onClose }: DailyReviewGuideModalProps) {
             <div className="space-y-2">
                 {focusCandidates.map((task) => {
                     const project = task.projectId ? projectMap.get(task.projectId) : null;
-
 
                     const starAction = useTaskStore.getState().getFocusStarAction(task);
                     const blockedText = getFocusStarBlockedText(t, starAction, focusTaskLimit);

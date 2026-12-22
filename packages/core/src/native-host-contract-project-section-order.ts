@@ -133,12 +133,6 @@ export function createProjectSectionOrderMethods(deps: {
                 : fail('INVALID_INPUT', 'Section order options exceed the bounded native response');
         },
 
-        probeProjectSectionOrderOutcome(input: NativeProjectSectionOrderRequest): NativeHostResult<NativeProjectSectionOrderResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Section order outcome is unknown')
-                : fail('INVALID_INPUT', 'A bounded Section order request is required');
-        },
 
         prepareProjectSectionOrder(input: NativeProjectSectionOrderRequest): NativeHostResult<NativeProjectSectionOrderPreparation> {
             const ready = deps.readiness();
@@ -173,12 +167,6 @@ export function createProjectSectionOrderMethods(deps: {
                 : fail('INVALID_INPUT', 'Section order exceeds the bounded journal');
         },
 
-        validatePreparedProjectSectionOrder(input: { request: NativeProjectSectionOrderRequest;
-            prepared: NativePreparedProjectSectionOrder }): NativeHostResult<NativeProjectSectionOrderResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Section order request or journal does not match');
-        },
 
         async commitPreparedProjectSectionOrder(input: { request: NativeProjectSectionOrderRequest;
             prepared: NativePreparedProjectSectionOrder }): Promise<NativeHostResult<NativeProjectSectionOrderResult>> {

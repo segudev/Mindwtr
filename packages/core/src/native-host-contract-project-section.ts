@@ -96,17 +96,6 @@ export function createProjectSectionMethods(deps: {
                 : fail('INVALID_INPUT', 'Project Section options exceed the bounded native response');
         },
 
-        probeProjectSectionCreateOutcome(input: NativeProjectSectionCreateRequest): NativeHostResult<NativeProjectSectionCreateResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const request = readRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A bounded Project Section request is required');
-            const section = useTaskStore.getState()._allSections.find((row) => row.id === request.requestId);
-            return section && !section.deletedAt && !('purgedAt' in section)
-                && section.projectId === request.projectId && section.title === request.title.trim()
-                ? { ok: true, value: result(request) }
-                : fail('STALE_REVISION', 'Project Section creation outcome is unknown');
-        },
 
         prepareProjectSectionCreate(input: NativeProjectSectionCreateRequest): NativeHostResult<NativeProjectSectionCreatePreparation> {
             const ready = deps.readiness();
@@ -135,12 +124,6 @@ export function createProjectSectionMethods(deps: {
                 : fail('INVALID_INPUT', 'Project Section creation exceeds the bounded journal');
         },
 
-        validatePreparedProjectSectionCreate(input: { request: NativeProjectSectionCreateRequest;
-            prepared: NativePreparedProjectSectionCreate }): NativeHostResult<NativeProjectSectionCreateResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project Section request or journal does not match');
-        },
 
         async commitPreparedProjectSectionCreate(input: { request: NativeProjectSectionCreateRequest;
             prepared: NativePreparedProjectSectionCreate }): Promise<NativeHostResult<NativeProjectSectionCreateResult>> {

@@ -1,5 +1,4 @@
 import { foldContextsIntoTags } from './tag-rules';
-import { toSyncedAIProvider } from './ai-openai-compatible';
 import { normalizeDueReminderLeadMinutes, normalizeStartReminderLeadMinutes } from './schedule-utils';
 import { normalizeTaskReminderPolicy, suppressLegacyTaskReminders } from './task-reminder-policy';
 import type { ProjectTaskSummary } from './project-row-meta';
@@ -26,7 +25,7 @@ import {
 import { safeParseDate } from './date';
 import { filterNotDeleted } from './sync-helpers';
 import { nextRevision, normalizeRevision } from './sync-revision';
-import type { AiSettings, AppData, Area, Attachment, Person, Project, Section, Task, TaskStatus } from './types';
+import type {  AppData, Area, Attachment, Person, Project, Section, Task, TaskStatus } from './types';
 import { generateUUID as uuidv4 } from './uuid';
 import type { DerivedState, SaveBaseState, TaskStore } from './store-types';
 import { retainRawReadSettingsSnapshot } from './sqlite-raw-snapshot';
@@ -1293,22 +1292,6 @@ export const stripSensitiveSettings = (settings: AppData['settings']): AppData['
     };
 };
 
-export const normalizeAiSettingsForSync = (ai?: AiSettings): AiSettings | undefined => {
-    if (!ai) return ai;
-
-
-    const { apiKey: _apiKey, baseUrl: _baseUrl, openAIExtraBodyParams: _extraBody, ...unmapped } = ai;
-    const rest: AiSettings = { ...unmapped, provider: toSyncedAIProvider(unmapped.provider ?? 'openai') };
-    if (!rest.speechToText) return rest;
-    return {
-        ...rest,
-        speechToText: {
-            ...rest.speechToText,
-            offlineModelPath: undefined,
-            baseUrl: undefined,
-        },
-    };
-};
 
 export const cloneSettings = (settings: AppData['settings']): AppData['settings'] => {
     try {

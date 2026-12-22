@@ -109,24 +109,8 @@ export function createAreaColorMethods(deps: {
     sortedAreas: () => Area[];
 }) {
     const methods = {
-        getAreaColorOptions(): NativeHostResult<{ revision: string; colors: string[];
-            areas: Array<{ id: string } & NativeAreaColorToken> }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const value = { revision: deps.revision(), colors: [...AREA_PRESET_COLORS],
-                areas: deps.sortedAreas().filter((area) => !area.deletedAt)
-                    .map((area) => ({ id: area.id, ...token(area) })) };
-            return isNativeJsonWithinBytes(value) ? { ok: true, value }
-                : fail('INVALID_INPUT', 'Area list exceeds the bounded native response');
-        },
 
 
-        probeAreaColorOutcome(input: NativeAreaColorRequest): NativeHostResult<NativeAreaColorResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Area color outcome is unknown; refresh before saving again')
-                : fail('INVALID_INPUT', 'A bounded Area color request is required');
-        },
 
         prepareAreaColor(input: NativeAreaColorRequest): NativeHostResult<{ prepared: NativePreparedAreaColor }> {
             const ready = deps.readiness();
@@ -152,11 +136,6 @@ export function createAreaColorMethods(deps: {
                 : fail('INVALID_INPUT', 'Area color change exceeds the bounded journal');
         },
 
-        validatePreparedAreaColor(input: { request: NativeAreaColorRequest; prepared: NativePreparedAreaColor }): NativeHostResult<NativeAreaColorResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Area color request or journal does not match');
-        },
 
         async commitPreparedAreaColor(input: { request: NativeAreaColorRequest; prepared: NativePreparedAreaColor }): Promise<NativeHostResult<NativeAreaColorResult>> {
             const ready = deps.readiness();

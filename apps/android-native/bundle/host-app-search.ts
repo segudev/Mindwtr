@@ -1,6 +1,5 @@
 import {
     createAppSearchIndexing,
-    isSandboxMode,
     logInfo,
     logWarn,
     MOBILE_APP_SEARCH_STORAGE_KEY,
@@ -10,16 +9,13 @@ import {
     type AppSearchDoc,
 } from '@mindwtr/core';
 
-
 type KeyValue = {
     get(key: string): Promise<string | null>;
     set(key: string, value: string): Promise<void>;
     remove(key: string): Promise<void>;
 };
 
-
 export type AppSearchCall = (request: { op: 'upsert'; docs: AppSearchDoc[] } | { op: 'remove'; ids: string[] } | { op: 'wipe' } | { op: 'ids' }) => Promise<unknown>;
-
 
 export const createNativeAppSearch = (info: unknown, call: AppSearchCall | undefined, keyValue: KeyValue) => {
     const parsed = typeof info === 'string' ? (() => { try { return JSON.parse(info) as unknown; } catch { return null; } })() : null;
@@ -29,7 +25,7 @@ export const createNativeAppSearch = (info: unknown, call: AppSearchCall | undef
 
     const quietly = async (work: () => Promise<void>) => { try { await work(); } catch {                 } };
     const indexing = createAppSearchIndexing({
-        isSupported: () => supported && !isSandboxMode(),
+        isSupported: () => supported,
         readEnabled: async () => (await keyValue.get(MOBILE_APP_SEARCH_STORAGE_KEY).catch(() => null)) === 'true',
         readWipeOwed: async () => (await keyValue.get(MOBILE_APP_SEARCH_WIPE_OWED_STORAGE_KEY).catch(() => null)) === 'true',
         markWipeOwed: () => quietly(() => keyValue.set(MOBILE_APP_SEARCH_WIPE_OWED_STORAGE_KEY, 'true')),
@@ -52,10 +48,10 @@ export const createNativeAppSearch = (info: unknown, call: AppSearchCall | undef
     let logged = false;
     return {
 
-        device: () => (isSandboxMode() ? { supported: false, enabled: false } : device),
+        device: () => (device),
 
         start: async () => {
-            if (isSandboxMode()) return;
+            
             await readSwitch();
             await indexing.syncWithPreference();
             if (logged) return;
@@ -67,7 +63,6 @@ export const createNativeAppSearch = (info: unknown, call: AppSearchCall | undef
             } catch {                                       }
         },
 
-
         apply: async () => {
             await readSwitch();
             void (device.enabled ? indexing.enable() : indexing.wipe());
@@ -76,4 +71,4 @@ export const createNativeAppSearch = (info: unknown, call: AppSearchCall | undef
         ids: () => call({ op: 'ids' }),
     };
 };
-export type NativeAppSearch = NonNullable<ReturnType<typeof createNativeAppSearch>>;
+

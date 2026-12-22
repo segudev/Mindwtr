@@ -8,27 +8,13 @@ import {
     isStaleAttachmentWriteTempFile,
     isStaleStrandedAttachmentScratchFile,
     isStaleStrandedAttachmentScratchName,
-    isSyncRemoteMutationFenceError,
-    isWebdavRemoteWriteConflictError,
     sanitizeAttachmentUriForSyncMerge,
-    type CloudProvider,
     runAttachmentCleanupLifecycle,
-    normalizeStrongWebdavEtag,
-    webdavDeleteFile,
-    webdavDeleteFileVersioned,
-    webdavHeadFile,
 } from '@mindwtr/core';
 
 import { resolveAttachmentReadPath } from './attachment-paths';
-import {
-    deleteDropboxFileVersioned,
-    DropboxConflictError,
-    DropboxFileNotFoundError,
-    DropboxUnauthorizedError,
-    getDropboxFileMetadata,
-} from './dropbox-sync';
-import { getBaseSyncUrl, getCloudBaseUrl } from './sync-attachments';
-import type { CloudConfig, WebDavConfig } from './sync-attachment-backends';
+import { getCloudBaseUrl } from './sync-attachments';
+import type { CloudConfig } from './sync-attachment-backends';
 import {
     ATTACHMENTS_DIR_NAME,
     createCooperativeYield,
@@ -44,22 +30,16 @@ const ATTACHMENT_CLEANUP_BATCH_LIMIT = 25;
 
 export type AttachmentCleanupDeps = {
     getCloudConfig: () => Promise<CloudConfig>;
-    getCloudProvider: () => Promise<CloudProvider>;
-    getDropboxAccessToken: (clientId: string, options?: { forceRefresh?: boolean }) => Promise<string>;
-    getDropboxAppKey: () => Promise<string>;
-    getTauriFetch: (webdavFolder?: string) => Promise<typeof fetch | undefined>;
-    getWebDavConfig: () => Promise<WebDavConfig>;
+    getTauriFetch: () => Promise<typeof fetch | undefined>;
     isTauriRuntimeEnv: () => boolean;
     logSyncInfo: (message: string, extra?: Record<string, string>) => void;
     logSyncWarning: (message: string, error?: unknown) => void;
-    resolveWebdavPassword: (config: WebDavConfig) => Promise<string>;
 };
 
 export type AttachmentCleanupGuards = {
 
 
     ensureLocalSnapshotFresh: () => void;
-    assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>;
 };
 
 const MAX_APPENDED_CLEANUP_ERROR_CHARS = 300;
@@ -205,103 +185,18 @@ export const cleanupOrphanedAttachments = async (
 ): Promise<AppData> => {
     const maybeYield = createCooperativeYield(4);
     const resolveRemoteDeleteAttachment = async (): Promise<AttachmentCleanupRemoteDelete | undefined> => {
-        let webdavConfig: WebDavConfig | null = null;
-        let cloudConfig: CloudConfig | null = null;
-        let cloudProvider: CloudProvider = 'selfhosted';
-        let dropboxAppKey = '';
-
-        if (backend === 'webdav') {
-            webdavConfig = await deps.getWebDavConfig();
-            if (!webdavConfig.url) return undefined;
-        } else if (backend === 'cloud') {
-            cloudProvider = await deps.getCloudProvider();
-            if (cloudProvider === 'dropbox') {
-                dropboxAppKey = (await deps.getDropboxAppKey()).trim();
-                if (!dropboxAppKey) return undefined;
-            } else {
-                cloudConfig = await deps.getCloudConfig();
-                if (!cloudConfig.url) return undefined;
-            }
-        } else {
-            return undefined;
-        }
-
-        const fetcher = await deps.getTauriFetch(webdavConfig?.url);
-        const dropboxFetcher = fetcher ?? fetch;
-        const webdavPassword = webdavConfig ? await deps.resolveWebdavPassword(webdavConfig) : '';
-        let dropboxAccessToken: string | null = null;
-        const resolveDropboxAccessToken = async (forceRefresh = false): Promise<string> => {
-            if (!dropboxAppKey) {
-                throw new Error('Dropbox app key is not configured');
-            }
-            if (!dropboxAccessToken || forceRefresh) {
-                dropboxAccessToken = await deps.getDropboxAccessToken(dropboxAppKey, { forceRefresh });
-            }
-            return dropboxAccessToken;
-        };
-        const deleteDropboxAttachment = async (cloudKey: string): Promise<void> => {
-            const run = async (forceRefresh: boolean) => {
-                const token = await resolveDropboxAccessToken(forceRefresh);
-                const { rev } = await getDropboxFileMetadata(token, cloudKey, dropboxFetcher);
-                if (!rev) throw new DropboxFileNotFoundError('Dropbox file not found');
-                guards.ensureLocalSnapshotFresh();
-                await guards.assertRemoteMutationFenceHeld?.(35_000);
-                await deleteDropboxFileVersioned(token, cloudKey, rev, dropboxFetcher);
-            };
-            try {
-                await run(false);
-            } catch (error) {
-                if (error instanceof DropboxUnauthorizedError) {
-                    await run(true);
-                    return;
-                }
-                throw error;
-            }
-        };
-
+        if (backend !== 'cloud') return undefined;
+        const cloudConfig = await deps.getCloudConfig();
+        if (!cloudConfig.url) return undefined;
+        const baseUrl = getCloudBaseUrl(cloudConfig.url);
+        const fetcher = await deps.getTauriFetch();
         return async (target) => {
-            if (backend === 'webdav' && webdavConfig?.url) {
-                const baseUrl = getBaseSyncUrl(webdavConfig.url);
-                const targetUrl = baseUrl + '/' + target.cloudKey;
-                const metadata = await webdavHeadFile(targetUrl, {
-                    allowInsecureHttp: webdavConfig.allowInsecureHttp,
-                    username: webdavConfig.username,
-                    password: webdavPassword,
-                    fetcher,
-                });
-                if (!metadata.exists) {
-                    const missing = new Error('WebDAV attachment is already missing');
-                    (missing as Error & { status?: number }).status = 404;
-                    throw missing;
-                }
-                const etag = normalizeStrongWebdavEtag(metadata.etag);
-                guards.ensureLocalSnapshotFresh();
-                await guards.assertRemoteMutationFenceHeld?.(35_000);
-                const requestOptions = {
-                    allowInsecureHttp: webdavConfig.allowInsecureHttp,
-                    username: webdavConfig.username,
-                    password: webdavPassword,
-                    fetcher,
-                };
-                if (etag) {
-                    await webdavDeleteFileVersioned(targetUrl, etag, requestOptions);
-                } else {
-
-
-                    deps.logSyncInfo('WebDAV attachment removed without a version check; the server provides no strong ETag');
-                    await webdavDeleteFile(targetUrl, requestOptions);
-                }
-            } else if (backend === 'cloud' && cloudProvider === 'selfhosted' && cloudConfig?.url) {
-                const baseUrl = getCloudBaseUrl(cloudConfig.url);
-                guards.ensureLocalSnapshotFresh();
-                await cloudDeleteFile(baseUrl + '/' + target.cloudKey, {
-                    allowInsecureHttp: cloudConfig.allowInsecureHttp,
-                    token: cloudConfig.token,
-                    fetcher,
-                });
-            } else if (backend === 'cloud' && cloudProvider === 'dropbox') {
-                await deleteDropboxAttachment(target.cloudKey);
-            }
+            guards.ensureLocalSnapshotFresh();
+            await cloudDeleteFile(baseUrl + '/' + target.cloudKey, {
+                allowInsecureHttp: cloudConfig.allowInsecureHttp,
+                token: cloudConfig.token,
+                fetcher,
+            });
         };
     };
 
@@ -320,18 +215,11 @@ export const cleanupOrphanedAttachments = async (
 
 
         shouldRetainRemoteAttachment: backend === 'file' ? () => true : undefined,
-        isRemoteMissingError: (error) => (
-            error instanceof DropboxFileNotFoundError || getErrorStatus(error) === 404
-        ),
+        isRemoteMissingError: (error) => getErrorStatus(error) === 404,
         onRemoteAttachmentMissing: (_target) => {
             deps.logSyncInfo('Remote attachment already missing during cleanup');
         },
         onRemoteDeleteError: (_target, error) => {
-            if (
-                isSyncRemoteMutationFenceError(error)
-                || isWebdavRemoteWriteConflictError(error)
-                || error instanceof DropboxConflictError
-            ) throw error;
             logAttachmentCleanupWarning(deps, 'Failed to delete remote attachment', error);
         },
         onBatchLimitReached: ({ limit, total }) => {

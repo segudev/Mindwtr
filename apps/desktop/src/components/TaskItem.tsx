@@ -39,7 +39,6 @@ import {
     type TaskDraftSetter,
 } from '@mindwtr/core';
 import { cn } from '../lib/utils';
-import { useObsidianStore } from '../store/obsidian-store';
 import { useLanguage } from '../contexts/language-context';
 import { TaskItemEditor } from './Task/TaskItemEditor';
 import { TaskItemDisplay } from './Task/TaskItemDisplay';
@@ -62,7 +61,6 @@ import {
 } from './Task/task-item-helpers';
 import { useTaskItemAttachments } from './Task/useTaskItemAttachments';
 import { useTaskItemRecurrence } from './Task/useTaskItemRecurrence';
-import { useTaskItemAi } from './Task/useTaskItemAi';
 import { useTaskItemEditState } from './Task/useTaskItemEditState';
 import { useTaskItemProjectContext } from './Task/useTaskItemProjectContext';
 import { useTaskItemFieldLayout } from './Task/useTaskItemFieldLayout';
@@ -157,7 +155,6 @@ export const TaskItem = memo(function TaskItem({
     const trackInboxCompletion = useInboxCompletion();
     const [isEditing, setIsEditing] = useState(false);
     const [autoFocusTitle, setAutoFocusTitle] = useState(false);
-    const showObsidianNoteAttachment = useObsidianStore((state) => state.config.enabled);
     const [quickActionMenu, setQuickActionMenu] = useState<{
         x: number;
         y: number;
@@ -237,7 +234,6 @@ export const TaskItem = memo(function TaskItem({
         [language]
     );
 
-
     const attachments = useTaskItemAttachments({ task, t });
     const {
         editAttachments,
@@ -246,9 +242,7 @@ export const TaskItem = memo(function TaskItem({
         addDroppedFileAttachments,
         addLinkAttachment,
         addFolderLinkAttachment,
-        addObsidianNoteAttachment,
         editLinkAttachment,
-        appendRetainedAttachment,
         removeAttachment,
         openAttachment,
         prepareAttachmentsForSave,
@@ -277,7 +271,6 @@ export const TaskItem = memo(function TaskItem({
     const pendingExitActionRef = useRef<(() => void) | null>(null);
     const releaseExitRequestRef = useRef<(() => void) | null>(null);
     const [showWaitingAssignmentPrompt, setShowWaitingAssignmentPrompt] = useState(false);
-
 
     const waitingAssignmentSuggestions = useMemo(() => {
         if (!showWaitingAssignmentPrompt) return [];
@@ -313,7 +306,6 @@ export const TaskItem = memo(function TaskItem({
     };
     const getLiveMutableTask = useCallback((
         expectedTaskId: string,
-
 
         options?: { allowCompleted?: boolean; allowReadOnly?: boolean },
     ): Task | null => {
@@ -356,10 +348,8 @@ export const TaskItem = memo(function TaskItem({
     const taskMutationPromptsReadOnly = projectMutationPromptsReadOnly || task.status === 'done';
     const effectiveFocusToggle = effectiveReadOnly ? undefined : focusToggle;
 
-
     const timeSpentEnabled = resolvedFeatureFlags.pomodoro
         && settings?.gtd?.pomodoro?.linkTask === true;
-
 
     const pomodoroQuickStartEligible = timeSpentEnabled
         && !effectiveReadOnly
@@ -386,9 +376,7 @@ export const TaskItem = memo(function TaskItem({
         };
     }, [pomodoroAutoStartBreaks, pomodoroAutoStartFocus, pomodoroQuickStartEligible, pomodoroSessionCount, task.id]);
 
-
     const canCalendarDrag = !actionsOverlay && !dragHandle && !selectionMode && !isEditing && !effectiveReadOnly && !isTaskExpanded;
-
 
     const resolveFocusStar = useCallback((options?: { allowUnclarified?: boolean }) => resolveFocusStarAction(task, {
         tasks: collectFocusEligibilityTasks(activeTasksByStatus),
@@ -416,7 +404,6 @@ export const TaskItem = memo(function TaskItem({
     }, [effectiveReadOnly, focusTaskLimit, showToast, t, task, updateTask]);
 
     const quickActionFocus = useMemo(() => {
-
 
         if ((!quickActionMenu && !isEditing) || effectiveReadOnly) return undefined;
         const action = resolveFocusStar();
@@ -456,7 +443,6 @@ export const TaskItem = memo(function TaskItem({
         const shown = task.checklist?.[index];
         if (!shown?.id) return;
 
-
         const isCompleted = !shown.isCompleted;
         void updateTaskFromLatest(task.id, (latest) => {
             const checklist = latest.checklist || [];
@@ -486,7 +472,6 @@ export const TaskItem = memo(function TaskItem({
         currentProject,
         currentTaskArea,
         currentProjectColor,
-        projectContext,
         tagOptions,
         popularContextOptions,
         popularTagOptions,
@@ -516,54 +501,12 @@ export const TaskItem = memo(function TaskItem({
         }
     }, [draft.projectId, draft.sectionId, sectionsByProject, setDraftField, task.projectId]);
 
-
-    const [destinationRevision, setDestinationRevision] = useState(0);
-    const [editorSessionRevision, setEditorSessionRevision] = useState(0);
-    const ai = useTaskItemAi({
-        taskId: task.id,
-        settings,
-        t,
-        language,
-        editTitle: draft.title,
-        editDescription: draft.description,
-        editContexts: draft.contexts,
-        editTags: draft.tags,
-        editStartTime: draft.startTime,
-        editDueDate: draft.dueDate,
-        editReviewAt: draft.reviewAt,
-        contextOptions: allContexts,
-        tagOptions,
-        projectContext,
-        timeEstimatesEnabled,
-        setField: setDraftField,
-        areas,
-        destination: {
-            areaId: draft.areaId || task.areaId,
-            projectId: draft.projectId || task.projectId,
-            sectionId: draft.sectionId || task.sectionId,
-        },
-        destinationRevision,
-        editorSessionRevision,
-
-
-        copilotEnabled: isEditing,
-    });
-    const { resetCopilotDraft, resetAiState } = ai;
-
-
-    const setField = useCallback<TaskDraftSetter>((field, value) => {
-        if (field === 'areaId' || field === 'projectId') setDestinationRevision((revision) => revision + 1);
-        setDraftField(field, value);
-        if (field === 'description') resetCopilotDraft();
-    }, [resetCopilotDraft, setDraftField]);
+    const setField: TaskDraftSetter = setDraftField;
 
     const resetEditState = useCallback(() => {
         resetLocalEditState();
-        setEditorSessionRevision((revision) => revision + 1);
         setShowCustomRecurrence(false);
-        resetAiState();
-    }, [resetLocalEditState, resetAiState, setShowCustomRecurrence]);
-
+    }, [resetLocalEditState, setShowCustomRecurrence]);
 
     const editSessionOwnerRef = useRef<object>({});
     const startEditing = useCallback(() => {
@@ -674,7 +617,6 @@ export const TaskItem = memo(function TaskItem({
         nativeDateInputLocale,
         defaultScheduleTime: normalizeClockTimeInput(settings?.gtd?.defaultScheduleTime) || '',
         timeSpentEnabled,
-        showObsidianNoteAttachment,
     }), [
         t,
         language,
@@ -682,7 +624,6 @@ export const TaskItem = memo(function TaskItem({
         nativeDateInputLocale,
         settings?.gtd?.defaultScheduleTime,
         timeSpentEnabled,
-        showObsidianNoteAttachment,
     ]);
     const editorOptions = useMemo(() => ({
         allContextOptions: allContexts,
@@ -698,9 +639,7 @@ export const TaskItem = memo(function TaskItem({
         addDroppedFileAttachments,
         addLinkAttachment,
         addFolderLinkAttachment,
-        addObsidianNoteAttachment,
         editLinkAttachment,
-        appendRetainedAttachment,
         openAttachment,
         removeAttachment,
     }), [
@@ -710,9 +649,7 @@ export const TaskItem = memo(function TaskItem({
         addDroppedFileAttachments,
         addLinkAttachment,
         addFolderLinkAttachment,
-        addObsidianNoteAttachment,
         editLinkAttachment,
-        appendRetainedAttachment,
         openAttachment,
         removeAttachment,
     ]);
@@ -777,7 +714,6 @@ export const TaskItem = memo(function TaskItem({
         if (isEditing) return;
         if (editingTaskId === task.id && !effectiveReadOnly) {
 
-
             if (!tryClaimTaskEditSession(task.id, editSessionOwnerRef.current)) return;
             setTaskExpanded(task.id, false);
             setAutoFocusTitle(true);
@@ -815,7 +751,6 @@ export const TaskItem = memo(function TaskItem({
             }
         };
     }, [isEditing, lockEditing, task.id, unlockEditing]);
-
 
     const handleDiscardChanges = useCallback(() => {
         resetEditState();
@@ -996,9 +931,7 @@ export const TaskItem = memo(function TaskItem({
             .catch((error) => reportError('Failed to move task to waiting', error));
     }, [getLiveMutableTask, moveTask, task.id, updateTask]);
 
-
     const closeQuickEditSession = useCallback(() => {
-
 
         if (isEditing) {
             resetEditState();
@@ -1047,7 +980,6 @@ export const TaskItem = memo(function TaskItem({
         const parsed = new Date(value);
         if (Number.isNaN(parsed.getTime())) return;
         const completedAt = parsed.toISOString();
-
 
         const includeTimeSpent = (mode === 'complete' || mode === 'editor-complete') && timeSpentEnabled;
         if (mode === 'editor-complete') {
@@ -1114,7 +1046,6 @@ export const TaskItem = memo(function TaskItem({
                     handleTaskCompleted(previousStatus, wasFocusedToday);
                 } else if (nextStatus === 'next' && (previousStatus === 'someday' || previousStatus === 'waiting')) {
 
-
                     const undo = registerUndoableAction(() => {
                         void moveTask(task.id, previousStatus)
                             .catch((error) => reportError('Failed to undo task promotion', error));
@@ -1157,7 +1088,6 @@ export const TaskItem = memo(function TaskItem({
             })
             .catch((error) => reportError('Failed to mark task done from editor', error));
     }, [handleSubmit, handleTaskCompleted, task.isFocusedToday, task.status]);
-
 
     const hasPendingEdits = useCallback(
         () => isImportingFiles || isTaskDraftDirty(draft, task) || areDraftAttachmentsDirty(editAttachments, task),
@@ -1266,14 +1196,12 @@ export const TaskItem = memo(function TaskItem({
         requestEditorExit(() => {});
     }, [handleDiscardChanges, hasPendingEdits, isCardEditor, requestEditorExit, saveAndExitEditor]);
 
-
     useEffect(() => {
         if (!isEditing || isModalEditor) return;
         const handlePointerDown = (event: PointerEvent) => {
             const target = event.target;
             if (!(target instanceof Node)) return;
             if (taskRootRef.current?.contains(target)) return;
-
 
             if (target instanceof Element && target.closest('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-things-edit-toolbar]')) return;
             if (hasPendingEdits()) {
@@ -1319,7 +1247,6 @@ export const TaskItem = memo(function TaskItem({
     const handleCloseQuickActionMenu = useCallback((options?: { restoreFocus?: boolean }) => {
         setQuickActionMenu(null);
 
-
         if (options?.restoreFocus === false) {
             quickActionReturnFocusRef.current = null;
             return;
@@ -1334,7 +1261,6 @@ export const TaskItem = memo(function TaskItem({
     }, []);
 
     const handleTitleSuggestionAccept = useCallback((suggestion: TaskInputAcceptedSuggestion): boolean => {
-
 
         if (suggestion.kind === 'person') {
             const name = suggestion.value.trim();
@@ -1419,7 +1345,6 @@ export const TaskItem = memo(function TaskItem({
             return true;
         }
 
-
         return false;
     }, [
         draft.description,
@@ -1455,8 +1380,6 @@ export const TaskItem = memo(function TaskItem({
             draft={draft}
             setField={setField}
             autoFocusTitle={autoFocusTitle}
-            ai={ai}
-            timeEstimatesEnabled={timeEstimatesEnabled}
             projects={projects}
             areas={areas}
             somedaySections={settings?.gtd?.viewSections?.someday ?? []}
@@ -1474,7 +1397,6 @@ export const TaskItem = memo(function TaskItem({
             sectionCounts={sectionCounts}
             sectionOpenDefaults={sectionOpenDefaults}
             renderField={renderField}
-            language={language}
             inputContexts={titleTokenOptions}
             inputPeople={assignedToOptions}
             onAcceptTitleSuggestion={handleTitleSuggestionAccept}
@@ -1482,7 +1404,6 @@ export const TaskItem = memo(function TaskItem({
             onMarkDone={canCompleteFromEditor ? handleEditorMarkDone : undefined}
             onRequestBackdatedComplete={canCompleteFromEditor ? requestEditorBackdatedComplete : undefined}
             focusStar={quickActionFocus && isTaskActionable(draft.status) ? (() => {
-
 
                 const action = resolveFocusStar({ allowUnclarified: true });
                 const blockedText = getFocusStarBlockedText(t, action, focusTaskLimit);
@@ -1699,7 +1620,6 @@ export const TaskItem = memo(function TaskItem({
                     isSelected && !(isEditing && isCardEditor) && "bg-primary/[0.09] hover:bg-primary/[0.11] dark:bg-primary/15 dark:hover:bg-primary/20",
                     isHighlighted && "ring-2 ring-inset ring-primary/70 bg-primary/5",
 
-
                     quickActionMenu !== null && "ring-2 ring-inset ring-primary/40 bg-primary/5"
                 )}
             >
@@ -1867,7 +1787,6 @@ export const TaskItem = memo(function TaskItem({
                             ? {
                                 label: tFallback(t, 'taskEdit.timeSpentLabel', 'Time Spent'),
                                 placeholder: tFallback(t, 'taskEdit.timeSpentPlaceholder', 'minutes'),
-
 
                                 defaultValue: normalizeTimeSpentMinutes(
                                     completedAtPrompt === 'editor-complete' ? draft.timeSpentMinutes : task.timeSpentMinutes

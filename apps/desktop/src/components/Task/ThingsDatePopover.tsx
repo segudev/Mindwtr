@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { createPortal } from 'react-dom';
 import { Archive, ChevronLeft, ChevronRight, Moon, Star, X } from 'lucide-react';
 import { isImeComposing } from '../../lib/ime';
-import { getLocaleTagForLanguage, parseCalendarDay, tFallback } from '@mindwtr/core';
+import { parseCalendarDay, tFallback } from '@mindwtr/core';
 import { cn } from '../../lib/utils';
 
 export type ThingsDatePopoverMode = 'when' | 'deadline';
@@ -13,7 +13,6 @@ type ThingsDatePopoverProps = {
     mode: ThingsDatePopoverMode;
     anchorRef: RefObject<HTMLElement | null>;
     value: string;
-    language: string;
     t: (key: string) => string;
     onSelectDate: (dateKey: string) => void;
     onEvening?: () => void;
@@ -49,7 +48,6 @@ export function ThingsDatePopover({
     mode,
     anchorRef,
     value,
-    language,
     t,
     onSelectDate,
     onAnytime,
@@ -61,7 +59,7 @@ export function ThingsDatePopover({
     const popoverRef = useRef<HTMLDivElement | null>(null);
     const [page, setPage] = useState(0);
     const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
-    const locale = getLocaleTagForLanguage(language as Parameters<typeof getLocaleTagForLanguage>[0]);
+    const locale = 'en-US';
     const today = startOfDay(new Date());
     const todayKey = toDateKey(today);
     const [typed, setTyped] = useState('');
@@ -117,7 +115,7 @@ export function ThingsDatePopover({
 
     const dateLabel = (date: Date) => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
     const rowClass = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] font-medium text-white/95 hover:bg-white/10 focus:outline-none focus-visible:bg-white/15';
-    const title = thingsDesktop ? thingsLabel(mode, language) : mode === 'when'
+    const title = thingsDesktop ? thingsLabel(mode) : mode === 'when'
         ? tFallback(t, 'taskEdit.startDateLabel', 'When')
         : tFallback(t, 'taskEdit.dueDateLabel', 'Deadline');
 
@@ -133,8 +131,8 @@ export function ThingsDatePopover({
         >
             {thingsDesktop && (
                 <div className="things-typed-date">
-                    <input data-things-date-autofocus aria-label={thingsLabel('typeDate', language)}
-                        placeholder={thingsLabel('tomorrow', language) + ' · YYYY-MM-DD'}
+                    <input data-things-date-autofocus aria-label={thingsLabel('typeDate')}
+                        placeholder={thingsLabel('tomorrow') + ' · YYYY-MM-DD'}
                         value={typed} onChange={event => setTyped(event.target.value)}
                         aria-invalid={hasInput && !parsed}
                         onKeyDown={event => {
@@ -165,7 +163,7 @@ export function ThingsDatePopover({
             )}
             {mode === 'when' && onEvening && (
                 <button type="button" className={rowClass} onClick={onEvening}>
-                    <Moon className="h-4 w-4 fill-[#8a8ecc] text-[#8a8ecc]"/>{thingsLabel('evening', language)}
+                    <Moon className="h-4 w-4 fill-[#8a8ecc] text-[#8a8ecc]"/>{thingsLabel('evening')}
                 </button>
             )}
             <div className="px-1 pb-1 pt-1.5">

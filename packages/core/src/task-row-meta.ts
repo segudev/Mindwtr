@@ -3,7 +3,7 @@ import { DEFAULT_AREA_COLOR, themeAccentDisplayColor } from './color-constants';
 import { formatTimeEstimateLabel } from './calendar-scheduling';
 import { createDateFormatter, hasTimeComponent, safeParseDate, safeParseDueDate, type DateFormatter, type DateFormattingConfig } from './date';
 import { tFallback, type TranslateFn } from './i18n';
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 import { getInlineMarkdownPreview } from './markdown';
 import type { ProjectSequenceTaskCue } from './project-utils';
 import { formatRecurrenceLabel } from './recurrence';
@@ -172,9 +172,9 @@ export function getTaskRowMetaValidUntil(task: Task, now: Date, features: Pick<T
     if (features.taskAge && task.status !== 'done' && Number.isFinite(created)) {
 
         const days = Math.floor((nowMs - created) / DAY_MS);
-        const label = getTaskAgeLabel(task.createdAt, 'en', now);
+        const label = getTaskAgeLabel(task.createdAt, now);
         for (let day = Math.max(days + 1, 1); day <= days + 31; day += 1) {
-            if (getTaskAgeLabel(task.createdAt, 'en', new Date(created + day * DAY_MS)) !== label) { consider(created + day * DAY_MS); break; }
+            if (getTaskAgeLabel(task.createdAt, new Date(created + day * DAY_MS)) !== label) { consider(created + day * DAY_MS); break; }
         }
     }
     return Number.isFinite(next) ? next : null;
@@ -290,7 +290,7 @@ export function buildTaskRowMeta(input: TaskRowMetaInput): TaskRowMeta {
     }
 
     const ageLabel = features.taskAge && task.status !== 'done' && !isReference
-        ? getTaskAgeLabel(task.createdAt, input.language, now)
+        ? getTaskAgeLabel(task.createdAt, now)
         : null;
 
     return {

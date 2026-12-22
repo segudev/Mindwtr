@@ -4,14 +4,13 @@ import { detach, exact, iso, record, validProject } from './native-host-contract
 import { validSection } from './native-host-contract-project-section-rename';
 import { validRawTask } from './native-host-contract-task-save';
 import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
-import { createNativeRequestReceipts, revisionOf, revisionsToken } from './native-request-receipts';
+import { createNativeRequestReceipts, revisionOf } from './native-request-receipts';
 import { ensureDeviceId } from './store-helpers';
 import { logInfo } from './logger';
 import { useTaskStore } from './store';
 import { logNativeProjectRunCreated, projectLifecycleEffect } from './store-projects/project-actions';
-import { weeklyReviewProjectHasUnfinishedTasks } from './review-views-model';
 import type { PreparedProjectLifecycle } from './store-types';
-import type { Project, Section, Task } from './types';
+import type { Project, Task } from './types';
 
 export type NativeProjectLifecycleRequest = PreparedProjectLifecycle['request'];
 export type NativeProjectLifecycleResult = PreparedProjectLifecycle['result'];
@@ -19,9 +18,6 @@ export type NativePreparedProjectLifecycle = PreparedProjectLifecycle;
 export type NativeProjectLifecycleEnvelope = { request: NativeProjectLifecycleRequest;
     prepared: NativePreparedProjectLifecycle };
 export type NativeProjectLifecyclePreparation = { kind: 'prepared'; prepared: NativePreparedProjectLifecycle };
-
-export type NativeReviewProjectCompletionOptions = { projectId: string; title: string; projectRevision: string;
-    scopeRevision: string; requiresConfirmation: boolean };
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const same = taskEditValuesEqual;
@@ -110,12 +106,6 @@ const projectScope = (project: Project): PreparedProjectLifecycle['scope'] => {
     return { project, sections, tasks: state._allTasks.filter((row) => row.projectId === project.id
         || (!row.projectId && row.sectionId !== undefined && sectionIds.has(row.sectionId))) };
 };
-const scopeEntry = (kind: 'project' | 'section' | 'task', row: Project | Section | Task): string => JSON.stringify([kind, row.id, revisionOf(row)]);
-const scopeRevision = (scope: PreparedProjectLifecycle['scope']): string => revisionsToken([
-    scopeEntry('project', scope.project),
-    ...scope.sections.map((row) => scopeEntry('section', row)),
-    ...scope.tasks.map((row) => scopeEntry('task', row)),
-].sort());
 
 export function createProjectLifecycleMethods(deps: {
     readiness: () => NativeHostResult<null>;
@@ -130,32 +120,6 @@ export function createProjectLifecycleMethods(deps: {
         return deps.save();
     } });
     const methods = {
-        getReviewProjectCompletionOptions(input: { projectId: string }): NativeHostResult<NativeReviewProjectCompletionOptions> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!record(input) || !exact(input, ['projectId']) || !text(input.projectId))
-                return fail('INVALID_INPUT', 'A bounded Review Project identifier is required');
-            const project = useTaskStore.getState()._projectsById.get(input.projectId);
-            if (!project || project.deletedAt || project.purgedAt || project.status !== 'active')
-                return fail('STALE_REVISION', 'Project changed since the review was read');
-            const scope = projectScope(project);
-            return { ok: true, value: { projectId: project.id, title: project.title, projectRevision: revisionOf(project),
-                scopeRevision: scopeRevision(scope), requiresConfirmation: weeklyReviewProjectHasUnfinishedTasks(useTaskStore.getState(), project.id) } };
-        },
-        prepareReviewProjectCompletion(input: { request: NativeProjectLifecycleRequest; scopeRevision: string }): NativeHostResult<NativeProjectLifecyclePreparation> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!record(input) || !exact(input, ['request', 'scopeRevision']) || !text(input.scopeRevision))
-                return fail('INVALID_INPUT', 'A bounded Review Project completion scope is required');
-            const request = readRequest(input.request);
-            if (!request || request.action !== 'complete')
-                return fail('INVALID_INPUT', 'Review can only complete an active Project');
-            const options = methods.getReviewProjectCompletionOptions({ projectId: request.projectId });
-            if (!options.ok) return options;
-            if (options.value.projectRevision !== request.projectRevision || options.value.scopeRevision !== input.scopeRevision)
-                return fail('STALE_REVISION', 'Project or its tasks changed since completion was offered');
-            return methods.prepareProjectLifecycle(request);
-        },
         prepareProjectLifecycle(input: NativeProjectLifecycleRequest): NativeHostResult<NativeProjectLifecyclePreparation> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -181,19 +145,6 @@ export function createProjectLifecycleMethods(deps: {
             return prepared && readEnvelope({ request, prepared })
                 ? { ok: true, value: { kind: 'prepared', prepared } }
                 : fail('INVALID_INPUT', 'Project lifecycle exceeds the bounded native journal');
-        },
-        validatePreparedProjectLifecycle(input: NativeProjectLifecycleEnvelope): NativeHostResult<NativeProjectLifecycleResult> {
-            const envelope = readEnvelope(input);
-            return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project lifecycle is malformed');
-        },
-        projectLifecycleOutcome(input: NativeProjectLifecycleEnvelope): NativeHostResult<NativeProjectLifecycleResult | null> {
-            const envelope = readEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Project lifecycle is malformed');
-            const saved = receipts.saved<NativeProjectLifecycleResult>(envelope.request.requestId, payload(envelope));
-            if (saved?.ok && !same(saved.value, envelope.prepared.result))
-                return fail('INVALID_INPUT', 'Saved Project lifecycle result does not match the prepared request');
-            return saved === null ? { ok: true, value: null } : saved;
         },
         async commitPreparedProjectLifecycle(input: NativeProjectLifecycleEnvelope): Promise<NativeHostResult<NativeProjectLifecycleResult>> {
             const envelope = readEnvelope(input);

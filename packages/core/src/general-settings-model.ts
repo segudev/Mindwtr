@@ -10,46 +10,27 @@ import {
     resolveCalendarSystemSetting,
 } from './date';
 import { resolveI18nText, tFallback } from './i18n';
-import { LANGUAGE_STORAGE_KEY } from './i18n/i18n-constants';
-import { LOCALES } from './i18n/i18n-locales';
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 import { resolveMobileQuickAccessView } from './more-menu-model';
-import type { AppSettings, AppTheme, MobileAppLockRelockDelayMinutes, MobileQuickAccessView } from './types';
+import type { AppSettings, AppTheme,  MobileQuickAccessView } from './types';
 
 type Translate = (key: string) => string;
 
 
-export const SETTINGS_LANGUAGE_OPTIONS: { id: Language; native: string }[] = [
-    { id: 'en', native: 'English' },
-    ...Object.entries(LOCALES).map(([id, descriptor]) => ({ id: id as Language, native: descriptor.native })),
-];
 
 
 export const MOBILE_QUICK_ACCESS_VIEW_OPTIONS: MobileQuickAccessView[] = ['review', 'projects', 'calendar', 'contexts'];
 
 
-export const MOBILE_APP_LOCK_RELOCK_DELAY_OPTIONS: MobileAppLockRelockDelayMinutes[] = [0, 1, 5, 15];
-
-const RELOCK_DELAY_LABEL_KEYS: Record<MobileAppLockRelockDelayMinutes, string> = {
-    0: 'settings.mobile.appLockRelockImmediately',
-    1: 'settings.mobile.appLockRelockAfter1',
-    5: 'settings.mobile.appLockRelockAfter5',
-    15: 'settings.mobile.appLockRelockAfter15',
-};
 
 
-export function resolveMobileAppLockRelockDelayMinutes(value: unknown): MobileAppLockRelockDelayMinutes {
-    return MOBILE_APP_LOCK_RELOCK_DELAY_OPTIONS.includes(value as never) ? value as MobileAppLockRelockDelayMinutes : 0;
-}
+
 
 
 export type GeneralSettingsEdit =
     | { type: 'theme'; value: AppTheme }
     | { type: 'showTaskAge'; value: boolean }
     | { type: 'quickAccessView'; value: MobileQuickAccessView }
-    | { type: 'appLock'; value: boolean }
-    | { type: 'appLockRelockDelay'; value: MobileAppLockRelockDelayMinutes }
-    | { type: 'language'; value: Language }
     | { type: 'weekStart'; value: WeekStartPreference }
     | { type: 'dateFormat'; value: DateFormatSetting }
     | { type: 'calendarSystem'; value: 'gregorian' | 'jalali' }
@@ -67,12 +48,6 @@ export function buildGeneralSettingsUpdate(settings: AppSettings, edit: GeneralS
             return { appearance: { ...(settings.appearance ?? {}), showTaskAge: edit.value } };
         case 'quickAccessView':
             return { appearance: { ...(settings.appearance ?? {}), mobileQuickAccessView: edit.value } };
-        case 'appLock':
-            return { security: { ...(settings.security ?? {}), mobileAppLockEnabled: edit.value } };
-        case 'appLockRelockDelay':
-            return { security: { ...(settings.security ?? {}), mobileAppLockRelockDelayMinutes: edit.value } };
-        case 'language':
-            return { language: edit.value };
         case 'weekStart':
             return { weekStart: edit.value };
         case 'dateFormat':
@@ -94,9 +69,6 @@ export function isGeneralSettingStored(settings: AppSettings, edit: GeneralSetti
         case 'theme': return settings.theme === edit.value;
         case 'showTaskAge': return settings.appearance?.showTaskAge === edit.value;
         case 'quickAccessView': return settings.appearance?.mobileQuickAccessView === edit.value;
-        case 'appLock': return settings.security?.mobileAppLockEnabled === edit.value;
-        case 'appLockRelockDelay': return settings.security?.mobileAppLockRelockDelayMinutes === edit.value;
-        case 'language': return settings.language === edit.value;
         case 'weekStart': return settings.weekStart === edit.value;
         case 'dateFormat': return settings.dateFormat === edit.value;
         case 'calendarSystem': return settings.calendarSystem === edit.value;
@@ -126,8 +98,6 @@ export function getGeneralSettingsDeviceWrites(edit: GeneralSettingsEdit): Setti
                 { key: MOBILE_THEME_STORAGE_KEY, value: edit.value },
                 { key: MOBILE_THEME_STYLE_STORAGE_KEY, value: edit.value === 'material3-light' || edit.value === 'material3-dark' ? 'material3' : 'default' },
             ];
-        case 'language':
-            return [{ key: LANGUAGE_STORAGE_KEY, value: edit.value }];
         case 'appSearch':
 
             return edit.value ? [{ key: MOBILE_APP_SEARCH_STORAGE_KEY, value: 'true' }]
@@ -173,18 +143,12 @@ export type GeneralSettingsModel = {
         title: string;
 
 
-        appLock: GeneralSettingsToggle & {
-            enablePrompt: { promptMessage: string; cancelLabel: string; fallbackLabel: string };
-            errors: { unavailable: string; cancelled: string; failed: string };
-        };
 
-        appLockRelockDelay: GeneralSettingsPicker<MobileAppLockRelockDelayMinutes> | null;
 
         fetchLinkTitles?: GeneralSettingsToggle;
 
         appSearch: GeneralSettingsToggle | null;
     };
-    language: GeneralSettingsPicker<Language> & { title: string; description: string };
     regional: {
         label: string;
 
@@ -215,7 +179,6 @@ export function buildGeneralSettingsModel(input: {
 }): GeneralSettingsModel {
     const { settings, themeMode, language, systemLocale, t } = input;
     const tr = (key: string) => resolveI18nText(t, key);
-    const languageLabel = (code: string) => SETTINGS_LANGUAGE_OPTIONS.find((lang) => lang.id === code)?.native ?? code;
 
     const weekStart = normalizeWeekStartPreference(settings.weekStart);
     const dateFormat = normalizeDateFormatSetting(settings.dateFormat);
@@ -224,15 +187,7 @@ export function buildGeneralSettingsModel(input: {
     const calendarSystem = resolveCalendarSystemSetting(settings.calendarSystem, { language, systemLocale });
     const showTaskAge = settings.appearance?.showTaskAge === true;
     const quickAccessView = resolveMobileQuickAccessView(settings.appearance?.mobileQuickAccessView);
-    const appLockEnabled = settings.security?.mobileAppLockEnabled === true;
     const fetchLinkTitles = settings.fetchLinkTitles !== false;
-    const relockDelay = resolveMobileAppLockRelockDelayMinutes(settings.security?.mobileAppLockRelockDelayMinutes);
-    const relockDelayOptions = MOBILE_APP_LOCK_RELOCK_DELAY_OPTIONS.map((value) => option(
-        value,
-        tr(RELOCK_DELAY_LABEL_KEYS[value]),
-        relockDelay === value,
-        { type: 'appLockRelockDelay', value },
-    ));
 
     const themeOption = (value: AppTheme, label: string, icon: GeneralSettingsThemeIcon) => ({
         ...option(value, label, value === themeMode, { type: 'theme', value }), icon,
@@ -322,24 +277,6 @@ export function buildGeneralSettingsModel(input: {
         },
         privacy: {
             title: tr('settings.privacy'),
-            appLock: {
-                label: tr('settings.mobile.appLock'),
-                description: tr('settings.mobile.appLockDesc'),
-                value: appLockEnabled,
-                edit: { type: 'appLock', value: !appLockEnabled },
-                enablePrompt: {
-                    promptMessage: tr('appLock.enablePrompt'),
-                    cancelLabel: tr('common.cancel'),
-                    fallbackLabel: tr('appLock.useDevicePasscode'),
-                },
-                errors: { unavailable: tr('appLock.unavailable'), cancelled: tr('appLock.cancelled'), failed: tr('appLock.failed') },
-            },
-            appLockRelockDelay: appLockEnabled ? {
-                label: tr('settings.mobile.appLockRelock'),
-                value: current(relockDelayOptions, tr('settings.mobile.appLockRelockImmediately')),
-                pickerTitle: tr('settings.mobile.appLockRelock'),
-                options: relockDelayOptions,
-            } : null,
             ...(input.fetchLinkTitlesRow ? { fetchLinkTitles: {
                 label: tr('settings.fetchLinkTitles'),
                 description: tr('settings.fetchLinkTitlesHint'),
@@ -352,14 +289,6 @@ export function buildGeneralSettingsModel(input: {
                 value: input.appSearch.enabled,
                 edit: { type: 'appSearch', value: !input.appSearch.enabled },
             } : null,
-        },
-        language: {
-            title: t('settings.language'),
-            description: t('settings.selectLang'),
-            label: t('settings.language'),
-            value: languageLabel(language),
-            pickerTitle: t('settings.language'),
-            options: SETTINGS_LANGUAGE_OPTIONS.map((lang) => option(lang.id, languageLabel(lang.id), language === lang.id, { type: 'language', value: lang.id })),
         },
         regional: {
             label: t('settings.regionalFormats'),

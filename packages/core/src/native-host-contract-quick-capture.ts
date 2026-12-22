@@ -3,7 +3,6 @@ import { createTaskTokenUsageAccumulator, getFrequentTaskTokensFromUsage } from 
 import { formatTaskTokenInput } from './task-token-input';
 import { acceptCaptureSuggestion, captureAutocompleteSuggestions, captureAutocompleteTrigger } from './capture-autocomplete';
 import { isCaptureDestinationAvailable, readCaptureDestination, readCaptureDestinationSnapshot } from './capture-destination';
-import { freezeQuickCaptureAudioDestination } from './quick-capture-model';
 import { applyPreparedCaptureData, applyPreparedCaptureLinesData } from './prepared-capture-data';
 import { serializeBackupData } from './backup-transfer';
 import { applyCapturedProject, resolveCaptureAreaQuery, resolveCaptureProjectQuery, withCapturedWebLink, type CaptureTaskPlan } from './capture';
@@ -43,9 +42,8 @@ import {
 } from './quick-capture-model';
 import { findSelectableProjectByTitleAndArea, isSelectableProjectForTaskAssignment } from './project-utils';
 import { resolveFeatureFlags } from './resolve-feature-flags';
-import { isSandboxMode } from './sandbox';
 import { flushPendingSave, getStorageAdapter, useTaskStore } from './store';
-import type { AppData, AppSettings, Attachment, Project, Task, TaskPriority, TimeEstimate } from './types';
+import type { AppData, AppSettings, Attachment, Project, Task, TaskPriority } from './types';
 import { universalTagChoices } from './hierarchy-utils';
 import { getSavedTaxonomyTokens } from './taxonomy-catalog';
 import { buildNewTask } from './task-creation';
@@ -58,13 +56,6 @@ import { taskFromSqliteRow, taskToSqliteRow, TASK_SQLITE_COLUMNS, TASK_SYNC_FIEL
 import { projectToSqliteRow, PROJECT_SYNC_FIELD_SCHEMA } from './project-sync-schema';
 import { toStableSyncJson } from './sync-helpers';
 import { generateUUID } from './uuid';
-import { logInfo } from './logger';
-import { applyCaptureModalCopilotProps } from './capture-modal-model';
-import { exact, isNativeJsonWithinBytes } from './native-json';
-import { buildNativeCaptureCopilotEdit, buildNativeCaptureCopilotOptions, isNativeCaptureCopilotEstimate,
-    nativeCaptureCopilotRevision, readNativeCaptureCopilotApplied, readNativeCaptureCopilotEdit,
-    readNativeCaptureCopilotSuggestion, type NativeCaptureCopilotApplied, type NativeCaptureCopilotEditInput,
-    type NativeCaptureCopilotOptionsInput } from './native-capture-copilot';
 
 type NativeHostErrorCode = Extract<NativeHostResult<never>, { ok: false }>['error']['code'];
 
@@ -87,7 +78,6 @@ type ProjectPicker = ReturnType<typeof buildQuickCaptureProjectPicker>;
 type AreaPicker = ReturnType<typeof buildQuickCaptureAreaPicker>;
 type ContextPicker = ReturnType<typeof buildQuickCaptureContextPicker>;
 type PriorityPicker = ReturnType<typeof buildQuickCapturePriorityPicker>;
-
 
 export type NativeQuickCapturePicker =
     | ({ kind: 'destination'; query: string } & Windowed<ReturnType<typeof buildQuickCaptureDestinationPicker>>)
@@ -145,7 +135,6 @@ export type NativeQuickCaptureView = QuickCaptureView & CaptureShortcuts & {
     picker: NativeQuickCapturePicker | null;
 };
 
-
 export type NativeQuickCapturePickerInput = { kind: NativeQuickCapturePickerKind; query?: string };
 
 export type NativeQuickCaptureSubmitResult =
@@ -167,7 +156,6 @@ export type NativeQuickCaptureInput = {
     openAfterSave?: boolean;
 };
 
-
 export type NativePreparedQuickCapture = {
     version: 1;
     request: NativeQuickCaptureInput;
@@ -176,16 +164,6 @@ export type NativePreparedQuickCapture = {
     result: Extract<NativeQuickCaptureSubmitResult, { kind: 'saved' }>;
     deviceIdToInitialize: string | null;
 };
-
-export type NativeQuickCaptureCopilotInput = { capture: NativeQuickCaptureInput; applied: NativeCaptureCopilotApplied };
-export type NativePreparedQuickCaptureV2 = Omit<NativePreparedQuickCapture, 'version' | 'request'> & {
-    version: 2; request: NativeQuickCaptureCopilotInput; timeEstimatesEnabled: boolean; typedTimeEstimate: TimeEstimate | null;
-};
-type AnyPreparedQuickCapture = NativePreparedQuickCapture | NativePreparedQuickCaptureV2;
-export type NativePreparedQuickCaptureCommand = { request: NativeQuickCaptureInput; prepared: NativePreparedQuickCapture }
-    | { request: NativeQuickCaptureCopilotInput; prepared: NativePreparedQuickCaptureV2 };
-export type NativeQuickCaptureCopilotPrepareResult = { kind: 'prepared'; prepared: NativePreparedQuickCaptureV2 }
-    | Extract<NativeQuickCaptureSubmitResult, { kind: 'refused' }>;
 
 export type NativeQuickCapturePrepareResult =
     | { kind: 'prepared'; prepared: NativePreparedQuickCapture }
@@ -207,7 +185,6 @@ export type NativePreparedQuickCaptureLines = {
 export const NATIVE_PREPARED_CAPTURE_LINES_MAX_BYTES = 8 * 1024 * 1024;
 export const NATIVE_PREPARED_CAPTURE_LINES_MAX_COUNT = 1000;
 
-
 const fail = (code: NativeHostErrorCode, message: string): NativeHostResult<never> => ({ ok: false, error: { code, message } });
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => (
     typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -217,7 +194,6 @@ const TEXT_LIMIT = 100_000;
 const NOTE_LIMIT = 500_000;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-
 
 const readOptionDate = (value: unknown): string | null | undefined => {
     if (value === null) return null;
@@ -254,7 +230,6 @@ const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | '
     addAnother: (value) => typeof value === 'boolean',
 };
 
-
 const readOptions = (value: unknown): QuickCaptureOptions | null => {
     if (!isObjectRecord(value)) return null;
     const keys = Object.keys(OPTION_CHECKS) as (keyof typeof OPTION_CHECKS)[];
@@ -288,7 +263,6 @@ const isCaptureDate = (value: unknown): value is string => isInstant(value) || (
 );
 const isNonemptyText = (value: unknown): value is string => isText(value, TEXT_LIMIT) && value.trim().length > 0;
 
-
 const readOriginalOptions = (value: unknown): QuickCaptureOptions | null => {
     if (!isObjectRecord(value)) return null;
     const keys = Object.keys(OPTION_CHECKS) as (keyof typeof OPTION_CHECKS)[];
@@ -317,13 +291,6 @@ const readCaptureRequest = (value: unknown): NativeQuickCaptureInput | null => {
 
 export const readNativeQuickCaptureInput = readCaptureRequest;
 
-const readCopilotCaptureRequest = (value: unknown): NativeQuickCaptureCopilotInput | null => {
-    if (!isObjectRecord(value) || !hasKeys(value, ['capture', 'applied'])) return null;
-    const capture = readCaptureRequest(value.capture);
-    const applied = readNativeCaptureCopilotApplied(value.applied);
-    return capture && applied && planQuickCaptureSave(capture.text).kind === 'single' ? { capture, applied } : null;
-};
-
 const sameJson = (left: unknown, right: unknown) => toStableSyncJson(left) === toStableSyncJson(right);
 const canonicalMetadata = (row: Record<string, unknown>) => isText(row.id, 36) && UUID_PATTERN.test(row.id)
     && row.id === row.id.toLowerCase() && row.rev === 1 && isNonemptyText(row.revBy)
@@ -335,7 +302,6 @@ const isLinkAttachment = (value: unknown) => isObjectRecord(value)
     && isText(value.id, 36) && UUID_PATTERN.test(value.id) && value.kind === 'link'
     && isNonemptyText(value.title) && isNonemptyText(value.uri)
     && isInstant(value.createdAt) && value.updatedAt === value.createdAt;
-
 
 const CAPTURE_TASK_CHECKS: Partial<Record<keyof Task, (value: unknown) => boolean>> = {
     id: isNonemptyText, title: (v) => isNonemptyText(v) && v.trim() === v,
@@ -359,12 +325,11 @@ const CAPTURE_TASK_CHECKS: Partial<Record<keyof Task, (value: unknown) => boolea
         && (v.until === undefined || isCaptureDate(v.until)),
     attachments: (v) => Array.isArray(v) && v.length <= 1000 && v.every(isLinkAttachment),
 };
-const readPreparedTask = (value: unknown, version: 1 | 2 = 1, canvas?: QuickCaptureOptions['canvas']): Task | null => {
+const readPreparedTask = (value: unknown, canvas?: QuickCaptureOptions['canvas']): Task | null => {
     if (!isObjectRecord(value) || !canonicalMetadata(value)
         || !['id', 'title', 'status', 'taskMode', 'tags', 'contexts', 'pushCount', 'isFocusedToday'].every((key) => key in value)
         || !Object.keys(value).every((key) => TASK_SYNC_FIELD_SCHEMA.some((field) => field.name === key)
-            && (value[key] === undefined || CAPTURE_TASK_CHECKS[key as keyof Task]?.(value[key]) === true
-                || version === 2 && key === 'timeEstimate' && isNativeCaptureCopilotEstimate(value[key])))) return null;
+            && (value[key] === undefined || CAPTURE_TASK_CHECKS[key as keyof Task]?.(value[key]) === true))) return null;
     const task = value as unknown as Task;
     if (!sameJson(task.checklist ?? [], canvas?.checklist ?? [])
         || (task.reminderPolicy ?? 'inherit') !== (canvas?.reminderPolicy ?? 'inherit')) return null;
@@ -373,9 +338,7 @@ const readPreparedTask = (value: unknown, version: 1 | 2 = 1, canvas?: QuickCapt
     if (!sameJson(taskToSqliteRow(task), taskToSqliteRow(normalizeTaskLifecycleFields(task)))) return null;
     if (task.status === 'reference' && !sameJson(taskToSqliteRow(task), taskToSqliteRow({ ...task, ...getReferenceTaskFieldClears(task.dueReminderLeadMinutes, task.startReminderLeadMinutes) }))) return null;
 
-
     if (task.isFocusedToday && task.status === 'inbox') return null;
-
 
     const row = taskToSqliteRow(task);
     const decoded = taskFromSqliteRow(Object.fromEntries(TASK_SQLITE_COLUMNS.map((column, index) => [column, row[index]])));
@@ -400,16 +363,11 @@ const readPreparedProject = (value: unknown): Project | null => {
     return sameJson(project, canonical) && sameJson(projectToSqliteRow(project), projectToSqliteRow(canonical)) ? project : null;
 };
 
-const readPreparedCapture = (value: unknown): AnyPreparedQuickCapture | null => {
-    if (!isObjectRecord(value) || (value.version !== 1 && value.version !== 2)
-        || !hasKeys(value, ['version', 'request', 'task', 'project', 'result', 'deviceIdToInitialize',
-            ...(value.version === 2 ? ['timeEstimatesEnabled', 'typedTimeEstimate'] : [])])
-        || value.version === 2 && (typeof value.timeEstimatesEnabled !== 'boolean'
-            || value.typedTimeEstimate !== null && !isNativeCaptureCopilotEstimate(value.typedTimeEstimate)
-            || !isNativeJsonWithinBytes(value))) return null;
-    const copilot = value.version === 2 ? readCopilotCaptureRequest(value.request) : null;
-    const request = value.version === 2 ? copilot?.capture : readCaptureRequest(value.request);
-    const task = readPreparedTask(value.task, value.version, request?.options.canvas);
+const readPreparedCapture = (value: unknown): NativePreparedQuickCapture | null => {
+    if (!isObjectRecord(value) || value.version !== 1
+        || !hasKeys(value, ['version', 'request', 'task', 'project', 'result', 'deviceIdToInitialize'])) return null;
+    const request = readCaptureRequest(value.request);
+    const task = readPreparedTask(value.task, request?.options.canvas);
     const project = value.project === null ? null : readPreparedProject(value.project);
     if (!request || !task || (value.project !== null && !project) || request.captureId !== task.id
         || (project && (task.projectId !== project.id || project.createdAt !== task.createdAt || project.revBy !== task.revBy))
@@ -427,30 +385,18 @@ const readPreparedCapture = (value: unknown): AnyPreparedQuickCapture | null => 
     } else if (result.reset !== null) return null;
     const common: Omit<NativePreparedQuickCapture, 'version' | 'request'> = { task, project, deviceIdToInitialize: value.deviceIdToInitialize as string | null,
         result: { kind: 'saved' as const, taskId: task.id, ...(task.projectId ? { projectId: task.projectId } : { projectId: undefined }), next, reset } };
-    if (value.version === 2) {
-        if (!copilot || typeof value.timeEstimatesEnabled !== 'boolean'
-            || value.typedTimeEstimate !== null && !isNativeCaptureCopilotEstimate(value.typedTimeEstimate)) return null;
-        const estimate = task.status === 'reference' ? undefined
-            : value.typedTimeEstimate ?? (value.timeEstimatesEnabled ? copilot.applied.timeEstimate : undefined);
-        if (task.timeEstimate !== estimate || !sameJson(task, applyCaptureModalCopilotProps(task, copilot.applied, false))) return null;
-        return { version: 2, request: copilot, timeEstimatesEnabled: value.timeEstimatesEnabled,
-            typedTimeEstimate: value.typedTimeEstimate, ...common };
-    }
     return { version: 1, request, ...common };
 };
 
 export const validatePreparedQuickCapture = (input: unknown): NativeHostResult<NativePreparedQuickCapture['result']> => {
     if (!isObjectRecord(input) || !hasKeys(input, ['request', 'prepared'])) return fail('INVALID_INPUT', 'A prepared capture command is required');
-    if (isObjectRecord(input.prepared) && input.prepared.version === 2 && !isNativeJsonWithinBytes(input))
-        return fail('INVALID_INPUT', 'Prepared copilot capture exceeds the bounded journal');
     try {
         const prepared = readPreparedCapture(JSON.parse(JSON.stringify(input.prepared)));
-        const request = prepared?.version === 2 ? readCopilotCaptureRequest(input.request) : readCaptureRequest(input.request);
+        const request = readCaptureRequest(input.request);
         return prepared && request && sameJson(request, prepared.request) ? { ok: true, value: prepared.result }
             : fail('INVALID_INPUT', 'Prepared capture request or journal does not match');
     } catch { return fail('INVALID_INPUT', 'Prepared capture journal is malformed'); }
 };
-
 
 const jsonBytes = (value: unknown): number => {
     let bytes = 0;
@@ -520,7 +466,7 @@ const readPreparedLines = (value: unknown): NativePreparedQuickCaptureLines | nu
     for (const [index, row] of value.tasks.entries()) {
         bytes += jsonBytes(row);
         if (bytes > NATIVE_PREPARED_CAPTURE_LINES_MAX_BYTES) return null;
-        const task = readPreparedTask(row, 1, request.options.canvas);
+        const task = readPreparedTask(row, request.options.canvas);
         if (!task || task.id !== request.captureIds[index]
             || index > 0 && (task.createdAt !== tasks[0].createdAt || task.revBy !== tasks[0].revBy)) return null;
         tasks.push(task);
@@ -543,7 +489,6 @@ const readPreparedLines = (value: unknown): NativePreparedQuickCaptureLines | nu
     return jsonBytes(prepared) <= NATIVE_PREPARED_CAPTURE_LINES_MAX_BYTES ? prepared : null;
 };
 
-
 export const validatePreparedQuickCaptureLines = (input: unknown): NativeHostResult<NativePreparedQuickCaptureLines['result']> => {
     try {
         if (!isObjectRecord(input) || !hasKeys(input, ['request', 'prepared'])
@@ -559,13 +504,10 @@ const sameTokens = (left: readonly string[] | undefined, right: readonly string[
     JSON.stringify([...(left ?? [])].sort()) === JSON.stringify([...(right ?? [])].sort())
 );
 
-
 export const captureProjectId = (requestId: string, title: string) => requestRowId(requestId, `project:${title.trim().toLowerCase()}`);
-
 
 export const captureProjects = (requestId: string) => requestProjects((title) => captureProjectId(requestId, title));
 const projectGone = () => fail('STALE_REVISION', 'The project this capture created is gone');
-
 
 export const isTaskOfPlan = (task: Task, plan: CaptureTaskPlan, requestId: string): boolean => {
     const { props } = plan;
@@ -586,7 +528,6 @@ export const isTaskOfPlan = (task: Task, plan: CaptureTaskPlan, requestId: strin
         && (task.dueDate ?? null) === (props.dueDate ?? null)
         && Boolean(task.isFocusedToday) === Boolean(props.isFocusedToday);
 };
-
 
 const snapshotFileNameAt = (date: Date) => {
     const [day, time] = date.toISOString().split('T');
@@ -660,9 +601,9 @@ const windowed = <T extends { items: unknown[] }>(picker: T): Windowed<T> => ({
     total: picker.items.length,
 });
 
-export type NativeShareCaptureMethod = 'captureSubmit' | 'captureCopilotSubmit' | 'captureLinesSubmit';
+export type NativeShareCaptureMethod = 'captureSubmit' | 'captureLinesSubmit';
 export function buildPreparedShareCaptureDocument(method: NativeShareCaptureMethod, command: unknown, before: AppData, attachments?: Attachment[]):
-    NativeHostResult<{ data: AppData; result: AnyPreparedQuickCapture['result'] | NativePreparedQuickCaptureLines['result'] }> {
+    NativeHostResult<{ data: AppData; result: NativePreparedQuickCapture['result'] | NativePreparedQuickCaptureLines['result'] }> {
     if (!isObjectRecord(command) || !hasKeys(command, ['request', 'prepared'])) return fail('INVALID_INPUT', 'Prepared share capture is invalid');
     const collections = { _allTasks: before.tasks, _allProjects: before.projects, _allSections: before.sections ?? [],
         _allAreas: before.areas ?? [], settings: before.settings };
@@ -676,8 +617,8 @@ export function buildPreparedShareCaptureDocument(method: NativeShareCaptureMeth
             : fail('STALE_REVISION', 'Prepared share lines changed');
     }
     const prepared = readPreparedCapture(command.prepared);
-    const request = method === 'captureCopilotSubmit' ? readCopilotCaptureRequest(command.request) : readCaptureRequest(command.request);
-    if (!prepared || !request || (prepared.version === 2) !== (method === 'captureCopilotSubmit') || !sameJson(request, prepared.request))
+    const request = readCaptureRequest(command.request);
+    if (!prepared || !request || !sameJson(request, prepared.request))
         return fail('INVALID_INPUT', 'Prepared share capture is invalid');
     if (before.tasks.some(existing => existing.id === prepared.task.id)) return fail('STALE_REVISION', 'Share task already exists without its receipt');
     const next = applyPreparedCaptureData(collections, attachments ? { ...prepared, task: { ...prepared.task, attachments } } : prepared);
@@ -694,7 +635,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         return parseOptions;
     };
 
-
     const notApplied = (message: string | undefined): NativeHostResult<never> => fail('ACTION_FAILED', message ?? 'Write failed');
     const caught = (error: unknown) => notApplied(error instanceof Error ? error.message : String(error));
 
@@ -709,9 +649,7 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
 
     let lastSnapshot: { fileName: string; changeAt: number } | null = null;
 
-
     const pickerCreates = new Set<string>();
-
 
     const receipts = createNativeRequestReceipts({ save: durableSave });
 
@@ -730,7 +668,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             now,
         };
     };
-
 
     const ownedContext = (requestId: string, texts: readonly string[], options: QuickCaptureOptions): QuickCaptureContext | null => {
         const ctx = context();
@@ -816,7 +753,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         };
     };
 
-
     const readDraft = (input: unknown): NativeHostResult<{ text: string; options: QuickCaptureOptions }> => {
         const ready = deps.readiness();
         if (!ready.ok) return ready;
@@ -826,9 +762,7 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         return { ok: true, value: { text: input.text, options } };
     };
 
-    function prepareQuickCapture(input: NativeQuickCaptureInput): NativeHostResult<NativeQuickCapturePrepareResult>;
-    function prepareQuickCapture(input: NativeQuickCaptureInput, applied: NativeCaptureCopilotApplied): NativeHostResult<NativeQuickCaptureCopilotPrepareResult>;
-    function prepareQuickCapture(input: NativeQuickCaptureInput, applied?: NativeCaptureCopilotApplied): NativeHostResult<NativeQuickCapturePrepareResult | NativeQuickCaptureCopilotPrepareResult> {
+    function prepareQuickCapture(input: NativeQuickCaptureInput): NativeHostResult<NativeQuickCapturePrepareResult> {
         const ready = deps.readiness();
         if (!ready.ok) return ready;
         const request = readCaptureRequest(input);
@@ -836,8 +770,7 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         const options = readOptions(request.options)!;
         const plan = planQuickCaptureSave(request.text);
         if (plan.kind === 'empty') return fail('INVALID_INPUT', 'Type something to capture');
-        if (plan.kind === 'bulk') return applied ? fail('INVALID_INPUT', 'Copilot metadata is limited to a single capture')
-            : { ok: true, value: { kind: 'confirmLines', confirm: getQuickCaptureBulkConfirm(plan.lines, deps.t()), lineCount: plan.lines.length } };
+        if (plan.kind === 'bulk') return { ok: true, value: { kind: 'confirmLines', confirm: getQuickCaptureBulkConfirm(plan.lines, deps.t()), lineCount: plan.lines.length } };
         const ctx = context();
         const planned = planQuickCaptureTask({ text: plan.text, options }, ctx);
         if (!planned.success) return planned.reason === 'invalid-date-command'
@@ -861,9 +794,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
         const projects = project ? [...state._allProjects, project] : state._allProjects;
         if (props.projectId && !projects.some((entry) => entry.id === props.projectId && isSelectableProjectForTaskAssignment(entry))) return fail('INVALID_INPUT', 'Project is not available for capture');
         if (project?.areaId && !state._allAreas.some((entry) => entry.id === project.areaId && !entry.deletedAt)) return fail('INVALID_INPUT', 'Area is not available for capture');
-        const timeEstimatesEnabled = resolveFeatureFlags(state.settings).timeEstimates;
-        const typedTimeEstimate = props.timeEstimate ?? null;
-        if (applied) props = applyCaptureModalCopilotProps(props, applied, timeEstimatesEnabled);
         const built = buildNewTask({
             title: planned.title.trim(), initialTaskProps: props, id: request.captureId, now, deviceId: device.deviceId,
             state: { ...state, _allProjects: projects }, tasks: state._allTasks,
@@ -877,24 +807,13 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             result: { kind: 'saved', taskId: built.task.id, projectId: built.task.projectId, next,
                 reset: next === 'addAnother' ? { text: '', options: freshOptions(true) } : null },
         };
-        const prepared: AnyPreparedQuickCapture = applied
-            ? { version: 2, request: { capture: request, applied }, timeEstimatesEnabled, typedTimeEstimate, ...common }
-            : { version: 1, request, ...common };
+        const prepared: NativePreparedQuickCapture = { version: 1, request, ...common };
         const decoded = readPreparedCapture(JSON.parse(JSON.stringify(prepared)));
         if (!decoded) return fail('INVALID_INPUT', 'Capture could not produce a valid prepared journal');
-        if (decoded.version === 2 && !isNativeJsonWithinBytes({ request: decoded.request, prepared: decoded }))
-            return fail('INVALID_INPUT', 'Prepared copilot capture exceeds the bounded journal');
-        return decoded.version === 1 ? { ok: true, value: { kind: 'prepared', prepared: decoded } }
-            : { ok: true, value: { kind: 'prepared', prepared: decoded } };
+        return { ok: true, value: { kind: 'prepared', prepared: decoded } };
     }
 
     return {
-        admitQuickCaptureAudio(input: { text: string; options: QuickCaptureOptions }): NativeHostResult<{ options: QuickCaptureOptions }> {
-            const draft = readDraft(input);
-            if (!draft.ok) return draft;
-            const options = freezeQuickCaptureAudioDestination(draft.value.text, draft.value.options, context());
-            return { ok: true, value: { options } };
-        },
 
         getQuickCaptureAutocomplete(input: { text: string; caret: number; selectionEnd?: number; recent?: string[]; editor?: boolean }) {
             const ready = deps.readiness();
@@ -921,46 +840,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             }));
             return { ok: true as const, value: { originalText: input.text, caret: input.caret, items } };
         },
-        getCaptureCopilotOptions(input: NativeCaptureCopilotOptionsInput) {
-            const draft = readDraft(input);
-            if (!draft.ok) return draft;
-            const applied = readNativeCaptureCopilotApplied(input.applied);
-            if (!isObjectRecord(input) || !exact(input, ['text', 'options', 'applied', 'aiKey']) || !applied
-                || !isObjectRecord(input.aiKey) || !exact(input.aiKey, ['required', 'available'])
-                || typeof input.aiKey.required !== 'boolean' || typeof input.aiKey.available !== 'boolean')
-                return fail('INVALID_INPUT', 'A bounded capture copilot draft and key metadata are required');
-            const ctx = context();
-            const plan = planQuickCaptureSave(draft.value.text);
-            const planned = plan.kind === 'single' ? planQuickCaptureTask({ text: plan.text, options: draft.value.options }, ctx) : null;
-            return { ok: true as const, value: buildNativeCaptureCopilotOptions({ ...draft.value, applied, aiKey: input.aiKey }, {
-                settings: ctx.settings, tasks: useTaskStore.getState().tasks, t: deps.t(), revision: deps.revision(ctx.now),
-                title: planned?.success ? planned.title : null,
-            }) };
-        },
-
-        editCaptureCopilot(input: NativeCaptureCopilotEditInput) {
-            const draft = readDraft(input);
-            if (!draft.ok) return draft;
-            const applied = readNativeCaptureCopilotApplied(input.applied);
-            const suggestion = readNativeCaptureCopilotSuggestion(input.suggestion);
-            const edit = readNativeCaptureCopilotEdit(input.edit);
-            if (!isObjectRecord(input) || !exact(input, ['text', 'options', 'revision', 'suggestion', 'applied', 'edit'])
-                || !applied || suggestion === undefined || edit === undefined || !isText(input.revision, 5000))
-                return fail('INVALID_INPUT', 'A current bounded copilot suggestion and offered edit are required');
-            if (planQuickCaptureSave(draft.value.text).kind === 'single'
-                && input.revision !== nativeCaptureCopilotRevision(deps.revision(new Date()), draft.value.text, draft.value.options))
-                return fail('STALE_REVISION', 'Capture changed; ask for a current suggestion');
-            const result = buildNativeCaptureCopilotEdit({ ...input, ...draft.value, applied, suggestion, edit }, useTaskStore.getState().settings, deps.t());
-            return result ? { ok: true as const, value: result } : fail('INVALID_INPUT', 'Only currently offered copilot parts can be applied');
-        },
-
-        prepareQuickCaptureCopilot(input: NativeQuickCaptureCopilotInput): NativeHostResult<NativeQuickCaptureCopilotPrepareResult> {
-            const request = readCopilotCaptureRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A single capture and bounded applied metadata are required');
-            return prepareQuickCapture(request.capture, request.applied);
-        },
-
-        validatePreparedQuickCapture,
 
         prepareQuickCaptureLines(input: NativeQuickCaptureLinesInput): NativeHostResult<
             { kind: 'prepared'; prepared: NativePreparedQuickCaptureLines } | Extract<NativeQuickCaptureLinesResult, { kind: 'refused' }>
@@ -1026,58 +905,7 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             return { ok: true, value: { kind: 'prepared', prepared } };
         },
 
-        validatePreparedQuickCaptureLines,
-
-        async commitPreparedQuickCaptureLines(input: { request: NativeQuickCaptureLinesInput; prepared: NativePreparedQuickCaptureLines }): Promise<NativeHostResult<NativePreparedQuickCaptureLines['result']>> {
-            const authority = validatePreparedQuickCaptureLines(input);
-            if (!authority.ok) return authority;
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const prepared = readPreparedLines(input.prepared)!;
-            const applied = await useTaskStore.getState().commitPreparedCaptureLines(prepared);
-            if (!applied.success) return fail('INVALID_INPUT', applied.error ?? 'Prepared lines conflict with current data');
-            const saved = await durableSave();
-            if (!saved.ok) return saved;
-            rebuildParseOptions();
-            try {
-                logInfo('Prepared native capture lines saved', {
-                    scope: 'native-host', category: 'storage',
-                    context: { releaseCheck: 'v1.3.5/native-capture-lines', operation: 'captureLinesCommit', count: prepared.tasks.length },
-                });
-            } catch {                                                               }
-            return { ok: true, value: prepared.result };
-        },
-
         prepareQuickCapture: (input: NativeQuickCaptureInput): NativeHostResult<NativeQuickCapturePrepareResult> => prepareQuickCapture(input),
-
-        async commitPreparedQuickCapture(input: NativePreparedQuickCaptureCommand): Promise<NativeHostResult<Extract<NativeQuickCaptureSubmitResult, { kind: 'saved' }>>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || !hasKeys(input, ['request', 'prepared'])) return fail('INVALID_INPUT', 'A prepared capture command is required');
-            if (isObjectRecord(input.prepared) && input.prepared.version === 2 && !isNativeJsonWithinBytes(input))
-                return fail('INVALID_INPUT', 'Prepared copilot capture exceeds the bounded journal');
-            let prepared: AnyPreparedQuickCapture | null;
-            try {
-                prepared = readPreparedCapture(JSON.parse(JSON.stringify(input.prepared)));
-                const request = prepared?.version === 2 ? readCopilotCaptureRequest(input.request) : readCaptureRequest(input.request);
-                if (!request || !prepared || !sameJson(request, prepared.request)) return fail('INVALID_INPUT', 'Prepared capture request or journal does not match');
-            } catch {
-                return fail('INVALID_INPUT', 'Prepared capture journal is malformed');
-            }
-            const result = await useTaskStore.getState().commitPreparedCapture(prepared);
-            if (!result.success) return fail('INVALID_INPUT', result.error ?? 'Prepared capture conflicts with current data');
-            const saved = await durableSave();
-            if (!saved.ok) return saved;
-            rebuildParseOptions();
-            try {
-                logInfo('Prepared native capture saved', {
-                    scope: 'native-host', category: 'storage',
-                    context: { releaseCheck: 'v1.3.3/native-prepared-capture', operation: 'captureCommit', count: 1 },
-                });
-            } catch {                                                               }
-            return { ok: true, value: prepared.result };
-        },
-
 
         openQuickCapture(input?: { initialProps?: Pick<Partial<Task>, 'projectId' | 'sectionId' | 'areaId' | 'status'> }): NativeHostResult<NativeQuickCaptureView> {
             const ready = deps.readiness();
@@ -1107,7 +935,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             return view('', initial.status ? { ...options, status: 'next' } : options, null);
         },
 
-
         getQuickCaptureView(input: { text: string; options: QuickCaptureOptions; picker?: NativeQuickCapturePickerInput }): NativeHostResult<NativeQuickCaptureView> {
             const draft = readDraft(input);
             if (!draft.ok) return draft;
@@ -1115,7 +942,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             if (picker === false) return fail('INVALID_INPUT', 'picker must be project, area, context or priority');
             return view(draft.value.text, draft.value.options, picker);
         },
-
 
         editQuickCapture(input: {
             text: string;
@@ -1138,7 +964,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             if (!shown.ok) return shown;
             return { ok: true, value: { view: shown.value, notice: edited.notice } };
         },
-
 
         async submitQuickCapture(input: {
             text: string;
@@ -1180,7 +1005,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                     const owned = ownedContext(input.captureId, [plan.text], options);
                     if (!owned) return projectGone();
 
-
                     const existing = useTaskStore.getState()._allTasks.find((task) => task.id === input.captureId.toLowerCase());
                     if (existing) {
                         const replanned = planQuickCaptureTask({ text: plan.text, options }, owned);
@@ -1211,78 +1035,10 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             );
         },
 
-
-        async submitQuickCaptureAudio(input: {
-            text: string;
-            options: QuickCaptureOptions;
-            captureId: string;
-            fallbackTitle: string;
-            attachments: Attachment[];
-            openAfterSave?: boolean;
-        }): Promise<NativeHostResult<NativeQuickCaptureSubmitResult>> {
-            const draft = readDraft(input);
-            if (!draft.ok) return draft;
-            if (!isText(input.fallbackTitle, TEXT_LIMIT) || !input.fallbackTitle.trim() || !Array.isArray(input.attachments)
-                || typeof input.captureId !== 'string' || !deps.requestIdPattern.test(input.captureId)
-                || (input.openAfterSave !== undefined && typeof input.openAfterSave !== 'boolean')) {
-                return fail('INVALID_INPUT', 'A recording capture needs its UUID, a title and its attachments');
-            }
-            const { text, options } = draft.value;
-            const captureId = input.captureId.toLowerCase();
-            const fallbackTitle = input.fallbackTitle.trim();
-            const next = input.openAfterSave === undefined ? 'close' : input.openAfterSave ? 'open' : options.addAnother ? 'addAnother' : 'close';
-
-            return receipts.run<NativeQuickCaptureSubmitResult>(
-                input.captureId,
-                JSON.stringify(['captureAudio', text, options, fallbackTitle, input.attachments, input.openAfterSave ?? null]),
-                async () => {
-                    const saved = (taskId: string, projectId: string | undefined): NativeHostResult<NativeQuickCaptureSubmitResult> => {
-                        rebuildParseOptions();
-                        return { ok: true, value: { kind: 'saved', taskId, projectId, next,
-                            reset: next === 'addAnother' ? { text: '', options: freshOptions(true) } : null } };
-                    };
-
-                    const existing = useTaskStore.getState()._allTasks.find((task) => task.id === captureId);
-                    if (existing) {
-                        return existing.deletedAt ? fail('INVALID_INPUT', 'Capture ID already belongs to a deleted task')
-                            : saved(existing.id, existing.projectId);
-                    }
-                    if (!buildQuickCaptureView(text, options, context()).destination.available) {
-                        return { ok: true, value: { kind: 'refused', notice: { tone: 'warning', title: deps.t()('common.notice'),
-                            message: deps.t()('quickAdd.destinationUnavailable') } } };
-                    }
-                    try {
-                        const projects = captureProjects(captureId);
-                        const outcome = await saveQuickCapture({
-                            text: text.trim(),
-                            options,
-                            context: context(),
-                            actions: {
-                                addProject: projects.addProject,
-                                addTask: (title, props) => useTaskStore.getState().addTask(title, props, { captureId }),
-                            },
-                            fallbackTitle,
-                            extraProps: { attachments: input.attachments },
-                        });
-                        if (outcome.kind === 'refused') {
-                            return outcome.reason === 'invalid-date-command'
-                                ? { ok: true, value: { kind: 'refused', notice: outcome.notice } }
-                                : notApplied(outcome.error ?? outcome.notice.message);
-                        }
-                        if (!outcome.taskId) return notApplied('Task creation failed');
-                        return saved(outcome.taskId, outcome.projectId);
-                    } catch (error) {
-                        return caught(error);
-                    }
-                },
-            );
-        },
-
-
         async createQuickCaptureSnapshot(): Promise<NativeHostResult<{ fileName: string; contents: string } | null>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
-            if (isSandboxMode()) return { ok: true, value: null };
+            
             try {
                 await flushPendingSave();
                 const changeAt = useTaskStore.getState().lastDataChangeAt;
@@ -1297,7 +1053,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                 return fail('ACTION_FAILED', error instanceof Error ? error.message : String(error));
             }
         },
-
 
         async submitQuickCaptureLines(input: {
             text: string;
@@ -1346,7 +1101,7 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                     rebuildParseOptions();
                     return { ok: true, value: { kind: 'saved', taskIds } };
                 }
-                if (!isSandboxMode() && (!lastSnapshot || input.snapshotFileName === null
+                if ((!lastSnapshot || input.snapshotFileName === null
                     || !isWrittenSnapshotName(input.snapshotFileName, lastSnapshot.fileName)
                     || state.lastDataChangeAt !== lastSnapshot.changeAt)) {
                     return fail('STALE_REVISION', 'Take the recovery snapshot (createQuickCaptureSnapshot) right before this batch');
@@ -1373,7 +1128,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                 }
             });
         },
-
 
         async submitQuickCapturePickerQuery(input: {
             picker: 'project' | 'area';
@@ -1416,7 +1170,6 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
                 if (!area) return null;
                 return area.deletedAt ? fail('STALE_REVISION', 'The area this request created is gone') : choose(area.id, false);
             };
-
 
             if (!pickerCreates.has(input.requestId)) {
                 const replayed = made();

@@ -8,7 +8,6 @@ import {
     SyncFileLockUnavailableError,
 } from './sync-service-utils';
 import type { FastSyncState } from './sync-fast-sync';
-import { keepRemoteAIProviderForm } from './ai-openai-compatible';
 import { PREPARED_UNCHANGED, type SyncCycleIO, type SyncCycleResult, type SyncHistoryEntry } from './sync-types';
 import type {
     SyncBackendIO,
@@ -30,7 +29,7 @@ import { parseUnreachableAttachments, pruneUnreachableAttachments, rememberUnrea
 import { LocalSyncAbort, captureInMemoryAppDataSnapshot, ensureFreshLocalSyncSnapshot, getInMemoryAppDataSnapshot, shouldRunAttachmentCleanup } from './sync-client-helpers';
 import { hasFreshAttachmentCleanupWork } from './attachment-cleanup';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
-import { createAttachmentTransferAdmission, isAttachmentUploadTooLargeError, isCloudHostUploadLimitError, isWebdavHostUploadLimitError } from './attachment-transfer';
+import { createAttachmentTransferAdmission, isAttachmentUploadTooLargeError, isCloudHostUploadLimitError,  } from './attachment-transfer';
 import { isSyncEncryptionPartlyEncryptedError } from './sync-encryption';
 import { isHostResponseTooLargeError } from './http-utils';
 import { flushPendingSave, useTaskStore } from './store';
@@ -38,7 +37,6 @@ import { getStoreListenerCount } from './store-notify-profiler';
 import { markArchiveRetentionSyncCompleted } from './store-archive-retention';
 import { purgeExpiredTombstones } from './sync-tombstones';
 import {
-    assertNoPendingAttachmentContentReplacements,
     assertNoPendingAttachmentUploads,
     computeSyncChangeFingerprint,
     computeSyncChangeFingerprintPass,
@@ -54,11 +52,10 @@ import {
     remoteSyncDocumentStableJsonPass,
     toRemoteSyncDocument,
 } from './sync-document';
-import { buildHttpRemoteFileFingerprint } from './webdav';
-import type { RemoteJsonWriteResult } from './webdav';
+import { buildHttpRemoteFileFingerprint } from './remote-file-metadata';
+import type { RemoteFileMetadata } from './remote-file-metadata';
 import type { CloudJsonWriteResult } from './cloud';
 import { normalizeAppData } from './sync-normalization';
-import { isWebdavInvalidJsonError } from './retry-utils';
 import { isRemoteSyncBackend } from './sync-service-utils';
 import { cloneAppData, cloneAppDataPass } from './sync-runtime-utils';
 import { createSlicer, runSliced, type Slicer } from './cooperative';
@@ -70,20 +67,11 @@ import { CLOCK_SKEW_THRESHOLD_MS } from './sync-types';
 import { appendSyncHistory, mergeAppData, performSyncCycle } from './sync';
 import { restoreDeviceLocalSettings } from './sync-merge-settings';
 import { hasUncompactedPurgedTombstones } from './tombstone-compaction';
-import {
-    isSyncRemoteMutationFenceError,
-    SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS,
-    SyncRemoteMutationFenceBusyError,
-    SyncRemoteMutationFenceUnavailableError,
-    type SyncRemoteMutationFenceLease,
-} from './sync-remote-fence';
 
-
-type RemoteWriteResultLike = Partial<RemoteJsonWriteResult & CloudJsonWriteResult>;
-
+type RemoteWriteResultLike = Partial<RemoteFileMetadata & CloudJsonWriteResult>;
 
 export const normalizeRemoteWriteResult = (
-    source: 'cloud' | 'webdav',
+    source: 'cloud',
     result: RemoteWriteResultLike | boolean | null | undefined,
 ): { fingerprint: string | null; serverMergedRemoteData: boolean } => {
     if (!result || typeof result !== 'object') {
@@ -112,7 +100,6 @@ type SharedSyncRunState = {
 
     localReadToken: SqliteReadToken | undefined;
 
-
     localSnapshotMatchesDisk: boolean;
     localDocumentFingerprint: { data: AppData; fingerprint: string } | null;
     fastSyncStateCache: { scope: string; value: FastSyncState | null } | null;
@@ -128,15 +115,12 @@ type SharedSyncRunState = {
     requeueReason: string | null;
     remoteDataForCompare: AppData | null;
 
-
     remoteLegacyAttachmentsChanged: boolean;
     readCheckRemoteData: AppData | undefined;
-
 
     localOnlyUploadFingerprint: string | null;
     lastRemoteWriteFingerprint: string | null;
     lastRemoteWriteMergedServerData: boolean;
-    webdavRemoteCorrupted: boolean;
     hadAttachmentWarning: boolean;
     fileAttachmentUploadBlocked: 'too-large' | null;
 
@@ -148,7 +132,6 @@ type SharedSyncRunState = {
 };
 
 const DEFAULT_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-
 
 const computeAttachmentIdentityDigest = (data: AppData): string => {
     const parts: string[] = [];
@@ -167,17 +150,13 @@ const computeAttachmentIdentityDigest = (data: AppData): string => {
     return parts.join('\n');
 };
 
-
 let idleCycleSnapshot: { scope: string; changeAt: number; data: AppData; fingerprint: string; token?: SqliteReadToken } | null = null;
-let lastLoggedCloudKitBoardOrderCount: number | undefined;
-
 
 const takeIdleCycleSnapshot = (): typeof idleCycleSnapshot => {
     const carried = idleCycleSnapshot;
     idleCycleSnapshot = null;
     return carried;
 };
-
 
 export const clearIdleSyncCycleSnapshot = (): void => {
     idleCycleSnapshot = null;
@@ -242,7 +221,6 @@ const mergedContentMustReplaceCandidateBlob = (
 
 const normalizeAttachmentHash = (value?: string): string => value?.trim().toLowerCase() ?? '';
 
-
 const buildExactLocalActivationFallback = (
     merged: Attachment,
     local: Attachment | undefined,
@@ -292,7 +270,6 @@ const prepareActivationAttachmentSnapshot = (
 
     noLocalFileIds: Set<string>;
 
-
     originalCloudKeys: Map<string, string>;
 } => {
     const candidateAttachments = new Map<string, Attachment>();
@@ -321,7 +298,6 @@ const prepareActivationAttachmentSnapshot = (
         const originalKey = candidateAttachment?.cloudKey || localAttachment?.cloudKey || attachment.cloudKey;
         if (originalKey) originalCloudKeys.set(attachment.id, originalKey);
 
-
         const noLocalFile = !localAttachment || !localAttachment.uri?.trim() || localAttachment.localStatus === 'missing';
         if (noLocalFile) noLocalFileIds.add(attachment.id);
         const noLocalBytes = noLocalFile && !localAttachment?.cloudKey;
@@ -341,10 +317,8 @@ const prepareActivationAttachmentSnapshot = (
             if (fallback) localFallbacks.set(attachment.id, fallback);
         }
 
-
         attachment.cloudKey = candidateAttachment?.cloudKey;
         attachment.pendingContentUpload = mustReplaceCandidateBlob ? true : undefined;
-
 
         if (candidateAttachment?.cloudKey && !mustReplaceCandidateBlob) {
             attachment.uri = '';
@@ -376,7 +350,6 @@ const prepareActivationFallbackRetry = (
             const fallback = localFallbacks.get(attachment.id);
             if (!fallback) continue;
 
-
             Object.assign(attachment, fallback);
             consumedFallbackIds.add(attachment.id);
             count += 1;
@@ -385,13 +358,11 @@ const prepareActivationFallbackRetry = (
     return count > 0 ? { data: retryData, count } : { data, count: 0 };
 };
 
-const CLOUDKIT_KEY_PREFIX = 'cloudkit:';
 const clipTitle = (value: string | undefined, max = 60): string => {
     const trimmed = (value ?? '').trim();
     if (!trimmed) return '';
     return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 };
-
 
 export class ActivationAttachmentProofError extends Error {
     constructor(message: string, readonly displayMessage: string) {
@@ -399,7 +370,6 @@ export class ActivationAttachmentProofError extends Error {
         this.name = 'ActivationAttachmentProofError';
     }
 }
-
 
 export class ActivationMissingAttachmentsError extends ActivationAttachmentProofError {
     constructor(readonly attachments: ActivationMissingAttachment[]) {
@@ -412,7 +382,6 @@ export class ActivationMissingAttachmentsError extends ActivationAttachmentProof
         this.name = 'ActivationMissingAttachmentsError';
     }
 }
-
 
 const sameAttachmentOwners = (data: AppData, next: AppData): boolean => {
     const same = <T>(left: T, right: T) => left === right || JSON.stringify(left) === JSON.stringify(right);
@@ -438,7 +407,6 @@ const describeUnprovenAttachment = (
     ownerType: 'task' | 'project',
     owner: { id?: string; title?: string },
     attachment: Attachment,
-    backend: SyncBackend,
     originalCloudKey: string | undefined,
 ): ActivationAttachmentProofError => {
     const name = clipTitle(attachment.title) || attachment.id;
@@ -446,11 +414,7 @@ const describeUnprovenAttachment = (
     const where = ownerTitle ? ` on ${ownerType} "${ownerTitle}"` : '';
     const key = originalCloudKey || attachment.cloudKey || '';
     let reason: string;
-    if (key && backend !== 'cloudkit' && key.startsWith(CLOUDKIT_KEY_PREFIX)) {
-        reason = 'it was uploaded to iCloud and is not reachable from this sync location; re-add the file on a device that still has it';
-    } else if (key && backend === 'cloudkit' && !key.startsWith(CLOUDKIT_KEY_PREFIX)) {
-        reason = 'it was uploaded to another sync location and is not reachable from iCloud; re-add the file on a device that still has it';
-    } else if (!key) {
+    if (!key) {
         reason = 'no copy of the file exists on this device or at the new sync location';
     } else {
         reason = 'the file could not be fetched from the new sync location';
@@ -471,11 +435,9 @@ const classifyActivationAttachmentProof = (
     backend: SyncBackend,
 ): ActivationAttachmentProof => {
 
-
     if (ownerDeleted || Boolean(attachment.deletedAt)) {
         return noLocalBytesIds.has(attachment.id) ? 'proven' : 'unproven';
     }
-
 
     if (
         metadataOnlyIds.has(attachment.id)
@@ -500,7 +462,6 @@ const classifyActivationAttachmentProof = (
         ? 'proven'
         : 'unproven';
 };
-
 
 const countActivationAttachmentProofs = (
     data: AppData,
@@ -552,7 +513,6 @@ const assertActivationAttachmentsProven = (
         for (const attachment of owner.attachments ?? []) {
             if (attachment.kind !== 'file') continue;
 
-
             if ((owner.deletedAt || attachment.deletedAt) && !expectedIds.has(attachment.id)) {
                 continue;
             }
@@ -568,13 +528,11 @@ const assertActivationAttachmentsProven = (
                 continue;
             }
 
-
             if (proof === 'deferred') {
                 deferred.push(attachment.id);
                 if (expectedIds.has(attachment.id)) resolved.add(attachment.id);
                 continue;
             }
-
 
             if (
                 acceptedMissingIds
@@ -593,10 +551,9 @@ const assertActivationAttachmentsProven = (
                 resolved.add(attachment.id);
                 continue;
             }
-            throw describeUnprovenAttachment(ownerType, owner, attachment, backend, originalCloudKeys.get(attachment.id));
+            throw describeUnprovenAttachment(ownerType, owner, attachment, originalCloudKeys.get(attachment.id));
         }
     }
-
 
     if (resolved.size !== expectedIds.size) {
         throw new Error(`Candidate attachment proof incomplete: expected ${expectedIds.size}, proved ${resolved.size}`);
@@ -618,7 +575,6 @@ class SharedSyncRunMachine {
     private readonly cleanupIntervalMs: number;
     private readonly performSyncCycleImpl: (io: SyncCycleIO) => Promise<SyncCycleResult>;
     private io: SyncBackendIO | null = null;
-    private remoteMutationFence: SyncRemoteMutationFenceLease | null = null;
     private carriedIdleSnapshot = takeIdleCycleSnapshot();
 
     private readonly slicer: Slicer | undefined;
@@ -656,7 +612,6 @@ class SharedSyncRunMachine {
         localOnlyUploadFingerprint: null,
         lastRemoteWriteFingerprint: null,
         lastRemoteWriteMergedServerData: false,
-        webdavRemoteCorrupted: false,
         hadAttachmentWarning: false,
         fileAttachmentUploadBlocked: null,
         acceptedMissingAttachments: [],
@@ -680,7 +635,6 @@ class SharedSyncRunMachine {
         this.slicedCycle = this.slicer !== undefined;
     }
 
-
     private staleDatabase(): Error {
         this.requestFollowUp('stale-db');
         return new LocalSyncAbort('stale-db');
@@ -688,7 +642,6 @@ class SharedSyncRunMachine {
 
     async run(): Promise<SyncRunResult> {
         let result!: SyncRunResult;
-        let cleanupRetryAfterMs: number | null = null;
         let cleanupUnconfirmed = false;
         try {
             try {
@@ -704,12 +657,6 @@ class SharedSyncRunMachine {
 
             if (!cleanupUnconfirmed) this.logSavesPublished();
             if (!cleanupUnconfirmed) this.logSlices();
-
-            if (!cleanupUnconfirmed) cleanupRetryAfterMs = await this.releaseRemoteMutationFence();
-        }
-        if (cleanupRetryAfterMs !== null) {
-            result.remoteFenceDeferred = 'cleanup';
-            result.retryAfterMs = cleanupRetryAfterMs;
         }
         if (this.state.hadAttachmentWarning) {
             result.hadAttachmentWarning = true;
@@ -733,7 +680,6 @@ class SharedSyncRunMachine {
             setBackend: (backend) => { this.state.backend = backend; },
         });
         if (setup.kind === 'disabled') {
-
 
             return { success: true, skipped: 'disabled' };
         }
@@ -800,77 +746,6 @@ class SharedSyncRunMachine {
         await this.hooks.ensureNetworkStillAvailable?.();
     }
 
-
-    private async ensureRemoteMutationFence(): Promise<void> {
-        if (this.remoteMutationFence) {
-            await this.runRemoteMutationFenceOperation(
-                'Remote sync mutation fence validation failed',
-                () => this.remoteMutationFence!.assertHeld(SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS),
-            );
-            return;
-        }
-        const acquire = this.requireIo().acquireRemoteMutationFence;
-        if (!acquire) return;
-        const lease = await this.runRemoteMutationFenceOperation(
-            'Remote sync mutation fence acquisition failed',
-            acquire,
-        );
-        if (!lease) return;
-        if (lease.reclaimedFrom) {
-            const from = lease.reclaimedFrom;
-            this.notifier.logWarning(
-                'Reclaimed an abandoned remote sync reservation',
-                new Error(`${from.ownerId} (${from.purpose}, lease ${from.leaseId}) stopped renewing with ${Math.ceil(from.remainingMs / 1000)}s left`),
-            );
-        }
-        this.remoteMutationFence = lease;
-        this.state.readCheckRemoteData = undefined;
-        this.state.remoteDataForCompare = null;
-        this.state.remoteLegacyAttachmentsChanged = false;
-    }
-
-    private async acquireAndAssertRemoteMutationFence(minRemainingMs?: number): Promise<void> {
-        await this.ensureRemoteMutationFence();
-        await this.assertRemoteMutationFenceHeld(minRemainingMs);
-    }
-
-    private async assertRemoteMutationFenceHeld(
-        minRemainingMs = SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS,
-    ): Promise<void> {
-        if (!this.remoteMutationFence) return;
-        await this.runRemoteMutationFenceOperation(
-            'Remote sync mutation fence validation failed',
-            () => this.remoteMutationFence!.assertHeld(minRemainingMs),
-        );
-    }
-
-    private async runRemoteMutationFenceOperation<T>(message: string, operation: () => Promise<T>): Promise<T> {
-        try {
-            return await operation();
-        } catch (error) {
-            if (isSyncRemoteMutationFenceError(error)) throw error;
-            const detail = error instanceof Error ? error.message : String(error);
-            throw new SyncRemoteMutationFenceUnavailableError(`${message}: ${detail}`);
-        }
-    }
-
-    private async releaseRemoteMutationFence(): Promise<number | null> {
-        const lease = this.remoteMutationFence;
-        this.remoteMutationFence = null;
-        if (!lease) return null;
-        try {
-            await lease.release();
-            return null;
-        } catch (error) {
-
-
-            this.notifier.logWarning('Failed to release remote sync mutation fence', error);
-            const retryAfterMs = lease.retryAfterMs();
-            this.requestFollowUpAfter(retryAfterMs, 'remote-fence-release');
-            return retryAfterMs;
-        }
-    }
-
     private notifyFollowUp(reason: SyncFollowUpReason, data?: AppData, previousData?: AppData | null): void {
         try {
             this.notifier.onDiagnostic?.({ event: 'follow-up-requested', followUpReason: reason,
@@ -884,17 +759,6 @@ class SharedSyncRunMachine {
         this.notifyFollowUp(reason, data, previousData);
     }
 
-    private requestFollowUpAfter(delayMs: number, reason: SyncFollowUpReason): void {
-        if (this.options.activationProbe) return;
-        if (this.hooks.requestFollowUpAfter) {
-            this.hooks.requestFollowUpAfter(delayMs);
-            this.notifyFollowUp(reason);
-            return;
-        }
-        this.hooks.requestFollowUp();
-        this.notifyFollowUp(reason);
-    }
-
     private attachmentHelpers(
         phase: SyncRunAttachmentPhase,
         onTransferBatchDeferred?: () => void,
@@ -903,10 +767,6 @@ class SharedSyncRunMachine {
         return {
             ensureLocalSnapshotFresh: () => this.ensureLocalSnapshotFresh(),
 
-
-            assertRemoteMutationFenceHeld: (minRemainingMs?: number) => (
-                this.acquireAndAssertRemoteMutationFence(minRemainingMs)
-            ),
             activationProbe: this.options.activationProbe === true,
             ...(activationContinuation ? { activationContinuation: true } : {}),
             onTransferBatchDeferred,
@@ -951,7 +811,6 @@ class SharedSyncRunMachine {
         );
     }
 
-
     private async readLocalDataForSyncCycle(): Promise<AppData> {
         const currentChangeAt = this.store.getLastDataChangeAt();
         if (this.state.localDataCache && this.state.localDataCache.changeAt === currentChangeAt) {
@@ -965,7 +824,6 @@ class SharedSyncRunMachine {
             && carried.changeAt === currentChangeAt
             && !this.state.preSyncedLocalData
             && !this.options.activationProbe
-
 
             && (await this.readFastSyncState(carried.scope))?.localFingerprint === carried.fingerprint
         ) {
@@ -982,11 +840,9 @@ class SharedSyncRunMachine {
             return carried.data;
         }
 
-
         const inMemorySnapshot = this.slicer && this.store.captureInMemorySnapshot
             ? await runSliced('sync:storeSnapshot', cloneAppDataPass(this.store.captureInMemorySnapshot()), this.slicer)
             : traceSection('sync:storeSnapshot', () => this.store.getInMemorySnapshot());
-
 
         let baseData: AppData;
         let matchesDisk = false;
@@ -995,7 +851,6 @@ class SharedSyncRunMachine {
             const reconcileStart = Date.now();
             const aligned = computeSyncChangeFingerprint(preSynced) === computeSyncChangeFingerprint(inMemorySnapshot)
                 && computeAttachmentIdentityDigest(preSynced) === computeAttachmentIdentityDigest(inMemorySnapshot);
-
 
             baseData = restoreDeviceLocalSettings(
                 aligned ? preSynced : mergeAppData(preSynced, inMemorySnapshot),
@@ -1022,9 +877,7 @@ class SharedSyncRunMachine {
             const reconciled = aligned ? persisted : traceSection('sync:reconcileMerge', () => mergeAppData(persisted, inMemorySnapshot));
             baseData = restoreDeviceLocalSettings(reconciled, inMemorySnapshot);
 
-
             matchesDisk = aligned && baseData === reconciled;
-
 
             this.notifier.logInfo('Sync local reconcile', {
                 reconcile: aligned ? 'aligned-skip' : 'merged',
@@ -1036,18 +889,15 @@ class SharedSyncRunMachine {
             ? baseData
             : await this.storage.injectExternalCalendars(baseData);
 
-
         this.state.localSnapshotChangeAt = currentChangeAt;
         this.state.localDataCache = {
             changeAt: currentChangeAt,
             data,
         };
 
-
         this.state.localSnapshotMatchesDisk = matchesDisk && data === baseData;
         return data;
     }
-
 
     private async persistLocalDataWithTracking(data: AppData | (() => AppData)): Promise<AppData> {
         if (this.slicedCycle && !this.state.localReadToken) {
@@ -1055,8 +905,6 @@ class SharedSyncRunMachine {
             this.notifier.logWarning('Sliced sync save refused: no read token');
             throw new Error('Sliced sync save refused: no read token');
         }
-        await this.assertRemoteMutationFenceHeld();
-
 
         let prepared: PreparedStorePublish | undefined;
         if (this.slicer && typeof data !== 'function') {
@@ -1071,7 +919,6 @@ class SharedSyncRunMachine {
 
             const { persisted, staleDuringSave } = await traceSectionAsync('sync:commitPublish', async () => {
 
-
                 await this.store.flushPendingSave();
                 const next = typeof data === 'function' ? data() : data;
                 this.ensureLocalSnapshotFresh(next);
@@ -1081,9 +928,7 @@ class SharedSyncRunMachine {
 
                 if (this.slicedCycle) this.state.localReadToken = this.storage.readTokenOf?.(next);
 
-
                 this.state.localSnapshotMatchesDisk = false;
-
 
                 let stale: unknown = null;
                 try { this.ensureLocalSnapshotFresh(committed); } catch (error) { stale = error; }
@@ -1114,7 +959,6 @@ class SharedSyncRunMachine {
         this.state.publishedGateWaitsMs.push(gateWaitMs);
     }
 
-
     private logSavesPublished(): void {
         if (this.state.publishedStep === null) return;
         this.notifier.logInfo('Sync save published to the store', {
@@ -1124,7 +968,6 @@ class SharedSyncRunMachine {
             releaseCheck: 'v1.3.7/sync-write-gate',
         });
     }
-
 
     private logSlices(): void {
         if (!this.slicer) return;
@@ -1155,23 +998,11 @@ class SharedSyncRunMachine {
 
     private rememberRemoteForCompare(data: AppData | null): void {
         this.state.remoteDataForCompare = data ? purgeExpiredTombstones(data, this.nowIso()).data : null;
-        if (data && this.backend === 'cloudkit') this.logCloudKitBoardOrder(data);
-    }
-
-    private logCloudKitBoardOrder(data: AppData): void {
-        const tasksWithBoardOrder = data.tasks.filter((task) => Number.isFinite(task.boardOrder)).length;
-        if (tasksWithBoardOrder === lastLoggedCloudKitBoardOrderCount) return;
-        lastLoggedCloudKitBoardOrderCount = tasksWithBoardOrder;
-        this.notifier.logInfo('CloudKit read tasks with a Board order', {
-            backend: this.backend,
-            tasksWithBoardOrder: String(tasksWithBoardOrder),
-            releaseCheck: 'v1.4.0/cloudkit-board-order',
-        });
+        
     }
 
     private async readRemoteForCycle(requireMutationFence = false): Promise<AppData | null> {
         if (requireMutationFence) {
-            await this.ensureRemoteMutationFence();
         }
         if (this.state.readCheckRemoteData !== undefined) {
             const data = this.state.readCheckRemoteData;
@@ -1181,7 +1012,6 @@ class SharedSyncRunMachine {
         }
         if (this.state.localOnlyUploadFingerprint) {
 
-
             this.state.remoteDataForCompare = null;
             this.state.remoteLegacyAttachmentsChanged = false;
             return null;
@@ -1190,7 +1020,6 @@ class SharedSyncRunMachine {
         try {
             const raw = await this.requireIo().readRemote();
 
-
             const parsed = raw == null ? null : traceSection('sync:parseRemote', () => parseSyncDocument(raw, 'remote'));
             this.state.remoteLegacyAttachmentsChanged = parsed?.ok === true
                 && parsed.legacyAttachmentsChanged === true;
@@ -1198,19 +1027,11 @@ class SharedSyncRunMachine {
                 throw new Error(`Invalid remote sync payload: ${parsed.errors.slice(0, 3).join('; ')}`);
             }
             const data = parsed?.data ?? null;
-            if (this.backend === 'webdav') {
-                this.state.webdavRemoteCorrupted = false;
-            }
+            
             this.rememberRemoteForCompare(data);
             return data;
         } catch (error) {
-            if (this.backend === 'webdav' && isWebdavInvalidJsonError(error)) {
-                this.state.webdavRemoteCorrupted = true;
-                this.state.remoteDataForCompare = null;
-                this.state.remoteLegacyAttachmentsChanged = false;
-                this.notifier.logWarning('WebDAV remote data.json appears corrupted; treating as missing for repair write', error);
-                return null;
-            }
+            
             throw error;
         }
     }
@@ -1222,14 +1043,11 @@ class SharedSyncRunMachine {
         return io.readRemoteFingerprint();
     }
 
-
     private assertLocalOnlyUploadIsCanonical(data: AppData): void {
         if (!this.state.localOnlyUploadFingerprint) return;
 
-
         const isDevelopment = typeof process !== 'undefined' && process.env?.NODE_ENV === 'development';
         if (!isDevelopment) return;
-
 
         const parsedEmpty = parseSyncDocument({}, 'remote');
         const emptyRemote: AppData = parsedEmpty.ok
@@ -1267,32 +1085,15 @@ class SharedSyncRunMachine {
 
     private async writeRemoteForCycle(data: AppData): Promise<void> {
         this.assertLocalOnlyUploadIsCanonical(data);
-        await this.ensureRemoteMutationFence();
-        await this.assertRemoteMutationFenceHeld();
         await this.ensureNetwork();
         const state = this.state;
         state.lastRemoteWriteFingerprint = null;
         state.lastRemoteWriteMergedServerData = false;
         const pending = findPendingAttachmentUploads(data);
-        if (this.backend === 'cloudkit') {
-
-
-            this.logPendingAttachmentUploads('CloudKit sync has local-only file attachments', 'cloudkit-write', pending);
-            assertNoPendingAttachmentContentReplacements(data);
-            const held = pending.filter((item) => item.reason === 'missing-cloud-key').length;
-            if (held > 0) {
-                this.notifier.logInfo('CloudKit held file attachments until their upload finishes', {
-                    releaseCheck: 'v1.4.0/cloudkit-keyless-attachment-held',
-                    backend: this.backend,
-                    held: String(held),
-                });
-            }
-        } else {
-            this.logPendingAttachmentUploads('Remote write blocked by pending attachment uploads', 'remote-write', pending);
-            assertNoPendingAttachmentUploads(data);
-        }
+        this.logPendingAttachmentUploads('Remote write blocked by pending attachment uploads', 'remote-write', pending);
+assertNoPendingAttachmentUploads(data);
         const previousRemoteData = state.remoteDataForCompare;
-        const remoteDocument = keepRemoteAIProviderForm(toRemoteSyncDocument(data), previousRemoteData);
+        const remoteDocument = toRemoteSyncDocument(data);
         const remoteNeedsTombstoneCompaction = state.remoteDataForCompare
             ? hasUncompactedPurgedTombstones(state.remoteDataForCompare)
             : false;
@@ -1303,22 +1104,14 @@ class SharedSyncRunMachine {
             && this.requireIo().requiresRemoteRepair?.() !== true
 
             && (await this.stableDocument(previousRemoteData)).json === (await this.stableDocument(remoteDocument)).json) {
-            if (this.backend !== 'cloudkit') {
-                this.notifier.tracePayload?.('remote-write-skipped-unchanged', remoteDocument, { backend: this.backend });
-            }
+            this.notifier.tracePayload?.('remote-write-skipped-unchanged', remoteDocument, { backend: this.backend });
             this.logWithheldSettingsStamps(data.settings, 'remote-write-skipped');
             return;
         }
-        if (this.backend === 'webdav' && state.webdavRemoteCorrupted) {
-            this.notifier.logInfo('Repairing corrupted WebDAV data.json with current merged data');
-        }
+        
         let outcome: SyncRemoteWriteOutcome;
         try {
-            await this.assertRemoteMutationFenceHeld(SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS);
-            outcome = await this.requireIo().writeRemote(
-                remoteDocument,
-                (minRemainingMs) => this.assertRemoteMutationFenceHeld(minRemainingMs),
-            );
+            outcome = await this.requireIo().writeRemote(remoteDocument);
         } catch (error) {
             if (error instanceof SyncRemoteWriteConflict) {
 
@@ -1327,7 +1120,6 @@ class SharedSyncRunMachine {
             }
             throw error;
         }
-        await this.assertRemoteMutationFenceHeld();
         const fingerprint = outcome && typeof outcome.fingerprint === 'string' && outcome.fingerprint.trim()
             ? outcome.fingerprint
             : null;
@@ -1342,13 +1134,7 @@ class SharedSyncRunMachine {
             state.remoteDataForCompare = remoteDocument;
         }
         state.remoteLegacyAttachmentsChanged = false;
-        if (this.backend === 'webdav') {
-            state.webdavRemoteCorrupted = false;
-            this.notifier.tracePayload?.('remote-write-completed', remoteDocument, {
-                backend: this.backend,
-                remoteFingerprint: fingerprint ?? '',
-            });
-        }
+        
     }
 
     private async persistUnchangedSyncStatus(): Promise<void> {
@@ -1397,7 +1183,6 @@ class SharedSyncRunMachine {
 
     private async trySkipUnchangedFastSync(): Promise<SyncRunResult | null> {
 
-
         if (this.options.manual) return null;
         const scope = this.state.fastSyncScope;
         if (!scope) return null;
@@ -1421,7 +1206,6 @@ class SharedSyncRunMachine {
         }
         if (!remoteFingerprint || remoteFingerprint !== cached.remoteFingerprint) return null;
 
-
         this.ensureLocalSnapshotFresh();
         await this.writeFastSyncState({
             scope,
@@ -1436,9 +1220,7 @@ class SharedSyncRunMachine {
         return { success: true, skipped: 'unchanged' };
     }
 
-
     private async tryArmLocalOnlyUploadFastPath(): Promise<boolean> {
-
 
         if (this.options.manual) return false;
 
@@ -1449,22 +1231,18 @@ class SharedSyncRunMachine {
         if (!io.adoptRemoteFingerprintForWrite || !io.readRemoteFingerprint) return false;
         if (io.requiresRemoteRepair?.() === true) return false;
 
-
         if (!this.policy.preSyncAttachmentsBeforeFastCheck) return false;
         this.setStep('fast-check');
         await this.yieldToUi();
-
 
         if (this.state.preSyncedLocalData) return false;
         const localData = await this.readLocalDataForSyncCycle();
         this.ensureLocalSnapshotFresh();
 
-
         if (this.hasPendingCycleSideEffects(localData)) return false;
 
         const cached = await this.readFastSyncState(scope);
         if (!cached) return false;
-
 
         if (cached.localFingerprint === await this.localDocumentFingerprint(localData)) return false;
 
@@ -1478,7 +1256,6 @@ class SharedSyncRunMachine {
         if (!remoteFingerprint || remoteFingerprint !== cached.remoteFingerprint) return false;
         if (!io.adoptRemoteFingerprintForWrite(remoteFingerprint)) return false;
 
-
         this.ensureLocalSnapshotFresh();
         this.state.localOnlyUploadFingerprint = remoteFingerprint;
         this.notifier.logInfo('Sync uploading a local-only change without a remote read', {
@@ -1487,11 +1264,9 @@ class SharedSyncRunMachine {
         return true;
     }
 
-
     private async trySkipUnchangedReadSync(): Promise<SyncRunResult | null> {
         this.setStep('read-check');
         await this.yieldToUi();
-
 
         if (this.state.preSyncedLocalData || this.hooks.hasDeferredAttachmentWork?.()) return null;
         const localData = await this.readLocalDataForSyncCycle();
@@ -1505,11 +1280,10 @@ class SharedSyncRunMachine {
         if (this.state.remoteLegacyAttachmentsChanged) return null;
         if (hasUncompactedPurgedTombstones(remoteData)) return null;
 
-
         const localFingerprint = await this.localDocumentFingerprint(localData);
         const remoteFingerprint = await this.documentFingerprint(remoteData);
         if (localFingerprint !== remoteFingerprint
-            && await this.documentFingerprint(keepRemoteAIProviderForm(localData, remoteData)) !== remoteFingerprint) return null;
+            && await this.documentFingerprint(localData) !== remoteFingerprint) return null;
 
         await this.recordFastSyncState(localData, { allowRemoteFingerprintRead: false });
         await this.persistUnchangedSyncStatus();
@@ -1551,7 +1325,6 @@ class SharedSyncRunMachine {
         });
     }
 
-
     private async readFastSyncState(scope: string): Promise<FastSyncState | null> {
         const cached = this.state.fastSyncStateCache;
         if (cached && cached.scope === scope) return cached.value;
@@ -1565,7 +1338,6 @@ class SharedSyncRunMachine {
         await this.storage.writeFastSyncState(state);
     }
 
-
     private async localDocumentFingerprint(data: AppData): Promise<string> {
         const cached = this.state.localDocumentFingerprint;
         if (cached && cached.data === data) return cached.fingerprint;
@@ -1573,7 +1345,6 @@ class SharedSyncRunMachine {
         this.state.localDocumentFingerprint = { data, fingerprint };
         return fingerprint;
     }
-
 
     private readonly stableDocuments = new WeakMap<AppData, { json: string; fingerprint?: string }>();
 
@@ -1593,7 +1364,6 @@ class SharedSyncRunMachine {
         return entry.fingerprint;
     }
 
-
     private isLocalPersistUnchanged(data: AppData): boolean {
         if (this.options.activationProbe) return false;
         if (!this.state.localSnapshotMatchesDisk) return false;
@@ -1602,10 +1372,8 @@ class SharedSyncRunMachine {
         return isLocalPersistEquivalent(data, stored);
     }
 
-
     private logUnchangedCycleSkips(check: 'fast' | 'read'): void {
         const skippedPasses = ['local-persist', 'store-refresh', 'attachments'];
-        if (!this.remoteMutationFence) skippedPasses.push('remote-fence');
         this.notifier.logInfo('Sync cycle changed nothing; passes skipped', {
             releaseCheck: 'v1.2.7/cycle-unchanged-skip',
             backend: this.backend,
@@ -1614,7 +1382,6 @@ class SharedSyncRunMachine {
         });
         this.logWithheldSettingsStamps(this.store.getSettings(), `unchanged-${check}`);
     }
-
 
     private publishIdleCycleSnapshot(data: AppData, fingerprint: string): void {
         const scope = this.state.fastSyncScope;
@@ -1647,13 +1414,10 @@ class SharedSyncRunMachine {
                 await this.ensureNetwork();
             }
 
-
             const result = await this.syncAttachmentsKeepingUnreachable(localData, this.attachmentHelpers('prepare'));
-            await this.assertRemoteMutationFenceHeld();
             const mutated = result === true || (Boolean(result) && typeof result === 'object');
             const mutatedData = result && typeof result === 'object' ? result : localData;
             if (mutated) {
-
 
                 this.state.preSyncedLocalData = mutatedData;
                 this.state.localDataCache = null;
@@ -1666,10 +1430,9 @@ class SharedSyncRunMachine {
             });
         } catch (error) {
             if (error instanceof LocalSyncAbort) throw error;
-            if (isSyncRemoteMutationFenceError(error)) throw error;
 
             if (isSyncEncryptionPartlyEncryptedError(error)) throw error;
-            if (isWebdavHostUploadLimitError(error) || isCloudHostUploadLimitError(error)) throw error;
+            if (isCloudHostUploadLimitError(error)) throw error;
             if (isHostResponseTooLargeError(error)) throw error;
             if (this.hooks.isCycleAborted?.()) throw error;
             if (isAttachmentUploadTooLargeError(error)) {
@@ -1681,10 +1444,8 @@ class SharedSyncRunMachine {
         }
     }
 
-
     private async prepareRemoteWriteData(data: AppData): Promise<AppData | typeof PREPARED_UNCHANGED> {
         if (this.options.activationProbe) {
-
 
             if (!this.policy.attachmentPhasesEnabled) return PREPARED_UNCHANGED;
             const activationSnapshot = prepareActivationAttachmentSnapshot(
@@ -1703,7 +1464,6 @@ class SharedSyncRunMachine {
             if (isRemoteSyncBackend(this.backend)) {
                 await this.ensureNetwork();
             }
-            await this.ensureRemoteMutationFence();
             let provenData = activationSnapshot.data;
             let result: AppData | boolean | null | undefined;
             let transferCalls = 0;
@@ -1720,16 +1480,13 @@ class SharedSyncRunMachine {
             const runTransferPass = async (candidate: AppData) => {
                 const activationContinuation = transferCalls > 0;
 
-
                 if (transferCalls > 0) {
                     await this.yieldToUi();
                     if (isRemoteSyncBackend(this.backend)) {
                         await this.ensureNetwork();
                     }
 
-
                     this.ensureLocalSnapshotFresh();
-                    await this.assertRemoteMutationFenceHeld();
                 }
                 let transferBatchDeferred = false;
                 result = await syncAttachments(
@@ -1739,14 +1496,12 @@ class SharedSyncRunMachine {
                     }, activationContinuation),
                 );
                 transferCalls += 1;
-                await this.assertRemoteMutationFenceHeld();
                 const nextData = result && typeof result === 'object'
                     ? result
                     : candidate;
                 this.ensureLocalSnapshotFresh();
                 return { data: nextData, deferred: transferBatchDeferred };
             };
-
 
             for (let primaryRounds = 0; primaryRounds < activationSnapshot.count; primaryRounds += 1) {
                 const provenBeforeRound = countProofs(provenData);
@@ -1763,7 +1518,6 @@ class SharedSyncRunMachine {
                 if (fallbackRetry.count > 0) {
                     provenData = fallbackRetry.data;
                     let fallbackProven = countProofs(provenData);
-
 
                     for (let fallbackBatches = 0; fallbackBatches < fallbackRetry.count; fallbackBatches += 1) {
                         const fallback = await runTransferPass(provenData);
@@ -1799,13 +1553,11 @@ class SharedSyncRunMachine {
             );
             if (missingIds.length > 0) {
 
-
                 const accepted = new Set(missingIds);
                 const merged = new Map<string, Attachment>();
                 visitLiveFileAttachments(data, (attachment) => {
                     if (accepted.has(attachment.id)) merged.set(attachment.id, attachment);
                 });
-
 
                 const ownContent = new Map<string, Attachment>();
                 if (this.state.localDataCache?.data) {
@@ -1875,9 +1627,7 @@ class SharedSyncRunMachine {
         if (isRemoteSyncBackend(this.backend)) {
             await this.ensureNetwork();
         }
-        await this.ensureRemoteMutationFence();
         const result = await this.syncAttachmentsKeepingUnreachable(data, this.attachmentHelpers('post-merge'));
-        await this.assertRemoteMutationFenceHeld();
         const nextData = result && typeof result === 'object' ? result : data;
         const remainingUploads = findPendingAttachmentUploads(nextData);
         this.notifier.logInfo('Attachment final sync done', {
@@ -1892,7 +1642,6 @@ class SharedSyncRunMachine {
         return nextData;
     }
 
-
     private async readUnreachableAttachments(): Promise<{ scope: string; record: UnreachableAttachments } | null> {
         const scope = this.state.locationScope;
         if (!scope || !this.storage.readUnreachableAttachments || !this.storage.writeUnreachableAttachments) return null;
@@ -1906,11 +1655,9 @@ class SharedSyncRunMachine {
         rememberUnreachableAttachments(record, this.rememberedScope(scope));
     }
 
-
     private rememberedScope(scope: string): string | undefined {
         return this.options.activationProbe ? undefined : scope;
     }
-
 
     private async recordAcceptedMissingAttachments(): Promise<void> {
         const accepted = this.state.acceptedMissingAttachments;
@@ -1928,7 +1675,6 @@ class SharedSyncRunMachine {
             missing: String(accepted.length),
         });
     }
-
 
     private async syncAttachmentsKeepingUnreachable(
         data: AppData,
@@ -1996,11 +1742,8 @@ class SharedSyncRunMachine {
             if (isRemoteSyncBackend(this.backend)) {
                 await this.ensureNetwork();
             }
-            await this.ensureRemoteMutationFence();
-
 
             const result = await this.syncAttachmentsKeepingUnreachable(currentData, this.attachmentHelpers('post-merge'));
-            await this.assertRemoteMutationFenceHeld();
             const nextData = result && typeof result === 'object'
                 ? result
                 : result
@@ -2021,10 +1764,9 @@ class SharedSyncRunMachine {
             return currentData;
         } catch (error) {
             if (error instanceof LocalSyncAbort) throw error;
-            if (isSyncRemoteMutationFenceError(error)) throw error;
 
             if (isSyncEncryptionPartlyEncryptedError(error)) throw error;
-            if (isWebdavHostUploadLimitError(error) || isCloudHostUploadLimitError(error)) throw error;
+            if (isCloudHostUploadLimitError(error)) throw error;
             if (isHostResponseTooLargeError(error)) throw error;
             if (isAttachmentUploadTooLargeError(error)) {
                 this.state.fileAttachmentUploadBlocked = 'too-large';
@@ -2041,7 +1783,6 @@ class SharedSyncRunMachine {
         return {
             readLocal: async () => {
                 const localData = await this.readLocalDataForSyncCycle();
-
 
                 const data = this.options.activationProbe
                     ? withoutInheritedPendingRemoteWrite(localData)
@@ -2093,7 +1834,6 @@ class SharedSyncRunMachine {
                 this.options.ignorePendingRemoteWriteBackoff === true,
             preferIncomingAttachmentCloudKeyIds: keptAttachmentIds,
 
-
             skipEmptyRemoteMerge: () => this.state.localOnlyUploadFingerprint !== null,
             onStep: (next) => this.setStep(next),
             yieldToUi: this.notifier.yieldToUi ? () => this.notifier.yieldToUi!() : undefined,
@@ -2107,7 +1847,6 @@ class SharedSyncRunMachine {
 
     private async runMergePhase(): Promise<SyncRunResult> {
         this.hooks.onMergePhaseStart?.();
-
 
         const unreachable = this.options.activationProbe ? null : await this.readUnreachableAttachments().catch((error) => {
             this.notifier.logWarning('Kept attachment record could not be read before the merge', error);
@@ -2178,20 +1917,13 @@ class SharedSyncRunMachine {
             && (
                 shouldRunAttachmentCleanup(mergedData.settings.attachments?.lastCleanupAt, this.cleanupIntervalMs)
 
-
                 || hasFreshAttachmentCleanupWork(mergedData)
             )) {
-            await this.ensureRemoteMutationFence();
             const cleanupResult = await this.hooks.runAttachmentCleanup(mergedData, {
                 setStep: (step) => this.setStep(step),
                 ensureLocalSnapshotFresh: (expectedData) => this.ensureLocalSnapshotFresh(expectedData),
                 ensureNetworkStillAvailable: () => this.ensureNetwork(),
-                assertRemoteMutationFenceHeld: (minRemainingMs?: number) => (
-                    this.assertRemoteMutationFenceHeld(minRemainingMs)
-                ),
             });
-            await this.assertRemoteMutationFenceHeld();
-
 
             this.ensureLocalSnapshotFresh(mergedData);
             if (cleanupResult) {
@@ -2210,7 +1942,6 @@ class SharedSyncRunMachine {
         this.setStep('refresh');
         await this.yieldToUi();
         this.ensureLocalSnapshotFresh(mergedData);
-        await this.assertRemoteMutationFenceHeld();
         const localWriteSkipped = syncResult.localWriteSkipped && !this.state.wroteLocal ? true : undefined;
         await this.hooks.finalizeSuccess(mergedData, {
             status: syncResult.status,
@@ -2263,18 +1994,6 @@ class SharedSyncRunMachine {
                 retryAfterMs: error.retryAfterMs,
             };
         }
-        if (error instanceof SyncRemoteMutationFenceBusyError) {
-
-
-            this.notifier.logWarning('Remote sync location is reserved; retrying after the lease lapses', error);
-            if (!this.options.activationProbe) this.requestFollowUpAfter(error.retryAfterMs, 'remote-fence-busy');
-            return {
-                success: true,
-                skipped: 'remoteFenceBusy',
-                remoteFenceDeferred: 'busy',
-                retryAfterMs: error.retryAfterMs,
-            };
-        }
         const errorContext: SyncRunErrorContext = {
             step: this.state.step,
             getWroteLocal: () => this.state.wroteLocal,
@@ -2288,11 +2007,9 @@ class SharedSyncRunMachine {
 
         if (error instanceof LocalSyncAbort) {
 
-
             if (!this.options.activationProbe && !this.slicedCycle) {
                 await this.persistPreSyncedDataAfterAbort();
             }
-
 
             this.state.requeueReason = error.reason;
             this.notifier.logInfo('Sync cycle requeued', {
@@ -2378,7 +2095,6 @@ class SharedSyncRunMachine {
 export const runSharedSyncCycle = async (ports: SyncRunPorts): Promise<SyncRunResult> => {
     return new SharedSyncRunMachine(ports).run();
 };
-
 
 export const createDefaultSyncRunStoreBridge = (): SyncRunStoreBridge => ({
     getLastDataChangeAt: () => useTaskStore.getState().lastDataChangeAt,

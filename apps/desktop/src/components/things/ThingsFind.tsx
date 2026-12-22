@@ -30,7 +30,7 @@ export function ThingsFind({ onNavigate }: Props) {
     const results = useMemo((): Destination[] => {
         if (query === null) return [];
         const list: Destination[] = [...mainLists, 'projects', 'waiting', 'reference', 'settings'].map(
-            (view) => ({ view, name: thingsLabel(view, language), glyph: view }),
+            (view) => ({ view, name: thingsLabel(view), glyph: view }),
         );
         const projectMap = new Map(projects.map((p) => [p.id, p]));
         list.push(
@@ -60,7 +60,7 @@ export function ThingsFind({ onNavigate }: Props) {
                     glyph: 'task',
                     task: task.id,
                     project: view === 'projects' ? task.projectId : undefined,
-                    detail: project ? project.title : thingsLabel(view, language),
+                    detail: project ? project.title : thingsLabel(view),
                 });
             }
         }
@@ -122,7 +122,7 @@ export function ThingsFind({ onNavigate }: Props) {
     return (
         <section
             role="search"
-            aria-label={thingsLabel('search', language)}
+            aria-label={thingsLabel('search')}
             className="things-find things-find-inline"
             onKeyDown={(e) => {
                 if (isImeComposing(e)) return;
@@ -148,8 +148,8 @@ export function ThingsFind({ onNavigate }: Props) {
                 <input
                     autoFocus
                     ref={input}
-                    placeholder={thingsLabel('search', language)}
-                    aria-label={thingsLabel('search', language)}
+                    placeholder={thingsLabel('search')}
+                    aria-label={thingsLabel('search')}
                     value={query}
                     onChange={(e) => open(e.target.value)}
                 />
@@ -168,7 +168,7 @@ export function ThingsFind({ onNavigate }: Props) {
                         <small>{r.detail}</small>
                     </button>
                 ))}
-                {!results.length && <p>{thingsLabel('noResults', language)}</p>}
+                {!results.length && <p>{thingsLabel('noResults')}</p>}
             </div>
         </section>
     );

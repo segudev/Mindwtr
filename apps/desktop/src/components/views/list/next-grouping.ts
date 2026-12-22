@@ -5,14 +5,12 @@ import {
     DEFAULT_AREA_COLOR,
     getContextColor,
     einkSafeColor,
-    groupTasksByContext as groupCoreTasksByContext,
     groupTasksByTag as groupCoreTasksByTag,
     groupTasksByViewSection,
     tFallback,
     baseTextCollator,
 } from '@mindwtr/core';
 import type { Area, Project, Task, TaskEnergyLevel, TaskPriority, TaskStatus, ViewSectionDefinition } from '@mindwtr/core';
-
 
 export const FOCUS_AXES = ['none', 'context', 'area', 'project', 'tag', 'energy', 'priority', 'person'] as const;
 export type NextGroupBy = typeof FOCUS_AXES[number];
@@ -23,21 +21,17 @@ export type SomedayGroupBy = typeof SOMEDAY_AXES[number];
 export const REFERENCE_AXES = ['none', 'context', 'area', 'project', 'tag'] as const;
 export type ReferenceGroupBy = typeof REFERENCE_AXES[number];
 
-
 export const DONE_AXES = ['none', 'completedDate', 'context', 'area', 'project', 'tag'] as const;
 export type DoneGroupBy = typeof DONE_AXES[number];
 
 export type TaskListGroupBy = NextGroupBy | SomedayGroupBy | ReferenceGroupBy | DoneGroupBy;
 
-
 export const LIST_AXES: readonly TaskListGroupBy[] = Array.from(
     new Set<TaskListGroupBy>([...FOCUS_AXES, ...SOMEDAY_AXES, ...REFERENCE_AXES, ...DONE_AXES]),
 );
 
-
 export const CONTEXTS_AXES = ['none', 'status', 'tag', 'context', 'area', 'project'] as const;
 export type ContextsGroupBy = typeof CONTEXTS_AXES[number];
-
 
 export interface TaskGroup {
     id: string;
@@ -54,13 +48,6 @@ interface GroupByAreaParams {
     tasks: Task[];
     projectMap: Map<string, Project>;
     noAreaLabel: string;
-    theme?: string;
-}
-
-interface GroupByContextParams {
-    tasks: Task[];
-    noContextLabel: string;
-
     theme?: string;
 }
 
@@ -148,16 +135,6 @@ export function groupTasksByArea({
         });
     }
     return groups;
-}
-
-export function groupTasksByContext({
-    tasks,
-    noContextLabel,
-    theme,
-}: GroupByContextParams): TaskGroup[] {
-    return groupCoreTasksByContext({ tasks, noContextLabel }).map((group) => (
-        group.muted ? group : { ...group, dotColor: getContextColor(group.title, theme) }
-    ));
 }
 
 export function groupTasksByPriority({
@@ -281,7 +258,6 @@ export function groupTasksByProject({
             title: project.title,
             tasks: projectTasks,
 
-
             dotColor: getProjectAccentColor(project, areaById, theme) ?? einkSafeColor(DEFAULT_AREA_COLOR, theme),
         });
     });
@@ -381,7 +357,6 @@ export function groupTasksByTag({
     ));
 }
 
-
 export type TaskGroupAxis = TaskListGroupBy | ContextsGroupBy;
 
 export type GroupTasksInputs = {
@@ -394,7 +369,6 @@ export type GroupTasksInputs = {
     theme?: string;
     viewSectionDefinitions?: readonly ViewSectionDefinition[];
 };
-
 
 export function groupTasks(axis: TaskGroupAxis, { resolveTags, tasks, areas, projectMap, t, theme, viewSectionDefinitions }: GroupTasksInputs): TaskGroup[] {
     switch (axis) {
@@ -416,7 +390,6 @@ export function groupTasks(axis: TaskGroupAxis, { resolveTags, tasks, areas, pro
         case 'context':
             return groupTasksByTag({ tasks, resolveTags, noTagLabel: tFallback(t, 'projects.noTags', 'No tags'), theme });
         case 'completedDate':
-
 
             return buildCompletionDateSections({ tasks, t });
         case 'viewSection':
@@ -445,7 +418,6 @@ export function getGroupAxisLabel(axis: TaskGroupAxis, t: (key: string) => strin
     }
 }
 
-
 export function sanitizeAxis<Axis extends TaskGroupAxis>(
     axes: readonly Axis[],
     value: unknown,
@@ -453,7 +425,6 @@ export function sanitizeAxis<Axis extends TaskGroupAxis>(
 ): Axis {
     return axes.includes(value as Axis) ? value as Axis : fallback;
 }
-
 
 export type CollapsedGroups<Axis extends TaskGroupAxis> = Record<Exclude<Axis, 'none'>, string[]>;
 
@@ -469,7 +440,6 @@ export function emptyCollapsedGroups<Axis extends TaskGroupAxis>(
     });
     return state;
 }
-
 
 export function sanitizeCollapsedGroups<Axis extends TaskGroupAxis>(
     axes: readonly Axis[],

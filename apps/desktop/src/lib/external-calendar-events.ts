@@ -149,7 +149,6 @@ async function loadCachedIcsEventsForCalendar(
     return { calendarColor, categoryInfo, events };
 }
 
-
 const GUNZIP_INPUT_SLICE_BYTES = 16 * 1024;
 
 function gunzipWithinLimit(bytes: Uint8Array, limitBytes: number): Uint8Array {
@@ -179,7 +178,6 @@ async function fetchTextWithTimeout(url: string, timeoutMs: number): Promise<str
             throw new Error('Local calendar files require the desktop app.');
         }
 
-
         return await invokeNative<string>('read_external_calendar_file', { url });
     }
 
@@ -188,7 +186,6 @@ async function fetchTextWithTimeout(url: string, timeoutMs: number): Promise<str
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), timeoutMs);
         try {
-
 
             const res = await (tauriFetch ?? fetch)(url, {
                 method: 'GET',
@@ -236,7 +233,6 @@ export async function fetchExternalCalendarEvents(
 
     const icsSources: ExternalCalendarSourceResult[] = [];
 
-
     const splitCalendarIds = new Set<string>();
     const warnings: string[] = [];
     for (const [index, result] of icsResults.entries()) {
@@ -266,6 +262,3 @@ export async function fetchExternalCalendarEvents(
     return { ...mergeExternalCalendarSources(sources), warnings };
 }
 
-export const __externalCalendarEventsTestUtils = {
-    clearCache: () => icsMonthCache.clear(),
-};

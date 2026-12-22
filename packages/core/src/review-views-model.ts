@@ -2,8 +2,7 @@ import { getProjectCalendarReferenceSummary } from './project-calendar-reference
 
 
 
-import type { ReviewSnapshotItem, ReviewSuggestion } from './ai/types';
-import { filterReviewSuggestionsToKnownIds } from './ai/utils';
+import type { ReviewSnapshotItem } from './review-utils';
 import { getProjectAccentColor } from './task-accent-color';
 import { DEFAULT_AREA_COLOR, DEFAULT_PROJECT_COLOR, einkSafeColor, themeAccentDisplayColor } from './color-constants';
 import { THEME_PRESETS } from './theme-presets';
@@ -318,7 +317,6 @@ const formatReviewMoreLabel = (hidden: number, more: string) => `+${hidden} ${mo
 const defaultWeeklyReviewLabels = {
     weeklyReview: 'Weekly Review',
     inbox: 'Inbox',
-    ai: 'AI Insight',
     stale: 'Stale items',
     staleDesc: 'No recent activity. Update each one, complete it, or let it go.',
     staleDaysInactive: '{{days}} days inactive',
@@ -335,15 +333,6 @@ const defaultWeeklyReviewLabels = {
     inboxGuide: 'Process each item: delete it, delegate it, set a next action, or move to Someday. Goal: inbox zero!',
     itemsInInbox: 'items in inbox',
     inboxEmpty: 'Great job! Inbox is empty!',
-    aiDesc: 'AI highlights stale tasks and cleanup suggestions.',
-    aiRun: 'Run analysis',
-    aiRunning: 'Analyzing...',
-    aiEmpty: 'No stale items found.',
-    aiApply: 'Apply selected',
-    aiActionSomeday: 'Move to Someday',
-    aiActionArchive: 'Archive',
-    aiActionBreakdown: 'Needs breakdown',
-    aiActionKeep: 'Keep',
     loading: 'Loading…',
     calendarDesc: 'Review your hard landscape first: a compact summary of the next 7 days.',
     calendarEmpty: 'No calendar events in this range.',
@@ -405,7 +394,6 @@ export type WeeklyReviewLabels = Record<keyof typeof defaultWeeklyReviewLabels, 
 const weeklyReviewLabelKeys: WeeklyReviewLabels = {
     weeklyReview: 'settings.weeklyReview',
     inbox: 'nav.inbox',
-    ai: 'review.aiStep',
     stale: 'review.staleStep',
     staleDesc: 'review.staleStepDesc',
     staleDaysInactive: 'review.staleDaysInactive',
@@ -422,15 +410,6 @@ const weeklyReviewLabelKeys: WeeklyReviewLabels = {
     inboxGuide: 'review.inboxGuide',
     itemsInInbox: 'review.inboxZeroDesc',
     inboxEmpty: 'review.inboxEmpty',
-    aiDesc: 'review.aiStepDesc',
-    aiRun: 'review.aiRun',
-    aiRunning: 'review.aiRunning',
-    aiEmpty: 'review.aiEmpty',
-    aiApply: 'review.aiApply',
-    aiActionSomeday: 'review.aiAction.someday',
-    aiActionArchive: 'review.aiAction.archive',
-    aiActionBreakdown: 'review.aiAction.breakdown',
-    aiActionKeep: 'review.aiAction.keep',
     loading: 'common.loading',
     calendarDesc: 'review.calendarStepDesc',
     calendarEmpty: 'review.calendarEmpty',
@@ -500,7 +479,6 @@ export function getWeeklyReviewLabels(t?: Translate): WeeklyReviewLabels {
 
 export function getWeeklyReviewSettings(settings: AppSettings | undefined) {
     return {
-        aiEnabled: settings?.ai?.enabled === true,
         includeContextStep: settings?.gtd?.weeklyReview?.includeContextStep !== false,
         weekStart: settings?.weekStart,
     };
@@ -740,38 +718,6 @@ export function getWeeklyReviewRecapPage(groups: readonly WeeklyReviewRecapGroup
     return { groups: visibleGroups, page, pageCount };
 }
 
-export const isActionableReviewSuggestion = (suggestion: Pick<ReviewSuggestion, 'id' | 'action'>) => (
-    !suggestion.id.startsWith('project:') && (suggestion.action === 'someday' || suggestion.action === 'archive')
-);
-
-export function getReviewSuggestionActionLabel(action: ReviewSuggestion['action'], labels: WeeklyReviewLabels): string {
-    if (action === 'someday') return labels.aiActionSomeday;
-    if (action === 'archive') return labels.aiActionArchive;
-    if (action === 'breakdown') return labels.aiActionBreakdown;
-    return labels.aiActionKeep;
-}
-
-
-export type TitledReviewSuggestion = ReviewSuggestion & { title: string };
-export const filterReviewSuggestions = (suggestions: readonly ReviewSuggestion[], staleItems: readonly ReviewSnapshotItem[]): TitledReviewSuggestion[] => {
-    const titleById = new Map(staleItems.map((item) => [item.id, item.title]));
-    return filterReviewSuggestionsToKnownIds([...suggestions], staleItems.map((item) => item.id))
-        .map((suggestion) => ({ ...suggestion, title: titleById.get(suggestion.id) ?? suggestion.id }));
-};
-
-
-export function buildReviewSuggestionUpdates(
-    suggestions: readonly ReviewSuggestion[],
-    selectedIds: ReadonlySet<string>,
-    now: Date,
-): { id: string; updates: Partial<Task> }[] {
-    return suggestions
-        .filter((suggestion) => selectedIds.has(suggestion.id))
-        .filter(isActionableReviewSuggestion)
-        .map((suggestion) => (suggestion.action === 'someday'
-            ? { id: suggestion.id, updates: { status: 'someday' as TaskStatus } }
-            : { id: suggestion.id, updates: { status: 'archived' as TaskStatus, completedAt: now.toISOString() } }));
-}
 
 
 export function planReviewProjectTask(input: {

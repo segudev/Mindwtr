@@ -11,7 +11,7 @@ import { ensureDeviceId, getNextProjectOrder } from './store-helpers';
 import { planTaskPromotion } from './store-tasks';
 import { taskEditValuesEqual } from './json-value-equality';
 import { taskRevisionOf } from './native-request-receipts';
-import { checklistProjectBlockReason, prepareChecklistProjectConversion, type ChecklistProjectConversion } from './checklist-project-conversion';
+import { prepareChecklistProjectConversion, type ChecklistProjectConversion } from './checklist-project-conversion';
 import { generateUUID } from './uuid';
 import { logInfo } from './logger';
 
@@ -27,11 +27,6 @@ export type NativePreparedChecklistPromotion = {
 };
 export type NativePreparedTaskPromotion = NativePreparedTaskMove | NativePreparedChecklistPromotion;
 export type NativeTaskPromotionPreparation = { kind: 'prepared'; prepared: NativePreparedTaskPromotion };
-export type NativeTaskPromotionEnvelope = { request: NativeTaskPromotionRequest; prepared: NativePreparedTaskPromotion };
-export type NativeTaskPromotionUndoRequest = { requestId: string; promoteRequestId: string };
-export type NativePreparedTaskPromotionUndo = { version: 1; kind: 'taskPromoteUndo';
-    request: NativeTaskPromotionUndoRequest; promote: NativeTaskPromotionEnvelope; result: { id: string } };
-export type NativeTaskPromotionUndoEnvelope = { request: NativeTaskPromotionUndoRequest; prepared: NativePreparedTaskPromotionUndo };
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -89,7 +84,6 @@ const expectedPromotion = (prepared: NativePreparedTaskMove) => {
         deviceId: prepared.deviceIdBefore ?? prepared.deviceIdToInitialize!, now: prepared.preparedAt,
         projectId: request.requestId });
 };
-
 
 const readPrepared = (value: unknown): NativePreparedTaskPromotion | null => {
     const input = detach<Record<string, unknown>>(value);
@@ -174,27 +168,6 @@ const readChecklistPrepared = (request: NativeTaskPromotionRequest, raw: Record<
         ? raw as unknown as NativePreparedChecklistPromotion : null;
 };
 
-const readPromotionUndoRequest = (value: unknown): NativeTaskPromotionUndoRequest | null => {
-    const request = detach<Record<string, unknown>>(value);
-    return request && exact(request, ['requestId', 'promoteRequestId'])
-        && typeof request.requestId === 'string' && UUID.test(request.requestId)
-        && typeof request.promoteRequestId === 'string' && UUID.test(request.promoteRequestId)
-        && request.requestId !== request.promoteRequestId ? request as NativeTaskPromotionUndoRequest : null;
-};
-
-const readPromotionUndo = (value: unknown): NativePreparedTaskPromotionUndo | null => {
-    const input = detach<Record<string, unknown>>(value);
-    if (!input || !exact(input, ['request', 'prepared']) || !record(input.prepared)) return null;
-    const request = readPromotionUndoRequest(input.request);
-    const raw = input.prepared;
-    if (!request || !exact(raw, ['version', 'kind', 'request', 'promote', 'result']) || raw.version !== 1
-        || raw.kind !== 'taskPromoteUndo' || !same(raw.request, request) || !record(raw.promote)) return null;
-    const promoted = readPrepared(raw.promote);
-    if (!promoted || promoted.version !== 2 || promoted.request.requestId !== request.promoteRequestId
-        || !record(raw.result) || !exact(raw.result, ['id']) || raw.result.id !== promoted.conversion.source.id) return null;
-    return raw as unknown as NativePreparedTaskPromotionUndo;
-};
-
 export function createTaskPromotionMethods(deps: {
     readiness: () => NativeHostResult<null>;
     save: () => Promise<NativeHostResult<null>>;
@@ -221,20 +194,6 @@ export function createTaskPromotionMethods(deps: {
         return { ok: true, value: { kind: 'prepared', prepared } };
     };
     return {
-        getTaskPromotionOptions(input: { taskId: string; taskRevision: string }): NativeHostResult<{ blockedMessage: string | null }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const query = detach<Record<string, unknown>>(input);
-            if (!query || !exact(query, ['taskId', 'taskRevision']) || typeof query.taskId !== 'string' || !query.taskId
-                || query.taskId.length > 500 || typeof query.taskRevision !== 'string' || !query.taskRevision
-                || query.taskRevision.length > 2000) return fail('INVALID_INPUT', 'A bounded task and revision are required');
-            const state = useTaskStore.getState();
-            const task = state._tasksById.get(query.taskId);
-            if (!task || task.deletedAt || task.purgedAt) return fail('TASK_NOT_FOUND', 'Task not found');
-            if (taskRevisionOf(task) !== query.taskRevision) return fail('STALE_REVISION', 'Task changed since it was opened');
-            const blocked = checklistProjectBlockReason(task, state.settings);
-            return { ok: true, value: { blockedMessage: blocked ? deps.t()(blocked) : null } };
-        },
         prepareTaskPromotion(input: NativeTaskPromotionRequest): NativeHostResult<NativeTaskPromotionPreparation> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -279,11 +238,6 @@ export function createTaskPromotionMethods(deps: {
             if (!frozen || !readPrepared({ request, prepared: frozen })) return fail('INVALID_INPUT', 'Task promotion exceeds the bounded journal');
             return { ok: true, value: { kind: 'prepared', prepared: frozen } };
         },
-        validatePreparedTaskPromotion(input: { request: NativeTaskPromotionRequest; prepared: NativePreparedTaskPromotion }): NativeHostResult<NativeTaskPromotionResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared task promotion request or journal does not match');
-        },
         async commitPreparedTaskPromotion(input: { request: NativeTaskPromotionRequest; prepared: NativePreparedTaskPromotion }): Promise<NativeHostResult<NativeTaskPromotionResult>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -302,34 +256,6 @@ export function createTaskPromotionMethods(deps: {
             } catch (error) { return fail('SAVE_FAILED', error instanceof Error ? error.message : String(error)); }
             const saved = await deps.save();
             return saved.ok ? { ok: true, value: prepared.result } : saved;
-        },
-        prepareTaskPromotionUndo(input: { request: NativeTaskPromotionUndoRequest; promote: NativeTaskPromotionEnvelope }): NativeHostResult<{ kind: 'prepared'; prepared: NativePreparedTaskPromotionUndo }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const value = detach<Record<string, unknown>>(input);
-            const request = value && exact(value, ['request', 'promote']) ? readPromotionUndoRequest(value.request) : null;
-            const promoted = request ? readPrepared(value!.promote) : null;
-            if (!request || !promoted || promoted.version !== 2 || promoted.request.requestId !== request.promoteRequestId)
-                return fail('INVALID_INPUT', 'Undo needs the confirmed checklist conversion');
-            const prepared: NativePreparedTaskPromotionUndo = { version: 1, kind: 'taskPromoteUndo', request,
-                promote: value!.promote as NativeTaskPromotionEnvelope, result: { id: promoted.conversion.source.id } };
-            return readPromotionUndo({ request, prepared }) ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', 'Checklist conversion Undo exceeds the bounded journal');
-        },
-        validatePreparedTaskPromotionUndo(input: NativeTaskPromotionUndoEnvelope): NativeHostResult<{ id: string }> {
-            const prepared = readPromotionUndo(input);
-            return prepared ? { ok: true, value: prepared.result } : fail('INVALID_INPUT', 'Prepared checklist conversion Undo does not match');
-        },
-        async commitPreparedTaskPromotionUndo(input: NativeTaskPromotionUndoEnvelope): Promise<NativeHostResult<{ id: string }>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const prepared = readPromotionUndo(input);
-            if (!prepared) return fail('INVALID_INPUT', 'Prepared checklist conversion Undo does not match');
-            const promoted = readPrepared(prepared.promote) as NativePreparedChecklistPromotion;
-            const restored = await useTaskStore.getState().undoChecklistToProject(promoted.conversion);
-            if (!restored.success) return conversionFailure(restored.error);
-            const saved = await deps.save();
-            return saved.ok ? confirmed('undo', promoted.conversion.tasks.length, prepared.result) : saved;
         },
     };
 }

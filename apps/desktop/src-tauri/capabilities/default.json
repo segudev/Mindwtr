@@ -59,12 +59,6 @@
           "path": "$APPDATA/**"
         },
         {
-          "path": "$DATA/mindwtr/audio-captures/**"
-        },
-        {
-          "path": "$DATA/mindwtr/whisper-models/**"
-        },
-        {
           "path": "$RUNTIME/doc"
         },
         {

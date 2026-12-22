@@ -1,7 +1,6 @@
 import {
     buildAndroidWidgetPublication,
     getFocusWidgetFilter,
-    isSandboxMode,
     logInfo,
     logWarn,
     resolveLanguageFromLocale,
@@ -15,7 +14,6 @@ import {
     type WidgetSystemColorScheme,
 } from '@mindwtr/core';
 
-
 export type WidgetInputs = {
     systemColorScheme: WidgetSystemColorScheme;
     systemLocale: string;
@@ -25,7 +23,6 @@ export type WidgetInputs = {
 
     stale?: boolean;
 };
-
 
 export type WidgetBridge = {
 
@@ -38,12 +35,9 @@ export type WidgetBridge = {
     active(): boolean;
 };
 
-
 const PUBLISH_DELAY_MS = 1_000;
 
-
 const FOREGROUND_MIN_INTERVAL_MS = 5 * 60_000;
-
 
 export const createWidgetPublisher = (bridge: WidgetBridge) => {
     let last: string | null = null;
@@ -53,14 +47,13 @@ export const createWidgetPublisher = (bridge: WidgetBridge) => {
     let storeChangePending = false;
     let lastStoreRefreshAt = 0;
 
-
     let lastBuild: unknown[] | null = null;
     const publish = (): boolean => {
         if (timer !== null) clearTimeout(timer);
         timer = null;
         if (storeChangePending) lastStoreRefreshAt = Date.now();
         storeChangePending = false;
-        if (isSandboxMode()) return false;
+        
         const state = useTaskStore.getState();
         const input = bridge.inputs();
         const focusFilter = getFocusWidgetFilter();
@@ -114,7 +107,6 @@ export const createWidgetPublisher = (bridge: WidgetBridge) => {
         return true;
     };
 
-
     const schedule = (delayMs: number) => {
         const at = Date.now() + delayMs;
         if (timer !== null) {
@@ -146,12 +138,10 @@ export const createWidgetPublisher = (bridge: WidgetBridge) => {
     return {
         publish,
 
-
         flush(): boolean {
             if (timer === null && !storeChangePending && !bridge.inputs().stale) return false;
             return publish();
         },
-
 
         focusFilter(filter: { criteria: FilterCriteria; sortBy: SortField; sortOrder: 'asc' | 'desc' | null } | undefined) {
             if (filter && setFocusWidgetFilter({ criteria: filter.criteria, sortBy: filter.sortBy, sortOrder: filter.sortOrder ?? undefined })) schedule(PUBLISH_DELAY_MS);

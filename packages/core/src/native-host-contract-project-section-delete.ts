@@ -161,12 +161,6 @@ export function createProjectSectionDeleteMethods(deps: {
                 : fail('INVALID_INPUT', 'Section delete options exceed the bounded native response');
         },
 
-        probeProjectSectionDeleteOutcome(input: NativeProjectSectionDeleteRequest): NativeHostResult<NativeProjectSectionDeleteResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Section delete outcome is unknown')
-                : fail('INVALID_INPUT', 'A bounded Section delete request is required');
-        },
 
         prepareProjectSectionDelete(input: NativeProjectSectionDeleteRequest): NativeHostResult<NativeProjectSectionDeletePreparation> {
             const ready = deps.readiness();
@@ -199,12 +193,6 @@ export function createProjectSectionDeleteMethods(deps: {
                 : fail('INVALID_INPUT', 'Section delete exceeds the bounded journal');
         },
 
-        validatePreparedProjectSectionDelete(input: { request: NativeProjectSectionDeleteRequest;
-            prepared: NativePreparedProjectSectionDelete }): NativeHostResult<NativeProjectSectionDeleteResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Section delete request or journal does not match');
-        },
 
         async commitPreparedProjectSectionDelete(input: { request: NativeProjectSectionDeleteRequest;
             prepared: NativePreparedProjectSectionDelete }): Promise<NativeHostResult<NativeProjectSectionDeleteResult>> {

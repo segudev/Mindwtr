@@ -158,11 +158,6 @@ export function createTaskToSectionMethods(deps: {
             if (!frozen || !readPrepared({ request, prepared: frozen })) return fail('INVALID_INPUT', 'Convert to section exceeds the bounded journal');
             return { ok: true, value: { kind: 'prepared', prepared: frozen } };
         },
-        validatePreparedTaskToSection(input: NativeTaskToSectionEnvelope): NativeHostResult<NativeTaskToSectionResult> {
-            const envelope = readPrepared(input);
-            return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Convert to section request or journal does not match');
-        },
 
         async commitPreparedTaskToSection(input: NativeTaskToSectionEnvelope): Promise<NativeHostResult<NativeTaskToSectionResult>> {
             const envelope = readPrepared(input);

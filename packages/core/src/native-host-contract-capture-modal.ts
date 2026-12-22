@@ -1,6 +1,3 @@
-
-
-
 import { executeCaptureTransaction, type CaptureTaskPlan } from './capture';
 import {
     buildCaptureModalRequest,
@@ -23,18 +20,16 @@ import {
     type CaptureModalParams,
     type CaptureModalView,
 } from './capture-modal-model';
-import { isAIKeyRequired } from './ai-config';
 import type { DateFormatter } from './date';
 import type { TranslateFn } from './i18n';
 import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult } from './native-host-contract';
-import { fail, isObjectRecord, isText, isTimeEstimate } from './native-host-contract-menu-views';
+import { fail, isObjectRecord, isText } from './native-host-contract-menu-views';
 import { captureProjectId, captureProjects, isTaskOfPlan } from './native-host-contract-quick-capture';
 import { createNativeRequestReceipts, withRequestProject } from './native-request-receipts';
 import { buildQuickAddParseOptions, parseQuickAdd, splitQuickAddBulkLines, type QuickAddParseOptions } from './quick-add';
 import { buildQuickCaptureDestinationPicker, buildQuickCaptureView, createQuickCaptureOptions,
     getQuickCaptureInvalidDateNotice, resolveQuickCaptureDefaultAreaId, type QuickCaptureContext, type QuickCaptureNotice } from './quick-capture-model';
 import { captureDestinationProps, readCaptureDestination, resolveCaptureDestination, type CaptureDestination } from './capture-destination';
-import { resolveFeatureFlags } from './resolve-feature-flags';
 import { useTaskStore } from './store';
 import type { Project, Task } from './types';
 import type { NativeAttachmentsHost } from './native-host-contract-attachments';
@@ -50,8 +45,6 @@ type CaptureModalDeps = {
 
     formatDate: () => DateFormatter;
     requestIdPattern: RegExp;
-
-    aiBound: () => boolean;
 
     attachments: () => NativeAttachmentsHost | null;
 };
@@ -70,7 +63,6 @@ export type NativeCaptureModalDraft = CaptureModalDraft & {
 };
 type NativeCaptureModalEdit = CaptureModalEdit | { type: 'selectDestination'; destination: CaptureDestination };
 
-
 export type NativeCaptureModalClose = { returnTo: string | null; returnToPreviousApp: boolean; returnToProjectId?: string };
 
 export type NativeCaptureModalSubmitResult =
@@ -85,7 +77,6 @@ export type NativeCaptureModalSubmitResult =
         taskId: string;
         projectId: string | null;
 
-
         next: 'close' | 'open' | 'openInProject';
 
         close: NativeCaptureModalClose | null;
@@ -99,9 +90,7 @@ export type NativeCaptureModalLinesResult =
 const TEXT_LIMIT = 100_000;
 const NOTE_LIMIT = 500_000;
 const PARAM_KEYS = new Set<string>(['initialProps', 'initialValue', 'origin', 'project', 'returnTo', 'text', 'title']);
-const DRAFT_KEYS = ['text', 'description', 'showHelp', 'suggestion', 'applied', 'failed'];
-const PART_KINDS = new Set<string>(['context', 'timeEstimate', 'tag']);
-
+const DRAFT_KEYS = ['text', 'description', 'showHelp', 'failed'];
 
 export const CAPTURE_MODAL_PARAM_LIMIT = NOTE_LIMIT;
 const isParamValue = (value: unknown) => isText(value, CAPTURE_MODAL_PARAM_LIMIT)
@@ -111,22 +100,11 @@ const readParams = (value: unknown): CaptureModalParams | null => (
         ? value as CaptureModalParams
         : null
 );
-const isTagList = (value: unknown) => Array.isArray(value) && value.length <= 100 && value.every((entry) => isText(entry) && entry.length > 0);
-
-const isCopilotRecord = (value: unknown, tagsRequired: boolean): boolean => {
-    if (!isObjectRecord(value)) return false;
-    if (Object.keys(value).some((key) => key !== 'context' && key !== 'timeEstimate' && key !== 'tags')) return false;
-    return (value.context === undefined || (isText(value.context) && value.context.length > 0))
-        && (value.timeEstimate === undefined || isTimeEstimate(value.timeEstimate))
-        && (tagsRequired ? isTagList(value.tags) : value.tags === undefined || isTagList(value.tags));
-};
 const readDraftValue = (value: unknown): NativeCaptureModalDraft | null => {
     if (!isObjectRecord(value) || Object.keys(value).some(key => !DRAFT_KEYS.includes(key) && key !== 'destination' && key !== 'initialDestination')
         || !DRAFT_KEYS.every((key) => key in value)) return null;
     const valid = isText(value.text, TEXT_LIMIT) && isText(value.description, NOTE_LIMIT)
         && typeof value.showHelp === 'boolean' && typeof value.failed === 'boolean'
-        && (value.suggestion === null || isCopilotRecord(value.suggestion, false))
-        && isCopilotRecord(value.applied, true)
         && (value.destination === undefined || readCaptureDestination(value.destination) !== null)
         && (value.initialDestination === undefined || readCaptureDestination(value.initialDestination) !== null);
     return valid ? value as NativeCaptureModalDraft : null;
@@ -134,7 +112,6 @@ const readDraftValue = (value: unknown): NativeCaptureModalDraft | null => {
 
 const DRAFT_FIELDS = ['description', 'startTime', 'reviewAt', 'assignedTo', 'energyLevel', 'timeEstimate'] as const;
 const sameValue = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
-
 
 const isTaskOfDraft = (task: Task, plan: CaptureTaskPlan, requestId: string, text: string, first = true): boolean => {
     if (!isTaskOfPlan(task, plan, requestId) || !DRAFT_FIELDS.every((field) => sameValue(task[field], plan.props[field]))) return false;
@@ -156,12 +133,6 @@ const isEdit = (edit: unknown): edit is NativeCaptureModalEdit => {
             return isText(edit.value, NOTE_LIMIT);
         case 'toggleHelp':
             return true;
-        case 'applyCopilot':
-            return Array.isArray(edit.parts) && edit.parts.length <= 100 && edit.parts.every((part) => (
-                isObjectRecord(part) && PART_KINDS.has(part.kind as string) && isText(part.value) && part.value.length > 0
-            ));
-        case 'setSuggestion':
-            return isText(edit.title, TEXT_LIMIT) && isCopilotRecord(edit.suggestion, false);
         default:
             return false;
     }
@@ -190,7 +161,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
     });
     const notApplied = (message: string | undefined): NativeHostResult<never> => fail('ACTION_FAILED', message ?? 'Failed to add task');
 
-
     const presetOf = (params: CaptureModalParams): Partial<Task> => {
         const state = useTaskStore.getState();
         const { attachments: shared, ...preset } = readCaptureModalInitialProps(params.initialProps, state.projects, state.areas);
@@ -212,8 +182,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
 
             defaultAreaId: draft.initialDestination ? undefined : resolveQuickCaptureDefaultAreaId(state.settings, state.areas) ?? undefined,
             description: draft.description,
-            copilot: draft.applied,
-            timeEstimatesEnabled: resolveFeatureFlags(state.settings).timeEstimates,
         });
         if (!draft.initialDestination && !draft.destination) return request;
         const resolved = resolveCaptureDestination({ ...request.input, areas: state.areas, sections: state.sections,
@@ -227,7 +195,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             return next;
         } } };
     };
-
 
     const ownedProjects = (requestId: string, params: CaptureModalParams, draft: NativeCaptureModalDraft, texts: readonly string[]): Project[] | null => {
         let projects: Project[] = [...useTaskStore.getState().projects];
@@ -243,20 +210,9 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
         return projects;
     };
     const projectGone = () => fail('STALE_REVISION', 'The project this capture created is gone');
-    const copilotSettings = () => {
-        const { settings } = useTaskStore.getState();
-        return {
-            aiEnabled: settings.ai?.enabled === true,
-            keyRequired: isAIKeyRequired(settings),
-
-            hasKey: deps.aiBound(),
-            timeEstimatesEnabled: resolveFeatureFlags(settings).timeEstimates,
-        };
-    };
     const view = (params: CaptureModalParams, draft: NativeCaptureModalDraft, destinationQuery = ''): NativeCaptureModalView => {
         const state = useTaskStore.getState();
         const now = new Date();
-        const ai = copilotSettings();
         const request = requestFor(params, draft, draft.text, state.projects);
         const resolved = resolveCaptureDestination({ ...request.input, areas: state.areas, sections: state.sections });
         const context: QuickCaptureContext = { settings: state.settings, projects: state.projects, areas: state.areas,
@@ -271,11 +227,9 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
                 settings: state.settings,
                 projects: state.projects,
                 areas: state.areas,
-                tasks: state.tasks,
                 initialProps: presetOf(params),
                 parsed: parse(draft.text, state.projects),
                 formatDate: deps.formatDate(),
-                aiKey: { required: ai.keyRequired, available: ai.hasKey },
             }),
             version: NATIVE_HOST_CONTRACT_VERSION,
             revision: deps.revision(now),
@@ -290,7 +244,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
         const live = projectId !== null && useTaskStore.getState()._allProjects.some((project) => project.id === projectId && !project.deletedAt);
         return { returnTo, returnToPreviousApp, ...(live ? { returnToProjectId: projectId } : {}) };
     };
-
 
     const readScreen = (input: unknown): NativeHostResult<{ params: CaptureModalParams; draft: NativeCaptureModalDraft }> => {
         const ready = deps.readiness();
@@ -320,14 +273,12 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             return { ok: true, value: { draft, view: view(params, draft) } };
         },
 
-
         getCaptureModalView(input: { params: CaptureModalParams; draft: NativeCaptureModalDraft; destinationQuery?: string }): NativeHostResult<NativeCaptureModalView> {
             const read = readScreen(input);
             if (!read.ok) return read;
             if (input.destinationQuery !== undefined && !isText(input.destinationQuery, 500)) return fail('INVALID_INPUT', 'Destination search must be bounded text');
             return { ok: true, value: view(read.value.params, read.value.draft, input.destinationQuery) };
         },
-
 
         editCaptureModal(input: {
             params: CaptureModalParams;
@@ -338,11 +289,10 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             if (!read.ok) return read;
             if (!isEdit(input.edit)) return fail('INVALID_INPUT', 'edit is not a valid capture screen edit');
             const draft = input.edit.type === 'selectDestination' ? { ...read.value.draft, destination: input.edit.destination }
-                : applyCaptureModalEdit(read.value.draft, input.edit, copilotSettings());
-            if (!draft) return fail('INVALID_INPUT', 'edit names a copilot part the screen does not show');
+                : applyCaptureModalEdit(read.value.draft, input.edit);
+            if (!draft) return fail('INVALID_INPUT', 'edit does not apply to this draft');
             return { ok: true, value: { draft, view: view(read.value.params, draft) } };
         },
-
 
         async submitCaptureModal(input: {
             params: CaptureModalParams;
@@ -372,7 +322,7 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             const captureId = input.captureId;
             const result = await receipts.run<NativeCaptureModalSubmitResult>(
                 captureId,
-                JSON.stringify(['captureModal', params, draft.text, draft.description, draft.applied, openAfterSave,
+                JSON.stringify(['captureModal', params, draft.text, draft.description, openAfterSave,
                     ...(draft.initialDestination || draft.destination ? [draft.initialDestination ?? null, draft.destination ?? null] : [])]),
                 async () => {
                     const saved = (taskId: string, projectId: string | undefined): NativeHostResult<NativeCaptureModalSubmitResult> => {
@@ -393,7 +343,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
                     const owned = ownedProjects(captureId, params, draft, [draft.text]);
                     if (!owned) return projectGone();
                     const request = requestFor(params, draft, draft.text, owned);
-
 
                     const existing = useTaskStore.getState()._allTasks.find((task) => task.id === captureId.toLowerCase());
                     if (existing) {
@@ -423,7 +372,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             return result;
         },
 
-
         async submitCaptureModalLines(input: {
             params: CaptureModalParams;
             draft: NativeCaptureModalDraft;
@@ -450,14 +398,13 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             const close = closeOf(params, readCaptureModalOrigin(params) === 'system');
             const result = await receipts.run<NativeCaptureModalLinesResult>(
                 ids[0],
-                JSON.stringify(['captureModalLines', params, draft.text, draft.description, draft.applied, ids,
+                JSON.stringify(['captureModalLines', params, draft.text, draft.description, ids,
                     ...(draft.initialDestination || draft.destination ? [draft.initialDestination ?? null, draft.destination ?? null] : [])]),
                 async () => {
                     const state = useTaskStore.getState();
 
                     const owned = ownedProjects(ids[0], params, draft, lines);
                     if (!owned) return projectGone();
-
 
                     const existing = taskIds.map((id) => state._allTasks.find((task) => task.id === id));
                     if (existing.some(Boolean)) {
@@ -495,7 +442,6 @@ export function createCaptureModalMethods(deps: CaptureModalDeps) {
             }
             return result;
         },
-
 
         discardCaptureModal(input: { params: CaptureModalParams }): NativeHostResult<{ close: NativeCaptureModalClose }> {
             const ready = deps.readiness();

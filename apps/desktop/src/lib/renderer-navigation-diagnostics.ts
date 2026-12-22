@@ -1,10 +1,10 @@
-import { isSandboxMode, useTaskStore } from '@mindwtr/core';
+import { useTaskStore } from '@mindwtr/core';
 import { useUiStore } from '../store/ui-store';
 import { isLoggingEnabled, logInfo } from './app-log';
 
 const views = new Set([
     'inbox', 'agenda', 'next', 'waiting', 'someday', 'reference', 'history', 'done',
-    'archived', 'calendar', 'board', 'timeline', 'obsidian', 'projects', 'contexts',
+    'archived', 'calendar', 'board', 'timeline', 'projects', 'contexts',
     'review', 'settings', 'trash',
 ]);
 const safeView = (view: string) => view.startsWith('savedSearch:') ? 'saved-search' : views.has(view) ? view : 'other';
@@ -29,7 +29,6 @@ type RendererActivityDetails = {
     sequentialProjectCount?: number;
     sequentialResultCount?: number;
 };
-
 
 export function beginRendererActivity(activity: RendererActivity) {
     if (!isLoggingEnabled()) return null;
@@ -89,7 +88,7 @@ function snapshot() {
     }
     const density = state.settings.appearance?.density;
     return {
-        workspace: isSandboxMode() ? 'sandbox' : 'personal',
+        workspace: 'personal',
         taskCountBucket: bucket(state._allTasks.length),
         projectCountBucket: bucket(state._allProjects.length),
         trashCountBucket: bucket(trash),
@@ -118,7 +117,6 @@ function write(trace: RendererNavigationTrace, stage: string, actualView?: strin
     });
 }
 
-
 export function beginRendererNavigation(view: string): RendererNavigationTrace {
     const trace = {
         sequence: ++navigationSequence, previousView: committedView, nextView: safeView(view),
@@ -127,7 +125,6 @@ export function beginRendererNavigation(view: string): RendererNavigationTrace {
     write(trace, 'requested');
     return trace;
 }
-
 
 export function commitRendererNavigation(view: string, trace: RendererNavigationTrace | null): () => void {
     committedView = safeView(view) === 'other' ? 'inbox' : safeView(view);

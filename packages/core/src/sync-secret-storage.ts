@@ -1,16 +1,10 @@
-
-
-
 import {
     CLOUD_TOKEN_KEY,
     SYNC_ENCRYPTION_KEY_KEY,
-    WEBDAV_PASSWORD_KEY,
     type SyncKeyValueStoragePort,
 } from './sync-storage-keys';
 
-
 export type SyncSecretAccessibility = 'after-first-unlock' | 'when-unlocked';
-
 
 export type SyncSecretStoragePort = {
     isAvailable(): Promise<boolean>;
@@ -19,13 +13,11 @@ export type SyncSecretStoragePort = {
     deleteItem(key: string): Promise<void>;
 };
 
-
 export type SyncSecretVault = {
     isSecureStoreAvailable(): Promise<boolean>;
     getSessionSecret(key: string): string | null;
     setSessionSecret(key: string, value: string): void;
     deleteSessionSecret(key: string): void;
-
 
     evacuateLegacySecretToSession(key: string, value: string, removeLegacy: () => Promise<void>): Promise<void>;
     reset(): void;
@@ -44,7 +36,6 @@ export const createSyncSecretVault = (secrets: Pick<SyncSecretStoragePort, 'isAv
     };
 
     return {
-
 
         isSecureStoreAvailable: () => {
             if (!availability) {
@@ -74,15 +65,12 @@ export const createSyncSecretVault = (secrets: Pick<SyncSecretStoragePort, 'isAv
     };
 };
 
-
 const SECRET_CONFIG_KEYS: ReadonlySet<string> = new Set([
-    WEBDAV_PASSWORD_KEY,
     CLOUD_TOKEN_KEY,
     SYNC_ENCRYPTION_KEY_KEY,
 ]);
 
 export const isSecretConfigKey = (key: string): boolean => SECRET_CONFIG_KEYS.has(key);
-
 
 const secureKeyFor = (key: string): string => key.replace(/^@/, '');
 
@@ -98,7 +86,6 @@ export type SecureSyncConfigStoreDeps = {
     vault: SyncSecretVault;
 };
 
-
 export const getSecureConfigValueReadOnly = async (
     { storage, secrets, vault }: SecureSyncConfigStoreDeps,
     key: string,
@@ -111,7 +98,6 @@ export const getSecureConfigValueReadOnly = async (
     const sessionValue = vault.getSessionSecret(secureKey);
     return sessionValue !== null ? sessionValue : storage.getItem(key);
 };
-
 
 export const createSecureSyncConfigStore = ({ storage, secrets, vault }: SecureSyncConfigStoreDeps): SecureSyncConfigStore => {
     const migrateLegacyValue = async (key: string, legacyValue: string): Promise<void> => {

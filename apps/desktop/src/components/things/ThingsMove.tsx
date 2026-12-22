@@ -16,7 +16,7 @@ type Props = {
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 export function ThingsMove({ today, sourceProject, disabled, onMove }: Props) {
-    const { language, t } = useLanguage();
+    const { t } = useLanguage();
     const projects = useTaskStore(s => s.projects);
     const areas = useTaskStore(s => s.areas);
     const [query, setQuery] = useState('');
@@ -26,7 +26,7 @@ export function ThingsMove({ today, sourceProject, disabled, onMove }: Props) {
     const needle = normalize(query.trim());
     const options = [
         ...(sourceProject ? [] : mainLists.filter(key => movePatch(key, today)))
-            .map(key => ({ key, name: thingsLabel(key, language), glyph: key })),
+            .map(key => ({ key, name: thingsLabel(key), glyph: key })),
         ...(sourceProject ? [] : areas.filter(area => !area.deletedAt))
             .map(area => ({ key: 'area:' + area.id, name: area.name, glyph: 'area' })),
         ...projects.filter(p => !p.deletedAt && p.status !== 'archived' && p.id !== sourceProject)
@@ -41,7 +41,7 @@ export function ThingsMove({ today, sourceProject, disabled, onMove }: Props) {
         <div className="things-destinations">
             <label>
                 <Search aria-hidden />
-                <input autoFocus placeholder={t('common.search')} aria-label={thingsLabel('move', language)}
+                <input autoFocus placeholder={t('common.search')} aria-label={thingsLabel('move')}
                     aria-controls={id} aria-activedescendant={active >= 0 ? id + '-' + active : undefined}
                     value={query} onChange={event => { setQuery(event.target.value); setIndex(0); }}
                     onKeyDown={event => {
@@ -62,7 +62,7 @@ export function ThingsMove({ today, sourceProject, disabled, onMove }: Props) {
                         <ThingsGlyph view={glyph} />{name}
                     </button>
                 ))}
-                {!options.length && <p role="status">{thingsLabel('noResults', language)}</p>}
+                {!options.length && <p role="status">{thingsLabel('noResults')}</p>}
             </div>
         </div>
     );

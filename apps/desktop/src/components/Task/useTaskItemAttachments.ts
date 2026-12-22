@@ -1,8 +1,8 @@
 import { isUpNoteHref, showExternalLinkFailure } from '../../lib/external-link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Attachment, DEFAULT_PROJECT_COLOR, areDraftAttachmentsDirty, buildTaskUpdatesFromSpeechResult, enrichAttachmentLinkTitle, findLiveAttachmentResourceReferences, findSelectableProjectByTitleAndArea, generateUUID, getBareHttpUrl, isAttachmentLocalResourceReferenced, isSandboxMode, normalizeAttachmentCleanupUri, normalizeLinkAttachmentInput, parseAttachmentLinkBatch, planAttachmentDraftSettlement, translateWithFallback, updateTaskFromLatest, useTaskStore, type Task } from '@mindwtr/core';
+import { Attachment, areDraftAttachmentsDirty,  enrichAttachmentLinkTitle, findLiveAttachmentResourceReferences, generateUUID, getBareHttpUrl, isAttachmentLocalResourceReferenced, normalizeAttachmentCleanupUri, normalizeLinkAttachmentInput, parseAttachmentLinkBatch, planAttachmentDraftSettlement, useTaskStore, type Task } from '@mindwtr/core';
 import { dataDir } from '@tauri-apps/api/path';
-import { BaseDirectory, readFile, readTextFile } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, readTextFile } from '@tauri-apps/plugin-fs';
 import { importDroppedFileAttachment, importPickedFileAttachment, pickFolderLinkAttachment } from '../../lib/attachment-import';
 import { normalizeAttachmentPathForUrl, resolveAttachmentReadPath } from '../../lib/attachment-paths';
 import { normalizeAttachmentInput } from '../../lib/attachment-utils';
@@ -10,23 +10,18 @@ import { openAttachmentTarget } from '../../lib/open-attachment-target';
 import { isTauriRuntime } from '../../lib/runtime';
 import { loadDesktopLinkTitle } from '../../lib/link-title';
 import {
-    fetchWebCloudAttachmentBlob,
     fetchWebCloudAttachmentText,
     openWebCloudAttachment,
 } from '../../lib/web-attachment-source';
 import { logInfo, logWarn } from '../../lib/app-log';
 import { createWebAttachmentDraft, getWebAttachmentUploadTarget, pickBrowserAttachmentFiles, webAttachmentUploadMessage } from '../../lib/web-attachment-upload';
-import { getManagedDataDir, getManagedPath } from '../../lib/managed-paths';
+import { getManagedPath } from '../../lib/managed-paths';
 import { ATTACHMENTS_DIR_NAME } from '../../lib/sync-service-utils';
-import { processAudioCapture, resolveSpeechCapture } from '../../lib/speech-to-text';
 import {
-    isAudioAttachment,
     isImageAttachment,
     isTextAttachment,
     resolveAttachmentSource,
 } from './task-item-attachment-utils';
-
-type LinkPromptVariant = 'link' | 'obsidian';
 
 type UseTaskItemAttachmentsProps = {
     task: Task;
@@ -38,7 +33,7 @@ const attachmentFileIdentity = (attachment: Attachment) => attachment.kind === '
     : undefined;
 
 const deleteOrphanedAttachmentFiles = async (orphaned: Attachment[]): Promise<void> => {
-    if (isSandboxMode()) return;
+    
     if (!isTauriRuntime()) return;
     const fileOrphans = orphaned.filter((a) => a.kind === 'file');
     if (fileOrphans.length === 0) return;
@@ -47,7 +42,6 @@ const deleteOrphanedAttachmentFiles = async (orphaned: Attachment[]): Promise<vo
         const managedDirPrefix = `${managedDir}/`;
         const { remove } = await import('@tauri-apps/plugin-fs');
         for (const attachment of fileOrphans) {
-
 
             const normalizedUri = normalizeAttachmentPathForUrl(attachment.uri);
             if (!normalizedUri.startsWith(managedDirPrefix)) continue;
@@ -74,28 +68,20 @@ const deleteOrphanedAttachmentFiles = async (orphaned: Attachment[]): Promise<vo
 };
 
 export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps) {
-    const sandboxMode = isSandboxMode();
     const webDraftRef = useRef(createWebAttachmentDraft());
     const importGenerationRef = useRef(0);
     const preparedGenerationRef = useRef<number | null>(null);
     const [pendingFileImports, setPendingFileImports] = useState(0);
     const [editAttachments, setEditAttachments] = useState<Attachment[]>(task.attachments || []);
 
-
     const editAttachmentsRef = useRef(editAttachments);
     editAttachmentsRef.current = editAttachments;
     const baselineAttachmentsRef = useRef<Attachment[]>(task.attachments || []);
-    const persistedFileSourcesRef = useRef(new Map<string, 'baseline' | 'observed'>());
+    const persistedFileSourcesRef = useRef(new Map<string, 'baseline'>());
     const unnamedLinksRef = useRef(new Map<string, Attachment>());
-
 
     const attachmentSaveAwaitingDurabilityRef = useRef(false);
     const [attachmentError, setAttachmentError] = useState<string | null>(null);
-    const [audioAttachment, setAudioAttachment] = useState<Attachment | null>(null);
-    const [audioSource, setAudioSource] = useState<string | null>(null);
-    const [audioError, setAudioError] = useState<string | null>(null);
-    const [audioTranscribing, setAudioTranscribing] = useState(false);
-    const [audioTranscriptionError, setAudioTranscriptionError] = useState<string | null>(null);
     const [imageAttachment, setImageAttachment] = useState<Attachment | null>(null);
     const [imageSource, setImageSource] = useState<string | null>(null);
     const [textAttachment, setTextAttachment] = useState<Attachment | null>(null);
@@ -105,66 +91,6 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
     const [showLinkPrompt, setShowLinkPrompt] = useState(false);
     const [editingLinkAttachmentId, setEditingLinkAttachmentId] = useState<string | null>(null);
     const [linkPromptDefaultValue, setLinkPromptDefaultValue] = useState('');
-    const [linkPromptVariant, setLinkPromptVariant] = useState<LinkPromptVariant>('link');
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-    const audioLoadRequestRef = useRef(0);
-    const audioObjectUrlRef = useRef<string | null>(null);
-
-    const resolveText = useCallback((key: string, fallback: string) => {
-        return translateWithFallback(t, key, fallback);
-    }, [t]);
-
-    const resolveAudioBlobSource = useCallback(async (attachment: Attachment) => {
-
-
-        if (!isTauriRuntime()) return fetchWebCloudAttachmentBlob(attachment);
-        try {
-            const uri = await resolveAttachmentReadPath(attachment.uri, attachment.id);
-
-
-            const managedDir = await getManagedDataDir();
-            const normalizedUri = normalizeAttachmentPathForUrl(uri);
-            const normalizedBaseDir = normalizeAttachmentPathForUrl(managedDir);
-            if (!normalizedUri.startsWith(normalizedBaseDir)) return null;
-            const bytes = await readFile(normalizedUri);
-            const buffer = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-            const mimeType = attachment.mimeType || 'audio/wav';
-            const blob = new Blob([buffer], { type: mimeType });
-            return URL.createObjectURL(blob);
-        } catch (error) {
-            void logWarn('Failed to load audio bytes', {
-                scope: 'attachment',
-                extra: { error: error instanceof Error ? error.message : String(error) },
-            });
-            return null;
-        }
-    }, []);
-
-    const readAttachmentBytes = useCallback(async (attachment: Attachment) => {
-        if (!isTauriRuntime()) {
-            throw new Error(resolveText('attachments.fileNotSupported', 'File not supported.'));
-        }
-        const uri = await resolveAttachmentReadPath(attachment.uri, attachment.id);
-        if (/^https?:\/\//i.test(uri)) {
-            throw new Error(resolveText('attachments.fileNotSupported', 'File not supported.'));
-        }
-        const base = await dataDir();
-        const normalizedUri = normalizeAttachmentPathForUrl(uri);
-        const normalizedBase = normalizeAttachmentPathForUrl(base);
-        if (normalizedUri.startsWith(normalizedBase)) {
-            const relative = normalizedUri.slice(normalizedBase.length).replace(/^[\\/]/, '');
-            const bytes = await readFile(relative, { baseDir: BaseDirectory.Data });
-            return {
-                bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
-                path: uri,
-            };
-        }
-        const bytes = await readFile(uri);
-        return {
-            bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
-            path: uri,
-        };
-    }, [resolveText]);
 
     const loadTextAttachment = useCallback(async (attachment: Attachment) => {
         if (!isTauriRuntime()) {
@@ -194,7 +120,6 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
                 return;
             }
 
-
             await openAttachmentTarget(attachment.uri, attachment.id);
         } catch (error) {
             if (isUpNoteHref(attachment.uri)) {
@@ -210,23 +135,6 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
         }
     }, [t]);
 
-    const closeAudio = useCallback(() => {
-        audioLoadRequestRef.current += 1;
-        if (audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current.currentTime = 0;
-        }
-        setAudioAttachment(null);
-        setAudioSource(null);
-        setAudioError(null);
-        setAudioTranscribing(false);
-        setAudioTranscriptionError(null);
-        if (audioObjectUrlRef.current) {
-            URL.revokeObjectURL(audioObjectUrlRef.current);
-            audioObjectUrlRef.current = null;
-        }
-    }, []);
-
     const closeImage = useCallback(() => {
         setImageAttachment(null);
         setImageSource(null);
@@ -239,101 +147,6 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
         setTextLoading(false);
     }, []);
 
-    const openAudioExternally = useCallback(() => {
-        if (!audioAttachment) return;
-        void openExternal(audioAttachment);
-    }, [audioAttachment, openExternal]);
-
-    const handleAudioError = useCallback(() => {
-        const code = audioRef.current?.error?.code;
-        const message = code === 1
-            ? 'Audio playback aborted.'
-            : code === 2
-                ? 'Network error while loading audio.'
-                : code === 3
-                    ? 'Audio decoding failed.'
-                    : code === 4
-                        ? 'Audio format not supported.'
-                        : 'Audio playback failed.';
-        setAudioError(message);
-    }, []);
-
-    const retryAudioTranscription = useCallback(async () => {
-        const currentAttachment = audioAttachment;
-        if (!currentAttachment || audioTranscribing) return;
-
-        setAudioTranscribing(true);
-        setAudioTranscriptionError(null);
-        try {
-            const {
-                tasks: currentTasks,
-                projects: currentProjects,
-                addProject: addProjectNow,
-                settings: currentSettings,
-            } = useTaskStore.getState();
-            const existing = currentTasks.find((item) => item.id === task.id);
-            if (!existing) {
-                throw new Error(resolveText('attachments.transcriptionFailed', 'Transcription failed. Please try again.'));
-            }
-
-            const { ready: speechReady, config: speechConfig } = await resolveSpeechCapture(currentSettings.ai);
-            if (!speechReady) {
-                throw new Error(resolveText('attachments.transcriptionUnavailable', 'Speech-to-text is not ready. Check your AI settings and try again.'));
-            }
-
-            const { bytes, path } = await readAttachmentBytes(currentAttachment);
-            const timeZone = typeof Intl === 'object' && typeof Intl.DateTimeFormat === 'function'
-                ? Intl.DateTimeFormat().resolvedOptions().timeZone
-                : undefined;
-            const result = await processAudioCapture(
-                {
-                    bytes,
-                    mimeType: currentAttachment.mimeType || 'audio/wav',
-                    name: currentAttachment.title || 'audio.wav',
-                    path,
-                },
-                {
-                    ...speechConfig,
-                    now: new Date(),
-                    timeZone,
-                },
-            );
-
-            const { updates, suggestedProjectTitle } = buildTaskUpdatesFromSpeechResult(existing, result, currentSettings);
-            if (suggestedProjectTitle && !existing.projectId) {
-                const targetAreaId = updates.areaId ?? existing.areaId;
-                const match = findSelectableProjectByTitleAndArea(currentProjects, suggestedProjectTitle, targetAreaId);
-                if (match) {
-                    updates.projectId = match.id;
-                } else {
-                    const created = await addProjectNow(
-                        suggestedProjectTitle,
-                        DEFAULT_PROJECT_COLOR,
-                        targetAreaId ? { areaId: targetAreaId } : undefined
-                    );
-                    if (!created) {
-                        throw new Error(resolveText('attachments.transcriptionFailed', 'Transcription failed. Please try again.'));
-                    }
-                    updates.projectId = created.id;
-                }
-            }
-
-
-            const projectId = updates.projectId;
-            await updateTaskFromLatest(task.id, (latest) => {
-                const { updates: latestUpdates } = buildTaskUpdatesFromSpeechResult(latest, result, currentSettings);
-                if (projectId && !latest.projectId) latestUpdates.projectId = projectId;
-                return Object.keys(latestUpdates).length > 0 ? latestUpdates : null;
-            });
-            closeAudio();
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            setAudioTranscriptionError(message || resolveText('attachments.transcriptionFailed', 'Transcription failed. Please try again.'));
-        } finally {
-            setAudioTranscribing(false);
-        }
-    }, [audioAttachment, audioTranscribing, closeAudio, readAttachmentBytes, resolveText, task.id]);
-
     const openTextExternally = useCallback(() => {
         if (!textAttachment) return;
         void openExternal(textAttachment);
@@ -345,11 +158,10 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
     }, [imageAttachment, openExternal]);
 
     useEffect(() => {
-        if (!audioAttachment && !imageAttachment && !textAttachment) return;
+        if (!imageAttachment && !textAttachment) return;
         const handler = (event: KeyboardEvent) => {
             if (event.key !== 'Escape') return;
             event.preventDefault();
-            if (audioAttachment) closeAudio();
             if (imageAttachment) closeImage();
             if (textAttachment) closeText();
         };
@@ -357,46 +169,16 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
         return () => {
             window.removeEventListener('keydown', handler);
         };
-    }, [audioAttachment, closeAudio, closeImage, closeText, imageAttachment, textAttachment]);
+    }, [  closeImage, closeText, imageAttachment, textAttachment]);
 
     const openAttachment = useCallback((attachment: Attachment) => {
         if (!isTauriRuntime() && !attachment.cloudKey && webDraftRef.current.has([attachment])) {
             setAttachmentError(t('attachments.webUploadRetry'));
             return;
         }
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return;
-        }
+        
         if (attachment.kind === 'link') {
             void openExternal(attachment);
-            return;
-        }
-        if (isAudioAttachment(attachment)) {
-            const requestId = audioLoadRequestRef.current + 1;
-            audioLoadRequestRef.current = requestId;
-            setAudioAttachment(attachment);
-            setAudioError(null);
-            setAudioTranscriptionError(null);
-            void resolveAudioBlobSource(attachment).then((blobUrl) => {
-                if (audioLoadRequestRef.current !== requestId) {
-                    if (blobUrl) URL.revokeObjectURL(blobUrl);
-                    return;
-                }
-                if (blobUrl) {
-                    if (audioObjectUrlRef.current) {
-                        URL.revokeObjectURL(audioObjectUrlRef.current);
-                    }
-                    audioObjectUrlRef.current = blobUrl;
-                    setAudioSource(blobUrl);
-                } else {
-                    if (audioObjectUrlRef.current) {
-                        URL.revokeObjectURL(audioObjectUrlRef.current);
-                        audioObjectUrlRef.current = null;
-                    }
-                    setAudioSource(resolveAttachmentSource(attachment.uri));
-                }
-            });
             return;
         }
         if (isTextAttachment(attachment)) {
@@ -426,23 +208,10 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
             return;
         }
         void openExternal(attachment);
-    }, [loadTextAttachment, openExternal, resolveAudioBlobSource, sandboxMode, t]);
-
-    useEffect(() => {
-        return () => {
-            audioLoadRequestRef.current += 1;
-            if (audioObjectUrlRef.current) {
-                URL.revokeObjectURL(audioObjectUrlRef.current);
-                audioObjectUrlRef.current = null;
-            }
-        };
-    }, []);
+    }, [loadTextAttachment, openExternal, t]);
 
     const addDroppedFileAttachments = useCallback(async (files: File[]): Promise<Attachment[] | null> => {
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return [];
-        }
+        
         const generation = importGenerationRef.current;
         const webDraft = webDraftRef.current;
         setAttachmentError(null);
@@ -471,10 +240,10 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
         } finally {
             if (generation === importGenerationRef.current) setPendingFileImports((count) => Math.max(0, count - 1));
         }
-    }, [sandboxMode, t]);
+    }, [t]);
 
     const addFileAttachment = useCallback(async () => {
-        if (sandboxMode) { setAttachmentError(t('sandbox.unavailable')); return; }
+        
         if (!isTauriRuntime()) {
             const generation = importGenerationRef.current;
             pickBrowserAttachmentFiles((files) => {
@@ -499,7 +268,7 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
         } finally {
             if (generation === importGenerationRef.current) setPendingFileImports((count) => Math.max(0, count - 1));
         }
-    }, [addDroppedFileAttachments, sandboxMode, t]);
+    }, [addDroppedFileAttachments, t]);
 
     const prepareAttachmentsForSave = useCallback(async () => {
         if (pendingFileImports > 0) throw new Error(t('common.loading'));
@@ -515,40 +284,21 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
     }, [t]);
 
     const addLinkAttachment = useCallback(() => {
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return;
-        }
+        
         setAttachmentError(null);
         setEditingLinkAttachmentId(null);
         setLinkPromptDefaultValue('');
-        setLinkPromptVariant('link');
         setShowLinkPrompt(true);
-    }, [sandboxMode, t]);
+    }, [t]);
 
     const addFolderLinkAttachment = useCallback(async () => {
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return;
-        }
+        
         if (!isTauriRuntime()) return;
         setAttachmentError(null);
         const attachment = await pickFolderLinkAttachment(t('attachments.linkFolder'));
         if (!attachment) return;
         setEditAttachments((prev) => [...prev, attachment]);
-    }, [sandboxMode, t]);
-
-    const addObsidianNoteAttachment = useCallback(() => {
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return;
-        }
-        setAttachmentError(null);
-        setEditingLinkAttachmentId(null);
-        setLinkPromptDefaultValue('');
-        setLinkPromptVariant('obsidian');
-        setShowLinkPrompt(true);
-    }, [sandboxMode, t]);
+    }, [t]);
 
     const handleAddLinkAttachment = useCallback((value: string) => {
         const normalized = editingLinkAttachmentId
@@ -566,7 +316,6 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
                         title: normalized.title,
                         uri: normalized.uri,
 
-
                         mimeType: undefined,
                         size: undefined,
                         cloudKey: undefined,
@@ -578,28 +327,24 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
             )));
             return true;
         }
-        const batch = linkPromptVariant === 'link'
-            ? parseAttachmentLinkBatch(value, true)
-            : { entries: [normalized], invalidLine: null };
+        const batch = parseAttachmentLinkBatch(value, true);
         if (batch.invalidLine !== null || batch.entries.length === 0) return false;
         const lines = value.split(/\r\n|\n|\r/).filter((line) => line.trim());
         const added = batch.entries.map((entry, index): Attachment => {
             const attachment = { ...entry, id: generateUUID(), createdAt: now, updatedAt: now };
-            if (linkPromptVariant === 'link' && getBareHttpUrl(lines[index] ?? '')) {
+            if (getBareHttpUrl(lines[index] ?? '')) {
                 unnamedLinksRef.current.set(attachment.id, attachment);
             }
             return attachment;
         });
         setEditAttachments((prev) => [...prev, ...added]);
         return true;
-    }, [editingLinkAttachmentId, linkPromptVariant]);
+    }, [editingLinkAttachmentId]);
 
     const editLinkAttachment = useCallback((attachment: Attachment) => {
 
-
         setAttachmentError(null);
         setEditingLinkAttachmentId(attachment.id);
-        setLinkPromptVariant('link');
         setLinkPromptDefaultValue(
             attachment.title && attachment.title !== attachment.uri
                 ? `${attachment.title} | ${attachment.uri}`
@@ -624,26 +369,6 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
         );
     }, []);
 
-    const appendRetainedAttachment = useCallback((
-        attachment: Attachment,
-        latestStoreAttachments: Attachment[],
-    ) => {
-        const persistedFiles = persistedFileSourcesRef.current;
-        for (const stored of latestStoreAttachments) {
-            const uri = attachmentFileIdentity(stored);
-            if (uri && !persistedFiles.has(uri)) persistedFiles.set(uri, 'observed');
-        }
-        setEditAttachments((currentDraft) => {
-            const merged = new Map<string, Attachment>();
-            for (const stored of latestStoreAttachments) merged.set(stored.id, stored);
-
-
-            for (const drafted of currentDraft) merged.set(drafted.id, drafted);
-            merged.set(attachment.id, attachment);
-            return [...merged.values()];
-        });
-    }, []);
-
     const settleAttachmentFiles = useCallback((committedAttachments: Attachment[]) => {
         const persistedFiles = persistedFileSourcesRef.current;
         for (const attachment of [...baselineAttachmentsRef.current, ...committedAttachments]) {
@@ -656,27 +381,18 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
             committedAttachments,
         });
         let keptBaselineFile = false;
-        let keptObservedFile = false;
         const removable = settlement
             .filter(({ attachment }) => {
                 const uri = attachmentFileIdentity(attachment);
                 const source = uri ? persistedFiles.get(uri) : undefined;
                 keptBaselineFile ||= source === 'baseline';
-                keptObservedFile ||= source === 'observed';
                 return source === undefined;
             })
             .map((candidate) => candidate.attachment);
-        if (keptBaselineFile && isTauriRuntime() && !isSandboxMode()) {
+        if (keptBaselineFile && isTauriRuntime()) {
             void logInfo('Persisted task attachment file retained during editor cleanup', {
                 scope: 'attachment',
                 extra: { releaseCheck: 'v1.3.10/desktop-shared-attachment' },
-                force: true,
-            });
-        }
-        if (keptObservedFile) {
-            void logInfo('Store attachment files protected during draft settlement', {
-                scope: 'attachment',
-                extra: { releaseCheck: 'v1.3.2/dictation-store-files-protected' },
                 force: true,
             });
         }
@@ -735,10 +451,9 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
         setEditAttachments(nextList);
         setAttachmentError(null);
         closeLinkPrompt();
-        closeAudio();
         closeImage();
         closeText();
-    }, [closeAudio, closeImage, closeLinkPrompt, closeText, settleAttachmentFiles]);
+    }, [ closeImage, closeLinkPrompt, closeText, settleAttachmentFiles]);
 
     return {
         editAttachments,
@@ -753,32 +468,19 @@ export function useTaskItemAttachments({ task, t }: UseTaskItemAttachmentsProps)
         setShowLinkPrompt,
         editingLinkAttachmentId,
         linkPromptDefaultValue,
-        linkPromptVariant,
         closeLinkPrompt,
         addFileAttachment,
         addDroppedFileAttachments,
         addLinkAttachment,
         addFolderLinkAttachment,
-        addObsidianNoteAttachment,
         editLinkAttachment,
         handleAddLinkAttachment,
-        appendRetainedAttachment,
         removeAttachment,
         openAttachment,
         beginAttachmentSave,
         cancelAttachmentSaveBeforeStoreUpdate,
         resetAttachmentState,
         settlePersistedAttachmentSave,
-        audioAttachment,
-        audioSource,
-        audioError,
-        audioTranscribing,
-        audioTranscriptionError,
-        audioRef,
-        openAudioExternally,
-        handleAudioError,
-        retryAudioTranscription,
-        closeAudio,
         imageAttachment,
         imageSource,
         closeImage,

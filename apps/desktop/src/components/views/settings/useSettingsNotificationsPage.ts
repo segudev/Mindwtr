@@ -8,7 +8,6 @@ type UseSettingsNotificationsPageOptions = {
     language: Language;
 
     dateFormat: string;
-    calendarSystem: string;
     showSaved: () => void;
 };
 
@@ -16,7 +15,6 @@ type UseSettingsNotificationsPageOptions = {
 export function useSettingsNotificationsPage({
     language,
     dateFormat,
-    calendarSystem,
     showSaved,
 }: UseSettingsNotificationsPageOptions): Omit<SettingsNotificationsPageProps, 't'> {
     const settings =
@@ -30,7 +28,6 @@ export function useSettingsNotificationsPage({
     const locale = resolveDateLocaleTag({
         language,
         dateFormat,
-        calendarSystem,
         systemLocale,
     });
     const weekdayOptions = useMemo(

@@ -7,7 +7,7 @@ import {
     type FastSyncState,
 } from '@mindwtr/core';
 
-import type { CloudConfig, WebDavConfig } from './sync-attachment-backends';
+import type { CloudConfig } from './sync-attachment-backends';
 import type { SyncBackend } from './sync-service-utils';
 
 export { hasPendingSyncSideEffects } from '@mindwtr/core';
@@ -19,10 +19,8 @@ type LocalSyncStatus = Pick<AppSettings, 'lastSyncAt' | 'lastSyncStatus' | 'last
 
 type FastSyncScopeContext = {
     backend: SyncBackend;
-    webdavConfig: WebDavConfig | null;
     cloudProvider: CloudProvider;
     cloudConfig: CloudConfig | null;
-    dropboxAppKey: string;
 };
 
 export function readFastSyncState(scope: string): FastSyncState | null {

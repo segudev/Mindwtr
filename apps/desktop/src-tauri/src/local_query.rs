@@ -597,7 +597,6 @@ fn match_date(
     }
 }
 
-#[cfg(unix)]
 pub(crate) fn local_wall(date: OffsetDateTime) -> Option<PrimitiveDateTime> {
     let timestamp = libc::time_t::try_from(date.unix_timestamp()).ok()?;
     let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
@@ -622,7 +621,6 @@ pub(crate) fn local_wall(date: OffsetDateTime) -> Option<PrimitiveDateTime> {
     ))
 }
 
-#[cfg(unix)]
 fn local_instant(date: PrimitiveDateTime) -> Option<OffsetDateTime> {
     let mut local: libc::tm = unsafe { std::mem::zeroed() };
     local.tm_year = date.year() - 1900;
@@ -639,79 +637,11 @@ fn local_instant(date: PrimitiveDateTime) -> Option<OffsetDateTime> {
         .ok()
 }
 
-#[cfg(windows)]
-fn system_time(date: PrimitiveDateTime) -> windows_sys::Win32::Foundation::SYSTEMTIME {
-    windows_sys::Win32::Foundation::SYSTEMTIME {
-        wYear: date.year() as u16,
-        wMonth: u8::from(date.month()) as u16,
-        wDay: date.day() as u16,
-        wDayOfWeek: 0,
-        wHour: date.hour() as u16,
-        wMinute: date.minute() as u16,
-        wSecond: date.second() as u16,
-        wMilliseconds: date.millisecond(),
-    }
-}
-#[cfg(windows)]
-fn wall_from_system_time(
-    date: windows_sys::Win32::Foundation::SYSTEMTIME,
-) -> Option<PrimitiveDateTime> {
-    Some(PrimitiveDateTime::new(
-        Date::from_calendar_date(
-            date.wYear as i32,
-            Month::try_from(date.wMonth as u8).ok()?,
-            date.wDay as u8,
-        )
-        .ok()?,
-        Time::from_hms_milli(
-            date.wHour as u8,
-            date.wMinute as u8,
-            date.wSecond as u8,
-            date.wMilliseconds,
-        )
-        .ok()?,
-    ))
-}
-#[cfg(windows)]
-pub(crate) fn local_wall(date: OffsetDateTime) -> Option<PrimitiveDateTime> {
-    let date = date.to_offset(time::UtcOffset::UTC);
-    let input = system_time(PrimitiveDateTime::new(date.date(), date.time()));
-    let mut output = unsafe { std::mem::zeroed() };
-    if unsafe {
-        windows_sys::Win32::System::Time::SystemTimeToTzSpecificLocalTimeEx(
-            std::ptr::null(),
-            &input,
-            &mut output,
-        )
-    } == 0
-    {
-        return None;
-    }
-    wall_from_system_time(output)
-}
-#[cfg(windows)]
-fn local_instant(date: PrimitiveDateTime) -> Option<OffsetDateTime> {
-    let input = system_time(date);
-    let mut output = unsafe { std::mem::zeroed() };
-    if unsafe {
-        windows_sys::Win32::System::Time::TzSpecificLocalTimeToSystemTimeEx(
-            std::ptr::null(),
-            &input,
-            &mut output,
-        )
-    } == 0
-    {
-        return None;
-    }
-    Some(wall_from_system_time(output)?.assume_utc())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
-    #[cfg(unix)]
     #[test]
     fn mcp_native_rich_search_matches_core_fixture_in_isolated_timezone_process() {
         const MARKER: &str = "MINDWTR_NATIVE_QUERY_TZ_CHILD";
@@ -719,7 +649,6 @@ mod tests {
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .arg("local_query::tests::mcp_native_rich_search_matches_core_fixture_in_isolated_timezone_process")
                 .args(["--exact", "--nocapture"])
-
 
                 .env(MARKER, "1")
                 .env("TZ", "EST5EDT,M3.2.0/2,M11.1.0/2")
@@ -768,7 +697,6 @@ mod tests {
         assert_eq!(ids, ["date-only", "evening", "seconds"]);
     }
 
-    #[cfg(unix)]
     #[test]
     fn mcp_native_due_windows_convert_offsets_in_isolated_timezone_process() {
         const MARKER: &str = "MINDWTR_DUE_WINDOW_TZ_CHILD";

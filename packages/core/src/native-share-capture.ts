@@ -8,7 +8,7 @@ import { markNextLoadAsDocumentReplacement } from './store-settings';
 import { taskEditValuesEqual } from './json-value-equality';
 import type { Attachment } from './types';
 
-type Contract = Pick<ReturnType<typeof createNativeHostContract>, 'prepareQuickCapture' | 'prepareQuickCaptureCopilot' | 'prepareQuickCaptureLines'>;
+type Contract = Pick<ReturnType<typeof createNativeHostContract>, 'prepareQuickCapture' | 'prepareQuickCaptureLines'>;
 export type NativeShareCaptureIdentity = { id: string; fingerprint: string };
 type Request = { source: NativeShareCaptureIdentity; method: NativeShareCaptureMethod; requestFingerprint: string; capture: unknown; attachments?: Attachment[] };
 type Plan = { version: 1; request: Request; capture: { request: unknown; prepared: unknown } };
@@ -40,10 +40,10 @@ const sharedAttachments = (value: unknown, source: string): Attachment[] => {
 const request = (value: unknown): Request => {
     const fields = ['source', 'method', 'requestFingerprint', 'capture'];
     if (!record(value) || !(exact(value, fields) || exact(value, [...fields, 'attachments']))
-        || !['captureSubmit', 'captureCopilotSubmit', 'captureLinesSubmit'].includes(value.method as string) || !hash(value.requestFingerprint)
+        || !['captureSubmit', 'captureLinesSubmit'].includes(value.method as string) || !hash(value.requestFingerprint)
         || !record(value.capture)) throw invalid();
     const source = identity(value.source), method = value.method as NativeShareCaptureMethod;
-    const capture = method === 'captureCopilotSubmit' ? value.capture.capture : value.capture;
+    const capture = value.capture;
     if (!record(capture) || (method === 'captureLinesSubmit'
         ? !Array.isArray(capture.captureIds) || capture.captureIds[0] !== source.id
         : capture.captureId !== source.id)) throw invalid();
@@ -99,9 +99,7 @@ export function createNativeShareCaptureMethods(deps: { contract: Contract; curr
             }
             const prepared = selected.method === 'captureLinesSubmit'
                 ? deps.contract.prepareQuickCaptureLines(selected.capture as Parameters<Contract['prepareQuickCaptureLines']>[0])
-                : selected.method === 'captureCopilotSubmit'
-                    ? deps.contract.prepareQuickCaptureCopilot(selected.capture as Parameters<Contract['prepareQuickCaptureCopilot']>[0])
-                    : deps.contract.prepareQuickCapture(selected.capture as Parameters<Contract['prepareQuickCapture']>[0]);
+                : deps.contract.prepareQuickCapture(selected.capture as Parameters<Contract['prepareQuickCapture']>[0]);
             if (!prepared.ok) throw new Error(prepared.error.code + ': ' + prepared.error.message);
             if (prepared.value.kind !== 'prepared') return prepared.value;
             return { kind: 'prepared' as const, prepared: { version: 1, request: selected,

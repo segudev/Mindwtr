@@ -1,6 +1,3 @@
-
-
-
 import {
     buildCalendarPushEventFields,
     hasTimeComponent,
@@ -300,12 +297,10 @@ function buildEventDetails(
         ? formatProjectedRecurrenceNote(task, includeStartDates)
         : undefined;
 
-
     const { notes } = buildCalendarPushEventFields(task, { projectName, sectionName, leadingNote });
     const title = formatCalendarEventTitle(task.title, target.shouldPrefixTitles, projectedOccurrenceDateLabel);
 
     if (hasTimeComponent(dateValue)) {
-
 
         const estimateMinutes = timeEstimateToMinutes(task.timeEstimate, {
             enabled: resolveFeatureFlags(settings).timeEstimates,
@@ -328,7 +323,6 @@ function buildEventDetails(
         calendarId: target.id,
         title,
         start: allDayStart.toISOString(),
-
 
         end: buildAllDayEndOfDay(startDate).toISOString(),
         startDate: formatLocalDateOnly(allDayStart),
@@ -401,7 +395,6 @@ function createCalendarPushRunPorts(
         deleteSyncEntry: (taskId) => dependencies.deleteSyncEntry(taskId, platform),
     };
 }
-
 
 const calendarPushScheduler = createCalendarPushScheduler({
     runFull: () => runFullDesktopCalendarPushSyncUnsafe(),
@@ -533,20 +526,6 @@ export const stopDesktopCalendarPushSync = (): void => {
     unsubscribeStore?.();
     unsubscribeStore = null;
     calendarPushScheduler.cancelPending();
-};
-
-export const __desktopCalendarPushSyncTestUtils = {
-    resetForTests() {
-        stopDesktopCalendarPushSync();
-        calendarPushScheduler.reset();
-        dependencies = { ...defaultDependencies };
-    },
-    setDependenciesForTests(overrides: Partial<DesktopCalendarPushDependencies>) {
-        dependencies = {
-            ...dependencies,
-            ...overrides,
-        };
-    },
 };
 
 export const enableDesktopCalendarPush = async (): Promise<boolean> => {

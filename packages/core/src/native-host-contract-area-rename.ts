@@ -158,13 +158,6 @@ export function createAreaRenameMethods(deps: {
     const saves = createAreaSaveGuard(deps.save);
     const otherLiveAreas = (areaId: string) => useTaskStore.getState()._allAreas.filter((row) => !row.deletedAt && row.id !== areaId);
     const methods = {
-        probeAreaRenameOutcome(input: NativeAreaRenameRequest): NativeHostResult<NativeAreaRenameResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input)
-                ? fail('STALE_REVISION', 'Area rename outcome is unknown; refresh before saving again')
-                : fail('INVALID_INPUT', 'A bounded Area rename request is required');
-        },
 
         async prepareAreaRename(input: NativeAreaRenameRequest): Promise<NativeHostResult<NativeAreaRenamePreparation>> {
             const ready = deps.readiness();
@@ -206,12 +199,6 @@ export function createAreaRenameMethods(deps: {
                 : fail('INVALID_INPUT', 'Area rename exceeds the bounded journal');
         },
 
-        validatePreparedAreaRename(input: { request: NativeAreaRenameRequest;
-            prepared: NativePreparedAreaRename }): NativeHostResult<NativeAreaRenameResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Area rename request or journal does not match');
-        },
 
         async commitPreparedAreaRename(input: { request: NativeAreaRenameRequest;
             prepared: NativePreparedAreaRename }): Promise<NativeHostResult<NativeAreaRenameResult>> {
@@ -230,15 +217,6 @@ export function createAreaRenameMethods(deps: {
             return saved.ok ? { ok: true, value: prepared.result } : saved;
         },
 
-        checkAreaRename(input: { areaId: string; name: string }): NativeHostResult<{ nameTaken: boolean; saveDisabled: boolean }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!record(input) || !exact(input, ['areaId', 'name']) || typeof input.areaId !== 'string' || !input.areaId
-                || input.areaId.length > 500 || typeof input.name !== 'string' || input.name.length > 10_000)
-                return fail('INVALID_INPUT', 'An Area ID and the name as typed are required');
-            const nameTaken = isManageAreaNameTaken('newArea', input.name, otherLiveAreas(input.areaId));
-            return { ok: true, value: { nameTaken, saveDisabled: nameTaken || !input.name.trim() } };
-        },
 
         async runAreaRename(input: { requestId: string; areaId: string; name: string }): Promise<NativeHostResult<
             { outcome: 'saved' | 'unchanged' | 'taken' } & NativeAreaRenameResult>> {

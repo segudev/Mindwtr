@@ -1,4 +1,4 @@
-import { hasTimeComponent, safeParseDate } from './date';
+import { formatLocalDate, hasTimeComponent, safeParseDate } from './date';
 import type { RelativeStartOffset, RelativeStartOffsetUnit, Task } from './types';
 
 const RELATIVE_START_OFFSET_UNITS = new Set<RelativeStartOffsetUnit>(['minute', 'hour', 'day', 'week']);
@@ -7,10 +7,6 @@ const RELATIVE_START_OFFSET_MIN_AMOUNT = -10_000;
 const RELATIVE_START_OFFSET_MAX_AMOUNT = 0;
 
 const pad2 = (value: number): string => String(value).padStart(2, '0');
-
-const formatLocalDate = (date: Date): string => (
-    `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
-);
 
 const formatLocalDateTime = (date: Date): string => (
     `${formatLocalDate(date)}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`

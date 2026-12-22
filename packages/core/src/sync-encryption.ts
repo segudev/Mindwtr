@@ -1,6 +1,3 @@
-
-
-
 import {
     SYNC_CRYPTO_DEFAULT_KDF_PARAMS,
     SyncCryptoAuthError,
@@ -18,17 +15,15 @@ import {
     type SyncArtifactContext,
 } from './sync-crypto';
 import { logInfo } from './logger';
-import { normalizeCloudUrl, normalizeWebdavUrl, toStableSyncJson } from './sync-helpers';
+import { normalizeCloudUrl,  toStableSyncJson } from './sync-helpers';
 import { computeSha256Hex, isSha256Hex } from './attachment-hash';
 import { areRemoteSyncDocumentsEqual, parseSyncDocument, toRemoteSyncDocument, type RemoteSyncDocument } from './sync-document';
 import type { AppData } from './types';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
-
 export type SyncEncryptionState = 'off' | 'enabled' | 'remote-encrypted-no-key' | 'remote-plaintext';
 export type SyncEncryptionTransitionKind = 'enable' | 'disable' | 'change-passphrase' | 'upgrade';
-
 
 export const SYNC_ENCRYPTION_KEYED_STATES: readonly SyncEncryptionState[] = ['enabled', 'remote-plaintext'];
 
@@ -37,29 +32,22 @@ export type SyncEncryptionStatus = {
     kdfParams?: SyncCryptoKdfParams;
     incompleteTransition?: SyncEncryptionTransitionKind;
 
-
     partlyEncrypted?: boolean;
 };
-
 
 export type SyncEncryptionLocalState = {
     state: SyncEncryptionState;
     discoveredSalt?: string;
     discoveredParams?: SyncCryptoKdfParams;
 
-
     discoveredScope?: string;
     incompleteTransition?: SyncEncryptionTransitionKind;
-
 
     partlyEncryptedScope?: string;
 };
 
-
 export type SyncLocationScopeInput = {
     backend?: string | null;
-    webdavUrl?: string | null;
-    webdavUsername?: string | null;
     cloudProvider?: string | null;
     cloudUrl?: string | null;
     syncPath?: string | null;
@@ -73,25 +61,15 @@ const scopeValue = (value: string | null | undefined): string | null => {
 export const buildSyncLocationScope = (input: SyncLocationScopeInput): string => {
     const backend = scopeValue(input.backend) ?? 'off';
     if (backend === 'file') return JSON.stringify(['file', scopeValue(input.syncPath)]);
-    if (backend === 'webdav') {
-        const url = scopeValue(input.webdavUrl);
-        return JSON.stringify([
-            'webdav',
-            url ? normalizeWebdavUrl(url) : null,
-            scopeValue(input.webdavUsername),
-        ]);
-    }
+    
     if (backend === 'cloud') {
         const provider = scopeValue(input.cloudProvider) ?? 'selfhosted';
 
-
-        if (provider === 'dropbox') return JSON.stringify(['cloud', 'dropbox']);
         const url = scopeValue(input.cloudUrl);
         return JSON.stringify(['cloud', provider, url ? normalizeCloudUrl(url) : null]);
     }
     return JSON.stringify([backend]);
 };
-
 
 export const isSyncEncryptionStateBlocked = (
     state: SyncEncryptionLocalState | null | undefined,
@@ -114,9 +92,7 @@ export type SyncEncryptionLocalStatePort = {
 
 export const SYNC_ENCRYPTION_PARTLY_ENCRYPTED = 'SYNC_ENCRYPTION_PARTLY_ENCRYPTED';
 
-
 export const compareSyncTransitionEntryNames = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
-
 
 export class SyncEncryptionPartlyEncryptedError extends Error {
     constructor() {
@@ -168,7 +144,6 @@ export const assertNoIncompleteSyncEncryptionTransition = (
     if (kind) throw new SyncEncryptionTransitionIncompleteError(kind);
 };
 
-
 export type SyncEncryptionKeyCachePort = {
     getKey(): Promise<Uint8Array | null>;
     setKey(key: Uint8Array): Promise<void>;
@@ -176,7 +151,6 @@ export type SyncEncryptionKeyCachePort = {
 };
 
 export type SyncEncryptionRemoteEntryKind = 'document' | 'attachment';
-
 
 export type SyncEncryptionRemoteEntry = {
     name: string;
@@ -191,18 +165,15 @@ const entryContext = (entry: SyncEncryptionRemoteEntry): SyncArtifactContext => 
         ? { kind: 'attachment', cloudKey: entry.name }
         : { kind: 'recovery', artifactName: entry.originalName ?? entry.name };
 
-
 export type SyncEncryptionRemoteRead = {
     bytes: Uint8Array | null;
     version: string | null;
 };
 
-
 export type SyncEncryptionRemoteInventory = {
     entries: SyncEncryptionRemoteEntry[];
     snapshot: ReadonlyMap<string, SyncEncryptionRemoteRead>;
 };
-
 
 export class SyncEncryptionRemoteConflictError extends Error {
     constructor(message = 'sync encryption remote artifact changed during transition') {
@@ -210,7 +181,6 @@ export class SyncEncryptionRemoteConflictError extends Error {
         this.name = 'SyncEncryptionRemoteConflictError';
     }
 }
-
 
 export class SyncEncryptionArtifactCapacityError extends Error {
     constructor() {
@@ -221,7 +191,6 @@ export class SyncEncryptionArtifactCapacityError extends Error {
 
 export const SYNC_ENCRYPTION_REMOTE_VERSION_UNAVAILABLE = 'SYNC_ENCRYPTION_REMOTE_VERSION_UNAVAILABLE';
 
-
 export class SyncEncryptionRemoteVersionUnavailableError extends Error {
     constructor(name: string) {
         super(`${SYNC_ENCRYPTION_REMOTE_VERSION_UNAVAILABLE}: ${name} has no safe backend version`);
@@ -230,7 +199,6 @@ export class SyncEncryptionRemoteVersionUnavailableError extends Error {
 }
 
 export const SYNC_ENCRYPTION_BACKEND_INCOMPATIBLE = 'SYNC_ENCRYPTION_BACKEND_INCOMPATIBLE';
-
 
 export class SyncEncryptionBackendIncompatibleError extends SyncEncryptionRemoteVersionUnavailableError {
     constructor(cause: SyncEncryptionRemoteVersionUnavailableError) {
@@ -246,22 +214,17 @@ export const isSyncEncryptionRemoteVersionUnavailableError = (error: unknown): b
         .includes(SYNC_ENCRYPTION_REMOTE_VERSION_UNAVAILABLE)
 );
 
-
 export type SyncEncryptionRemotePort = {
 
     maxEncryptedArtifactBytes?: number;
     list(): Promise<SyncEncryptionRemoteEntry[]>;
 
-
     captureInventory?(recoveryPassphrase?: string): Promise<SyncEncryptionRemoteInventory>;
     read(name: string): Promise<SyncEncryptionRemoteRead>;
 
-
     write(name: string, bytes: Uint8Array, expectedVersion: string | null): Promise<SyncEncryptionRemoteRead | void>;
 
-
     remove(name: string, expectedVersion: string): Promise<void>;
-
 
     readHead?(name: string): Promise<Uint8Array | null>;
 
@@ -269,14 +232,12 @@ export type SyncEncryptionRemotePort = {
 
 export type SyncEncryptionTransitionProgress = { phase: 'attachments' | 'documents'; completed: number; total: number };
 
-
 export class SyncEncryptionTerminalError extends Error {
     constructor(public readonly cause: SyncCryptoAuthError | SyncCryptoUnsupportedError) {
         super(cause.message);
         this.name = 'SyncEncryptionTerminalError';
     }
 }
-
 
 export const SYNC_ENCRYPTION_PLAINTEXT_CHOICE_PENDING = 'This sync location is not encrypted. Choose an option in the Encryption card.';
 
@@ -295,13 +256,11 @@ export const assertSyncAttachmentEncryptionPosture = (status: SyncEncryptionStat
     throw new SyncEncryptionTerminalError(new SyncCryptoUnsupportedError('SYNC_ENCRYPTION_ATTACHMENT_POSTURE: attachment encryption is locked, unavailable or changed'));
 };
 
-
 export function isPlaintextSyncArtifact(bytes: Uint8Array | null | undefined): boolean {
     if (!bytes || bytes.length === 0) return false;
     if (inspectSyncArtifact(bytes).kind !== 'plaintext') return false;
     return bytes.some((byte) => byte > 0x20);
 }
-
 
 export async function decryptRemoteArtifactOrThrow(
     bytes: Uint8Array,
@@ -319,7 +278,6 @@ export async function decryptRemoteArtifactOrThrow(
     }
 }
 
-
 export function detectForeignSaltArtifact(
     bytes: Uint8Array,
     material: SyncKeyMaterial,
@@ -333,10 +291,8 @@ export function detectForeignSaltArtifact(
     return { salt: inspected.salt, params: inspected.params };
 }
 
-
 const unsupportedArtifact = (name: string, reason: string): SyncEncryptionTerminalError =>
     new SyncEncryptionTerminalError(new SyncCryptoUnsupportedError(`${name}: ${reason}`));
-
 
 async function triesDecrypt(bytes: Uint8Array, key: Uint8Array, prims: SyncCryptoPrimitives, context: SyncArtifactContext): Promise<boolean> {
     try {
@@ -383,7 +339,6 @@ const logEncryptionTransitionLeftovers = (
 
 const KNOWN_ARTIFACT_SUFFIXES = ['.bak', '.tmp', '.previous'];
 
-
 function splitTrailingSuffixChain(name: string): { stem: string; suffixChain: string } {
     let stem = name;
     const peeled: string[] = [];
@@ -396,12 +351,10 @@ function splitTrailingSuffixChain(name: string): { stem: string; suffixChain: st
     return { stem, suffixChain: peeled.reverse().join('') };
 }
 
-
 export function syncEncryptedArtifactName(plainName: string): string {
     const { stem, suffixChain } = splitTrailingSuffixChain(plainName);
     return `${stem}.enc${suffixChain}`;
 }
-
 
 export function syncPlaintextArtifactName(encName: string): string {
     const { stem, suffixChain } = splitTrailingSuffixChain(encName);
@@ -441,7 +394,6 @@ const requireExistingRemoteVersion = (name: string, read: SyncEncryptionRemoteRe
     return read.version;
 };
 
-
 const captureRemoteEntryVersions = async (
     remote: SyncEncryptionRemotePort,
     recoveryPassphrase?: string,
@@ -466,7 +418,6 @@ const snapshotRemoteRead = (
     name: string,
 ): SyncEncryptionRemoteRead => snapshot.get(name) ?? { bytes: null, version: null };
 
-
 const writeVerifiedRemoteBytes = async (
     remote: SyncEncryptionRemotePort,
     name: string,
@@ -490,7 +441,6 @@ const remoteReadsEqual = (left: SyncEncryptionRemoteRead, right: SyncEncryptionR
         ? right.bytes === null
         : right.bytes !== null && bytesEqual(left.bytes, right.bytes))
 );
-
 
 const revalidateRemoteInventory = async (
     remote: SyncEncryptionRemotePort,
@@ -536,9 +486,7 @@ const revalidateRemoteInventory = async (
     }
 };
 
-
 const PLAINTEXT_PAD_BYTE = 0x20;
-
 
 function bytesMatchWithTrailingPadding(actual: Uint8Array, expected: Uint8Array): boolean {
     if (actual.length < expected.length) return false;
@@ -563,11 +511,9 @@ export function getSyncEncryptionStatusFromLocalState(localState: SyncEncryption
     };
 }
 
-
 export function markRemoteEncryptionDiscovered(
     localState: SyncEncryptionLocalStatePort,
     discovered: { salt: Uint8Array; params: SyncCryptoKdfParams },
-
 
     scope?: string | null,
 ): void {
@@ -582,7 +528,6 @@ export function markRemoteEncryptionDiscovered(
     });
 }
 
-
 export function markRemotePlaintextDiscovered(
     localState: SyncEncryptionLocalStatePort,
     scope?: string | null,
@@ -596,7 +541,6 @@ export function markRemotePlaintextDiscovered(
         ...(scope ? { discoveredScope: scope } : {}),
     });
 }
-
 
 export async function restoreVerifiedRemoteEncryption(
     localState: SyncEncryptionLocalStatePort,
@@ -614,7 +558,6 @@ export async function restoreVerifiedRemoteEncryption(
     return true;
 }
 
-
 export function reaffirmRemoteEncryptionNoKey(localState: SyncEncryptionLocalStatePort): void {
     const current = localState.read();
     if (!current || current.state !== 'remote-encrypted-no-key') return;
@@ -622,7 +565,6 @@ export function reaffirmRemoteEncryptionNoKey(localState: SyncEncryptionLocalSta
 }
 
 export type EnableRemoteEncryptionResult = { salt: Uint8Array; params: SyncCryptoKdfParams };
-
 
 export async function runEnableSyncEncryptionLocalOnly(
     passphrase: string,
@@ -646,7 +588,6 @@ export async function runEnableSyncEncryptionLocalOnly(
     return { salt: material.salt, params: material.params };
 }
 
-
 export async function runDisableSyncEncryptionLocalOnly(
     keyCache: SyncEncryptionKeyCachePort,
     localState: SyncEncryptionLocalStatePort,
@@ -655,7 +596,6 @@ export async function runDisableSyncEncryptionLocalOnly(
     await localState.write(null);
     await keyCache.clearKey();
 }
-
 
 export async function runAbandonSyncEncryptionTransition(
     keyCache: SyncEncryptionKeyCachePort,
@@ -669,7 +609,6 @@ export async function runAbandonSyncEncryptionTransition(
     return abandoned;
 }
 
-
 export async function runEnableSyncEncryptionOverRemote(
     passphrase: string,
     remote: SyncEncryptionRemotePort,
@@ -677,7 +616,6 @@ export async function runEnableSyncEncryptionOverRemote(
     localState: SyncEncryptionLocalStatePort,
     onProgress?: (progress: SyncEncryptionTransitionProgress) => void,
     prims: SyncCryptoPrimitives = defaultSyncCryptoPrimitives,
-
 
     kdfParams: SyncCryptoKdfParams = SYNC_CRYPTO_DEFAULT_KDF_PARAMS,
 ): Promise<EnableRemoteEncryptionResult> {
@@ -687,7 +625,6 @@ export async function runEnableSyncEncryptionOverRemote(
         throw new RangeError('maxEncryptedArtifactBytes must be a positive safe integer');
     }
     const { entries, snapshot } = await captureRemoteEntryVersions(remote, passphrase);
-
 
     const recoveredMaterialBySalt = new Map<string, SyncKeyMaterial>();
     const plaintextLengths = new Map<string, number>();
@@ -699,7 +636,6 @@ export async function runEnableSyncEncryptionOverRemote(
         recoveredMaterialBySalt.set(cacheKey, recovered);
         return recovered;
     };
-
 
     const isBaseEncryptedDocument = (name: string) =>
         !KNOWN_ARTIFACT_SUFFIXES.some((suffix) => name.endsWith(`.enc${suffix}`));
@@ -742,14 +678,12 @@ export async function runEnableSyncEncryptionOverRemote(
         material = await deriveSyncKeyMaterial(passphrase, salt, kdfParams, prims);
     }
 
-
     if (maxEncryptedArtifactBytes !== undefined) {
         for (const entry of entries) {
             const plaintextLength = plaintextLengths.get(entry.name);
             if (plaintextLength === undefined) continue;
             const bytes = snapshotRemoteRead(snapshot, entry.name).bytes!;
             const inspected = inspectSyncArtifact(bytes);
-
 
             if (inspected.kind === 'encrypted'
                 && (entry.kind === 'document' && !entry.name.includes('.enc')
@@ -816,7 +750,6 @@ export async function runEnableSyncEncryptionOverRemote(
         completed += 1;
     }
 
-
     for (const entry of encryptedDocuments) {
         report('documents');
         const current = snapshotRemoteRead(snapshot, entry.name);
@@ -853,7 +786,6 @@ export async function runEnableSyncEncryptionOverRemote(
             const bytes = current.bytes;
             const inspected = inspectSyncArtifact(bytes);
             if (inspected.kind === 'unsupported') throw unsupportedArtifact(entry.name, inspected.reason);
-
 
             if (inspected.kind === 'plaintext') {
                 const encName = syncEncryptedArtifactName(entry.name);
@@ -895,7 +827,6 @@ export async function runEnableSyncEncryptionOverRemote(
     return { salt: material.salt, params: material.params };
 }
 
-
 export async function runDisableSyncEncryptionOverRemote(
     remote: SyncEncryptionRemotePort,
     keyCache: SyncEncryptionKeyCachePort,
@@ -913,7 +844,6 @@ export async function runDisableSyncEncryptionOverRemote(
         .filter((e) => e.kind === 'document' && e.name.includes('.enc'))
         .sort((a, b) => Number(isBaseEncDocument(a.name)) - Number(isBaseEncDocument(b.name)));
     const expectedKinds = new Map(entries.map((entry) => [entry.name, entry.kind] as const));
-
 
     const plaintextByName = new Map<string, Uint8Array>();
     const keptAside = new Set<string>();
@@ -973,7 +903,6 @@ export async function runDisableSyncEncryptionOverRemote(
             }
         }
 
-
         completed += 1;
     }
 
@@ -1013,7 +942,6 @@ export async function runDisableSyncEncryptionOverRemote(
     logEncryptionTransitionLeftovers('disable', { keptAside: keptAside.size, openedAsTarget: openedAsTarget.size });
 }
 
-
 export async function runChangeSyncEncryptionPassphraseOverRemote(
     currentPassphrase: string,
     nextPassphrase: string,
@@ -1028,7 +956,6 @@ export async function runChangeSyncEncryptionPassphraseOverRemote(
     const oldKey = await keyCache.getKey();
     if (!oldKey) throw new Error('sync encryption passphrase change requires a cached key');
 
-
     const persisted = localState.read();
     if (persisted?.discoveredSalt && persisted.discoveredParams) {
         const claimedOldMaterial = await deriveSyncKeyMaterial(
@@ -1042,7 +969,6 @@ export async function runChangeSyncEncryptionPassphraseOverRemote(
             throw new Error('sync encryption passphrase change: current passphrase does not match');
         }
 
-
     }
 
     const isBaseEncDocument = (name: string) => !KNOWN_ARTIFACT_SUFFIXES.some((s) => name.endsWith(`.enc${s}`));
@@ -1052,7 +978,6 @@ export async function runChangeSyncEncryptionPassphraseOverRemote(
         .filter((e) => e.kind === 'document' && e.name.includes('.enc'))
         .sort((a, b) => Number(isBaseEncDocument(a.name)) - Number(isBaseEncDocument(b.name)));
     const expectedKinds = new Map(entries.map((entry) => [entry.name, entry.kind] as const));
-
 
     for (const entry of entries) {
         if (entry.kind !== 'document' || entry.name.includes('.enc')) continue;
@@ -1077,7 +1002,6 @@ export async function runChangeSyncEncryptionPassphraseOverRemote(
         transitionJournalStarted = true;
     };
 
-
     const recoveredMaterialBySalt = new Map<string, SyncKeyMaterial>();
     const recoverMaterialForSalt = async (salt: Uint8Array, params: SyncCryptoKdfParams): Promise<SyncKeyMaterial> => {
         const cacheKey = bytesToHex(salt);
@@ -1087,7 +1011,6 @@ export async function runChangeSyncEncryptionPassphraseOverRemote(
         recoveredMaterialBySalt.set(cacheKey, recovered);
         return recovered;
     };
-
 
     const rewrapPlan = new Map<string, Uint8Array | null>();
     const openedAsTarget = new Set<string>();
@@ -1169,7 +1092,6 @@ export async function runChangeSyncEncryptionPassphraseOverRemote(
         });
     } catch (stateError) {
 
-
         try {
             await keyCache.setKey(oldKey);
         } catch (rollbackError) {
@@ -1185,7 +1107,6 @@ export async function runChangeSyncEncryptionPassphraseOverRemote(
     }
     logEncryptionTransitionLeftovers('change-passphrase', { keptAside, openedAsTarget: openedAsTarget.size, rewrappedWithOriginalName });
 }
-
 
 export type SyncEncryptionUpgradeReconciliationReason =
     | 'remote-missing'
@@ -1587,7 +1508,6 @@ export async function runProvideSyncEncryptionPassphraseOverRemote(
             if (err instanceof SyncCryptoAuthError) wrongPassphrase = true;
             else throw err;
         }
-
 
         const current = await remote.read(encName);
         if (!remoteReadsEqual(captured, current)) {

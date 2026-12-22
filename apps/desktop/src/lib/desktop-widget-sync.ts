@@ -1,26 +1,14 @@
-
-
-
-import { type AppData, type Language, getSystemDefaultLanguage, loadStoredLanguageSync, useTaskStore } from '@mindwtr/core';
-import { buildDesktopWidgetPayload, buildLockedDesktopWidgetPayload } from './desktop-widget-data';
-import { useAppLockStore } from './app-lock';
+import { type AppData, useTaskStore } from '@mindwtr/core';
+import { buildDesktopWidgetPayload } from './desktop-widget-data';
 import { logError, logWarn } from './app-log';
-import { isMacRuntime, isTauriRuntime, isWindowsRuntime } from './runtime';
+import { isTauriRuntime } from './runtime';
 import { invokeNativeOr } from './tauri-invoke';
-
 
 const DESKTOP_WIDGET_SYNC_DEBOUNCE_MS = 2000;
 
 export const desktopWidgetPayloadCommand = (): string | null => {
     if (!isTauriRuntime()) return null;
-    if (isMacRuntime()) return 'write_macos_widget_payload';
-    if (isWindowsRuntime()) return 'write_windows_widget_payload';
-    return null;
-};
-
-const getCurrentLanguage = (): Language => {
-    if (typeof localStorage === 'undefined') return 'en';
-    return loadStoredLanguageSync(localStorage, getSystemDefaultLanguage());
+    return 'write_macos_widget_payload';
 };
 
 const getSystemIsDark = (): boolean => {
@@ -32,21 +20,11 @@ const getSystemIsDark = (): boolean => {
     }
 };
 
-
-const shouldRedactDesktopWidget = (): boolean => {
-    const { enabled, locked } = useAppLockStore.getState();
-    return enabled || locked;
-};
-
 export async function triggerDesktopWidgetPayloadWrite(data: AppData): Promise<void> {
     const command = desktopWidgetPayloadCommand();
     if (!command) return;
     try {
-        const language = getCurrentLanguage();
-        const systemIsDark = getSystemIsDark();
-        const payload = shouldRedactDesktopWidget()
-            ? buildLockedDesktopWidgetPayload(data, language, systemIsDark)
-            : buildDesktopWidgetPayload(data, language, systemIsDark);
+        const payload = buildDesktopWidgetPayload(data, getSystemIsDark());
         const hosted = await invokeNativeOr<boolean | undefined>(undefined, command, {
             payloadJson: JSON.stringify(payload),
         });
@@ -59,7 +37,6 @@ export async function triggerDesktopWidgetPayloadWrite(data: AppData): Promise<v
         void logError(error, { scope: 'desktop-widget' });
     }
 }
-
 
 const buildFullAppData = (): AppData => {
     const { tasks, projects, sections, areas, settings } = useTaskStore.getState();
@@ -79,9 +56,7 @@ export async function triggerDesktopWidgetSyncFromStore(): Promise<void> {
 }
 
 let unsubscribeStore: (() => void) | null = null;
-let unsubscribeAppLock: (() => void) | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-
 
 export function startDesktopWidgetSync(): () => void {
     if (unsubscribeStore) return stopDesktopWidgetSync;
@@ -98,15 +73,6 @@ export function startDesktopWidgetSync(): () => void {
         }, DESKTOP_WIDGET_SYNC_DEBOUNCE_MS);
     });
 
-    unsubscribeAppLock = useAppLockStore.subscribe((state, prevState) => {
-        if (state.enabled === prevState.enabled && state.locked === prevState.locked) return;
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-            debounceTimer = null;
-        }
-        void triggerDesktopWidgetSyncFromStore();
-    });
-
     return stopDesktopWidgetSync;
 }
 
@@ -117,6 +83,4 @@ export function stopDesktopWidgetSync(): void {
     }
     unsubscribeStore?.();
     unsubscribeStore = null;
-    unsubscribeAppLock?.();
-    unsubscribeAppLock = null;
 }

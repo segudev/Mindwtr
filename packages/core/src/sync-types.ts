@@ -70,7 +70,7 @@ export interface MergeResult {
 export type SyncHistoryEntry = {
     at: string;
     status: 'success' | 'conflict' | 'error';
-    backend?: 'file' | 'webdav' | 'cloud' | 'cloudkit' | 'off';
+    backend?: 'file' | 'cloud' | 'off';
     type?: 'push' | 'pull' | 'merge';
     conflicts: number;
     conflictIds: string[];
@@ -80,17 +80,13 @@ export type SyncHistoryEntry = {
     error?: string;
 };
 
-
 export const CLOCK_SKEW_THRESHOLD_MS = 5 * 60 * 1000;
 
-
 export const DELETE_VS_LIVE_AMBIGUOUS_WINDOW_MS = 30 * 1000;
-
 
 export const SYNC_REPAIR_REV_BY = 'sync-repair';
 
 export type SyncStep = 'read-local' | 'read-remote' | 'merge' | 'write-local' | 'write-remote';
-
 
 export const PREPARED_UNCHANGED: unique symbol = Symbol('mindwtr.sync.preparedUnchanged');
 
@@ -102,17 +98,13 @@ export type SyncCycleIO = {
     prepareRemoteWrite?: (data: AppData) => Promise<AppData | void | typeof PREPARED_UNCHANGED>;
     writeRemote: (data: AppData) => Promise<void>;
 
-
     isLocalPersistUnchanged?: (data: AppData) => boolean;
 
-
     persistSyncStatusOnly?: (data: AppData) => Promise<void>;
-
 
     preferIncomingAttachmentCloudKeys?: boolean;
 
     preferIncomingAttachmentCloudKeyIds?: ReadonlySet<string>;
-
 
     skipEmptyRemoteMerge?: () => boolean;
     historyContext?: {
@@ -133,7 +125,6 @@ export type SyncCycleWriteResult = {
     stats: MergeStats;
     status: 'success' | 'conflict';
     clockSkewWarning?: ClockSkewWarning;
-
 
     localWriteSkipped?: boolean;
 };

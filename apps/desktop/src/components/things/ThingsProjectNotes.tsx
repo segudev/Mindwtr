@@ -3,7 +3,7 @@ import { useLanguage } from '../../contexts/language-context';
 import { thingsLabel } from './ThingsGlyph';
 
 export function ThingsProjectNotes({ notes, onEdit }: { notes: string; onEdit?: () => void }) {
-    const { language } = useLanguage();
+    useLanguage();
     const id = useId();
     const text = useRef<HTMLParagraphElement>(null);
     const [expanded, setExpanded] = useState(false);
@@ -23,7 +23,7 @@ export function ThingsProjectNotes({ notes, onEdit }: { notes: string; onEdit?: 
             <p id={id} ref={text} data-expanded={expanded} onDoubleClick={onEdit}>{notes}</p>
             {(overflow || expanded) && (
                 <button aria-controls={id} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                    {thingsLabel(expanded ? 'lessNotes' : 'moreNotes', language)}
+                    {thingsLabel(expanded ? 'lessNotes' : 'moreNotes')}
                 </button>
             )}
         </div>

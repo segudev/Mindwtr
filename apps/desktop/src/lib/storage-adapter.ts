@@ -57,28 +57,12 @@ export type DesktopSaveStatus = {
     reconciliationPending: boolean;
 };
 
-
 export const getDesktopSaveStatus = (): DesktopSaveStatus => ({
     pending: pendingSaveCount,
     generation: saveVersion,
     failed: lastSaveFailed,
     reconciliationPending: pendingCanonicalReconciliationCleanup !== null,
 });
-
-
-export async function waitForDesktopStorageIdleSnapshot(timeoutMs: number): Promise<DesktopSaveStatus | null> {
-    const deadline = Date.now() + Math.max(0, timeoutMs);
-    while (Date.now() <= deadline) {
-        const status = getDesktopSaveStatus();
-        if (status.pending === 0 && !status.reconciliationPending) return status;
-        await new Promise<void>((resolve) => setTimeout(resolve, 25));
-    }
-    return null;
-}
-
-export async function waitForDesktopStorageIdle(timeoutMs: number): Promise<boolean> {
-    return (await waitForDesktopStorageIdleSnapshot(timeoutMs)) !== null;
-}
 
 const beginSaveGeneration = (): number => {
     const cleanup = pendingCanonicalReconciliationCleanup;
@@ -97,7 +81,6 @@ const scheduleCanonicalReconciliation = (
     const attemptedFingerprint = computeStableValueFingerprint(attempted);
     if (canonical && attemptedFingerprint === computeStableValueFingerprint(canonical)) return;
     if (saveVersion !== attemptedSaveVersion) return;
-
 
     let initialTimer: ReturnType<typeof setTimeout> | null = null;
     let unsubscribe: (() => void) | null = null;
@@ -127,7 +110,6 @@ const scheduleCanonicalReconciliation = (
             if (currentFingerprint !== attemptedFingerprint) return 'finished';
             if (state.editLockCount > 0) return 'waiting';
 
-
             cleanup();
             if (canonical) lastObservedData = canonical;
             const options = canonical
@@ -150,11 +132,9 @@ const scheduleCanonicalReconciliation = (
             if (reconcileIfReady() === 'finished') cleanup();
         });
 
-
         if (reconcileIfReady() === 'finished') cleanup();
     }, 0);
 };
-
 
 const SAVE_STUCK_WARNING_MS = 15_000;
 
@@ -171,7 +151,6 @@ const setStorageWarning = (message: string | null) => {
     }
 };
 
-
 const withStuckSaveWarning = async <T>(command: string, label: string, run: () => Promise<T>): Promise<T> => {
     let stuckMessage: string | null = null;
     const stuckTimer = setTimeout(() => {
@@ -186,7 +165,6 @@ const withStuckSaveWarning = async <T>(command: string, label: string, run: () =
         return await run();
     } finally {
         clearTimeout(stuckTimer);
-
 
         if (stuckMessage) {
             try {
@@ -325,7 +303,6 @@ export const tauriStorage: StorageAdapter = {
     },
     saveData: async (data: AppData): Promise<AppData> => {
 
-
         const observedBeforeSave = lastObservedData;
         const baselineEntities = observedBeforeSave
             ? buildChangedEntityBaseline(observedBeforeSave, data)
@@ -348,7 +325,6 @@ export const tauriStorage: StorageAdapter = {
             markLocalSqliteWrite();
             try {
 
-
                 const effectiveBaseline = provenance
                     ? buildChangedEntityBaseline(provenance, effectiveData)
                     : baselineEntities;
@@ -369,7 +345,6 @@ export const tauriStorage: StorageAdapter = {
                         computeStableValueFingerprint(replayedSettings)
                         !== computeStableValueFingerprint(canonical.settings)
                     ) {
-
 
                         const retryData: AppData = { ...canonical, settings: replayedSettings };
                         const retryBaseline = buildChangedEntityBaseline(canonical, retryData);
@@ -449,7 +424,6 @@ export const tauriStorage: StorageAdapter = {
                 ) {
                     const canonical = nativeResult.canonical;
                     if (!canonical && nativeResult.canonicalReloadRequired) {
-
 
                         if (saveVersion === queuedSaveVersion) {
                             lastObservedData = attemptedData;

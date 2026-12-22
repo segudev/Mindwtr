@@ -1,7 +1,4 @@
-
-
-
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 import {
     NATIVE_HOST_CONTRACT_VERSION,
     NATIVE_HOST_MAX_WINDOW,

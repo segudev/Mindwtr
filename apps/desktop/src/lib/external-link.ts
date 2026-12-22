@@ -1,4 +1,4 @@
-import { isSandboxMode, tFallback } from '@mindwtr/core';
+import { tFallback } from '@mindwtr/core';
 import { open } from '@tauri-apps/plugin-shell';
 import { logInfo, logWarn } from './app-log';
 import { isTauriRuntime } from './runtime';
@@ -6,9 +6,8 @@ import { useUiStore } from '../store/ui-store';
 
 export const isUpNoteHref = (href: string): boolean => /^upnote:\/\//i.test(href);
 
-
 export async function openExternalLink(href: string, surface: 'markdown' | 'attachment'): Promise<void> {
-    if (isSandboxMode()) throw new Error('Unavailable in sandbox.');
+    
     const upnote = isUpNoteHref(href);
     try {
         if (isTauriRuntime()) {
@@ -24,7 +23,6 @@ export async function openExternalLink(href: string, surface: 'markdown' | 'atta
                 if (upnote) throw error;
             }
         }
-
 
         window.open(href, '_blank', 'noopener,noreferrer');
     } catch (error) {

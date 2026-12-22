@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <capability android:name="actions.intent.CREATE_THING">
+    <intent android:action="android.intent.action.VIEW">
+      <url-template android:value="mindwtr:///capture{?title,note}" />
+      <parameter
+        android:name="thing.name"
+        android:key="title"
+        android:required="true" />
+      <parameter
+        android:name="thing.description"
+        android:key="note" />
+    </intent>
+    <intent android:action="android.intent.action.VIEW">
+      <url-template android:value="mindwtr:///capture" />
+    </intent>
+  </capability>
+
+  <capability android:name="actions.intent.GET_THING">
+    <intent android:action="android.intent.action.VIEW">
+      <url-template android:value="mindwtr:///global-search{?q}" />
+      <parameter
+        android:name="thing.name"
+        android:key="q"
+        android:required="true" />
+    </intent>
+    <intent android:action="android.intent.action.VIEW">
+      <url-template android:value="mindwtr:///global-search" />
+    </intent>
+  </capability>
+
+  <capability android:name="actions.intent.OPEN_APP_FEATURE">
+    <intent android:action="android.intent.action.VIEW">
+      <url-template android:value="mindwtr:///open-feature{?feature}" />
+      <parameter
+        android:name="feature"
+        android:key="feature"
+        android:required="true" />
+    </intent>
+    <intent android:action="android.intent.action.VIEW">
+      <url-template android:value="mindwtr:///inbox" />
+    </intent>
+  </capability>
+
+  <shortcut android:shortcutId="capture">
+    <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+      <parameter-binding
+        android:key="feature"
+        android:value="@array/app_action_feature_capture_names" />
+    </capability-binding>
+  </shortcut>
+  <shortcut android:shortcutId="inbox">
+    <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+      <parameter-binding
+        android:key="feature"
+        android:value="@array/app_action_feature_inbox_names" />
+    </capability-binding>
+  </shortcut>
+  <shortcut android:shortcutId="focus">
+    <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+      <parameter-binding
+        android:key="feature"
+        android:value="@array/app_action_feature_focus_names" />
+    </capability-binding>
+  </shortcut>
+  <shortcut android:shortcutId="waiting">
+    <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+      <parameter-binding
+        android:key="feature"
+        android:value="@array/app_action_feature_waiting_names" />
+    </capability-binding>
+  </shortcut>
+  <shortcut android:shortcutId="someday">
+    <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+      <parameter-binding
+        android:key="feature"
+        android:value="@array/app_action_feature_someday_names" />
+    </capability-binding>
+  </shortcut>
+  <shortcut android:shortcutId="projects">
+    <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+      <parameter-binding
+        android:key="feature"
+        android:value="@array/app_action_feature_projects_names" />
+    </capability-binding>
+  </shortcut>
+  <shortcut android:shortcutId="review">
+    <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+      <parameter-binding
+        android:key="feature"
+        android:value="@array/app_action_feature_review_names" />
+    </capability-binding>
+  </shortcut>
+  <shortcut android:shortcutId="calendar">
+    <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+      <parameter-binding
+        android:key="feature"
+        android:value="@array/app_action_feature_calendar_names" />
+    </capability-binding>
+  </shortcut>
+
+  <shortcut
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutId="add_task_inbox"
+    android:shortcutLongLabel="@string/shortcut_add_task_long"
+    android:shortcutShortLabel="@string/shortcut_add_task_short">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:targetPackage="tech.dongdongbh.mindwtr"
+      android:targetClass="tech.dongdongbh.mindwtr.androidwidget.QuickCaptureActivity" />
+  </shortcut>
+  <shortcut
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutId="add_task_details"
+    android:shortcutLongLabel="@string/shortcut_add_task_details_long"
+    android:shortcutShortLabel="@string/shortcut_add_task_details_short">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="mindwtr:///capture-quick?mode=text&amp;entry=details"
+      android:targetPackage="tech.dongdongbh.mindwtr"
+      android:targetClass="tech.dongdongbh.mindwtr.androidwidget.DetailedCaptureActivity" />
+  </shortcut>
+  <shortcut
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutId="open_focus"
+    android:shortcutLongLabel="@string/shortcut_open_focus_long"
+    android:shortcutShortLabel="@string/shortcut_open_focus_short">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="mindwtr:///focus" />
+  </shortcut>
+  <shortcut
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutId="open_search"
+    android:shortcutLongLabel="@string/shortcut_open_search_long"
+    android:shortcutShortLabel="@string/shortcut_open_search_short">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="mindwtr:///global-search" />
+  </shortcut>
+  <shortcut
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutId="open_calendar"
+    android:shortcutLongLabel="@string/shortcut_open_calendar_long"
+    android:shortcutShortLabel="@string/shortcut_open_calendar_short">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="mindwtr:///calendar" />
+  </shortcut>
+</shortcuts>

@@ -1,7 +1,6 @@
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-#[cfg(unix)]
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -132,16 +131,9 @@ fn sha256_reader(file: &mut File, path: &Path) -> Result<String, String> {
 fn open_regular_file_no_follow(path: &Path, label: &str) -> Result<File, String> {
     let mut options = OpenOptions::new();
     options.read(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.custom_flags(libc::O_NOFOLLOW);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
-        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
     let file = options.open(path).map_err(|error| {
         format!(
@@ -149,25 +141,6 @@ fn open_regular_file_no_follow(path: &Path, label: &str) -> Result<File, String>
             path.display()
         )
     })?;
-    let metadata = file.metadata().map_err(|error| {
-        format!(
-            "failed to inspect attachment install {label} {}: {error}",
-            path.display()
-        )
-    })?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
-        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return Err(format!(
-                "attachment install {label} must not be a reparse point"
-            ));
-        }
-    }
-    if !metadata.is_file() {
-        return Err(format!("attachment install {label} must be a regular file"));
-    }
     Ok(file)
 }
 
@@ -332,35 +305,12 @@ fn create_verified_download_snapshot(
     }
 }
 
-#[cfg(unix)]
 fn path_to_c_string(path: &Path) -> io::Result<CString> {
     use std::os::unix::ffi::OsStrExt;
     CString::new(path.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains a NUL byte"))
 }
 
-#[cfg(target_os = "linux")]
-pub(crate) fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
-    let source = path_to_c_string(source)?;
-    let destination = path_to_c_string(destination)?;
-
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            source.as_ptr(),
-            libc::AT_FDCWD,
-            destination.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-#[cfg(target_os = "macos")]
 pub(crate) fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
     let source = path_to_c_string(source)?;
     let destination = path_to_c_string(destination)?;
@@ -374,43 +324,6 @@ pub(crate) fn move_no_replace(source: &Path, destination: &Path) -> io::Result<(
     }
 }
 
-#[cfg(target_os = "windows")]
-pub(crate) fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
-
-    let source: Vec<u16> = source
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-    let destination: Vec<u16> = destination
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-
-    let result = unsafe {
-        MoveFileExW(
-            source.as_ptr(),
-            destination.as_ptr(),
-            MOVEFILE_WRITE_THROUGH,
-        )
-    };
-    if result == 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-pub(crate) fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
-    fs::hard_link(source, destination)?;
-    fs::remove_file(source)
-}
-
-#[cfg(unix)]
 fn sync_directory(path: &Path) -> Result<(), String> {
     File::open(path)
         .and_then(|directory| directory.sync_all())
@@ -420,11 +333,6 @@ fn sync_directory(path: &Path) -> Result<(), String> {
                 path.display()
             )
         })
-}
-
-#[cfg(not(unix))]
-fn sync_directory(_path: &Path) -> Result<(), String> {
-    Ok(())
 }
 
 fn remove_file_if_present(path: &Path) -> Result<(), String> {
@@ -988,7 +896,6 @@ mod tests {
         assert!(artifacts(&root).is_empty());
     }
 
-    #[cfg(unix)]
     #[test]
     fn symlink_swapped_stage_after_validation_is_rejected_without_following_it() {
         use std::os::unix::fs::symlink;
@@ -1072,7 +979,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_writer_after_the_final_check_cannot_destroy_either_generation() {
         let (_temp, root, stage, target) = fixture();
@@ -1311,7 +1217,6 @@ mod tests {
         assert!(target_error.contains("absent or a regular file"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn symlink_stage_target_and_root_are_rejected() {
         use std::os::unix::fs::symlink;

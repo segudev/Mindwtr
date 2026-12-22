@@ -1,23 +1,12 @@
-use crate::obsidian_paths::{matches_configured_vault_path, normalize_obsidian_inbox_file};
 use crate::*;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 const KEYRING_FALLBACK_WARNING_EVENT: &str = "keyring-fallback-warning";
 const CONFIG_CREDENTIAL_STATE_FILE_NAME: &str = "config-credential-state.json";
 const CONFIG_CREDENTIAL_STATE_VERSION: u8 = 1;
-
-fn keyring_enabled() -> bool {
-    !crate::storage::is_portable_mode()
-}
-
-#[cfg(target_os = "linux")]
-fn uses_secret_portal() -> bool {
-    crate::install::is_flatpak() || crate::install::is_snap()
-}
 
 pub(crate) fn emit_keyring_fallback_warning(app: &tauri::AppHandle, secret_name: &str) {
     let message =
@@ -37,15 +26,6 @@ fn calendar_file_url_to_path(raw: &str) -> Option<PathBuf> {
     }
 
     let path = &trimmed[7..];
-    #[cfg(target_os = "windows")]
-    let path = {
-        let mut path = path;
-        let bytes = path.as_bytes();
-        if bytes.len() >= 3 && bytes[0] == b'/' && bytes[2] == b':' {
-            path = &path[1..];
-        }
-        path
-    };
     let candidate = PathBuf::from(percent_decode_file_path(path)?);
     if !candidate.is_absolute() {
         return None;
@@ -111,23 +91,7 @@ fn configured_calendar_file_path(raw: Option<&str>, url: &str) -> Option<PathBuf
     calendar_file_url_to_path(trimmed)
 }
 
-pub(crate) fn parse_toml_string_value(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Some(stripped) = trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-        return Some(stripped.replace("\\\"", "\"").replace("\\\\", "\\"));
-    }
-    if let Some(stripped) = trimmed
-        .strip_prefix('\'')
-        .and_then(|s| s.strip_suffix('\''))
-    {
-        return Some(stripped.to_string());
-    }
-    None
-}
-
+#[cfg(test)]
 pub(crate) fn read_config_toml(path: &Path) -> AppConfigToml {
     let Ok(content) = fs::read_to_string(path) else {
         return AppConfigToml::default();
@@ -141,19 +105,8 @@ fn write_config_toml(path: &Path, config: &AppConfigToml) -> Result<(), String> 
     write_config_toml_with_header(path, config, "# Mindwtr desktop config")
 }
 
-#[cfg(test)]
-fn write_secrets_toml(path: &Path, config: &AppConfigToml) -> Result<(), String> {
-    write_secrets_toml_with_restrict(path, config, restrict_to_owner)
-}
-
-#[cfg(unix)]
 pub(crate) fn restrict_to_owner(path: &Path, mode: u32) -> Result<(), String> {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).map_err(|e| e.to_string())
-}
-
-#[cfg(not(unix))]
-pub(crate) fn restrict_to_owner(_path: &Path, _mode: u32) -> Result<(), String> {
-    Ok(())
 }
 
 #[cfg(test)]
@@ -173,74 +126,12 @@ where
     })
 }
 
-#[cfg(unix)]
 fn sync_config_parent_directory(parent: &Path) -> Result<(), String> {
     fs::File::open(parent)
         .and_then(|directory| directory.sync_all())
         .map_err(|e| e.to_string())
 }
 
-#[cfg(not(unix))]
-fn sync_config_parent_directory(_parent: &Path) -> Result<(), String> {
-    Ok(())
-}
-
-#[cfg(windows)]
-fn windows_path_wide(path: &Path) -> Vec<u16> {
-    use std::os::windows::ffi::OsStrExt;
-
-    path.as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
-}
-
-#[cfg(windows)]
-fn windows_move_file_write_through(source: &Path, destination: &Path) -> Result<(), String> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-    };
-
-    let source = windows_path_wide(source);
-    let destination = windows_path_wide(destination);
-
-    if unsafe {
-        MoveFileExW(
-            source.as_ptr(),
-            destination.as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    } == 0
-    {
-        return Err(io::Error::last_os_error().to_string());
-    }
-    Ok(())
-}
-
-#[cfg(windows)]
-fn publish_atomic_temp_file(
-    temp_file: tempfile::NamedTempFile,
-    destination: &Path,
-) -> Result<(), String> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        SetFileAttributesW, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_TEMPORARY,
-    };
-
-    let source_path = temp_file.path().to_path_buf();
-    let source = windows_path_wide(&source_path);
-
-    if unsafe { SetFileAttributesW(source.as_ptr(), FILE_ATTRIBUTE_NORMAL) } == 0 {
-        return Err(io::Error::last_os_error().to_string());
-    }
-    if let Err(error) = windows_move_file_write_through(&source_path, destination) {
-        let _ = unsafe { SetFileAttributesW(source.as_ptr(), FILE_ATTRIBUTE_TEMPORARY) };
-        return Err(error);
-    }
-    drop(temp_file);
-    Ok(())
-}
-
-#[cfg(not(windows))]
 fn publish_atomic_temp_file(
     temp_file: tempfile::NamedTempFile,
     destination: &Path,
@@ -265,8 +156,8 @@ fn sync_backend_state_path_in(dir: &Path) -> PathBuf {
 }
 
 fn migrate_legacy_sync_backend_state(legacy: &Path, path: &Path) {
-    let legacy_state = read_dropbox_credential_state_file(legacy).ok().flatten();
-    let current_state = read_dropbox_credential_state_file(path).ok().flatten();
+    let legacy_state = read_sync_backend_state_file(legacy).ok().flatten();
+    let current_state = read_sync_backend_state_file(path).ok().flatten();
     let outcome = match (&legacy_state, &current_state) {
         (Some(legacy_state), Some(current_state))
             if legacy_state.generation <= current_state.generation =>
@@ -368,71 +259,46 @@ impl ConfigPublicationStage {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CredentialService {
-    Webdav,
     Cloud,
-    Email,
 }
 
 impl CredentialService {
     fn from_state_key(value: &str) -> Option<Self> {
         match value {
-            "webdav" => Some(Self::Webdav),
             "cloud" => Some(Self::Cloud),
-            "email" => Some(Self::Email),
             _ => None,
         }
     }
 
     fn state_key(self) -> &'static str {
         match self {
-            Self::Webdav => "webdav",
             Self::Cloud => "cloud",
-            Self::Email => "email",
         }
     }
 
     fn keyring_key(self) -> &'static str {
         match self {
-            Self::Webdav => KEYRING_WEB_DAV_PASSWORD,
             Self::Cloud => KEYRING_CLOUD_TOKEN,
-            Self::Email => KEYRING_EMAIL_CAPTURE_PASSWORD,
         }
     }
 
     fn fallback<'a>(self, config: &'a AppConfigToml) -> Option<&'a str> {
         match self {
-            Self::Webdav => config.webdav_password.as_deref(),
             Self::Cloud => config.cloud_token.as_deref(),
-            Self::Email => config.email_capture_password.as_deref(),
         }
     }
 
     fn set_fallback(self, config: &mut AppConfigToml, value: Option<String>) {
         match self {
-            Self::Webdav => config.webdav_password = value,
             Self::Cloud => config.cloud_token = value,
-            Self::Email => config.email_capture_password = value,
         }
     }
 
     fn endpoint_identity(self, config: &AppConfigToml) -> Value {
         match self {
-            Self::Webdav => serde_json::json!({
-                "url": config.webdav_url.as_deref().unwrap_or("").trim(),
-                "username": config.webdav_username.as_deref().unwrap_or("").trim(),
-                "allowInsecureHttp": config.webdav_allow_insecure_http.as_deref() == Some("true"),
-                "allowWeakFingerprint": config.webdav_allow_weak_fingerprint.as_deref() != Some("false"),
-            }),
             Self::Cloud => serde_json::json!({
                 "url": config.cloud_url.as_deref().unwrap_or("").trim(),
                 "allowInsecureHttp": config.cloud_allow_insecure_http.as_deref() == Some("true"),
-            }),
-            Self::Email => serde_json::json!({
-                "config": config
-                    .email_capture_config
-                    .as_deref()
-                    .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-                    .unwrap_or(Value::Null),
             }),
         }
     }
@@ -440,6 +306,7 @@ impl CredentialService {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CredentialSecretUpdate {
+    #[cfg_attr(not(test), allow(dead_code))]
     Keep,
     Replace(Option<String>),
 }
@@ -563,60 +430,6 @@ where
     sync_parent(parent)
 }
 
-#[cfg(windows)]
-fn config_deletion_tombstone_path(path: &Path) -> Result<PathBuf, String> {
-    use std::ffi::OsString;
-
-    let parent = path
-        .parent()
-        .ok_or_else(|| "Failed to resolve config directory".to_string())?;
-    let file_name = path
-        .file_name()
-        .ok_or_else(|| "Failed to resolve config file name".to_string())?;
-    let mut tombstone_name = OsString::from(".");
-    tombstone_name.push(file_name);
-    tombstone_name.push(".mindwtr-delete");
-    Ok(parent.join(tombstone_name))
-}
-
-#[cfg(windows)]
-fn securely_clear_windows_deletion_tombstone(path: &Path) -> Result<(), String> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| "Failed to resolve config directory".to_string())?;
-    let empty_file = tempfile::Builder::new()
-        .prefix(".mindwtr-delete-empty-")
-        .suffix(".tmp")
-        .tempfile_in(parent)
-        .map_err(|error| error.to_string())?;
-    empty_file
-        .as_file()
-        .sync_all()
-        .map_err(|error| error.to_string())?;
-
-    publish_atomic_temp_file(empty_file, path)?;
-    fs::remove_file(path).map_err(|error| error.to_string())
-}
-
-#[cfg(windows)]
-fn remove_config_file_for_platform(path: &Path) -> Result<bool, String> {
-    let tombstone_path = config_deletion_tombstone_path(path)?;
-    if !path.try_exists().map_err(|error| error.to_string())? {
-        if tombstone_path
-            .try_exists()
-            .map_err(|error| error.to_string())?
-        {
-            securely_clear_windows_deletion_tombstone(&tombstone_path)?;
-        }
-        return Ok(false);
-    }
-
-    windows_move_file_write_through(path, &tombstone_path)?;
-    securely_clear_windows_deletion_tombstone(&tombstone_path)?;
-    Ok(true)
-}
-
-#[cfg(not(windows))]
 fn remove_config_file_for_platform(path: &Path) -> Result<bool, String> {
     match fs::remove_file(path) {
         Ok(()) => Ok(true),
@@ -713,59 +526,42 @@ fn cleanup_config_rollback_files(config_path: &Path, secrets_path: &Path) {
     let _ = remove_file_durably(&config_rollback_path(secrets_path));
 }
 
-fn read_dropbox_credential_state_file(
+fn read_sync_backend_state_file(
     path: &Path,
-) -> Result<Option<DropboxCredentialStateFile>, String> {
+) -> Result<Option<SyncBackendStateFile>, String> {
     let raw = match fs::read_to_string(path) {
         Ok(raw) => raw,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err("Failed to inspect the Dropbox credential state".to_string()),
+        Err(_) => return Err("Failed to inspect the sync backend state".to_string()),
     };
-    let state: DropboxCredentialStateFile = serde_json::from_str(&raw)
-        .map_err(|_| "Dropbox credential state is invalid".to_string())?;
-    validate_dropbox_credential_state(&state)?;
+    let state: SyncBackendStateFile = serde_json::from_str(&raw)
+        .map_err(|_| "Sync backend state is invalid".to_string())?;
+    validate_sync_backend_state(&state)?;
     Ok(Some(state))
 }
 
-fn validate_dropbox_credential_state(state: &DropboxCredentialStateFile) -> Result<(), String> {
-    if state.version != DROPBOX_CREDENTIAL_STATE_VERSION {
-        return Err("Dropbox credential state has an unsupported version".to_string());
+fn validate_sync_backend_state(state: &SyncBackendStateFile) -> Result<(), String> {
+    if state.version != SYNC_BACKEND_STATE_VERSION {
+        return Err("Sync backend state has an unsupported version".to_string());
     }
     if normalize_backend(state.sync_backend_marker.trim()).is_none() {
-        return Err("Dropbox credential state has an invalid backend marker".to_string());
-    }
-    if !matches!(state.cloud_provider.trim(), "selfhosted" | "dropbox") {
-        return Err("Dropbox credential state has an invalid cloud provider".to_string());
-    }
-    if !matches!(
-        state.cloud_provider_authority.trim(),
-        "uninitialized" | "native"
-    ) {
-        return Err("Dropbox credential state has an invalid provider authority".to_string());
-    }
-    if state.resolved_credential_handles.iter().any(|handle| {
-        handle.handle_fingerprint.trim().is_empty()
-            || handle.client_id.trim().is_empty()
-            || handle.candidate_fingerprint.trim().is_empty()
-            || handle.resolved_at_ms < 0
-    }) {
-        return Err("Dropbox credential state has an invalid resolved handle".to_string());
+        return Err("Sync backend state has an invalid backend marker".to_string());
     }
     Ok(())
 }
 
-fn write_dropbox_credential_state_file(
+fn write_sync_backend_state_file(
     path: &Path,
-    state: &DropboxCredentialStateFile,
+    state: &SyncBackendStateFile,
 ) -> Result<(), String> {
-    validate_dropbox_credential_state(state)?;
+    validate_sync_backend_state(state)?;
     let payload = serde_json::to_string(state)
-        .map_err(|_| "Failed to serialize the Dropbox credential state".to_string())?;
+        .map_err(|_| "Failed to serialize the sync backend state".to_string())?;
     write_owner_only_atomic_text(path, &payload)?;
-    let persisted = read_dropbox_credential_state_file(path)?
-        .ok_or_else(|| "Dropbox credential state is missing after write".to_string())?;
+    let persisted = read_sync_backend_state_file(path)?
+        .ok_or_else(|| "Sync backend state is missing after write".to_string())?;
     if persisted != *state {
-        return Err("Dropbox credential state failed durable read-back verification".to_string());
+        return Err("Sync backend state failed durable read-back verification".to_string());
     }
     Ok(())
 }
@@ -878,12 +674,7 @@ fn read_config_before_legacy_secret_migration(
 ) -> Result<AppConfigToml, String> {
     let config_path = get_config_path(app);
     let secrets_path = get_secrets_path(app);
-    let mut config = read_config_files_verified(&config_path, &secrets_path)?;
-    if get_sync_backend_state_path(app).exists() {
-        config.dropbox_tokens = None;
-        config.dropbox_promotion_journal = None;
-    }
-    Ok(config)
+    read_config_files_verified(&config_path, &secrets_path)
 }
 
 pub(crate) fn read_config_verified(app: &tauri::AppHandle) -> Result<AppConfigToml, String> {
@@ -908,16 +699,8 @@ pub(crate) fn read_config(app: &tauri::AppHandle) -> AppConfigToml {
 }
 
 const SECRET_FIELDS: &[&str] = &[
-    "webdav_password",
     "cloud_token",
-    "dropbox_tokens",
-    "dropbox_promotion_journal",
     "external_calendars",
-    "ai_key_openai",
-    "ai_key_openai_compatible",
-    "ai_key_anthropic",
-    "ai_key_gemini",
-    "email_capture_password",
     "local_api_token",
     "mcp_token",
 ];
@@ -1039,7 +822,7 @@ pub(crate) fn read_config_files_verified(
     config_path: &Path,
     secrets_path: &Path,
 ) -> Result<AppConfigToml, String> {
-    let _credential_guard = lock_dropbox_credential_state()?;
+    let _credential_guard = lock_sync_backend_state()?;
     read_config_files_verified_unlocked(config_path, secrets_path)
 }
 
@@ -1165,8 +948,8 @@ where
     Ok(())
 }
 
-fn lock_dropbox_credential_state() -> Result<std::sync::MutexGuard<'static, ()>, String> {
-    Ok(DROPBOX_CREDENTIAL_STATE_MUTEX
+fn lock_sync_backend_state() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    Ok(SYNC_BACKEND_STATE_MUTEX
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()))
 }
@@ -1188,7 +971,7 @@ pub(crate) fn write_config_files(
     secrets_path: &Path,
     config: &AppConfigToml,
 ) -> Result<(), String> {
-    let _credential_guard = lock_dropbox_credential_state()?;
+    let _credential_guard = lock_sync_backend_state()?;
     write_config_files_unlocked(config_path, secrets_path, config)
 }
 
@@ -1202,7 +985,7 @@ fn write_config_files_with_stage_hook<AfterStage>(
 where
     AfterStage: FnMut(ConfigPublicationStage) -> Result<(), String>,
 {
-    let _credential_guard = lock_dropbox_credential_state()?;
+    let _credential_guard = lock_sync_backend_state()?;
     write_config_files_with_backend_authority_unlocked_with_hook(
         config_path,
         secrets_path,
@@ -1248,17 +1031,11 @@ where
     preflight_existing_config_toml(config_path)?;
     preflight_existing_config_toml(secrets_path)?;
     let mut sanitized = config.clone();
-    let device_pair = device_config_pair_for(config_path);
-    if device_pair.is_some() {
-        copy_device_config_keys(&mut sanitized, &AppConfigToml::default(), true);
-    }
     let state_path = sync_backend_state_path_from_secrets_path(secrets_path);
-    if let Some(state) = read_dropbox_credential_state_file(&state_path)? {
-        sanitized.dropbox_tokens = None;
-        sanitized.dropbox_promotion_journal = None;
+    if let Some(state) = read_sync_backend_state_file(&state_path)? {
         if preserve_dedicated_backend {
             let marker = normalize_backend(state.sync_backend_marker.trim())
-                .expect("validated Dropbox backend marker");
+                .expect("validated sync backend marker");
             sanitized.sync_backend = Some(marker.to_string());
         }
     }
@@ -1281,29 +1058,7 @@ where
         secrets_content.as_deref(),
         after_stage,
     )?;
-    if let Some((device_config, device_secrets)) = device_pair {
-        publish_device_config_keys(&device_config, &device_secrets, config);
-    }
     Ok(())
-}
-
-fn publish_device_config_keys(device_config: &Path, device_secrets: &Path, config: &AppConfigToml) {
-    let result = read_config_files_verified_unlocked(device_config, device_secrets).and_then(
-        |mut device| {
-            if copy_device_config_keys(&mut device, config, false) {
-                write_config_files_with_backend_authority_unlocked(
-                    device_config,
-                    device_secrets,
-                    &device,
-                    true,
-                )?;
-            }
-            Ok(())
-        },
-    );
-    if let Err(error) = result {
-        log::warn!("Failed to save device-level settings to the default workspace: {error}");
-    }
 }
 
 fn endpoint_fingerprint(service: CredentialService, config: &AppConfigToml) -> String {
@@ -1566,7 +1321,6 @@ fn resolve_sync_snapshot_secret_unlocked(
 
 fn sync_snapshot_credential_required(
     config: &AppConfigToml,
-    cloud_provider: &str,
     service: CredentialService,
     explicitly_required: bool,
 ) -> bool {
@@ -1576,9 +1330,7 @@ fn sync_snapshot_credential_required(
         .and_then(|value| normalize_backend(value.trim()));
     explicitly_required
         || match service {
-            CredentialService::Webdav => backend == Some("webdav"),
-            CredentialService::Cloud => backend == Some("cloud") && cloud_provider == "selfhosted",
-            CredentialService::Email => false,
+            CredentialService::Cloud => backend == Some("cloud"),
         }
 }
 
@@ -1591,7 +1343,7 @@ fn read_bound_credential_paths_with<ReadSecret>(
 where
     ReadSecret: FnMut() -> Result<Option<String>, String>,
 {
-    let _credential_guard = lock_dropbox_credential_state()?;
+    let _credential_guard = lock_sync_backend_state()?;
     let config = read_config_files_verified_unlocked(config_path, secrets_path)?;
     let secret = resolve_bound_credential_unlocked(
         config_path,
@@ -1647,7 +1399,7 @@ where
     WriteSecret: FnMut(Option<String>) -> Result<(), String>,
     AfterStage: FnMut(CredentialPublicationStage) -> Result<(), String>,
 {
-    let _credential_guard = lock_dropbox_credential_state()?;
+    let _credential_guard = lock_sync_backend_state()?;
     let previous_config = read_config_files_verified_unlocked(config_path, secrets_path)?;
     let previous_keyring = read_secret();
     let previous_effective_result = resolve_bound_credential_unlocked(
@@ -1808,7 +1560,7 @@ pub(crate) fn read_config_toml_optional_strict(path: &Path) -> Result<AppConfigT
             } else {
                 toml::from_str(&raw).map_err(|_| {
                     format!(
-                        "Failed to inspect {} while migrating Dropbox credential state",
+                        "Failed to inspect {} while migrating Sync backend state",
                         path.display()
                     )
                 })
@@ -1816,7 +1568,7 @@ pub(crate) fn read_config_toml_optional_strict(path: &Path) -> Result<AppConfigT
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(AppConfigToml::default()),
         Err(_) => Err(format!(
-            "Failed to inspect {} while migrating Dropbox credential state",
+            "Failed to inspect {} while migrating Sync backend state",
             path.display()
         )),
     }
@@ -1829,87 +1581,16 @@ fn read_config_files_unlocked(
     let mut config = read_config_toml_optional_strict(config_path)?;
     let secrets = read_config_toml_optional_strict(secrets_path)?;
     merge_config(&mut config, secrets);
-    if sync_backend_state_path_from_secrets_path(secrets_path).exists() {
-        config.dropbox_tokens = None;
-        config.dropbox_promotion_journal = None;
-    }
-    if let Some((device_config, device_secrets)) = device_config_pair_for(config_path) {
-        match read_config_files_verified_unlocked(&device_config, &device_secrets) {
-            Ok(device) => {
-                copy_device_config_keys(&mut config, &device, true);
-            }
-            Err(error) => log::warn!("Failed to read device-level settings: {error}"),
-        }
-    }
     Ok(config)
 }
 
-pub(crate) fn is_device_config_key(key: &str) -> bool {
-    matches!(
-        key,
-        "disable_hardware_acceleration" | "autostart_startup_flag_migrated"
-    ) || key.starts_with("app_lock_")
-}
-
-fn device_config_pair_for(config_path: &Path) -> Option<(PathBuf, PathBuf)> {
-    let device_dir = crate::workspaces::device_dir_of_workspace_dir(config_path.parent()?)?;
-    Some((
-        device_dir.join(CONFIG_FILE_NAME),
-        device_dir.join(SECRETS_FILE_NAME),
-    ))
-}
-
-fn copy_device_config_keys(
-    target: &mut AppConfigToml,
-    source: &AppConfigToml,
-    include_absent: bool,
-) -> bool {
-    let source = config_as_object(source);
-    let mut map = config_as_object(target);
-    let keys: Vec<String> = map
-        .keys()
-        .chain(source.keys())
-        .filter(|key| is_device_config_key(key))
-        .cloned()
-        .collect();
-    let mut changed = false;
-    for key in keys {
-        let value = source.get(&key).filter(|value| !value.is_null()).cloned();
-        if value.is_none() && !include_absent {
-            continue;
-        }
-        if map.get(&key).filter(|value| !value.is_null()) != value.as_ref() {
-            changed = true;
-            match value {
-                Some(value) => map.insert(key, value),
-                None => map.remove(&key),
-            };
-        }
-    }
-    if changed {
-        *target = object_as_config(map);
-    }
-    changed
-}
-
-fn load_or_migrate_dropbox_credential_state_unlocked(
-    app: &tauri::AppHandle,
-) -> Result<DropboxCredentialStateFile, String> {
-    let state_path = get_sync_backend_state_path(app);
-    load_or_migrate_dropbox_credential_state_paths_unlocked(
-        &get_config_path(app),
-        &get_secrets_path(app),
-        &state_path,
-    )
-}
-
-pub(crate) fn load_or_migrate_dropbox_credential_state_paths_unlocked(
+pub(crate) fn load_or_migrate_sync_backend_state_paths_unlocked(
     config_path: &Path,
     secrets_path: &Path,
     state_path: &Path,
-) -> Result<DropboxCredentialStateFile, String> {
+) -> Result<SyncBackendStateFile, String> {
     recover_config_publication_unlocked(config_path, secrets_path)?;
-    if let Some(state) = read_dropbox_credential_state_file(state_path)? {
+    if let Some(state) = read_sync_backend_state_file(state_path)? {
         return Ok(state);
     }
 
@@ -1924,49 +1605,26 @@ pub(crate) fn load_or_migrate_dropbox_credential_state_paths_unlocked(
         .and_then(normalize_backend)
         .unwrap_or("off")
         .to_string();
-    let state = DropboxCredentialStateFile {
-        token_fallback: config.dropbox_tokens.take(),
-        promotion_journal: config.dropbox_promotion_journal.take(),
+    let state = SyncBackendStateFile {
         sync_backend_marker: backend,
-        ..DropboxCredentialStateFile::default()
+        ..SyncBackendStateFile::default()
     };
 
-    write_dropbox_credential_state_file(state_path, &state)?;
+    write_sync_backend_state_file(state_path, &state)?;
     write_config_files_unlocked(config_path, secrets_path, &config)?;
     Ok(state)
 }
 
-pub(crate) fn dropbox_credential_state_path_records_no_journal(
-    state_path: &Path,
-) -> Result<bool, String> {
-    let _credential_guard = lock_dropbox_credential_state()?;
-    Ok(read_dropbox_credential_state_file(state_path)?
-        .is_some_and(|state| state.promotion_journal.is_none()))
-}
-
-pub(crate) fn dropbox_credential_state_records_no_journal(
-    app: &tauri::AppHandle,
-) -> Result<bool, String> {
-    dropbox_credential_state_path_records_no_journal(&get_sync_backend_state_path(app))
-}
-
-pub(crate) fn read_dropbox_credential_state(
-    app: &tauri::AppHandle,
-) -> Result<DropboxCredentialStateFile, String> {
-    let _credential_guard = lock_dropbox_credential_state()?;
-    load_or_migrate_dropbox_credential_state_unlocked(app)
-}
-
-fn update_dropbox_credential_state_paths_unlocked<F>(
+fn update_sync_backend_state_paths_unlocked<F>(
     config_path: &Path,
     secrets_path: &Path,
     state_path: &Path,
     update: F,
-) -> Result<DropboxCredentialStateFile, String>
+) -> Result<SyncBackendStateFile, String>
 where
-    F: FnOnce(&mut DropboxCredentialStateFile) -> Result<(), String>,
+    F: FnOnce(&mut SyncBackendStateFile) -> Result<(), String>,
 {
-    let mut state = load_or_migrate_dropbox_credential_state_paths_unlocked(
+    let mut state = load_or_migrate_sync_backend_state_paths_unlocked(
         config_path,
         secrets_path,
         state_path,
@@ -1975,90 +1633,19 @@ where
     state.generation = state
         .generation
         .checked_add(1)
-        .ok_or_else(|| "Dropbox credential state generation overflowed".to_string())?;
-    write_dropbox_credential_state_file(state_path, &state)?;
+        .ok_or_else(|| "Sync backend state generation overflowed".to_string())?;
+    write_sync_backend_state_file(state_path, &state)?;
     Ok(state)
-}
-
-fn update_dropbox_credential_state_unlocked<F>(
-    app: &tauri::AppHandle,
-    update: F,
-) -> Result<DropboxCredentialStateFile, String>
-where
-    F: FnOnce(&mut DropboxCredentialStateFile) -> Result<(), String>,
-{
-    update_dropbox_credential_state_paths_unlocked(
-        &get_config_path(app),
-        &get_secrets_path(app),
-        &get_sync_backend_state_path(app),
-        update,
-    )
-}
-
-pub(crate) fn update_dropbox_credential_state<F>(
-    app: &tauri::AppHandle,
-    update: F,
-) -> Result<DropboxCredentialStateFile, String>
-where
-    F: FnOnce(&mut DropboxCredentialStateFile) -> Result<(), String>,
-{
-    let _credential_guard = lock_dropbox_credential_state()?;
-    update_dropbox_credential_state_unlocked(app, update)
 }
 
 fn migrate_legacy_secrets(
     app: &tauri::AppHandle,
     config: &mut AppConfigToml,
 ) -> Result<(), String> {
-    if !keyring_enabled() {
-        return Ok(());
-    }
     let mut migrated = false;
-    if let Some(value) = config.webdav_password.clone() {
-        if set_keyring_secret(app, KEYRING_WEB_DAV_PASSWORD, Some(value)).is_ok() {
-            config.webdav_password = None;
-            migrated = true;
-        }
-    }
     if let Some(value) = config.cloud_token.clone() {
         if set_keyring_secret(app, KEYRING_CLOUD_TOKEN, Some(value)).is_ok() {
             config.cloud_token = None;
-            migrated = true;
-        }
-    }
-    if let Some(value) = config.dropbox_tokens.clone() {
-        if set_keyring_secret(app, KEYRING_DROPBOX_TOKENS, Some(value)).is_ok() {
-            config.dropbox_tokens = None;
-            migrated = true;
-        }
-    }
-    if let Some(value) = config.ai_key_openai.clone() {
-        if set_keyring_secret(app, KEYRING_AI_OPENAI, Some(value)).is_ok() {
-            config.ai_key_openai = None;
-            migrated = true;
-        }
-    }
-    if let Some(value) = config.ai_key_openai_compatible.clone() {
-        if set_keyring_secret(app, KEYRING_AI_OPENAI_COMPATIBLE, Some(value)).is_ok() {
-            config.ai_key_openai_compatible = None;
-            migrated = true;
-        }
-    }
-    if let Some(value) = config.ai_key_anthropic.clone() {
-        if set_keyring_secret(app, KEYRING_AI_ANTHROPIC, Some(value)).is_ok() {
-            config.ai_key_anthropic = None;
-            migrated = true;
-        }
-    }
-    if let Some(value) = config.ai_key_gemini.clone() {
-        if set_keyring_secret(app, KEYRING_AI_GEMINI, Some(value)).is_ok() {
-            config.ai_key_gemini = None;
-            migrated = true;
-        }
-    }
-    if let Some(value) = config.email_capture_password.clone() {
-        if set_keyring_secret(app, KEYRING_EMAIL_CAPTURE_PASSWORD, Some(value)).is_ok() {
-            config.email_capture_password = None;
             migrated = true;
         }
     }
@@ -2069,57 +1656,7 @@ fn migrate_legacy_secrets(
 }
 
 fn keyring_service(app: &tauri::AppHandle) -> String {
-    keyring_service_name(
-        &app.config().identifier,
-        crate::workspaces::active_workspace_id(),
-    )
-}
-
-pub(crate) fn keyring_service_name(identifier: &str, workspace: Option<&str>) -> String {
-    match workspace {
-        Some(id) => format!("{identifier}:secrets:{id}"),
-        None => format!("{identifier}:secrets"),
-    }
-}
-
-const WORKSPACE_KEYRING_KEYS: &[&str] = &[
-    KEYRING_WEB_DAV_PASSWORD,
-    KEYRING_CLOUD_TOKEN,
-    KEYRING_DROPBOX_TOKENS,
-    KEYRING_AI_OPENAI,
-    KEYRING_AI_OPENAI_COMPATIBLE,
-    KEYRING_AI_ANTHROPIC,
-    KEYRING_AI_GEMINI,
-    KEYRING_EMAIL_CAPTURE_PASSWORD,
-    crate::sync::KEYRING_DROPBOX_PROMOTION_JOURNAL,
-    crate::sync_encryption::KEYRING_SYNC_ENCRYPTION_KEY,
-];
-
-pub(crate) fn delete_workspace_keyring_entries(app: &tauri::AppHandle, workspace: &str) {
-    if !keyring_enabled() {
-        return;
-    }
-    #[cfg(target_os = "linux")]
-    if uses_secret_portal() {
-        return;
-    }
-    let identifier = &app.config().identifier;
-    let service = keyring_service_name(identifier, Some(workspace));
-    let config_path = crate::workspaces::workspace_dir(
-        &crate::storage::get_device_config_dir(app),
-        Some(workspace),
-    )
-    .join(CONFIG_FILE_NAME);
-    let gmail_vault = crate::gmail_capture::vault_name(identifier, &config_path);
-    for key in WORKSPACE_KEYRING_KEYS
-        .iter()
-        .copied()
-        .chain(std::iter::once(gmail_vault.as_str()))
-    {
-        if let Ok(entry) = Entry::new(&service, key) {
-            let _ = entry.delete_password();
-        }
-    }
+    format!("{}:secrets", app.config().identifier)
 }
 
 fn keyring_entry(app: &tauri::AppHandle, key: &str) -> Result<Entry, String> {
@@ -2130,17 +1667,6 @@ pub(crate) fn get_keyring_secret(
     app: &tauri::AppHandle,
     key: &str,
 ) -> Result<Option<String>, String> {
-    if !keyring_enabled() {
-        return Ok(None);
-    }
-    #[cfg(target_os = "linux")]
-    if uses_secret_portal() {
-        return crate::portal_secrets::get(
-            &get_secrets_path(app).with_file_name("portal-secrets.keyring"),
-            &keyring_service(app),
-            key,
-        );
-    }
     let entry = keyring_entry(app, key)?;
     match entry.get_password() {
         Ok(value) => Ok(Some(value)),
@@ -2154,28 +1680,6 @@ pub(crate) fn set_keyring_secret(
     key: &str,
     value: Option<String>,
 ) -> Result<(), String> {
-    if !keyring_enabled() {
-        return Err("Portable mode stores secrets in secrets.toml".to_string());
-    }
-    #[cfg(target_os = "linux")]
-    if uses_secret_portal() {
-        let stores_credential = value
-            .as_deref()
-            .is_some_and(|value| !value.trim().is_empty());
-        crate::portal_secrets::set(
-            &get_secrets_path(app).with_file_name("portal-secrets.keyring"),
-            &keyring_service(app),
-            key,
-            value,
-        )?;
-        if stores_credential && crate::install::is_snap() {
-            let diagnostic = format!(
-                "Snap encrypted credential write verified extra.releaseCheck=v1.3.10/snap-secret-portal"
-            );
-            crate::logging::append_native_log_line(app, &diagnostic);
-        }
-        return Ok(());
-    }
     let entry = keyring_entry(app, key)?;
     match value {
         Some(value) if !value.trim().is_empty() => {
@@ -2189,234 +1693,9 @@ pub(crate) fn set_keyring_secret(
     }
 }
 
-#[tauri::command(async)]
-pub(crate) fn get_ai_key(app: tauri::AppHandle, provider: String) -> Option<String> {
-    let _config_guard = lock_config_read_modify_write().ok()?;
-    let mut config = read_config(&app);
-    let (key_name, legacy_value) = match provider.as_str() {
-        "openai" => (KEYRING_AI_OPENAI, config.ai_key_openai.clone()),
-        "openai-compatible" => (
-            KEYRING_AI_OPENAI_COMPATIBLE,
-            config.ai_key_openai_compatible.clone(),
-        ),
-        "anthropic" => (KEYRING_AI_ANTHROPIC, config.ai_key_anthropic.clone()),
-        "gemini" => (KEYRING_AI_GEMINI, config.ai_key_gemini.clone()),
-        _ => return None,
-    };
-    if let Ok(Some(value)) = get_keyring_secret(&app, key_name) {
-        return Some(value);
-    }
-    if let Some(legacy) = legacy_value {
-        if set_keyring_secret(&app, key_name, Some(legacy.clone())).is_ok() {
-            match provider.as_str() {
-                "openai" => config.ai_key_openai = None,
-                "openai-compatible" => config.ai_key_openai_compatible = None,
-                "anthropic" => config.ai_key_anthropic = None,
-                "gemini" => config.ai_key_gemini = None,
-                _ => {}
-            }
-
-            if let Err(error) =
-                write_config_files(&get_config_path(&app), &get_secrets_path(&app), &config)
-            {
-                log::warn!("Failed to clear the migrated plaintext AI key: {error}");
-                emit_keyring_fallback_warning(&app, ai_key_label(&provider));
-            }
-        }
-        return Some(legacy);
-    }
-    None
-}
-
-fn ai_key_label(provider: &str) -> &'static str {
-    match provider {
-        "openai" => "OpenAI API key",
-        "openai-compatible" => "OpenAI-compatible API key",
-        "anthropic" => "Anthropic API key",
-        "gemini" => "Gemini API key",
-        _ => "Secret",
-    }
-}
-
-#[tauri::command(async)]
-pub(crate) fn set_ai_key(
-    app: tauri::AppHandle,
-    provider: String,
-    value: Option<String>,
-) -> Result<(), String> {
-    let _config_guard = lock_config_read_modify_write()?;
-    let next_value = value.and_then(|v| {
-        let trimmed = v.trim().to_string();
-        if trimmed.is_empty() {
-            None
-        } else {
-            Some(trimmed)
-        }
-    });
-    let key_name = match provider.as_str() {
-        "openai" => KEYRING_AI_OPENAI,
-        "openai-compatible" => KEYRING_AI_OPENAI_COMPATIBLE,
-        "anthropic" => KEYRING_AI_ANTHROPIC,
-        "gemini" => KEYRING_AI_GEMINI,
-        _ => return Ok(()),
-    };
-    match set_keyring_secret(&app, key_name, next_value.clone()) {
-        Ok(_) => {
-            let mut config = read_config(&app);
-            match provider.as_str() {
-                "openai" => config.ai_key_openai = None,
-                "openai-compatible" => config.ai_key_openai_compatible = None,
-                "anthropic" => config.ai_key_anthropic = None,
-                "gemini" => config.ai_key_gemini = None,
-                _ => {}
-            }
-
-            write_config_files(&get_config_path(&app), &get_secrets_path(&app), &config)
-        }
-        Err(_) => {
-            let mut config = read_config(&app);
-            let should_emit_warning = next_value.is_some();
-            match provider.as_str() {
-                "openai" => config.ai_key_openai = next_value,
-                "openai-compatible" => config.ai_key_openai_compatible = next_value,
-                "anthropic" => config.ai_key_anthropic = next_value,
-                "gemini" => config.ai_key_gemini = next_value,
-                _ => {}
-            }
-            if should_emit_warning {
-                emit_keyring_fallback_warning(&app, ai_key_label(&provider));
-            }
-            write_config_files(&get_config_path(&app), &get_secrets_path(&app), &config)
-        }
-    }
-}
-
-fn ai_key_storage<'a>(
-    config: &'a mut AppConfigToml,
-    provider: &str,
-) -> Result<(&'static str, &'a mut Option<String>), String> {
-    match provider {
-        "openai" => Ok((KEYRING_AI_OPENAI, &mut config.ai_key_openai)),
-        "openai-compatible" => Ok((
-            KEYRING_AI_OPENAI_COMPATIBLE,
-            &mut config.ai_key_openai_compatible,
-        )),
-        "anthropic" => Ok((KEYRING_AI_ANTHROPIC, &mut config.ai_key_anthropic)),
-        "gemini" => Ok((KEYRING_AI_GEMINI, &mut config.ai_key_gemini)),
-        _ => Err("Unknown AI key provider".to_string()),
-    }
-}
-
-fn read_ai_key_strict_paths_with<ReadSecret>(
-    config_path: &Path,
-    secrets_path: &Path,
-    provider: &str,
-    read_secret: ReadSecret,
-) -> Result<String, String>
-where
-    ReadSecret: FnOnce(&str) -> Result<Option<String>, String>,
-{
-    let mut config = read_config_files_verified(config_path, secrets_path)?;
-    let paired_slot_in_plaintext = paired_openai_slot_in_plaintext(&config, provider);
-    let (key_name, plaintext) = ai_key_storage(&mut config, provider)?;
-    match read_secret(key_name) {
-        Ok(Some(value)) => Ok(value),
-        Ok(None) => Ok(plaintext.clone().unwrap_or_default()),
-        Err(error) => match plaintext.clone().filter(|value| !value.is_empty()) {
-            Some(value) => Ok(value),
-            None if paired_slot_in_plaintext => Ok(String::new()),
-            None => Err(error),
-        },
-    }
-}
-
-fn holds_plaintext_key(value: &Option<String>) -> bool {
-    value.as_deref().is_some_and(|value| !value.is_empty())
-}
-
-fn paired_openai_slot_in_plaintext(config: &AppConfigToml, provider: &str) -> bool {
-    match provider {
-        "openai" => holds_plaintext_key(&config.ai_key_openai_compatible),
-        "openai-compatible" => holds_plaintext_key(&config.ai_key_openai),
-        _ => false,
-    }
-}
-
-fn write_ai_key_strict_paths_with<ReadSecret, WriteSecret>(
-    config_path: &Path,
-    secrets_path: &Path,
-    provider: &str,
-    value: Option<String>,
-    keyring_available: bool,
-    read_secret: ReadSecret,
-    write_secret: WriteSecret,
-) -> Result<bool, String>
-where
-    ReadSecret: FnOnce(&str) -> Result<Option<String>, String>,
-    WriteSecret: FnOnce(&str, Option<String>) -> Result<(), String>,
-{
-    let value = value
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
-    let mut config = read_config_files_verified(config_path, secrets_path)?;
-    let (key_name, plaintext) = ai_key_storage(&mut config, provider)?;
-    let slot_in_plaintext = holds_plaintext_key(plaintext);
-    let keyring_write = keyring_available
-        .then(|| read_secret(key_name).and_then(|_| write_secret(key_name, value.clone())));
-    let stored_in_keyring = matches!(keyring_write, Some(Ok(())));
-    let clearing = value.is_none();
-    let plaintext_fallback = keyring_available && !stored_in_keyring && !clearing;
-    *plaintext = if stored_in_keyring { None } else { value };
-    write_config_files(config_path, secrets_path, &config)?;
-    match keyring_write {
-        Some(Err(error)) if clearing && !slot_in_plaintext => Err(error),
-        _ => Ok(plaintext_fallback),
-    }
-}
-
-#[tauri::command(async)]
-pub(crate) fn get_ai_key_strict(app: tauri::AppHandle, provider: String) -> Result<String, String> {
-    let _config_guard = lock_config_read_modify_write()?;
-    read_ai_key_strict_paths_with(
-        &get_config_path(&app),
-        &get_secrets_path(&app),
-        &provider,
-        |key| get_keyring_secret(&app, key),
-    )
-}
-
-#[tauri::command(async)]
-pub(crate) fn set_ai_key_strict(
-    app: tauri::AppHandle,
-    provider: String,
-    value: Option<String>,
-) -> Result<(), String> {
-    let _config_guard = lock_config_read_modify_write()?;
-    let plaintext_fallback = write_ai_key_strict_paths_with(
-        &get_config_path(&app),
-        &get_secrets_path(&app),
-        &provider,
-        value,
-        keyring_enabled(),
-        |key| get_keyring_secret(&app, key),
-        |key, secret| set_keyring_secret(&app, key, secret),
-    )?;
-    if plaintext_fallback {
-        emit_keyring_fallback_warning(&app, ai_key_label(&provider));
-    }
-    Ok(())
-}
-
 fn normalize_backend(value: &str) -> Option<&str> {
     match value {
-        "off" | "file" | "webdav" | "cloud" | "cloudkit" => Some(value),
-        _ => None,
-    }
-}
-
-fn normalize_sync_cloud_provider(value: &str) -> Option<&str> {
-    match value {
-        "selfhosted" | "dropbox" => Some(value),
+        "off" | "file" | "cloud" => Some(value),
         _ => None,
     }
 }
@@ -2446,10 +1725,7 @@ impl SyncSnapshotSecret {
 
 fn sync_configuration_snapshot_value(
     config: &AppConfigToml,
-    webdav_password: SyncSnapshotSecret,
     cloud_token: SyncSnapshotSecret,
-    cloud_provider: &str,
-    cloud_provider_authority: &str,
 ) -> Value {
     serde_json::json!({
         "backend": config
@@ -2458,19 +1734,7 @@ fn sync_configuration_snapshot_value(
             .and_then(|value| normalize_backend(value.trim()))
             .unwrap_or("off"),
 
-
         "syncPath": config.sync_path.clone().unwrap_or_default(),
-        "webdav": {
-            "url": config.webdav_url.clone().unwrap_or_default(),
-            "username": config.webdav_username.clone().unwrap_or_default(),
-            "password": webdav_password.value(),
-            "passwordAuthority": webdav_password.authority(),
-            "hasPassword": webdav_password.value().map(|value| !value.is_empty()),
-            "allowInsecureHttp": config.webdav_allow_insecure_http.as_deref() == Some("true"),
-            "allowWeakFingerprint": config.webdav_allow_weak_fingerprint.as_deref() != Some("false"),
-        },
-        "cloudProvider": cloud_provider,
-        "cloudProviderAuthority": cloud_provider_authority,
         "cloud": {
             "url": config.cloud_url.clone().unwrap_or_default(),
             "token": cloud_token.value(),
@@ -2503,22 +1767,19 @@ fn read_snapshot_config_paths(
     (
         AppConfigToml,
         Result<Option<String>, String>,
-        Result<Option<String>, String>,
     ),
     String,
 > {
     let mut config = read_config_toml_optional_strict(config_path)?;
-    let public_webdav_password = config.webdav_password.clone();
     let public_cloud_token = config.cloud_token.clone();
     let secrets = read_config_toml_optional_strict(secrets_path);
     match secrets {
         Ok(secrets) => {
-            let webdav_password = Ok(secrets.webdav_password.clone().or(public_webdav_password));
             let cloud_token = Ok(secrets.cloud_token.clone().or(public_cloud_token));
             merge_config(&mut config, secrets);
-            Ok((config, webdav_password, cloud_token))
+            Ok((config, cloud_token))
         }
-        Err(error) => Ok((config, Err(error.clone()), Err(error))),
+        Err(error) => Ok((config, Err(error))),
     }
 }
 
@@ -2533,52 +1794,48 @@ fn read_sync_configuration_pair_paths_with<AfterStateRead>(
         (
             AppConfigToml,
             Result<Option<String>, String>,
-            Result<Option<String>, String>,
         ),
-        DropboxCredentialStateFile,
+        SyncBackendStateFile,
     ),
     String,
 >
 where
     AfterStateRead: FnOnce(),
 {
-    let _credential_guard = lock_dropbox_credential_state()?;
+    let _credential_guard = lock_sync_backend_state()?;
     let (_, state) = read_sync_backend_publication_state_paths_unlocked_with(
         config_path,
         secrets_path,
         state_path,
         after_state_read,
     )?;
-    let (mut config, webdav_fallback, cloud_fallback) =
+    let (mut config, cloud_fallback) =
         read_snapshot_config_paths(config_path, secrets_path)?;
 
     config.sync_backend = Some(
         normalize_backend(state.sync_backend_marker.trim())
-            .expect("validated Dropbox backend marker")
+            .expect("validated sync backend marker")
             .to_string(),
     );
-    let configs = (config, webdav_fallback, cloud_fallback);
+    let configs = (config, cloud_fallback);
     Ok((configs, state))
 }
 
 fn read_sync_configuration_pair(
     app: &tauri::AppHandle,
-    require_webdav_password: bool,
     require_cloud_token: bool,
 ) -> Result<
     (
         AppConfigToml,
         SyncSnapshotSecret,
-        SyncSnapshotSecret,
-        DropboxCredentialStateFile,
     ),
     String,
 > {
     let config_path = get_config_path(app);
     let secrets_path = get_secrets_path(app);
     let state_path = get_sync_backend_state_path(app);
-    let _credential_guard = lock_dropbox_credential_state()?;
-    let (_, provider_state) = read_sync_backend_publication_state_paths_unlocked_with(
+    let _credential_guard = lock_sync_backend_state()?;
+    let (_, backend_state) = read_sync_backend_publication_state_paths_unlocked_with(
         &config_path,
         &secrets_path,
         &state_path,
@@ -2586,23 +1843,10 @@ fn read_sync_configuration_pair(
     )?;
     let mut config = read_config_files_verified_unlocked(&config_path, &secrets_path)?;
     config.sync_backend = Some(
-        normalize_backend(provider_state.sync_backend_marker.trim())
-            .expect("validated Dropbox backend marker")
+        normalize_backend(backend_state.sync_backend_marker.trim())
+            .expect("validated sync backend marker")
             .to_string(),
     );
-    let webdav_password = resolve_sync_snapshot_secret_unlocked(
-        &config_path,
-        &secrets_path,
-        &config,
-        CredentialService::Webdav,
-        get_keyring_secret(app, KEYRING_WEB_DAV_PASSWORD),
-        sync_snapshot_credential_required(
-            &config,
-            &provider_state.cloud_provider,
-            CredentialService::Webdav,
-            require_webdav_password,
-        ),
-    )?;
     let cloud_token = resolve_sync_snapshot_secret_unlocked(
         &config_path,
         &secrets_path,
@@ -2611,12 +1855,11 @@ fn read_sync_configuration_pair(
         get_keyring_secret(app, KEYRING_CLOUD_TOKEN),
         sync_snapshot_credential_required(
             &config,
-            &provider_state.cloud_provider,
             CredentialService::Cloud,
             require_cloud_token,
         ),
     )?;
-    Ok((config, webdav_password, cloud_token, provider_state))
+    Ok((config, cloud_token))
 }
 
 fn read_raw_sync_backend_path_unlocked(config_path: &Path) -> Result<String, String> {
@@ -2630,11 +1873,11 @@ fn read_sync_backend_publication_state_paths_unlocked_with<AfterRawRead>(
     secrets_path: &Path,
     state_path: &Path,
     after_raw_read: AfterRawRead,
-) -> Result<(String, DropboxCredentialStateFile), String>
+) -> Result<(String, SyncBackendStateFile), String>
 where
     AfterRawRead: FnOnce(),
 {
-    let state = load_or_migrate_dropbox_credential_state_paths_unlocked(
+    let state = load_or_migrate_sync_backend_state_paths_unlocked(
         config_path,
         secrets_path,
         state_path,
@@ -2642,7 +1885,7 @@ where
     let mut raw_backend = read_raw_sync_backend_path_unlocked(config_path)?;
     after_raw_read();
     let marker = normalize_backend(state.sync_backend_marker.trim())
-        .expect("validated Dropbox backend marker");
+        .expect("validated sync backend marker");
     if raw_backend.trim() != marker {
         let mut config = read_config_files_verified_unlocked(config_path, secrets_path)?;
         config.sync_backend = Some(marker.to_string());
@@ -2668,11 +1911,11 @@ pub(crate) fn read_sync_backend_publication_state_paths_with<AfterRawRead>(
     secrets_path: &Path,
     state_path: &Path,
     after_raw_read: AfterRawRead,
-) -> Result<(String, DropboxCredentialStateFile), String>
+) -> Result<(String, SyncBackendStateFile), String>
 where
     AfterRawRead: FnOnce(),
 {
-    let _credential_guard = lock_dropbox_credential_state()?;
+    let _credential_guard = lock_sync_backend_state()?;
     read_sync_backend_publication_state_paths_unlocked_with(
         config_path,
         secrets_path,
@@ -2683,7 +1926,7 @@ where
 
 pub(crate) fn read_sync_backend_publication_state(
     app: &tauri::AppHandle,
-) -> Result<(String, DropboxCredentialStateFile), String> {
+) -> Result<(String, SyncBackendStateFile), String> {
     read_sync_backend_publication_state_paths_with(
         &get_config_path(app),
         &get_secrets_path(app),
@@ -2705,7 +1948,7 @@ where
     let normalized =
         normalize_backend(backend.trim()).ok_or_else(|| "Invalid sync backend".to_string())?;
 
-    load_or_migrate_dropbox_credential_state_paths_unlocked(config_path, secrets_path, state_path)?;
+    load_or_migrate_sync_backend_state_paths_unlocked(config_path, secrets_path, state_path)?;
     let mut config = read_config_files_verified_unlocked(config_path, secrets_path)?;
     config.sync_backend = Some(normalized.to_string());
     write_config_files_with_backend_authority_unlocked(config_path, secrets_path, &config, false)?;
@@ -2714,7 +1957,7 @@ where
     }
     after_raw_readback()?;
 
-    update_dropbox_credential_state_paths_unlocked(
+    update_sync_backend_state_paths_unlocked(
         config_path,
         secrets_path,
         state_path,
@@ -2723,7 +1966,7 @@ where
             Ok(())
         },
     )?;
-    let marker_readback = read_dropbox_credential_state_file(state_path)?
+    let marker_readback = read_sync_backend_state_file(state_path)?
         .ok_or_else(|| "Sync backend marker disappeared after publication".to_string())?;
     if marker_readback.sync_backend_marker.trim() != normalized {
         return Err("Sync backend failed durable marker read-back verification".to_string());
@@ -2751,7 +1994,7 @@ fn publish_sync_backend_paths_with<AfterRawReadback>(
 where
     AfterRawReadback: FnOnce() -> Result<(), String>,
 {
-    let _credential_guard = lock_dropbox_credential_state()?;
+    let _credential_guard = lock_sync_backend_state()?;
     publish_sync_backend_paths_unlocked_with(
         config_path,
         secrets_path,
@@ -2761,116 +2004,12 @@ where
     )
 }
 
-fn normalize_obsidian_scan_folders(scan_folders: Vec<String>) -> Vec<String> {
-    let mut normalized: Vec<String> = Vec::new();
-    for raw in scan_folders {
-        let trimmed = raw.trim().replace('\\', "/");
-        let value = if trimmed.is_empty() || trimmed == "/" {
-            "/".to_string()
-        } else {
-            trimmed
-                .trim_start_matches('/')
-                .trim_end_matches('/')
-                .to_string()
-        };
-        if value.is_empty() || normalized.iter().any(|existing| existing == &value) {
-            continue;
-        }
-        normalized.push(value);
-    }
-    if normalized.is_empty() {
-        default_obsidian_scan_folders()
-    } else {
-        normalized
-    }
-}
-
-fn normalize_obsidian_new_task_format(value: String) -> String {
-    match value.trim() {
-        "inline" => "inline".to_string(),
-        "tasknotes" => "tasknotes".to_string(),
-        _ => "auto".to_string(),
-    }
-}
-
-fn normalize_obsidian_config_payload(payload: ObsidianConfigPayload) -> ObsidianConfigPayload {
-    let vault_path = payload.vault_path.and_then(|value| {
-        let trimmed = value.trim().to_string();
-        if trimmed.is_empty() {
-            None
-        } else {
-            Some(trimmed)
-        }
-    });
-    let vault_name = if !payload.vault_name.trim().is_empty() {
-        payload.vault_name.trim().to_string()
-    } else if let Some(path) = vault_path.as_ref() {
-        Path::new(path)
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or("")
-            .trim()
-            .to_string()
-    } else {
-        String::new()
-    };
-    let last_scanned_at = payload.last_scanned_at.and_then(|value| {
-        let trimmed = value.trim().to_string();
-        if trimmed.is_empty() {
-            None
-        } else {
-            Some(trimmed)
-        }
-    });
-
-    ObsidianConfigPayload {
-        enabled: payload.enabled && vault_path.is_some(),
-        vault_path,
-        vault_name,
-        scan_folders: normalize_obsidian_scan_folders(payload.scan_folders),
-        inbox_file: normalize_obsidian_inbox_file(&payload.inbox_file),
-        task_notes_include_archived: payload.task_notes_include_archived,
-        required_inline_tag: payload.required_inline_tag.trim().to_string(),
-        dataview_metadata_enabled: payload.dataview_metadata_enabled,
-        new_task_format: normalize_obsidian_new_task_format(payload.new_task_format),
-        last_scanned_at,
-    }
-}
-
-fn read_obsidian_config_payload(config: &AppConfigToml) -> ObsidianConfigPayload {
-    let Some(raw) = config.obsidian_config.as_ref() else {
-        return ObsidianConfigPayload::default();
-    };
-    serde_json::from_str::<ObsidianConfigPayload>(raw)
-        .map(normalize_obsidian_config_payload)
-        .unwrap_or_default()
-}
-
-pub(crate) fn assert_configured_obsidian_vault(
-    app: &tauri::AppHandle,
-    vault_path: &str,
-) -> Result<(), String> {
-    let configured = read_obsidian_config_payload(&read_config(app)).vault_path;
-    if matches_configured_vault_path(configured.as_deref(), vault_path) {
-        Ok(())
-    } else {
-        Err("Obsidian access is limited to the configured vault.".to_string())
-    }
-}
-
-fn expand_obsidian_payload_scope(app: &tauri::AppHandle, payload: &ObsidianConfigPayload) {
-    let Some(vault_path) = payload.vault_path.as_ref() else {
-        return;
-    };
-    expand_tauri_fs_scope(app, &PathBuf::from(vault_path));
-}
-
 #[tauri::command(async)]
 pub(crate) fn get_sync_backend(app: tauri::AppHandle) -> Result<String, String> {
     let _config_guard = lock_config_read_modify_write()?;
     let (raw, state) = read_sync_backend_publication_state(&app)?;
     let marker = normalize_backend(state.sync_backend_marker.trim())
-        .expect("validated Dropbox backend marker");
+        .expect("validated sync backend marker");
     if raw.trim() != marker {
         return Err("Sync backend reconciliation returned an inconsistent pair".to_string());
     }
@@ -2878,47 +2017,21 @@ pub(crate) fn get_sync_backend(app: tauri::AppHandle) -> Result<String, String> 
 }
 
 #[tauri::command(async)]
-pub(crate) fn get_sync_cloud_provider(app: tauri::AppHandle) -> Result<String, String> {
-    let _config_guard = lock_config_read_modify_write()?;
-    Ok(read_dropbox_credential_state(&app)?.cloud_provider)
-}
-
-#[tauri::command(async)]
-pub(crate) fn get_sync_cloud_provider_state(app: tauri::AppHandle) -> Result<Value, String> {
-    let _config_guard = lock_config_read_modify_write()?;
-    let state = read_dropbox_credential_state(&app)?;
-    Ok(serde_json::json!({
-        "provider": state.cloud_provider,
-        "authority": state.cloud_provider_authority,
-    }))
-}
-
-#[tauri::command(async)]
 pub(crate) fn get_sync_configuration_snapshot(
     app: tauri::AppHandle,
-    require_webdav_password: Option<bool>,
     require_cloud_token: Option<bool>,
 ) -> Result<Value, String> {
     let _config_guard = lock_config_read_modify_write()?;
-    let (config, webdav_password, cloud_token, provider_state) = read_sync_configuration_pair(
+    let (config, cloud_token) = read_sync_configuration_pair(
         &app,
-        require_webdav_password.unwrap_or(false),
         require_cloud_token.unwrap_or(false),
     )?;
-    if require_webdav_password.unwrap_or(false)
-        && matches!(webdav_password, SyncSnapshotSecret::Opaque)
-    {
-        return Err("WebDAV password authority is unavailable".to_string());
-    }
     if require_cloud_token.unwrap_or(false) && matches!(cloud_token, SyncSnapshotSecret::Opaque) {
         return Err("Self-hosted cloud token authority is unavailable".to_string());
     }
     Ok(sync_configuration_snapshot_value(
         &config,
-        webdav_password,
         cloud_token,
-        &provider_state.cloud_provider,
-        &provider_state.cloud_provider_authority,
     ))
 }
 
@@ -2929,9 +2042,6 @@ pub(crate) fn set_sync_backend(app: tauri::AppHandle, backend: String) -> Result
         return Err("Invalid sync backend".to_string());
     };
 
-    if normalized == "cloudkit" && crate::workspaces::active_workspace_id().is_some() {
-        return Err("iCloud sync is available only in the default workspace".to_string());
-    }
     publish_sync_backend_paths_with(
         &get_config_path(&app),
         &get_secrets_path(&app),
@@ -2940,273 +2050,6 @@ pub(crate) fn set_sync_backend(app: tauri::AppHandle, backend: String) -> Result
         || Ok(()),
     )?;
     Ok(true)
-}
-
-#[tauri::command(async)]
-pub(crate) fn set_sync_cloud_provider(
-    app: tauri::AppHandle,
-    provider: String,
-) -> Result<bool, String> {
-    let _config_guard = lock_config_read_modify_write()?;
-    let Some(normalized) = normalize_sync_cloud_provider(provider.trim()) else {
-        return Err("Invalid cloud sync provider".to_string());
-    };
-
-    update_dropbox_credential_state(&app, |state| {
-        state.cloud_provider = normalized.to_string();
-        state.cloud_provider_authority = "native".to_string();
-        Ok(())
-    })?;
-    let persisted = read_dropbox_credential_state(&app)?;
-    if persisted.cloud_provider != normalized || persisted.cloud_provider_authority != "native" {
-        return Err("Cloud sync provider failed durable marker read-back verification".to_string());
-    }
-
-    let mut config = read_config(&app);
-    config.sync_cloud_provider = Some(normalized.to_string());
-    write_config_files(&get_config_path(&app), &get_secrets_path(&app), &config)?;
-    Ok(true)
-}
-
-#[tauri::command(async)]
-pub(crate) fn get_obsidian_config(app: tauri::AppHandle) -> Result<Value, String> {
-    let config = read_config(&app);
-    serde_json::to_value(read_obsidian_config_payload(&config)).map_err(|e| e.to_string())
-}
-
-#[tauri::command(async)]
-pub(crate) fn set_obsidian_config(app: tauri::AppHandle, config: Value) -> Result<Value, String> {
-    let _config_guard = lock_config_read_modify_write()?;
-    let payload = serde_json::from_value::<ObsidianConfigPayload>(config)
-        .map(normalize_obsidian_config_payload)
-        .map_err(|e| format!("Invalid Obsidian config: {e}"))?;
-    let config_path = get_config_path(&app);
-    let mut current = read_config(&app);
-    current.obsidian_config = Some(
-        serde_json::to_string(&payload)
-            .map_err(|e| format!("Failed to encode Obsidian config: {e}"))?,
-    );
-    write_config_files(&config_path, &get_secrets_path(&app), &current)?;
-    expand_obsidian_payload_scope(&app, &payload);
-    serde_json::to_value(payload).map_err(|e| e.to_string())
-}
-
-#[tauri::command(async)]
-pub(crate) fn expand_obsidian_vault_scope(
-    app: tauri::AppHandle,
-    vault_path: String,
-) -> Result<bool, String> {
-    let trimmed = vault_path.trim();
-    if trimmed.is_empty() {
-        return Ok(false);
-    }
-    assert_configured_obsidian_vault(&app, trimmed)?;
-    expand_tauri_fs_scope(&app, &PathBuf::from(trimmed));
-    Ok(true)
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct DetectedObsidianVault {
-    name: String,
-    path: String,
-}
-
-fn obsidian_registry_paths() -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-
-    if let Some(config_dir) = dirs::config_dir() {
-        paths.push(config_dir.join("obsidian").join("obsidian.json"));
-    }
-    #[cfg(target_os = "linux")]
-    {
-        if let Some(home) = dirs::home_dir() {
-            paths.push(home.join(".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json"));
-        }
-    }
-    paths
-}
-
-pub(crate) fn parse_obsidian_vault_registry(contents: &str) -> Vec<String> {
-    let Ok(value) = serde_json::from_str::<Value>(contents) else {
-        return Vec::new();
-    };
-    let Some(vaults) = value.get("vaults").and_then(|entry| entry.as_object()) else {
-        return Vec::new();
-    };
-    let mut paths: Vec<String> = vaults
-        .values()
-        .filter_map(|vault| vault.get("path").and_then(|path| path.as_str()))
-        .map(str::to_string)
-        .collect();
-    paths.sort();
-    paths.dedup();
-    paths
-}
-
-#[tauri::command(async)]
-pub(crate) fn list_obsidian_vaults() -> Vec<DetectedObsidianVault> {
-    let mut vaults = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for registry in obsidian_registry_paths() {
-        let Ok(contents) = fs::read_to_string(&registry) else {
-            continue;
-        };
-        for path in parse_obsidian_vault_registry(&contents) {
-            if !seen.insert(path.clone()) {
-                continue;
-            }
-
-            if !Path::new(&path).is_dir() {
-                continue;
-            }
-            let name = Path::new(&path)
-                .file_name()
-                .and_then(|value| value.to_str())
-                .unwrap_or(path.as_str())
-                .to_string();
-            vaults.push(DetectedObsidianVault { name, path });
-        }
-    }
-    vaults
-}
-
-#[tauri::command(async)]
-pub(crate) fn check_obsidian_vault_marker(vault_path: String) -> Result<bool, String> {
-    let trimmed = vault_path.trim();
-    if trimmed.is_empty() {
-        return Ok(false);
-    }
-
-    let marker_path = Path::new(trimmed).join(".obsidian");
-    match fs::metadata(marker_path) {
-        Ok(metadata) => Ok(metadata.is_dir()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error.to_string()),
-    }
-}
-
-#[tauri::command(async)]
-pub(crate) fn get_webdav_config(app: tauri::AppHandle) -> Result<Value, String> {
-    let (config, password) = read_bound_credential(&app, CredentialService::Webdav)?;
-    Ok(serde_json::json!({
-        "url": config.webdav_url.unwrap_or_default(),
-        "username": config.webdav_username.unwrap_or_default(),
-        "hasPassword": password.is_some(),
-        "allowInsecureHttp": config.webdav_allow_insecure_http.as_deref() == Some("true"),
-        "allowWeakFingerprint": config.webdav_allow_weak_fingerprint.as_deref() != Some("false")
-    }))
-}
-
-fn validate_webdav_config_url(url: &str, allow_insecure_http: bool) -> Result<(), String> {
-    if url.trim().is_empty() {
-        return Ok(());
-    }
-    crate::sync::assert_webdav_url_allowed(url, allow_insecure_http)
-}
-
-fn clear_webdav_config_fields(config: &mut AppConfigToml) {
-    config.webdav_url = None;
-    config.webdav_username = None;
-    config.webdav_allow_insecure_http = None;
-    config.webdav_allow_weak_fingerprint = None;
-}
-
-fn disable_webdav_before_clear_paths_with<AfterRawReadback>(
-    config_path: &Path,
-    secrets_path: &Path,
-    state_path: &Path,
-    after_raw_readback: AfterRawReadback,
-) -> Result<(), String>
-where
-    AfterRawReadback: FnOnce() -> Result<(), String>,
-{
-    let _credential_guard = lock_dropbox_credential_state()?;
-    let (backend, _) = read_sync_backend_publication_state_paths_unlocked_with(
-        config_path,
-        secrets_path,
-        state_path,
-        || {},
-    )?;
-    if backend.trim() == "webdav" {
-        publish_sync_backend_paths_unlocked_with(
-            config_path,
-            secrets_path,
-            state_path,
-            "off",
-            after_raw_readback,
-        )?;
-    }
-    Ok(())
-}
-
-#[tauri::command(async)]
-pub(crate) fn set_webdav_config(
-    app: tauri::AppHandle,
-    url: String,
-    username: String,
-    password: String,
-    allow_insecure_http: Option<bool>,
-    allow_weak_fingerprint: Option<bool>,
-    replace_password: Option<bool>,
-) -> Result<bool, String> {
-    let _config_guard = lock_config_read_modify_write()?;
-    let url = url.trim().to_string();
-    let allow_insecure_http = allow_insecure_http.unwrap_or(false);
-    validate_webdav_config_url(&url, allow_insecure_http)?;
-    let should_replace_password = replace_password.unwrap_or(false) || !password.trim().is_empty();
-    let next_password = if password.trim().is_empty() {
-        None
-    } else {
-        Some(password.trim().to_string())
-    };
-    let secret_update = if url.is_empty() {
-        CredentialSecretUpdate::Replace(None)
-    } else if should_replace_password {
-        CredentialSecretUpdate::Replace(next_password.clone())
-    } else {
-        CredentialSecretUpdate::Keep
-    };
-    if url.is_empty() {
-        disable_webdav_before_clear_paths_with(
-            &get_config_path(&app),
-            &get_secrets_path(&app),
-            &get_sync_backend_state_path(&app),
-            || Ok(()),
-        )?;
-    }
-    let username = username.trim().to_string();
-    let persisted =
-        update_bound_credential(&app, CredentialService::Webdav, secret_update, |config| {
-            if url.is_empty() {
-                clear_webdav_config_fields(config);
-                return;
-            }
-            config.webdav_url = Some(url);
-            config.webdav_username = Some(username);
-            config.webdav_allow_insecure_http = Some(if allow_insecure_http {
-                "true".to_string()
-            } else {
-                "false".to_string()
-            });
-            if let Some(allow_weak_fingerprint) = allow_weak_fingerprint {
-                config.webdav_allow_weak_fingerprint = Some(if allow_weak_fingerprint {
-                    "true".to_string()
-                } else {
-                    "false".to_string()
-                });
-            }
-        })?;
-    if persisted.webdav_password.is_some() && next_password.is_some() {
-        emit_keyring_fallback_warning(&app, "WebDAV password");
-    }
-    Ok(true)
-}
-
-#[tauri::command(async)]
-pub(crate) fn get_webdav_password(app: tauri::AppHandle) -> Result<String, String> {
-    let (_, password) = read_bound_credential(&app, CredentialService::Webdav)?;
-    Ok(password.unwrap_or_default())
 }
 
 #[tauri::command(async)]
@@ -3356,145 +2199,6 @@ pub(crate) fn read_external_calendar_file(
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn secret_portal_routes_by_snap_package_name() {
-        const CHILD: &str = "MINDWTR_TEST_SNAP_SECRET_PORTAL_CHILD";
-        if let Ok(expected) = env::var(CHILD) {
-            let expected_snap = expected == "snap";
-            assert_eq!(crate::install::is_snap(), expected_snap);
-            assert_eq!(
-                uses_secret_portal(),
-                expected_snap || crate::install::is_flatpak()
-            );
-            return;
-        }
-        for (name, expected) in [("mindwtr", "snap"), ("code", "other")] {
-            let output = std::process::Command::new(env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "config::tests::secret_portal_routes_by_snap_package_name",
-                ])
-                .env_remove("FLATPAK_ID")
-                .env_remove("FLATPAK_SANDBOX_DIR")
-                .env("SNAP", format!("/snap/{name}/1"))
-                .env("SNAP_NAME", name)
-                .env(CHILD, expected)
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "Snap launch with {name} failed: {}",
-                String::from_utf8_lossy(&output.stdout)
-            );
-            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-        }
-    }
-
-    #[test]
-    fn keyring_service_differs_per_workspace_and_the_default_is_unchanged() {
-        let id = "tech.dongdongbh.mindwtr";
-        assert_eq!(
-            keyring_service_name(id, None),
-            "tech.dongdongbh.mindwtr:secrets"
-        );
-        let work = keyring_service_name(id, Some("0123456789abcdef"));
-        let other = keyring_service_name(id, Some("fedcba9876543210"));
-        assert_eq!(work, "tech.dongdongbh.mindwtr:secrets:0123456789abcdef");
-        assert_ne!(work, other);
-        assert_ne!(work, keyring_service_name(id, None));
-    }
-
-    #[test]
-    fn device_keys_live_in_the_default_root_while_another_workspace_is_open() {
-        let root = tempfile::tempdir().expect("should create temp dir");
-        let device_config = root.path().join(CONFIG_FILE_NAME);
-        let device_secrets = root.path().join(SECRETS_FILE_NAME);
-        let workspace = crate::workspaces::workspace_dir(root.path(), Some("0123456789abcdef"));
-        let work_config = workspace.join(CONFIG_FILE_NAME);
-        let work_secrets = workspace.join(SECRETS_FILE_NAME);
-        fs::create_dir_all(&workspace).expect("workspace dir");
-
-        let personal = AppConfigToml {
-            cloud_url: Some("https://personal.example".into()),
-            local_api_token: Some("personal-token".into()),
-            disable_hardware_acceleration: Some("false".into()),
-            ..AppConfigToml::default()
-        };
-        write_config_files(&device_config, &device_secrets, &personal).expect("personal");
-        let work = AppConfigToml {
-            cloud_url: Some("https://work.example".into()),
-            ..AppConfigToml::default()
-        };
-        write_config_files(&work_config, &work_secrets, &work).expect("work");
-
-        assert_eq!(
-            read_config_toml(&device_config)
-                .disable_hardware_acceleration
-                .as_deref(),
-            Some("false")
-        );
-
-        let mut config = read_config_files_verified(&work_config, &work_secrets).expect("read");
-        assert_eq!(
-            config.disable_hardware_acceleration.as_deref(),
-            Some("false")
-        );
-        assert_eq!(config.cloud_url.as_deref(), Some("https://work.example"));
-        assert_eq!(config.local_api_token, None);
-
-        config.disable_hardware_acceleration = Some("true".into());
-        config.autostart_startup_flag_migrated = Some("true".into());
-        config.local_api_token = Some("work-token".into());
-        write_config_files(&work_config, &work_secrets, &config).expect("write work");
-
-        let default_side =
-            read_config_files_verified(&device_config, &device_secrets).expect("default");
-        assert_eq!(
-            default_side.disable_hardware_acceleration.as_deref(),
-            Some("true")
-        );
-        assert_eq!(
-            default_side.autostart_startup_flag_migrated.as_deref(),
-            Some("true")
-        );
-        assert_eq!(
-            default_side.cloud_url.as_deref(),
-            Some("https://personal.example")
-        );
-        assert_eq!(
-            default_side.local_api_token.as_deref(),
-            Some("personal-token")
-        );
-
-        let work_public = read_config_toml(&work_config);
-        assert_eq!(work_public.disable_hardware_acceleration, None);
-        assert_eq!(work_public.autostart_startup_flag_migrated, None);
-        assert_eq!(
-            work_public.cloud_url.as_deref(),
-            Some("https://work.example")
-        );
-        assert_eq!(
-            read_config_toml(&work_secrets).local_api_token.as_deref(),
-            Some("work-token")
-        );
-
-        assert!(is_device_config_key("app_lock_enabled"));
-        assert!(!is_device_config_key("local_api_enabled"));
-        assert!(!is_device_config_key("cloud_url"));
-    }
-
-    #[test]
-    fn obsidian_required_inline_tag_survives_native_round_trip() {
-        let old: ObsidianConfigPayload = serde_json::from_str(r#"{"vaultPath":"/Vault","vaultName":"Vault","lastScannedAt":null,"enabled":true}"#).unwrap();
-        assert_eq!(old.required_inline_tag, "");
-        let payload = normalize_obsidian_config_payload(ObsidianConfigPayload {
-            required_inline_tag: " #task/work ".into(), ..old
-        });
-        let restored: ObsidianConfigPayload = serde_json::from_str(&serde_json::to_string(&payload).unwrap()).unwrap();
-        assert_eq!(restored.required_inline_tag, "#task/work");
-    }
-
     #[test]
     fn accepts_network_calendar_urls() {
         assert!(is_valid_calendar_url("https://calendar.example/work.ics"));
@@ -3502,7 +2206,6 @@ mod tests {
         assert!(is_valid_calendar_url("webcal://calendar.example/work.ics"));
     }
 
-    #[cfg(not(target_os = "windows"))]
     #[test]
     fn accepts_absolute_file_calendar_urls() {
         let path = calendar_file_url_to_path("file:///tmp/My%20Calendar.ICS").unwrap();
@@ -3514,21 +2217,6 @@ mod tests {
         assert!(is_valid_calendar_url("file:///tmp/My%20Calendar.ICS"));
     }
 
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn accepts_absolute_windows_file_calendar_urls() {
-        let path = calendar_file_url_to_path("file:///C:/Users/demo/My%20Calendar.ICS").unwrap();
-        assert!(path.is_absolute());
-        assert_eq!(
-            path.file_name().and_then(|name| name.to_str()),
-            Some("My Calendar.ICS")
-        );
-        assert!(is_valid_calendar_url(
-            "file:///C:/Users/demo/My%20Calendar.ICS"
-        ));
-    }
-
-    #[cfg(not(target_os = "windows"))]
     #[test]
     fn reads_only_subscribed_calendar_files() {
         let raw = r#"[{"id":"a","name":"Work","url":"file:///tmp/agenda.ics","enabled":true,"color":null}]"#;
@@ -3553,74 +2241,26 @@ mod tests {
         assert!(!is_valid_calendar_url("file:///tmp/bad%ZZ.ics"));
     }
 
-    #[test]
-    fn webdav_config_save_requires_https_for_public_urls_without_override() {
-        assert!(validate_webdav_config_url("https://dav.example.com/mindwtr", false).is_ok());
-        assert!(validate_webdav_config_url("http://nas.local:8080/mindwtr", false).is_ok());
-        assert!(validate_webdav_config_url("http://dav.example.com/mindwtr", false).is_err());
-        assert!(validate_webdav_config_url("http://dav.example.com/mindwtr", true).is_ok());
-    }
-
-    #[test]
-    fn parses_obsidian_vault_registry_paths() {
-        let registry = r#"{
-            "vaults": {
-                "a1b2": { "path": "/home/user/Vaults/Notes", "ts": 1, "open": true },
-                "c3d4": { "path": "/home/user/Vaults/Work", "ts": 2 },
-                "dupe": { "path": "/home/user/Vaults/Notes", "ts": 3 }
-            }
-        }"#;
-        assert_eq!(
-            super::parse_obsidian_vault_registry(registry),
-            vec![
-                "/home/user/Vaults/Notes".to_string(),
-                "/home/user/Vaults/Work".to_string(),
-            ]
-        );
-        assert!(super::parse_obsidian_vault_registry("not json").is_empty());
-        assert!(super::parse_obsidian_vault_registry("{}").is_empty());
-    }
-
     fn fully_populated_config() -> AppConfigToml {
         AppConfigToml {
             sync_path: Some("/home/user/Sync".to_string()),
             sync_path_bookmark: Some("bookmark-data".to_string()),
-            sync_backend: Some("webdav".to_string()),
-            webdav_url: Some("https://dav.example.com/mindwtr".to_string()),
-            webdav_username: Some("demo".to_string()),
-
-            webdav_password: Some("s3cr3t \"pass\" with \\backslash".to_string()),
-            webdav_allow_insecure_http: Some("false".to_string()),
-            webdav_allow_weak_fingerprint: Some("true".to_string()),
+            sync_backend: Some("cloud".to_string()),
             cloud_url: Some("https://cloud.example.com".to_string()),
             cloud_token: Some("cloud-token-value".to_string()),
             cloud_allow_insecure_http: Some("false".to_string()),
             proxy_url: Some("http://proxy.example.com:8080".to_string()),
-            dropbox_tokens: Some("{\"access_token\":\"abc\"}".to_string()),
-            obsidian_config: Some("{\"vaultPath\":\"/vault\"}".to_string()),
             external_calendars: Some("[{\"url\":\"https://cal.example.com/a.ics\"}]".to_string()),
-            ai_key_openai: Some("sk-openai".to_string()),
-            ai_key_openai_compatible: Some("sk-openai-compatible".to_string()),
-            ai_key_anthropic: Some("sk-anthropic".to_string()),
-            ai_key_gemini: Some("sk-gemini".to_string()),
-            email_capture_config: Some("{\"host\":\"imap.example.com\"}".to_string()),
-            email_capture_password: Some("email-secret".to_string()),
             local_api_enabled: Some("true".to_string()),
             local_api_port: Some("3456".to_string()),
             local_api_token: Some("local-api-token-value".to_string()),
-            disable_hardware_acceleration: Some("true".to_string()),
             autostart_startup_flag_migrated: Some("true".to_string()),
-            dropbox_promotion_journal: Some("dropbox-journal-secret".to_string()),
-            sync_cloud_provider: Some("dropbox".to_string()),
-            link_folder_bookmarks: Some("{\"a1\":\"Ym9va21hcms=\"}".to_string()),
             mcp_enabled: Some("true".to_string()),
             mcp_allow_write: Some("false".to_string()),
             mcp_allow_archive: Some("true".to_string()),
             mcp_allow_delete: Some("false".to_string()),
             mcp_port: Some("9123".to_string()),
             mcp_token: Some("managed-mcp-token-value".to_string()),
-            app_lock_enabled: Some(true),
-            app_lock_relock_delay_minutes: Some(5),
         }
     }
 
@@ -3641,10 +2281,11 @@ mod tests {
         let legacy_config = concat!(
             "# Mindwtr desktop config\n",
             "sync_path = \"/home/user/Sync\"\n",
-            "sync_backend = \"webdav\"\n",
-            "webdav_url = \"https://dav.example.com/mindwtr\"\n",
-            "webdav_allow_insecure_http = \"false\"\n",
+            "sync_backend = \"cloud\"\n",
+            "cloud_url = \"https://cloud.example.com/mindwtr\"\n",
+            "cloud_allow_insecure_http = \"false\"\n",
             "local_api_port = \"3456\"\n",
+            "webdav_url = \"https://dav.example.com\"\n",
             "disable_hardware_acceleration = \"true\"\n",
         );
         let dir = tempfile::tempdir().expect("should create temp dir");
@@ -3654,19 +2295,13 @@ mod tests {
         let config = read_config_toml(&path);
 
         assert_eq!(config.sync_path.as_deref(), Some("/home/user/Sync"));
-        assert_eq!(config.sync_backend.as_deref(), Some("webdav"));
-        assert_eq!(
-            config.webdav_url.as_deref(),
-            Some("https://dav.example.com/mindwtr")
-        );
-        assert_eq!(config.webdav_allow_insecure_http.as_deref(), Some("false"));
+        assert_eq!(config.sync_backend.as_deref(), Some("cloud"));
         assert_eq!(config.local_api_port.as_deref(), Some("3456"));
-        assert_eq!(
-            config.disable_hardware_acceleration.as_deref(),
-            Some("true")
-        );
 
-        assert_eq!(config.cloud_url, None);
+        assert_eq!(
+            config.cloud_url.as_deref(),
+            Some("https://cloud.example.com/mindwtr")
+        );
         assert_eq!(config.local_api_token, None);
     }
 
@@ -3718,33 +2353,19 @@ mod tests {
         let mut config = AppConfigToml::default();
         config.sync_backend = Some("cloud".to_string());
         config.sync_path = None;
-        config.webdav_url = Some("https://dormant-dav.example.com".to_string());
-        config.webdav_username = Some("alice".to_string());
-        config.webdav_allow_insecure_http = Some("false".to_string());
-        config.webdav_allow_weak_fingerprint = Some("false".to_string());
         config.cloud_url = Some("https://active-cloud.example.com".to_string());
         config.cloud_allow_insecure_http = Some("true".to_string());
 
         let snapshot = sync_configuration_snapshot_value(
             &config,
-            SyncSnapshotSecret::Known("webdav-secret".to_string()),
             SyncSnapshotSecret::Known("cloud-secret".to_string()),
-            "selfhosted",
-            "native",
         );
 
         assert_eq!(snapshot["backend"], "cloud");
         assert_eq!(snapshot["syncPath"], "");
-        assert_eq!(snapshot["webdav"]["url"], "https://dormant-dav.example.com");
-        assert_eq!(snapshot["webdav"]["password"], "webdav-secret");
-        assert_eq!(snapshot["webdav"]["passwordAuthority"], "known");
-        assert_eq!(snapshot["webdav"]["hasPassword"], true);
-        assert_eq!(snapshot["webdav"]["allowWeakFingerprint"], false);
         assert_eq!(snapshot["cloud"]["url"], "https://active-cloud.example.com");
         assert_eq!(snapshot["cloud"]["token"], "cloud-secret");
         assert_eq!(snapshot["cloud"]["tokenAuthority"], "known");
-        assert_eq!(snapshot["cloudProvider"], "selfhosted");
-        assert_eq!(snapshot["cloudProviderAuthority"], "native");
         assert_eq!(snapshot["cloud"]["allowInsecureHttp"], true);
     }
 
@@ -3773,16 +2394,9 @@ mod tests {
         let snapshot = sync_configuration_snapshot_value(
             &AppConfigToml::default(),
             SyncSnapshotSecret::Opaque,
-            SyncSnapshotSecret::Opaque,
-            "dropbox",
-            "native",
         );
-        assert!(snapshot["webdav"]["password"].is_null());
-        assert!(snapshot["webdav"]["hasPassword"].is_null());
-        assert_eq!(snapshot["webdav"]["passwordAuthority"], "opaque");
         assert!(snapshot["cloud"]["token"].is_null());
         assert_eq!(snapshot["cloud"]["tokenAuthority"], "opaque");
-        assert_eq!(snapshot["cloudProvider"], "dropbox");
     }
 
     #[test]
@@ -3878,190 +2492,6 @@ mod tests {
     }
 
     #[test]
-    fn sync_snapshot_requires_only_selected_or_explicitly_requested_transport() {
-        for backend in ["off", "file", "webdav", "cloud"] {
-            for provider in ["selfhosted", "dropbox"] {
-                let config = AppConfigToml {
-                    sync_backend: Some(backend.to_string()),
-                    ..Default::default()
-                };
-                for service in [CredentialService::Webdav, CredentialService::Cloud] {
-                    let expected = match service {
-                        CredentialService::Webdav => backend == "webdav",
-                        CredentialService::Cloud => backend == "cloud" && provider == "selfhosted",
-                        CredentialService::Email => unreachable!(),
-                    };
-                    assert_eq!(
-                        sync_snapshot_credential_required(&config, provider, service, false),
-                        expected
-                    );
-                    assert!(sync_snapshot_credential_required(
-                        &config, provider, service, true
-                    ));
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn inactive_endpoint_mismatch_stays_opaque_without_rebinding_or_weakening_transport() {
-        for service in [CredentialService::Webdav, CredentialService::Cloud] {
-            let dir = tempfile::tempdir().expect("tempdir");
-            let config_path = dir.path().join("config.toml");
-            let secrets_path = dir.path().join("secrets.toml");
-            let active_backend = match service {
-                CredentialService::Webdav => "cloud",
-                CredentialService::Cloud => "webdav",
-                CredentialService::Email => unreachable!(),
-            };
-            write_config_files(
-                &config_path,
-                &secrets_path,
-                &AppConfigToml {
-                    sync_backend: Some(active_backend.to_string()),
-                    ..Default::default()
-                },
-            )
-            .expect("seed config");
-            let mut config = update_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                service,
-                CredentialSecretUpdate::Replace(Some("dormant-secret".to_string())),
-                |config| match service {
-                    CredentialService::Webdav => {
-                        config.webdav_url = Some("https://trusted.example/dav".to_string());
-                        config.webdav_username = Some("account".to_string());
-                    }
-                    CredentialService::Cloud => {
-                        config.cloud_url = Some("https://trusted.example/cloud".to_string());
-                    }
-                    CredentialService::Email => unreachable!(),
-                },
-                || Err("keyring unavailable".to_string()),
-                |_| Err("keyring unavailable".to_string()),
-                |_| Ok(()),
-            )
-            .expect("commit dormant credential");
-            match service {
-                CredentialService::Webdav => {
-                    config.webdav_url = None;
-                    config.webdav_username = None;
-                }
-                CredentialService::Cloud => config.cloud_url = None,
-                CredentialService::Email => unreachable!(),
-            }
-            write_config_files(&config_path, &secrets_path, &config).expect("manual endpoint edit");
-            let state_path = config_credential_state_path_from_secrets_path(&secrets_path);
-            let bindings = read_config_credential_state_file(&state_path)
-                .unwrap()
-                .unwrap()
-                .bindings;
-            let required = sync_snapshot_credential_required(&config, "selfhosted", service, false);
-            assert!(!required);
-            assert_eq!(
-                resolve_sync_snapshot_secret_unlocked(
-                    &config_path,
-                    &secrets_path,
-                    &config,
-                    service,
-                    Err("keyring unavailable".to_string()),
-                    required,
-                )
-                .expect("inactive mismatch must not block snapshot"),
-                SyncSnapshotSecret::Opaque
-            );
-            assert_eq!(
-                read_config_credential_state_file(&state_path)
-                    .unwrap()
-                    .unwrap()
-                    .bindings,
-                bindings,
-                "snapshot must not authorize the old secret for the edited endpoint"
-            );
-            assert!(read_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                service,
-                || Err("keyring unavailable".to_string()),
-            )
-            .unwrap_err()
-            .contains("endpoint does not match"));
-            for explicitly_required in [false, true] {
-                let mut demanded_config = config.clone();
-                if !explicitly_required {
-                    demanded_config.sync_backend = Some(service.state_key().to_string());
-                }
-                let required = sync_snapshot_credential_required(
-                    &demanded_config,
-                    "selfhosted",
-                    service,
-                    explicitly_required,
-                );
-                assert!(required);
-                assert!(resolve_sync_snapshot_secret_unlocked(
-                    &config_path,
-                    &secrets_path,
-                    &demanded_config,
-                    service,
-                    Err("keyring unavailable".to_string()),
-                    required,
-                )
-                .unwrap_err()
-                .contains("endpoint does not match"));
-            }
-            fs::write(&state_path, "{").expect("corrupt credential state");
-            assert_eq!(
-                resolve_sync_snapshot_secret_unlocked(
-                    &config_path,
-                    &secrets_path,
-                    &config,
-                    service,
-                    Err("keyring unavailable".to_string()),
-                    false,
-                )
-                .unwrap_err(),
-                "Config credential state is invalid"
-            );
-        }
-    }
-
-    #[test]
-    fn sync_snapshot_preserves_legacy_public_secrets_but_prefers_private_split() {
-        let dir = tempfile::tempdir().expect("should create temp dir");
-        let config_path = dir.path().join("config.toml");
-        let secrets_path = dir.path().join("secrets.toml");
-        let public = AppConfigToml {
-            webdav_password: Some("legacy-public-webdav".to_string()),
-            cloud_token: Some("legacy-public-cloud".to_string()),
-            ..AppConfigToml::default()
-        };
-        write_config_toml(&config_path, &public).expect("write legacy public secrets");
-
-        let (_, webdav, cloud) =
-            read_snapshot_config_paths(&config_path, &secrets_path).expect("read legacy snapshot");
-        assert_eq!(webdav, Ok(Some("legacy-public-webdav".to_string())));
-        assert_eq!(cloud, Ok(Some("legacy-public-cloud".to_string())));
-
-        let private = AppConfigToml {
-            webdav_password: Some("private-webdav".to_string()),
-            cloud_token: Some("private-cloud".to_string()),
-            ..AppConfigToml::default()
-        };
-        write_secrets_toml(&secrets_path, &private).expect("write private split");
-        let (_, webdav, cloud) =
-            read_snapshot_config_paths(&config_path, &secrets_path).expect("read split snapshot");
-        assert_eq!(webdav, Ok(Some("private-webdav".to_string())));
-        assert_eq!(cloud, Ok(Some("private-cloud".to_string())));
-
-        fs::write(&secrets_path, "cloud_token = truncated-token\n").expect("corrupt private split");
-        let (_, webdav, cloud) = read_snapshot_config_paths(&config_path, &secrets_path)
-            .expect("corrupt private split yields opaque secret authority");
-        assert!(webdav.is_err());
-        assert!(cloud.is_err());
-    }
-
-    #[test]
     fn secrets_publication_failure_preserves_the_existing_file() {
         let dir = tempfile::tempdir().expect("should create temp dir");
         let secrets_path = dir.path().join("secrets.toml");
@@ -4098,7 +2528,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn secrets_toml_is_owner_only() {
         let dir = tempfile::tempdir().expect("should create temp dir");
@@ -4122,7 +2551,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn secrets_toml_stays_owner_only_on_overwrite() {
         let dir = tempfile::tempdir().expect("should create temp dir");
@@ -4151,7 +2579,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn secrets_toml_is_restricted_before_plaintext_is_written() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4180,7 +2607,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn secrets_toml_prewrite_permission_failure_leaves_no_plaintext_file() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4430,9 +2856,9 @@ mod tests {
             ..AppConfigToml::default()
         };
         write_config_files(&config_path, &secrets_path, &previous).expect("seed config");
-        write_dropbox_credential_state_file(
+        write_sync_backend_state_file(
             &dropbox_state_path,
-            &DropboxCredentialStateFile::default(),
+            &SyncBackendStateFile::default(),
         )
         .expect("seed backend marker");
 
@@ -4499,11 +2925,10 @@ mod tests {
             update_bound_credential_paths_with(
                 &config_path,
                 &secrets_path,
-                CredentialService::Webdav,
+                CredentialService::Cloud,
                 CredentialSecretUpdate::Replace(Some("old-password".to_string())),
                 |config| {
-                    config.webdav_url = Some("https://old.example/dav".to_string());
-                    config.webdav_username = Some("alice".to_string());
+                    config.cloud_url = Some("https://old.example/dav".to_string());
                 },
                 || Ok(keyring.borrow().clone()),
                 |secret| {
@@ -4517,11 +2942,10 @@ mod tests {
             let result = update_bound_credential_paths_with(
                 &config_path,
                 &secrets_path,
-                CredentialService::Webdav,
+                CredentialService::Cloud,
                 CredentialSecretUpdate::Replace(Some("new-password".to_string())),
                 |config| {
-                    config.webdav_url = Some("https://new.example/dav".to_string());
-                    config.webdav_username = Some("bob".to_string());
+                    config.cloud_url = Some("https://new.example/dav".to_string());
                 },
                 || Ok(keyring.borrow().clone()),
                 |secret| {
@@ -4544,14 +2968,13 @@ mod tests {
             if let Ok((config, password)) = read_bound_credential_paths_with(
                 &config_path,
                 &secrets_path,
-                CredentialService::Webdav,
+                CredentialService::Cloud,
                 || Ok(keyring.borrow().clone()),
             ) {
                 assert_eq!(
-                    config.webdav_url.as_deref(),
+                    config.cloud_url.as_deref(),
                     Some("https://old.example/dav")
                 );
-                assert_eq!(config.webdav_username.as_deref(), Some("alice"));
                 assert_eq!(password.as_deref(), Some("old-password"));
             }
         }
@@ -4604,9 +3027,9 @@ mod tests {
         update_bound_credential_paths_with(
             &config_path,
             &secrets_path,
-            CredentialService::Webdav,
+            CredentialService::Cloud,
             CredentialSecretUpdate::Replace(Some("kept-password".to_string())),
-            |config| config.webdav_url = Some("https://old.example".to_string()),
+            |config| config.cloud_url = Some("https://old.example".to_string()),
             || Ok(keyring.borrow().clone()),
             |secret| {
                 *keyring.borrow_mut() = secret;
@@ -4618,9 +3041,9 @@ mod tests {
         update_bound_credential_paths_with(
             &config_path,
             &secrets_path,
-            CredentialService::Webdav,
+            CredentialService::Cloud,
             CredentialSecretUpdate::Keep,
-            |config| config.webdav_url = Some("https://new.example".to_string()),
+            |config| config.cloud_url = Some("https://new.example".to_string()),
             || Ok(keyring.borrow().clone()),
             |secret| {
                 *keyring.borrow_mut() = secret;
@@ -4632,12 +3055,12 @@ mod tests {
         let (kept_config, kept_password) = read_bound_credential_paths_with(
             &config_path,
             &secrets_path,
-            CredentialService::Webdav,
+            CredentialService::Cloud,
             || Ok(keyring.borrow().clone()),
         )
         .expect("kept binding reads");
         assert_eq!(
-            kept_config.webdav_url.as_deref(),
+            kept_config.cloud_url.as_deref(),
             Some("https://new.example")
         );
         assert_eq!(kept_password.as_deref(), Some("kept-password"));
@@ -4645,9 +3068,9 @@ mod tests {
         update_bound_credential_paths_with(
             &config_path,
             &secrets_path,
-            CredentialService::Webdav,
+            CredentialService::Cloud,
             CredentialSecretUpdate::Replace(None),
-            |config| config.webdav_url = None,
+            |config| config.cloud_url = None,
             || Ok(keyring.borrow().clone()),
             |secret| {
                 if secret.is_none() {
@@ -4667,144 +3090,12 @@ mod tests {
         let (cleared_config, cleared_password) = read_bound_credential_paths_with(
             &config_path,
             &secrets_path,
-            CredentialService::Webdav,
+            CredentialService::Cloud,
             || Ok(keyring.borrow().clone()),
         )
         .expect("cleared binding reads");
-        assert!(cleared_config.webdav_url.is_none());
+        assert!(cleared_config.cloud_url.is_none());
         assert!(cleared_password.is_none());
-    }
-
-    #[test]
-    fn clearing_webdav_disables_its_backend_before_credentials_and_preserves_other_backends() {
-        for backend in ["webdav", "cloud", "file", "off"] {
-            let dir = tempfile::tempdir().expect("tempdir");
-            let config_path = dir.path().join("config.toml");
-            let secrets_path = dir.path().join("secrets.toml");
-            let state_path = sync_backend_state_path_from_secrets_path(&secrets_path);
-            write_config_files(
-                &config_path,
-                &secrets_path,
-                &AppConfigToml {
-                    sync_backend: Some(backend.to_string()),
-                    cloud_url: Some("https://cloud.example".to_string()),
-                    cloud_token: Some("cloud-token".to_string()),
-                    ..Default::default()
-                },
-            )
-            .expect("seed config");
-            update_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                CredentialService::Webdav,
-                CredentialSecretUpdate::Replace(Some("dav-password".to_string())),
-                |config| config.webdav_url = Some("https://dav.example".to_string()),
-                || Err("keyring unavailable".to_string()),
-                |_| Err("keyring unavailable".to_string()),
-                |_| Ok(()),
-            )
-            .expect("seed WebDAV credential");
-            if backend == "webdav" {
-                assert!(disable_webdav_before_clear_paths_with(
-                    &config_path,
-                    &secrets_path,
-                    &state_path,
-                    || Err("injected backend publication failure".to_string()),
-                )
-                .is_err());
-                assert_eq!(
-                    read_sync_backend_publication_state_paths_with(
-                        &config_path,
-                        &secrets_path,
-                        &state_path,
-                        || {},
-                    )
-                    .unwrap()
-                    .0,
-                    "webdav"
-                );
-                assert_eq!(
-                    read_bound_credential_paths_with(
-                        &config_path,
-                        &secrets_path,
-                        CredentialService::Webdav,
-                        || Err("keyring unavailable".to_string()),
-                    )
-                    .unwrap()
-                    .1
-                    .as_deref(),
-                    Some("dav-password")
-                );
-            }
-            disable_webdav_before_clear_paths_with(
-                &config_path,
-                &secrets_path,
-                &state_path,
-                || Ok(()),
-            )
-            .expect("disable active WebDAV before clear");
-            let expected_backend = if backend == "webdav" { "off" } else { backend };
-            assert!(update_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                CredentialService::Webdav,
-                CredentialSecretUpdate::Replace(None),
-                clear_webdav_config_fields,
-                || Err("keyring unavailable".to_string()),
-                |_| Err("keyring unavailable".to_string()),
-                |stage| if stage == CredentialPublicationStage::ConfigPair {
-                    Err("injected credential publication failure".to_string())
-                } else {
-                    Ok(())
-                },
-            )
-            .is_err());
-            let (config, password) = read_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                CredentialService::Webdav,
-                || Err("keyring unavailable".to_string()),
-            )
-            .expect("failed clear preserves credential");
-            assert_eq!(config.sync_backend.as_deref(), Some(expected_backend));
-            assert_eq!(password.as_deref(), Some("dav-password"));
-            let cleared = update_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                CredentialService::Webdav,
-                CredentialSecretUpdate::Replace(None),
-                clear_webdav_config_fields,
-                || Err("keyring unavailable".to_string()),
-                |_| Err("keyring unavailable".to_string()),
-                |_| Ok(()),
-            )
-            .expect("retry commits clear");
-            assert!(cleared.webdav_url.is_none());
-            assert!(cleared.webdav_username.is_none());
-            assert!(cleared.webdav_password.is_none());
-            assert_eq!(cleared.cloud_url.as_deref(), Some("https://cloud.example"));
-            assert_eq!(cleared.cloud_token.as_deref(), Some("cloud-token"));
-            assert_eq!(
-                read_sync_backend_publication_state_paths_with(
-                    &config_path,
-                    &secrets_path,
-                    &state_path,
-                    || {},
-                )
-                .unwrap()
-                .0,
-                expected_backend
-            );
-            assert!(read_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                CredentialService::Webdav,
-                || Ok(Some("stale-keyring-password".to_string())),
-            )
-            .unwrap()
-            .1
-            .is_none());
-        }
     }
 
     #[test]
@@ -4834,9 +3125,9 @@ mod tests {
         update_bound_credential_paths_with(
             &config_path,
             &secrets_path,
-            CredentialService::Webdav,
+            CredentialService::Cloud,
             CredentialSecretUpdate::Replace(None),
-            |config| config.webdav_url = Some("https://cred-writer.example".to_string()),
+            |config| config.cloud_url = Some("https://cred-writer.example".to_string()),
             || Ok(None),
             |_| Ok(()),
             |_| Ok(()),
@@ -4852,7 +3143,7 @@ mod tests {
             Some("https://rmw-writer.example")
         );
         assert_eq!(
-            final_config.webdav_url, None,
+            final_config.cloud_url, None,
             "demonstrates the bug: the CRED-only writer's change is gone, \
              reverted by the RMW holder's stale-snapshot write"
         );
@@ -4881,9 +3172,9 @@ mod tests {
             update_bound_credential_paths_with(
                 &cred_config_path,
                 &cred_secrets_path,
-                CredentialService::Webdav,
+                CredentialService::Cloud,
                 CredentialSecretUpdate::Replace(None),
-                |config| config.webdav_url = Some("https://cred-writer.example".to_string()),
+                |config| config.cloud_url = Some("https://cred-writer.example".to_string()),
                 || Ok(None),
                 |_| Ok(()),
                 |_| Ok(()),
@@ -4902,13 +3193,12 @@ mod tests {
             Some("https://rmw-writer.example")
         );
         assert_eq!(
-            final_config.webdav_url.as_deref(),
+            final_config.cloud_url.as_deref(),
             Some("https://cred-writer.example"),
             "both writers' changes must survive once both take the outer RMW lock"
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn credential_binding_state_is_owner_only_and_contains_no_endpoint_or_secret_bytes() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -5043,9 +3333,9 @@ mod tests {
                 let committed = update_bound_credential_paths_with(
                     &config_path,
                     &secrets_path,
-                    CredentialService::Webdav,
+                    CredentialService::Cloud,
                     CredentialSecretUpdate::Replace(old_password.map(str::to_string)),
-                    |config| config.webdav_url = Some("https://old.example/dav".to_string()),
+                    |config| config.cloud_url = Some("https://old.example/dav".to_string()),
                     || Ok(keyring.borrow().clone()),
                     |secret| {
                         *keyring.borrow_mut() = secret;
@@ -5055,8 +3345,8 @@ mod tests {
                 )
                 .expect("seed committed binding");
                 let mut target = committed;
-                target.webdav_url = Some("https://new.example/dav".to_string());
-                let target_endpoint = endpoint_fingerprint(CredentialService::Webdav, &target);
+                target.cloud_url = Some("https://new.example/dav".to_string());
+                let target_endpoint = endpoint_fingerprint(CredentialService::Cloud, &target);
                 let target_credential = credential_fingerprint(Some("new-password"));
                 let state_path = config_credential_state_path_from_secrets_path(&secrets_path);
                 let mut state = read_config_credential_state_file(&state_path)
@@ -5064,7 +3354,7 @@ mod tests {
                     .expect("state exists");
                 let target_generation = state.credential_generation + 1;
                 state.pending_credential = Some(CredentialBindingPending {
-                    service: CredentialService::Webdav.state_key().to_string(),
+                    service: CredentialService::Cloud.state_key().to_string(),
                     generation: target_generation,
                     endpoint_fingerprint: target_endpoint.clone(),
                     credential_fingerprint: target_credential.clone(),
@@ -5089,7 +3379,7 @@ mod tests {
                         .expect("state exists");
                     state.credential_generation = target_generation;
                     state.bindings.insert(
-                        CredentialService::Webdav.state_key().to_string(),
+                        CredentialService::Cloud.state_key().to_string(),
                         CredentialBinding {
                             generation: target_generation,
                             endpoint_fingerprint: target_endpoint,
@@ -5103,7 +3393,7 @@ mod tests {
                 let result = read_bound_credential_paths_with(
                     &config_path,
                     &secrets_path,
-                    CredentialService::Webdav,
+                    CredentialService::Cloud,
                     || Ok(keyring.borrow().clone()),
                 );
                 if crash_stage == CredentialPublicationStage::SecretStore {
@@ -5122,7 +3412,7 @@ mod tests {
                         } else {
                             Some("new-password")
                         };
-                    assert_eq!(config.webdav_url.as_deref(), Some(expected_endpoint));
+                    assert_eq!(config.cloud_url.as_deref(), Some(expected_endpoint));
                     assert_eq!(password.as_deref(), expected_password);
                 }
 
@@ -5138,273 +3428,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn pending_email_and_webdav_updates_do_not_block_committed_cloud_transport() {
-        for pending_service in [CredentialService::Email, CredentialService::Webdav] {
-            let dir = tempfile::tempdir().expect("tempdir");
-            let config_path = dir.path().join("config.toml");
-            let secrets_path = dir.path().join("secrets.toml");
-            let cloud_keyring = std::cell::RefCell::new(None::<String>);
-            let pending_keyring = std::cell::RefCell::new(None::<String>);
-            write_config_files(&config_path, &secrets_path, &AppConfigToml::default())
-                .expect("seed config");
-            update_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                CredentialService::Cloud,
-                CredentialSecretUpdate::Replace(Some("cloud-token".to_string())),
-                |config| config.cloud_url = Some("https://cloud.example".to_string()),
-                || Ok(cloud_keyring.borrow().clone()),
-                |secret| {
-                    *cloud_keyring.borrow_mut() = secret;
-                    Ok(())
-                },
-                |_| Ok(()),
-            )
-            .expect("seed cloud binding");
-            let committed = update_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                pending_service,
-                CredentialSecretUpdate::Replace(Some("old-service-secret".to_string())),
-                |config| match pending_service {
-                    CredentialService::Email => {
-                        config.email_capture_config =
-                            Some(r#"{"enabled":true,"email":"old@example.com"}"#.to_string())
-                    }
-                    CredentialService::Webdav => {
-                        config.webdav_url = Some("https://old.example/dav".to_string())
-                    }
-                    CredentialService::Cloud => unreachable!(),
-                },
-                || Ok(pending_keyring.borrow().clone()),
-                |secret| {
-                    *pending_keyring.borrow_mut() = secret;
-                    Ok(())
-                },
-                |_| Ok(()),
-            )
-            .expect("seed service binding");
-            let mut target = committed;
-            match pending_service {
-                CredentialService::Email => {
-                    target.email_capture_config =
-                        Some(r#"{"enabled":true,"email":"new@example.com"}"#.to_string())
-                }
-                CredentialService::Webdav => {
-                    target.webdav_url = Some("https://new.example/dav".to_string())
-                }
-                CredentialService::Cloud => unreachable!(),
-            }
-            let state_path = config_credential_state_path_from_secrets_path(&secrets_path);
-            let mut state = read_config_credential_state_file(&state_path)
-                .unwrap()
-                .expect("state exists");
-            state.pending_credential = Some(CredentialBindingPending {
-                service: pending_service.state_key().to_string(),
-                generation: state.credential_generation + 1,
-                endpoint_fingerprint: endpoint_fingerprint(pending_service, &target),
-                credential_fingerprint: credential_fingerprint(Some("new-service-secret")),
-            });
-            write_config_credential_state_file(&state_path, &state).unwrap();
-            *pending_keyring.borrow_mut() = Some("new-service-secret".to_string());
-
-            assert!(read_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                pending_service,
-                || Ok(pending_keyring.borrow().clone()),
-            )
-            .is_err());
-            let (cloud_config, cloud_token) = read_bound_credential_paths_with(
-                &config_path,
-                &secrets_path,
-                CredentialService::Cloud,
-                || Ok(cloud_keyring.borrow().clone()),
-            )
-            .expect("unrelated committed cloud binding stays readable");
-            assert_eq!(
-                cloud_config.cloud_url.as_deref(),
-                Some("https://cloud.example")
-            );
-            assert_eq!(cloud_token.as_deref(), Some("cloud-token"));
-            assert_eq!(
-                read_config_credential_state_file(&state_path)
-                    .unwrap()
-                    .expect("state exists")
-                    .pending_credential
-                    .as_ref()
-                    .map(|pending| pending.service.as_str()),
-                Some(pending_service.state_key())
-            );
-        }
-    }
-
-    #[test]
-    fn unbound_cloud_read_does_not_invalidate_exact_pending_email_recovery() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let config_path = dir.path().join("config.toml");
-        let secrets_path = dir.path().join("secrets.toml");
-        let email_keyring = std::cell::RefCell::new(None::<String>);
-        write_config_files(&config_path, &secrets_path, &AppConfigToml::default())
-            .expect("seed config");
-        let committed = update_bound_credential_paths_with(
-            &config_path,
-            &secrets_path,
-            CredentialService::Email,
-            CredentialSecretUpdate::Replace(Some("old-email-secret".to_string())),
-            |config| {
-                config.email_capture_config =
-                    Some(r#"{"enabled":true,"email":"old@example.com"}"#.to_string())
-            },
-            || Ok(email_keyring.borrow().clone()),
-            |secret| {
-                *email_keyring.borrow_mut() = secret;
-                Ok(())
-            },
-            |_| Ok(()),
-        )
-        .expect("seed email binding");
-
-        let mut target = committed;
-        target.email_capture_config =
-            Some(r#"{"enabled":true,"email":"new@example.com"}"#.to_string());
-        let state_path = config_credential_state_path_from_secrets_path(&secrets_path);
-        let mut state = read_config_credential_state_file(&state_path)
-            .unwrap()
-            .expect("state exists");
-        let pending_generation = state.credential_generation + 1;
-        state.pending_credential = Some(CredentialBindingPending {
-            service: CredentialService::Email.state_key().to_string(),
-            generation: pending_generation,
-            endpoint_fingerprint: endpoint_fingerprint(CredentialService::Email, &target),
-            credential_fingerprint: credential_fingerprint(Some("new-email-secret")),
-        });
-        write_config_credential_state_file(&state_path, &state).unwrap();
-        *email_keyring.borrow_mut() = Some("new-email-secret".to_string());
-        write_config_files(&config_path, &secrets_path, &target)
-            .expect("publish exact pending email target");
-
-        let (_, cloud_token) = read_bound_credential_paths_with(
-            &config_path,
-            &secrets_path,
-            CredentialService::Cloud,
-            || Ok(None),
-        )
-        .expect("unbound cloud transport remains readable");
-        assert_eq!(cloud_token, None);
-        let interleaved_state = read_config_credential_state_file(&state_path)
-            .unwrap()
-            .expect("state exists");
-        assert_eq!(
-            interleaved_state.credential_generation,
-            state.credential_generation
-        );
-        assert_eq!(
-            interleaved_state
-                .pending_credential
-                .as_ref()
-                .map(|pending| pending.generation),
-            Some(pending_generation)
-        );
-
-        let (recovered_config, recovered_secret) = read_bound_credential_paths_with(
-            &config_path,
-            &secrets_path,
-            CredentialService::Email,
-            || Ok(email_keyring.borrow().clone()),
-        )
-        .expect("exact pending email target recovers after unrelated cloud read");
-        assert_eq!(
-            recovered_config.email_capture_config,
-            target.email_capture_config
-        );
-        assert_eq!(recovered_secret.as_deref(), Some("new-email-secret"));
-
-        let recovered_state = read_config_credential_state_file(&state_path)
-            .unwrap()
-            .expect("state exists");
-        assert!(recovered_state.pending_credential.is_none());
-        assert_eq!(
-            recovered_state
-                .bindings
-                .get(CredentialService::Email.state_key())
-                .map(|binding| binding.generation),
-            Some(pending_generation)
-        );
-        assert!(recovered_state
-            .bindings
-            .contains_key(CredentialService::Cloud.state_key()));
-    }
-
-    #[test]
-    fn legacy_dropbox_fields_migrate_to_dedicated_state_before_they_are_scrubbed() {
-        let dir = tempfile::tempdir().expect("should create temp dir");
-        let config_path = dir.path().join("config.toml");
-        let secrets_path = dir.path().join("secrets.toml");
-        let state_path = dir.path().join(SYNC_BACKEND_STATE_FILE_NAME);
-        let public_config = AppConfigToml {
-            sync_backend: Some("cloud".to_string()),
-            sync_cloud_provider: Some("dropbox".to_string()),
-            local_api_port: Some("3456".to_string()),
-            ..AppConfigToml::default()
-        };
-        let legacy_secrets = AppConfigToml {
-            dropbox_tokens: Some("legacy-dropbox-token-bundle".to_string()),
-            dropbox_promotion_journal: Some("legacy-promotion-journal".to_string()),
-            local_api_token: Some("unrelated-local-api-token".to_string()),
-            ..AppConfigToml::default()
-        };
-        write_config_toml(&config_path, &public_config).expect("write legacy public config");
-        write_secrets_toml(&secrets_path, &legacy_secrets).expect("write legacy secrets");
-
-        let migrated = load_or_migrate_dropbox_credential_state_paths_unlocked(
-            &config_path,
-            &secrets_path,
-            &state_path,
-        )
-        .expect("migrate dedicated Dropbox authority");
-
-        assert_eq!(
-            migrated.token_fallback.as_deref(),
-            Some("legacy-dropbox-token-bundle")
-        );
-        assert_eq!(
-            migrated.promotion_journal.as_deref(),
-            Some("legacy-promotion-journal")
-        );
-        assert_eq!(migrated.sync_backend_marker, "cloud");
-        assert_eq!(migrated.cloud_provider, "selfhosted");
-        assert_eq!(migrated.cloud_provider_authority, "uninitialized");
-        assert_eq!(
-            read_dropbox_credential_state_file(&state_path)
-                .expect("read dedicated state")
-                .expect("dedicated state exists"),
-            migrated
-        );
-
-        let scrubbed_public = read_config_toml(&config_path);
-        let scrubbed_secrets = read_config_toml(&secrets_path);
-        assert_eq!(scrubbed_public.dropbox_tokens, None);
-        assert_eq!(scrubbed_public.dropbox_promotion_journal, None);
-        assert_eq!(scrubbed_secrets.dropbox_tokens, None);
-        assert_eq!(scrubbed_secrets.dropbox_promotion_journal, None);
-        assert_eq!(
-            scrubbed_secrets.local_api_token.as_deref(),
-            Some("unrelated-local-api-token")
-        );
-        assert_eq!(scrubbed_public.local_api_port.as_deref(), Some("3456"));
-    }
-
-    fn sync_backend_state_with_generation(
-        generation: u64,
-        token_fallback: &str,
-    ) -> DropboxCredentialStateFile {
-        DropboxCredentialStateFile {
-            token_fallback: Some(token_fallback.to_string()),
+    fn sync_backend_state_with_generation(generation: u64) -> SyncBackendStateFile {
+        SyncBackendStateFile {
             sync_backend_marker: "cloud".to_string(),
             generation,
-            ..DropboxCredentialStateFile::default()
+            ..SyncBackendStateFile::default()
         }
     }
 
@@ -5412,8 +3440,8 @@ mod tests {
     fn legacy_sync_backend_state_file_name_migrates_on_first_path_resolution() {
         let dir = tempfile::tempdir().expect("should create temp dir");
         let legacy_path = dir.path().join(LEGACY_SYNC_BACKEND_STATE_FILE_NAME);
-        let legacy = sync_backend_state_with_generation(4, "legacy-token-bundle");
-        write_dropbox_credential_state_file(&legacy_path, &legacy).expect("write legacy state");
+        let legacy = sync_backend_state_with_generation(4);
+        write_sync_backend_state_file(&legacy_path, &legacy).expect("write legacy state");
 
         let resolved = sync_backend_state_path_in(dir.path());
 
@@ -5423,7 +3451,7 @@ mod tests {
             "the legacy name must not survive its own migration"
         );
         assert_eq!(
-            read_dropbox_credential_state_file(&resolved)
+            read_sync_backend_state_file(&resolved)
                 .expect("read migrated state")
                 .expect("migrated state exists"),
             legacy,
@@ -5436,12 +3464,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("should create temp dir");
         let legacy_path = dir.path().join(LEGACY_SYNC_BACKEND_STATE_FILE_NAME);
         let state_path = dir.path().join(SYNC_BACKEND_STATE_FILE_NAME);
-        let newer_legacy = sync_backend_state_with_generation(9, "downgrade-token-bundle");
-        write_dropbox_credential_state_file(&legacy_path, &newer_legacy)
+        let newer_legacy = sync_backend_state_with_generation(9);
+        write_sync_backend_state_file(&legacy_path, &newer_legacy)
             .expect("write legacy state");
-        write_dropbox_credential_state_file(
+        write_sync_backend_state_file(
             &state_path,
-            &sync_backend_state_with_generation(3, "stale-token-bundle"),
+            &sync_backend_state_with_generation(3),
         )
         .expect("write current state");
 
@@ -5449,7 +3477,7 @@ mod tests {
 
         assert!(!legacy_path.exists());
         assert_eq!(
-            read_dropbox_credential_state_file(&state_path)
+            read_sync_backend_state_file(&state_path)
                 .expect("read resolved state")
                 .expect("resolved state exists"),
             newer_legacy
@@ -5458,19 +3486,19 @@ mod tests {
         let dir = tempfile::tempdir().expect("should create temp dir");
         let legacy_path = dir.path().join(LEGACY_SYNC_BACKEND_STATE_FILE_NAME);
         let state_path = dir.path().join(SYNC_BACKEND_STATE_FILE_NAME);
-        let current = sync_backend_state_with_generation(9, "current-token-bundle");
-        write_dropbox_credential_state_file(
+        let current = sync_backend_state_with_generation(9);
+        write_sync_backend_state_file(
             &legacy_path,
-            &sync_backend_state_with_generation(3, "stale-token-bundle"),
+            &sync_backend_state_with_generation(3),
         )
         .expect("write legacy state");
-        write_dropbox_credential_state_file(&state_path, &current).expect("write current state");
+        write_sync_backend_state_file(&state_path, &current).expect("write current state");
 
         sync_backend_state_path_in(dir.path());
 
         assert!(!legacy_path.exists());
         assert_eq!(
-            read_dropbox_credential_state_file(&state_path)
+            read_sync_backend_state_file(&state_path)
                 .expect("read resolved state")
                 .expect("resolved state exists"),
             current
@@ -5479,8 +3507,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("should create temp dir");
         let legacy_path = dir.path().join(LEGACY_SYNC_BACKEND_STATE_FILE_NAME);
         let state_path = dir.path().join(SYNC_BACKEND_STATE_FILE_NAME);
-        let valid_legacy = sync_backend_state_with_generation(1, "valid-token-bundle");
-        write_dropbox_credential_state_file(&legacy_path, &valid_legacy)
+        let valid_legacy = sync_backend_state_with_generation(1);
+        write_sync_backend_state_file(&legacy_path, &valid_legacy)
             .expect("write legacy state");
         fs::write(&state_path, b"{ not json").expect("write corrupt current state");
 
@@ -5488,7 +3516,7 @@ mod tests {
 
         assert!(!legacy_path.exists());
         assert_eq!(
-            read_dropbox_credential_state_file(&state_path)
+            read_sync_backend_state_file(&state_path)
                 .expect("read resolved state")
                 .expect("resolved state exists"),
             valid_legacy
@@ -5515,56 +3543,6 @@ mod tests {
     }
 
     #[test]
-    fn stale_whole_config_write_cannot_resurrect_dedicated_dropbox_authority() {
-        let dir = tempfile::tempdir().expect("should create temp dir");
-        let config_path = dir.path().join("config.toml");
-        let secrets_path = dir.path().join("secrets.toml");
-        let state_path = dir.path().join(SYNC_BACKEND_STATE_FILE_NAME);
-        let dedicated = DropboxCredentialStateFile {
-            token_fallback: Some("current-candidate-token-bundle".to_string()),
-            promotion_journal: Some("current-promotion-journal".to_string()),
-            sync_backend_marker: "cloud".to_string(),
-            cloud_provider: "dropbox".to_string(),
-            cloud_provider_authority: "native".to_string(),
-            generation: 7,
-            ..DropboxCredentialStateFile::default()
-        };
-        write_dropbox_credential_state_file(&state_path, &dedicated)
-            .expect("publish dedicated authority");
-
-        let stale_snapshot = AppConfigToml {
-            sync_backend: Some("off".to_string()),
-            dropbox_tokens: Some("stale-previous-token-bundle".to_string()),
-            dropbox_promotion_journal: Some("stale-promotion-journal".to_string()),
-            local_api_port: Some("4567".to_string()),
-            local_api_token: Some("unrelated-local-api-token".to_string()),
-            ..AppConfigToml::default()
-        };
-        write_config_files(&config_path, &secrets_path, &stale_snapshot)
-            .expect("persist unrelated stale-snapshot change");
-
-        assert_eq!(
-            read_dropbox_credential_state_file(&state_path)
-                .expect("read dedicated state")
-                .expect("dedicated state remains"),
-            dedicated,
-            "a generic config write must not overwrite the transaction authority"
-        );
-        let public = read_config_toml(&config_path);
-        let secrets = read_config_toml(&secrets_path);
-        assert_eq!(public.local_api_port.as_deref(), Some("4567"));
-        assert_eq!(
-            secrets.local_api_token.as_deref(),
-            Some("unrelated-local-api-token")
-        );
-        assert_eq!(secrets.dropbox_tokens, None);
-        assert_eq!(secrets.dropbox_promotion_journal, None);
-        let raw_secrets = fs::read_to_string(&secrets_path).expect("read scrubbed secrets");
-        assert!(!raw_secrets.contains("stale-previous-token-bundle"));
-        assert!(!raw_secrets.contains("stale-promotion-journal"));
-    }
-
-    #[test]
     fn backend_publication_excludes_stale_whole_config_writes_from_the_raw_marker_gap() {
         let dir = tempfile::tempdir().expect("should create temp dir");
         let config_path = dir.path().join("config.toml");
@@ -5576,7 +3554,7 @@ mod tests {
             ..AppConfigToml::default()
         };
         write_config_toml(&config_path, &initial).expect("write initial config");
-        write_dropbox_credential_state_file(&state_path, &DropboxCredentialStateFile::default())
+        write_sync_backend_state_file(&state_path, &SyncBackendStateFile::default())
             .expect("write initial marker");
 
         let (raw_ready_tx, raw_ready_rx) = std::sync::mpsc::channel();
@@ -5609,7 +3587,7 @@ mod tests {
             Some("cloud")
         );
         assert_eq!(
-            read_dropbox_credential_state_file(&state_path)
+            read_sync_backend_state_file(&state_path)
                 .expect("read marker")
                 .expect("marker exists")
                 .sync_backend_marker,
@@ -5617,7 +3595,7 @@ mod tests {
             "the hook pauses in the former raw/marker gap"
         );
         assert!(matches!(
-            DROPBOX_CREDENTIAL_STATE_MUTEX.try_lock(),
+            SYNC_BACKEND_STATE_MUTEX.try_lock(),
             Err(std::sync::TryLockError::WouldBlock)
         ));
 
@@ -5645,7 +3623,7 @@ mod tests {
             .expect("stale whole-config write should succeed after publication");
 
         let persisted = read_config_toml_optional_strict(&config_path).expect("read final config");
-        let marker = read_dropbox_credential_state_file(&state_path)
+        let marker = read_sync_backend_state_file(&state_path)
             .expect("read final marker")
             .expect("final marker exists");
         assert_eq!(persisted.sync_backend.as_deref(), Some("cloud"));
@@ -5655,12 +3633,7 @@ mod tests {
 
     #[test]
     fn torn_backend_publication_reconciles_to_the_committed_marker() {
-        for (committed, attempted, has_journal) in [
-            ("off", "cloud", false),
-            ("off", "cloud", true),
-            ("cloud", "off", false),
-            ("cloud", "off", true),
-        ] {
+        for (committed, attempted) in [("off", "cloud"), ("cloud", "off")] {
             let dir = tempfile::tempdir().expect("should create temp dir");
             let config_path = dir.path().join("config.toml");
             let secrets_path = dir.path().join("secrets.toml");
@@ -5674,18 +3647,11 @@ mod tests {
                 },
             )
             .expect("write committed config");
-            let committed_state = DropboxCredentialStateFile {
-                promotion_journal: has_journal.then(|| "pending-journal".to_string()),
+            let committed_state = SyncBackendStateFile {
                 sync_backend_marker: committed.to_string(),
-                cloud_provider: if committed == "cloud" {
-                    "dropbox".to_string()
-                } else {
-                    "selfhosted".to_string()
-                },
-                cloud_provider_authority: "native".to_string(),
-                ..DropboxCredentialStateFile::default()
+                ..SyncBackendStateFile::default()
             };
-            write_dropbox_credential_state_file(&state_path, &committed_state)
+            write_sync_backend_state_file(&state_path, &committed_state)
                 .expect("write committed marker");
 
             let error = publish_sync_backend_paths_with(
@@ -5703,7 +3669,7 @@ mod tests {
                 attempted
             );
             assert_eq!(
-                read_dropbox_credential_state_file(&state_path)
+                read_sync_backend_state_file(&state_path)
                     .expect("read committed marker")
                     .expect("committed marker exists")
                     .sync_backend_marker,
@@ -5719,13 +3685,8 @@ mod tests {
             .expect("the next backend read reconciles the torn publication");
             assert_eq!(raw, committed);
             assert_eq!(reconciled_state.sync_backend_marker, committed);
-            assert_eq!(
-                reconciled_state.promotion_journal.is_some(),
-                has_journal,
-                "reconciliation must not consume credential recovery state"
-            );
 
-            let ((snapshot, _, _), snapshot_state) = read_sync_configuration_pair_paths_with(
+            let ((snapshot, _), snapshot_state) = read_sync_configuration_pair_paths_with(
                 &config_path,
                 &secrets_path,
                 &state_path,
@@ -5756,7 +3717,7 @@ mod tests {
             },
         )
         .expect("write initial config");
-        write_dropbox_credential_state_file(&state_path, &DropboxCredentialStateFile::default())
+        write_sync_backend_state_file(&state_path, &SyncBackendStateFile::default())
             .expect("write initial marker");
 
         let (marker_read_tx, marker_read_rx) = std::sync::mpsc::channel();
@@ -5790,12 +3751,12 @@ mod tests {
             )
         });
         assert!(matches!(
-            DROPBOX_CREDENTIAL_STATE_MUTEX.try_lock(),
+            SYNC_BACKEND_STATE_MUTEX.try_lock(),
             Err(std::sync::TryLockError::WouldBlock)
         ));
         finish_snapshot_tx.send(()).expect("finish snapshot read");
 
-        let ((config, _, _), state) = reader
+        let ((config, _), state) = reader
             .join()
             .expect("reader thread should not panic")
             .expect("snapshot pair should read");
@@ -5821,7 +3782,7 @@ mod tests {
             },
         )
         .expect("write initial config");
-        write_dropbox_credential_state_file(&state_path, &DropboxCredentialStateFile::default())
+        write_sync_backend_state_file(&state_path, &SyncBackendStateFile::default())
             .expect("write initial marker");
 
         let (raw_read_tx, raw_read_rx) = std::sync::mpsc::channel();
@@ -5857,7 +3818,7 @@ mod tests {
             )
         });
         assert!(matches!(
-            DROPBOX_CREDENTIAL_STATE_MUTEX.try_lock(),
+            SYNC_BACKEND_STATE_MUTEX.try_lock(),
             Err(std::sync::TryLockError::WouldBlock)
         ));
         finish_commit_read_tx
@@ -5874,135 +3835,6 @@ mod tests {
             .expect("backend publication should finish");
         assert_eq!(raw_backend, "off");
         assert_eq!(state.sync_backend_marker, "off");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn dedicated_dropbox_state_is_owner_only_on_create_and_overwrite() {
-        let dir = tempfile::tempdir().expect("should create temp dir");
-        let state_path = dir.path().join(SYNC_BACKEND_STATE_FILE_NAME);
-        let mut state = DropboxCredentialStateFile {
-            token_fallback: Some("private-token-bundle".to_string()),
-            ..DropboxCredentialStateFile::default()
-        };
-
-        write_dropbox_credential_state_file(&state_path, &state).expect("write dedicated state");
-        fs::set_permissions(&state_path, fs::Permissions::from_mode(0o644))
-            .expect("loosen state file to simulate an older build");
-        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755))
-            .expect("loosen state directory to simulate an older build");
-        state.generation = 1;
-        write_dropbox_credential_state_file(&state_path, &state)
-            .expect("overwrite dedicated state securely");
-
-        let file_mode = fs::metadata(&state_path)
-            .expect("state metadata")
-            .permissions()
-            .mode()
-            & 0o777;
-        let directory_mode = fs::metadata(dir.path())
-            .expect("state directory metadata")
-            .permissions()
-            .mode()
-            & 0o777;
-        assert_eq!(file_mode, 0o600);
-        assert_eq!(directory_mode, 0o700);
-        assert_eq!(
-            read_dropbox_credential_state_file(&state_path)
-                .expect("read state")
-                .expect("state exists"),
-            state
-        );
-    }
-
-    #[test]
-    fn keyring_less_first_setup_commits_and_resolves_through_the_secrets_fallback() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let config_path = dir.path().join("config.toml");
-        let secrets_path = dir.path().join("secrets.toml");
-        let dropbox_state_path = sync_backend_state_path_from_secrets_path(&secrets_path);
-        let keyring_read = || Err("keyring unavailable".to_string());
-        let keyring_write = |_: Option<String>| Err("keyring unavailable".to_string());
-
-        for service in [CredentialService::Webdav, CredentialService::Cloud] {
-            let config =
-                read_config_files_verified(&config_path, &secrets_path).unwrap_or_default();
-            assert_eq!(
-                resolve_sync_snapshot_secret_unlocked(
-                    &config_path,
-                    &secrets_path,
-                    &config,
-                    service,
-                    keyring_read(),
-                    true,
-                )
-                .expect("an unconfigured service must not fail the snapshot"),
-                SyncSnapshotSecret::Opaque,
-            );
-        }
-
-        publish_sync_backend_paths_with(
-            &config_path,
-            &secrets_path,
-            &dropbox_state_path,
-            "off",
-            || Ok(()),
-        )
-        .expect("disable sync before mutating credentials");
-        update_bound_credential_paths_with(
-            &config_path,
-            &secrets_path,
-            CredentialService::Webdav,
-            CredentialSecretUpdate::Replace(Some("dav-password".to_string())),
-            |config| {
-                config.webdav_url = Some("https://dav.example/mindwtr".to_string());
-                config.webdav_username = Some("dav-user".to_string());
-                config.webdav_allow_insecure_http = Some("false".to_string());
-            },
-            keyring_read,
-            keyring_write,
-            |_| Ok(()),
-        )
-        .expect("first save must commit through the fallback");
-        let committed =
-            read_config_files_verified(&config_path, &secrets_path).expect("read committed config");
-        assert_eq!(
-            resolve_sync_snapshot_secret_unlocked(
-                &config_path,
-                &secrets_path,
-                &committed,
-                CredentialService::Webdav,
-                keyring_read(),
-                true,
-            )
-            .expect("verification snapshot"),
-            SyncSnapshotSecret::Known("dav-password".to_string()),
-        );
-        publish_sync_backend_paths_with(
-            &config_path,
-            &secrets_path,
-            &dropbox_state_path,
-            "webdav",
-            || Ok(()),
-        )
-        .expect("activate the proven backend");
-
-        let (config, password) = read_bound_credential_paths_with(
-            &config_path,
-            &secrets_path,
-            CredentialService::Webdav,
-            keyring_read,
-        )
-        .expect("native sync must resolve the committed credential");
-        assert_eq!(
-            config.webdav_url.as_deref(),
-            Some("https://dav.example/mindwtr")
-        );
-        assert_eq!(password.as_deref(), Some("dav-password"));
-        assert_eq!(
-            read_config_toml(&secrets_path).webdav_password.as_deref(),
-            Some("dav-password"),
-        );
     }
 
     #[test]
@@ -6072,316 +3904,5 @@ mod tests {
         .expect("the re-entered credential resolves");
         assert_eq!(config.cloud_url.as_deref(), Some("https://cloud.example"));
         assert_eq!(token.as_deref(), Some("re-entered-token"));
-    }
-
-    fn seeded_ai_key_paths(seed: AppConfigToml) -> (tempfile::TempDir, PathBuf, PathBuf) {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let config_path = dir.path().join("config.toml");
-        let secrets_path = dir.path().join("secrets.toml");
-        write_config_files(&config_path, &secrets_path, &seed).expect("seed config");
-        (dir, config_path, secrets_path)
-    }
-
-    #[test]
-    fn strict_ai_key_read_on_a_plaintext_device_reads_each_slot_when_the_keyring_fails() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml {
-            ai_key_openai: Some("sk-plaintext".to_string()),
-            ..AppConfigToml::default()
-        });
-
-        let stored = read_ai_key_strict_paths_with(&config_path, &secrets_path, "openai", |_| {
-            Err("no secret service".to_string())
-        });
-        let empty =
-            read_ai_key_strict_paths_with(&config_path, &secrets_path, "openai-compatible", |_| {
-                Err("no secret service".to_string())
-            });
-
-        assert_eq!(stored, Ok("sk-plaintext".to_string()));
-        assert_eq!(empty, Ok(String::new()));
-    }
-
-    #[test]
-    fn strict_ai_key_move_on_a_plaintext_device_sees_what_the_core_step_expects() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml {
-            ai_key_openai: Some("sk-official".to_string()),
-            ..AppConfigToml::default()
-        });
-        let failing =
-            |_: &str| -> Result<Option<String>, String> { Err("no secret service".to_string()) };
-        let read = |provider: &str| {
-            read_ai_key_strict_paths_with(&config_path, &secrets_path, provider, failing)
-        };
-        let write = |provider: &str, value: Option<String>| {
-            write_ai_key_strict_paths_with(
-                &config_path,
-                &secrets_path,
-                provider,
-                value,
-                true,
-                failing,
-                |_, _| panic!("an unreadable keyring item is never touched"),
-            )
-        };
-
-        assert_eq!(read("openai"), Ok("sk-official".to_string()));
-        assert_eq!(read("openai-compatible"), Ok(String::new()));
-        assert_eq!(
-            write("openai-compatible", Some("sk-official".to_string())),
-            Ok(true)
-        );
-        assert_eq!(read("openai-compatible"), Ok("sk-official".to_string()));
-        assert_eq!(write("openai", None), Ok(false));
-        assert_eq!(read("openai"), Ok(String::new()));
-    }
-
-    #[test]
-    fn strict_ai_key_mixed_storage_device_fails_while_the_keyring_is_locked() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml {
-            ai_key_gemini: Some("gemini-plaintext".to_string()),
-            ..AppConfigToml::default()
-        });
-        let locked =
-            |_: &str| -> Result<Option<String>, String> { Err("keyring locked".to_string()) };
-
-        let official = read_ai_key_strict_paths_with(&config_path, &secrets_path, "openai", locked);
-        let compatible =
-            read_ai_key_strict_paths_with(&config_path, &secrets_path, "openai-compatible", locked);
-        let cleared = write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai",
-            None,
-            true,
-            locked,
-            |_, _| panic!("an unreadable keyring item is never deleted"),
-        );
-
-        assert_eq!(official, Err("keyring locked".to_string()));
-        assert_eq!(compatible, Err("keyring locked".to_string()));
-        assert_eq!(cleared, Err("keyring locked".to_string()));
-    }
-
-    #[test]
-    fn strict_ai_key_read_fails_when_the_keyring_fails_and_no_key_is_in_plain_text() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml::default());
-
-        let locked =
-            read_ai_key_strict_paths_with(&config_path, &secrets_path, "openai-compatible", |_| {
-                Err("keyring locked".to_string())
-            });
-
-        assert_eq!(locked, Err("keyring locked".to_string()));
-    }
-
-    #[test]
-    fn strict_ai_key_read_separates_an_empty_slot_from_a_stored_key() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml {
-            ai_key_openai_compatible: Some("sk-plaintext".to_string()),
-            ..AppConfigToml::default()
-        });
-        let mut asked = Vec::new();
-
-        let empty = read_ai_key_strict_paths_with(&config_path, &secrets_path, "openai", |key| {
-            asked.push(key.to_string());
-            Ok(None)
-        });
-        let plaintext = read_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai-compatible",
-            |key| {
-                asked.push(key.to_string());
-                Ok(None)
-            },
-        );
-        let keyring =
-            read_ai_key_strict_paths_with(&config_path, &secrets_path, "openai-compatible", |_| {
-                Ok(Some("sk-keyring".to_string()))
-            });
-
-        assert_eq!(empty, Ok(String::new()));
-        assert_eq!(plaintext, Ok("sk-plaintext".to_string()));
-        assert_eq!(keyring, Ok("sk-keyring".to_string()));
-        assert_eq!(asked, vec![KEYRING_AI_OPENAI, KEYRING_AI_OPENAI_COMPATIBLE]);
-    }
-
-    #[test]
-    fn strict_ai_key_write_stores_openai_compatible_in_its_own_slot() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml {
-            ai_key_openai: Some("sk-official-plaintext".to_string()),
-            ai_key_openai_compatible: Some("sk-stale".to_string()),
-            ..AppConfigToml::default()
-        });
-        let mut written = Vec::new();
-
-        write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai-compatible",
-            Some(" sk-local ".to_string()),
-            true,
-            |_| Ok(None),
-            |key, value| {
-                written.push((key.to_string(), value));
-                Ok(())
-            },
-        )
-        .expect("keyring write succeeds");
-
-        assert_eq!(
-            written,
-            vec![(
-                KEYRING_AI_OPENAI_COMPATIBLE.to_string(),
-                Some("sk-local".to_string())
-            )]
-        );
-        let config = read_config_files_verified(&config_path, &secrets_path).expect("read");
-        assert!(config.ai_key_openai_compatible.is_none());
-        assert_eq!(
-            config.ai_key_openai.as_deref(),
-            Some("sk-official-plaintext")
-        );
-    }
-
-    #[test]
-    fn strict_ai_key_write_on_a_plaintext_device_never_touches_a_keyring_it_cannot_read() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml {
-            ai_key_openai: Some("sk-official".to_string()),
-            ..AppConfigToml::default()
-        });
-
-        let copied = write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai-compatible",
-            Some("sk-official".to_string()),
-            true,
-            |_| Err("no secret service".to_string()),
-            |_, _| panic!("an unreadable keyring item is never overwritten"),
-        );
-        let cleared = write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai",
-            None,
-            true,
-            |_| Err("no secret service".to_string()),
-            |_, _| panic!("an unreadable keyring item is never deleted"),
-        );
-
-        assert_eq!(copied, Ok(true));
-        assert_eq!(cleared, Ok(false));
-        let config = read_config_files_verified(&config_path, &secrets_path).expect("read");
-        assert_eq!(
-            config.ai_key_openai_compatible.as_deref(),
-            Some("sk-official")
-        );
-        assert!(config.ai_key_openai.is_none());
-    }
-
-    #[test]
-    fn strict_ai_key_write_falls_back_to_plaintext_when_a_readable_keyring_refuses_it() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml::default());
-
-        let written = write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai-compatible",
-            Some("sk-local".to_string()),
-            true,
-            |_| Ok(None),
-            |_, _| Err("keyring refused".to_string()),
-        );
-
-        assert_eq!(written, Ok(true));
-        let config = read_config_files_verified(&config_path, &secrets_path).expect("read");
-        assert_eq!(config.ai_key_openai_compatible.as_deref(), Some("sk-local"));
-    }
-
-    #[test]
-    fn strict_ai_key_clear_fails_when_the_keyring_fails_and_no_key_is_in_plain_text() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml::default());
-
-        let unreadable = write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai",
-            None,
-            true,
-            |_| Err("keyring locked".to_string()),
-            |_, _| panic!("an unreadable keyring item is never deleted"),
-        );
-        let refused = write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai",
-            None,
-            true,
-            |_| Ok(Some("sk-official".to_string())),
-            |_, _| Err("keyring refused".to_string()),
-        );
-
-        assert_eq!(unreadable, Err("keyring locked".to_string()));
-        assert_eq!(refused, Err("keyring refused".to_string()));
-    }
-
-    #[test]
-    fn strict_ai_key_write_uses_secrets_toml_in_portable_mode() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml {
-            ai_key_openai: Some("sk-official".to_string()),
-            ..AppConfigToml::default()
-        });
-
-        write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai-compatible",
-            Some("sk-official".to_string()),
-            false,
-            |_| panic!("portable mode never touches the keyring"),
-            |_, _| panic!("portable mode never touches the keyring"),
-        )
-        .expect("copy");
-        write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "openai",
-            None,
-            false,
-            |_| panic!("portable mode never touches the keyring"),
-            |_, _| panic!("portable mode never touches the keyring"),
-        )
-        .expect("clear");
-
-        let config = read_config_files_verified(&config_path, &secrets_path).expect("read");
-        assert!(config.ai_key_openai.is_none());
-        assert_eq!(
-            config.ai_key_openai_compatible.as_deref(),
-            Some("sk-official")
-        );
-        assert!(read_config_toml(&config_path)
-            .ai_key_openai_compatible
-            .is_none());
-    }
-
-    #[test]
-    fn strict_ai_key_ports_reject_an_unknown_provider() {
-        let (_dir, config_path, secrets_path) = seeded_ai_key_paths(AppConfigToml::default());
-
-        assert!(
-            read_ai_key_strict_paths_with(&config_path, &secrets_path, "mystery", |_| Ok(None))
-                .is_err()
-        );
-        assert!(write_ai_key_strict_paths_with(
-            &config_path,
-            &secrets_path,
-            "mystery",
-            None,
-            true,
-            |_| Ok(None),
-            |_, _| Ok(()),
-        )
-        .is_err());
     }
 }

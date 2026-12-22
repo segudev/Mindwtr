@@ -1,21 +1,13 @@
-import { clearAttachmentUploadGiveUps, generateUUID, normalizeCloudProvider, type CloudProvider } from '@mindwtr/core';
+import { clearAttachmentUploadGiveUps, generateUUID } from '@mindwtr/core';
 
-import { logWarn } from './app-log';
-import type { CloudConfig, WebDavConfig } from './sync-attachment-backends';
+import type { CloudConfig } from './sync-attachment-backends';
 import { normalizeSyncBackend, type SyncBackend } from './sync-service-utils';
 
 export const SYNC_BACKEND_KEY = 'mindwtr-sync-backend';
-export const WEBDAV_URL_KEY = 'mindwtr-webdav-url';
-export const WEBDAV_USERNAME_KEY = 'mindwtr-webdav-username';
-export const WEBDAV_PASSWORD_KEY = 'mindwtr-webdav-password';
-export const WEBDAV_ALLOW_INSECURE_HTTP_KEY = 'mindwtr-webdav-allow-insecure-http';
-export const WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY = 'mindwtr-webdav-allow-weak-fingerprint';
 export const CLOUD_URL_KEY = 'mindwtr-cloud-url';
 export const CLOUD_TOKEN_KEY = 'mindwtr-cloud-token';
 export const CLOUD_ALLOW_INSECURE_HTTP_KEY = 'mindwtr-cloud-allow-insecure-http';
 export const CLOUD_REMEMBER_TOKEN_KEY = 'mindwtr-cloud-remember-token';
-export const CLOUD_PROVIDER_KEY = 'mindwtr-cloud-provider';
-const DEFAULT_DROPBOX_APP_KEY = String(import.meta.env.VITE_DROPBOX_APP_KEY || '').trim();
 const BROWSER_CONFIGURATION_GENERATION = 'mindwtr-browser-sync-configuration-generation';
 export const getBrowserSyncConfigurationGeneration = (): string => localStorage.getItem(BROWSER_CONFIGURATION_GENERATION) || '';
 const invalidateBrowserConfiguration = () => localStorage.setItem(BROWSER_CONFIGURATION_GENERATION, generateUUID());
@@ -38,46 +30,6 @@ export const getSyncBackendLocal = (): SyncBackend => {
 const setSyncBackendLocal = (backend: SyncBackend) => {
     invalidateBrowserConfiguration();
     localStorage.setItem(SYNC_BACKEND_KEY, backend);
-};
-
-export const getWebDavConfigLocal = (): WebDavConfig => {
-    const password = sessionStorage.getItem(WEBDAV_PASSWORD_KEY) || '';
-    return {
-        url: localStorage.getItem(WEBDAV_URL_KEY) || '',
-        username: localStorage.getItem(WEBDAV_USERNAME_KEY) || '',
-        password,
-        hasPassword: Boolean(password),
-        allowInsecureHttp: localStorage.getItem(WEBDAV_ALLOW_INSECURE_HTTP_KEY) === 'true',
-        allowWeakFingerprint: localStorage.getItem(WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY) !== 'false',
-    };
-};
-
-type WebDavConfigWrite = {
-    url: string;
-    username?: string;
-    password?: string;
-    allowInsecureHttp?: boolean;
-    allowWeakFingerprint?: boolean;
-    replacePassword?: boolean;
-};
-
-const setWebDavConfigLocal = (config: WebDavConfigWrite) => {
-    invalidateBrowserConfiguration();
-    if (!config.url && getSyncBackendLocal() === 'webdav') setSyncBackendLocal('off');
-    localStorage.setItem(WEBDAV_URL_KEY, config.url);
-    localStorage.setItem(WEBDAV_USERNAME_KEY, config.username || '');
-    localStorage.setItem(WEBDAV_ALLOW_INSECURE_HTTP_KEY, config.allowInsecureHttp === true ? 'true' : 'false');
-    localStorage.setItem(WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY, config.allowWeakFingerprint === false ? 'false' : 'true');
-    if (!config.url || config.replacePassword === true) {
-        if (!config.url) localStorage.removeItem(WEBDAV_PASSWORD_KEY);
-        if (config.password) {
-            sessionStorage.setItem(WEBDAV_PASSWORD_KEY, config.password);
-        } else {
-            sessionStorage.removeItem(WEBDAV_PASSWORD_KEY);
-        }
-    } else if (config.password) {
-        sessionStorage.setItem(WEBDAV_PASSWORD_KEY, config.password);
-    }
 };
 
 export const getCloudConfigLocal = (): CloudConfig => {
@@ -121,28 +73,6 @@ const setCloudConfigLocal = (config: { url: string; token?: string; allowInsecur
     }
 };
 
-const getCloudProviderLocal = (): CloudProvider => {
-    return normalizeCloudProvider(localStorage.getItem(CLOUD_PROVIDER_KEY));
-};
-
-const setCloudProviderLocal = (provider: CloudProvider) => {
-    invalidateBrowserConfiguration();
-    localStorage.setItem(CLOUD_PROVIDER_KEY, normalizeCloudProvider(provider));
-};
-
-const parsePersistedCloudProvider = (value: string): CloudProvider => {
-    if (value === 'selfhosted' || value === 'dropbox') return value;
-    throw new Error(`Invalid persisted cloud provider: ${value}`);
-};
-
-const getDropboxAppKeyLocal = (): string => {
-    return DEFAULT_DROPBOX_APP_KEY;
-};
-
-const setDropboxAppKeyLocal = (_value: string) => {
-
-};
-
 export async function readSyncBackend(deps: ConfigDeps): Promise<SyncBackend> {
     if (!deps.isTauriRuntimeEnv()) return getSyncBackendLocal();
     await deps.maybeMigrateLegacyLocalStorageToConfig();
@@ -167,73 +97,6 @@ export async function writeSyncBackend(backend: SyncBackend, deps: ConfigWriteDe
         await deps.startFileWatcher();
     } catch (error) {
         deps.reportError('Failed to set sync backend', error);
-        throw error;
-    }
-}
-
-export async function readWebDavConfig(
-    deps: ConfigDeps,
-    options?: { silent?: boolean; required?: boolean },
-): Promise<WebDavConfig> {
-    if (!deps.isTauriRuntimeEnv()) return getWebDavConfigLocal();
-    await deps.maybeMigrateLegacyLocalStorageToConfig();
-    try {
-        return await deps.invokeNative<WebDavConfig>('get_webdav_config');
-    } catch (error) {
-        if (!options?.silent) {
-            deps.reportError('Failed to get WebDAV config', error);
-        }
-        if (options?.required) {
-            void logWarn('WebDAV sync stopped before probing unreadable settings', {
-                scope: 'sync', extra: { releaseCheck: 'v1.3.10/webdav-config-read', outcome: 'unavailable' },
-            });
-            throw new Error('Could not read the saved WebDAV settings. Open Sync settings and save your WebDAV credentials again.');
-        }
-        return { url: '', username: '', hasPassword: false, allowInsecureHttp: false, allowWeakFingerprint: true };
-    }
-}
-
-export async function writeWebDavConfig(
-    config: WebDavConfigWrite,
-    deps: ConfigDeps,
-): Promise<void> {
-    if (!deps.isTauriRuntimeEnv()) {
-        setWebDavConfigLocal(config);
-        clearAttachmentUploadGiveUps();
-        return;
-    }
-    const capturedLegacy = !config.url ? new Map([
-        WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY, WEBDAV_PASSWORD_KEY,
-        WEBDAV_ALLOW_INSECURE_HTTP_KEY, WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY, SYNC_BACKEND_KEY,
-    ].map((field) => [field, localStorage.getItem(field)])) : null;
-    const capturedSessionPassword = capturedLegacy ? sessionStorage.getItem(WEBDAV_PASSWORD_KEY) : null;
-    const retireLegacy = () => {
-
-        for (const [field, value] of capturedLegacy ?? []) {
-            if (field === SYNC_BACKEND_KEY && value !== 'webdav') continue;
-            if (localStorage.getItem(field) === value) localStorage.removeItem(field);
-        }
-        if (sessionStorage.getItem(WEBDAV_PASSWORD_KEY) === capturedSessionPassword) sessionStorage.removeItem(WEBDAV_PASSWORD_KEY);
-    };
-    try {
-        await deps.invokeNative('set_webdav_config', {
-            url: config.url,
-            username: config.username || '',
-            password: config.password || '',
-            allowInsecureHttp: config.allowInsecureHttp === true,
-            allowWeakFingerprint: config.allowWeakFingerprint,
-            replacePassword: config.replacePassword === true,
-        });
-        clearAttachmentUploadGiveUps();
-        if (!config.url) retireLegacy();
-    } catch (error) {
-        if (!config.url) {
-            try {
-                const persisted = await deps.invokeNative<WebDavConfig>('get_webdav_config');
-                if (!persisted.url && !persisted.username && persisted.hasPassword === false) retireLegacy();
-            } catch {                                                                               }
-        }
-        deps.reportError('Failed to set WebDAV config', error);
         throw error;
     }
 }
@@ -274,53 +137,6 @@ export async function writeCloudConfig(
         deps.reportError('Failed to set Self-Hosted config', error);
         throw error;
     }
-}
-
-export async function readCloudProvider(deps: ConfigDeps): Promise<CloudProvider> {
-    if (!deps.isTauriRuntimeEnv()) return getCloudProviderLocal();
-    await deps.maybeMigrateLegacyLocalStorageToConfig();
-    try {
-        const provider = await deps.invokeNative<string>('get_sync_cloud_provider');
-        return parsePersistedCloudProvider(provider);
-    } catch (error) {
-        deps.reportError('Failed to get cloud sync provider', error);
-        throw error;
-    }
-}
-
-export async function writeCloudProvider(provider: CloudProvider, deps: ConfigDeps): Promise<void> {
-    const normalizedProvider = normalizeCloudProvider(provider);
-    if (!deps.isTauriRuntimeEnv()) {
-        setCloudProviderLocal(normalizedProvider);
-        clearAttachmentUploadGiveUps();
-        return;
-    }
-    await deps.maybeMigrateLegacyLocalStorageToConfig();
-    try {
-        await deps.invokeNative('set_sync_cloud_provider', { provider: normalizedProvider });
-        const persistedProvider = parsePersistedCloudProvider(
-            await deps.invokeNative<string>('get_sync_cloud_provider'),
-        );
-        if (persistedProvider !== normalizedProvider) {
-            throw new Error('Cloud sync provider did not persist correctly');
-        }
-        clearAttachmentUploadGiveUps();
-
-
-        localStorage.removeItem(CLOUD_PROVIDER_KEY);
-    } catch (error) {
-        deps.reportError('Failed to set cloud sync provider', error);
-        throw error;
-    }
-}
-
-export async function readDropboxAppKey(): Promise<string> {
-    return getDropboxAppKeyLocal();
-}
-
-export async function writeDropboxAppKey(value: string): Promise<void> {
-    setDropboxAppKeyLocal(value);
-    clearAttachmentUploadGiveUps();
 }
 
 export async function readSyncPath(deps: ConfigDeps): Promise<string> {

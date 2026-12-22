@@ -1,29 +1,20 @@
-
-
-
 import type { AppData, Attachment } from './types';
 import { ATTACHMENTS_DIR_NAME, getBaseSyncUrl, getCloudBaseUrl } from './attachment-paths';
 import { runAttachmentCleanupLifecycle } from './attachment-cleanup';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
 import { decodeUriSafe } from './async-utils';
 import { cloudDeleteFile } from './cloud';
-import { DropboxConflictError } from './dropbox';
-import { isSyncRemoteMutationFenceError } from './sync-remote-fence';
 import { getErrorStatus } from './sync-runtime-utils';
 import { sanitizeAttachmentUriForSyncMerge } from './sync-normalization';
-import { isWebdavRemoteWriteConflictError, normalizeStrongWebdavEtag, webdavDeleteFileVersioned, webdavHeadFile } from './webdav';
-import { getMobileCloudRequestOptions, getMobileWebDavRequestOptions } from './mobile-sync-utils';
+import { getMobileCloudRequestOptions } from './mobile-sync-utils';
 import type { MobileAttachmentFileSystemPort } from './mobile-attachment-files';
 import type { MobileSyncAttachmentCleanupOptions } from './mobile-sync-service';
 
 const ATTACHMENT_CLEANUP_BATCH_LIMIT = 25;
 
-
 export type MobileAttachmentCleanupCoreFunctions = {
   getBaseSyncUrl: typeof getBaseSyncUrl;
   getCloudBaseUrl: typeof getCloudBaseUrl;
-  webdavHeadFile: typeof webdavHeadFile;
-  webdavDeleteFileVersioned: typeof webdavDeleteFileVersioned;
   cloudDeleteFile: typeof cloudDeleteFile;
 };
 
@@ -31,7 +22,6 @@ export type MobileAttachmentCleanupHost = {
   fs: Pick<MobileAttachmentFileSystemPort, 'documentDirectory' | 'cacheDirectory' | 'delete' | 'deleteUnlessKept'>;
   retireLocalAttachment?(attachmentID: string, targetURI: string, keep: () => boolean): Promise<boolean>;
 
-  isDropboxConflictError?(error: unknown): boolean;
   core?: Partial<MobileAttachmentCleanupCoreFunctions>;
 };
 
@@ -47,13 +37,9 @@ export const runMobileAttachmentCleanup = async (
   const core: MobileAttachmentCleanupCoreFunctions = {
     getBaseSyncUrl,
     getCloudBaseUrl,
-    webdavHeadFile,
-    webdavDeleteFileVersioned,
     cloudDeleteFile,
     ...host.core,
   };
-  const isDropboxConflictError = host.isDropboxConflictError
-    ?? ((error: unknown) => error instanceof DropboxConflictError);
 
   const getManagedAttachmentCleanupPrefixes = (): string[] => {
     return [host.fs.documentDirectory(), host.fs.cacheDirectory()]
@@ -102,45 +88,11 @@ export const runMobileAttachmentCleanup = async (
     }
   };
 
-  const isWebdavBackend = options.backend === 'webdav' && Boolean(options.webdavConfig?.url);
-  const isCloudBackend = options.backend === 'cloud'
-    && options.cloudProvider === 'selfhosted'
+  const isCloudBackend = (options.backend === 'cloud')
     && Boolean(options.cloudConfig?.url);
-  const isDropboxBackend = options.backend === 'cloud' && options.cloudProvider === 'dropbox';
-  const canAttemptRemoteDelete = Boolean(
-    isWebdavBackend
-    || isCloudBackend
-    || isDropboxBackend
-  );
-  const deleteRemoteAttachment = canAttemptRemoteDelete
+  const deleteRemoteAttachment = isCloudBackend
     ? async (target: { cloudKey: string }) => {
-      if (isWebdavBackend && options.webdavConfig) {
-        const baseSyncUrl = core.getBaseSyncUrl(options.webdavConfig.url);
-        const targetUrl = baseSyncUrl + '/' + target.cloudKey;
-        const metadata = await core.webdavHeadFile(targetUrl, {
-          ...getMobileWebDavRequestOptions(options.webdavConfig.allowInsecureHttp),
-          username: options.webdavConfig.username,
-          password: options.webdavConfig.password,
-          timeoutMs: 30_000,
-          fetcher: options.fetcher,
-        });
-        if (!metadata.exists) {
-          const missing = new Error('WebDAV attachment is already missing');
-          (missing as Error & { status?: number }).status = 404;
-          throw missing;
-        }
-        const etag = normalizeStrongWebdavEtag(metadata.etag);
-        if (!etag) throw new Error('WebDAV attachment version is unavailable; refusing an unconditional delete');
-        options.ensureLocalSnapshotFresh();
-        await options.assertRemoteMutationFenceHeld?.(35_000);
-        await core.webdavDeleteFileVersioned(targetUrl, etag, {
-          ...getMobileWebDavRequestOptions(options.webdavConfig.allowInsecureHttp),
-          username: options.webdavConfig.username,
-          password: options.webdavConfig.password,
-          timeoutMs: 30_000,
-          fetcher: options.fetcher,
-        });
-      } else if (isCloudBackend && options.cloudConfig) {
+      if (options.cloudConfig) {
         const baseSyncUrl = core.getCloudBaseUrl(options.cloudConfig.url);
         options.ensureLocalSnapshotFresh();
         await core.cloudDeleteFile(baseSyncUrl + '/' + target.cloudKey, {
@@ -149,12 +101,6 @@ export const runMobileAttachmentCleanup = async (
           timeoutMs: 30_000,
           fetcher: options.fetcher,
         });
-      } else if (isDropboxBackend) {
-        options.ensureLocalSnapshotFresh();
-        await options.deleteDropboxAttachment(
-          target.cloudKey,
-          options.ensureLocalSnapshotFresh,
-        );
       }
     }
     : undefined;
@@ -167,20 +113,14 @@ export const runMobileAttachmentCleanup = async (
     deleteLocalAttachment: deleteAttachmentFile,
     deleteRemoteAttachment,
 
-
     shouldRetainRemoteAttachment: options.backend === 'file' ? () => true : undefined,
-    isRemoteMissingError: (error) => options.isRemoteMissingError(error) || getErrorStatus(error) === 404,
+    isRemoteMissingError: (error) => getErrorStatus(error) === 404,
     onRemoteAttachmentMissing: (target) => {
       options.logSyncInfo('Remote attachment already missing during cleanup', {
         cloudKey: target.cloudKey,
       });
     },
     onRemoteDeleteError: (_target, error) => {
-      if (
-        isSyncRemoteMutationFenceError(error)
-        || isWebdavRemoteWriteConflictError(error)
-        || isDropboxConflictError(error)
-      ) throw error;
       options.logSyncWarning('Failed to delete remote attachment', error);
     },
     onBatchLimitReached: ({ limit, total, fresh }) => {

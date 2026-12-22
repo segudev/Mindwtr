@@ -15,7 +15,7 @@ function readWidth() {
 }
 
 export function ThingsSidebarFrame({ children }: { children: ReactNode }) {
-    const { language } = useLanguage();
+    useLanguage();
     const [preferred, setPreferred] = useState(readWidth);
     const [viewport, setViewport] = useState(viewportWidth);
     const drag = useRef<{ x: number; width: number } | null>(null);
@@ -39,7 +39,7 @@ export function ThingsSidebarFrame({ children }: { children: ReactNode }) {
         <aside className="things-sidebar" style={{ width }}>
             {children}
             <div className="things-sidebar-divider" role="separator" aria-orientation="vertical"
-                aria-label={thingsLabel('sidebar', language)} tabIndex={0}
+                aria-label={thingsLabel('sidebar')} tabIndex={0}
                 aria-valuemin={minWidth} aria-valuemax={limit} aria-valuenow={width}
                 onDoubleClick={() => save()}
                 onKeyDown={event => {

@@ -1,6 +1,3 @@
-
-
-
 import type { AppData, Attachment } from './types';
 import { ATTACHMENTS_DIR_NAME, extractExtension } from './attachment-paths';
 import {
@@ -15,24 +12,13 @@ import { collectAttachmentsById, type LocalAttachmentPresence } from './attachme
 import type { LocalFileStat } from './attachment-change-detection';
 import { createAttachmentUploadFailureLedger } from './attachment-upload-refusal';
 import { decodeUriSafe } from './async-utils';
-import { isSandboxMode } from './sandbox';
 import { sanitizeAttachmentUriForSyncMerge } from './sync-normalization';
-import { createWebdavDownloadBackoff } from './sync-runtime-utils';
 import { readSyncLocationScope } from './sync-encryption-local-state';
 import { ATTACHMENT_PRESENCE_RECONCILE_KEY, CLOUD_ALLOW_INSECURE_HTTP_KEY, CLOUD_TOKEN_KEY, CLOUD_URL_KEY, type SyncKeyValueStoragePort } from './sync-storage-keys';
-import { isLikelyFilePath, loadWebDavSyncConfig, runDropboxAuthorized as runCoreDropboxAuthorized, type MobileWebDavStoredConfig } from './mobile-sync-utils';
-import type { MobileCloudSyncConfig, MobileSyncDropboxAuthPort, MobileSyncLogPort } from './mobile-sync-service';
+import { isLikelyFilePath,    } from './mobile-sync-utils';
+import type { MobileCloudSyncConfig,  MobileSyncLogPort } from './mobile-sync-service';
 
 export const DEFAULT_ATTACHMENT_CONTENT_TYPE = 'application/octet-stream';
-export const WEBDAV_ATTACHMENT_RETRY_OPTIONS = { maxAttempts: 5, baseDelayMs: 2000, maxDelayMs: 60_000 };
-export const WEBDAV_ATTACHMENT_MIN_INTERVAL_MS = 400;
-export const WEBDAV_ATTACHMENT_COOLDOWN_MS = 60_000;
-export const WEBDAV_ATTACHMENT_MAX_DOWNLOADS_PER_SYNC = 10;
-export const WEBDAV_ATTACHMENT_MAX_UPLOADS_PER_SYNC = 10;
-export const WEBDAV_ATTACHMENT_MISSING_BACKOFF_MS = 15 * 60_000;
-export const WEBDAV_ATTACHMENT_ERROR_BACKOFF_MS = 2 * 60_000;
-export const DROPBOX_ATTACHMENT_MAX_DOWNLOADS_PER_SYNC = 10;
-export const DROPBOX_ATTACHMENT_MAX_UPLOADS_PER_SYNC = 10;
 export const ATTACHMENT_LOCAL_MIGRATION_MAX_PER_SYNC = 3;
 
 export const FILE_BACKEND_VALIDATION_CONFIG = {
@@ -40,17 +26,13 @@ export const FILE_BACKEND_VALIDATION_CONFIG = {
   blockedMimeTypes: [],
 };
 
-
 export const getManagedAttachmentFileName = (attachment: Pick<Attachment, 'id' | 'title' | 'uri'>): string => (
   `${attachment.id}${extractExtension(attachment.title) || extractExtension(attachment.uri)}`
 );
 
-
 const ATTACHMENT_TEMP_FILE_PREFIX = '.mindwtr-attachment-write-';
 
-
 export type MobileAttachmentFileInfo = { exists?: boolean; isDirectory?: boolean; size?: number; modificationTime?: number };
-
 
 export type MobileAttachmentSafPort = {
 
@@ -58,17 +40,14 @@ export type MobileAttachmentSafPort = {
 
   makeDirectory(parentUri: string, name: string): Promise<string>;
 
-
   createFile?(parentUri: string, name: string, mimeType: string): Promise<string>;
 
   writeBytes?(uri: string, bytes: Uint8Array): Promise<void>;
-
 
   listChildren?(uri: string): Promise<{ uri: string; name: string | null; size?: number | null; mime?: string | null }[]>;
 
   stat?(uri: string): Promise<{ name: string | null } | null>;
 };
-
 
 const listSafEntries = async (saf: MobileAttachmentSafPort, dirUri: string): Promise<Map<string, { uri: string; size: number | null; directory: boolean }>> => {
   const entries = saf.listChildren
@@ -89,16 +68,13 @@ const listSafEntries = async (saf: MobileAttachmentSafPort, dirUri: string): Pro
   return byName;
 };
 
-
 export const listSafEntriesByName = async (saf: MobileAttachmentSafPort, dirUri: string): Promise<Map<string, string>> => (
   new Map([...(await listSafEntries(saf, dirUri))].map(([name, entry]) => [name, entry.uri]))
 );
 
-
 export const getSafDocumentName = async (saf: MobileAttachmentSafPort, uri: string): Promise<string> => (
   (saf.stat ? (await saf.stat(uri))?.name : null) || getSafLeafName(uri)
 );
-
 
 export type MobileAttachmentFileSystemPort = {
 
@@ -119,11 +95,9 @@ export type MobileAttachmentFileSystemPort = {
 
   delete(uri: string): Promise<void>;
 
-
   deleteUnlessKept?(uri: string, keep: () => boolean): Promise<boolean>;
 
   saf(): MobileAttachmentSafPort | null;
-
 
   sha256?(uri: string): Promise<string>;
 };
@@ -139,11 +113,8 @@ export type AttachmentSafDirectoryEntries =
 export type PersistAttachmentOutcome = {
   attachment: Attachment;
 
-
   status: 'copied' | 'already-local' | 'not-applicable' | 'failed';
 };
-
-export type DropboxAccessTokenResolver = (forceRefresh: boolean) => Promise<string>;
 
 export const isHttpAttachmentUri = (uri: string): boolean => /^https?:\/\//i.test(uri);
 export const isContentAttachmentUri = (uri: string): boolean => uri.startsWith('content://');
@@ -165,7 +136,6 @@ export const getSafLeafName = (value: string): string => {
   return lastSeparator >= 0 ? stripped.slice(lastSeparator + 1) : stripped;
 };
 
-
 export const toAttachmentArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
   if (bytes.buffer instanceof ArrayBuffer && bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength) {
     return bytes.buffer;
@@ -181,7 +151,6 @@ const buildTempUri = (targetUri: string): string => {
   const suffix = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 14).padEnd(12, '0')}`;
   return `${parent}${ATTACHMENT_TEMP_FILE_PREFIX}${suffix}.tmp`;
 };
-
 
 const FS_ERROR_CODE_PATTERN = /\b(EACCES|EPERM|ENOENT|ENOSPC|EEXIST|EISDIR|ENOTDIR|EROFS|EBUSY|EIO|EMFILE|ENFILE|EXDEV)\b/;
 
@@ -199,13 +168,10 @@ const isExplicitLocalFileNotFoundError = (error: unknown): boolean => {
   return /(?:^|\b)ENOENT(?:\b|$)|no such file or directory|file not found/i.test(message);
 };
 
-
 const isTraversalFreeAttachmentUri = (uri: string): boolean =>
   Boolean(sanitizeAttachmentUriForSyncMerge(uri));
 
-
 export type MobileAttachmentFilesCoreFunctions = {
-  isSandboxMode: typeof isSandboxMode;
 };
 
 export type MobileAttachmentFilesHost = {
@@ -217,19 +183,12 @@ export type MobileAttachmentFilesHost = {
   log: Pick<MobileSyncLogPort, 'info' | 'warn' | 'sanitize'>;
 
   fetch: typeof fetch;
-  dropboxAuth: Pick<MobileSyncDropboxAuthPort, 'getValidAccessToken' | 'forceRefreshAccessToken'>;
   core?: Partial<MobileAttachmentFilesCoreFunctions>;
 };
 
 export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => {
-  const core: MobileAttachmentFilesCoreFunctions = { isSandboxMode, ...host.core };
   const { fs } = host;
   const uploadFailures = createAttachmentUploadFailureLedger();
-  const webdavDownloadBackoff = createWebdavDownloadBackoff({
-    missingBackoffMs: WEBDAV_ATTACHMENT_MISSING_BACKOFF_MS,
-    errorBackoffMs: WEBDAV_ATTACHMENT_ERROR_BACKOFF_MS,
-  });
-
 
   const describeErrorForLog = (error: unknown, knownUris: string[]): string => {
     let text = error instanceof Error ? error.message : String(error);
@@ -239,7 +198,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
         if (form) text = text.split(form).join(describeAttachmentUriForLog(uri));
       }
     }
-
 
     const start = /(^|[\s'"(=:])['"]?(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|\/)/.exec(text);
     if (!start) return text;
@@ -266,27 +224,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
 
   const logAttachmentInfo = (message: string, extra?: Record<string, string>) => {
     void host.log.info(message, { scope: 'attachment', extra });
-  };
-
-  const getWebdavDownloadBackoff = (attachmentId: string): number | null => {
-    return webdavDownloadBackoff.getBlockedUntil(attachmentId);
-  };
-
-  const setWebdavDownloadBackoff = (attachmentId: string, error: unknown): void => {
-    webdavDownloadBackoff.setFromError(attachmentId, error);
-  };
-
-  const clearWebdavDownloadBackoff = (attachmentId: string): void => {
-    webdavDownloadBackoff.deleteEntry(attachmentId);
-  };
-
-
-  const clearWebdavDownloadBackoffs = (): void => {
-    webdavDownloadBackoff.clear();
-  };
-
-  const pruneWebdavDownloadBackoff = (): void => {
-    webdavDownloadBackoff.prune();
   };
 
   const readFileAsBytes = async (uri: string): Promise<Uint8Array> => {
@@ -373,23 +310,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     }
   };
 
-  const runDropboxAuthorized = async <T,>(
-    dropboxClientId: string,
-    operation: (accessToken: string) => Promise<T>,
-    fetcher: typeof fetch = host.fetch,
-    resolveAccessToken?: DropboxAccessTokenResolver,
-  ): Promise<T> => {
-    const resolver: DropboxAccessTokenResolver = resolveAccessToken ?? ((forceRefresh) => forceRefresh
-      ? host.dropboxAuth.forceRefreshAccessToken(dropboxClientId, fetcher)
-      : host.dropboxAuth.getValidAccessToken(dropboxClientId, fetcher));
-    return runCoreDropboxAuthorized(resolver, operation);
-  };
-
-  const loadWebDavConfig = async (): Promise<MobileWebDavStoredConfig | null> => loadWebDavSyncConfig(
-    { getItem: (key) => host.storage.getItem(key) },
-    (key) => host.getSecureConfigValue(key),
-  );
-
   const loadCloudConfig = async (): Promise<MobileCloudSyncConfig | null> => {
     const [url, token, allowInsecureHttp] = await Promise.all([
       host.storage.getItem(CLOUD_URL_KEY),
@@ -425,12 +345,11 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     return dir;
   };
 
-
   const deleteManagedAttachmentFile = async (
     attachment: Attachment,
     options?: { keep?: () => boolean },
   ): Promise<boolean> => {
-    if (core.isSandboxMode()) return false;
+    
     if (attachment.kind !== 'file' || !attachment.uri || !attachment.id) return false;
     const dir = await getAttachmentsDir();
     if (!dir || !attachment.uri.startsWith(dir)) return false;
@@ -547,7 +466,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     }
     if (!attachmentsDirUri) {
 
-
       if (readableCandidates.length === 0) return null;
       for (const candidate of readableCandidates) {
         try {
@@ -601,7 +519,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     return entriesByName;
   };
 
-
   const inspectSafDirectoryEntriesByName = async (
     dirUri: string,
   ): Promise<AttachmentSafDirectoryEntries> => {
@@ -652,13 +569,11 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     }
   };
 
-
   const statAttachmentFile = async (uri: string): Promise<LocalFileStat | null> => {
     if (uri.startsWith('content://')) return null;
     try {
       const info = await fs.getInfo(uri);
       if (!info.exists || typeof info.size !== 'number' || typeof info.modificationTime !== 'number') return null;
-
 
       return { mtimeMs: Math.round(info.modificationTime * 1000), size: info.size };
     } catch (error) {
@@ -680,17 +595,14 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     }
   };
 
-
   const canUploadAttachmentFrom = (uri: string): boolean => {
     const attachmentsDir = getManagedAttachmentsDir();
     if (!attachmentsDir || !uri.startsWith(attachmentsDir)) return false;
     if (!isTraversalFreeAttachmentUri(uri)) return false;
 
-
     const leaf = uri.slice(attachmentsDir.length).split(/[?#]/, 1)[0];
     return leaf.length > 0 && !leaf.includes('/');
   };
-
 
   const describeAttachmentUriForLog = (uri?: string): string => {
     if (!uri) return 'none';
@@ -700,7 +612,7 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
   };
 
   const persistAttachmentLocallyDetailed = async (attachment: Attachment): Promise<PersistAttachmentOutcome> => {
-    if (core.isSandboxMode()) throw new Error('Unavailable in sandbox');
+    
     if (attachment.kind !== 'file') return { attachment, status: 'not-applicable' };
     const uri = attachment.uri || '';
     if (!uri || isHttpAttachmentUri(uri)) return { attachment, status: 'not-applicable' };
@@ -724,7 +636,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
         return { attachment, status: 'failed' };
       }
       if (targetPresence === 'confirmed-not-found') {
-
 
         await copyFileSafely(uri, targetUri);
       }
@@ -754,7 +665,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
       return { attachment, status: 'failed' };
     }
   };
-
 
   const persistAttachmentLocally = async (attachment: Attachment): Promise<Attachment> => (
     (await persistAttachmentLocallyDetailed(attachment)).attachment
@@ -816,7 +726,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     };
   };
 
-
   const readAttachmentPresenceScope = (): Promise<string | null> => readSyncLocationScope(host.storage);
 
   const readAttachmentPresenceStamp = async (): Promise<AttachmentPresenceStamp | null> => {
@@ -831,7 +740,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     }
   };
 
-
   const isAttachmentPresenceReconciliationDue = async (): Promise<boolean> => {
     const [scope, stamp] = await Promise.all([
       readAttachmentPresenceScope(),
@@ -840,7 +748,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     if (scope === null) return true;
     return !isAttachmentPresenceStampFresh(stamp, scope, Date.now());
   };
-
 
   const markAttachmentPresenceReconciled = async (): Promise<void> => {
     const scope = await readAttachmentPresenceScope();
@@ -852,7 +759,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
       logAttachmentWarn('Failed to record the attachment presence reconciliation stamp', error);
     }
   };
-
 
   const hasCompletedAttachmentPresenceReconciliation = async (): Promise<boolean> => {
     const [scope, stamp] = await Promise.all([
@@ -888,10 +794,8 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
       }
       if (attachment.cloudKey && (!uri || attachment.localStatus === 'missing' || attachment.localStatus === 'downloading')) {
 
-        if (attachment.localStatus !== 'downloading' && getWebdavDownloadBackoff(attachment.id) !== null) continue;
         return true;
       }
-
 
       if (options.contentCheckEnabled && attachment.cloudKey && hasLocalUri && attachment.localStatus === 'available') {
         if (
@@ -916,7 +820,6 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
       }
     }
 
-
     return hasReconcilableSteadyState && await isAttachmentPresenceReconciliationDue();
   };
 
@@ -924,16 +827,9 @@ export const createMobileAttachmentFiles = (host: MobileAttachmentFilesHost) => 
     uploadFailures,
     logAttachmentWarn,
     logAttachmentInfo,
-    getWebdavDownloadBackoff,
-    setWebdavDownloadBackoff,
-    clearWebdavDownloadBackoff,
-    clearWebdavDownloadBackoffs,
-    pruneWebdavDownloadBackoff,
     readAttachmentBytesForUpload,
     writeBytesSafely,
     copyFileSafely,
-    runDropboxAuthorized,
-    loadWebDavConfig,
     loadCloudConfig,
     getManagedAttachmentsDir,
     getAttachmentsDir,

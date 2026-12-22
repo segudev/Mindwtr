@@ -1,6 +1,3 @@
-
-
-
 import { CALENDAR_PUSH_SYNC_CONCURRENCY, createCalendarPushScheduler } from './calendar-push-scheduler';
 import {
     resolveCalendarPushTaskDate,
@@ -13,7 +10,6 @@ import { hasTimeComponent, safeFormatDate, safeParseDate } from './date';
 import type { CalendarLogContext, DeviceCalendar, DeviceCalendarReader } from './external-calendar-feeds';
 import { isProjectedRecurringTask } from './recurrence';
 import { resolveFeatureFlags } from './resolve-feature-flags';
-import { isSandboxMode } from './sandbox';
 import type { CalendarSyncEntry } from './sqlite-adapter';
 import type { useTaskStore } from './store';
 import { nameNotifyListener } from './store-notify-profiler';
@@ -25,7 +21,6 @@ export const CALENDAR_PUSH_CALENDAR_ID_KEY = 'mindwtr:calendar-push-sync:calenda
 export const CALENDAR_PUSH_TARGET_ID_KEY = 'mindwtr:calendar-push-sync:target-calendar-id';
 export const CALENDAR_PUSH_COLOR_KEY = 'mindwtr:calendar-push-sync:color';
 export const CALENDAR_PUSH_INCLUDE_START_DATES_KEY = 'mindwtr:calendar-push-sync:include-start-dates';
-
 
 export const CALENDAR_PUSH_PENDING_KEY = 'mindwtr:calendar-push-sync:pending-calendar';
 export const CALENDAR_PUSH_CREATION_INTENT_KEY = 'mindwtr:calendar-push-sync:creation-intent';
@@ -48,7 +43,6 @@ function parseCalendarCreationIntent(raw: string): CalendarCreationIntent {
     }
     return intent;
 }
-
 
 export function matchesCalendarPushCreationIntentRevision(raw: string | null, expected: string | null | undefined): boolean {
     if (raw === null || deterministicHash128Hex(raw) === expected) return true;
@@ -93,7 +87,6 @@ type CalendarPushTarget = {
 
 export type DeviceCalendarSource = { id?: string; name?: string; type?: string; isLocalAccount?: boolean };
 
-
 export type DeviceCalendarDetails = {
     title: string;
     color: string;
@@ -107,7 +100,6 @@ export type DeviceCalendarDetails = {
     isSynced?: boolean;
 };
 
-
 export type CalendarPushEventDetails = {
     title: string;
     startDate: Date;
@@ -120,9 +112,7 @@ export type CalendarPushEventDetails = {
     endTimeZone?: string;
 };
 
-
 export type CalendarPushEventIdentity = { taskId: string; calendarId: string };
-
 
 export type DeviceCalendarWriter = DeviceCalendarReader & {
 
@@ -245,7 +235,6 @@ function isMindwtrNamedCalendar(calendar: DeviceCalendar): boolean {
 function isStoredMindwtrManagedCalendar(calendar: DeviceCalendar, storedCalendarId: string | null): boolean {
     return Boolean(storedCalendarId && calendar.id === storedCalendarId);
 }
-
 
 const managedCalendarName = (marker: string): string => `${MANAGED_CALENDAR_NAME}:${marker}`;
 
@@ -391,27 +380,26 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
     const PLATFORM = host.platform;
     const { storage, calendars: device, syncEntries, log } = host;
 
-
     const getCalendarPushEnabled = async (): Promise<boolean> => {
-        if (isSandboxMode()) return false;
+        
         const val = await storage.getItem(CALENDAR_PUSH_ENABLED_KEY);
         return val === '1';
     };
 
     const setCalendarPushEnabled = async (enabled: boolean): Promise<void> => {
-        if (isSandboxMode()) return;
+        
         await storage.setItem(CALENDAR_PUSH_ENABLED_KEY, enabled ? '1' : '0');
     };
 
     const getCalendarPushTargetCalendarId = async (): Promise<string | null> => {
-        if (isSandboxMode()) return null;
+        
         const value = await storage.getItem(CALENDAR_PUSH_TARGET_ID_KEY);
         const trimmed = value?.trim() ?? '';
         return trimmed.length > 0 ? trimmed : null;
     };
 
     const setCalendarPushTargetCalendarId = async (calendarId: string | null): Promise<void> => {
-        if (isSandboxMode()) return;
+        
         const trimmed = calendarId?.trim() ?? '';
         if (trimmed.length === 0) {
             await storage.removeItem(CALENDAR_PUSH_TARGET_ID_KEY);
@@ -421,32 +409,31 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
     };
 
     const getCalendarPushColor = async (): Promise<string> => {
-        if (isSandboxMode()) return DEFAULT_CALENDAR_PUSH_COLOR;
+        
         const value = await storage.getItem(CALENDAR_PUSH_COLOR_KEY);
         return normalizeCalendarPushColor(value);
     };
 
     const setCalendarPushColor = async (color: string): Promise<string> => {
         const normalized = normalizeCalendarPushColor(color);
-        if (isSandboxMode()) return normalized;
+        
         await storage.setItem(CALENDAR_PUSH_COLOR_KEY, normalized);
         return normalized;
     };
 
     const getCalendarPushIncludeStartDates = async (): Promise<boolean> => {
-        if (isSandboxMode()) return true;
+        
         const val = await storage.getItem(CALENDAR_PUSH_INCLUDE_START_DATES_KEY);
         return val !== '0';
     };
 
     const setCalendarPushIncludeStartDates = async (includeStartDates: boolean): Promise<void> => {
-        if (isSandboxMode()) return;
+        
         await storage.setItem(CALENDAR_PUSH_INCLUDE_START_DATES_KEY, includeStartDates ? '1' : '0');
     };
 
-
     const requestCalendarWritePermission = async (): Promise<boolean> => {
-        if (isSandboxMode()) return false;
+        
         try {
             const { status } = await device.requestPermissions();
             return status === 'granted';
@@ -456,7 +443,7 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
     };
 
     const getCalendarWritePermissionStatus = async (): Promise<'granted' | 'denied' | 'undetermined'> => {
-        if (isSandboxMode()) return 'undetermined';
+        
         try {
             const { status } = await device.getPermissions();
             if (status === 'granted') return 'granted';
@@ -466,7 +453,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
             return 'undetermined';
         }
     };
-
 
     const getStoredCalendarId = (): Promise<string | null> =>
         storage.getItem(CALENDAR_PUSH_CALENDAR_ID_KEY);
@@ -503,7 +489,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
     let pendingDeleteExpectation: string | null = null;
     let pendingColor: Promise<boolean> | null = null;
 
-
     const adoptPendingCalendar = async (calendars: DeviceCalendar[]): Promise<string | null> => {
         const marker = await storage.getItem(CALENDAR_PUSH_PENDING_KEY);
         if (!marker) return null;
@@ -532,7 +517,7 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
     );
 
     const getCalendarPushTargetCalendars = async (): Promise<CalendarPushTargetCalendar[]> => {
-        if (isSandboxMode()) return [];
+        
         try {
             const [storedCalendarId, calendars] = await Promise.all([
                 getStoredCalendarId(),
@@ -567,9 +552,8 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         }
     };
 
-
     const ensureMindwtrCalendarUnsafe = async (withColor?: string): Promise<string | null> => {
-        if (isSandboxMode()) return null;
+        
         try {
             const storedId = await getStoredCalendarId();
             const intent = host.os() === 'ios' ? await getCreationIntent() : null;
@@ -615,7 +599,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
 
             if (host.os() === 'android') {
 
-
                 const androidSeed = getAndroidManagedCalendarSeed(allCalendars, color);
                 if (!androidSeed) {
                     void log.warn('No owned Android calendar source available; cannot create Mindwtr calendar', {
@@ -648,7 +631,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
                     source,
                 };
             }
-
 
             const marked = host.os() === 'android';
             if (marked) {
@@ -689,7 +671,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         if (pendingEnsure) return pendingEnsure;
         const run = (async () => {
 
-
             if (host.os() === 'ios' && pendingColor) await pendingColor.catch(() => undefined);
             if (pendingDelete) return null;
             return ensureMindwtrCalendarUnsafe(withColor);
@@ -728,9 +709,8 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         return managedId ? { id: managedId } : null;
     };
 
-
     const deleteMindwtrCalendarUnsafe = async (expected?: CalendarPushDeleteExpectation): Promise<void> => {
-        if (isSandboxMode()) return;
+        
         const savedId = await getStoredCalendarId();
         const rawIntent = host.os() === 'ios' ? await storage.getItem(CALENDAR_PUSH_CREATION_INTENT_KEY) : null;
         if (expected) {
@@ -756,7 +736,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
                 await device.deleteCalendar(ownedId);
             } catch (error) {
 
-
                 const stillThere = await device.getCalendars()
                     .then((list) => list.some((calendar) => calendar.id === ownedId), () => true);
                 if (stillThere) {
@@ -768,7 +747,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
                 }
             }
         }
-
 
         const goneIds = new Set([ownedId, savedId, intent?.calendarId].filter((id): id is string => Boolean(id)));
         try {
@@ -803,7 +781,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         });
     };
 
-
     const deleteMindwtrCalendar = (expected?: CalendarPushDeleteExpectation): Promise<void> => {
         const expectation = JSON.stringify(expected ?? null);
         if (pendingDelete) return expectation === pendingDeleteExpectation
@@ -819,7 +796,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         void run.then(() => { pendingDelete = null; }, () => { pendingDelete = null; });
         return run;
     };
-
 
     const buildEventDetails = (task: Task, includeStartDates: boolean): CalendarPushEventDetails => {
         const dateValue = resolveCalendarPushTaskDate(task, { includeStartDates });
@@ -844,7 +820,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
 
         if (hasTimeComponent(dateValue)) {
 
-
             const estimateMinutes = timeEstimateToMinutes(task.timeEstimate, {
                 enabled: resolveFeatureFlags(settings).timeEstimates,
             });
@@ -862,7 +837,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
 
         const os = host.os();
         const startDateOnly = buildAllDayBoundary(startDate, os);
-
 
         const endDate = os === 'android'
             ? buildAllDayBoundary(startDate, os, 1)
@@ -950,7 +924,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         }
     };
 
-
     const runFullCalendarSyncUnsafe = async (): Promise<void> => {
         const enabled = await getCalendarPushEnabled();
         if (!enabled) return;
@@ -990,7 +963,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         });
     };
 
-
     const runPartialCalendarSyncUnsafe = async (taskIds: string[]): Promise<void> => {
         const enabled = await getCalendarPushEnabled();
         if (!enabled) return;
@@ -1011,7 +983,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         });
     };
 
-
     const calendarPushScheduler = createCalendarPushScheduler({
         runFull: () => runFullCalendarSyncUnsafe(),
         runPartial: (taskIds) => runPartialCalendarSyncUnsafe(taskIds),
@@ -1021,18 +992,17 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
     const enqueueCalendarSync = calendarPushScheduler.enqueue;
 
     const runFullCalendarSync = (): Promise<void> => (
-        isSandboxMode() ? Promise.resolve() : calendarPushScheduler.runFull()
+        calendarPushScheduler.runFull()
     );
 
     const runPartialCalendarSync = (taskIds: readonly string[]): Promise<void> => (
-        isSandboxMode() ? Promise.resolve() : calendarPushScheduler.runPartial(taskIds)
+        calendarPushScheduler.runPartial(taskIds)
     );
 
     const scheduleSyncDebounced = (taskIds: string[]): void => {
-        if (isSandboxMode()) return;
+        
         calendarPushScheduler.scheduleDebounced(taskIds);
     };
-
 
     const recreateManagedMindwtrCalendar = async (color: string): Promise<boolean> => {
         let recreatedId: string | null = null;
@@ -1046,9 +1016,8 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         return recreatedId !== null;
     };
 
-
     const updateMindwtrCalendarColorUnsafe = async (color: string): Promise<boolean> => {
-        if (isSandboxMode()) return false;
+        
         const normalized = normalizeCalendarPushColor(color);
         const stored = async (outcome: 'updated' | 'already' | 'deferred'): Promise<boolean> => {
             await setCalendarPushColor(normalized);
@@ -1070,7 +1039,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
             if (!target) return await stored('deferred');
             if ((target.color ?? '').trim().toUpperCase() === normalized) return await stored('already');
             if (!isWritableCalendar(target)) throw new Error('The Mindwtr calendar cannot be changed on this device');
-
 
             if (host.os() === 'android') {
                 if (await recreateManagedMindwtrCalendar(normalized)) return true;
@@ -1103,7 +1071,6 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         return run;
     };
 
-
     let unsubscribeStore: (() => void) | null = null;
 
     const stopCalendarPushSync = (): void => {
@@ -1112,9 +1079,8 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         calendarPushScheduler.cancelPending();
     };
 
-
     const startCalendarPushSync = (): (() => void) => {
-        if (isSandboxMode()) return () => {};
+        
         if (unsubscribeStore) return unsubscribeStore;
 
         let previousTaskMap = buildCalendarSyncTaskMap(host.store.getState()._allTasks);

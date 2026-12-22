@@ -2,18 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 
 import {
     flushPendingSave,
-    canUseJalaliCalendar,
     normalizeDateFormatSetting,
     normalizeTimeFormatSetting,
     normalizeWeekStartPreference,
-    resolveCalendarSystemSetting,
     type AppearanceSettings,
     type AppData,
     type NotificationSettings,
     type WindowSettings,
 } from '@mindwtr/core';
 
-import type { Language } from '../../../contexts/language-context';
 import type { GlobalQuickAddShortcutSetting } from '../../../lib/global-quick-add-shortcut';
 import {
     getLaunchAtStartupEnabled,
@@ -26,7 +23,6 @@ import {
     applyThemeMode,
     resolveDesktopThemeMode,
     resolveNativeTheme,
-    resolveSystemThemeCommandPreference,
     type DesktopThemeMode,
 } from '../../../lib/theme';
 import { coerceDesktopTextSize } from '../../../lib/text-size';
@@ -35,20 +31,15 @@ import { resolveCloseBehavior } from '../../../lib/window-behavior';
 import { invokeNative } from '../../../lib/tauri-invoke';
 import type { SettingsKeyboardWindowProps, SettingsMainPageProps } from './SettingsMainPage';
 
-type MainPageProps = Omit<SettingsMainPageProps, 'languages' | 't' | 'translate'> & SettingsKeyboardWindowProps;
+type MainPageProps = Omit<SettingsMainPageProps, 't' | 'translate'> & SettingsKeyboardWindowProps;
 
 type UseSettingsMainPageOptions = {
     globalQuickAddShortcut: GlobalQuickAddShortcutSetting;
-    isFlatpak: boolean;
-    isLinux: boolean;
-    isMac: boolean;
     isTauri: boolean;
     keybindingStyle: 'vim' | 'emacs' | 'standard';
-    language: Language;
     openHelp: () => void;
     setGlobalQuickAddShortcut: (shortcut: GlobalQuickAddShortcutSetting) => void;
     setKeybindingStyle: (style: 'vim' | 'emacs' | 'standard') => void;
-    setLanguage: (language: Language) => void | Promise<void>;
     settings: AppData['settings'];
     showSaved: () => void;
     updateSettings: (updates: Partial<AppData['settings']>) => Promise<void>;
@@ -56,16 +47,11 @@ type UseSettingsMainPageOptions = {
 
 export function useSettingsMainPage({
     globalQuickAddShortcut,
-    isFlatpak,
-    isLinux,
-    isMac,
     isTauri,
     keybindingStyle,
-    language,
     openHelp,
     setGlobalQuickAddShortcut,
     setKeybindingStyle,
-    setLanguage,
     settings,
     showSaved,
     updateSettings,
@@ -95,14 +81,8 @@ export function useSettingsMainPage({
     const timeFormat = normalizeTimeFormatSetting(settings?.timeFormat);
     const undoNotificationsEnabled = notificationSettings.undoNotificationsEnabled !== false;
     const weekStart = normalizeWeekStartPreference(settings?.weekStart);
-    const systemLocale = typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function'
-        ? Intl.DateTimeFormat().resolvedOptions().locale
-        : '';
-    const showCalendarSystem = canUseJalaliCalendar({ language, systemLocale });
-    const calendarSystem = resolveCalendarSystemSetting(settings?.calendarSystem, { language, systemLocale });
     const windowDecorationsEnabled = windowSettings?.decorations !== false;
-    const showWindowDecorations = isLinux || isMac;
-    const closeBehavior = resolveCloseBehavior(windowSettings?.closeBehavior, isFlatpak);
+    const closeBehavior = resolveCloseBehavior(windowSettings?.closeBehavior);
     const trayVisible = windowSettings?.showTray !== false;
 
     useEffect(() => {
@@ -113,24 +93,7 @@ export function useSettingsMainPage({
     }, [settings?.theme, themeMode]);
 
     useEffect(() => {
-        let cancelled = false;
         applyThemeMode(themeMode);
-        if (isTauri && (themeMode === 'system' || themeMode === 'system-oled')) {
-            void resolveSystemThemeCommandPreference(
-                (_step, error) => reportError('Failed to resolve system theme', error),
-            ).then((theme) => {
-                if (!cancelled && theme) {
-                    applyThemeMode(themeMode, theme);
-                    if (isLinux) void applyNativeTheme(
-                        resolveNativeTheme(themeMode, theme),
-                        () => import('@tauri-apps/api/app'),
-                        () => import('@tauri-apps/api/window'),
-                        (_step, error) => reportError('Failed to set theme', error),
-                    );
-                }
-            });
-        }
-
         if (!isTauri) return;
         const tauriTheme = resolveNativeTheme(themeMode);
         void applyNativeTheme(
@@ -139,13 +102,10 @@ export function useSettingsMainPage({
             () => import('@tauri-apps/api/window'),
             (_step, error) => reportError('Failed to set theme', error),
         );
-        return () => {
-            cancelled = true;
-        };
-    }, [isLinux, isTauri, themeMode]);
+    }, [isTauri, themeMode]);
 
     useEffect(() => {
-        if (!isTauri || isFlatpak) return;
+        if (!isTauri) return;
         let cancelled = false;
         getLaunchAtStartupEnabled()
             .then((enabled) => {
@@ -163,12 +123,7 @@ export function useSettingsMainPage({
         return () => {
             cancelled = true;
         };
-    }, [isFlatpak, isTauri, settings?.window, updateSettings]);
-
-    useEffect(() => {
-        if (!isTauri || !isFlatpak) return;
-        setLaunchAtStartupEnabledState(settings?.window?.launchAtStartup === true);
-    }, [isFlatpak, isTauri, settings?.window?.launchAtStartup]);
+    }, [isTauri, settings?.window, updateSettings]);
 
     const onThemeChange = useCallback((mode: DesktopThemeMode) => {
         localStorage.setItem(THEME_STORAGE_KEY, mode);
@@ -219,13 +174,6 @@ export function useSettingsMainPage({
             .catch((error) => reportError('Failed to update task age display', error));
     }, [showSaved, updateSettings]);
 
-    const onLanguageChange = useCallback((language: Language) => {
-        setLanguage(language);
-        updateSettings({ language })
-            .then(showSaved)
-            .catch((error) => reportError('Failed to update language', error));
-    }, [setLanguage, showSaved, updateSettings]);
-
     const onWeekStartChange = useCallback((value: MainPageProps['weekStart']) => {
         updateSettings({ weekStart: value })
             .then(showSaved)
@@ -236,12 +184,6 @@ export function useSettingsMainPage({
         updateSettings({ dateFormat: value })
             .then(showSaved)
             .catch((error) => reportError('Failed to update date format', error));
-    }, [showSaved, updateSettings]);
-
-    const onCalendarSystemChange = useCallback((value: MainPageProps['calendarSystem']) => {
-        updateSettings({ calendarSystem: value })
-            .then(showSaved)
-            .catch((error) => reportError('Failed to update calendar system', error));
     }, [showSaved, updateSettings]);
 
     const onTimeFormatChange = useCallback((value: MainPageProps['timeFormat']) => {
@@ -262,12 +204,12 @@ export function useSettingsMainPage({
                 reportError('Failed to update window decorations', error),
             );
 
-        if (!isTauri || !showWindowDecorations) return;
+        if (!isTauri ) return;
         invokeNative('set_window_decorations', { enabled })
             .catch((error) =>
                 reportError('Failed to set window decorations', error),
             );
-    }, [isTauri, settings?.window, showSaved, showWindowDecorations, updateSettings]);
+    }, [isTauri, settings?.window, showSaved, updateSettings]);
 
     const onCloseBehaviorChange = useCallback((behavior: 'ask' | 'tray' | 'quit') => {
         updateSettings({
@@ -341,22 +283,17 @@ export function useSettingsMainPage({
 
     return {
         closeBehavior,
-        calendarSystem,
         dateFormat,
         densityMode,
         globalQuickAddShortcut,
-        isFlatpak,
         keybindingStyle,
-        language,
         launchAtStartupEnabled,
         launchAtStartupLoading,
         onCloseBehaviorChange,
-        onCalendarSystemChange,
         onDateFormatChange,
         onDensityChange,
         onGlobalQuickAddShortcutChange,
         onKeybindingStyleChange,
-        onLanguageChange,
         onLaunchAtStartupChange,
         onOpenHelp: openHelp,
         onShowTaskAgeChange,
@@ -370,11 +307,9 @@ export function useSettingsMainPage({
         onWeekStartChange,
         onWindowDecorationsChange,
         showCloseBehavior: isTauri,
-        showCalendarSystem,
         showLaunchAtStartup: isTauri,
         showTaskAge,
         showTrayToggle: isTauri,
-        showWindowDecorations,
         textSizeMode,
         themeMode,
         timeFormat,

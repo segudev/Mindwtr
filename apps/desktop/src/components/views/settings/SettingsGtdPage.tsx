@@ -26,7 +26,6 @@ import { cn } from '../../../lib/utils';
 import { isImeComposing } from '../../../lib/ime';
 import { writeStoredTaskEditorRightColumnWidth } from '../../Task/task-editor-column-width';
 import { reportSettingsFailure } from './settings-feedback';
-import { dispatchDesktopOnboardingEvent } from '../../../lib/desktop-onboarding-events';
 import { useUiStore } from '../../../store/ui-store';
 import type { Language } from '../../../contexts/language-context';
 import { Switch } from '../../ui/Switch';
@@ -71,10 +70,6 @@ type Labels = {
     off: string;
     captureDefault: string;
     captureDefaultDesc: string;
-    captureDefaultText: string;
-    captureDefaultAudio: string;
-    captureSaveAudio: string;
-    captureSaveAudioDesc: string;
     quickAddAutoClean: string;
     quickAddAutoCleanDesc: string;
     fetchLinkTitles: string;
@@ -166,7 +161,6 @@ type SettingsGtdPageProps = {
     areas: Area[];
 };
 
-const SHOW_TEMP_ONBOARDING_TRIGGER = false;
 
 type TaskEditorLayoutUpdate = {
     order?: TaskEditorFieldId[];
@@ -223,7 +217,6 @@ export function SettingsGtdPage({
     const taskEditorPresentation: TaskEditorPresentation = storedTaskEditorPresentation === 'modal' || storedTaskEditorPresentation === 'inline'
         ? storedTaskEditorPresentation
         : 'card';
-    const defaultCaptureMethod = safeSettings.gtd?.defaultCaptureMethod ?? 'text';
     const defaultAreaMode = getDefaultTaskAreaMode(safeSettings);
     const sortedAreas = [...areas]
         .filter((area) => !area.deletedAt)
@@ -232,12 +225,10 @@ export function SettingsGtdPage({
     const defaultAreaSelectValue = defaultAreaMode === 'active'
         ? DEFAULT_AREA_ACTIVE_SELECT_VALUE
         : defaultAreaId;
-    const saveAudioAttachments = safeSettings.gtd?.saveAudioAttachments !== false;
     const quickAddAutoClean = safeSettings.quickAddAutoClean === true;
     const fetchLinkTitles = safeSettings.fetchLinkTitles !== false;
     const naturalLanguageDates = safeSettings.gtd?.naturalLanguageDates !== false;
     const markdownEditorAssist = safeSettings.markdownEditorAssist !== false;
-    const speechEnabled = safeSettings.ai?.speechToText?.enabled === true;
     const inboxProcessing = safeSettings.gtd?.inboxProcessing ?? {};
     const inboxDefaultMode = inboxProcessing.defaultMode === 'quick' ? 'quick' : 'guided';
     const inboxTwoMinuteEnabled = inboxProcessing.twoMinuteEnabled !== false;
@@ -477,10 +468,6 @@ export function SettingsGtdPage({
         if (presentation === taskEditorPresentation) return;
         saveTaskEditor(() => ({ next: { presentation } }));
     };
-    const handleOpenOnboardingFlow = () => {
-        dispatchDesktopOnboardingEvent();
-    };
-
     const taskEditorSectionLabel = (sectionId: TaskEditorSectionId) => {
         switch (sectionId) {
             case 'basic':
@@ -507,23 +494,6 @@ export function SettingsGtdPage({
             <p className="max-w-2xl text-sm text-muted-foreground">
                 {t.gtdDesc}
             </p>
-            {SHOW_TEMP_ONBOARDING_TRIGGER ? (
-                <div className="rounded-lg border border-warning/30 bg-warning/10 p-4 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                        <div className="text-sm font-medium text-foreground">Temporary onboarding test</div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                            Opens the desktop first-run onboarding flow so you can test Sync, Import, and Start fresh.
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={handleOpenOnboardingFlow}
-                        className="shrink-0 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-sm font-medium text-foreground hover:bg-warning/25 focus:outline-none focus:ring-2 focus:ring-warning/40"
-                    >
-                        Open onboarding flow
-                    </button>
-                </div>
-            ) : null}
             <div className="bg-card border border-border rounded-lg divide-y divide-border">
                 <SettingRow padded settingsKey="autoArchive" title={t.autoArchive} description={t.autoArchiveDesc}>
                     <Select
@@ -737,38 +707,6 @@ export function SettingsGtdPage({
                 open={captureOpen}
                 onToggle={() => setCaptureOpen((prev) => !prev)}
             >
-                <div className="p-4 space-y-3">
-                    <div className="inline-flex rounded-lg border border-border bg-muted/40 p-1">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                saveGtdFromLatest(() => ({ defaultCaptureMethod: 'text' }), 'Failed to update capture defaults');
-                            }}
-                            className={cn(
-                                'px-3 py-1 text-xs rounded-md transition-colors',
-                                defaultCaptureMethod === 'text'
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'text-muted-foreground hover:text-foreground'
-                            )}
-                        >
-                            {t.captureDefaultText}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                saveGtdFromLatest(() => ({ defaultCaptureMethod: 'audio' }), 'Failed to update capture defaults');
-                            }}
-                            className={cn(
-                                'px-3 py-1 text-xs rounded-md transition-colors',
-                                defaultCaptureMethod === 'audio'
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'text-muted-foreground hover:text-foreground'
-                            )}
-                        >
-                            {t.captureDefaultAudio}
-                        </button>
-                    </div>
-                </div>
                 <SettingRow padded settingsKey="defaultArea" title={t.defaultArea} description={t.defaultAreaDesc}>
                     <Select
                         value={defaultAreaSelectValue}
@@ -792,17 +730,6 @@ export function SettingsGtdPage({
                         ))}
                     </Select>
                 </SettingRow>
-                {defaultCaptureMethod === 'audio' && speechEnabled ? (
-                    <SettingRow padded settingsKey="captureSaveAudio" title={t.captureSaveAudio} description={t.captureSaveAudioDesc}>
-                        <Switch
-                            aria-label={t.captureSaveAudio}
-                            checked={saveAudioAttachments}
-                            onCheckedChange={() => {
-                                saveGtdFromLatest(() => ({ saveAudioAttachments: !saveAudioAttachments }), 'Failed to update audio capture settings');
-                            }}
-                        />
-                    </SettingRow>
-                ) : null}
                 <SettingRow padded settingsKey="quickAddAutoClean" title={t.quickAddAutoClean} description={t.quickAddAutoCleanDesc}>
                     <Switch
                         aria-label={t.quickAddAutoClean}

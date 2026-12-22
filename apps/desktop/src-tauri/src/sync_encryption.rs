@@ -14,7 +14,6 @@ use crate::sync_crypto::{
     SYNC_CRYPTO_DEFAULT_KDF_PARAMS,
 };
 
-
 pub(crate) const SYNC_ENCRYPTION_LOG_PREFIX: &str = "[sync-encryption]";
 pub(crate) const SYNC_ENCRYPTION_LOG_EVENT_STATE: &str = "state";
 pub(crate) const SYNC_ENCRYPTION_LOG_EVENT_REMOTE_READ: &str = "remote-read";
@@ -254,56 +253,12 @@ fn read_state_file(path: &Path) -> Result<Option<SyncEncryptionLocalState>, Stri
     }
 }
 
-#[cfg(unix)]
 fn sync_state_parent_directory(parent: &Path) -> Result<(), String> {
     File::open(parent)
         .and_then(|directory| directory.sync_all())
         .map_err(|error| format!("Failed to flush sync encryption state directory: {error}"))
 }
 
-#[cfg(not(unix))]
-fn sync_state_parent_directory(_parent: &Path) -> Result<(), String> {
-    Ok(())
-}
-
-#[cfg(windows)]
-fn windows_state_path_wide(path: &Path) -> Vec<u16> {
-    use std::os::windows::ffi::OsStrExt;
-
-    path.as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
-}
-
-#[cfg(windows)]
-fn windows_move_state_file_write_through(source: &Path, destination: &Path) -> Result<(), String> {
-    use windows_sys::Win32::Storage::FileSystem::{
-        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-    };
-
-    let source = windows_state_path_wide(source);
-    let destination = windows_state_path_wide(destination);
-
-    if unsafe {
-        MoveFileExW(
-            source.as_ptr(),
-            destination.as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    } == 0
-    {
-        return Err(std::io::Error::last_os_error().to_string());
-    }
-    Ok(())
-}
-
-#[cfg(windows)]
-fn publish_state_temp_file(temp: &Path, destination: &Path) -> Result<(), String> {
-    windows_move_state_file_write_through(temp, destination)
-}
-
-#[cfg(not(windows))]
 fn publish_state_temp_file(temp: &Path, destination: &Path) -> Result<(), String> {
     std::fs::rename(temp, destination).map_err(|error| error.to_string())
 }
@@ -328,51 +283,6 @@ where
     sync_parent(parent)
 }
 
-#[cfg(windows)]
-fn state_deletion_tombstone_path(path: &Path) -> Result<PathBuf, String> {
-    use std::ffi::OsString;
-
-    let parent = path
-        .parent()
-        .ok_or_else(|| "Failed to resolve sync encryption state directory".to_string())?;
-    let file_name = path
-        .file_name()
-        .ok_or_else(|| "Failed to resolve sync encryption state file name".to_string())?;
-    let mut tombstone_name = OsString::from(".");
-    tombstone_name.push(file_name);
-    tombstone_name.push(".mindwtr-delete");
-    Ok(parent.join(tombstone_name))
-}
-
-#[cfg(windows)]
-fn securely_clear_state_deletion_tombstone(path: &Path) -> Result<(), String> {
-    let empty = path.with_extension("delete-empty.tmp");
-    let _ = std::fs::remove_file(&empty);
-    let file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&empty)
-        .map_err(|error| error.to_string())?;
-    file.sync_all().map_err(|error| error.to_string())?;
-    publish_state_temp_file(&empty, path)?;
-    std::fs::remove_file(path).map_err(|error| error.to_string())
-}
-
-#[cfg(windows)]
-fn remove_state_file_for_platform(path: &Path) -> Result<bool, String> {
-    let tombstone = state_deletion_tombstone_path(path)?;
-    if !path.try_exists().map_err(|error| error.to_string())? {
-        if tombstone.try_exists().map_err(|error| error.to_string())? {
-            securely_clear_state_deletion_tombstone(&tombstone)?;
-        }
-        return Ok(false);
-    }
-    windows_move_state_file_write_through(path, &tombstone)?;
-    securely_clear_state_deletion_tombstone(&tombstone)?;
-    Ok(true)
-}
-
-#[cfg(not(windows))]
 fn remove_state_file_for_platform(path: &Path) -> Result<bool, String> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(true),

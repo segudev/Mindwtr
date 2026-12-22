@@ -50,7 +50,7 @@ import {
     type CalendarViewMode,
 } from './calendar/calendar-primitives';
 import { useDesktopCalendarController } from './calendar/useDesktopCalendarController';
-import { getWorkspaceCache } from '../../lib/workspace-cache';
+import { getLocalStorage } from '../../lib/local-storage';
 
 const ALL_DAY_COLLAPSED_ROWS = 4;
 const CALENDAR_PLANNING_PANEL_COLLAPSED_KEY ='mindwtr.calendar.planningPanelCollapsed';
@@ -58,7 +58,7 @@ const CALENDAR_PLANNING_PANEL_COLLAPSED_KEY ='mindwtr.calendar.planningPanelColl
 const readPlanningPanelCollapsedPreference = (): boolean => {
     if (typeof window === 'undefined') return true;
     try {
-        const stored = getWorkspaceCache()?.getItem(CALENDAR_PLANNING_PANEL_COLLAPSED_KEY);
+        const stored = getLocalStorage()?.getItem(CALENDAR_PLANNING_PANEL_COLLAPSED_KEY);
         return stored === null ? true : stored === 'true';
     } catch {
         return true;
@@ -254,7 +254,7 @@ export function CalendarView() {
     const handlePlanningPanelCollapsedChange = useCallback((collapsed: boolean) => {
         setIsPlanningPanelCollapsed(collapsed);
         try {
-            getWorkspaceCache()?.setItem(CALENDAR_PLANNING_PANEL_COLLAPSED_KEY, collapsed ? 'true' : 'false');
+            getLocalStorage()?.setItem(CALENDAR_PLANNING_PANEL_COLLAPSED_KEY, collapsed ? 'true' : 'false');
         } catch {
 
         }

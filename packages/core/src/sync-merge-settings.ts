@@ -1,9 +1,7 @@
-import type { AiSettings, AppData, GtdSettings, SavedFilter, SettingsSyncGroup, SettingsSyncPreferences, SupportPromptSettings, TaskEditorFieldId } from './types';
+import type {  AppData, GtdSettings, SavedFilter, SettingsSyncGroup, SettingsSyncPreferences, SupportPromptSettings, TaskEditorFieldId } from './types';
 import { mergeTagRules } from './tag-rules';
 import { mergeTaxonomyCatalog } from './taxonomy-catalog';
 import {
-    AI_PROVIDER_VALUE_SET,
-    AI_REASONING_EFFORT_VALUE_SET,
     GTD_SYNCED_APP_SETTINGS_FIELD_KEYS,
     GTD_SYNCED_FEATURE_FIELD_KEYS,
     GTD_SYNCED_FIELD_KEYS,
@@ -13,15 +11,11 @@ import {
     SETTINGS_DENSITY_VALUE_SET,
     SETTINGS_FOCUS_GROUP_BY_VALUE_SET,
     SETTINGS_KEYBINDING_STYLE_VALUE_SET,
-    SETTINGS_LANGUAGE_VALUE_SET,
     SETTINGS_MOBILE_QUICK_ACCESS_VIEW_VALUE_SET,
     SETTINGS_TEXT_SIZE_VALUE_SET,
     SETTINGS_THEME_VALUE_SET,
     SETTINGS_TIME_FORMAT_VALUE_SET,
     SETTINGS_WEEK_START_VALUE_SET,
-    STT_FIELD_STRATEGY_VALUE_SET,
-    STT_MODE_VALUE_SET,
-    STT_PROVIDER_VALUE_SET,
     getGtdSyncSnapshot,
     isSettingsSyncGroupEnabled,
     type GtdSyncSnapshot,
@@ -33,10 +27,8 @@ import { keepSavedFilters, normalizeSavedFilter, normalizeSavedFilters } from '.
 import { chooseDeterministicWinner } from './sync-signatures';
 import { DELETE_VS_LIVE_AMBIGUOUS_WINDOW_MS } from './sync-types';
 import { normalizeExternalCalendarColor } from './external-calendar-colors';
-import { AI_REQUEST_TIMEOUT_OPTIONS } from './ai-config';
 import { isDefaultTaskEditorHiddenList } from './task-editor-layout';
 import { logInfo } from './logger';
-import { resolveSyncedAIProvider, toSyncedAIProvider } from './ai-openai-compatible';
 
 const parseSyncTimestamp = (value?: string): number => {
     if (!value) return NaN;
@@ -195,73 +187,8 @@ const mergeSavedFiltersById = (
     return merged;
 };
 
-const sanitizeAiForSync = (
-    ai: AiSettings | undefined,
-    localAi?: AiSettings
-): AiSettings | undefined => {
-    if (!ai) return ai;
-    const provider = resolveSyncedAIProvider(ai.provider, localAi);
-    const sanitized: AiSettings = {
-        ...ai,
-        ...(provider === undefined ? {} : { provider }),
-        apiKey: undefined,
 
 
-        baseUrl: localAi?.baseUrl,
-        openAIExtraBodyParams: localAi?.openAIExtraBodyParams
-            ? cloneSettingValue(localAi.openAIExtraBodyParams)
-            : undefined,
-    };
-    const localSpeechBaseUrl = localAi?.speechToText?.baseUrl;
-    if (sanitized.speechToText || localSpeechBaseUrl) {
-        const incomingSpeechToText = sanitized.speechToText ?? {};
-        const localSpeechToText = localAi?.speechToText;
-        const keepLocalOfflineModelPath = Boolean(localSpeechToText?.offlineModelPath)
-            && incomingSpeechToText.provider === localSpeechToText?.provider
-            && incomingSpeechToText.model === localSpeechToText?.model;
-        sanitized.speechToText = {
-            ...incomingSpeechToText,
-            offlineModelPath: keepLocalOfflineModelPath ? localSpeechToText?.offlineModelPath : undefined,
-            baseUrl: localSpeechBaseUrl,
-        };
-    }
-    return sanitized;
-};
-
-
-export const restoreDeviceLocalAiSettings = (merged: AppData, deviceLocal: AppData): AppData => {
-    const source = deviceLocal.settings.ai;
-    const mergedAi = merged.settings.ai;
-    if (!source || !mergedAi) return merged;
-    const provider = resolveSyncedAIProvider(toSyncedAIProvider(mergedAi.provider), source);
-    const mergedSpeech = mergedAi.speechToText;
-    const sourceSpeech = source.speechToText;
-    const sameExtraBody = JSON.stringify(mergedAi.openAIExtraBodyParams ?? null)
-        === JSON.stringify(source.openAIExtraBodyParams ?? null);
-    if (mergedAi.provider === provider
-        && mergedAi.baseUrl === source.baseUrl
-        && sameExtraBody
-        && mergedSpeech?.baseUrl === sourceSpeech?.baseUrl
-        && mergedSpeech?.offlineModelPath === sourceSpeech?.offlineModelPath) {
-        return merged;
-    }
-    const ai: AiSettings = {
-        ...mergedAi,
-        ...(provider === undefined ? {} : { provider }),
-        baseUrl: source.baseUrl,
-        openAIExtraBodyParams: source.openAIExtraBodyParams
-            ? cloneSettingValue(source.openAIExtraBodyParams)
-            : undefined,
-    };
-    if (mergedSpeech || sourceSpeech?.baseUrl || sourceSpeech?.offlineModelPath) {
-        ai.speechToText = {
-            ...mergedSpeech,
-            baseUrl: sourceSpeech?.baseUrl,
-            offlineModelPath: sourceSpeech?.offlineModelPath,
-        };
-    }
-    return { ...merged, settings: { ...merged.settings, ai } };
-};
 
 const restoreDeviceLocalSecurity = (merged: AppData, deviceLocal: AppData): AppData => {
     const security = deviceLocal.settings.security;
@@ -399,8 +326,6 @@ const restoreOptedOutAndLocalSettings = (merged: AppData, deviceLocal: AppData):
             applyTopLevelField('externalCalendars', source.externalCalendars);
         } else if (group === 'savedFilters') {
             applyTopLevelField('savedFilters', source.savedFilters);
-        } else if (group === 'ai') {
-            applyTopLevelField('ai', source.ai);
         }
 
         const localStamp = source.syncPreferencesUpdatedAt?.[group];
@@ -436,14 +361,11 @@ const restoreOptedOutAndLocalSettings = (merged: AppData, deviceLocal: AppData):
 
 export const restoreDeviceLocalSettings = (merged: AppData, deviceLocal: AppData): AppData =>
     restoreDeviceLocalSecurity(
-        restoreDeviceLocalAiSettings(
-            restoreOptedOutAndLocalSettings(merged, deviceLocal),
-            deviceLocal,
-        ),
+        restoreOptedOutAndLocalSettings(merged, deviceLocal),
         deviceLocal,
     );
 
-const SETTINGS_SYNC_GROUP_KEYS: SettingsSyncGroup[] = ['appearance', 'language', 'gtd', 'externalCalendars', 'ai', 'savedFilters'];
+const SETTINGS_SYNC_GROUP_KEYS: SettingsSyncGroup[] = ['appearance', 'language', 'gtd', 'externalCalendars', 'savedFilters'];
 const SETTINGS_SYNC_UPDATED_AT_KEYS: Array<SettingsSyncGroup | 'preferences'> = ['preferences', ...SETTINGS_SYNC_GROUP_KEYS];
 
 const cloneSettingValue = <T>(value: T): T => {
@@ -551,82 +473,6 @@ const sanitizeExternalCalendars = (
     return Array.from(deduped.values());
 };
 
-const sanitizeAiSettings = (
-    value: AiSettings | undefined,
-    fallback: AiSettings | undefined
-): AiSettings | undefined => {
-    if (value === undefined) return fallback ? sanitizeAiForSync(cloneSettingValue(fallback), fallback) : undefined;
-    if (!isObjectRecord(value)) return fallback ? sanitizeAiForSync(cloneSettingValue(fallback), fallback) : undefined;
-    const next: AiSettings = cloneSettingValue(value as AiSettings);
-    if (next.enabled !== undefined && typeof next.enabled !== 'boolean') {
-        next.enabled = fallback?.enabled;
-    }
-    if (next.provider !== undefined && !AI_PROVIDER_VALUE_SET.has(next.provider)) {
-        next.provider = fallback?.provider;
-    }
-    if (next.baseUrl !== undefined && !isNonEmptyString(next.baseUrl)) {
-        next.baseUrl = fallback?.baseUrl;
-    }
-    if (next.model !== undefined && !isNonEmptyString(next.model)) {
-        next.model = fallback?.model;
-    }
-    if (next.openAIExtraBodyParams !== undefined && !isObjectRecord(next.openAIExtraBodyParams)) {
-        next.openAIExtraBodyParams = fallback?.openAIExtraBodyParams;
-    }
-    if (next.reasoningEffort !== undefined && !AI_REASONING_EFFORT_VALUE_SET.has(next.reasoningEffort)) {
-        next.reasoningEffort = fallback?.reasoningEffort;
-    }
-    if (next.thinkingBudget !== undefined && (!Number.isFinite(next.thinkingBudget) || next.thinkingBudget < 0)) {
-        next.thinkingBudget = fallback?.thinkingBudget;
-    }
-    if (next.copilotModel !== undefined && !isNonEmptyString(next.copilotModel)) {
-        next.copilotModel = fallback?.copilotModel;
-    }
-    const isSupportedRequestTimeout = (candidate: unknown): candidate is number => (
-        AI_REQUEST_TIMEOUT_OPTIONS.some((seconds) => seconds === candidate)
-    );
-    const fallbackRequestTimeout = isSupportedRequestTimeout(fallback?.requestTimeoutSeconds)
-        ? fallback.requestTimeoutSeconds
-        : undefined;
-    if (next.requestTimeoutSeconds === undefined) {
-        if (fallbackRequestTimeout !== undefined) {
-            next.requestTimeoutSeconds = fallbackRequestTimeout;
-        }
-    } else if (!isSupportedRequestTimeout(next.requestTimeoutSeconds)) {
-        if (fallbackRequestTimeout !== undefined) {
-            next.requestTimeoutSeconds = fallbackRequestTimeout;
-        } else {
-            delete next.requestTimeoutSeconds;
-        }
-    }
-    if (next.speechToText !== undefined && !isObjectRecord(next.speechToText)) {
-        next.speechToText = fallback?.speechToText ? cloneSettingValue(fallback.speechToText) : undefined;
-    } else if (next.speechToText) {
-        const speechFallback = fallback?.speechToText;
-        if (next.speechToText.enabled !== undefined && typeof next.speechToText.enabled !== 'boolean') {
-            next.speechToText.enabled = speechFallback?.enabled;
-        }
-        if (next.speechToText.provider !== undefined && !setContainsValue(STT_PROVIDER_VALUE_SET, next.speechToText.provider)) {
-            next.speechToText.provider = speechFallback?.provider;
-        }
-        if (next.speechToText.model !== undefined && !isNonEmptyString(next.speechToText.model)) {
-            next.speechToText.model = speechFallback?.model;
-        }
-        if (next.speechToText.language !== undefined && !isNonEmptyString(next.speechToText.language)) {
-            next.speechToText.language = speechFallback?.language;
-        }
-        if (next.speechToText.mode !== undefined && !setContainsValue(STT_MODE_VALUE_SET, next.speechToText.mode)) {
-            next.speechToText.mode = speechFallback?.mode;
-        }
-        if (
-            next.speechToText.fieldStrategy !== undefined
-            && !setContainsValue(STT_FIELD_STRATEGY_VALUE_SET, next.speechToText.fieldStrategy)
-        ) {
-            next.speechToText.fieldStrategy = speechFallback?.fieldStrategy;
-        }
-    }
-    return sanitizeAiForSync(next, fallback);
-};
 
 const sanitizeBooleanRecord = (
     value: unknown,
@@ -659,9 +505,6 @@ export const sanitizeMergedSettingsForSync = (
 
     if (next.theme !== undefined && !SETTINGS_THEME_VALUE_SET.has(next.theme)) {
         next.theme = localSettings.theme;
-    }
-    if (next.language !== undefined && !SETTINGS_LANGUAGE_VALUE_SET.has(next.language)) {
-        next.language = localSettings.language;
     }
     if (next.weekStart !== undefined && !SETTINGS_WEEK_START_VALUE_SET.has(next.weekStart)) {
         next.weekStart = localSettings.weekStart;
@@ -1056,7 +899,6 @@ export const sanitizeMergedSettingsForSync = (
         localSettings.syncPreferencesUpdatedAt
     );
     next.externalCalendars = sanitizeExternalCalendars(next.externalCalendars, localSettings.externalCalendars);
-    next.ai = sanitizeAiSettings(next.ai, localSettings.ai);
     if (next.savedFilters !== undefined) {
         next.savedFilters = keepSavedFilters(next.savedFilters);
     }
@@ -1395,16 +1237,6 @@ export const mergeSettingsForSync = (
             merged.savedFilters = keepSavedFilters(value);
         },
         mergeSavedFiltersById
-    );
-
-    mergeGroup(
-        'ai',
-        localSettings.ai,
-        incomingSettings.ai,
-        (value) => {
-            merged.ai = sanitizeAiForSync(value, localSettings.ai);
-        },
-        (localValue, incomingValue, incomingWins) => chooseGroupFieldValue(localValue, incomingValue, incomingWins)
     );
 
     merged.syncPreferencesUpdatedAt = Object.keys(nextSyncUpdatedAt).length > 0 ? nextSyncUpdatedAt : merged.syncPreferencesUpdatedAt;

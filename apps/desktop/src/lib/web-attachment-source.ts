@@ -3,7 +3,6 @@ import { inferAttachmentMimeTypeFromUri } from './attachment-mime';
 import { isTauriRuntime } from './runtime';
 import { logInfo } from './app-log';
 
-
 type WebAttachmentBytes = { bytes: ArrayBuffer; mimeType: string };
 
 const INERT_WEB_ATTACHMENT_MIME = /^(application\/pdf|text\/plain|image\/(png|jpeg|gif|webp|bmp|avif|heic|heif|tiff|x-icon|vnd\.microsoft\.icon)|audio\/(aac|mpeg|mp4|wav|x-wav|ogg|flac|webm|x-caf|x-m4a|3gpp|3gpp2)|video\/(mp4|webm|quicktime|x-msvideo|x-matroska|mpeg|ogg|3gpp|3gpp2))$/;
@@ -17,7 +16,6 @@ type WebAttachmentByteCacheEntry = {
     byteLength: number;
     settled: boolean;
 };
-
 
 const bytesByAttachment = new Map<string, WebAttachmentByteCacheEntry>();
 let cachedByteLength = 0;
@@ -37,15 +35,12 @@ const loadBytes = async (
     options: WebAttachmentFetchOptions,
 ): Promise<WebAttachmentBytes | null> => {
 
-
     const { SyncService } = await import('./sync-service');
-    const [backend, provider, encryption] = await Promise.all([
+    const [backend, encryption] = await Promise.all([
         SyncService.getSyncBackend(),
-        SyncService.getCloudProvider(),
         SyncService.getSyncEncryptionStatus(),
     ]);
-    if (backend !== 'cloud' || provider !== 'selfhosted') return null;
-
+    if (backend !== 'cloud') return null;
 
     if (encryption.state !== 'off') return null;
 
@@ -116,7 +111,6 @@ const readCachedBytes = (
     return pending;
 };
 
-
 export const retainOpenedWebAttachmentUrl = (url: string): void => {
     const existingIndex = openedObjectUrls.indexOf(url);
     if (existingIndex >= 0) openedObjectUrls.splice(existingIndex, 1);
@@ -126,14 +120,6 @@ export const retainOpenedWebAttachmentUrl = (url: string): void => {
         if (oldest) URL.revokeObjectURL(oldest);
     }
 };
-
-
-export const clearWebAttachmentMemoryCaches = (): void => {
-    bytesByAttachment.clear();
-    cachedByteLength = 0;
-    for (const url of openedObjectUrls.splice(0)) URL.revokeObjectURL(url);
-};
-
 
 export async function fetchWebCloudAttachmentBlob(
     attachment: Attachment,
@@ -181,7 +167,6 @@ export async function openWebCloudAttachment(
     });
     return true;
 }
-
 
 export async function fetchWebCloudAttachmentText(
     attachment: Attachment,

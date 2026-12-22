@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-    flushPendingSave, getProjectCalendarReferenceCandidates, isWorkspaceTransitionActive, resolveProjectCalendarReference, safeParseDate, updateProjectFromLatest, useTaskStore,
+    flushPendingSave, getProjectCalendarReferenceCandidates, resolveProjectCalendarReference, safeParseDate, updateProjectFromLatest, useTaskStore,
     type ExternalCalendarEvent, type ExternalCalendarSubscription, type Project, type ProjectCalendarReference,
 } from '@mindwtr/core';
 import { fetchExternalCalendarEvents } from '../../../lib/external-calendar-events';
@@ -68,7 +68,7 @@ export function useProjectCalendarReference(project: Project, readOnly: boolean)
     const choices = useMemo(() => load.status === 'ready' && load.available
         ? getProjectCalendarReferenceCandidates(load.events, load.calendars, currentTime) : [], [load, currentTime]);
     const save = async (next: ProjectCalendarReference | null) => {
-        if (readOnly || project.status === 'archived' || savingRef.current || isWorkspaceTransitionActive()) return;
+        if (readOnly || project.status === 'archived' || savingRef.current) return;
         const projectId = project.id;
         const previous = reference ?? null;
         savingRef.current = true;
@@ -79,7 +79,7 @@ export function useProjectCalendarReference(project: Project, readOnly: boolean)
             const state = useTaskStore.getState();
             if (state.persistenceFailure) await state.retryPersistence();
             const result = await updateProjectFromLatest(projectId, latest => {
-                if (!mounted.current || current.current.project.id !== projectId || current.current.readOnly || isWorkspaceTransitionActive() || latest.status === 'archived' || latest.deletedAt) {
+                if ((!mounted.current || current.current.project.id !== projectId || current.current.readOnly) || latest.status === 'archived' || latest.deletedAt) {
                     throw new Error('Project cannot be changed');
                 }
                 return { calendarReference: next };

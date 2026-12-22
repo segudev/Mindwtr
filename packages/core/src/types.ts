@@ -30,7 +30,7 @@ export type RecurrenceByDay =
     | RecurrenceWeekday
     | `${'1' | '2' | '3' | '4' | '-1'}${RecurrenceWeekday}`;
 
-export type SettingsSyncGroup = 'appearance' | 'language' | 'gtd' | 'externalCalendars' | 'ai' | 'savedFilters';
+export type SettingsSyncGroup = 'appearance' | 'language' | 'gtd' | 'externalCalendars' | 'savedFilters';
 
 export type SettingsSyncPreferences = Partial<Record<SettingsSyncGroup, boolean>>;
 
@@ -366,7 +366,7 @@ export interface PendingRemoteAttachmentDelete {
 }
 
 import type { MergeStats, SyncHistoryEntry } from './sync';
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 
 export type AppTheme = 'light' | 'dark' | 'system' | 'system-oled' | 'eink' | 'nord' | 'sepia' | 'material3-light' | 'material3-dark' | 'oled' | 'catppuccin-macchiato' | 'dracula' | 'gruvbox-light' | 'gruvbox-dark';
 
@@ -493,34 +493,7 @@ export interface NotificationSettings {
     weeklyReviewTime?: string;
 }
 
-export interface AiSettings {
-    enabled?: boolean;
-    provider?: 'gemini' | 'openai' | 'anthropic' | 'openai-compatible';
-    apiKey?: string;
-    baseUrl?: string;
-    model?: string;
-    openAIExtraBodyParams?: Record<string, unknown>;
 
-
-    reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
-    thinkingBudget?: number;
-    copilotModel?: string;
-    requestTimeoutSeconds?: number;
-    speechToText?: SpeechToTextSettings;
-}
-
-export interface SpeechToTextSettings {
-    enabled?: boolean;
-    provider?: 'openai' | 'gemini' | 'whisper' | 'parakeet';
-    model?: string;
-
-
-    baseUrl?: string;
-    language?: string;
-    mode?: 'smart_parse' | 'transcribe_only';
-    fieldStrategy?: 'smart' | 'title_only' | 'description_only';
-    offlineModelPath?: string;
-}
 
 export interface DiagnosticsSettings {
     loggingEnabled?: boolean;
@@ -564,8 +537,6 @@ export interface MigrationSettings {
 
 
     legacyReferenceRecoveryVersion?: number;
-    aiProviderSplit?: 'compatible' | 'unchanged';
-    aiCompatibleCredentialCopied?: boolean;
 }
 
 export interface TaxonomyCatalogEntry {
@@ -608,7 +579,7 @@ export interface AppSettings extends NotificationSettings {
 
     markdownEditorAssist?: boolean;
     window?: WindowSettings;
-    ai?: AiSettings;
+    ai?: { apiKey?: string };
     savedSearches?: SavedSearch[];
 
     savedSearchesUpdatedAt?: string;

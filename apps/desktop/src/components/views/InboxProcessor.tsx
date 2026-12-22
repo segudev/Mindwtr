@@ -2,9 +2,6 @@ import { createPortal } from 'react-dom';
 import { Brain, Play } from 'lucide-react';
 import type { AppData, Area, Project, StoreActionResult, Task } from '@mindwtr/core';
 
-import {
-    dismissDesktopOnboardingHint,
-} from '../../lib/desktop-onboarding-events';
 import { InboxProcessingQuickPanel } from '../InboxProcessingQuickPanel';
 import { InboxProcessingWizard } from '../InboxProcessingWizard';
 import { MindSweepLauncher, MindSweepTrigger } from '../MindSweepModal';
@@ -72,17 +69,13 @@ export function InboxProcessor({
 
     if (!isInbox) return null;
 
-    const handleStart = () => {
-        dismissDesktopOnboardingHint('inbox-project');
-        startProcessing();
-    };
     const headerActions = headerActionsContainer && !isProcessing ? createPortal(
         <>
             {showStartButton && (
                 <button
                     type="button"
                     data-inbox-process-button
-                    onClick={handleStart}
+                    onClick={startProcessing}
                     aria-label={`${t('process.btn')} (${inboxCount})`}
                     className="inline-flex h-7 items-center gap-1.5 rounded-full bg-primary/10 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.97]"
                 >
@@ -114,7 +107,7 @@ export function InboxProcessor({
                 {showStartButton && headerActionsContainer === undefined && (
                     <div className="flex flex-wrap items-stretch gap-2">
                         <button
-                            onClick={handleStart}
+                            onClick={startProcessing}
                             className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap bg-primary px-4 py-3 font-medium text-primary-foreground transition-colors hover:bg-primary/90 rounded-lg"
                         >
                             <Play className="w-4 h-4" />

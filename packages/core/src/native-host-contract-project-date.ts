@@ -140,12 +140,6 @@ export function createProjectDateMethods(deps: {
                 : fail('INVALID_INPUT', 'Project date options exceed the bounded native response');
         },
 
-        probeProjectDateOutcome(input: NativeProjectDateRequest): NativeHostResult<NativeProjectDateResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project date outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded Project date request is required');
-        },
 
         prepareProjectDate(input: NativeProjectDateRequest): NativeHostResult<NativeProjectDatePreparation> {
             const ready = deps.readiness();
@@ -175,12 +169,6 @@ export function createProjectDateMethods(deps: {
                 : fail('INVALID_INPUT', 'Project date edit exceeds the bounded journal');
         },
 
-        validatePreparedProjectDate(input: { request: NativeProjectDateRequest;
-            prepared: NativePreparedProjectDate }): NativeHostResult<NativeProjectDateResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project date request or journal does not match');
-        },
 
         async commitPreparedProjectDate(input: { request: NativeProjectDateRequest;
             prepared: NativePreparedProjectDate }): Promise<NativeHostResult<NativeProjectDateResult>> {

@@ -8,10 +8,9 @@ import {
 } from '@mindwtr/core';
 import { useUiStore } from '../store/ui-store';
 import { NO_CONTEXT_TOKEN, readContextsViewState, type ContextsViewSelection } from './contexts-view-state';
-import { useObsidianStore } from '../store/obsidian-store';
 
 export type NavigationDirection = -1 | 1;
-export type NavigationInput = 'keyboard' | 'mouse' | 'gtk-mouse';
+export type NavigationInput = 'keyboard' | 'mouse';
 
 type Destination =
     | { kind: 'view'; view: string }
@@ -87,7 +86,6 @@ export class DesktopNavigationHistory {
                 return settings.savedSearches?.some(({ id }) => destination.view === `savedSearch:${id}`) ?? false;
             }
             if (destination.view === 'timeline') return resolveFeatureFlags(settings).timeline;
-            if (destination.view === 'obsidian') return useObsidianStore.getState().config.enabled;
             return true;
         };
         for (let index = this.index + direction; index >= 0 && index < this.entries.length; index += direction) {

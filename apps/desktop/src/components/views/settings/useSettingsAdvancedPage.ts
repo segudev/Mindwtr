@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isSandboxMode, useTaskStore, type AppData } from '@mindwtr/core';
+import { useTaskStore, type AppData } from '@mindwtr/core';
 
 import { reportError } from '../../../lib/report-error';
 import {
@@ -14,12 +14,6 @@ import {
     setLocalApiServerConfig,
     type LocalApiServerStatus,
 } from '../../../lib/local-api-server';
-import {
-    getDesktopRenderingConfig,
-    setDesktopRenderingConfig,
-    type DesktopRenderingConfig,
-} from '../../../lib/desktop-rendering';
-import { getAppLockAvailability, type AppLockAvailability } from '../../../lib/app-lock';
 import { useUiStore } from '../../../store/ui-store';
 import type { SettingsLabels } from './labels';
 import type { SettingsAdvancedPageProps } from './SettingsAdvancedPage';
@@ -31,7 +25,6 @@ type UseSettingsAdvancedPageOptions = {
     showSaved: () => void;
     t: Pick<SettingsLabels, 'localApiPortInvalid' | 'networkProxyInvalid'>;
 };
-
 
 export function useSettingsAdvancedPage({
     loadEnabled = true,
@@ -62,24 +55,6 @@ export function useSettingsAdvancedPage({
     const [networkProxyUrl, setNetworkProxyUrl] = useState(() =>
         normalizeProxyUrl(settings?.network?.proxyUrl),
     );
-    const [desktopRenderingConfig, setDesktopRenderingConfigState] = useState<DesktopRenderingConfig>({
-        disableHardwareAcceleration: false,
-    });
-    const [desktopRenderingBusy, setDesktopRenderingBusy] = useState(false);
-    const [appLockAvailability, setAppLockAvailability] = useState<AppLockAvailability>({ supported: false, available: false });
-
-
-    useEffect(() => {
-        if (!loadEnabled || !isTauri || isSandboxMode()) return;
-        let cancelled = false;
-        void getAppLockAvailability().then((availability) => {
-            if (!cancelled) setAppLockAvailability(availability);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [loadEnabled, isTauri]);
-
     useEffect(() => {
         setNetworkProxyUrl(normalizeProxyUrl(settings?.network?.proxyUrl));
     }, [settings?.network?.proxyUrl]);
@@ -89,21 +64,6 @@ export function useSettingsAdvancedPage({
         setLocalApiPortInput(String(status.port || DEFAULT_LOCAL_API_PORT));
         setLocalApiPortError('');
     }, []);
-
-    useEffect(() => {
-        if (!loadEnabled || !isTauri) return;
-        let cancelled = false;
-        getDesktopRenderingConfig()
-            .then((config) => {
-                if (!cancelled) setDesktopRenderingConfigState(config);
-            })
-            .catch((error) => {
-                if (!cancelled) reportError('Failed to read desktop rendering setting', error);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [loadEnabled, isTauri]);
 
     useEffect(() => {
         if (!loadEnabled || !isTauri) return;
@@ -122,21 +82,6 @@ export function useSettingsAdvancedPage({
         };
     }, [loadEnabled, applyLocalApiStatus, isTauri]);
 
-    const onDesktopRenderingToggle = useCallback(async (disableHardwareAcceleration: boolean) => {
-        if (!isTauri || desktopRenderingBusy) return;
-        setDesktopRenderingBusy(true);
-        try {
-            const config = await setDesktopRenderingConfig({ disableHardwareAcceleration });
-            setDesktopRenderingConfigState(config);
-            showSaved();
-        } catch (error) {
-            reportError('Failed to update desktop rendering setting', error);
-            showToast(error instanceof Error ? error.message : String(error), 'error');
-        } finally {
-            setDesktopRenderingBusy(false);
-        }
-    }, [desktopRenderingBusy, isTauri, showSaved, showToast]);
-
     const onSaveNetworkProxy = useCallback(async () => {
         const trimmedProxyUrl = normalizeProxyUrl(networkProxyUrl);
         if (!isSupportedProxyUrl(trimmedProxyUrl)) {
@@ -144,7 +89,6 @@ export function useSettingsAdvancedPage({
             return;
         }
         try {
-
 
             await syncNativeProxyUrl(trimmedProxyUrl);
         } catch (error) {
@@ -154,7 +98,6 @@ export function useSettingsAdvancedPage({
         }
         await updateSettings({
             network: {
-
 
                 proxyUrl: trimmedProxyUrl,
             },
@@ -244,14 +187,10 @@ export function useSettingsAdvancedPage({
         localApiBusy,
         localApiPortError,
         networkProxyUrl,
-        desktopRenderingConfig,
-        desktopRenderingBusy,
         onLocalApiToggle,
         onLocalApiPortInputChange: setLocalApiPortInput,
         onLocalApiPortCommit,
         onNetworkProxyUrlChange: setNetworkProxyUrl,
         onSaveNetworkProxy,
-        onDesktopRenderingToggle,
-        appLockAvailability,
     };
 }

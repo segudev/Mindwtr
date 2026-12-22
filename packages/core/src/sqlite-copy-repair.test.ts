@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { openScratchSqlite } from './screen-parity.replay';
+import { openScratchSqlite } from './scratch-sqlite';
 import { SqliteAdapter } from './sqlite-adapter';
 import { repairAppDataForSqlite } from './sqlite-copy-repair';
 import { mergeAppDataWithStats } from './sync';

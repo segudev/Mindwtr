@@ -18,10 +18,8 @@ import { buildFocusTaskGroups } from './focus-grouping';
 import { buildFocusPools, buildFocusTaskSections, deriveFocusTaskLists } from './focus-sections';
 import { NO_FOCUS_WIDGET_FILTER, type FocusWidgetFilter } from './focus-widget-filter';
 import { computeTodayFocusTasks, resolveWidgetTaskSort } from './focus-widget-selection';
-import { getTranslator, resolveI18nText } from './i18n';
-import { SUPPORTED_LANGUAGES } from './i18n/i18n-constants';
-import { getTranslationsSync, loadTranslations } from './i18n/i18n-loader';
-import type { Language } from './i18n/i18n-types';
+import { getTranslations, translate, resolveI18nText } from './i18n';
+import type { Language } from './i18n';
 import { stripMarkdown } from './markdown';
 import { isSelectableProjectForTaskAssignment, isTaskInActiveProject } from './project-utils';
 import { resolveFeatureFlags } from './resolve-feature-flags';
@@ -204,14 +202,6 @@ export interface AndroidQuickCaptureLabels {
     statusLabel: string;
     statusLabels: Record<'inbox' | 'next' | 'waiting' | 'someday', string>;
     queued: string;
-    audioEnabled: boolean;
-    audioRecord: string;
-    audioStop: string;
-    audioRecording: string;
-    audioReady: string;
-    audioSaved: string;
-    audioError: string;
-    audioPermissionDenied: string;
 }
 
 
@@ -233,8 +223,8 @@ export type AndroidCaptureDestinationCatalog = {
     labels: { destination: string; none: string; areas: string; projects: string; deferred: string; unavailable: string; needsSelection: string; search: string };
 };
 
-export function buildAndroidCaptureDestinationCatalog(data: AppData, language: Language): AndroidCaptureDestinationCatalog {
-    const t = getTranslator(language);
+export function buildAndroidCaptureDestinationCatalog(data: AppData): AndroidCaptureDestinationCatalog {
+    const t = translate;
     const areas = (data.areas ?? []).filter(area => !area.deletedAt);
     const projects = data.projects.filter(project => isSelectableProjectForTaskAssignment(project));
     const projectIds = new Set(projects.map(project => project.id));
@@ -271,9 +261,8 @@ export interface AndroidTasksWidgetPayload extends TasksWidgetPayload {
 }
 
 
-export function buildAndroidQuickCaptureLabels(language: Language, audioEnabled = false): AndroidQuickCaptureLabels {
-    void loadTranslations(language);
-    const t = getTranslator(language);
+export function buildAndroidQuickCaptureLabels(): AndroidQuickCaptureLabels {
+    const t = translate;
     return {
         descriptionPlaceholder: t('taskEdit.descriptionPlaceholder'),
         title: resolveI18nText(t, 'widget.capture', { fallback: 'Quick capture' }),
@@ -283,21 +272,12 @@ export function buildAndroidQuickCaptureLabels(language: Language, audioEnabled 
         queued: t('quickAdd.textQueued'),
         save: resolveI18nText(t, 'common.save', { fallback: 'Save' }),
         cancel: resolveI18nText(t, 'common.cancel', { fallback: 'Cancel' }),
-        added: resolveI18nText(t, 'obsidian.bringIntoMindwtrSuccess', { fallback: 'Task added to Mindwtr.' }),
-        audioEnabled,
-        audioRecord: t('quickAdd.audioRecord'),
-        audioStop: t('quickAdd.audioStop'),
-        audioRecording: t('quickAdd.audioRecording'),
-        audioReady: t('quickAdd.audioReady'),
-        audioSaved: t('quickAdd.audioQueued'),
-        audioError: t('quickAdd.audioErrorBody'),
-        audioPermissionDenied: t('quickAdd.audioPermissionBody'),
+        added: 'Task added to Mindwtr.',
     };
 }
 
-export function buildAndroidTaskPeekLabels(language: Language): AndroidTaskPeekLabels {
-    void loadTranslations(language);
-    const t = getTranslator(language);
+export function buildAndroidTaskPeekLabels(): AndroidTaskPeekLabels {
+    const t = translate;
     return {
         complete: resolveI18nText(t, 'projects.complete', { fallback: 'Complete' }),
         open: resolveI18nText(t, 'common.open', { fallback: 'Open' }),
@@ -446,11 +426,7 @@ const resolveWidgetSort = (data: AppData): TaskSortBy => (
 );
 
 
-export function resolveWidgetLanguage(saved: string | null, setting?: string, systemLanguage: Language = 'en'): Language {
-    const candidate = setting && setting !== 'system' ? setting : saved;
-    if (candidate && SUPPORTED_LANGUAGES.includes(candidate as Language)) return candidate as Language;
-    return systemLanguage;
-}
+
 
 const resolveWidgetStatusPreset = (
     themeMode: string | undefined,
@@ -538,8 +514,7 @@ export function createWidgetPayloadProjection(
     language: Language,
     options?: WidgetPayloadProjectionOptions,
 ): WidgetPayloadProjection {
-    void loadTranslations(language);
-    const tr = getTranslationsSync(language);
+    const tr = getTranslations();
     const tasks = data.tasks || [];
     const projects = data.projects || [];
     const projectById = new Map(projects.map((project) => [project.id, project]));
@@ -945,7 +920,6 @@ export function iosWidgetProjectionOptions(input: WidgetPublicationInput): Widge
 
 export function createPublishedWidgetProjection(
     projection: WidgetPayloadProjection,
-    language: Language,
 ): WidgetPayloadProjection {
     return {
         getTaskList: projection.getTaskList,
@@ -953,30 +927,23 @@ export function createPublishedWidgetProjection(
             const payload = projection.build(maxItems);
             return {
                 ...payload,
-                headerTitle: getTranslator(language)('focus.schedule'),
+                headerTitle: translate('focus.schedule'),
             };
         },
     };
 }
 
 
-export function isWidgetAudioCaptureEnabled(settings: AppData['settings']): boolean {
-    return settings.ai?.speechToText?.enabled === true;
-}
-
-
 export function buildAndroidTasksWidgetPayload(
     rendered: TasksWidgetPayload,
-    language: Language,
-    audioEnabled: boolean,
     captureDestinations?: AndroidCaptureDestinationCatalog,
 ): AndroidTasksWidgetPayload {
     return {
         ...rendered,
-        quickCapture: buildAndroidQuickCaptureLabels(language, audioEnabled),
+        quickCapture: buildAndroidQuickCaptureLabels(),
         ...(captureDestinations ? { captureDestinations } : {}),
-        taskPeek: buildAndroidTaskPeekLabels(language),
-        viewAllLabel: getTranslator(language)('widget.viewAllTasks'),
+        taskPeek: buildAndroidTaskPeekLabels(),
+        viewAllLabel: translate('widget.viewAllTasks'),
     };
 }
 
@@ -988,13 +955,10 @@ export function buildAndroidWidgetPublication(
 ): AndroidTasksWidgetPayload {
     const projection = createPublishedWidgetProjection(
         createWidgetPayloadProjection(data, language, androidWidgetProjectionOptions(input)),
-        language,
     );
     return buildAndroidTasksWidgetPayload(
         projection.build(ANDROID_WIDGET_MAX_ITEMS),
-        language,
-        isWidgetAudioCaptureEnabled(data.settings),
-        buildAndroidCaptureDestinationCatalog(data, language),
+        buildAndroidCaptureDestinationCatalog(data),
     );
 }
 

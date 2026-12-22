@@ -1,4 +1,3 @@
-import { getOnboardingGuideUrl, ONBOARDING_TOPIC_COPY } from './onboarding-guidance';
 import {
     formatTimeEstimateLabel,
     isCustomTimeEstimate,
@@ -878,14 +877,6 @@ export function buildTaskEditorModel(input: TaskEditorModelInput): TaskEditorMod
                     fields: sections[id],
                     filledCount,
                     open: openDefaults[id] || filledCount > 0,
-                    ...(id === 'scheduling' || id === 'details' ? { help: {
-                        label: `${t('onboarding.help')}: ${t(ONBOARDING_TOPIC_COPY[id].title)}`,
-                        body: t(ONBOARDING_TOPIC_COPY[id].body),
-                        readGuide: t('onboarding.readGuide'),
-                        guideError: t('onboarding.guideError'),
-                        dismiss: t('common.dismiss'),
-                        guideUrl: getOnboardingGuideUrl(id, 'mobile', input.language),
-                    } } : {}),
                 };
             }),
             showStatusField,

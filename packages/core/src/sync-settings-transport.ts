@@ -1,11 +1,6 @@
-
-
-
 import { CLOCK_SKEW_THRESHOLD_MS as CORE_CLOCK_SKEW_THRESHOLD_MS, type MergeStats } from './sync-types';
 import { runSerializedSyncDocumentOperation } from './data-transfer-transaction';
 import { cloudGetJson, isValidCloudSyncToken } from './cloud';
-import { isDropboxUnauthorizedError as isCoreDropboxUnauthorizedError } from './dropbox';
-import type { DropboxAccessTokenResolution, DropboxAuthTokens } from './dropbox-auth-tokens';
 import type { SyncConfigurationPort } from './sync-configuration-transaction';
 import type { I18nTemplateValues } from './i18n';
 import {
@@ -13,12 +8,10 @@ import {
     MobileSyncConfigurationTransactionError,
     type MobileSyncConfigurationTransactionDependencies,
 } from './mobile-sync-configuration-transaction';
-import type { MobileDropboxSyncCredentials, MobileSyncConfigOverride } from './mobile-sync-service';
+import type {  MobileSyncConfigOverride } from './mobile-sync-service';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
 import {
-    coerceSupportedBackend,
     getMobileCloudRequestOptions,
-    getMobileWebDavRequestOptions,
     getSyncConflictCount,
     getSyncMaxClockSkewMs,
     getSyncTimestampAdjustments,
@@ -26,12 +19,11 @@ import {
 } from './mobile-sync-utils';
 import { isConnectionAllowed, SYNC_LOCAL_INSECURE_URL_OPTIONS } from './http-utils';
 import { addBreadcrumb } from './log-breadcrumbs';
-import { isSandboxMode } from './sandbox';
 import { SyncEncryptionRemoteVersionUnavailableError, SyncEncryptionTransitionIncompleteError, isSyncEncryptionRemoteVersionUnavailableError, type SyncEncryptionTransitionKind } from './sync-encryption';
-import { normalizeCloudUrl, normalizeWebdavUrl } from './sync-helpers';
+import { normalizeCloudUrl,  } from './sync-helpers';
 import type { ActivationMissingAttachment, SyncRunResult } from './sync-run-ports';
 import { isLikelyOfflineSyncError } from './sync-service-utils';
-import { formatSyncClockSkew, isValidSyncHttpUrl, redactSyncText, type CloudKitAccountStatus, type SyncSettingsBackend, type SyncSettingsCloudProvider } from './sync-settings-model';
+import { formatSyncClockSkew, isValidSyncHttpUrl, redactSyncText,  type SyncSettingsBackend, type SyncSettingsCloudProvider } from './sync-settings-model';
 import {
     CLOUD_ALLOW_INSECURE_HTTP_KEY,
     CLOUD_PROVIDER_KEY,
@@ -40,20 +32,8 @@ import {
     SYNC_BACKEND_KEY,
     SYNC_PATH_BOOKMARK_KEY,
     SYNC_PATH_KEY,
-    WEBDAV_ALLOW_INSECURE_HTTP_KEY,
-    WEBDAV_PASSWORD_KEY,
-    WEBDAV_URL_KEY,
-    WEBDAV_USERNAME_KEY,
 } from './sync-storage-keys';
 import type { AppSettings } from './types';
-import { probeWebdavSyncCompatibility } from './webdav';
-
-export type SyncSettingsWebDavFields = {
-    allowInsecureHttp: boolean;
-    password: string;
-    url: string;
-    username: string;
-};
 
 export type SyncSettingsSelfHostedFields = {
     allowInsecureHttp: boolean;
@@ -62,27 +42,19 @@ export type SyncSettingsSelfHostedFields = {
 };
 
 export type SyncSettingsActionOptions = {
-    backend?: 'file' | 'webdav' | 'cloud' | 'cloudkit';
+    backend?: 'file' | 'cloud';
     cloud?: SyncSettingsSelfHostedFields;
     cloudProvider?: SyncSettingsCloudProvider;
 
-
     syncPath?: string | null;
     syncPathBookmark?: string | null;
-    webdav?: SyncSettingsWebDavFields;
 };
 
 export type SyncSettingsToastTone = 'warning' | 'error' | 'success' | 'info';
 export type SyncSettingsToast = { durationMs?: number; message: string; title: string; tone: SyncSettingsToastTone };
 
-
 export type SyncSettingsTransportParams = {
-    dropboxAppKey: string;
-    dropboxConfigured: boolean;
-    getCloudKitStatusDetails: (status: CloudKitAccountStatus) => { helpText: string; syncEnabled: boolean };
     getSyncFailureToastMessage: (error: unknown) => string;
-    isExpoGo: boolean;
-    isFossBuild: boolean;
     lastSyncStats: AppSettings['lastSyncStats'] | null | undefined;
     lastSyncStatus: AppSettings['lastSyncStatus'] | undefined;
     tr: (key: string, values?: I18nTemplateValues) => string;
@@ -90,9 +62,7 @@ export type SyncSettingsTransportParams = {
     showSettingsErrorToast: (title: string, message: string, durationMs?: number) => void;
     showSettingsWarning: (title: string, message: string, durationMs?: number) => void;
     showToast: (toast: SyncSettingsToast) => void;
-    supportsNativeICloudSync: boolean;
     t: (key: string) => string;
-
 
     confirmActivationWithoutFiles?: (files: ActivationMissingAttachment[]) => Promise<boolean>;
 };
@@ -104,7 +74,6 @@ export type SyncSettingsSyncResult = SyncRunResult & {
 
 type StorageEntry = readonly [string, string];
 
-
 export class SyncSettingsWriteError extends Error {
 
     constructor(message: string) {
@@ -113,9 +82,7 @@ export class SyncSettingsWriteError extends Error {
     }
 }
 
-
 export type SyncSettingsCancel = (() => void) & { done: Promise<void> };
-
 
 export type SyncSettingsTransportCoreFunctions = {
     addBreadcrumb: (message: string) => void;
@@ -125,11 +92,8 @@ export type SyncSettingsTransportCoreFunctions = {
     isSyncEncryptionRemoteVersionUnavailableError: (error: unknown) => boolean;
     isValidCloudSyncToken: (token: string) => boolean;
     normalizeCloudUrl: (url: string) => string;
-    normalizeWebdavUrl: (url: string) => string;
-    probeWebdavSyncCompatibility: typeof probeWebdavSyncCompatibility;
     SyncEncryptionRemoteVersionUnavailableError: new (target: string) => Error;
     SYNC_LOCAL_INSECURE_URL_OPTIONS: typeof SYNC_LOCAL_INSECURE_URL_OPTIONS;
-    coerceSupportedBackend: (backend: SyncSettingsBackend, allowCloudKit: boolean) => SyncSettingsBackend;
     getSyncConflictCount: (stats?: MergeStats | null) => number;
     getSyncMaxClockSkewMs: (stats?: MergeStats | null) => number;
     getSyncTimestampAdjustments: (stats?: MergeStats | null) => number;
@@ -137,7 +101,6 @@ export type SyncSettingsTransportCoreFunctions = {
     isLikelyOfflineSyncError: (errorOrMessage: unknown) => boolean;
     formatClockSkew: (ms: number) => string;
     formatError: (error: unknown) => string;
-    isDropboxUnauthorizedError: (error: unknown) => boolean;
 };
 
 const CORE_FUNCTIONS: SyncSettingsTransportCoreFunctions = {
@@ -148,11 +111,8 @@ const CORE_FUNCTIONS: SyncSettingsTransportCoreFunctions = {
     isSyncEncryptionRemoteVersionUnavailableError,
     isValidCloudSyncToken,
     normalizeCloudUrl,
-    normalizeWebdavUrl,
-    probeWebdavSyncCompatibility,
     SyncEncryptionRemoteVersionUnavailableError,
     SYNC_LOCAL_INSECURE_URL_OPTIONS,
-    coerceSupportedBackend,
     getSyncConflictCount,
     getSyncMaxClockSkewMs,
     getSyncTimestampAdjustments,
@@ -160,28 +120,9 @@ const CORE_FUNCTIONS: SyncSettingsTransportCoreFunctions = {
     isLikelyOfflineSyncError,
     formatClockSkew: formatSyncClockSkew,
     formatError: (error) => (error instanceof Error ? error.message : String(error)),
-    isDropboxUnauthorizedError: isCoreDropboxUnauthorizedError,
-};
-
-
-export type SyncSettingsDropboxPort = {
-    authorize(clientId: string): Promise<DropboxAuthTokens>;
-    redirectUri(): string;
-    isConnected(): Promise<boolean>;
-    disconnect(clientId: string): Promise<void>;
-    clearTokens(): Promise<void>;
-    revokeTokens(clientId: string, tokens: DropboxAuthTokens): Promise<void>;
-    getStoredTokens(): Promise<DropboxAuthTokens | null>;
-    saveTokens(tokens: DropboxAuthTokens): Promise<void>;
-    getValidAccessToken(clientId: string): Promise<string>;
-    forceRefreshAccessToken(clientId: string): Promise<string>;
-    getValidAccessTokenForTokens(clientId: string, tokens: DropboxAuthTokens): Promise<DropboxAccessTokenResolution>;
-    forceRefreshAccessTokenForTokens(clientId: string, tokens: DropboxAuthTokens): Promise<DropboxAccessTokenResolution>;
-    testAccess(accessToken: string): Promise<unknown>;
 };
 
 export type SyncSettingsTransportHost = {
-    beforeDropboxPromotion?: () => Promise<void>;
     beforeActivation?: SyncConfigurationPort['beforeActivation'];
     params(): SyncSettingsTransportParams;
 
@@ -211,60 +152,41 @@ export type SyncSettingsTransportHost = {
     clearSyncConfigCache(): void;
     reconcileBackgroundSync(): Promise<unknown>;
 
-
     pickSyncFolder(): Promise<unknown>;
-    getCloudKitAccountStatus(): Promise<CloudKitAccountStatus>;
-    rememberWebdavCapabilityProof(config: SyncSettingsWebDavFields): Promise<void>;
     encryption: {
         getStatus(): Promise<{ state: string; incompleteTransition?: unknown }>;
         getIncompleteTransition(): Promise<SyncEncryptionTransitionKind | null>;
     };
-    dropbox: SyncSettingsDropboxPort;
     core?: Partial<SyncSettingsTransportCoreFunctions>;
 };
 
 export type SyncSettingsTransportState = {
-    cloudKitAccountStatus: CloudKitAccountStatus;
     cloudAllowInsecureHttp: boolean;
     cloudProvider: SyncSettingsCloudProvider;
     cloudToken: string;
     cloudUrl: string;
-    dropboxBusy: boolean;
-    dropboxConnected: boolean;
     isSyncing: boolean;
     isTestingConnection: boolean;
     syncBackend: SyncSettingsBackend;
     syncPath: string | null;
     syncPathBookmark: string | null;
-    webdavAllowInsecureHttp: boolean;
-    webdavPassword: string;
-    webdavUrl: string;
-    webdavUsername: string;
 };
 
 const INITIAL_STATE: SyncSettingsTransportState = {
-    cloudKitAccountStatus: 'unknown',
     cloudAllowInsecureHttp: false,
     cloudProvider: 'selfhosted',
     cloudToken: '',
     cloudUrl: '',
-    dropboxBusy: false,
-    dropboxConnected: false,
     isSyncing: false,
     isTestingConnection: false,
     syncBackend: 'off',
     syncPath: null,
     syncPathBookmark: null,
-    webdavAllowInsecureHttp: false,
-    webdavPassword: '',
-    webdavUrl: '',
-    webdavUsername: '',
 };
 
 export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
     const core: SyncSettingsTransportCoreFunctions = { ...CORE_FUNCTIONS, ...host.core };
     let state = INITIAL_STATE;
-
 
     let backendWrites = 0;
     let offWriteStarted = 0;
@@ -278,66 +200,12 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
     let provenSyncBackend: SyncSettingsBackend = 'off';
     let provenCloudProvider: SyncSettingsCloudProvider = 'selfhosted';
     let hasPendingSyncConfiguration = false;
-    let stagedDropboxCredentials: MobileDropboxSyncCredentials | null = null;
 
     const reconcileBackgroundSyncRegistration = () => {
         void host.reconcileBackgroundSync().catch((error) => {
             if (!(error instanceof NativeAttachmentCleanupUnconfirmedError)) logError(error);
         });
     };
-
-    const probeWebdavCompatibilityForCurrentEncryptionPosture = async (
-        documentUrl: string,
-        options: Parameters<typeof probeWebdavSyncCompatibility>[1],
-    ): Promise<'strong-etag' | 'legacy-plaintext'> => {
-        let phase = 'encryption-status';
-        let requireStrongEtag: boolean | undefined;
-        let compatibility: 'strong-etag' | 'legacy-plaintext' | undefined;
-        let failure: unknown;
-        try {
-            const status = await host.encryption.getStatus();
-            requireStrongEtag = status.state !== 'off' || Boolean(status.incompleteTransition);
-            phase = 'compatibility';
-            compatibility = await core.probeWebdavSyncCompatibility(documentUrl, options, { requireStrongEtag });
-            if (compatibility === 'legacy-plaintext' && requireStrongEtag) {
-                throw new core.SyncEncryptionRemoteVersionUnavailableError('WebDAV data.json');
-            }
-            return compatibility;
-        } catch (error) {
-            failure = error;
-            compatibility = undefined;
-            throw error;
-        } finally {
-            try {
-                const status = (failure as { status?: unknown } | null)?.status;
-                const httpStatus = typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599
-                    ? String(status) : undefined;
-                const reason = compatibility ?? (phase === 'encryption-status' ? 'encryption-status-unavailable'
-                    : httpStatus ? 'http'
-                    : core.isSyncEncryptionRemoteVersionUnavailableError(failure) ? 'strong-etag-required'
-                    : failure instanceof Error && failure.message.startsWith('WebDAV GET failed: invalid JSON (') ? 'invalid-json'
-                    : core.isLikelyOfflineSyncError(failure) ? 'network' : 'unknown');
-                void Promise.resolve(host.logInfo('WebDAV setup compatibility probe', {
-                    scope: 'sync-settings', force: !isSandboxMode(), extra: {
-                        releaseCheck: 'v1.3.5/webdav-setup-probe', phase,
-                        outcome: compatibility ? 'completed' : 'failed', reason,
-                        requireStrongEtag: requireStrongEtag === undefined ? 'unknown' : String(requireStrongEtag),
-                        ...(httpStatus ? { httpStatus } : {}),
-                    },
-                })).catch(() => undefined);
-            } catch {                                                                            }
-        }
-    };
-
-
-    const persistSyncConfigItem = (key: string, value: string, afterSave?: () => void): Promise<void> => (
-        host.storage.setItem(key, value)
-            .then(() => {
-                host.clearSyncConfigCache();
-                afterSave?.();
-            })
-            .catch(logError)
-    );
 
     const isManualInsecureOverride = (url: string, allowInsecureHttp: boolean): boolean => {
         if (!allowInsecureHttp) return false;
@@ -357,33 +225,17 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         }
     };
 
-
     const known = new Set<string>();
     const remember = (...secrets: (string | null | undefined)[]) => {
         for (const secret of secrets) if (secret) known.add(secret);
     };
     const rememberUrl = (url: string | null | undefined) => remember(url ? urlPassword(url) : null);
-    const rememberTokens = (tokens: DropboxAuthTokens | null | undefined) => remember(tokens?.accessToken, tokens?.refreshToken);
-
-    const rememberStoredDropboxTokens = async () => {
-        try {
-            rememberTokens(await host.dropbox.getStoredTokens());
-        } catch {
-
-        }
-    };
-
 
     const redact = (text: string) => redactSyncText(text, [
-        state.webdavPassword,
         state.cloudToken,
-        urlPassword(state.webdavUrl),
         urlPassword(state.cloudUrl),
-        stagedDropboxCredentials?.tokens.accessToken,
-        stagedDropboxCredentials?.tokens.refreshToken,
         ...known,
     ]);
-
 
     const redactError = (error: unknown): Error => {
         const redacted = new Error(redact(error instanceof Error ? error.message : String(error)));
@@ -405,57 +257,16 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         return text;
     };
 
-    const runDropboxConnectionTest = async (p: SyncSettingsTransportParams) => {
-        const stagedCredentials = stagedDropboxCredentials;
-        let accessToken: string;
-        if (stagedCredentials) {
-            const resolution = await host.dropbox.getValidAccessTokenForTokens(
-                p.dropboxAppKey,
-                stagedCredentials.tokens,
-            );
-            stagedCredentials.tokens = resolution.tokens;
-            accessToken = resolution.accessToken;
-            rememberTokens(resolution.tokens);
-        } else {
-            accessToken = await host.dropbox.getValidAccessToken(p.dropboxAppKey);
-        }
-        remember(accessToken);
-        try {
-            await host.dropbox.testAccess(accessToken);
-        } catch (error) {
-            if (!core.isDropboxUnauthorizedError(error)) {
-                throw error;
-            }
-            if (stagedCredentials) {
-                const resolution = await host.dropbox.forceRefreshAccessTokenForTokens(
-                    p.dropboxAppKey,
-                    stagedCredentials.tokens,
-                );
-                stagedCredentials.tokens = resolution.tokens;
-                accessToken = resolution.accessToken;
-                rememberTokens(resolution.tokens);
-            } else {
-                accessToken = await host.dropbox.forceRefreshAccessToken(p.dropboxAppKey);
-            }
-            remember(accessToken);
-            await host.dropbox.testAccess(accessToken);
-        }
-    };
-
-
     const validateSyncHttpUrl = (
         p: SyncSettingsTransportParams,
         url: string,
         allowInsecureHttp: boolean,
-        label: 'WebDAV' | 'self-hosted',
         warnInsecure = true,
     ): boolean => {
         if (!url || !isValidSyncHttpUrl(url)) {
             p.showSettingsWarning(
                 p.tr('settings.syncMobile.invalidUrl'),
-                label === 'WebDAV'
-                    ? p.tr('settings.syncMobile.pleaseEnterAValidWebdavUrlHttpHttps')
-                    : p.tr('settings.syncMobile.pleaseEnterAValidSelfHostedUrlHttpHttps')
+                p.tr('settings.syncMobile.pleaseEnterAValidSelfHostedUrlHttpHttps')
             );
             return false;
         }
@@ -480,7 +291,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         return true;
     };
 
-
     const validateCloudToken = (p: SyncSettingsTransportParams, token: string): boolean => {
         if (!token || core.isValidCloudSyncToken(token)) return true;
         p.showSettingsWarning(
@@ -490,92 +300,50 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         return false;
     };
 
-
     const load = (): SyncSettingsCancel => {
         let cancelled = false;
-        const p = host.params();
-        const { dropboxConfigured, supportsNativeICloudSync } = p;
-
         const done = Promise.all([
             host.storage.multiGet([
                 SYNC_PATH_KEY,
                 SYNC_PATH_BOOKMARK_KEY,
                 SYNC_BACKEND_KEY,
-                WEBDAV_URL_KEY,
-                WEBDAV_USERNAME_KEY,
-                WEBDAV_ALLOW_INSECURE_HTTP_KEY,
                 CLOUD_URL_KEY,
                 CLOUD_ALLOW_INSECURE_HTTP_KEY,
                 CLOUD_PROVIDER_KEY,
             ]),
-            host.secrets.get(WEBDAV_PASSWORD_KEY),
             host.secrets.get(CLOUD_TOKEN_KEY),
-        ]).then(async ([entries, storedWebDavPassword, storedCloudToken]) => {
+        ]).then(([entries, storedCloudToken]) => {
             if (cancelled) return;
 
             const entryMap = new Map(entries);
             const path = entryMap.get(SYNC_PATH_KEY);
             const pathBookmark = entryMap.get(SYNC_PATH_BOOKMARK_KEY);
             const storedBackend = entryMap.get(SYNC_BACKEND_KEY);
-            const storedWebDavUrl = entryMap.get(WEBDAV_URL_KEY);
-            const storedWebDavUsername = entryMap.get(WEBDAV_USERNAME_KEY);
-            const storedWebDavAllowInsecureHttp = entryMap.get(WEBDAV_ALLOW_INSECURE_HTTP_KEY);
             const storedCloudUrl = entryMap.get(CLOUD_URL_KEY);
             const storedCloudAllowInsecureHttp = entryMap.get(CLOUD_ALLOW_INSECURE_HTTP_KEY);
-            const storedCloudProvider = entryMap.get(CLOUD_PROVIDER_KEY);
 
-            const resolvedBackend = storedBackend === 'webdav'
-                || storedBackend === 'cloud'
+            const resolvedBackend = ((storedBackend === 'cloud')
                 || storedBackend === 'off'
-                || storedBackend === 'file'
-                || storedBackend === 'cloudkit'
+                || storedBackend === 'file')
                 ? storedBackend
                 : 'off';
 
+            provenSyncBackend = resolvedBackend;
 
-            const unsupportedDropboxBackend = resolvedBackend === 'cloud'
-                && storedCloudProvider === 'dropbox'
-                && !dropboxConfigured;
-            const supportedBackend = unsupportedDropboxBackend
-                ? 'off'
-                : core.coerceSupportedBackend(resolvedBackend, supportsNativeICloudSync);
-            provenSyncBackend = supportedBackend;
-
-            const resolvedCloudProvider: SyncSettingsCloudProvider = (
-                (resolvedBackend === 'cloudkit' || storedCloudProvider === 'cloudkit') && supportsNativeICloudSync
-            )
-                ? 'cloudkit'
-                : storedCloudProvider === 'dropbox' && dropboxConfigured
-                    ? 'dropbox'
-                    : 'selfhosted';
+            const resolvedCloudProvider: SyncSettingsCloudProvider = 'selfhosted';
             provenCloudProvider = resolvedCloudProvider;
 
             set({
                 syncPath: path || null,
                 syncPathBookmark: pathBookmark || null,
-                webdavUrl: storedWebDavUrl || '',
-                webdavUsername: storedWebDavUsername || '',
-                webdavPassword: storedWebDavPassword || '',
-                webdavAllowInsecureHttp: storedWebDavAllowInsecureHttp === 'true',
                 cloudUrl: storedCloudUrl || '',
                 cloudToken: storedCloudToken || '',
                 cloudAllowInsecureHttp: storedCloudAllowInsecureHttp === 'true',
-                syncBackend: supportedBackend,
+                syncBackend: resolvedBackend,
                 cloudProvider: resolvedCloudProvider,
             });
 
-            const corrections: Promise<void>[] = [];
-            if (resolvedBackend !== supportedBackend) {
-                corrections.push(persistSyncConfigItem(SYNC_BACKEND_KEY, supportedBackend));
-            }
-            if (!dropboxConfigured && storedCloudProvider === 'dropbox') {
-                corrections.push(persistSyncConfigItem(CLOUD_PROVIDER_KEY, 'selfhosted'));
-            }
-            if (!supportsNativeICloudSync && storedCloudProvider === 'cloudkit') {
-                corrections.push(persistSyncConfigItem(CLOUD_PROVIDER_KEY, 'selfhosted'));
-            }
             reconcileBackgroundSyncRegistration();
-            await Promise.all(corrections);
         }).catch(logError);
 
         return Object.assign(() => {
@@ -583,66 +351,22 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         }, { done });
     };
 
-    const refreshCloudKitAccountStatus = async () => {
-        if (!host.params().supportsNativeICloudSync) {
-            set({ cloudKitAccountStatus: 'unknown' });
-            return;
-        }
-        set({ cloudKitAccountStatus: await host.getCloudKitAccountStatus() });
-    };
-
-
-    const loadDropboxState = (): SyncSettingsCancel => {
-        let cancelled = false;
-        const { dropboxConfigured } = host.params();
-
-        const run = async () => {
-            if (!dropboxConfigured) {
-                if (!cancelled) set({ dropboxConnected: false });
-                return;
-            }
-            try {
-                const connected = await host.dropbox.isConnected();
-                if (!cancelled) set({ dropboxConnected: connected });
-                if (connected) await rememberStoredDropboxTokens();
-            } catch {
-                if (!cancelled) set({ dropboxConnected: false });
-            }
-        };
-
-        const done = run();
-        return Object.assign(() => {
-            cancelled = true;
-        }, { done });
-    };
-
-
-    const isSyncTargetComplete = (backend: SyncSettingsBackend, provider: SyncSettingsCloudProvider): boolean => {
+    const isSyncTargetComplete = (backend: SyncSettingsBackend): boolean => {
         if (backend === 'off') return false;
-        if (backend === 'cloudkit') return true;
-        if (backend === 'webdav') return state.webdavUrl.trim().length > 0;
+
         if (backend === 'file') return Boolean(state.syncPath);
-        if (provider === 'dropbox') return state.dropboxConnected || stagedDropboxCredentials !== null;
+        
         return state.cloudUrl.trim().length > 0 && state.cloudToken.trim().length > 0;
     };
 
     const currentSyncTargetOptions = (): Omit<SyncSettingsActionOptions, 'backend'> => ({
         cloud: { allowInsecureHttp: state.cloudAllowInsecureHttp, token: state.cloudToken, url: state.cloudUrl },
-        webdav: {
-            allowInsecureHttp: state.webdavAllowInsecureHttp,
-            password: state.webdavPassword,
-            url: state.webdavUrl,
-            username: state.webdavUsername,
-        },
     });
 
-
-    const handleSelectSyncBackend = (backend: 'off' | 'file' | 'webdav' | 'cloud'): Promise<void> | undefined => {
+    const handleSelectSyncBackend = (backend: 'off' | 'file' | 'cloud'): Promise<void> | undefined => {
         const p = host.params();
         const { cloudProvider } = state;
-        const nextBackend = backend === 'cloud'
-            ? (cloudProvider === 'cloudkit' ? 'cloudkit' : 'cloud')
-            : backend;
+        const nextBackend = backend;
         core.addBreadcrumb(`settings:syncBackend:${nextBackend}`);
         if (nextBackend === 'off') {
             const sequence = ++backendWrites;
@@ -704,7 +428,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         set({ syncBackend: nextBackend });
         if (nextBackend !== provenSyncBackend || offWriteStarted > 0) {
             hasPendingSyncConfiguration = true;
-            if (isSyncTargetComplete(nextBackend, cloudProvider)) {
+            if (isSyncTargetComplete(nextBackend)) {
                 return handleSync({
                     ...currentSyncTargetOptions(),
                     backend: nextBackend,
@@ -715,13 +439,9 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         return undefined;
     };
 
-
     const handleSelectCloudProvider = (provider: SyncSettingsCloudProvider): Promise<void> | undefined => {
-        const p = host.params();
-        if (provider === 'cloudkit' && !p.supportsNativeICloudSync) return undefined;
-        if (provider === 'dropbox' && !p.dropboxConfigured) return undefined;
 
-        const nextBackend: SyncSettingsBackend = provider === 'cloudkit' ? 'cloudkit' : 'cloud';
+        const nextBackend: SyncSettingsBackend = 'cloud';
         const isNewSelection = (
             provider !== provenCloudProvider
             || nextBackend !== provenSyncBackend
@@ -731,7 +451,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             hasPendingSyncConfiguration = true;
         }
         set({ cloudProvider: provider, syncBackend: nextBackend });
-        if (isNewSelection && isSyncTargetComplete(nextBackend, provider)) {
+        if (isNewSelection && isSyncTargetComplete(nextBackend)) {
             return handleSync({
                 ...currentSyncTargetOptions(),
                 backend: nextBackend,
@@ -753,7 +473,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             hasPendingSyncConfiguration = true;
             core.addBreadcrumb('settings:syncBackend:file');
             set({ syncPath: fileUri, syncPathBookmark: fileBookmark, syncBackend: 'file' });
-
 
             await handleSync({
                 backend: 'file',
@@ -792,130 +511,10 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         }
     };
 
-    const handleDisconnectDropbox = async () => {
-        const p = host.params();
-        set({ dropboxBusy: true });
-        try {
-            const stagedCredentials = stagedDropboxCredentials;
-            const disconnectingProvenDropbox = (
-                provenSyncBackend === 'cloud'
-                && provenCloudProvider === 'dropbox'
-            );
-            if (
-                disconnectingProvenDropbox
-            ) {
-                backendWrites += 1;
-                await host.storage.setItem(SYNC_BACKEND_KEY, 'off');
-                host.clearSyncConfigCache();
-                const [[, persistedBackend]] = await host.storage.multiGet([SYNC_BACKEND_KEY]);
-                if (persistedBackend !== 'off') {
-                    throw new Error('Dropbox sync could not be disabled before disconnecting');
-                }
-                provenSyncBackend = 'off';
-                hasPendingSyncConfiguration = false;
-                set({ syncBackend: 'off' });
-                reconcileBackgroundSyncRegistration();
-            }
-            if (stagedCredentials && p.dropboxConfigured) {
-                await host.dropbox.revokeTokens(p.dropboxAppKey, stagedCredentials.tokens);
-            }
-            stagedDropboxCredentials = null;
-            if (p.dropboxConfigured) {
-                await host.dropbox.disconnect(p.dropboxAppKey);
-            } else {
-
-
-                await host.dropbox.clearTokens();
-            }
-            if (!disconnectingProvenDropbox) {
-
-
-                hasPendingSyncConfiguration = false;
-                set({ syncBackend: provenSyncBackend, cloudProvider: provenCloudProvider });
-            }
-            set({ dropboxConnected: false });
-            p.resetSyncStatusForBackendSwitch();
-            reconcileBackgroundSyncRegistration();
-            p.showToast({
-                title: p.tr('settings.syncMobile.disconnected'),
-                message: p.tr('settings.syncMobile.dropboxConnectionRemoved'),
-                tone: 'success',
-            });
-        } catch (error) {
-            await rememberStoredDropboxTokens();
-            p.showSettingsErrorToast(p.tr('settings.syncMobile.disconnectFailed'), redact(core.formatError(error)), 5200);
-        } finally {
-            set({ dropboxBusy: false });
-        }
-    };
-
-    const handleTestDropboxConnection = async () => {
-        const p = host.params();
-        if (p.isFossBuild) {
-            p.showSettingsWarning(p.tr('settings.syncMobile.dropboxUnavailable'), p.tr('settings.syncMobile.dropboxIsDisabledInFossBuilds'));
-            return;
-        }
-        if (!p.dropboxConfigured) {
-            p.showSettingsWarning(p.tr('settings.syncMobile.dropboxUnavailable'), p.tr('settings.syncMobile.dropboxAppKeyIsNotConfiguredInThisBuild'));
-            return;
-        }
-        set({ isTestingConnection: true });
-        try {
-            await runDropboxConnectionTest(p);
-            set({ dropboxConnected: true });
-            p.showToast({
-                title: p.tr('settings.syncMobile.connectionOk'),
-                message: p.tr('settings.syncMobile.dropboxAccountIsReachable'),
-                tone: 'success',
-            });
-        } catch (error) {
-            if (core.isDropboxUnauthorizedError(error)) {
-                set({ dropboxConnected: false });
-                p.showSettingsWarning(
-                    p.tr('settings.syncMobile.connectionFailed'),
-                    p.tr('settings.syncMobile.dropboxTokenIsInvalidOrRevokedPleaseTapConnectDropbox'),
-                    5200
-                );
-            } else {
-                await rememberStoredDropboxTokens();
-                p.showSettingsErrorToast(p.tr('settings.syncMobile.connectionFailed'), redact(core.formatError(error)), 5200);
-            }
-        } finally {
-            set({ isTestingConnection: false });
-        }
-    };
-
-    const handleSaveWebDavSettings = async (nextSettings: SyncSettingsWebDavFields) => {
-        const p = host.params();
-        const trimmedUrl = nextSettings.url.trim();
-        if (!validateSyncHttpUrl(p, trimmedUrl, nextSettings.allowInsecureHttp, 'WebDAV')) {
-            return;
-        }
-        const trimmedUsername = nextSettings.username.trim();
-        set({
-            webdavUrl: trimmedUrl,
-            webdavUsername: trimmedUsername,
-            webdavPassword: nextSettings.password,
-            webdavAllowInsecureHttp: nextSettings.allowInsecureHttp,
-            syncBackend: 'webdav',
-        });
-        hasPendingSyncConfiguration = true;
-
-        await runSync(p, {
-            backend: 'webdav',
-            webdav: {
-                allowInsecureHttp: nextSettings.allowInsecureHttp,
-                password: nextSettings.password,
-                url: trimmedUrl,
-                username: trimmedUsername,
-            },
-        }, { insecureWarned: true });
-    };
-
     const handleSaveSelfHostedSettings = async (nextSettings: SyncSettingsSelfHostedFields) => {
         const p = host.params();
         const trimmedUrl = nextSettings.url.trim();
-        if (!validateSyncHttpUrl(p, trimmedUrl, nextSettings.allowInsecureHttp, 'self-hosted')) {
+        if (!validateSyncHttpUrl(p, trimmedUrl, nextSettings.allowInsecureHttp)) {
             return;
         }
         if (!validateCloudToken(p, nextSettings.token.trim())) {
@@ -929,7 +528,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             syncBackend: 'cloud',
         });
         hasPendingSyncConfiguration = true;
-
 
         if (!nextSettings.token.trim()) {
             p.showToast({
@@ -953,22 +551,14 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
     const commitProvenSyncConfiguration = async (p: SyncSettingsTransportParams, config: MobileSyncConfigOverride) => {
         try {
             const dependencies: MobileSyncConfigurationTransactionDependencies = {
-                ...(host.beforeDropboxPromotion ? { beforeDropboxPromotion: host.beforeDropboxPromotion } : {}),
                 ...(host.beforeActivation ? { beforeActivation: host.beforeActivation } : {}),
                 clearConfigCache: () => host.clearSyncConfigCache(),
-                clearDropboxTokens: () => host.dropbox.clearTokens(),
                 deleteSecret: (key) => host.secrets.delete(key),
-                getDropboxTokens: async () => {
-                    const tokens = await host.dropbox.getStoredTokens();
-                    rememberTokens(tokens);
-                    return tokens;
-                },
                 getIncompleteSyncEncryptionTransition: () => host.encryption.getIncompleteTransition(),
                 getSecret: (key) => host.secrets.get(key),
                 multiGet: (keys) => host.storage.multiGet(keys),
                 multiSet: (entries) => host.storage.multiSet(entries),
                 removeItem: (key) => host.storage.removeItem(key),
-                saveDropboxTokens: (tokens) => host.dropbox.saveTokens(tokens),
                 setItem: (key, value) => host.storage.setItem(key, value),
                 setSecret: (key, value) => host.secrets.set(key, value),
             };
@@ -988,14 +578,10 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         }
 
         provenSyncBackend = config.backend;
-        if (config.backend === 'cloudkit') {
-            provenCloudProvider = 'cloudkit';
-        } else if (config.backend === 'cloud') {
+        if (config.backend === 'cloud') {
             provenCloudProvider = config.cloudProvider ?? 'selfhosted';
         }
-        if (config.cloudProvider === 'dropbox' && config.dropbox) {
-            stagedDropboxCredentials = null;
-        }
+        
         hasPendingSyncConfiguration = false;
         reconcileBackgroundSyncRegistration();
     };
@@ -1018,34 +604,22 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         return true;
     };
 
-
     const runSync = async (
         p: SyncSettingsTransportParams,
         options?: SyncSettingsActionOptions,
         flags: { insecureWarned?: boolean; acceptMissingAttachmentIds?: readonly string[] } = {},
     ) => {
         const { t, tr, showToast, showSettingsWarning, showSettingsErrorToast } = p;
-        remember(options?.webdav?.password, options?.cloud?.token);
-        rememberUrl(options?.webdav?.url);
+        remember(options?.cloud?.token);
         rememberUrl(options?.cloud?.url);
-        const dropboxInPlay = (options?.cloudProvider ?? state.cloudProvider) === 'dropbox';
         const {
             syncBackend, cloudAllowInsecureHttp, cloudToken, cloudUrl, cloudProvider, syncPath, syncPathBookmark,
-            webdavAllowInsecureHttp, webdavPassword, webdavUrl, webdavUsername,
+               
         } = state;
         core.addBreadcrumb('sync:manual');
         set({ isSyncing: true });
         let cleanupUnconfirmed = false;
-        let activationCleanupDeferred: 'remote' | 'file' | null = null;
-        const showRemoteFenceFeedback = (deferred: 'busy' | 'cleanup') => {
-            showSettingsWarning(
-                tr('common.notice'),
-                tr(deferred === 'busy'
-                    ? 'settings.syncRemoteBusy'
-                    : 'settings.syncRemoteCleanupDeferred'),
-                6000,
-            );
-        };
+        let activationCleanupDeferred = false;
         const showFileSyncLockFeedback = (
             outcome: 'busy' | 'cleanup' | 'unavailable',
             activationBusy = false,
@@ -1076,93 +650,33 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             const effectiveCloudProvider = options?.cloudProvider ?? cloudProvider;
             const effectiveSyncPath = options?.syncPath ?? syncPath;
             const effectiveSyncPathBookmark = options?.syncPathBookmark ?? syncPathBookmark;
-            const effectiveWebdav = options?.webdav ?? {
-                allowInsecureHttp: webdavAllowInsecureHttp,
-                password: webdavPassword,
-                url: webdavUrl,
-                username: webdavUsername,
-            };
 
             if (effectiveBackend === 'off') return;
-            if (effectiveBackend === 'webdav') {
-                const trimmedWebDavUrl = effectiveWebdav.url.trim();
-                if (!trimmedWebDavUrl) {
-                    showSettingsWarning(tr('common.notice'), tr('settings.syncMobile.pleaseSetAWebdavUrlFirst'));
-                    return;
-                }
-                if (!validateSyncHttpUrl(p, trimmedWebDavUrl, effectiveWebdav.allowInsecureHttp, 'WebDAV', !flags.insecureWarned)) {
-                    return;
-                }
-                const trimmedWebDavUsername = effectiveWebdav.username.trim();
-                configOverride.webdav = {
-                    allowInsecureHttp: effectiveWebdav.allowInsecureHttp,
-                    password: effectiveWebdav.password,
-                    url: trimmedWebDavUrl,
-                    username: trimmedWebDavUsername,
-                };
-                set({
-                    webdavUrl: trimmedWebDavUrl,
-                    webdavUsername: trimmedWebDavUsername,
-                    webdavPassword: effectiveWebdav.password,
-                    webdavAllowInsecureHttp: effectiveWebdav.allowInsecureHttp,
-                    syncBackend: 'webdav',
-                });
-            } else if (effectiveBackend === 'cloudkit') {
-                const accountStatus = await host.getCloudKitAccountStatus();
-                set({ cloudKitAccountStatus: accountStatus });
-                const statusDetails = p.getCloudKitStatusDetails(accountStatus);
-                if (!statusDetails.syncEnabled) {
-                    showSettingsWarning(tr('settings.syncMobile.icloudUnavailable'), statusDetails.helpText, 5200);
-                    return;
-                }
-                set({ cloudProvider: 'cloudkit', syncBackend: 'cloudkit' });
-            } else if (effectiveBackend === 'cloud') {
-                if (effectiveCloudProvider === 'dropbox') {
-                    if (p.isFossBuild) {
-                        showSettingsWarning(tr('settings.syncMobile.dropboxUnavailable'), tr('settings.syncMobile.dropboxIsDisabledInFossBuilds'));
-                        return;
-                    }
-                    if (!p.dropboxConfigured) {
-                        showSettingsWarning(tr('settings.syncMobile.dropboxUnavailable'), tr('settings.syncMobile.dropboxAppKeyIsNotConfiguredInThisBuild'));
-                        return;
-                    }
-                    const stagedCredentials = stagedDropboxCredentials;
-                    const connected = Boolean(stagedCredentials) || await host.dropbox.isConnected();
-                    if (!connected) {
-                        showSettingsWarning(tr('common.notice'), tr('settings.syncMobile.pleaseConnectDropboxFirst'));
-                        return;
-                    }
-                    configOverride.cloudProvider = 'dropbox';
-                    if (stagedCredentials) {
-                        configOverride.dropbox = stagedCredentials;
-                    }
-                    set({ cloudProvider: 'dropbox', syncBackend: 'cloud' });
-                } else {
-                    const trimmedCloudUrl = effectiveCloud.url.trim();
-                    if (!trimmedCloudUrl) {
+            if (effectiveBackend === 'cloud') {
+                const trimmedCloudUrl = effectiveCloud.url.trim();
+if (!trimmedCloudUrl) {
                         showSettingsWarning(tr('common.notice'), tr('settings.syncMobile.pleaseSetASelfHostedUrlFirst'));
                         return;
                     }
-                    if (!validateSyncHttpUrl(p, trimmedCloudUrl, effectiveCloud.allowInsecureHttp, 'self-hosted', !flags.insecureWarned)) {
+if (!validateSyncHttpUrl(p, trimmedCloudUrl, effectiveCloud.allowInsecureHttp, !flags.insecureWarned)) {
                         return;
                     }
-                    if (!validateCloudToken(p, effectiveCloud.token.trim())) {
+if (!validateCloudToken(p, effectiveCloud.token.trim())) {
                         return;
                     }
-                    configOverride.cloudProvider = 'selfhosted';
-                    configOverride.cloud = {
+configOverride.cloudProvider = 'selfhosted';
+configOverride.cloud = {
                         allowInsecureHttp: effectiveCloud.allowInsecureHttp,
                         token: effectiveCloud.token,
                         url: trimmedCloudUrl,
                     };
-                    set({
+set({
                         cloudUrl: trimmedCloudUrl,
                         cloudToken: effectiveCloud.token,
                         cloudAllowInsecureHttp: effectiveCloud.allowInsecureHttp,
                         cloudProvider: 'selfhosted',
                         syncBackend: 'cloud',
                     });
-                }
             } else {
                 if (!effectiveSyncPath) {
                     showSettingsWarning(tr('common.notice'), tr('settings.syncMobile.pleaseSetASyncFolderFirst'));
@@ -1173,13 +687,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                 set({ syncPath: effectiveSyncPath, syncPathBookmark: effectiveSyncPathBookmark, syncBackend: 'file' });
             }
 
-
-            const formChanged = configOverride.webdav
-                ? configOverride.webdav.url !== webdavUrl
-                    || configOverride.webdav.username !== webdavUsername
-                    || configOverride.webdav.password !== webdavPassword
-                    || configOverride.webdav.allowInsecureHttp !== webdavAllowInsecureHttp
-                : configOverride.cloud
+            const formChanged = configOverride.cloud
                     ? configOverride.cloud.url !== cloudUrl
                         || configOverride.cloud.token !== cloudToken
                         || configOverride.cloud.allowInsecureHttp !== cloudAllowInsecureHttp
@@ -1187,7 +695,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                         configOverride.syncPath !== syncPath
                         || (configOverride.syncPathBookmark ?? null) !== syncPathBookmark
                     );
-            if (formChanged || configOverride.dropbox) {
+            if (formChanged) {
                 hasPendingSyncConfiguration = true;
             }
             const needsActivationProbe = hasPendingSyncConfiguration
@@ -1195,11 +703,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                 || (
                     effectiveBackend === 'cloud'
                     && effectiveCloudProvider !== provenCloudProvider
-                )
-                || (
-                    effectiveBackend === 'cloudkit'
-                    && provenCloudProvider !== 'cloudkit'
-            );
+                );
             if (needsActivationProbe) {
                 const activationSequence = backendWrites;
                 void logInfo('Sync backend selected; running the verification sync to activate it', {
@@ -1210,20 +714,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                         cloudProvider: effectiveCloudProvider,
                     },
                 });
-                if (configOverride.backend === 'webdav' && configOverride.webdav) {
-                    const compatibility = await probeWebdavCompatibilityForCurrentEncryptionPosture(
-                        core.normalizeWebdavUrl(configOverride.webdav.url),
-                        {
-                        ...getMobileWebDavRequestOptions(configOverride.webdav.allowInsecureHttp),
-                        username: configOverride.webdav.username,
-                        password: configOverride.webdav.password,
-                        timeoutMs: 10_000,
-                        },
-                    );
-                    if (compatibility === 'strong-etag') {
-                        await host.rememberWebdavCapabilityProof(configOverride.webdav as SyncSettingsWebDavFields);
-                    }
-                }
+                
                 const probeSyncPath = effectiveBackend === 'file' ? effectiveSyncPath || undefined : undefined;
                 let probeResult = await host.performSync(
                     probeSyncPath,
@@ -1263,10 +754,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                     );
                     return;
                 }
-                if (probeResult.success && probeResult.remoteFenceDeferred === 'busy') {
-                    showRemoteFenceFeedback('busy');
-                    return;
-                }
                 if (probeResult.success && probeResult.fileSyncLockDeferred === 'busy') {
                     showFileSyncLockFeedback('busy', true);
                     return;
@@ -1289,23 +776,15 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                     );
                     return;
                 }
-                const probeRemoteCleanupDeferred = probeResult.success
-                    && probeResult.remoteFenceDeferred === 'cleanup';
                 const probeFileCleanupDeferred = probeResult.success
                     && probeResult.fileSyncLockDeferred === 'cleanup';
-                activationCleanupDeferred = probeFileCleanupDeferred
-                    ? 'file'
-                    : probeRemoteCleanupDeferred
-                        ? 'remote'
-                        : null;
+                activationCleanupDeferred = probeFileCleanupDeferred;
                 if (
                     !probeResult.success
                     || probeResult.remoteWriteDeferred
-                    || (probeResult.remoteFenceDeferred && !probeRemoteCleanupDeferred)
                     || (probeResult.fileSyncLockDeferred && !probeFileCleanupDeferred)
                     || probeResult.skipped === 'pendingRemoteWriteBackoff'
                 ) {
-
 
                     if (
                         !probeResult.success
@@ -1338,8 +817,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
 
                 if (discardSupersededActivationProof(activationSequence + 1)) return;
                 if (activationCleanupDeferred) {
-                    if (activationCleanupDeferred === 'file') showFileSyncLockFeedback('cleanup');
-                    else showRemoteFenceFeedback('cleanup');
+                    showFileSyncLockFeedback('cleanup');
                     return;
                 }
             }
@@ -1349,7 +827,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                 ignorePendingRemoteWriteBackoff: needsActivationProbe,
             });
             if (result.skipped === 'offline' || core.isLikelyOfflineSyncError(result.error)) {
-
 
                 const serverUnreachable = result.skipped === 'offline' && result.offlineCause === 'request';
                 showToast({
@@ -1370,7 +847,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             }
             if (result.success && result.fileSyncLockDeferred) {
                 showFileSyncLockFeedback(
-                    activationCleanupDeferred === 'file' ? 'cleanup' : result.fileSyncLockDeferred,
+                    activationCleanupDeferred ? 'cleanup' : result.fileSyncLockDeferred,
                 );
                 return;
             }
@@ -1397,18 +874,13 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                 );
                 return;
             }
-            if (result.success && result.remoteFenceDeferred) {
-                showRemoteFenceFeedback(activationCleanupDeferred === 'remote' ? 'cleanup' : result.remoteFenceDeferred);
-                return;
-            }
             if (
                 result.success
                 && result.attachmentWriteDeferred
                 && !result.remoteWriteDeferred
             ) {
                 if (activationCleanupDeferred) {
-                    if (activationCleanupDeferred === 'file') showFileSyncLockFeedback('cleanup');
-                    else showRemoteFenceFeedback('cleanup');
+                    showFileSyncLockFeedback('cleanup');
                     return;
                 }
                 showSettingsWarning(
@@ -1424,8 +896,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                 && result.skipped !== 'pendingRemoteWriteBackoff'
             ) {
                 if (activationCleanupDeferred) {
-                    if (activationCleanupDeferred === 'file') showFileSyncLockFeedback('cleanup');
-                    else showRemoteFenceFeedback('cleanup');
+                    showFileSyncLockFeedback('cleanup');
                     return;
                 }
                 const conflictCount = core.getSyncConflictCount(result.stats);
@@ -1484,7 +955,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                 );
                 return;
             }
-            if (dropboxInPlay) await rememberStoredDropboxTokens();
+            
             showSettingsErrorToast(
                 tr('settings.syncMobile.error'),
                 core.isSyncEncryptionRemoteVersionUnavailableError(error)
@@ -1496,59 +967,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         }
     };
 
-    const handleConnectDropbox = async () => {
-        const p = host.params();
-        if (p.isFossBuild) {
-            p.showSettingsWarning(p.tr('settings.syncMobile.dropboxUnavailable'), p.tr('settings.syncMobile.dropboxIsDisabledInFossBuilds'));
-            return;
-        }
-        if (!p.dropboxConfigured) {
-            p.showSettingsWarning(p.tr('settings.syncMobile.dropboxUnavailable'), p.tr('settings.syncMobile.dropboxAppKeyIsNotConfiguredInThisBuild'));
-            return;
-        }
-        if (p.isExpoGo) {
-            p.showSettingsWarning(
-                p.tr('settings.syncMobile.dropboxUnavailableInExpoGo'),
-                `${p.tr('settings.syncMobile.dropboxOauthRequiresADevelopmentReleaseBuildExpoGoUses')}\n\n${p.tr('settings.syncMobile.useRedirectUri')}: ${host.dropbox.redirectUri()}`,
-                6000
-            );
-            return;
-        }
-        set({ dropboxBusy: true });
-        try {
-            const tokens = await host.dropbox.authorize(p.dropboxAppKey);
-            rememberTokens(tokens);
-            stagedDropboxCredentials = { tokens };
-            hasPendingSyncConfiguration = true;
-            set({ cloudProvider: 'dropbox' });
-            core.addBreadcrumb('settings:syncBackend:cloud');
-            set({ syncBackend: 'cloud', dropboxConnected: true });
-            p.showToast({
-                title: p.tr('common.success'),
-                message: p.tr('settings.syncMobile.connectedToDropbox'),
-                tone: 'success',
-            });
-
-
-            await runSync(p, { backend: 'cloud', cloudProvider: 'dropbox' });
-        } catch (error) {
-            const message = String(error);
-            if (/redirect[_\s-]?uri/i.test(message)) {
-                p.showSettingsWarning(
-                    p.tr('settings.syncMobile.invalidRedirectUri'),
-                    `${p.tr('settings.syncMobile.addThisExactRedirectUriInDropboxOauthSettings')}\n\n${host.dropbox.redirectUri()}`,
-                    6000
-                );
-            } else {
-                await rememberStoredDropboxTokens();
-                p.showSettingsErrorToast(p.tr('settings.syncMobile.connectionFailed'), redact(core.formatError(error)), 5200);
-            }
-        } finally {
-            set({ dropboxBusy: false });
-        }
-    };
-
-    const handleTestConnection = async (backend: 'webdav' | 'cloud', options?: Omit<SyncSettingsActionOptions, 'backend'>) => {
+    const handleTestConnection = async (options?: Omit<SyncSettingsActionOptions, 'backend'>) => {
         const p = host.params();
         set({ isTestingConnection: true });
         const effectiveCloud = options?.cloud ?? {
@@ -1556,56 +975,12 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             token: state.cloudToken,
             url: state.cloudUrl,
         };
-        const effectiveCloudProvider = options?.cloudProvider ?? state.cloudProvider;
-        const effectiveWebdav = options?.webdav ?? {
-            allowInsecureHttp: state.webdavAllowInsecureHttp,
-            password: state.webdavPassword,
-            url: state.webdavUrl,
-            username: state.webdavUsername,
-        };
-        remember(effectiveWebdav.password, effectiveCloud.token);
-        rememberUrl(effectiveWebdav.url);
+        remember(effectiveCloud.token);
         rememberUrl(effectiveCloud.url);
         try {
-            if (backend === 'webdav') {
-                const trimmedWebDavUrl = effectiveWebdav.url.trim();
-                if (!validateSyncHttpUrl(p, trimmedWebDavUrl, effectiveWebdav.allowInsecureHttp, 'WebDAV')) {
-                    return;
-                }
-                const compatibility = await probeWebdavCompatibilityForCurrentEncryptionPosture(core.normalizeWebdavUrl(trimmedWebDavUrl), {
-                    ...getMobileWebDavRequestOptions(effectiveWebdav.allowInsecureHttp),
-                    username: effectiveWebdav.username.trim(),
-                    password: effectiveWebdav.password,
-                    timeoutMs: 10_000,
-                });
-                if (compatibility === 'strong-etag') {
-                    await host.rememberWebdavCapabilityProof(effectiveWebdav);
-                }
-                p.showToast({
-                    title: p.tr('settings.syncMobile.connectionOk'),
-                    message: p.tr('settings.syncMobile.webdavEndpointIsReachable'),
-                    tone: 'success',
-                });
-                return;
-            }
-
-            if (effectiveCloudProvider === 'dropbox') {
-                if (p.isFossBuild) {
-                    p.showSettingsWarning(p.tr('settings.syncMobile.dropboxUnavailable'), p.tr('settings.syncMobile.dropboxIsDisabledInFossBuilds'));
-                    return;
-                }
-                await runDropboxConnectionTest(p);
-                set({ dropboxConnected: true });
-                p.showToast({
-                    title: p.tr('settings.syncMobile.connectionOk'),
-                    message: p.tr('settings.syncMobile.dropboxAccountIsReachable'),
-                    tone: 'success',
-                });
-                return;
-            }
 
             const trimmedCloudUrl = effectiveCloud.url.trim();
-            if (!validateSyncHttpUrl(p, trimmedCloudUrl, effectiveCloud.allowInsecureHttp, 'self-hosted')) {
+            if (!validateSyncHttpUrl(p, trimmedCloudUrl, effectiveCloud.allowInsecureHttp)) {
                 return;
             }
             await core.cloudGetJson<unknown>(core.normalizeCloudUrl(trimmedCloudUrl), {
@@ -1619,17 +994,10 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                 tone: 'success',
             });
         } catch (error) {
-            if (effectiveCloudProvider === 'dropbox' && core.isDropboxUnauthorizedError(error)) {
-                set({ dropboxConnected: false });
-            }
-            if (effectiveCloudProvider === 'dropbox') await rememberStoredDropboxTokens();
+
             p.showSettingsErrorToast(
                 p.tr('settings.syncMobile.connectionFailed'),
-                effectiveCloudProvider === 'dropbox' && core.isDropboxUnauthorizedError(error)
-                    ? p.tr('settings.syncMobile.dropboxTokenIsInvalidOrRevokedPleaseTapConnectDropbox')
-                    : backend === 'webdav' && core.isSyncEncryptionRemoteVersionUnavailableError(error)
-                        ? p.tr('settings.syncEncryptionErrorBackendIncompatible')
-                    : redact(core.formatError(error)),
+                redact(core.formatError(error)),
                 5200
             );
         } finally {
@@ -1646,19 +1014,13 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             };
         },
         load,
-        loadDropboxState,
-        refreshCloudKitAccountStatus,
-        handleConnectDropbox,
-        handleDisconnectDropbox,
         handleSaveSelfHostedSettings,
-        handleSaveWebDavSettings,
         handleSelectCloudProvider,
         handleSelectSyncBackend,
         handleSetSyncPath,
         handleSync,
         handleContinueWithoutFiles,
         handleTestConnection,
-        handleTestDropboxConnection,
 
         redactText: (text: string): string => redact(text),
         redactError,

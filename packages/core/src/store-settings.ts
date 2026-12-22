@@ -1,10 +1,4 @@
 import { traceSection } from './perf-trace';
-import { nativeAIGeminiThinkingBudgetWitness, readNativeAIGeminiThinkingBudgetRequest } from './native-ai-gemini-thinking-budget-request';
-import { nativeAIReasoningEffortWitness, readNativeAIReasoningEffortRequest } from './native-ai-reasoning-effort-request';
-import { nativeAIRequestTimeoutWitness, readNativeAIRequestTimeoutRequest } from './native-ai-request-timeout-request';
-import { nativeVoiceSettingsWitness, readNativeVoiceSettingsRequest, planNativeVoiceSettings } from './native-voice-settings';
-import { nativeAITextConfigurationWitness, readNativeAITextConfigurationRequest, planNativeAITextConfigurationChange,
-    nativeAITextConfigurationWitnessV2, readNativeAITextConfigurationRequestV2, planNativeAITextConfigurationChangeV2 } from './native-ai-text-configuration-request';
 import { logInfo, logWarn } from './logger';
 import { baseTextCollator, summarizeTaskLifecycleCounts } from './task-utils';
 import { markCoreStartupPhase, measureCoreStartupPhase } from './startup-profiler';
@@ -21,7 +15,6 @@ import {
     ensureDeviceId,
     getNextDataChangeAt,
     hasSameEntityIdentity,
-    normalizeAiSettingsForSync,
     persist,
     reconcileEntityCollection,
     reuseArrayIfShallowEqual,
@@ -39,13 +32,10 @@ import { advanceLatestSyncTimestamp, SYNC_STATUS_BOOKKEEPING_SETTINGS_KEYS } fro
 import { getGtdSyncSnapshot } from './settings-options';
 import { DEFAULT_TOMBSTONE_RETENTION_DAYS, purgeExpiredTombstones } from './sync-tombstones';
 import { buildLoadContext, runAutoArchive, runLoadMigrations } from './store-load-migrations';
-import { createSeedGettingStartedAction } from './getting-started-seed';
 import { beginNotifyProfile, endNotifyProfile, profilerNow, recordDerivedStateRebuild, type NotifyProfile } from './store-notify-profiler';
-import { buildGeneralSettingsUpdate } from './general-settings-model';
 import { buildGtdSettingsUpdate, GTD_DEFAULT_AREA_ACTIVE_OPTION, isGtdSettingStored, type GtdSettingsEdit } from './gtd-settings-model';
 import type { PomodoroDurations } from './pomodoro';
 import { DEFAULT_TASK_EDITOR_ORDER, TASK_EDITOR_SECTION_ORDER } from './task-editor-layout';
-import { generalPreferenceWitness } from './general-preference-witness';
 import { notificationSettingWitness } from './notification-settings-model';
 import { taskEditValuesEqual } from './json-value-equality';
 import { backfillArchiveClocks, getArchiveRetentionPreview, isArchiveRetentionDays } from './archive-retention';
@@ -54,7 +44,6 @@ import { getSavedTaxonomyTokens, normalizeTaxonomyToken, retainTaxonomyEffects }
 
 const STORAGE_TIMEOUT_MS = 15_000;
 let storageTimeoutMs = STORAGE_TIMEOUT_MS;
-
 
 export const setStorageTimeoutMs = (ms?: number): void => {
     storageTimeoutMs = typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? ms : STORAGE_TIMEOUT_MS;
@@ -76,7 +65,6 @@ let derivedCache: DerivedCache | null = null;
 const sameStringSet = (left: ReadonlySet<string>, right: ReadonlySet<string>): boolean => (
     left.size === right.size && [...left].every((value) => right.has(value))
 );
-
 
 const reuseEqualSequencingSets = <T extends Pick<DerivedState,
     'sequentialProjectIds' | 'sequentialWithinSectionProjectIds' | 'sequentialSectionKeys'>>(
@@ -101,7 +89,6 @@ export const clearDerivedCache = () => {
 
 let documentReplacementPending = false;
 
-
 export const markNextLoadAsDocumentReplacement = (): void => {
     documentReplacementPending = true;
 };
@@ -120,18 +107,7 @@ export const timestampAtLeastAfter = (floor: string, ...knownValues: Array<strin
     return advanceLatestSyncTimestamp(beforeFloor, ...knownValues) ?? floor;
 };
 
-export type AppLockWitness = { groupPresent: boolean; present: boolean; value: boolean | null };
 const owns = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
-
-export const appLockWitness = (settings: AppSettings): AppLockWitness | null => {
-    const groupPresent = owns(settings, 'security');
-    if (!groupPresent) return { groupPresent: false, present: false, value: null };
-    const group = settings.security;
-    if (!group || typeof group !== 'object' || Array.isArray(group)) return null;
-    const present = owns(group, 'mobileAppLockEnabled');
-    const value = present ? group.mobileAppLockEnabled : null;
-    return present && typeof value !== 'boolean' ? null : { groupPresent: true, present, value: value ?? null };
-};
 
 export type GtdWorkflowDirectType = 'defaultScheduleTime' | 'focusTaskLimit' | 'focusIncludeStartDates'
     | 'defaultProjectFlowMode' | 'autoArchiveDays';
@@ -408,7 +384,6 @@ export const prepareLocalSavedFilterUpdates = (
     });
 };
 
-
 export const focusSavedFilterToken = (value: unknown): string => JSON.stringify(value, function (_key, item: unknown) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
     return Object.fromEntries(Object.keys(item).sort().map((key) => [key, (item as Record<string, unknown>)[key]]));
@@ -471,8 +446,7 @@ type SettingsActionContext = {
     getStorage: () => StorageAdapter;
 };
 
-type SettingsActions = Pick<TaskStore, 'fetchData' | 'seedGettingStarted' | 'updateSettings' | 'commitPreparedGeneralPreference' | 'commitPreparedGtdWorkflow' | 'commitPreparedAppLock' | 'retryPreparedAppLockSnapshot' | 'commitPreparedNotificationSetting' | 'retryPreparedNotificationSettingSnapshot' | 'commitPreparedAIRequestTimeout' | 'retryPreparedAIRequestTimeoutSnapshot' | 'commitPreparedVoiceSettings' | 'retryPreparedVoiceSnapshot' | 'commitPreparedAITextConfiguration' | 'retryPreparedAITextConfigurationSnapshot' | 'applyPreparedAIReasoningEffort' | 'retryPreparedAIReasoningEffortSnapshot' | 'applyPreparedAIGeminiThinkingBudget' | 'retryPreparedAIGeminiThinkingBudgetSnapshot' | 'commitPreparedCalendarSubscriptionSetting' | 'commitPreparedCalendarSubscriptionAdd' | 'retryPreparedCalendarSubscriptionSettingSnapshot' | 'commitPreparedFocusSavedFilter' | 'commitPreparedSavedSearchWrite' | 'persistSnapshot' | 'getDerivedState' | 'getFocusedCount' | 'setHighlightTask'>;
-
+type SettingsActions = Pick<TaskStore, 'fetchData' | 'updateSettings' | 'commitPreparedGtdWorkflow' | 'commitPreparedNotificationSetting' | 'retryPreparedNotificationSettingSnapshot' | 'commitPreparedCalendarSubscriptionSetting' | 'commitPreparedCalendarSubscriptionAdd' | 'retryPreparedCalendarSubscriptionSettingSnapshot' | 'commitPreparedFocusSavedFilter' | 'commitPreparedSavedSearchWrite' | 'persistSnapshot' | 'getDerivedState' | 'getFocusedCount' | 'setHighlightTask'>;
 
 let lastLoadWasRecovery = false;
 export const lastStoreLoadWasRecovery = (): boolean => lastLoadWasRecovery;
@@ -488,8 +462,6 @@ export const createSettingsActions = ({
 }: SettingsActionContext): SettingsActions => {
     lastLoadWasRecovery = false;
     return {
-    seedGettingStarted: createSeedGettingStartedAction(set, debouncedSave, flushPendingSave),
-
 
     fetchData: async (options) => {
         markCoreStartupPhase('core.fetch_data.start');
@@ -541,7 +513,6 @@ export const createSettingsActions = ({
         const fetchStartedAt = get().lastDataChangeAt;
         try {
 
-
             const storageReadStartedAt = Date.now();
             const sourceStorage = options?.preloadedData ? undefined : getStorage();
             const data = options?.preloadedData
@@ -571,7 +542,6 @@ export const createSettingsActions = ({
                 rawAreas.length === 0 &&
                 rawPeople.length === 0 &&
                 Object.keys(settings).length === 0;
-
 
             const recoveryLoad = options?.recoveryLoad === true;
             const normalizedTasks = recoveryLoad ? rawTasks : traceSection('store:normalize', () => rawTasks.map((task) => normalizeTaskForLoad(task, nowIso)));
@@ -630,7 +600,6 @@ export const createSettingsActions = ({
                             return options?.silent || !state.isLoading ? state : { isLoading: false };
                         }
 
-
                         const canReuseTaskAndProjectRows = !recoveryLoad && recoveryLoad === lastLoadWasRecovery;
                         let previousTasksById: TaskStore['_tasksById'] = canReuseTaskAndProjectRows ? state._tasksById : new Map();
                         if (canReuseTaskAndProjectRows && !recoveryLoad) {
@@ -639,7 +608,6 @@ export const createSettingsActions = ({
                                 if (existing
                                     && (existing.isFocusedToday !== task.isFocusedToday || existing.focusOrder !== task.focusOrder)
                                     && hasSameEntityIdentity(existing, task)) {
-
 
                                     if (previousTasksById === state._tasksById) previousTasksById = new Map(previousTasksById);
                                     previousTasksById.delete(task.id);
@@ -695,7 +663,6 @@ export const createSettingsActions = ({
                         }
                         if (applied.length > 0) {
                             migrationsPersisted = true;
-
 
                             const migrationGuardBaseline = isDocumentReplacement
                                 ? initialData
@@ -761,7 +728,6 @@ export const createSettingsActions = ({
             }
             const totalFetchMs = Date.now() - fetchInvokedAt;
 
-
             if (options?.silent && migrationsPersisted) {
                 logInfo('Sync refresh applied load migrations', {
                     scope: 'store',
@@ -774,7 +740,6 @@ export const createSettingsActions = ({
                 });
             }
 
-
             if (attachmentOnlyTasksReplaced > 0) {
                 logInfo('Sync store reconcile replaced tasks for an attachment-only change', {
                     scope: 'store',
@@ -786,9 +751,7 @@ export const createSettingsActions = ({
                 });
             }
 
-
             if (totalFetchMs >= SLOW_FETCH_LOG_THRESHOLD_MS) {
-
 
                 const lifecycle = summarizeTaskLifecycleCounts(allTasks);
                 logInfo('Slow data load pipeline', {
@@ -800,7 +763,6 @@ export const createSettingsActions = ({
                         storageReadMs,
                         postProcessMs,
                         setStateMs,
-
 
                         setProducerMs,
                         setNotifyMs: Math.max(0, setStateMs - setProducerMs),
@@ -842,7 +804,6 @@ export const createSettingsActions = ({
                 return;
             }
 
-
             if (getSaveGeneration() === saveGenerationAtFetchStart) {
                 sourceStorage?.acknowledgeDataLoad?.(data);
             }
@@ -874,7 +835,6 @@ export const createSettingsActions = ({
         }
     },
 
-
     updateSettings: async (updates: Partial<AppData['settings']>) => {
         for (const field of ['dateOnlyStartReminderTime', 'dateOnlyDueReminderTime'] as const) {
             const value = updates[field];
@@ -902,7 +862,6 @@ export const createSettingsActions = ({
             set({ error: 'Archive retention is unavailable while data is loading, editing, or unsaved' });
             return;
         }
-
 
         if (!get().settings.deviceId) {
             set((state) => ({ settings: mergeSettingsUpdates(state.settings, updates) }));
@@ -968,14 +927,6 @@ export const createSettingsActions = ({
                 markSyncUpdated('savedFilters');
             }
 
-            if ('ai' in updates) {
-                const prevAi = normalizeAiSettingsForSync(deviceState.settings.ai);
-                const nextAi = normalizeAiSettingsForSync(nextSettings.ai);
-                if (JSON.stringify(prevAi ?? null) !== JSON.stringify(nextAi ?? null)) {
-                    markSyncUpdated('ai');
-                }
-            }
-
             const newSettings = syncUpdated ? { ...nextSettings, syncPreferencesUpdatedAt: nextSyncUpdatedAt } : nextSettings;
             const shouldTrackChange = owns(updates, 'savedSearches')
                 || shouldTrackSettingsChange(state.settings, newSettings, updates);
@@ -1015,62 +966,6 @@ export const createSettingsActions = ({
                 lastDataChangeAt: shouldTrackChange ? getNextDataChangeAt(state.lastDataChangeAt) : state.lastDataChangeAt,
             };
         });
-    },
-
-    commitPreparedGeneralPreference: async (input, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'Prepared General preference changed; refresh General' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const { edit, expected } = input.request;
-            const current = generalPreferenceWitness(durable.settings, edit.type);
-            if (!current) return memory;
-            const after = current.present && taskEditValuesEqual(current.value, input.after.value)
-                && current.stampPresent && current.stamp === input.after.stamp
-                && (durable.settings.deviceId ?? null)
-                    === (input.deviceIdBefore ?? input.deviceIdToInitialize);
-            if (after) {
-                result = { success: true, outcome: 'replayed' };
-                return memory;
-            }
-            if (!taskEditValuesEqual(current, expected)
-                || (durable.settings.deviceId ?? null) !== input.deviceIdBefore) return memory;
-            const update = buildGeneralSettingsUpdate(durable.settings, edit);
-            if (!update || input.after.stamp !== timestampAtLeastAfter(input.preparedAt, expected.stamp ?? undefined))
-                return memory;
-            const group = edit.type === 'showTaskAge' || edit.type === 'quickAccessView' || edit.type === 'theme'
-                ? 'appearance' : 'language';
-            const settings: AppData['settings'] = { ...durable.settings, ...update,
-                ...(edit.type === 'appLockRelockDelay'
-                    ? { security: { ...durable.settings.security, ...update.security,
-                        mobileAppLockRelockDelayUpdatedAt: input.after.stamp } }
-                    : { syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}),
-                        [group]: input.after.stamp } }),
-                ...(input.deviceIdToInitialize ? { deviceId: input.deviceIdToInitialize } : {}) };
-            const fresh = generalPreferenceWitness(settings, edit.type);
-            if (!fresh || !fresh.present || !taskEditValuesEqual(fresh.value, input.after.value)
-                || !fresh.stampPresent || fresh.stamp !== input.after.stamp) return memory;
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, settings });
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
     },
 
     commitPreparedGtdWorkflow: async (input, authority) => {
@@ -1171,63 +1066,6 @@ export const createSettingsActions = ({
         return result;
     },
 
-    commitPreparedAppLock: async (request, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'App lock changed; refresh General' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const current = appLockWitness(durable.settings);
-            if (!current || !taskEditValuesEqual(current, request.expected)
-                || current.present && current.value === request.value) return memory;
-            const update = buildGeneralSettingsUpdate(durable.settings, { type: 'appLock', value: request.value });
-            if (!update) return memory;
-            const settings = { ...durable.settings, ...update };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings },
-            rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    retryPreparedAppLockSnapshot: async (authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'App lock save ownership changed' };
-        set((memory) => {
-            const boundary = authority.saveBoundary;
-            const raw = authority.rawSavedSnapshot;
-            if (!boundary || !raw || memory._allTasks !== boundary.taskReference
-                || memory.lastDataChangeAt !== boundary.lastDataChangeAt
-                || memory.settings !== raw.settings || memory.persistenceFailure === null
-                || boundary.generation !== getSaveGeneration()) return memory;
-            persist(set, debouncedSave, { ...memory, _allTasks: raw.tasks,
-                _allProjects: raw.projects, _allSections: raw.sections ?? [],
-                _allAreas: raw.areas ?? [], _allPeople: raw.people ?? [] }, raw);
-            authority.saveBoundary = { ...boundary, generation: getSaveGeneration(),
-                failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { ...memory };
-        });
-        return result;
-    },
-
     commitPreparedNotificationSetting: async (request, authority) => {
         let result: import('./store-types').PreparedTaskEditResult = { success: false,
             reason: 'conflict', error: 'Notification setting changed; refresh Notifications' };
@@ -1269,297 +1107,6 @@ export const createSettingsActions = ({
     retryPreparedNotificationSettingSnapshot: async (authority) => {
         let result: import('./store-types').PreparedTaskEditResult = { success: false,
             reason: 'conflict', error: 'Notification save ownership changed' };
-        set((memory) => {
-            const boundary = authority.saveBoundary, raw = authority.rawSavedSnapshot;
-            if (!boundary || !raw || memory._allTasks !== boundary.taskReference
-                || memory.lastDataChangeAt !== boundary.lastDataChangeAt
-                || memory.settings !== raw.settings || memory.persistenceFailure === null
-                || memory.persistenceFailure !== boundary.failure
-                || boundary.generation !== getSaveGeneration()) return memory;
-            persist(set, debouncedSave, { ...memory, _allTasks: raw.tasks,
-                _allProjects: raw.projects, _allSections: raw.sections ?? [],
-                _allAreas: raw.areas ?? [], _allPeople: raw.people ?? [] }, raw);
-            authority.saveBoundary = { ...boundary, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { ...memory };
-        });
-        return result;
-    },
-
-    commitPreparedAIRequestTimeout: async (request, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI timeout setting changed; refresh AI settings' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory.persistenceFailure || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const validated = readNativeAIRequestTimeoutRequest(request);
-            if (!validated) return memory;
-            const current = nativeAIRequestTimeoutWitness(durable.settings);
-            if (!current || !taskEditValuesEqual(current, request.expected)
-                || current.timeoutPresent && current.timeout === request.value) return memory;
-            const settings = { ...durable.settings, ai: { ...(durable.settings.ai ?? {}), requestTimeoutSeconds: request.value },
-                syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}),
-                    ai: timestampAtLeastAfter(new Date().toISOString(), current.stamp ?? undefined) } };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    retryPreparedAIRequestTimeoutSnapshot: async (authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI timeout save ownership changed' };
-        set((memory) => {
-            const boundary = authority.saveBoundary, raw = authority.rawSavedSnapshot;
-            if (!boundary || !raw || memory._allTasks !== boundary.taskReference
-                || memory.lastDataChangeAt !== boundary.lastDataChangeAt
-                || memory.settings !== raw.settings || memory.persistenceFailure === null
-                || memory.persistenceFailure !== boundary.failure
-                || boundary.generation !== getSaveGeneration()) return memory;
-            persist(set, debouncedSave, { ...memory, _allTasks: raw.tasks,
-                _allProjects: raw.projects, _allSections: raw.sections ?? [],
-                _allAreas: raw.areas ?? [], _allPeople: raw.people ?? [] }, raw);
-            authority.saveBoundary = { ...boundary, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { ...memory };
-        });
-        return result;
-    },
-
-    commitPreparedVoiceSettings: async (request, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI text configuration setting changed; refresh AI settings' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory.persistenceFailure || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const validated = readNativeVoiceSettingsRequest(request), current = nativeVoiceSettingsWitness(durable.settings);
-            if (!validated || !current || !taskEditValuesEqual(current, validated.expected)) return memory;
-            let patch;
-            try { patch = planNativeVoiceSettings(current, validated.change); } catch { return memory; }
-            if (!patch) return memory;
-            const settings = { ...durable.settings, ai: { ...(durable.settings.ai ?? {}),
-                speechToText: { ...(durable.settings.ai?.speechToText ?? {}), ...patch } },
-                syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}),
-                    ai: timestampAtLeastAfter(new Date().toISOString(), current.stamp ?? undefined) } };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    retryPreparedVoiceSnapshot: async (authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI text configuration save ownership changed' };
-        set((memory) => {
-            const boundary = authority.saveBoundary, raw = authority.rawSavedSnapshot;
-            if (!boundary || !raw || memory._allTasks !== boundary.taskReference
-                || memory.lastDataChangeAt !== boundary.lastDataChangeAt
-                || memory.settings !== raw.settings || memory.persistenceFailure === null
-                || memory.persistenceFailure !== boundary.failure
-                || boundary.generation !== getSaveGeneration()) return memory;
-            persist(set, debouncedSave, { ...memory, _allTasks: raw.tasks,
-                _allProjects: raw.projects, _allSections: raw.sections ?? [],
-                _allAreas: raw.areas ?? [], _allPeople: raw.people ?? [] }, raw);
-            authority.saveBoundary = { ...boundary, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { ...memory };
-        });
-        return result;
-    },
-
-    commitPreparedAITextConfiguration: async (request, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI text configuration setting changed; refresh AI settings' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory.persistenceFailure || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const v2 = readNativeAITextConfigurationRequestV2(request);
-            const v1 = v2 ? null : readNativeAITextConfigurationRequest(request);
-            if (!v1 && !v2) return memory;
-            const current = v2 ? nativeAITextConfigurationWitnessV2(durable.settings) : nativeAITextConfigurationWitness(durable.settings);
-            if (!current || !taskEditValuesEqual(current, request.expected)) return memory;
-            const patch = v2 ? planNativeAITextConfigurationChangeV2(v2.expected, v2.change)
-                : v1 ? planNativeAITextConfigurationChange(v1.expected, v1.change) : null;
-            if (!patch) return memory;
-            const settings = { ...durable.settings, ai: { ...(durable.settings.ai ?? {}), ...patch },
-                syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}),
-                    ai: timestampAtLeastAfter(new Date().toISOString(), current.stamp ?? undefined) } };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    retryPreparedAITextConfigurationSnapshot: async (authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI text configuration save ownership changed' };
-        set((memory) => {
-            const boundary = authority.saveBoundary, raw = authority.rawSavedSnapshot;
-            if (!boundary || !raw || memory._allTasks !== boundary.taskReference
-                || memory.lastDataChangeAt !== boundary.lastDataChangeAt
-                || memory.settings !== raw.settings || memory.persistenceFailure === null
-                || memory.persistenceFailure !== boundary.failure
-                || boundary.generation !== getSaveGeneration()) return memory;
-            persist(set, debouncedSave, { ...memory, _allTasks: raw.tasks,
-                _allProjects: raw.projects, _allSections: raw.sections ?? [],
-                _allAreas: raw.areas ?? [], _allPeople: raw.people ?? [] }, raw);
-            authority.saveBoundary = { ...boundary, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { ...memory };
-        });
-        return result;
-    },
-
-    applyPreparedAIReasoningEffort: async (request, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI reasoning effort setting changed; refresh AI settings' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory.persistenceFailure || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const validated = readNativeAIReasoningEffortRequest(request);
-            if (!validated) return memory;
-            const current = nativeAIReasoningEffortWitness(durable.settings);
-            if (!current || current.providerPresent && current.provider !== 'openai' && current.provider !== 'openai-compatible'
-                || !taskEditValuesEqual(current, request.expected)
-                || current.effortPresent && current.effort === request.value) return memory;
-            const settings = { ...durable.settings, ai: { ...(durable.settings.ai ?? {}), reasoningEffort: request.value },
-                syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}),
-                    ai: timestampAtLeastAfter(new Date().toISOString(), current.stamp ?? undefined) } };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    retryPreparedAIReasoningEffortSnapshot: async (authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI reasoning effort save ownership changed' };
-        set((memory) => {
-            const boundary = authority.saveBoundary, raw = authority.rawSavedSnapshot;
-            if (!boundary || !raw || memory._allTasks !== boundary.taskReference
-                || memory.lastDataChangeAt !== boundary.lastDataChangeAt
-                || memory.settings !== raw.settings || memory.persistenceFailure === null
-                || memory.persistenceFailure !== boundary.failure
-                || boundary.generation !== getSaveGeneration()) return memory;
-            persist(set, debouncedSave, { ...memory, _allTasks: raw.tasks,
-                _allProjects: raw.projects, _allSections: raw.sections ?? [],
-                _allAreas: raw.areas ?? [], _allPeople: raw.people ?? [] }, raw);
-            authority.saveBoundary = { ...boundary, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { ...memory };
-        });
-        return result;
-    },
-
-    applyPreparedAIGeminiThinkingBudget: async (request, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI Gemini thinking budget setting changed; refresh AI settings' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory.persistenceFailure || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const validated = readNativeAIGeminiThinkingBudgetRequest(request);
-            if (!validated) return memory;
-            const current = nativeAIGeminiThinkingBudgetWitness(durable.settings);
-            if (!current || !current.providerPresent || current.provider !== 'gemini'
-                || !taskEditValuesEqual(current, request.expected)
-                || current.budgetPresent && current.budget === request.value) return memory;
-            const settings = { ...durable.settings, ai: { ...(durable.settings.ai ?? {}), thinkingBudget: request.value },
-                syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}),
-                    ai: timestampAtLeastAfter(new Date().toISOString(), current.stamp ?? undefined) } };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    retryPreparedAIGeminiThinkingBudgetSnapshot: async (authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'AI Gemini thinking budget save ownership changed' };
         set((memory) => {
             const boundary = authority.saveBoundary, raw = authority.rawSavedSnapshot;
             if (!boundary || !raw || memory._allTasks !== boundary.taskReference

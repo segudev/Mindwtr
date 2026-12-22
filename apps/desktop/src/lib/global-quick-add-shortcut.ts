@@ -7,24 +7,11 @@ export const GLOBAL_QUICK_ADD_SHORTCUT_ALTERNATE_N = 'Control+Alt+N';
 export const GLOBAL_QUICK_ADD_SHORTCUT_ALTERNATE_Q = 'Control+Alt+Q';
 export const GLOBAL_QUICK_ADD_SHORTCUT_LEGACY = 'CommandOrControl+Shift+A';
 
-export type GlobalQuickAddShortcutPreset =
-    | typeof GLOBAL_QUICK_ADD_SHORTCUT_DISABLED
-    | typeof GLOBAL_QUICK_ADD_SHORTCUT_DEFAULT
-    | typeof GLOBAL_QUICK_ADD_SHORTCUT_ALTERNATE_N
-    | typeof GLOBAL_QUICK_ADD_SHORTCUT_ALTERNATE_Q
-    | typeof GLOBAL_QUICK_ADD_SHORTCUT_LEGACY;
-
 export type GlobalQuickAddShortcutSetting = string;
 
 type ShortcutOption = {
     value: GlobalQuickAddShortcutSetting;
     label: string;
-};
-
-type GlobalQuickAddShortcutPlatform = {
-    isFlatpak?: boolean;
-    isMac?: boolean;
-    isWindows?: boolean;
 };
 
 type ParsedShortcut = {
@@ -222,17 +209,6 @@ export function globalQuickAddShortcutForDiagnostics(value: GlobalQuickAddShortc
     return isPresetGlobalQuickAddShortcut(value) ? value : 'custom';
 }
 
-export function isValidGlobalQuickAddShortcut(value?: string | null): boolean {
-    if (!value) return false;
-    const trimmed = value.trim();
-    if (trimmed.toLowerCase() === GLOBAL_QUICK_ADD_SHORTCUT_DISABLED) {
-        return true;
-    }
-    return parseGlobalQuickAddShortcut(trimmed) !== null;
-}
-
-export type ShortcutRecorderPlatform = 'mac' | 'windows' | 'linux';
-
 export type ShortcutRecorderProblem = 'needsModifier' | 'needsSecondModifier' | 'typesText' | 'unsupportedKey' | 'systemShortcut';
 
 const MAC_SYSTEM_SHORTCUTS = new Set(['Super+Space', 'Control+Space', 'Super+Tab']);
@@ -245,52 +221,29 @@ const singleAsciiLetter = (value: string | undefined): string | null => (
     value && /^[a-zA-Z]$/.test(value) ? value.toUpperCase() : null
 );
 
-function recordedKey(
-    event: KeyboardEvent,
-    platform: ShortcutRecorderPlatform,
-    layout: ReadonlyMap<string, string> | null,
-): string | ShortcutRecorderProblem {
+function recordedKey(event: KeyboardEvent): string | ShortcutRecorderProblem {
     const letterMatch = /^Key([A-Z])$/.exec(event.code);
-    if (letterMatch) {
-        if (platform === 'mac') return letterMatch[1];
-        return singleAsciiLetter(layout?.get(event.code)) ?? singleAsciiLetter(event.key) ?? letterMatch[1];
-    }
+    if (letterMatch) return letterMatch[1];
     const digitMatch = /^Digit([0-9])$/.exec(event.code);
     if (digitMatch) return digitMatch[1];
     if (isFunctionShortcutKey(event.code)) return event.code;
     if (event.code in NON_PRINTING_CODES) return NON_PRINTING_CODES[event.code];
-    if (platform === 'mac' && event.code in PUNCTUATION_CODES) return PUNCTUATION_CODES[event.code];
+    if (event.code in PUNCTUATION_CODES) return PUNCTUATION_CODES[event.code];
     return 'unsupportedKey';
 }
 
-function typesText(
-    event: KeyboardEvent,
-    key: string,
-    platform: ShortcutRecorderPlatform,
-    layout: ReadonlyMap<string, string> | null,
-): boolean {
-    if (platform === 'mac') {
-        return event.altKey && !event.ctrlKey && !event.metaKey && !(event.code in NON_PRINTING_CODES) && !isFunctionShortcutKey(key);
-    }
-    if (platform !== 'windows' || !event.ctrlKey || !event.altKey || event.metaKey || event.shiftKey) {
-        return false;
-    }
-    const base = layout?.get(event.code);
-    return Boolean(base && event.key.length === 1 && event.key.toLowerCase() !== base.toLowerCase());
+function typesText(event: KeyboardEvent, key: string): boolean {
+    return event.altKey && !event.ctrlKey && !event.metaKey && !(event.code in NON_PRINTING_CODES) && !isFunctionShortcutKey(key);
 }
 
-export function recordGlobalQuickAddShortcut(
-    event: KeyboardEvent,
-    platform: ShortcutRecorderPlatform,
-    layout: ReadonlyMap<string, string> | null = null,
-): RecordedGlobalQuickAddShortcut | null {
+export function recordGlobalQuickAddShortcut(event: KeyboardEvent): RecordedGlobalQuickAddShortcut | null {
     if (MODIFIER_CODES.has(event.code) || MODIFIER_KEYS.has(event.key)) return null;
-    const key = recordedKey(event, platform, layout);
+    const key = recordedKey(event);
     if (key === 'unsupportedKey') return { problem: 'unsupportedKey' };
     if (!event.ctrlKey && !event.altKey && !event.metaKey && !isFunctionShortcutKey(key)) {
         return { problem: 'needsModifier' };
     }
-    if (typesText(event, key, platform, layout)) return { problem: 'typesText' };
+    if (typesText(event, key)) return { problem: 'typesText' };
     const modifierCount = [event.ctrlKey, event.altKey, event.metaKey, event.shiftKey].filter(Boolean).length;
     if (modifierCount < 2 && !(event.code in NON_PRINTING_CODES) && !isFunctionShortcutKey(key)) {
         return { problem: 'needsSecondModifier' };
@@ -303,25 +256,12 @@ export function recordGlobalQuickAddShortcut(
         commandOrControl: false,
         key,
     });
-    if (platform === 'mac' && MAC_SYSTEM_SHORTCUTS.has(shortcut)) return { problem: 'systemShortcut' };
+    if (MAC_SYSTEM_SHORTCUTS.has(shortcut)) return { problem: 'systemShortcut' };
     return { shortcut };
 }
 
-export function getDefaultGlobalQuickAddShortcut(
-    platform: GlobalQuickAddShortcutPlatform = {}
-): GlobalQuickAddShortcutSetting {
-    if (platform.isWindows || platform.isFlatpak) {
-        return GLOBAL_QUICK_ADD_SHORTCUT_DISABLED;
-    }
-    return GLOBAL_QUICK_ADD_SHORTCUT_DEFAULT;
-}
-
-export function normalizeGlobalQuickAddShortcut(
-    value?: string | null,
-    platform: GlobalQuickAddShortcutPlatform = {}
-): GlobalQuickAddShortcutSetting {
-    const defaultShortcut = getDefaultGlobalQuickAddShortcut(platform);
-    if (!value) return defaultShortcut;
+export function normalizeGlobalQuickAddShortcut(value?: string | null): GlobalQuickAddShortcutSetting {
+    if (!value) return GLOBAL_QUICK_ADD_SHORTCUT_DEFAULT;
     const trimmed = value.trim();
     if (PRESET_SHORTCUTS.has(trimmed)) {
         return trimmed;
@@ -333,60 +273,36 @@ export function normalizeGlobalQuickAddShortcut(
     if (parsed) {
         return formatCanonicalShortcut(parsed);
     }
-    return defaultShortcut;
+    return GLOBAL_QUICK_ADD_SHORTCUT_DEFAULT;
 }
 
-export function getGlobalQuickAddShortcutOptions(
-    t: TranslateFn,
-    platform: GlobalQuickAddShortcutPlatform = {}
-): ShortcutOption[] {
-    const isFlatpak = platform.isFlatpak === true;
-    const isMac = platform.isMac === true;
-    const isWindows = platform.isWindows === true;
-    const defaultShortcut = getDefaultGlobalQuickAddShortcut(platform);
-    const legacyLabel = isMac ? 'Cmd+Shift+A' : 'Ctrl+Shift+A';
-
-    const legacyLabelTemplate = defaultShortcut === GLOBAL_QUICK_ADD_SHORTCUT_LEGACY
-        ? t('settings.globalQuickAddShortcutRecommended')
-        : t('settings.globalQuickAddShortcutLegacy');
-    const disabledLabel = isWindows
-        ? t('settings.globalQuickAddShortcutDisabledDefault')
-        : isFlatpak
-            ? t('settings.globalQuickAddShortcutDisabledFlatpakDefault')
-        : defaultShortcut === GLOBAL_QUICK_ADD_SHORTCUT_DISABLED
-            ? formatI18nTemplate(t('settings.globalQuickAddShortcutRecommended'), { shortcut: t('settings.globalQuickAddShortcutDisabled') })
-            : t('settings.globalQuickAddShortcutDisabled');
-
+export function getGlobalQuickAddShortcutOptions(t: TranslateFn): ShortcutOption[] {
     return [
         {
             value: GLOBAL_QUICK_ADD_SHORTCUT_DEFAULT,
-            label:
-                defaultShortcut === GLOBAL_QUICK_ADD_SHORTCUT_DEFAULT || isWindows
-                    ? formatI18nTemplate(t('settings.globalQuickAddShortcutRecommended'), { shortcut: isMac ? 'Ctrl+Option+M' : 'Ctrl+Alt+M' })
-                    : isMac ? 'Ctrl+Option+M' : 'Ctrl+Alt+M',
+            label: formatI18nTemplate(t('settings.globalQuickAddShortcutRecommended'), { shortcut: 'Ctrl+Option+M' }),
         },
         {
             value: GLOBAL_QUICK_ADD_SHORTCUT_ALTERNATE_N,
-            label: isMac ? 'Ctrl+Option+N' : 'Ctrl+Alt+N',
+            label: 'Ctrl+Option+N',
         },
         {
             value: GLOBAL_QUICK_ADD_SHORTCUT_ALTERNATE_Q,
-            label: isMac ? 'Ctrl+Option+Q' : 'Ctrl+Alt+Q',
+            label: 'Ctrl+Option+Q',
         },
         {
             value: GLOBAL_QUICK_ADD_SHORTCUT_LEGACY,
-            label: formatI18nTemplate(legacyLabelTemplate, { shortcut: legacyLabel }),
+            label: formatI18nTemplate(t('settings.globalQuickAddShortcutLegacy'), { shortcut: 'Cmd+Shift+A' }),
         },
         {
             value: GLOBAL_QUICK_ADD_SHORTCUT_DISABLED,
-            label: disabledLabel,
+            label: t('settings.globalQuickAddShortcutDisabled'),
         },
     ];
 }
 
 export function formatGlobalQuickAddShortcutForDisplay(
     shortcut: GlobalQuickAddShortcutSetting,
-    isMac: boolean,
     t: TranslateFn
 ): string {
     if (shortcut === GLOBAL_QUICK_ADD_SHORTCUT_DISABLED) {
@@ -394,14 +310,14 @@ export function formatGlobalQuickAddShortcutForDisplay(
     }
     const parsed = parseGlobalQuickAddShortcut(shortcut);
     if (!parsed) {
-        return isMac ? 'Ctrl+Option+M' : 'Ctrl+Alt+M';
+        return 'Ctrl+Option+M';
     }
     const parts: string[] = [];
-    if (parsed.commandOrControl) parts.push(isMac ? 'Cmd' : 'Ctrl');
+    if (parsed.commandOrControl) parts.push('Cmd');
     if (parsed.ctrl) parts.push('Ctrl');
-    if (parsed.alt) parts.push(isMac ? 'Option' : 'Alt');
+    if (parsed.alt) parts.push('Option');
     if (parsed.shift) parts.push('Shift');
-    if (parsed.meta) parts.push(isMac ? 'Cmd' : 'Super');
+    if (parsed.meta) parts.push('Cmd');
     parts.push(SHORTCUT_KEY_TO_DISPLAY[parsed.key] ?? parsed.key);
     return parts.join('+');
 }
@@ -415,22 +331,18 @@ export function resolveGlobalQuickAddApplyOutcome({
     requested,
     applied,
     isStartup,
-    isFlatpak,
-    isMac,
     translate,
 }: {
     requested: GlobalQuickAddShortcutSetting;
     applied: GlobalQuickAddShortcutSetting;
     isStartup: boolean;
-    isFlatpak: boolean;
-    isMac: boolean;
     translate: TranslateFn;
 }): GlobalQuickAddApplyOutcome {
     if (applied === requested) return { persist: null, takenNotice: null };
-    const taken = requested !== GLOBAL_QUICK_ADD_SHORTCUT_DISABLED && !isFlatpak;
+    const taken = requested !== GLOBAL_QUICK_ADD_SHORTCUT_DISABLED;
     const takenNotice = taken
         ? formatI18nTemplate(translate('settings.globalQuickAddShortcutTaken'), {
-            shortcut: formatGlobalQuickAddShortcutForDisplay(requested, isMac, translate),
+            shortcut: formatGlobalQuickAddShortcutForDisplay(requested, translate),
         })
         : null;
     return { persist: taken && isStartup ? null : applied, takenNotice };

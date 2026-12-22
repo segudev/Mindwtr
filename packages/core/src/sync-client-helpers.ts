@@ -1,5 +1,4 @@
 import { sameStoreData, storeDataOf, useTaskStore } from './store';
-import { CLOUD_PROVIDER_DROPBOX } from './sync-storage-keys';
 import { computeSyncChangeFingerprint } from './sync-helpers';
 import { cloneAppData } from './sync-runtime-utils';
 import { normalizeAppData } from './sync-normalization';
@@ -13,15 +12,12 @@ import type { AppData, Project, Task } from './types';
 
 export const DEFAULT_ATTACHMENT_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const CLOUD_PROVIDER_SELF_HOSTED = 'selfhosted' as const;
-export { CLOUD_PROVIDER_DROPBOX } from './sync-storage-keys';
-export type CloudProvider = typeof CLOUD_PROVIDER_SELF_HOSTED | typeof CLOUD_PROVIDER_DROPBOX;
-
+export type CloudProvider = typeof CLOUD_PROVIDER_SELF_HOSTED;
 
 export type LocalSyncAbortReason = 'local-data-changed' | 'stale-db' | 'remote-write-conflict';
 
 export class LocalSyncAbort extends Error {
     readonly reason: LocalSyncAbortReason;
-
 
     readonly detail: string | null;
 
@@ -32,7 +28,6 @@ export class LocalSyncAbort extends Error {
         this.detail = detail ?? null;
     }
 }
-
 
 export type LocalSyncSnapshotFreshnessOptions = {
     localSnapshotChangeAt: number;
@@ -70,7 +65,6 @@ export const getInMemoryAppDataSnapshot = (): AppData => {
     });
 };
 
-
 export const captureInMemoryAppDataSnapshot = (store: Pick<typeof useTaskStore, 'getState'> = useTaskStore): AppData => {
     const state = store.getState();
     return {
@@ -83,7 +77,6 @@ export const captureInMemoryAppDataSnapshot = (store: Pick<typeof useTaskStore, 
     };
 };
 
-
 export type PreparedStorePublish = {
 
     readonly data: AppData;
@@ -92,7 +85,6 @@ export type PreparedStorePublish = {
 
     readonly update: Partial<TaskStore>;
 };
-
 
 export function* prepareSyncedDataPublishPass(
     data: AppData,
@@ -116,7 +108,6 @@ export function* prepareSyncedDataPublishPass(
     if (settings !== state.settings) update.settings = settings;
     return { data, against, update };
 }
-
 
 export function* loadLeavesStorePass(
     data: AppData,
@@ -149,7 +140,6 @@ export function* loadLeavesStorePass(
     return applied.length === 0;
 }
 
-
 export const applySyncedDataToStore = (
     data: AppData,
     store: Pick<typeof useTaskStore, 'setState' | 'getState'> = useTaskStore,
@@ -171,7 +161,6 @@ export const applySyncedDataToStore = (
     return false;
 };
 
-
 let lastChangeFingerprint: { inputs: unknown[]; fingerprint: string } | null = null;
 
 export const getInMemorySyncChangeFingerprint = (): string => {
@@ -185,10 +174,8 @@ export const getInMemorySyncChangeFingerprint = (): string => {
         settings: state.settings ?? {},
     };
 
-
     const inputs = [data.tasks, data.projects, data.sections, data.areas, data.people, data.settings, state.lastDataChangeAt];
     if (lastChangeFingerprint && inputs.every((input, index) => input === lastChangeFingerprint!.inputs[index])) {
-
 
         if (typeof process !== 'undefined' && process.env?.VITEST
             && computeSyncChangeFingerprint(data) !== lastChangeFingerprint.fingerprint) {
@@ -211,15 +198,7 @@ export const shouldRunAttachmentCleanup = (
     return Date.now() - parsed >= intervalMs;
 };
 
-export const normalizeCloudProvider = (
-    value: string | null | undefined,
-    options?: { allowDropbox?: boolean }
-): CloudProvider => {
-    const allowDropbox = options?.allowDropbox ?? true;
-    return allowDropbox && value === CLOUD_PROVIDER_DROPBOX
-        ? CLOUD_PROVIDER_DROPBOX
-        : CLOUD_PROVIDER_SELF_HOSTED;
-};
+export const normalizeCloudProvider = (): CloudProvider => CLOUD_PROVIDER_SELF_HOSTED;
 
 export const createAbortableFetch = (
     baseFetch: typeof fetch,
@@ -260,7 +239,6 @@ export const createAbortableFetch = (
         }
         return baseFetch(input, { ...(init || {}), signal: mergedController.signal }).then(
             (response) => {
-
 
                 if (!response.body) removeAbortListeners();
                 return response;

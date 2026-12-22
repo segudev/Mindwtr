@@ -1,6 +1,5 @@
 
 
-
 import { Task, TaskStatus, TaskSortBy, TaskPriority, Project, ProjectFlowMode, Section, AppData, AppSettings, SortField, Area } from './types';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { differenceInCalendarDays, startOfDay } from 'date-fns';
@@ -9,11 +8,8 @@ import { hasRecurrenceRule } from './recurrence';
 import { timeEstimateToMinutes } from './calendar-scheduling';
 import { isTaskActionable, isTaskFinished, TASK_STATUS_ORDER } from './task-status';
 import { isTaskInActiveProject } from './project-utils';
-import type { Language } from './i18n/i18n-types';
-
 
 const textCollator = new Intl.Collator();
-
 
 export const baseTextCollator = new Intl.Collator(undefined, { sensitivity: 'base' });
 export const numericTextCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -35,7 +31,6 @@ export function buildTasksByProjectId(tasks: readonly Task[]): Map<string, Task[
     return tasksByProjectId;
 }
 
-
 export { STATUS_COLORS, getStatusColor } from './theme-scheme';
 
 const TASK_PRIORITY_SORT_RANK: Record<TaskPriority, number> = {
@@ -44,7 +39,6 @@ const TASK_PRIORITY_SORT_RANK: Record<TaskPriority, number> = {
     high: 3,
     urgent: 4,
 };
-
 
 export const PRIORITY_RANK: Record<TaskPriority, number> = TASK_PRIORITY_SORT_RANK;
 
@@ -68,7 +62,6 @@ type TaskStartVisibilityOptions = {
     endOfTodayIso?: string;
     showFutureStarts?: boolean;
 
-
     granularity?: 'day' | 'time';
 };
 
@@ -80,7 +73,6 @@ type FocusSequentialOptions = {
     frozenLocalDay?: { endOfTodayIso: string; dates: FocusDateLookup };
 };
 
-
 export type FocusDateProjection = { value: string; parsedAt: number | null; parsedOffsetMinutes: number | null;
     sourceOffsetMinutes: number | null;
     dueAt: number | null; dueOffsetMinutes: number | null };
@@ -91,7 +83,6 @@ export const projectFocusDateValues = (values: readonly string[]): FocusDateProj
         const parsed = safeParseDate(value);
         const due = safeParseDueDate(value);
         const parts = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2})?/.exec(value);
-
 
         const midnight = parts ? new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]) - 1, 23, 59) : null;
         return { value, parsedAt: parsed?.getTime() ?? null,
@@ -138,11 +129,9 @@ type SequentialFirstTaskOptions = {
     sections?: readonly SequentialSection[];
 };
 
-
 export const getProjectFlowMode = (project: Pick<Project, 'isSequential' | 'perSectionFlow'>): ProjectFlowMode => (
     project.isSequential ? 'sequential' : project.perSectionFlow === true ? 'perSection' : 'parallel'
 );
-
 
 export type TaskSequencing = {
 
@@ -180,11 +169,9 @@ export function getTaskSequencing(
     return { sequentialProjectIds, sectionScopedProjectIds, sequentialSectionKeys };
 }
 
-
 export const hasTaskSequences = (sequencing: Partial<TaskSequencing>): boolean => (
     (sequencing.sequentialProjectIds?.size ?? 0) > 0 || (sequencing.sequentialSectionKeys?.size ?? 0) > 0
 );
-
 
 export function getTaskSequenceKey<T extends SequentialGroupingFields>(
     task: T,
@@ -201,7 +188,6 @@ export function getTaskSequenceKey<T extends SequentialGroupingFields>(
     const sectionKey = `${task.projectId}:${task.sectionId}`;
     return sequencing.sequentialSectionKeys.has(sectionKey) ? sectionKey : null;
 }
-
 
 export const isTaskSequenceBlocked = (
     task: SequentialGroupingFields & Pick<Task, 'id'>,
@@ -322,7 +308,6 @@ const compareProjectDeadlineBoosts = (
     return compareProjectDeadlineBoostTasks(taskA, taskB);
 };
 
-
 export function getProjectDeadlineBoosts(
     tasks: readonly Task[],
     projects: readonly Project[],
@@ -375,7 +360,6 @@ export function getProjectDeadlineBoosts(
     return boosts;
 }
 
-
 export function compareTasksByProjectOrder<T extends SequentialTaskOrderFields & Pick<Task, 'id'>>(a: T, b: T): number {
     const aOrder = Number.isFinite(a.order) ? (a.order as number) : Number.isFinite(a.orderNum) ? (a.orderNum as number) : Number.POSITIVE_INFINITY;
     const bOrder = Number.isFinite(b.order) ? (b.order as number) : Number.isFinite(b.orderNum) ? (b.orderNum as number) : Number.POSITIVE_INFINITY;
@@ -385,7 +369,6 @@ export function compareTasksByProjectOrder<T extends SequentialTaskOrderFields &
     if (aCreated !== bCreated) return aCreated - bCreated;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
-
 
 export function compareProjectsByOrder(
     a: Pick<Project, 'title'> & Partial<Pick<Project, 'order'>>,
@@ -397,7 +380,6 @@ export function compareProjectsByOrder(
     return textCollator.compare(a.title, b.title);
 }
 
-
 export function compareAreasByOrder(
     a: Pick<Area, 'order' | 'name'>,
     b: Pick<Area, 'order' | 'name'>,
@@ -407,7 +389,6 @@ export function compareAreasByOrder(
     if (aOrder !== bOrder) return aOrder - bOrder;
     return numericTextCollator.compare(a.name, b.name);
 }
-
 
 export function buildProjectOrderMap(
     projects: readonly (Pick<Project, 'id' | 'order' | 'title'> & Partial<Pick<Project, 'deletedAt'>>)[],
@@ -419,7 +400,6 @@ export function buildProjectOrderMap(
         .forEach((project, index) => map.set(project.id, index));
     return map;
 }
-
 
 export function compareTasksByProjectThenOrder(
     orderMap: ReadonlyMap<string, number>,
@@ -564,12 +544,10 @@ export function getTaskDeferUntil(
         ? safeParseDate(value) : parseFrozenFocusDate(value, frozenDates);
     const start = parse(task.startTime);
 
-
     return start ?? (hasRecurrenceRule(task.recurrence)
         ? earliestDate(parse(task.dueDate), parse(task.reviewAt))
         : null);
 }
-
 
 export function getTaskDeferUntilSource(
     task: Pick<Task, 'startTime'> & Partial<Pick<Task, 'dueDate' | 'recurrence' | 'reviewAt'>>,
@@ -579,7 +557,6 @@ export function getTaskDeferUntilSource(
     return [task.startTime, task.dueDate, task.reviewAt]
         .find((value) => safeParseDate(value)?.getTime() === date.getTime()) ?? null;
 }
-
 
 export function isTaskFutureStart(
     task: Pick<Task, 'startTime'> & Partial<Pick<Task, 'dueDate' | 'recurrence' | 'reviewAt'>>,
@@ -600,7 +577,6 @@ export function isTaskFutureStart(
     return deferUntil > endOfToday;
 }
 
-
 export function isTaskFutureStartBeforeBoundary(
     task: Pick<Task, 'startTime'> & Partial<Pick<Task, 'dueDate' | 'recurrence' | 'reviewAt'>>,
     endOfTodayIso: string,
@@ -614,7 +590,6 @@ export function isTaskFutureStartBeforeBoundary(
 export function isTaskFutureFocusCandidateBeforeBoundary(task: Task, endOfTodayIso: string, frozenDates?: FocusDateLookup): boolean {
     return task.status === 'next' && Boolean(task.startTime) && isTaskFutureStartBeforeBoundary(task, endOfTodayIso, frozenDates);
 }
-
 
 export function countFocusedTasksBeforeBoundary(tasks: readonly Task[], endOfTodayIso: string, frozenDates?: FocusDateLookup): number {
     let count = 0;
@@ -630,7 +605,6 @@ export function isTaskFutureFocusCandidate(task: Task, now: Date = new Date()): 
     return task.status === 'next' && Boolean(task.startTime) && isTaskFutureStart(task, now);
 }
 
-
 export function isTaskFocusedNow(task: Task, now: Date = new Date()): boolean {
     return task.isFocusedToday === true && !isTaskFutureStart(task, now);
 }
@@ -642,7 +616,6 @@ export type UpcomingDeferredTask = {
 };
 
 export const UPCOMING_DEFERRED_WINDOW_DAYS = 7;
-
 
 export function getUpcomingDeferredTasks(
     tasks: readonly Task[],
@@ -665,7 +638,6 @@ export function getUpcomingDeferredTasks(
         const deferUntil = getTaskDeferUntil(task);
         if (!deferUntil || deferUntil > windowEnd) continue;
 
-
         if (!isTaskFutureStart(task, now)) continue;
         upcoming.push({ task, appearsAt: deferUntil });
     }
@@ -674,7 +646,6 @@ export function getUpcomingDeferredTasks(
         || a.task.title.localeCompare(b.task.title)
     ));
 }
-
 
 export function shouldShowTaskForStart(
     task: Pick<Task, 'startTime'> & Partial<Pick<Task, 'dueDate' | 'recurrence' | 'reviewAt'>>,
@@ -685,17 +656,14 @@ export function shouldShowTaskForStart(
     if (options.endOfTodayIso ? isTaskFutureStartBeforeBoundary(task, options.endOfTodayIso) : isTaskFutureStart(task, now)) return false;
     if (options.granularity !== 'time') return true;
 
-
     const start = safeParseDate(task.startTime);
     return !(start && start > now && hasTimeComponent(task.startTime));
 }
-
 
 export function splitTodayTasksByStartTime<T extends Pick<Task, 'startTime'>>(
     tasks: readonly T[],
     now: Date = new Date(),
 ): { ready: T[]; laterToday: T[] } {
-
 
     const ready: T[] = [];
     const laterToday: T[] = [];
@@ -707,7 +675,6 @@ export function splitTodayTasksByStartTime<T extends Pick<Task, 'startTime'>>(
     }
     return { ready, laterToday };
 }
-
 
 export function getNextFutureStartRevealAt(
     tasks: ReadonlyArray<Pick<Task, 'startTime'>>,
@@ -725,7 +692,6 @@ export function getNextFutureStartRevealAt(
     return next;
 }
 
-
 export function getNextReviewDueAt(
     tasks: ReadonlyArray<Pick<Task, 'reviewAt' | 'deletedAt'>>,
     now: Date = new Date(),
@@ -740,7 +706,6 @@ export function getNextReviewDueAt(
     }
     return next;
 }
-
 
 export function isSequentialChainStatus(status: TaskStatus | undefined): boolean {
     return status === 'next' || status === 'waiting';
@@ -797,7 +762,6 @@ export function isFocusSequentialCandidate(
         : isDueForReview(task.reviewAt, options.now);
 }
 
-
 function getFocusSequentialScheduleKey(
     task: Pick<Task, 'dueDate' | 'isFocusedToday' | 'reviewAt' | 'status'>,
     now: Date,
@@ -816,7 +780,6 @@ function getFocusSequentialScheduleKey(
         ? parseFrozenFocusDate(task.reviewAt, frozenLocalDay.dates)?.getTime() ?? Number.NaN
         : safeParseDate(task.reviewAt)?.getTime() ?? Number.NaN;
     let scheduledTime = Number.POSITIVE_INFINITY;
-
 
     if (Number.isFinite(dueMs) && dueMs <= endOfTodayMs && task.status !== 'waiting') {
         scheduledTime = Math.min(scheduledTime, dueMs);
@@ -899,7 +862,6 @@ const getFocusEligibilityProjectMap = (
     return projects as Map<string, Project>;
 };
 
-
 export const getFocusEligibilitySequentialProjectIds = (
     projectMap: ReadonlyMap<string, Project>,
     sections?: readonly SequentialSection[],
@@ -907,7 +869,6 @@ export const getFocusEligibilitySequentialProjectIds = (
     Array.from(projectMap.values(), (project) => (project.deletedAt ? { ...project, deletedAt: undefined } : project)),
     sections,
 );
-
 
 export function buildTaskFocusEligibilityContext(options: {
     tasks: readonly Task[];
@@ -1018,7 +979,6 @@ export function getTaskFocusEligibility(
     return { eligible: false, reason: 'clarify' };
 }
 
-
 export function sortByPrecomputedKey<T, K>(
     tasks: readonly T[],
     toKey: (task: T) => K,
@@ -1028,7 +988,6 @@ export function sortByPrecomputedKey<T, K>(
     decorated.sort((a, b) => compare(a.key, b.key));
     return decorated.map((entry) => entry.task);
 }
-
 
 export function sortTasks(tasks: Task[]): Task[] {
     return sortByPrecomputedKey(
@@ -1044,13 +1003,11 @@ export function sortTasks(tasks: Task[]): Task[] {
                 return a.status - b.status;
             }
 
-
             const hasDueA = Number.isFinite(a.due);
             const hasDueB = Number.isFinite(b.due);
             if (hasDueA && !hasDueB) return -1;
             if (!hasDueA && hasDueB) return 1;
             if (hasDueA && hasDueB && a.due !== b.due) return a.due - b.due;
-
 
             return a.created - b.created;
         }
@@ -1095,7 +1052,6 @@ export function buildTrashTimeline(
     ));
 }
 
-
 export function resolveTrashClearScope(
     shownTasks: readonly Task[],
     shownProjects: readonly Project[],
@@ -1111,7 +1067,6 @@ export function resolveTrashClearScope(
     };
 }
 
-
 export function resolveTaskSortByForFeatures<Sort extends SortField>(
     sortBy: Sort,
     settings: { features?: AppSettings['features'] } | null | undefined,
@@ -1121,7 +1076,6 @@ export function resolveTaskSortByForFeatures<Sort extends SortField>(
     if (sortBy === 'priority' && !flags.priorities) return 'default';
     return sortBy;
 }
-
 
 export function resolveTaskGroupByForFeatures<Axis extends string>(
     groupBy: Axis,
@@ -1137,7 +1091,6 @@ export type TaskPerspectiveFeatureState<Sort extends SortField, Group extends st
     isDefaultPerspective: boolean;
     canSavePerspective: boolean;
 };
-
 
 export function resolveTaskPerspectiveForFeatures<Sort extends SortField, Group extends string>({
     sortBy,
@@ -1204,10 +1157,8 @@ export function sortTasksBy(tasks: Task[], sortBy: TaskSortBy = 'default'): Task
             return byDateThenCreated((task) => timeOrInfinity(task.reviewAt));
         case 'timeEstimate':
 
-
             return byDateThenCreated((task) => timeEstimateSortRank(task.timeEstimate));
         case 'priority':
-
 
             return sortByPrecomputedKey(
                 tasks,
@@ -1230,7 +1181,6 @@ export function sortTasksBy(tasks: Task[], sortBy: TaskSortBy = 'default'): Task
             return sortByPrecomputedKey(tasks, (task) => timeOrZero(task.createdAt), (a, b) => b - a);
         case 'completed':
 
-
             return sortByPrecomputedKey(
                 tasks,
                 (task) => ({ completed: safeTime(task.completedAt, -Infinity), title: task.title }),
@@ -1244,7 +1194,6 @@ export function sortTasksBy(tasks: Task[], sortBy: TaskSortBy = 'default'): Task
     }
 }
 
-
 export function sortTasksByBoardOrder<T extends Pick<Task, 'boardOrder'>>(tasks: T[]): T[] {
     return [...tasks].sort((a, b) => {
         const aOrder = Number.isFinite(a.boardOrder) ? (a.boardOrder as number) : Number.POSITIVE_INFINITY;
@@ -1253,7 +1202,6 @@ export function sortTasksByBoardOrder<T extends Pick<Task, 'boardOrder'>>(tasks:
         return aOrder - bOrder;
     });
 }
-
 
 export function boardOrderForDuplicate(sourceOrder: number | undefined, column: readonly Pick<Task, 'boardOrder'>[]): number | undefined {
     if (!Number.isSafeInteger(sourceOrder)) return undefined;
@@ -1266,7 +1214,6 @@ export function boardOrderForDuplicate(sourceOrder: number | undefined, column: 
     const candidate = next === Number.POSITIVE_INFINITY ? current + 1024 : Math.floor((current + next) / 2);
     return Number.isSafeInteger(candidate) && candidate > current && candidate < next ? candidate : undefined;
 }
-
 
 export function sortTasksByFocusOrder<T extends Pick<Task, 'focusOrder'>>(tasks: T[]): T[] {
     return [...tasks].sort((a, b) => {
@@ -1351,7 +1298,6 @@ export function sortTasksBySavedPreference<T extends Task>(
         const byTitle = () => textCollator.compare(a.title, b.title);
         const byId = () => textCollator.compare(a.id, b.id);
 
-
         const byNumber = (x: number, y: number) => (x === y ? 0 : x - y);
         const byDue = () => byNumber(safeDueTime(a.dueDate, Number.POSITIVE_INFINITY), safeDueTime(b.dueDate, Number.POSITIVE_INFINITY));
         const byStart = () => byNumber(safeTime(a.startTime, Number.POSITIVE_INFINITY), safeTime(b.startTime, Number.POSITIVE_INFINITY));
@@ -1395,7 +1341,6 @@ export function sortTasksBySavedPreference<T extends Task>(
                 return withFallbacks(byCreatedDesc);
             case 'priority':
 
-
                 return options.prioritizeByPriority
                     ? withFallbacks(byPriority, byDue, byStart, byCreatedAsc)
                     : withFallbacks(byDue, byStart, byCreatedAsc);
@@ -1415,7 +1360,6 @@ export function sortTasksBySavedPreference<T extends Task>(
     return [...tasks].sort((a, b) => direction * compare(a, b));
 }
 
-
 export function sortFocusNextActions(tasks: Task[], options: SortFocusNextActionsOptions = {}): Task[] {
     const nowMs = (options.now ?? new Date()).getTime();
     const dueSoonWindowDays = Number.isFinite(options.dueSoonWindowDays)
@@ -1425,7 +1369,6 @@ export function sortFocusNextActions(tasks: Task[], options: SortFocusNextAction
     const prioritizeByPriority = options.prioritizeByPriority === true;
     const projectDeadlineBoosts = options.projectDeadlineBoosts
         ?? (options.projects ? getProjectDeadlineBoosts(tasks, options.projects, { now: options.now }) : new Map());
-
 
     return sortByPrecomputedKey(tasks, (task) => {
         const due = safeDueTime(task.dueDate, Number.POSITIVE_INFINITY);
@@ -1532,28 +1475,16 @@ export function getCalendarPlanningCandidates<T extends Task>(
     return sorted.slice(0, limit);
 }
 
-
 export function getTaskAgeDays(createdAt: string, now: Date = new Date()): number {
     const created = new Date(createdAt);
     const diffMs = now.getTime() - created.getTime();
     return Math.floor(diffMs / (1000 * 60 * 60 * 24));
 }
 
-
-export function getTaskAgeLabel(createdAt: string, lang: Language = 'en', now: Date = new Date()): string | null {
+export function getTaskAgeLabel(createdAt: string, now: Date = new Date()): string | null {
     const days = getTaskAgeDays(createdAt, now);
-    const isChinese = lang === 'zh' || lang === 'zh-Hant';
 
     if (days < 1) return null;
-    if (isChinese) {
-        if (days === 1) return '1天前';
-        if (days < 7) return `${days}天前`;
-        if (days < 14) return '1周前';
-        if (days < 30) return `${Math.floor(days / 7)}周前`;
-        if (days < 60) return '1个月前';
-        return `${Math.floor(days / 30)}个月前`;
-    }
-
     if (days === 1) return '1 day old';
     if (days < 7) return `${days} days old`;
     if (days < 14) return '1 week old';
@@ -1561,7 +1492,6 @@ export function getTaskAgeLabel(createdAt: string, lang: Language = 'en', now: D
     if (days < 60) return '1 month old';
     return `${Math.floor(days / 30)} months old`;
 }
-
 
 export function getTaskStaleness(createdAt: string): 'fresh' | 'aging' | 'stale' | 'very-stale' {
     const days = getTaskAgeDays(createdAt);
@@ -1571,7 +1501,6 @@ export function getTaskStaleness(createdAt: string): 'fresh' | 'aging' | 'stale'
     if (days < 30) return 'stale';
     return 'very-stale';
 }
-
 
 export function getTaskUrgency(task: Partial<Task>, now: Date = new Date()): 'overdue' | 'urgent' | 'upcoming' | 'normal' | 'done' {
     if (!isTaskActionable(task)) return 'done';
@@ -1598,7 +1527,6 @@ export function getTaskAreaId(
     return task.areaId;
 }
 
-
 export function getChecklistProgress(task: Pick<Task, 'checklist'>): { completed: number; total: number; percent: number } | null {
     const list = task.checklist || [];
     if (list.length === 0) return null;
@@ -1615,7 +1543,6 @@ export interface TaskLifecycleCounts {
     tombstones: number;
     createdLast7d: number;
 }
-
 
 export function summarizeTaskLifecycleCounts(
     tasks: readonly Pick<Task, 'deletedAt' | 'purgedAt' | 'createdAt'>[],
@@ -1651,7 +1578,6 @@ export const getAutoArchiveDays = (settings: AppData['settings']): number => {
         : DEFAULT_AUTO_ARCHIVE_DAYS;
 };
 
-
 export function shouldAutoArchiveCompletedTask(
     task: Pick<Task, 'status' | 'completedAt' | 'updatedAt' | 'deletedAt'>,
     settings: AppData['settings'],
@@ -1668,10 +1594,8 @@ export function shouldAutoArchiveCompletedTask(
     return resolvedMs < nowMs - archiveDays * 24 * 60 * 60 * 1000;
 }
 
-
 export const COMPLETION_DATE_GROUPS = ['today', 'yesterday', 'previous7Days', 'earlier', 'notCompleted'] as const;
 export type CompletionDateGroup = typeof COMPLETION_DATE_GROUPS[number];
-
 
 export function getCompletionDateGroup(
     task: Pick<Task, 'completedAt'>,
@@ -1680,7 +1604,6 @@ export function getCompletionDateGroup(
     const completedAt = safeParseDate(task.completedAt);
     if (!completedAt) return 'notCompleted';
     const daysAgo = differenceInCalendarDays(startOfDay(now), startOfDay(completedAt));
-
 
     if (daysAgo <= 0) return 'today';
     if (daysAgo === 1) return 'yesterday';

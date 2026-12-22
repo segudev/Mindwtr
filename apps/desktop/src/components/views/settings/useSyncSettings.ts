@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     SyncService,
-    type CloudProvider,
     type DesktopSyncConfigOverride,
 } from '../../../lib/sync-service';
 import { classifySyncEncryptionFailure } from '../../../lib/sync-encryption-service';
@@ -17,10 +16,7 @@ import { reportSettingsFailure, resolveSettingsFeedback } from './settings-feedb
 import {
     addBreadcrumb,
     CLOCK_SKEW_THRESHOLD_MS,
-    WebdavOriginRejectedError,
-    createImportDiagnostics,
     formatActivationMissingAttachments,
-    formatImportDiagnostic,
     getBackupSourceFileDiagnostic,
     getInMemoryAppDataSnapshot,
     isConnectionAllowed,
@@ -29,34 +25,18 @@ import {
     isValidCloudSyncToken,
     safeFormatDate,
     SYNC_LOCAL_INSECURE_URL_OPTIONS,
-    summarizeBackupMerge,
     summarizeMergeStats,
     updateSettingsFromLatest,
     useTaskStore,
     type AppData,
-    type ImportDiagnostic,
-    type ImportParseResult,
-    type MindwtrCsvImportExecutionResult,
-    type MindwtrCsvImportPreview,
     type SyncBackend,
 } from '@mindwtr/core';
+import { formatImportDiagnostic, type ImportDiagnostic } from '@mindwtr/core/import-diagnostics';
+import { summarizeBackupMerge } from '@mindwtr/core/import-runner';
 import {
-    importDesktopDgtData,
     exportDesktopBackup,
     exportDesktopCsv,
-    exportDesktopTaskNotes,
-    importDesktopMicrosoftTodoData,
-    importDesktopMindwtrCsvData,
-    importDesktopOmniFocusData,
-    importDesktopTickTickData,
-    importDesktopTodoistData,
-    inspectDesktopDgtImport,
     inspectDesktopBackup,
-    inspectDesktopMicrosoftTodoImport,
-    inspectDesktopMindwtrCsvImport,
-    inspectDesktopOmniFocusImport,
-    inspectDesktopTickTickImport,
-    inspectDesktopTodoistImport,
     mergeDesktopBackup,
     restoreDesktopBackup,
 } from '../../../lib/data-transfer';
@@ -71,8 +51,7 @@ import type {
 } from './sync/types';
 
 export type { SyncBackend };
-export type DropboxTestState = 'idle' | 'success' | 'error';
-export type WebDavTestState = 'idle' | 'success' | 'error';
+export type CloudTestState = 'idle' | 'success' | 'error';
 
 class SyncPathConfigurationError extends Error {}
 
@@ -82,27 +61,7 @@ const IMPORT_DIAGNOSTIC_FALLBACKS: Record<string, string> = {
     'settings.backupDiagnostics.olderVersion': 'This backup was created by an older Mindwtr version ({{version}}).',
     'settings.backupDiagnostics.tooLarge': 'The selected backup file is too large. Choose a backup no larger than {{maxSizeMb}} MB.',
     'settings.backupDiagnostics.unknownSize': 'Mindwtr could not verify the selected backup file size. Copy it locally and try again.',
-    'settings.importDiagnostics.adjustedRecords': '{{count}} imported record(s) needed an adjustment. Review the imported data.',
     'settings.importDiagnostics.cannotRead': 'Mindwtr could not safely read this export.',
-    'settings.importDiagnostics.limitExceeded': 'This export exceeds a safe import limit. Choose a smaller export.',
-    'settings.importDiagnostics.missingColumn': 'This export is missing the required column: {{column}}.',
-    'settings.importDiagnostics.noImportableRecords': 'No importable records were found in this export.',
-    'settings.importDiagnostics.renamedContainer': '“{{from}}” was renamed to “{{to}}” to avoid a duplicate {{kind}} name.',
-    'settings.importDiagnostics.duplicateIdentity': '{{count}} duplicate record(s) were skipped.',
-    'settings.importDiagnostics.emptyRecords': '{{count}} empty record(s) were skipped.',
-    'settings.importDiagnostics.invalidArchiveEntries': '{{count}} archive file(s) could not be parsed and were skipped.',
-    'settings.importDiagnostics.missingParent': '{{count}} record(s) had no matching parent and were imported at the nearest safe level.',
-    'settings.importDiagnostics.skippedArchiveEntries': '{{count}} unsupported archive entry/entries were skipped.',
-    'settings.importDiagnostics.skippedExistingRecords': '{{count}} previously imported or deleted record(s) were skipped.',
-    'settings.importDiagnostics.unknownColumns': '{{count}} unknown column(s) were ignored.',
-    'settings.importDiagnostics.csvLocation': 'row {{row}}, column {{column}}',
-    'settings.importDiagnostics.csvArchiveLocation': 'CSV entry {{entry}}, row {{row}}, column {{column}}',
-    'settings.importDiagnostics.csvLocations': 'Locations (CSV records; header = row 1): {{locations}}.',
-    'settings.importDiagnostics.csvLocationsMore': '{{count}} more location(s) not shown.',
-    'settings.importDiagnostics.unmappedDate': '{{count}} date value(s) could not be mapped and were omitted.',
-    'settings.importDiagnostics.unmappedStatus': '{{count}} status value(s) could not be mapped and used a safe default.',
-    'settings.importDiagnostics.unsupportedRecurrence': '{{count}} unsupported repeat rule(s) were kept as notes.',
-    'settings.importDiagnostics.unsupportedTextEncoding': 'Mindwtr could not read the text encoding. Save the file as UTF-8 CSV and try again.',
 };
 
 
@@ -171,23 +130,13 @@ export const useSyncSettings = ({
     const [syncError, setSyncError] = useState<string | null>(null);
     const [syncBackend, setSyncBackend] = useState<SyncBackend>(lastKnownSelection.backend ?? 'off');
     const [persistedSyncBackend, setPersistedSyncBackend] = useState<SyncBackend>(lastKnownSelection.backend ?? 'off');
-    const [webdavUrl, setWebdavUrl] = useState(seed?.webdav.url ?? '');
-    const [webdavUsername, setWebdavUsername] = useState(seed?.webdav.username ?? '');
-    const [webdavPassword, setWebdavPassword] = useState(seed?.webdav.password ?? '');
-    const [webdavHasPassword, setWebdavHasPassword] = useState(seed?.webdav.hasPassword === true);
-    const [webdavAllowInsecureHttp, setWebdavAllowInsecureHttp] = useState(seed?.webdav.allowInsecureHttp === true);
     const [isTestingSyncPath, setIsTestingSyncPath] = useState(false);
-    const [isSavingWebDav, setIsSavingWebDav] = useState(false);
-    const [isTestingWebDav, setIsTestingWebDav] = useState(false);
-    const [webdavTestState, setWebdavTestState] = useState<WebDavTestState>('idle');
     const [isTestingCloud, setIsTestingCloud] = useState(false);
-    const [cloudTestState, setCloudTestState] = useState<WebDavTestState>('idle');
+    const [cloudTestState, setCloudTestState] = useState<CloudTestState>('idle');
     const [cloudUrl, setCloudUrl] = useState(seed?.cloud.url ?? '');
     const [cloudToken, setCloudToken] = useState(seed?.cloud.token ?? '');
     const [cloudRememberToken, setCloudRememberToken] = useState(seed?.cloud.rememberToken === true);
     const [cloudAllowInsecureHttp, setCloudAllowInsecureHttp] = useState(seed?.cloud.allowInsecureHttp === true);
-    const [cloudProvider, setCloudProvider] = useState<CloudProvider>(lastKnownSelection.cloudProvider ?? 'selfhosted');
-    const [persistedCloudProvider, setPersistedCloudProvider] = useState<CloudProvider>(lastKnownSelection.cloudProvider ?? 'selfhosted');
     const hasPendingSyncConfiguration = useRef(false);
 
 
@@ -196,21 +145,9 @@ export const useSyncSettings = ({
 
     const handleSyncRef = useRef<() => Promise<void>>(async () => undefined);
     const syncConfigurationGeneration = useRef(0);
-    const dropboxOperationGeneration = useRef(0);
     const [calendarFeedUrl, setCalendarFeedUrl] = useState<string | null>(null);
     const [calendarFeedBusy, setCalendarFeedBusy] = useState(false);
     const [calendarFeedReloadToken, setCalendarFeedReloadToken] = useState(0);
-    const [dropboxAppKey, setDropboxAppKey] = useState('');
-    const [dropboxConfigured, setDropboxConfigured] = useState(false);
-    const [dropboxConnected, setDropboxConnected] = useState(false);
-    const [dropboxCredentialHandle, setDropboxCredentialHandle] = useState<string | null>(
-        () => SyncService.getPendingDropboxCredentialHandleForSession(),
-    );
-    const dropboxCredentialHandleRef = useRef<string | null>(dropboxCredentialHandle);
-    const [dropboxBusy, setDropboxBusy] = useState(false);
-    const [dropboxAuthInProgress, setDropboxAuthInProgress] = useState(false);
-    const [dropboxRedirectUri, setDropboxRedirectUri] = useState('http://127.0.0.1:53682/oauth/dropbox/callback');
-    const [dropboxTestState, setDropboxTestState] = useState<DropboxTestState>('idle');
     const [snapshots, setSnapshots] = useState<string[]>([]);
     const [isLoadingSnapshots, setIsLoadingSnapshots] = useState(false);
     const [isRestoringSnapshot, setIsRestoringSnapshot] = useState(false);
@@ -227,11 +164,6 @@ export const useSyncSettings = ({
     const resolveText = useCallback((key: string, fallback: string): string => {
         return resolveSettingsFeedback(t, key, fallback);
     }, [t]);
-    const dropboxCredentialCleanupMessage = resolveText(
-        'settings.sync.dropboxCredentialCleanupFailed',
-        'Pending Dropbox authorization could not be safely cleared. Try again.',
-    );
-
     const formatSyncPathError = useCallback((message?: string): string => {
         const normalized = (message || '').toLowerCase();
         if ([
@@ -335,9 +267,6 @@ export const useSyncSettings = ({
             values,
         ))
     ), [formatText]);
-    const formatImportMessages = useCallback((messages: readonly string[]): string[] => (
-        createImportDiagnostics(messages, 'warning').map(formatImportDiagnosticText)
-    ), [formatImportDiagnosticText]);
     const formatImportError = useCallback((diagnostics: readonly ImportDiagnostic[], fallback: string): string => {
         const diagnostic = diagnostics.find((item) => item.severity === 'error');
         return diagnostic ? formatImportDiagnosticText(diagnostic) : fallback;
@@ -369,20 +298,13 @@ export const useSyncSettings = ({
 
 
                 setPersistedSyncBackend(configuration.backend);
-                setPersistedCloudProvider(configuration.cloudProvider);
                 if (syncConfigurationGeneration.current !== configurationLoadGeneration) return;
                 setSyncPath(configuration.syncPath);
                 setSyncBackend(configuration.backend);
-                setWebdavUrl(configuration.webdav.url);
-                setWebdavUsername(configuration.webdav.username);
-                setWebdavPassword(configuration.webdav.password ?? '');
-                setWebdavHasPassword(configuration.webdav.hasPassword === true);
-                setWebdavAllowInsecureHttp(configuration.webdav.allowInsecureHttp === true);
                 setCloudUrl(configuration.cloud.url);
                 setCloudToken(configuration.cloud.token ?? '');
                 setCloudRememberToken(configuration.cloud.rememberToken === true);
                 setCloudAllowInsecureHttp(configuration.cloud.allowInsecureHttp === true);
-                setCloudProvider(configuration.cloudProvider);
 
 
                 if (!isTauri && !configuration.cloud.url && !(configuration.cloud.token ?? '')) {
@@ -397,22 +319,6 @@ export const useSyncSettings = ({
                 void logError(error, { scope: 'sync', step: 'loadConfiguration' });
                 setSyncError(resolveText('settings.feedback.loadFailed', "Couldn't load this setting. Try again."));
             });
-        measureSettingsOpenStep('sync-load-dropbox-app-key', () => SyncService.getDropboxAppKey())
-            .then((value) => {
-                const trimmed = value.trim();
-                setDropboxAppKey(trimmed);
-                setDropboxConfigured(Boolean(trimmed));
-            })
-            .catch((error) => {
-                setDropboxConfigured(false);
-                void logError(error, { scope: 'sync', step: 'loadDropboxAppKey' });
-                setSyncError(resolveText('settings.feedback.loadFailed', "Couldn't load this setting. Try again."));
-            });
-        measureSettingsOpenStep('sync-load-dropbox-redirect-uri', () => SyncService.getDropboxRedirectUri())
-            .then(setDropboxRedirectUri)
-            .catch((error) => {
-                void logError(error, { scope: 'sync', step: 'loadDropboxRedirectUri' });
-            });
         loadSnapshots().catch((error) => {
             void logError(error, { scope: 'sync', step: 'loadSnapshots' });
         });
@@ -421,86 +327,9 @@ export const useSyncSettings = ({
 
     useEffect(() => {
         if (!loadEnabled) return;
-        let cancelled = false;
-        const loadDropboxConnection = async () => {
-            if (dropboxCredentialHandle) {
-                if (!cancelled) setDropboxConnected(true);
-                return;
-            }
-            const appKey = dropboxAppKey.trim();
-
-
-            const dropboxSelected = syncBackend === 'cloud' && cloudProvider === 'dropbox';
-            if (!appKey || !dropboxSelected) {
-                if (!cancelled) {
-                    setDropboxConnected(false);
-                    setDropboxTestState('idle');
-                }
-                return;
-            }
-            try {
-                const connected = await SyncService.isDropboxConnected(appKey);
-                if (!cancelled) {
-                    setDropboxConnected(connected);
-                    if (!connected) {
-                        setDropboxTestState('idle');
-                    }
-                }
-            } catch (error) {
-                if (!cancelled) {
-                    setDropboxConnected(false);
-                    setDropboxTestState('idle');
-                }
-                void logError(error, { scope: 'sync', step: 'loadDropboxConnected' });
-            }
-        };
-        void loadDropboxConnection();
-        return () => {
-            cancelled = true;
-        };
-    }, [loadEnabled, cloudProvider, dropboxAppKey, dropboxCredentialHandle, syncBackend]);
-
-    useEffect(() => {
-        const unsubscribe = SyncService.subscribePendingDropboxCredentialHandleForSession((credentialHandle) => {
-            dropboxCredentialHandleRef.current = credentialHandle;
-            setDropboxCredentialHandle(credentialHandle);
-        });
-        void SyncService.retryPendingDropboxCredentialFinalizationForSession()
-            .catch((error) => {
-                void logError(error, { scope: 'sync', step: 'retryDropboxCredentialFinalizationOnMount' });
-            });
-        return unsubscribe;
-    }, []);
-
-    useEffect(() => () => {
-        const credentialHandle = dropboxCredentialHandleRef.current;
-        if (credentialHandle) {
-            void SyncService.resolvePendingDropboxCredentialForSession(credentialHandle)
-                .then(() => {
-
-
-                    SyncService.forgetPendingDropboxCredentialHandleForSession(credentialHandle);
-                })
-                .catch((error) => {
-
-
-                    void logError(error, { scope: 'sync', step: 'resolveDropboxCredentialOnUnmount' });
-                });
-        }
-    }, []);
-
-    useEffect(() => {
-        setWebdavTestState('idle');
-    }, [webdavUrl, webdavUsername, webdavPassword]);
-
-
-    useEffect(() => {
-        if (!loadEnabled) return;
         if (
             syncBackend !== 'cloud'
-            || cloudProvider !== 'selfhosted'
             || persistedSyncBackend !== 'cloud'
-            || persistedCloudProvider !== 'selfhosted'
         ) {
             setCalendarFeedUrl(null);
             return;
@@ -519,7 +348,7 @@ export const useSyncSettings = ({
         return () => {
             cancelled = true;
         };
-    }, [loadEnabled, cloudProvider, persistedCloudProvider, persistedSyncBackend, syncBackend, calendarFeedReloadToken]);
+    }, [loadEnabled, persistedSyncBackend, syncBackend, calendarFeedReloadToken]);
 
     const handleCalendarFeedAction = useCallback(async (action: 'rotate' | 'revoke') => {
         setCalendarFeedBusy(true);
@@ -615,69 +444,9 @@ export const useSyncSettings = ({
         }
     }, [advanceSyncConfigurationGeneration, isTauri, resolveText, selectSyncFolderTitle, showToast]);
 
-    const clearLocalDropboxCredentialHandle = useCallback((expectedHandle?: string) => {
-        if (expectedHandle && dropboxCredentialHandleRef.current !== expectedHandle) return;
-        SyncService.forgetPendingDropboxCredentialHandleForSession(expectedHandle);
-        dropboxCredentialHandleRef.current = null;
-        setDropboxCredentialHandle(null);
-    }, []);
-
-    const discardDropboxCredential = useCallback(async (
-        credentialHandle: string | null,
-        options: {
-            refreshDurableConnection?: boolean;
-            expectedGeneration?: number;
-        } = {},
-    ): Promise<boolean> => {
-        let credentialResolved = true;
-        if (credentialHandle) {
-            try {
-                await SyncService.resolvePendingDropboxCredentialForSession(credentialHandle);
-                clearLocalDropboxCredentialHandle(credentialHandle);
-            } catch (error) {
-                credentialResolved = false;
-                void logError(error, { scope: 'sync', step: 'resolveDropboxCredential' });
-            }
-        }
-        if (options.refreshDurableConnection) {
-            const appKey = dropboxAppKey.trim();
-            const connected = appKey
-                ? await SyncService.isDropboxConnected(appKey)
-                : false;
-            if (
-                options.expectedGeneration === undefined
-                || syncConfigurationGeneration.current === options.expectedGeneration
-            ) {
-                setDropboxConnected(connected);
-            }
-        }
-        return credentialResolved;
-    }, [clearLocalDropboxCredentialHandle, dropboxAppKey]);
-
-    const discardPendingDropboxCredential = useCallback((
-        options: {
-            refreshDurableConnection?: boolean;
-            expectedGeneration?: number;
-        } = {},
-    ): Promise<boolean> => discardDropboxCredential(
-        dropboxCredentialHandleRef.current,
-        options,
-    ), [discardDropboxCredential]);
-
     const handleSetSyncBackend = useCallback(async (backend: SyncBackend) => {
         addBreadcrumb(`settings:syncBackend:${backend}`);
         const mutationGeneration = advanceSyncConfigurationGeneration();
-        if (backend !== 'cloud' && dropboxCredentialHandleRef.current) {
-            const discarded = await discardPendingDropboxCredential({
-                refreshDurableConnection: true,
-                expectedGeneration: mutationGeneration,
-            });
-            if (syncConfigurationGeneration.current !== mutationGeneration) return;
-            if (!discarded) {
-                setSyncError(dropboxCredentialCleanupMessage);
-                return;
-            }
-        }
         if (backend !== 'off') {
             if (backend !== persistedSyncBackend) {
                 hasPendingSyncConfiguration.current = true;
@@ -703,112 +472,10 @@ export const useSyncSettings = ({
         }
     }, [
         advanceSyncConfigurationGeneration,
-        discardPendingDropboxCredential,
-        dropboxCredentialCleanupMessage,
         persistedSyncBackend,
         resolveText,
         showSaved,
     ]);
-
-    const handleSaveWebDav = useCallback(async () => {
-        const trimmedUrl = webdavUrl.trim();
-        const trimmedPassword = webdavPassword.trim();
-        if (trimmedUrl && !validateSyncHttpUrl(trimmedUrl, webdavAllowInsecureHttp)) return;
-        const mutationGeneration = advanceSyncConfigurationGeneration();
-        hasPendingSyncConfiguration.current = true;
-        setIsSavingWebDav(true);
-        try {
-            if (!trimmedUrl) {
-                const configuration = await SyncService.clearWebDavConfig();
-                setPersistedSyncBackend(configuration.backend);
-                if (syncConfigurationGeneration.current !== mutationGeneration) return;
-                setSyncBackend(configuration.backend);
-                setWebdavUrl('');
-                setWebdavUsername('');
-                setWebdavPassword('');
-                setWebdavHasPassword(false);
-                setWebdavAllowInsecureHttp(false);
-                setSyncError(null);
-                showSaved();
-                return;
-            }
-            setWebdavUrl(trimmedUrl);
-            setWebdavUsername(webdavUsername.trim());
-            if (trimmedPassword) {
-                setWebdavHasPassword(true);
-            }
-            setSyncError(null);
-        } catch (error) {
-            const configuration = SyncService.getLastKnownSyncSelection().configuration;
-            if (configuration) setPersistedSyncBackend(configuration.backend);
-            if (syncConfigurationGeneration.current === mutationGeneration) {
-                if (configuration?.backend === 'off') setSyncBackend('off');
-                setSyncError(resolveText('settings.feedback.saveFailed', "Couldn't save this setting. Try again."));
-            }
-            void logError(error, { scope: 'sync', step: 'clearWebDav' });
-            return;
-        } finally {
-            setIsSavingWebDav(false);
-        }
-
-
-        void logInfo('WebDAV settings saved; running the verification sync to activate them', { scope: 'sync' });
-        await handleSyncRef.current();
-    }, [
-        advanceSyncConfigurationGeneration,
-        resolveText,
-        showSaved,
-        validateSyncHttpUrl,
-        webdavAllowInsecureHttp,
-        webdavPassword,
-        webdavUrl,
-        webdavUsername,
-    ]);
-
-    const handleTestWebDavConnection = useCallback(async () => {
-        const trimmedUrl = webdavUrl.trim();
-        if (!trimmedUrl) {
-            const message = resolveText(
-                'settings.syncMobile.pleaseSetAWebdavUrlFirst',
-                'Please set a WebDAV URL first',
-            );
-            setWebdavTestState('error');
-            setSyncError(message);
-            showToast(message, 'error');
-            return;
-        }
-        if (!validateSyncHttpUrl(trimmedUrl, webdavAllowInsecureHttp)) return;
-
-        setIsTestingWebDav(true);
-        try {
-            await SyncService.testWebDavConnection({
-                url: trimmedUrl,
-                username: webdavUsername.trim(),
-                password: webdavPassword,
-                hasPassword: webdavHasPassword,
-                allowInsecureHttp: webdavAllowInsecureHttp,
-            });
-            setWebdavTestState('success');
-            setSyncError(null);
-            showToast(resolveText('settings.syncMobile.webdavEndpointIsReachable', 'WebDAV endpoint is reachable.'), 'success');
-        } catch (error) {
-            const message = isSyncEncryptionRemoteVersionUnavailableError(error)
-                ? resolveText(
-                    'settings.syncEncryptionErrorBackendIncompatible',
-                    'This WebDAV server does not provide or enforce safe version checks (strong ETags and conditional writes), so Mindwtr cannot safely sync or change encryption. Use a compatible WebDAV provider, File Sync, or Dropbox.',
-                )
-                : error instanceof WebdavOriginRejectedError
-                    ? resolveText('settings.syncMobile.webdavOriginRejected', error.message)
-                    : resolveText('settings.syncMobile.connectionFailed', 'Connection failed');
-            void logError(error, { scope: 'sync', step: 'testWebDavConnection' });
-            setWebdavTestState('error');
-            setSyncError(message);
-            showToast(message, 'error');
-        } finally {
-            setIsTestingWebDav(false);
-        }
-    }, [resolveText, showToast, validateSyncHttpUrl, webdavAllowInsecureHttp, webdavHasPassword, webdavPassword, webdavUrl, webdavUsername]);
-
 
     const handleTestCloudConnection = useCallback(async () => {
         const trimmedUrl = cloudUrl.trim();
@@ -869,192 +536,12 @@ export const useSyncSettings = ({
         validateSyncHttpUrl,
     ]);
 
-    const handleSetCloudProvider = useCallback(async (provider: CloudProvider) => {
-        const mutationGeneration = advanceSyncConfigurationGeneration();
-        if (provider !== 'dropbox' && dropboxCredentialHandleRef.current) {
-            const discarded = await discardPendingDropboxCredential({
-                refreshDurableConnection: true,
-                expectedGeneration: mutationGeneration,
-            });
-            if (syncConfigurationGeneration.current !== mutationGeneration) return;
-            if (!discarded) {
-                setSyncError(dropboxCredentialCleanupMessage);
-                return;
-            }
-        }
-        if (provider !== persistedCloudProvider) {
-            hasPendingSyncConfiguration.current = true;
-            activateSelectedBackend.current = 'cloud';
-        }
-        setCloudProvider(provider);
-        if (provider !== 'dropbox') {
-            setDropboxTestState('idle');
-            setDropboxAuthInProgress(false);
-        }
-    }, [advanceSyncConfigurationGeneration, discardPendingDropboxCredential, dropboxCredentialCleanupMessage, persistedCloudProvider]);
-
-    const handleConnectDropbox = useCallback(async () => {
-        const appKey = dropboxAppKey.trim();
-        if (!appKey) {
-            showToast(resolveText(
-                'settings.syncMobile.dropboxAppKeyIsNotConfiguredInThisBuild',
-                'Dropbox app key is not configured in this build.',
-            ), 'error');
-            return;
-        }
-        const connectGeneration = advanceSyncConfigurationGeneration();
-        const connectOperation = ++dropboxOperationGeneration.current;
-        setDropboxAuthInProgress(true);
-        setDropboxBusy(true);
-        try {
-            const discarded = await discardPendingDropboxCredential();
-            if (!discarded) throw new Error(dropboxCredentialCleanupMessage);
-            if (syncConfigurationGeneration.current !== connectGeneration) return;
-            const credentialHandle = await SyncService.connectDropbox(appKey);
-            if (syncConfigurationGeneration.current !== connectGeneration) {
-                await discardDropboxCredential(credentialHandle, {
-                    refreshDurableConnection: true,
-                    expectedGeneration: connectGeneration,
-                });
-                return;
-            }
-            SyncService.rememberPendingDropboxCredentialHandleForSession(credentialHandle);
-            dropboxCredentialHandleRef.current = credentialHandle;
-            setDropboxCredentialHandle(credentialHandle);
-            setDropboxConnected(true);
-            setDropboxTestState('idle');
-            hasPendingSyncConfiguration.current = true;
-
-
-            activateSelectedBackend.current = 'cloud';
-            setSyncError(null);
-        } catch (error) {
-            if (syncConfigurationGeneration.current !== connectGeneration) return;
-            const message = resolveText('settings.syncMobile.connectionFailed', 'Connection failed');
-            void logError(error, { scope: 'sync', step: 'connectDropbox' });
-            let connected = false;
-            try {
-                connected = await SyncService.isDropboxConnected(appKey);
-            } catch (statusError) {
-                void logError(statusError, { scope: 'sync', step: 'refreshDropboxConnectedAfterConnectFailure' });
-            }
-            if (syncConfigurationGeneration.current !== connectGeneration) return;
-            setDropboxConnected(connected);
-            setDropboxTestState('error');
-            setSyncError(message);
-            showToast(message, 'error');
-        } finally {
-            if (dropboxOperationGeneration.current === connectOperation) {
-                setDropboxAuthInProgress(false);
-                setDropboxBusy(false);
-            }
-        }
-    }, [
-        advanceSyncConfigurationGeneration,
-        discardDropboxCredential,
-        discardPendingDropboxCredential,
-        dropboxAppKey,
-        dropboxCredentialCleanupMessage,
-        resolveText,
-        showToast,
-    ]);
-
-    const handleDisconnectDropbox = useCallback(async () => {
-        const appKey = dropboxAppKey.trim();
-        if (!appKey) {
-            setDropboxConnected(false);
-            setDropboxTestState('idle');
-            return;
-        }
-        const disconnectGeneration = advanceSyncConfigurationGeneration();
-        const disconnectOperation = ++dropboxOperationGeneration.current;
-        setDropboxAuthInProgress(false);
-        setDropboxBusy(true);
-        try {
-            await discardPendingDropboxCredential();
-            if (syncConfigurationGeneration.current !== disconnectGeneration) return;
-            await SyncService.disconnectDropbox(appKey);
-            const persisted = await SyncService.getPersistedSyncConfigurationSnapshot();
-
-
-            setPersistedSyncBackend(persisted.backend);
-            setPersistedCloudProvider(persisted.cloudProvider);
-            if (syncConfigurationGeneration.current !== disconnectGeneration) return;
-            clearLocalDropboxCredentialHandle();
-            setSyncBackend(persisted.backend);
-            setCloudProvider(persisted.cloudProvider);
-            hasPendingSyncConfiguration.current = false;
-            setDropboxConnected(false);
-            setDropboxTestState('idle');
-            setSyncError(null);
-            showToast(resolveText('settings.sync.dropboxDisconnected', 'Disconnected from Dropbox.'), 'success');
-        } catch (error) {
-            if (syncConfigurationGeneration.current !== disconnectGeneration) return;
-            const message = resolveText('settings.syncMobile.disconnectFailed', 'Disconnect failed');
-            void logError(error, { scope: 'sync', step: 'disconnectDropbox' });
-            setDropboxTestState('error');
-            setSyncError(message);
-            showToast(message, 'error');
-        } finally {
-            if (dropboxOperationGeneration.current === disconnectOperation) {
-                setDropboxBusy(false);
-            }
-        }
-    }, [
-        advanceSyncConfigurationGeneration,
-        clearLocalDropboxCredentialHandle,
-        discardPendingDropboxCredential,
-        dropboxAppKey,
-        resolveText,
-        showToast,
-    ]);
-
-    const handleTestDropboxConnection = useCallback(async () => {
-        const appKey = dropboxAppKey.trim();
-        if (!appKey) {
-            showToast(resolveText(
-                'settings.syncMobile.dropboxAppKeyIsNotConfiguredInThisBuild',
-                'Dropbox app key is not configured in this build.',
-            ), 'error');
-            return;
-        }
-        setDropboxBusy(true);
-        try {
-            const credentialHandle = dropboxCredentialHandleRef.current;
-            const connected = credentialHandle
-                ? true
-                : await SyncService.isDropboxConnected(appKey);
-            if (!connected) {
-                setDropboxConnected(false);
-                setDropboxTestState('error');
-                showToast(resolveText('settings.syncMobile.pleaseConnectDropboxFirst', 'Please connect Dropbox first.'), 'error');
-                return;
-            }
-            await SyncService.testDropboxConnection(appKey, {
-                credentialHandle: credentialHandle ?? undefined,
-            });
-            setDropboxConnected(true);
-            setDropboxTestState('success');
-            showToast(resolveText('settings.syncMobile.dropboxAccountIsReachable', 'Dropbox account is reachable.'), 'success');
-        } catch (error) {
-            const message = resolveText('settings.syncMobile.connectionFailed', 'Connection failed');
-            void logError(error, { scope: 'sync', step: 'testDropboxConnection' });
-            setDropboxConnected(Boolean(dropboxCredentialHandleRef.current));
-            setDropboxTestState('error');
-            setSyncError(message);
-            showToast(message, 'error');
-        } finally {
-            setDropboxBusy(false);
-        }
-    }, [dropboxAppKey, resolveText, showToast]);
-
     const commitProvenSyncConfiguration = useCallback(async (
         config: DesktopSyncConfigOverride,
         activationGeneration: number,
     ): Promise<boolean> => {
-        let commitResult: Awaited<ReturnType<typeof SyncService.commitProvenSyncConfiguration>>;
         try {
-            commitResult = await SyncService.commitProvenSyncConfiguration(config);
+            await SyncService.commitProvenSyncConfiguration(config);
         } catch (error) {
             if (config.backend === 'file') {
                 const message = error instanceof Error ? error.message : String(error);
@@ -1062,55 +549,25 @@ export const useSyncSettings = ({
             }
             throw error;
         }
-        if (config.dropboxCredentialHandle && commitResult?.handleFinalized !== false) {
-            clearLocalDropboxCredentialHandle(config.dropboxCredentialHandle);
-        }
-
-
         setPersistedSyncBackend(config.backend);
-        if (config.backend === 'cloud') {
-            setPersistedCloudProvider(config.cloudProvider ?? 'selfhosted');
-        }
         if (syncConfigurationGeneration.current !== activationGeneration) {
             hasPendingSyncConfiguration.current = true;
             return false;
         }
-        if (config.backend === 'webdav' && config.webdav) {
-            setWebdavHasPassword(Boolean(config.webdav.password?.trim()) || config.webdav.hasPassword === true);
-        }
         hasPendingSyncConfiguration.current = false;
         showSaved();
-        if (config.backend === 'cloud' && config.cloudProvider === 'selfhosted') {
+        if (config.backend === 'cloud') {
             setCalendarFeedReloadToken((token) => token + 1);
         }
         return true;
-    }, [clearLocalDropboxCredentialHandle, formatSyncPathError, showSaved]);
+    }, [formatSyncPathError, showSaved]);
 
     const handleSync = useCallback(async () => {
         const activationGeneration = syncConfigurationGeneration.current;
-        const activationCredentialHandle = dropboxCredentialHandleRef.current;
-        let activationCleanupDeferred: 'remote' | 'file' | null = null;
+        let activationCleanupDeferred = false;
 
 
         let committedNewSyncConfiguration = false;
-        const resolveCapturedCredential = async () => {
-            if (!activationCredentialHandle) return;
-            await discardDropboxCredential(activationCredentialHandle, {
-                refreshDurableConnection: true,
-            });
-        };
-        const showRemoteFenceFeedback = (deferred: 'busy' | 'cleanup') => {
-            const message = deferred === 'busy'
-                ? resolveText(
-                    'settings.syncRemoteBusy',
-                    'Another Mindwtr device is holding this sync location for a moment. Sync will retry on its own.',
-                )
-                : resolveText(
-                    'settings.syncRemoteCleanupDeferred',
-                    'The sync operation completed. Mindwtr could not remove the temporary sync lock, but it expires automatically. No retry is needed.',
-                );
-            showToast(message, 'info', 6000);
-        };
         const showFileSyncLockFeedback = (
             outcome: 'busy' | 'cleanup' | 'unavailable',
             activationBusy = false,
@@ -1129,7 +586,7 @@ export const useSyncSettings = ({
                     )
                     : resolveText(
                         'settings.syncFileLockUnavailable',
-                        'Mindwtr cannot safely lock this File Sync location. Re-select the folder, restart or update Mindwtr, or use WebDAV.',
+                        'Mindwtr cannot safely lock this File Sync location. Re-select the folder, or restart Mindwtr.',
                     );
             showToast(message, outcome === 'unavailable' ? 'error' : 'info', 6000);
         };
@@ -1141,60 +598,17 @@ export const useSyncSettings = ({
                 return;
             }
             const configOverride: DesktopSyncConfigOverride = { backend: syncBackend };
-            if (syncBackend === 'webdav') {
-                const url = webdavUrl.trim();
-                if (!url || !validateSyncHttpUrl(url, webdavAllowInsecureHttp)) return;
-                configOverride.webdav = {
-                    url,
-                    username: webdavUsername.trim(),
-                    password: webdavPassword.trim() || undefined,
-                    hasPassword: webdavHasPassword,
-                    allowInsecureHttp: webdavAllowInsecureHttp,
-                };
-            }
             if (syncBackend === 'cloud') {
-                configOverride.cloudProvider = cloudProvider;
-                if (cloudProvider === 'selfhosted') {
-                    const url = cloudUrl.trim();
-                    const token = cloudToken.trim();
-                    if (!url || !validateSyncHttpUrl(url, cloudAllowInsecureHttp)) return;
-                    if (!validateCloudToken(token)) return;
-                    configOverride.cloud = {
-                        url,
-                        token,
-                        rememberToken: !isTauri && cloudRememberToken,
-                        allowInsecureHttp: cloudAllowInsecureHttp,
-                    };
-                } else {
-                    const appKey = dropboxAppKey.trim();
-                    if (!appKey) {
-                        const message = resolveText(
-                            'settings.syncMobile.dropboxAppKeyIsNotConfiguredInThisBuild',
-                            'Dropbox app key is not configured in this build.',
-                        );
-                        setSyncError(message);
-                        showToast(message, 'error');
-                        return;
-                    }
-                    const credentialHandle = activationCredentialHandle;
-                    if (credentialHandle) {
-                        configOverride.dropboxCredentialHandle = credentialHandle;
-                    }
-                    const connected = credentialHandle
-                        ? true
-                        : await SyncService.isDropboxConnected(appKey);
-                    if (!connected) {
-                        const message = resolveText(
-                            'settings.syncMobile.pleaseConnectDropboxFirst',
-                            'Please connect Dropbox first.',
-                        );
-                        setSyncError(message);
-                        showToast(message, 'error');
-                        setDropboxConnected(false);
-                        return;
-                    }
-                    setDropboxConnected(true);
-                }
+                const url = cloudUrl.trim();
+                const token = cloudToken.trim();
+                if (!url || !validateSyncHttpUrl(url, cloudAllowInsecureHttp)) return;
+                if (!validateCloudToken(token)) return;
+                configOverride.cloud = {
+                    url,
+                    token,
+                    rememberToken: !isTauri && cloudRememberToken,
+                    allowInsecureHttp: cloudAllowInsecureHttp,
+                };
             }
             if (syncBackend === 'file') {
                 const path = syncPath.trim();
@@ -1203,23 +617,12 @@ export const useSyncSettings = ({
             }
 
             if (syncConfigurationGeneration.current !== activationGeneration) {
-                await resolveCapturedCredential();
                 return;
             }
 
             const needsActivationProbe = hasPendingSyncConfiguration.current
-                || Boolean(configOverride.dropboxCredentialHandle)
-                || configOverride.backend !== persistedSyncBackend
-                || (
-                    configOverride.backend === 'cloud'
-                    && configOverride.cloudProvider !== persistedCloudProvider
-            );
+                || configOverride.backend !== persistedSyncBackend;
             if (needsActivationProbe) {
-                if (configOverride.backend === 'webdav' && configOverride.webdav) {
-                    await SyncService.testWebDavConnection(configOverride.webdav);
-                }
-
-
                 let acceptMissingAttachmentIds: string[] | undefined;
                 const runActivationProbe = () => SyncService.performSync({
                     activationProbe: true,
@@ -1260,62 +663,35 @@ export const useSyncSettings = ({
                         confirmLabel: resolveText('settings.syncMissingFilesContinue', 'Continue without these files'),
                     });
                     if (!confirmed || syncConfigurationGeneration.current !== activationGeneration) {
-                        await resolveCapturedCredential();
                         return;
                     }
                     acceptMissingAttachmentIds = missingAttachments.map((attachment) => attachment.id);
                     probeResult = await runActivationProbeWithRetries();
                 }
                 if (probeResult.skipped === 'requeued') {
-                    if (configOverride.dropboxCredentialHandle) {
-                        await resolveCapturedCredential();
-                    }
                     showToast(resolveText(
                         'settings.syncActivationRequeuedBody',
                         'Mindwtr found new changes while testing this sync setup. Run Sync Now again.',
                     ), 'info');
                     return;
                 }
-                if (probeResult.success && probeResult.remoteFenceDeferred === 'busy') {
-                    if (configOverride.dropboxCredentialHandle) {
-                        await resolveCapturedCredential();
-                    }
-                    showRemoteFenceFeedback('busy');
-                    return;
-                }
                 if (probeResult.success && probeResult.fileSyncLockDeferred === 'busy') {
-                    if (configOverride.dropboxCredentialHandle) {
-                        await resolveCapturedCredential();
-                    }
                     showFileSyncLockFeedback('busy', true);
                     return;
                 }
                 if (probeResult.fileSyncLockUnavailable) {
-                    if (configOverride.dropboxCredentialHandle) {
-                        await resolveCapturedCredential();
-                    }
                     showFileSyncLockFeedback('unavailable');
                     return;
                 }
                 if (probeResult.fileAttachmentUploadBlocked === 'too-large') {
-                    if (configOverride.dropboxCredentialHandle) {
-                        await resolveCapturedCredential();
-                    }
                     showToast(resolveText(
                         'settings.syncFileAttachmentTooLarge',
                         'Mindwtr kept the local attachment. File Sync can only sync attachments under 100 MB. Replace it with a smaller file or remove the attachment, then sync again.',
                     ), 'error', 6000);
                     return;
                 }
-                const probeRemoteCleanupDeferred = probeResult.success
-                    && probeResult.remoteFenceDeferred === 'cleanup';
-                const probeFileCleanupDeferred = probeResult.success
+                activationCleanupDeferred = probeResult.success
                     && probeResult.fileSyncLockDeferred === 'cleanup';
-                activationCleanupDeferred = probeFileCleanupDeferred
-                    ? 'file'
-                    : probeRemoteCleanupDeferred
-                        ? 'remote'
-                        : null;
                 if (
                     !probeResult.success
                     && classifySyncEncryptionFailure(probeResult.error) === 'remote-encrypted-no-key'
@@ -1324,7 +700,6 @@ export const useSyncSettings = ({
 
 
                     if (syncConfigurationGeneration.current !== activationGeneration) {
-                        await resolveCapturedCredential();
                         return;
                     }
                     const committedEncryptedConfiguration = await commitProvenSyncConfiguration(
@@ -1346,7 +721,6 @@ export const useSyncSettings = ({
                     && (await SyncService.getSyncEncryptionStatus()).state === 'remote-plaintext'
                 ) {
                     if (syncConfigurationGeneration.current !== activationGeneration) {
-                        await resolveCapturedCredential();
                         return;
                     }
                     const committedPlaintextConfiguration = await commitProvenSyncConfiguration(
@@ -1368,15 +742,10 @@ export const useSyncSettings = ({
                 if (
                     !probeResult.success
                     || probeResult.remoteWriteDeferred
-                    || (probeResult.remoteFenceDeferred && !probeRemoteCleanupDeferred)
-                    || (probeResult.fileSyncLockDeferred && !probeFileCleanupDeferred)
+                    || (probeResult.fileSyncLockDeferred && !activationCleanupDeferred)
                     || probeResult.skipped === 'offline'
                     || probeResult.skipped === 'pendingRemoteWriteBackoff'
                 ) {
-                    if (configOverride.dropboxCredentialHandle) {
-                        await resolveCapturedCredential();
-                    }
-
                     if (probeResult.error && !probeResult.activationMissingAttachments) {
                         void logError(new Error(probeResult.error), { scope: 'sync', step: 'activationProbe' });
                     }
@@ -1394,7 +763,6 @@ export const useSyncSettings = ({
                     return;
                 }
                 if (syncConfigurationGeneration.current !== activationGeneration) {
-                    await resolveCapturedCredential();
                     return;
                 }
                 const committedCurrentConfiguration = await commitProvenSyncConfiguration(
@@ -1404,8 +772,7 @@ export const useSyncSettings = ({
                 if (!committedCurrentConfiguration) return;
                 committedNewSyncConfiguration = true;
                 if (activationCleanupDeferred) {
-                    if (activationCleanupDeferred === 'file') showFileSyncLockFeedback('cleanup');
-                    else showRemoteFenceFeedback('cleanup');
+                    showFileSyncLockFeedback('cleanup');
                     return;
                 }
             }
@@ -1421,7 +788,7 @@ export const useSyncSettings = ({
                 ), 'info');
             } else if (result.success && result.fileSyncLockDeferred) {
                 showFileSyncLockFeedback(
-                    activationCleanupDeferred === 'file' ? 'cleanup' : result.fileSyncLockDeferred,
+                    activationCleanupDeferred ? 'cleanup' : result.fileSyncLockDeferred,
                 );
             } else if (result.fileSyncLockUnavailable) {
                 showFileSyncLockFeedback('unavailable');
@@ -1434,16 +801,13 @@ export const useSyncSettings = ({
                     'settings.syncFileAttachmentTooLarge',
                     'Mindwtr kept the local attachment. File Sync can only sync attachments under 100 MB. Replace it with a smaller file or remove the attachment, then sync again.',
                 ), 'info', 6000);
-            } else if (result.success && result.remoteFenceDeferred) {
-                showRemoteFenceFeedback(activationCleanupDeferred === 'remote' ? 'cleanup' : result.remoteFenceDeferred);
             } else if (
                 result.success
                 && result.attachmentWriteDeferred
                 && !result.remoteWriteDeferred
             ) {
                 if (activationCleanupDeferred) {
-                    if (activationCleanupDeferred === 'file') showFileSyncLockFeedback('cleanup');
-                    else showRemoteFenceFeedback('cleanup');
+                    showFileSyncLockFeedback('cleanup');
                     return;
                 }
                 showToast(resolveText(
@@ -1457,8 +821,7 @@ export const useSyncSettings = ({
                 && result.skipped !== 'pendingRemoteWriteBackoff'
             ) {
                 if (activationCleanupDeferred) {
-                    if (activationCleanupDeferred === 'file') showFileSyncLockFeedback('cleanup');
-                    else showRemoteFenceFeedback('cleanup');
+                    showFileSyncLockFeedback('cleanup');
                     return;
                 }
                 const mergeSummary = summarizeMergeStats(result.stats);
@@ -1511,7 +874,7 @@ export const useSyncSettings = ({
                 const message = isSyncEncryptionRemoteVersionUnavailableError(result.error)
                     ? resolveText(
                         'settings.syncEncryptionErrorBackendIncompatible',
-                        'This WebDAV server does not provide or enforce safe version checks (strong ETags and conditional writes), so Mindwtr cannot safely sync or change encryption. Use a compatible WebDAV provider, File Sync, or Dropbox.',
+                        'This sync location does not enforce safe version checks, so Mindwtr cannot safely sync or change encryption. Use File Sync or your self-hosted server.',
                     )
                     : committedNewSyncConfiguration
                       ? resolveText(
@@ -1525,9 +888,6 @@ export const useSyncSettings = ({
                 showSyncErrorToast(message);
             }
         } catch (error) {
-            if (activationCredentialHandle) {
-                await resolveCapturedCredential();
-            }
             void logError(error, { scope: 'sync', step: 'perform' });
             const fallback = resolveText('settings.lastSyncError', 'Sync failed');
             const message = error instanceof SyncPathConfigurationError
@@ -1535,25 +895,20 @@ export const useSyncSettings = ({
                 : isSyncEncryptionRemoteVersionUnavailableError(error)
                   ? resolveText(
                         'settings.syncEncryptionErrorBackendIncompatible',
-                        'This WebDAV server does not provide or enforce safe version checks (strong ETags and conditional writes), so Mindwtr cannot safely sync or change encryption. Use a compatible WebDAV provider, File Sync, or Dropbox.',
+                        'This sync location does not enforce safe version checks, so Mindwtr cannot safely sync or change encryption. Use File Sync or your self-hosted server.',
                     )
                   : fallback;
             setSyncError(message);
             showSyncErrorToast(message);
         }
     }, [
-        cloudProvider,
         cloudAllowInsecureHttp,
         cloudRememberToken,
         cloudToken,
         cloudUrl,
         commitProvenSyncConfiguration,
-        discardDropboxCredential,
-        discardPendingDropboxCredential,
-        dropboxAppKey,
         formatText,
         isTauri,
-        persistedCloudProvider,
         persistedSyncBackend,
         requestConfirmation,
         resolveText,
@@ -1562,11 +917,6 @@ export const useSyncSettings = ({
         syncPath,
         validateCloudToken,
         validateSyncHttpUrl,
-        webdavAllowInsecureHttp,
-        webdavHasPassword,
-        webdavPassword,
-        webdavUrl,
-        webdavUsername,
     ]);
     handleSyncRef.current = handleSync;
 
@@ -1574,26 +924,6 @@ export const useSyncSettings = ({
         advanceSyncConfigurationGeneration();
         hasPendingSyncConfiguration.current = true;
         setSyncPath(value);
-    }, [advanceSyncConfigurationGeneration]);
-    const handleWebdavUrlChange = useCallback((value: string) => {
-        advanceSyncConfigurationGeneration();
-        hasPendingSyncConfiguration.current = true;
-        setWebdavUrl(value);
-    }, [advanceSyncConfigurationGeneration]);
-    const handleWebdavUsernameChange = useCallback((value: string) => {
-        advanceSyncConfigurationGeneration();
-        hasPendingSyncConfiguration.current = true;
-        setWebdavUsername(value);
-    }, [advanceSyncConfigurationGeneration]);
-    const handleWebdavPasswordChange = useCallback((value: string) => {
-        advanceSyncConfigurationGeneration();
-        hasPendingSyncConfiguration.current = true;
-        setWebdavPassword(value);
-    }, [advanceSyncConfigurationGeneration]);
-    const handleWebdavAllowInsecureHttpChange = useCallback((value: boolean) => {
-        advanceSyncConfigurationGeneration();
-        hasPendingSyncConfiguration.current = true;
-        setWebdavAllowInsecureHttp(value);
     }, [advanceSyncConfigurationGeneration]);
     const handleCloudUrlChange = useCallback((value: string) => {
         advanceSyncConfigurationGeneration();
@@ -1682,19 +1012,6 @@ export const useSyncSettings = ({
         }
     }, [resolveText, showToast, toErrorMessage]);
 
-    const handleExportTaskNotes = useCallback(async () => {
-        addBreadcrumb('transfer:export');
-        setTransferAction('export:tasknotes');
-        try {
-            await exportDesktopTaskNotes(getInMemoryAppDataSnapshot());
-            showToast(resolveText('settings.exportTaskNotesSuccess', 'TaskNotes files exported successfully!'), 'success');
-        } catch (error) {
-            showToast(toErrorMessage(error, resolveText('settings.exportTaskNotesFailed', 'Failed to export TaskNotes files')), 'error');
-        } finally {
-            setTransferAction(null);
-        }
-    }, [resolveText, showToast, toErrorMessage]);
-
     const handleRestoreBackup = useCallback(async () => {
         addBreadcrumb('transfer:restore');
         setTransferAction('restore');
@@ -1777,324 +1094,6 @@ export const useSyncSettings = ({
         }
     }, [buildUndoAction, appVersion, formatImportDiagnosticText, formatImportError, formatText, formatThrownBackupError, isTauri, requestConfirmation, resolveText, showToast]);
 
-    const handleImportTodoist = useCallback(async () => {
-        addBreadcrumb('transfer:restore');
-        setTransferAction('import:todoist');
-        try {
-            const parseResult = await inspectDesktopTodoistImport();
-            if (!parseResult) return;
-            if (!parseResult.valid || !parseResult.preview) {
-                showToast(formatImportError(parseResult.diagnostics, resolveText('settings.backupMobile.theSelectedFileIsNotASupportedTodoistExport', 'The selected file is not a supported Todoist export.')), 'error');
-                return;
-            }
-
-            const preview = parseResult.preview;
-            const projectLines = preview.projects
-                .slice(0, 4)
-                .map((project: { name: string; taskCount: number }) => `- ${project.name}: ${project.taskCount}`);
-            if (preview.projects.length > 4) {
-                projectLines.push(formatText('settings.backupMobile.moreProjects', '• {{projectCount}} more project(s)…', { projectCount: preview.projects.length - 4 }));
-            }
-
-            const confirmed = await requestConfirmation({
-                title: resolveText('settings.backupMobile.importTodoistData', 'Import Todoist data?'),
-                message: [
-                    formatText('settings.backupMobile.importTodoistTasksFromProjects', 'Import {{taskCount}} tasks from {{projectCount}} Todoist project(s)?', { taskCount: preview.taskCount, projectCount: preview.projectCount }),
-                    preview.sectionCount > 0 ? formatText('settings.backupMobile.sectionsWillBePreserved', '{{sectionCount}} section(s) will be preserved.', { sectionCount: preview.sectionCount }) : null,
-                    preview.checklistItemCount > 0 ? formatText('settings.backupMobile.subtasksWillBecomeChecklistItems', '{{subtaskCount}} subtask(s) will become checklist items.', { subtaskCount: preview.checklistItemCount }) : null,
-                    resolveText('settings.backupMobile.importedTasksStayInInboxSoYouCanProcessThem', 'Imported tasks stay in Inbox so you can process them in Mindwtr.'),
-                    ...(projectLines.length > 0 ? ['', ...projectLines] : []),
-                    ...(preview.warnings.length > 0 ? ['', ...formatImportMessages(preview.warnings)] : []),
-                ].filter(Boolean).join('\n'),
-            });
-            if (!confirmed) return;
-
-            const { snapshotName, result } = await importDesktopTodoistData(parseResult.parsedProjects);
-            if (isTauri) {
-                setSnapshots(await SyncService.listDataSnapshots());
-            }
-            const details = [
-                formatText(
-                    'settings.importTodoistSummary',
-                    'Imported {{taskCount}} tasks into {{projectCount}} project(s).',
-                    {
-                        taskCount: result.importedTaskCount,
-                        projectCount: result.importedProjectCount,
-                    },
-                ),
-                result.importedChecklistItemCount > 0 ? formatText('settings.backupMobile.subtasksBecameChecklistItems', '{{subtaskCount}} subtask(s) became checklist items.', { subtaskCount: result.importedChecklistItemCount }) : null,
-                snapshotName ? formatText('settings.backupMobile.recoverySnapshotSaved', 'Recovery snapshot saved as {{snapshotName}}.', { snapshotName }) : null,
-                ...(result.warnings.length > 0 ? ['', ...formatImportMessages(result.warnings)] : []),
-            ].filter(Boolean).join('\n');
-            showToast(details, 'success', 7000, buildUndoAction(snapshotName));
-        } catch (error) {
-            showToast(toErrorMessage(error, resolveText('settings.backupMobile.importFailed', 'Import failed')), 'error');
-        } finally {
-            setTransferAction(null);
-        }
-    }, [buildUndoAction, formatImportError, formatImportMessages, formatText, isTauri, requestConfirmation, resolveText, showToast, toErrorMessage]);
-
-
-    const handleImportTickTick = useCallback(async () => {
-        addBreadcrumb('transfer:restore');
-        setTransferAction('import:ticktick');
-        try {
-            const parseResult = await inspectDesktopTickTickImport();
-            if (!parseResult) return;
-            if (!parseResult.valid || !parseResult.preview || !parseResult.parsedData) {
-                showToast(formatImportError(parseResult.diagnostics, resolveText('settings.backupMobile.theSelectedFileIsNotASupportedTicktickBackup', 'The selected file is not a supported TickTick backup.')), 'error');
-                return;
-            }
-
-            const preview = parseResult.preview;
-            const projectLines = preview.projects
-                .slice(0, 4)
-                .map((project: { areaName?: string; name: string; taskCount: number }) => `- ${project.areaName ? `${project.areaName} / ` : ''}${project.name}: ${project.taskCount}`);
-            if (preview.projects.length > 4) {
-                projectLines.push(formatText('settings.backupMobile.moreProjects', '• {{projectCount}} more project(s)…', { projectCount: preview.projects.length - 4 }));
-            }
-
-            const confirmed = await requestConfirmation({
-                title: resolveText('settings.backupMobile.importTicktickData', 'Import TickTick data?'),
-                message: [
-                    formatText('settings.backupMobile.importTaskCountFromFile', 'Import {{taskCount}} task(s) from {{fileName}}?', { taskCount: preview.taskCount, fileName: preview.fileName }),
-                    preview.areaCount > 0 ? formatText('settings.backupMobile.ticktickAreasWillBeCreated', '{{areaCount}} area(s) will be created from TickTick folders.', { areaCount: preview.areaCount }) : null,
-                    preview.projectCount > 0 ? formatText('settings.backupMobile.ticktickProjectsWillBeCreated', '{{projectCount}} project(s) will be created from TickTick lists.', { projectCount: preview.projectCount }) : null,
-                    preview.checklistItemCount > 0 ? formatText('settings.backupMobile.checklistItemsWillBePreserved', '{{checklistItemCount}} checklist item(s) will be preserved.', { checklistItemCount: preview.checklistItemCount }) : null,
-                    preview.recurringCount > 0 ? formatText('settings.backupMobile.recurringTasksWillKeepSupportedRepeatRules', '{{taskCount}} recurring task(s) will keep supported repeat rules.', { taskCount: preview.recurringCount }) : null,
-                    resolveText('settings.backupMobile.importedTasksStayInInboxSoYouCanProcessThem', 'Imported tasks stay in Inbox so you can process them in Mindwtr.'),
-                    ...(projectLines.length > 0 ? ['', ...projectLines] : []),
-                    ...(preview.warnings.length > 0 ? ['', ...formatImportMessages(preview.warnings)] : []),
-                ].filter(Boolean).join('\n'),
-            });
-            if (!confirmed) return;
-
-            const { snapshotName, result } = await importDesktopTickTickData(parseResult.parsedData);
-            if (isTauri) {
-                setSnapshots(await SyncService.listDataSnapshots());
-            }
-            const details = [
-                formatText(
-                    'settings.importTickTickSummary',
-                    'Imported {{taskCount}} task(s), {{projectCount}} project(s), and {{areaCount}} area(s).',
-                    {
-                        taskCount: result.importedTaskCount,
-                        projectCount: result.importedProjectCount,
-                        areaCount: result.importedAreaCount,
-                    },
-                ),
-                result.importedChecklistItemCount > 0 ? formatText('settings.backupMobile.checklistItemsPreserved', '{{checklistItemCount}} checklist item(s) were preserved.', { checklistItemCount: result.importedChecklistItemCount }) : null,
-                snapshotName ? formatText('settings.backupMobile.recoverySnapshotSaved', 'Recovery snapshot saved as {{snapshotName}}.', { snapshotName }) : null,
-                ...(result.warnings.length > 0 ? ['', ...formatImportMessages(result.warnings)] : []),
-            ].filter(Boolean).join('\n');
-            showToast(details, 'success', 8000, buildUndoAction(snapshotName));
-        } catch (error) {
-            showToast(toErrorMessage(error, resolveText('settings.backupMobile.importFailed', 'Import failed')), 'error');
-        } finally {
-            setTransferAction(null);
-        }
-    }, [buildUndoAction, formatImportError, formatImportMessages, formatText, isTauri, requestConfirmation, resolveText, showToast, toErrorMessage]);
-
-    const handleImportDgt = useCallback(async () => {
-        addBreadcrumb('transfer:restore');
-        setTransferAction('import:dgt');
-        try {
-            const parseResult = await inspectDesktopDgtImport();
-            if (!parseResult) return;
-            if (!parseResult.valid || !parseResult.preview || !parseResult.parsedData) {
-                showToast(formatImportError(parseResult.diagnostics, resolveText('settings.backupMobile.theSelectedFileIsNotASupportedDgtGtdExport', 'The selected file is not a supported DGT GTD export.')), 'error');
-                return;
-            }
-
-            const preview = parseResult.preview;
-            const projectLines = preview.projects
-                .slice(0, 4)
-                .map((project: { areaName?: string; name: string; taskCount: number }) => `- ${project.areaName ? `${project.areaName} / ` : ''}${project.name}: ${project.taskCount}`);
-            if (preview.projects.length > 4) {
-                projectLines.push(formatText('settings.backupMobile.moreProjects', '• {{projectCount}} more project(s)…', { projectCount: preview.projects.length - 4 }));
-            }
-
-            const confirmed = await requestConfirmation({
-                title: resolveText('settings.backupMobile.importDgtGtdData', 'Import DGT GTD data?'),
-                message: [
-                    formatText('settings.backupMobile.importTasksFromFile', 'Import {{taskCount}} tasks from {{fileName}}?', { taskCount: preview.taskCount, fileName: preview.fileName }),
-                    preview.areaCount > 0 ? formatText('settings.backupMobile.dgtAreasWillBeCreated', '{{areaCount}} area(s) will be created from DGT folders.', { areaCount: preview.areaCount }) : null,
-                    preview.projectCount > 0 ? formatText('settings.backupMobile.projectsWillBeCreated', '{{projectCount}} project(s) will be created.', { projectCount: preview.projectCount }) : null,
-                    preview.checklistItemCount > 0 ? formatText('settings.backupMobile.checklistItemsWillBePreserved', '{{checklistItemCount}} checklist item(s) will be preserved.', { checklistItemCount: preview.checklistItemCount }) : null,
-                    preview.standaloneTaskCount > 0
-                        ? formatText('settings.backupMobile.tasksWillStayOutsideProjects', '{{taskCount}} task(s) will stay outside projects so you can process them in Mindwtr.', { taskCount: preview.standaloneTaskCount })
-                        : null,
-                    ...(projectLines.length > 0 ? ['', ...projectLines] : []),
-                    ...(preview.warnings.length > 0 ? ['', ...formatImportMessages(preview.warnings)] : []),
-                ].filter(Boolean).join('\n'),
-            });
-            if (!confirmed) return;
-
-            const { snapshotName, result } = await importDesktopDgtData(parseResult.parsedData);
-            if (isTauri) {
-                setSnapshots(await SyncService.listDataSnapshots());
-            }
-            const details = [
-                formatText(
-                    'settings.importDgtSummary',
-                    'Imported {{taskCount}} task(s), {{projectCount}} project(s), and {{areaCount}} area(s).',
-                    {
-                        taskCount: result.importedTaskCount,
-                        projectCount: result.importedProjectCount,
-                        areaCount: result.importedAreaCount,
-                    },
-                ),
-                result.importedChecklistItemCount > 0 ? formatText('settings.backupMobile.checklistItemsPreserved', '{{checklistItemCount}} checklist item(s) were preserved.', { checklistItemCount: result.importedChecklistItemCount }) : null,
-                snapshotName ? formatText('settings.backupMobile.recoverySnapshotSaved', 'Recovery snapshot saved as {{snapshotName}}.', { snapshotName }) : null,
-                ...(result.warnings.length > 0 ? ['', ...formatImportMessages(result.warnings)] : []),
-            ].filter(Boolean).join('\n');
-            showToast(details, 'success', 8000, buildUndoAction(snapshotName));
-        } catch (error) {
-            showToast(toErrorMessage(error, resolveText('settings.backupMobile.importFailed', 'Import failed')), 'error');
-        } finally {
-            setTransferAction(null);
-        }
-    }, [buildUndoAction, formatImportError, formatImportMessages, formatText, isTauri, requestConfirmation, resolveText, showToast, toErrorMessage]);
-
-    const handleImportOmniFocus = useCallback(async () => {
-        addBreadcrumb('transfer:restore');
-        setTransferAction('import:omnifocus');
-        try {
-            const parseResult = await inspectDesktopOmniFocusImport();
-            if (!parseResult) return;
-            if (!parseResult.valid || !parseResult.preview || !parseResult.parsedData) {
-                showToast(formatImportError(parseResult.diagnostics, resolveText('settings.backupMobile.theSelectedFileIsNotASupportedOmnifocusExport', 'The selected file is not a supported OmniFocus export.')), 'error');
-                return;
-            }
-
-            const preview = parseResult.preview;
-            const projectLines = preview.projects
-                .slice(0, 4)
-                .map((project) => `- ${project.name}: ${project.taskCount}`);
-            if (preview.projects.length > 4) {
-                projectLines.push(formatText('settings.backupMobile.moreProjects', '• {{projectCount}} more project(s)…', { projectCount: preview.projects.length - 4 }));
-            }
-
-            const confirmed = await requestConfirmation({
-                title: resolveText('settings.backupMobile.importOmnifocusData', 'Import OmniFocus data?'),
-                message: [
-                    formatText('settings.backupMobile.importTaskCountFromFile', 'Import {{taskCount}} task(s) from {{fileName}}?', { taskCount: preview.taskCount, fileName: preview.fileName }),
-                    preview.projectCount > 0 ? formatText('settings.backupMobile.projectsWillBeCreatedWhenNeeded', '{{projectCount}} project(s) will be created when needed.', { projectCount: preview.projectCount }) : null,
-                    preview.areaCount > 0 ? formatText('settings.backupMobile.omnifocusAreasWillBeCreated', '{{areaCount}} area(s) will be created from OmniFocus folders when needed.', { areaCount: preview.areaCount }) : null,
-                    preview.checklistItemCount > 0 ? formatText('settings.backupMobile.nestedTasksWillBecomeChecklistItems', '{{taskCount}} nested task(s) will become checklist items when possible.', { taskCount: preview.checklistItemCount }) : null,
-                    preview.standaloneTaskCount > 0
-                        ? formatText('settings.backupMobile.tasksWillStayOutsideProjects', '{{taskCount}} task(s) will stay outside projects so you can process them in Mindwtr.', { taskCount: preview.standaloneTaskCount })
-                        : null,
-                    resolveText('settings.backupMobile.importedTasksKeepOmnifocusNotesDatesTagsRecurrenceAndChecklist', 'Imported tasks keep OmniFocus notes, dates, tags, recurrence, and checklist children when supported.'),
-                    ...(projectLines.length > 0 ? ['', ...projectLines] : []),
-                    ...(preview.warnings.length > 0 ? ['', ...formatImportMessages(preview.warnings)] : []),
-                ].filter(Boolean).join('\n'),
-            });
-            if (!confirmed) return;
-
-            const { snapshotName, result } = await importDesktopOmniFocusData(parseResult.parsedData);
-            if (isTauri) {
-                setSnapshots(await SyncService.listDataSnapshots());
-            }
-            const details = [
-                formatText(
-                    'settings.importOmniFocusSummary',
-                    'Imported {{taskCount}} task(s) and {{projectCount}} project(s).',
-                    {
-                        taskCount: result.importedTaskCount,
-                        projectCount: result.importedProjectCount,
-                    },
-                ),
-                result.importedAreaCount > 0 ? formatText('settings.backupMobile.omnifocusAreasCreated', '{{areaCount}} area(s) were created from OmniFocus folders.', { areaCount: result.importedAreaCount }) : null,
-                result.importedChecklistItemCount > 0 ? formatText('settings.backupMobile.nestedTasksBecameChecklistItems', '{{taskCount}} nested task(s) became checklist items.', { taskCount: result.importedChecklistItemCount }) : null,
-                result.importedStandaloneTaskCount > 0 ? formatText('settings.backupMobile.tasksStayedOutsideProjects', '{{taskCount}} task(s) stayed outside projects.', { taskCount: result.importedStandaloneTaskCount }) : null,
-                snapshotName ? formatText('settings.backupMobile.recoverySnapshotSaved', 'Recovery snapshot saved as {{snapshotName}}.', { snapshotName }) : null,
-                ...(result.warnings.length > 0 ? ['', ...formatImportMessages(result.warnings)] : []),
-            ].filter(Boolean).join('\n');
-            showToast(details, 'success', 8000, buildUndoAction(snapshotName));
-        } catch (error) {
-            showToast(toErrorMessage(error, resolveText('settings.backupMobile.importFailed', 'Import failed')), 'error');
-        } finally {
-            setTransferAction(null);
-        }
-    }, [buildUndoAction, formatImportError, formatImportMessages, formatText, isTauri, requestConfirmation, resolveText, showToast, toErrorMessage]);
-
-    const handleImportCsv = useCallback(async <Parsed,>({
-        source,
-        inspect,
-        apply,
-    }: {
-        source: 'mindwtr-csv' | 'microsoft-todo';
-        inspect: () => Promise<(ImportParseResult<Parsed, MindwtrCsvImportPreview> & { diagnostics: ImportDiagnostic[] }) | null>;
-        apply: (parsed: Parsed) => Promise<{ snapshotName: string | null; result: MindwtrCsvImportExecutionResult }>;
-    }) => {
-        addBreadcrumb('transfer:restore');
-        setTransferAction(`import:${source}`);
-        try {
-            const parseResult = await inspect();
-            if (!parseResult) return;
-            if (!parseResult.valid || !parseResult.preview || !parseResult.parsedData) {
-                const fallback = source === 'microsoft-todo'
-                    ? resolveText('settings.importMicrosoftTodoDesc', 'Import a Tasks CSV exported from classic Outlook for Windows.')
-                    : resolveText('settings.backupMobile.theSelectedFileIsNotASupportedMindwtrCsvFile', 'The selected file is not a supported Mindwtr CSV file.');
-                showToast(formatImportError(parseResult.diagnostics, fallback), 'error');
-                return;
-            }
-
-            const preview = parseResult.preview;
-            const projectLines = preview.projects
-                .slice(0, 4)
-                .map((project) => `- ${project.areaName ? `${project.areaName} / ` : ''}${project.name}: ${project.taskCount}`);
-            if (preview.projects.length > 4) {
-                projectLines.push(formatText('settings.backupMobile.moreProjects', '• {{projectCount}} more project(s)…', { projectCount: preview.projects.length - 4 }));
-            }
-
-            const confirmed = await requestConfirmation({
-                title: source === 'microsoft-todo'
-                    ? resolveText('settings.importMicrosoftTodoConfirm', 'Import Microsoft To Do tasks?')
-                    : resolveText('settings.backupMobile.importMindwtrCsvData', 'Import Mindwtr CSV data?'),
-                message: [
-                    formatText('settings.backupMobile.importTaskCountFromFile', 'Import {{taskCount}} task(s) from {{fileName}}?', { taskCount: preview.taskCount, fileName: preview.fileName }),
-                    preview.areaCount > 0 ? formatText('settings.backupMobile.mindwtrCsvAreasWillBeCreated', '{{areaCount}} area(s) will be created from the Area column.', { areaCount: preview.areaCount }) : null,
-                    preview.projectCount > 0 ? formatText('settings.backupMobile.projectsWillBeCreatedWhenNeeded', '{{projectCount}} project(s) will be created when needed.', { projectCount: preview.projectCount }) : null,
-                    preview.sectionCount > 0 ? formatText('settings.backupMobile.mindwtrCsvSectionsWillBeCreated', '{{sectionCount}} section(s) will be created from the Section column.', { sectionCount: preview.sectionCount }) : null,
-                    preview.checklistItemCount > 0 ? formatText('settings.backupMobile.checklistItemsWillBePreserved', '{{checklistItemCount}} checklist item(s) will be preserved.', { checklistItemCount: preview.checklistItemCount }) : null,
-                    preview.standaloneTaskCount > 0
-                        ? formatText('settings.backupMobile.tasksWillStayOutsideProjects', '{{taskCount}} task(s) will stay outside projects so you can process them in Mindwtr.', { taskCount: preview.standaloneTaskCount })
-                        : null,
-                    ...(projectLines.length > 0 ? ['', ...projectLines] : []),
-                    ...parseResult.diagnostics.filter((item) => item.severity === 'warning').map(formatImportDiagnosticText),
-                ].filter(Boolean).join('\n'),
-            });
-            if (!confirmed) return;
-
-            const { snapshotName, result } = await apply(parseResult.parsedData);
-            if (isTauri) {
-                setSnapshots(await SyncService.listDataSnapshots());
-            }
-            const details = [
-                formatText(
-                    'settings.importMindwtrCsvSummary',
-                    'Imported {{taskCount}} task(s), {{projectCount}} project(s), {{sectionCount}} section(s), and {{areaCount}} area(s).',
-                    {
-                        taskCount: result.importedTaskCount,
-                        projectCount: result.importedProjectCount,
-                        sectionCount: result.importedSectionCount,
-                        areaCount: result.importedAreaCount,
-                    },
-                ),
-                result.importedChecklistItemCount > 0 ? formatText('settings.backupMobile.checklistItemsPreserved', '{{checklistItemCount}} checklist item(s) were preserved.', { checklistItemCount: result.importedChecklistItemCount }) : null,
-                snapshotName ? formatText('settings.backupMobile.recoverySnapshotSaved', 'Recovery snapshot saved as {{snapshotName}}.', { snapshotName }) : null,
-                ...(result.warnings.length > 0 ? ['', ...formatImportMessages(result.warnings)] : []),
-            ].filter(Boolean).join('\n');
-            showToast(details, 'success', 8000, buildUndoAction(snapshotName));
-        } catch (error) {
-            showToast(toErrorMessage(error, resolveText('settings.backupMobile.importFailed', 'Import failed')), 'error');
-        } finally {
-            setTransferAction(null);
-        }
-    }, [buildUndoAction, formatImportDiagnosticText, formatImportError, formatImportMessages, formatText, isTauri, requestConfirmation, resolveText, showToast, toErrorMessage]);
-
     const syncPreferences = settings?.syncPreferences ?? {};
     const handleUpdateSyncPreferences = useCallback(
         (updates: Partial<SyncPreferences>) => {
@@ -2117,16 +1116,7 @@ export const useSyncSettings = ({
         : lastSyncNeverLabel;
 
 
-    const isMacOS = typeof navigator !== 'undefined'
-        && /mac/i.test(`${navigator.platform || ''} ${navigator.userAgent || ''}`);
-    const webdavUrlError = webdavUrl.trim() ? !isValidHttpUrl(webdavUrl.trim()) : false;
     const cloudUrlError = cloudUrl.trim() ? !isValidHttpUrl(cloudUrl.trim()) : false;
-    const webdavConnectionAllowed = !webdavUrlError && webdavUrl.trim()
-        ? isConnectionAllowed(webdavUrl.trim(), {
-            ...SYNC_LOCAL_INSECURE_URL_OPTIONS,
-            allowInsecureHttp: webdavAllowInsecureHttp,
-        })
-        : !webdavUrl.trim();
     const cloudConnectionAllowed = !cloudUrlError && cloudUrl.trim()
         ? isConnectionAllowed(cloudUrl.trim(), {
             ...SYNC_LOCAL_INSECURE_URL_OPTIONS,
@@ -2135,45 +1125,31 @@ export const useSyncSettings = ({
         : !cloudUrl.trim();
     const encryption = useSyncEncryptionSettings(
         syncBackend,
-        cloudProvider,
         persistedSyncBackend,
-        persistedCloudProvider,
-        syncStatus.inFlight || isTestingSyncPath || isSavingWebDav || isTestingWebDav || isTestingCloud || dropboxBusy,
+        syncStatus.inFlight || isTestingSyncPath || isTestingCloud,
     );
     const isSyncTargetValid =
         syncBackend === 'file'
             ? !!syncPath.trim()
-            : syncBackend === 'cloudkit'
-                ? true
-                : syncBackend === 'webdav'
-                    ? !!webdavUrl.trim() && !webdavUrlError && webdavConnectionAllowed
-                    : syncBackend === 'cloud'
-                        ? (cloudProvider === 'selfhosted'
-                            ? !!cloudUrl.trim() && !cloudUrlError && cloudConnectionAllowed
-                            : dropboxConfigured && !!dropboxAppKey.trim() && dropboxConnected)
-                        : false;
+            : syncBackend === 'cloud'
+                ? !!cloudUrl.trim() && !cloudUrlError && cloudConnectionAllowed
+                : false;
 
 
     useEffect(() => {
         if (activateSelectedBackend.current !== syncBackend) return;
-        if (syncBackend === 'cloud' && cloudProvider === 'dropbox' && !dropboxConnected && !dropboxCredentialHandleRef.current) {
-
-
-            return;
-        }
         activateSelectedBackend.current = null;
         if (syncBackend === 'off' || !isSyncTargetValid) return;
         void logInfo('Sync backend selected; running the verification sync to activate it', {
             scope: 'sync',
-            extra: { backend: syncBackend, cloudProvider: syncBackend === 'cloud' ? cloudProvider : undefined },
+            extra: { backend: syncBackend },
         });
         void handleSync();
-    }, [cloudProvider, dropboxConnected, handleSync, isSyncTargetValid, syncBackend]);
+    }, [handleSync, isSyncTargetValid, syncBackend]);
 
     return {
         syncPageProps: {
             isTauri,
-            isMacOS,
             syncBackend,
             onSetSyncBackend: handleSetSyncBackend,
             syncPath,
@@ -2182,38 +1158,15 @@ export const useSyncSettings = ({
             onBrowseSyncPath: handleChangeSyncLocation,
             isTestingSyncPath,
             onTestSyncPath: handleTestSyncPath,
-            webdavUrl,
-            webdavUsername,
-            webdavPassword,
-            webdavHasPassword,
-            webdavAllowInsecureHttp,
-            webdavUrlError,
-            isSavingWebDav,
-            isTestingWebDav,
-            webdavTestState,
-            onWebdavUrlChange: handleWebdavUrlChange,
-            onWebdavUsernameChange: handleWebdavUsernameChange,
-            onWebdavPasswordChange: handleWebdavPasswordChange,
-            onWebdavAllowInsecureHttpChange: handleWebdavAllowInsecureHttpChange,
-            onSaveWebDav: handleSaveWebDav,
-            onTestWebDavConnection: handleTestWebDavConnection,
             cloudUrl,
             cloudUrlError,
             cloudToken,
             cloudRememberToken,
             cloudAllowInsecureHttp,
-            cloudProvider,
-            dropboxConfigured,
-            dropboxConnected,
-            dropboxBusy,
-            dropboxAuthInProgress,
-            dropboxRedirectUri,
-            dropboxTestState,
             onCloudUrlChange: handleCloudUrlChange,
             onCloudTokenChange: handleCloudTokenChange,
             onCloudRememberTokenChange: handleCloudRememberTokenChange,
             onCloudAllowInsecureHttpChange: handleCloudAllowInsecureHttpChange,
-            onCloudProviderChange: handleSetCloudProvider,
             onSaveCloud: handleSaveCloud,
             isTestingCloud,
             cloudTestState,
@@ -2223,9 +1176,6 @@ export const useSyncSettings = ({
             onCopyCalendarFeedUrl: handleCopyCalendarFeedUrl,
             onGenerateCalendarFeed: () => handleCalendarFeedAction('rotate'),
             onRevokeCalendarFeed: () => handleCalendarFeedAction('revoke'),
-            onConnectDropbox: handleConnectDropbox,
-            onDisconnectDropbox: handleDisconnectDropbox,
-            onTestDropboxConnection: handleTestDropboxConnection,
             encryption,
             isSyncTargetValid,
             syncPreferences,
@@ -2244,7 +1194,7 @@ export const useSyncSettings = ({
             lastSyncError: isSyncFileLockUnavailableError(settings?.lastSyncError)
                 ? resolveText(
                     'settings.syncFileLockUnavailable',
-                    'Mindwtr cannot safely lock this File Sync location. Re-select the folder, restart or update Mindwtr, or use WebDAV.',
+                    'Mindwtr cannot safely lock this File Sync location. Re-select the folder, or restart Mindwtr.',
                 )
                 : settings?.lastSyncError,
             snapshots,
@@ -2256,23 +1206,8 @@ export const useSyncSettings = ({
             transferAction,
             onExportBackup: handleExportBackup,
             onExportCsv: handleExportCsv,
-            onExportTaskNotes: handleExportTaskNotes,
             onRestoreBackup: handleRestoreBackup,
             onMergeBackup: handleMergeBackup,
-            onImportTodoist: handleImportTodoist,
-            onImportTickTick: handleImportTickTick,
-            onImportDgt: handleImportDgt,
-            onImportOmniFocus: handleImportOmniFocus,
-            onImportMicrosoftTodo: () => handleImportCsv({
-                source: 'microsoft-todo',
-                inspect: inspectDesktopMicrosoftTodoImport,
-                apply: importDesktopMicrosoftTodoData,
-            }),
-            onImportMindwtrCsv: () => handleImportCsv({
-                source: 'mindwtr-csv',
-                inspect: inspectDesktopMindwtrCsvImport,
-                apply: importDesktopMindwtrCsvData,
-            }),
         } satisfies SettingsDataTransferProps,
     };
 };

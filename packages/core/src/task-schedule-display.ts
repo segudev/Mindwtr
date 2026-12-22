@@ -1,5 +1,5 @@
 import { differenceInCalendarDays } from 'date-fns';
-import { createDateFormatter, getLocaleTagForLanguage, hasTimeComponent, safeParseDate, safeParseDueDate, type DateFormattingConfig } from './date';
+import { createDateFormatter, hasTimeComponent, safeParseDate, safeParseDueDate, type DateFormattingConfig } from './date';
 import { resolveI18nText, tFallback, type TranslateFn } from './i18n';
 
 export type TaskScheduleDisplay = {
@@ -65,14 +65,13 @@ function getRelativeFormatter(locale: string, numeric: 'auto' | 'always'): Intl.
     return relativeFormatters.get(key) ?? null;
 }
 
-export function formatRelativeDayDistance(date: Date, now: Date, language?: string | null): string | null {
+export function formatRelativeDayDistance(date: Date, now: Date): string | null {
     const days = differenceInCalendarDays(date, now);
     if (!Number.isFinite(days)) return null;
-    const locale = getLocaleTagForLanguage(language);
     const abs = Math.abs(days);
     const sign = days < 0 ? -1 : 1;
-    if (abs < 7) return getRelativeFormatter(locale, 'auto')?.format(days, 'day') ?? null;
-    const exact = getRelativeFormatter(locale, 'always');
+    if (abs < 7) return getRelativeFormatter('en-US', 'auto')?.format(days, 'day') ?? null;
+    const exact = getRelativeFormatter('en-US', 'always');
     if (!exact) return null;
     if (abs < 30) return exact.format(sign * Math.round(abs / 7), 'week');
     if (abs < 365) return exact.format(sign * Math.max(1, Math.round(abs / 30.44)), 'month');
@@ -90,11 +89,10 @@ export function formatTaskRelativeDate(input: {
     const formatDate = createDateFormatter(input.dateFormatting);
     const timed = input.kind === 'timestamp' || hasTimeComponent(input.value);
     const exactLabel = formatDate(date, timed ? 'Pp' : 'P');
-    const locale = getLocaleTagForLanguage(input.dateFormatting.language);
-    const relative = formatRelativeDayDistance(date, input.now, input.dateFormatting.language);
+    const relative = formatRelativeDayDistance(date, input.now);
     if (!relative) return { label: exactLabel, exactLabel };
     const days = Math.abs(differenceInCalendarDays(date, input.now));
-    const word = input.kind === 'timestamp' ? relative : relative.charAt(0).toLocaleUpperCase(locale) + relative.slice(1);
+    const word = input.kind === 'timestamp' ? relative : relative.charAt(0).toUpperCase() + relative.slice(1);
     const label = timed && input.kind !== 'timestamp' && days <= 1 ? `${word} · ${formatDate(date, 'p')}` : word;
     return { label, exactLabel };
 }

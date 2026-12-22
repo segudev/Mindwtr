@@ -395,7 +395,6 @@ export const createAutoSyncController = (
 
                 consecutiveAutoSyncFailures += 1;
                 const cooldownMs = resolveSyncFailureCooldownMs({
-                    error: result.error,
                     consecutiveFailures: consecutiveAutoSyncFailures,
                     baseMs: autoFailureCooldownMs,
                     maxMs: maxFailureCooldownMs,

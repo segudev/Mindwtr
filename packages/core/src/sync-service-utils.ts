@@ -1,23 +1,13 @@
 import { sanitizeLogMessage } from './log-sanitize';
-import { isWebdavRateLimitedError } from './sync-runtime-utils';
 
-export type SyncBackend = 'off' | 'file' | 'webdav' | 'cloud' | 'cloudkit';
-export type SyncCloudProvider = 'dropbox' | 'selfhosted';
+export type SyncBackend = 'off' | 'file' | 'cloud';
+export type SyncCloudProvider = 'selfhosted';
 export const SYNC_FILE_LOCK_BUSY_CODE = 'SYNC_FILE_LOCK_BUSY';
 export const SYNC_FILE_LOCK_UNAVAILABLE_CODE = 'SYNC_FILE_LOCK_UNAVAILABLE';
 export const SYNC_FILE_GENERATION_CORRUPT_CODE = 'SYNC_FILE_GENERATION_CORRUPT';
 export const DEFAULT_FILE_SYNC_LOCK_RETRY_AFTER_MS = 5_000;
 const FILE_SYNC_LOCK_UNAVAILABLE_PATTERN = /SYNC_FILE_LOCK_UNAVAILABLE|Safe File Sync locking is unavailable|cannot safely lock this File Sync location/i;
 const FILE_SYNC_GENERATION_CORRUPT_PATTERN = /SYNC_FILE_GENERATION_CORRUPT|File Sync attachment generation remains corrupt after bounded retries/i;
-
-export class WebdavOriginRejectedError extends Error {
-    readonly status = 401;
-
-    constructor() {
-        super('The WebDAV server rejected the request origin (401).');
-        this.name = 'WebdavOriginRejectedError';
-    }
-}
 
 export class SyncFileLockBusyError extends Error {
     constructor(public readonly retryAfterMs = DEFAULT_FILE_SYNC_LOCK_RETRY_AFTER_MS) {
@@ -27,12 +17,11 @@ export class SyncFileLockBusyError extends Error {
 }
 
 export class SyncFileLockUnavailableError extends Error {
-    constructor(message = 'Safe File Sync locking is unavailable for this location. Re-select the sync folder, restart Mindwtr, or use WebDAV.') {
+    constructor(message = 'Safe File Sync locking is unavailable for this location. Re-select the sync folder, or restart Mindwtr.') {
         super(message);
         this.name = 'SyncFileLockUnavailableError';
     }
 }
-
 
 export class SyncFileGenerationCorruptError extends Error {
     readonly code = SYNC_FILE_GENERATION_CORRUPT_CODE;
@@ -42,7 +31,6 @@ export class SyncFileGenerationCorruptError extends Error {
         this.name = 'SyncFileGenerationCorruptError';
     }
 }
-
 
 export const normalizeSyncFileLockError = (error: unknown): unknown => {
     if (error instanceof SyncFileLockBusyError || error instanceof SyncFileLockUnavailableError) return error;
@@ -75,11 +63,8 @@ export const isSyncFileGenerationCorruptError = (errorOrMessage: unknown): boole
 export type AutoSyncConfig = {
     backend: SyncBackend;
     filePath?: string;
-    webdavUrl?: string;
     cloudProvider?: SyncCloudProvider;
     cloudUrl?: string;
-    dropboxAppKey?: string;
-    isDropboxConnected?: boolean;
 };
 
 export const SYNC_FILE_NAME = 'data.json';
@@ -119,29 +104,23 @@ export const isSyncFilePath = (
 };
 
 export const normalizeSyncBackend = (raw: string | null): SyncBackend => {
-    if (raw === 'off' || raw === 'file' || raw === 'webdav' || raw === 'cloud' || raw === 'cloudkit') return raw;
+    if (raw === 'off' || raw === 'file' || raw === 'cloud') return raw;
     return 'off';
 };
 
 export const resolveSyncBackend = (value: string | null): SyncBackend => normalizeSyncBackend(value);
 
-export const coerceSupportedSyncBackend = (backend: SyncBackend, options?: { allowCloudKit?: boolean }): SyncBackend => (
-    backend === 'cloudkit' && options?.allowCloudKit === false ? 'off' : backend
-);
-
 export const isRemoteSyncBackend = (backend: SyncBackend): boolean => (
-    backend === 'webdav' || backend === 'cloud' || backend === 'cloudkit'
+    backend === 'cloud'
 );
 
 export const canAutoSync = (config: AutoSyncConfig): boolean => {
     if (config.backend === 'off') return false;
-    if (config.backend === 'cloudkit') return true;
+    
     if (config.backend === 'file') return Boolean(config.filePath?.trim());
-    if (config.backend === 'webdav') return Boolean(config.webdavUrl?.trim());
+    
     if (config.backend === 'cloud') {
-        if (config.cloudProvider === 'dropbox') {
-            return Boolean(config.dropboxAppKey?.trim()) && config.isDropboxConnected === true;
-        }
+        
         return Boolean(config.cloudUrl?.trim());
     }
     return false;
@@ -175,22 +154,6 @@ export const formatSyncErrorMessage = (error: unknown, backend: SyncBackend): st
             return 'Sync file is not writable. Re-select the sync folder in Settings -> Sync, then sync again.';
         }
         return raw;
-    }
-    if (backend !== 'webdav') return raw;
-    if (error instanceof WebdavOriginRejectedError) return error.message;
-
-    const status = typeof error === 'object' && error !== null && 'status' in error
-        ? Number((error as { status?: unknown }).status)
-        : undefined;
-    const unauthorized = status === 401 || /\(401\)/.test(raw) || /\b401\b/.test(raw);
-    if (unauthorized) {
-        return 'WebDAV unauthorized (401). Check folder URL, username, and app password.';
-    }
-    if (isWebdavRateLimitedError(error)) {
-        return 'WebDAV rate limited. Sync paused briefly; try again in about a minute.';
-    }
-    if (raw.includes('WebDAV URL not configured')) {
-        return 'WebDAV folder URL is not configured. Save WebDAV settings first.';
     }
     return raw;
 };

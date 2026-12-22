@@ -1,6 +1,3 @@
-
-
-
 import {
     SYNC_ENCRYPTION_LOG_EVENTS,
     buildSyncEncryptionRemoteReadExtra,
@@ -29,7 +26,6 @@ import {
     type SyncEncryptionTransitionKind,
     type SyncKeyMaterial,
 } from '@mindwtr/core';
-import { DOMParser } from '@xmldom/xmldom';
 import { logInfo, logWarn } from './app-log';
 import { invokeNative, invokeNativeOr } from './tauri-invoke';
 
@@ -37,7 +33,6 @@ export {
     isSyncEncryptionCleanupDeferredError,
     SyncEncryptionCleanupDeferredError,
 } from '@mindwtr/core';
-
 
 export const logSyncEncryptionEvent: SyncEncryptionServiceStatePort['logSyncEncryptionEvent'] = (
     event,
@@ -49,7 +44,6 @@ export const logSyncEncryptionEvent: SyncEncryptionServiceStatePort['logSyncEncr
     const written = options?.level === 'warn' ? logWarn(message, context) : logInfo(message, context);
     return Promise.resolve(written).then(() => undefined, () => undefined);
 };
-
 
 const logSyncEncryptionRemoteRead = (input: SyncEncryptionRemoteReadLogInput): void => {
     void logInfo(
@@ -68,13 +62,10 @@ type NativeStatus = {
     hasKey: boolean;
     incompleteTransition?: SyncEncryptionTransitionKind;
 
-
     saltPrefix?: string;
-
 
     discoveredScopeLabel?: string;
 };
-
 
 export type DesktopSyncEncryptionPosture = {
     state: SyncEncryptionStatus['state'];
@@ -129,13 +120,11 @@ const toMaterial = (payload: NativeKeyMaterial): SyncKeyMaterial => ({
     params: payload.kdfParams,
 });
 
-
 let materialCache: { material: SyncKeyMaterial | null; enabledButLocked: boolean } | null = null;
 
 export const clearSyncEncryptionMaterialCache = (): void => {
     materialCache = null;
 };
-
 
 export async function getSyncEncryptionMaterial(): Promise<SyncKeyMaterial | null> {
     if (materialCache) return materialCache.material;
@@ -148,7 +137,6 @@ export async function getSyncEncryptionMaterial(): Promise<SyncKeyMaterial | nul
     materialCache = { material, enabledButLocked: keyed && !material };
     return material;
 }
-
 
 export async function isSyncEncryptionEnabledButLocked(): Promise<boolean> {
     await getSyncEncryptionMaterial();
@@ -165,37 +153,19 @@ export async function getSyncEncryptionStatus(): Promise<SyncEncryptionStatus> {
     };
 }
 
-
 export async function markRemoteSyncEncryptionDiscovered(discovered: {
     salt: Uint8Array;
     params: SyncCryptoKdfParams;
 }, locationScope?: string | null): Promise<void> {
 
-
     await invokeNativeOr(null, 'mark_sync_encryption_remote_discovered', {
         salt: bytesToHex(discovered.salt),
         kdfParams: discovered.params,
-
 
         locationScope: locationScope ?? null,
     });
     clearSyncEncryptionMaterialCache();
 }
-
-
-export async function restoreVerifiedRemoteSyncEncryption(
-    material: SyncKeyMaterial,
-    locationScope: string,
-): Promise<boolean> {
-    const restored = await invokeNativeOr(false, 'restore_sync_encryption_verified_remote', {
-        salt: bytesToHex(material.salt),
-        kdfParams: material.params,
-        locationScope,
-    });
-    if (restored) clearSyncEncryptionMaterialCache();
-    return restored;
-}
-
 
 export async function markRemoteSyncEncryptionPlaintext(locationScope?: string | null): Promise<void> {
     await invokeNativeOr(null, 'mark_sync_encryption_remote_plaintext', {
@@ -203,7 +173,6 @@ export async function markRemoteSyncEncryptionPlaintext(locationScope?: string |
     });
     clearSyncEncryptionMaterialCache();
 }
-
 
 export const desktopSyncCryptoPrimitives: SyncCryptoPrimitives = {
     ...defaultSyncCryptoPrimitives,
@@ -265,7 +234,6 @@ const restoreNativeTransitionSnapshot = async (
         });
     }
 };
-
 
 const createDesktopSyncEncryptionState = (): SyncEncryptionServiceStatePort => {
     let current: SyncEncryptionLocalState | null = null;
@@ -354,17 +322,6 @@ const createDesktopSyncEncryptionState = (): SyncEncryptionServiceStatePort => {
             return current;
         },
 
-        restoreAfterFenceLoss: async (before, attempted) => {
-            pendingKey = before.key;
-            current = before.state;
-            await restoreNativeTransitionSnapshot(
-                before.state,
-                persistedMaterial ?? null,
-                attempted.state ?? before.state ?? { state: 'off' },
-            );
-            clearSyncEncryptionMaterialCache();
-            await flush();
-        },
         flushSyncEncryptionLocalState: flush,
         syncEncryptionLocalState: localState,
         syncEncryptionKeyCache: keyCache,
@@ -383,27 +340,17 @@ const statusToLocalState = (status: SyncEncryptionStatus): SyncEncryptionLocalSt
             incompleteTransition: status.incompleteTransition,
         };
 
-
 export type DesktopSyncEncryptionHost = Pick<
     SyncEncryptionServiceDeps<string>,
-    'fetch' | 'loadWebDavConfig' | 'webDavRequestOptions' | 'getDropboxClientId' | 'runDropboxAuthorized' | 'readTrustedLocalData' | 'fileSync'
+    'readTrustedLocalData' | 'fileSync'
 > & { location: SyncEncryptionLocationPort };
 
 export const createDesktopSyncEncryptionService = (host: DesktopSyncEncryptionHost): SyncEncryptionService =>
     createSyncEncryptionService<string>({
         ...host,
-        fenceOwnerId: 'mindwtr-desktop',
         state: createDesktopSyncEncryptionState(),
         crypto: desktopSyncCryptoPrimitives,
-        parseWebdavXml: (source) => {
-            const errors: string[] = [];
-            const document = new DOMParser({
-                errorHandler: (level, message) => errors.push(`${level}: ${String(message)}`),
-            }).parseFromString(source, 'application/xml') as unknown as Document;
-            return { document, errors };
-        },
     });
-
 
 export async function sealAttachmentBytes(bytes: Uint8Array, artifact?: string | null): Promise<Uint8Array> {
     const label = artifact ?? '';
@@ -414,7 +361,6 @@ export async function sealAttachmentBytes(bytes: Uint8Array, artifact?: string |
         return encryptSyncArtifact(bytes, material, desktopSyncCryptoPrimitives, { kind: 'attachment', cloudKey: artifact ?? '' });
     }
     if (await isSyncEncryptionEnabledButLocked()) {
-
 
         logSyncEncryptionRemoteRead({ artifact: label, exists: null, kind: 'encrypted', decision: 'no-key' });
         throw new SyncEncryptionTerminalError(
@@ -428,7 +374,6 @@ export async function sealAttachmentBytes(bytes: Uint8Array, artifact?: string |
 export async function assertPlaintextAttachmentTransfer(): Promise<void> {
     assertSyncAttachmentEncryptionPosture(await getSyncEncryptionStatus(), null);
 }
-
 
 export async function openAttachmentBytes(bytes: Uint8Array, artifact?: string | null): Promise<Uint8Array> {
     const label = artifact ?? '';
@@ -472,7 +417,6 @@ export async function openAttachmentBytes(bytes: Uint8Array, artifact?: string |
     return decryptRemoteArtifactOrThrow(bytes, material.key, desktopSyncCryptoPrimitives, { kind: 'attachment', cloudKey: artifact ?? '' });
 }
 
-
 export const SYNC_ENCRYPTION_TERMINAL = 'SYNC_ENCRYPTION_TERMINAL';
 export const SYNC_ENCRYPTION_STATE_UNAVAILABLE = 'SYNC_ENCRYPTION_STATE_UNAVAILABLE';
 export const SYNC_ENCRYPTION_REMOTE_ENCRYPTED = 'SYNC_ENCRYPTION_REMOTE_ENCRYPTED';
@@ -486,12 +430,10 @@ export type SyncEncryptionFailure =
     | 'remote-plaintext'
     | 'transition-incomplete';
 
-
 export function classifySyncEncryptionFailure(error: unknown): SyncEncryptionFailure | null {
     if (error instanceof SyncEncryptionRemotePlaintextError) return 'remote-plaintext';
     if (error instanceof SyncEncryptionTerminalError) return 'needs-passphrase';
     const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-
 
     if (message.includes(SYNC_ENCRYPTION_STATE_UNAVAILABLE)) return 'local-state-unavailable';
     if (message.includes(SYNC_ENCRYPTION_TRANSITION_INCOMPLETE)) return 'transition-incomplete';

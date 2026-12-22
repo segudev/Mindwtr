@@ -1,6 +1,3 @@
-
-
-
 import { isTaskVisibleInArea, resolveAreaFilterSelection } from './area-filter';
 import type { DateFormatter } from './date';
 import type { FilterCriteria } from './types';

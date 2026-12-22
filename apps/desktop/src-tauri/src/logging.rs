@@ -70,11 +70,6 @@ pub(crate) fn append_native_log_line(app: &tauri::AppHandle, message: &str) {
     }
 }
 
-#[cfg(target_os = "windows")]
-pub(crate) fn append_native_log_line_to_dir(log_dir: &Path, message: &str) {
-    let _ = write_log_line_to_dir(log_dir, &native_log_line(log::Level::Info, message));
-}
-
 struct ReleaseCheckForwarder {
     log_dir: PathBuf,
     inner: Option<Box<dyn log::Log>>,
@@ -147,6 +142,13 @@ pub(crate) fn install_release_check_forwarder(
     let _ = tauri_plugin_log::attach_logger(log::LevelFilter::Info, Box::new(forwarder));
 }
 
+pub(crate) fn diagnostics_enabled() -> bool {
+    match std::env::var("MINDWTR_DIAGNOSTICS") {
+        Ok(value) => matches!(value.to_lowercase().as_str(), "1" | "true" | "yes" | "on"),
+        Err(_) => false,
+    }
+}
+
 #[tauri::command(async)]
 pub(crate) fn append_log_line(app: tauri::AppHandle, line: String) -> Result<String, String> {
     write_log_line(&app, &line)
@@ -154,11 +156,9 @@ pub(crate) fn append_log_line(app: tauri::AppHandle, line: String) -> Result<Str
 
 #[tauri::command(async)]
 pub(crate) fn get_log_file_path(app: tauri::AppHandle) -> String {
-    let log_path = crate::storage::get_device_data_dir(&app)
+    crate::storage::get_device_data_dir(&app)
         .join("logs")
-        .join("mindwtr.log");
-    crate::install::windows_store_display_path(&log_path)
-        .unwrap_or(log_path)
+        .join("mindwtr.log")
         .to_string_lossy()
         .to_string()
 }

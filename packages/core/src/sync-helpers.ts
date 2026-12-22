@@ -1,4 +1,3 @@
-import { toSyncedAIProvider } from './ai-openai-compatible';
 import type { AppData, Attachment, SettingsSyncGroup } from './types';
 import { normalizeProjectRepeatFields } from './project-sync-schema';
 import { mapPass, runToEnd, SLICE_ITEMS, type CooperativePass } from './cooperative';
@@ -6,7 +5,6 @@ import { keepSavedFilters } from './saved-filters';
 import { getGtdSyncSnapshot, isSettingsSyncGroupEnabled } from './settings-options';
 import { normalizeRevision } from './sync-revision';
 import { isNonEmptyString } from './sync-normalization';
-import { SYNC_FILE_NAME } from './sync-service-utils';
 import { isNeverUploadedAttachmentRefusedHere } from './attachment-upload-refusal';
 import {
     compactPurgedProjectTombstone,
@@ -44,30 +42,6 @@ export type PendingAttachmentUpload = {
     uriScheme: string;
     localStatus?: Attachment['localStatus'];
     reason: 'content-replacement' | 'missing-cloud-key';
-};
-
-export const normalizeWebdavUrl = (rawUrl: string): string => {
-    const splitIndex = rawUrl.search(/[?#]/);
-    const pathEnd = splitIndex >= 0 ? splitIndex : rawUrl.length;
-    const path = rawUrl.slice(0, pathEnd).replace(/\/+$/, '');
-    const suffix = rawUrl.slice(pathEnd);
-    const lowerPath = path.toLowerCase();
-    const normalizedPath = lowerPath.endsWith(`/${SYNC_FILE_NAME}`) || lowerPath.endsWith('.json')
-        ? path
-        : `${path}/${SYNC_FILE_NAME}`;
-
-    if (!suffix) return normalizedPath;
-    const hashIndex = suffix.indexOf('#');
-    const queryPart = suffix.startsWith('?')
-        ? suffix.slice(0, hashIndex >= 0 ? hashIndex : suffix.length)
-        : '';
-    const hashPart = hashIndex >= 0 ? suffix.slice(hashIndex) : (suffix.startsWith('#') ? suffix : '');
-    if (!queryPart) return `${normalizedPath}${hashPart}`;
-
-    const params = new URLSearchParams(queryPart.slice(1));
-    params.delete('_');
-    const query = params.toString();
-    return `${normalizedPath}${query ? `?${query}` : ''}${hashPart}`;
 };
 
 export const normalizeCloudUrl = (rawUrl: string): string => {
@@ -201,10 +175,8 @@ const sanitizeSettingsForRemote = (settings: AppData['settings']): AppData['sett
     let remotePrefsUpdatedAt = keepSyncedSettingsStamps(settings);
     if (isSettingsSyncGroupEnabled(prefs, 'gtd')) {
 
-
         remotePrefs.gtd = true;
         if (prefs.gtd === undefined) {
-
 
             const materializedAt = advanceLatestSyncTimestamp(
                 remotePrefsUpdatedAt?.preferences,
@@ -219,7 +191,6 @@ const sanitizeSettingsForRemote = (settings: AppData['settings']): AppData['sett
         syncPreferences: remotePrefs,
         syncPreferencesUpdatedAt: remotePrefsUpdatedAt,
     };
-
 
     if (settings.tagRules !== undefined) next.tagRules = settings.tagRules;
     if (settings.taxonomy !== undefined) next.taxonomy = settings.taxonomy;
@@ -266,30 +237,10 @@ const sanitizeSettingsForRemote = (settings: AppData['settings']): AppData['sett
             : settings.externalCalendars;
     }
 
-    if (isSettingsSyncGroupEnabled(prefs, 'ai') && settings.ai) {
-        next.ai = {
-            ...settings.ai,
-            ...(settings.ai.provider === undefined ? {} : { provider: toSyncedAIProvider(settings.ai.provider) }),
-            apiKey: undefined,
-
-
-            baseUrl: undefined,
-            openAIExtraBodyParams: undefined,
-            speechToText: settings.ai.speechToText
-                ? {
-                    ...settings.ai.speechToText,
-                    offlineModelPath: undefined,
-                    baseUrl: undefined,
-                }
-                : settings.ai.speechToText,
-        };
-    }
-
     return next;
 };
 
 export const sanitizeAppDataForRemote = (data: AppData): AppData => runToEnd(sanitizeAppDataForRemotePass(data));
-
 
 export function* sanitizeAppDataForRemotePass(data: AppData): CooperativePass<AppData> {
     const hasNonEmptyValue = (value: unknown): boolean => (
@@ -325,7 +276,6 @@ export function* sanitizeAppDataForRemotePass(data: AppData): CooperativePass<Ap
                 uri: '',
                 localStatus: undefined,
 
-
                 contentMtimeMs: undefined,
                 contentSize: undefined,
                 pendingContentUpload: undefined,
@@ -359,7 +309,6 @@ const isIdKeyed = (item: unknown): item is { id: string } => (
 
 type SyncPropertyOrder = { original: string[]; sorted: string[] };
 
-
 const getSortedSyncProperties = (value: object, orders: SyncPropertyOrder[]): string[] => {
     const properties = Object.keys(value);
     for (const order of orders) {
@@ -373,7 +322,6 @@ const getSortedSyncProperties = (value: object, orders: SyncPropertyOrder[]): st
     orders.push({ original: properties, sorted });
     return sorted;
 };
-
 
 const ORDER_SIGNIFICANT_ID_ARRAY_KEYS = new Set(['savedFilters', 'checklist']);
 
@@ -412,7 +360,6 @@ export const areSyncPayloadsEqual = (left: AppData, right: AppData): boolean =>
 export const toStableSyncJson = (value: unknown): string =>
     JSON.stringify(normalizeForSyncComparison(value));
 
-
 export function* toStableSyncJsonPass(value: unknown): CooperativePass<string> {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return toStableSyncJson(value);
     const orders: SyncPropertyOrder[] = [];
@@ -446,11 +393,9 @@ function* hashStableSyncJsonPass(value: string): CooperativePass<string> {
     return `${(left >>> 0).toString(16).padStart(8, '0')}${(right >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-
 export function* fingerprintStableSyncJsonPass(json: string): CooperativePass<string> {
     return `stable-v2:${json.length}:${yield* hashStableSyncJsonPass(json)}`;
 }
-
 
 export const fingerprintStableSyncJson = (json: string): string => runToEnd(fingerprintStableSyncJsonPass(json));
 
@@ -458,7 +403,6 @@ export const computeStableValueFingerprint = (value: unknown): string => fingerp
 
 export const computeSyncPayloadFingerprint = (data: AppData): string =>
     computeStableValueFingerprint(sanitizeAppDataForRemote(data));
-
 
 export const SYNC_STATUS_BOOKKEEPING_SETTINGS_KEYS = [
     'lastSyncAt',
@@ -471,7 +415,6 @@ export const SYNC_STATUS_BOOKKEEPING_SETTINGS_KEYS = [
     'lastSyncHistory',
 ] as const satisfies readonly (keyof AppData['settings'])[];
 
-
 export const computeCoveredSettingsFingerprint = (settings: AppData['settings']): string => {
     const comparable: Record<string, unknown> = { ...(settings ?? {}) };
     for (const key of SYNC_STATUS_BOOKKEEPING_SETTINGS_KEYS) {
@@ -479,7 +422,6 @@ export const computeCoveredSettingsFingerprint = (settings: AppData['settings'])
     }
     return computeStableValueFingerprint(comparable);
 };
-
 
 export const isDeepJsonEqual = (left: unknown, right: unknown): boolean => {
     if (left === right) return true;
@@ -520,7 +462,6 @@ const withoutSyncStatusBookkeeping = (settings: AppData['settings']): Record<str
     return comparable;
 };
 
-
 export const isLocalPersistEquivalent = (candidate: AppData, stored: AppData): boolean => {
     if (candidate === stored) return true;
     if (!isDeepJsonEqual(
@@ -554,9 +495,7 @@ function* appendEntityRevisions(parts: string[], entities: readonly RevisionedEn
     }
 }
 
-
 export const computeSyncChangeFingerprint = (data: AppData): string => runToEnd(computeSyncChangeFingerprintPass(data));
-
 
 export function* computeSyncChangeFingerprintPass(data: AppData): CooperativePass<string> {
     const parts: string[] = [];

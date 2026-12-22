@@ -1,11 +1,6 @@
-
-
-
-import { buildGettingStartedRow } from './data-settings-model';
 import { getDocsGuideUrl } from './docs-guidance';
 import { createDateFormatter } from './date';
-import { isDropboxClientConfigured, type DropboxAuthTokens } from './dropbox-auth-tokens';
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 import type { SyncConfigurationPort } from './sync-configuration-transaction';
 import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord, isText } from './native-host-contract-menu-views';
@@ -32,7 +27,6 @@ import {
     createSyncSettingsTranslator,
     formatSyncClockSkew,
     redactSyncText,
-    getCloudKitStatusDetails,
     getSyncBackendCurrentLabel,
     getSyncBackendGroups,
     getSyncBackendOptionLabel,
@@ -44,24 +38,20 @@ import {
     getSyncLastStatusSummary,
     getSyncPreferenceValues,
     getSyncSelfHostedFormState,
-    getSyncWebDavFormState,
     isSyncBackendOptionSelected,
     resolveSyncBackendSelection,
     SYNC_PREFERENCE_KEYS,
-    type CloudKitAccountStatus,
     type SyncPreferenceKey,
     type SyncSettingsBackendOption,
 } from './sync-settings-model';
 import {
     createSyncSettingsTransport,
     type SyncSettingsCancel,
-    type SyncSettingsDropboxPort,
     type SyncSettingsSelfHostedFields,
     type SyncSettingsToast,
     type SyncSettingsTransport,
     type SyncSettingsTransportHost,
     type SyncSettingsTransportParams,
-    type SyncSettingsWebDavFields,
     SyncSettingsWriteError,
 } from './sync-settings-transport';
 import { isValidCloudSyncToken } from './cloud';
@@ -73,11 +63,6 @@ import {
     SYNC_BACKEND_KEY,
     SYNC_PATH_BOOKMARK_KEY,
     SYNC_PATH_KEY,
-    WEBDAV_ALLOW_INSECURE_HTTP_KEY,
-    WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY,
-    WEBDAV_PASSWORD_KEY,
-    WEBDAV_URL_KEY,
-    WEBDAV_USERNAME_KEY,
 } from './sync-storage-keys';
 import { deterministicHash128Hex, generateUUID } from './uuid';
 import type { ActivationMissingAttachment } from './sync-run-ports';
@@ -85,18 +70,11 @@ import { formatActivationMissingAttachments } from './unreachable-attachments';
 
 type Translate = (key: string) => string;
 
-
 export type NativeSyncSettingsHost = {
-    beforeDropboxPromotion?: () => Promise<void>;
     beforeActivation?: SyncConfigurationPort['beforeActivation'];
     platform: {
         os: 'android' | 'ios';
 
-        isFossBuild: boolean;
-
-        dropboxAppKey: string;
-
-        cloudKitAvailable?: boolean;
     };
 
     storage: SyncSettingsTransportHost['storage'];
@@ -105,17 +83,13 @@ export type NativeSyncSettingsHost = {
 
     performSync: SyncSettingsTransportHost['performSync'];
 
-
     answersMissingFilesQuestion?: boolean;
     defersMissingFilesQuestion?: boolean;
     clearSyncConfigCache(): void;
 
     reconcileBackgroundSync(): Promise<unknown>;
-    rememberWebdavCapabilityProof(config: SyncSettingsWebDavFields): Promise<void>;
     encryption: {
 
-        unlockOnly?: boolean;
-        mode?: 'saved-webdav-enable-unlock' | 'saved-webdav' | 'saved-webdav-or-local' | 'saved-dropbox';
         getStatus(): Promise<SyncEncryptionStatus>;
         getIncompleteTransition(): Promise<SyncEncryptionTransitionKind | null>;
 
@@ -131,14 +105,8 @@ export type NativeSyncSettingsHost = {
 
     reportEncryptionProgress?(progress: SyncEncryptionTransitionProgress): void;
 
-
-    dropbox?: SyncSettingsDropboxPort;
-
-    cloudKit?: { getAccountStatus(): Promise<CloudKitAccountStatus> };
-
     listRecoverySnapshots?(): Promise<string[]>;
 };
-
 
 export const NATIVE_SYNC_SETTINGS_UNJOURNALED_COMMANDS = [
     'openSyncSettings',
@@ -148,8 +116,6 @@ export const NATIVE_SYNC_SETTINGS_UNJOURNALED_COMMANDS = [
     'syncNow',
     'testSyncConnection',
     'pickSyncFolder',
-    'connectDropbox',
-    'disconnectDropbox',
     'runSyncEncryptionAction',
     'answerSyncMissingFiles',
 ] as const;
@@ -171,7 +137,6 @@ export type SyncSettingsDeps = {
 
 export type NativeSyncToast = { title: string; message: string; tone: SyncSettingsToast['tone']; durationMs: number | null };
 
-
 export type NativeSyncAction = { label: string; description: string | null; enabled: boolean; tinted: boolean; busy: boolean };
 
 export type NativeSyncLastSyncCard = {
@@ -188,18 +153,6 @@ export type NativeSyncLastSyncCard = {
 type NativeTextField = { label: string; placeholder: string | null; value: string };
 
 export type NativeSyncPanel =
-    | {
-        kind: 'webdav';
-        title: string;
-        url: NativeTextField & { hint: string; invalid: string | null };
-        allowInsecureHttp: { label: string; hint: string; value: boolean };
-        username: NativeTextField;
-        password: { label: string; placeholder: string; mask: string };
-        save: NativeSyncAction;
-        syncNow: NativeSyncAction;
-        test: NativeSyncAction;
-        lastSync: NativeSyncLastSyncCard;
-    }
     | {
         kind: 'selfhosted';
         url: NativeTextField & { hints: string[]; invalid: string | null };
@@ -218,26 +171,6 @@ export type NativeSyncPanel =
         syncNow: NativeSyncAction;
 
         lastSync: NativeSyncLastSyncCard;
-    }
-    | {
-        kind: 'dropbox';
-        title: string;
-        description: string;
-        redirect: string;
-
-        notConfigured: string | null;
-        status: string;
-        connected: boolean;
-        connect: NativeSyncAction;
-        test: NativeSyncAction;
-        syncNow: NativeSyncAction;
-        lastSync: NativeSyncLastSyncCard;
-    }
-    | {
-        kind: 'cloudkit';
-        help: { title: string; text: string; status: string };
-        syncNow: NativeSyncAction;
-        lastSync: NativeSyncLastSyncCard;
     };
 
 export type NativeSyncEncryptionSubmitFlow = Exclude<SyncEncryptionCardFlow, 'none'> | 'upgrade-trusted-local';
@@ -252,10 +185,8 @@ export type NativeSyncEncryptionAction =
     | { type: 'retry' }
     | { type: 'recheck' };
 
-
 export type NativeSyncEncryptionRow =
     | { kind: 'text'; text: string; tone: 'label' | 'description' | 'warning' | 'danger' }
-
 
     | { kind: 'field'; field: SyncEncryptionPassphraseField; label: string; secure: boolean; maxLength: number; tooLong: string }
     | { kind: 'reveal'; label: string; revealed: boolean; action: NativeSyncEncryptionAction }
@@ -271,11 +202,9 @@ export type NativeSyncSettings = {
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
     revision: string;
 
-
     configRevision: string;
     title: string;
 
-    gettingStarted: ReturnType<typeof buildGettingStartedRow>;
     backend: {
         title: string;
         current: string;
@@ -289,26 +218,22 @@ export type NativeSyncSettings = {
     panel: NativeSyncPanel | null;
 
     encryption: NativeSyncEncryptionCard | null;
-    preferences: { title: string; description: string; rows: { key: SyncPreferenceKey; label: string; hint: string | null; value: boolean }[] };
+    preferences: { title: string; description: string; rows: { key: SyncPreferenceKey; label: string; value: boolean }[] };
     recoverySnapshots: {
         title: string; description: string; empty: string; snapshots: string[];
-
 
         rows: { name: string; label: string; accessibilityLabel: string; accessibilityHint: string }[];
         restoreLabel: string; loading: string; enabled: boolean;
     };
 
     disclosure: { closed: string; open: string };
-    busy: { syncing: boolean; testing: boolean; dropbox: boolean; encryption: boolean };
-
+    busy: { syncing: boolean; testing: boolean;  encryption: boolean };
 
     missingFiles: NativeSyncMissingFilesPrompt | null;
 };
 
 export type NativeSyncMissingFilesPrompt = { questionId: string; title: string; message: string; continueLabel: string; cancelLabel: string };
 
-
-export type NativeSyncWebDavFields = { url: string; username: string; password: string | null; allowInsecureHttp: boolean };
 export type NativeSyncSelfHostedFields = { url: string; token: string | null; allowInsecureHttp: boolean };
 export type NativeSyncCommandResult = { toasts: NativeSyncToast[] };
 
@@ -335,7 +260,6 @@ type Screen = {
     question: { id: string; files: ActivationMissingAttachment[]; answer: (accepted: boolean) => void; deferred?: true } | null;
 };
 
-
 const MISSING_FILES_COMMAND_BUDGET_MS = 28 * 60 * 1000;
 
 const MONTH_FIRST_LOCALE = /^en(?:[-_]US)?$/i;
@@ -350,7 +274,6 @@ const SUBMIT_FLOWS = new Set<string>(['enable', 'change', 'disable', 'unlock', '
 
 export const SYNC_ENCRYPTION_PASSPHRASE_MAX_LENGTH = 1000;
 
-
 const fingerprint = (value: unknown): string => deterministicHash128Hex(JSON.stringify(value));
 
 const secretPrint = (secret: string | null | undefined) => (secret === null || secret === undefined ? null : fingerprint(['secret', secret]));
@@ -359,40 +282,18 @@ const CONFIGURATION_KEYS = [
     SYNC_BACKEND_KEY,
     SYNC_PATH_KEY,
     SYNC_PATH_BOOKMARK_KEY,
-    WEBDAV_URL_KEY,
-    WEBDAV_USERNAME_KEY,
-    WEBDAV_ALLOW_INSECURE_HTTP_KEY,
-    WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY,
     CLOUD_PROVIDER_KEY,
     CLOUD_URL_KEY,
     CLOUD_ALLOW_INSECURE_HTTP_KEY,
 ];
 
-
-const readConfigSnapshot = async (host: NativeSyncSettingsHost) => {
-    const password = await host.secrets.get(WEBDAV_PASSWORD_KEY);
+const readConfigRevision = async (host: NativeSyncSettingsHost): Promise<string> => {
     const token = await host.secrets.get(CLOUD_TOKEN_KEY);
     const entries = await host.storage.multiGet(CONFIGURATION_KEYS);
-    return {
-        revision: fingerprint([entries, secretPrint(password), secretPrint(token)]),
-        backend: entries.find(([name]) => name === SYNC_BACKEND_KEY)?.[1],
-        cloudProvider: entries.find(([name]) => name === CLOUD_PROVIDER_KEY)?.[1],
-    };
+    return fingerprint([entries, secretPrint(token)]);
 };
-const readConfigRevision = async (host: NativeSyncSettingsHost): Promise<string> => (await readConfigSnapshot(host)).revision;
 
-
-const fieldsPrint = (fields: NativeSyncWebDavFields | NativeSyncSelfHostedFields | null) => (
-    !fields ? null : 'password' in fields ? { ...fields, password: secretPrint(fields.password) } : { ...fields, token: secretPrint(fields.token) }
-);
-
-const readWebDavFields = (value: unknown): NativeSyncWebDavFields | null => (
-    isObjectRecord(value) && Object.keys(value).every((key) => ['url', 'username', 'password', 'allowInsecureHttp'].includes(key))
-        && isText(value.url, 2000) && isText(value.username, 500) && (value.password === null || isText(value.password, 2000))
-        && typeof value.allowInsecureHttp === 'boolean'
-        ? value as NativeSyncWebDavFields
-        : null
-);
+const fieldsPrint = (fields: NativeSyncSelfHostedFields | null) => fields && { ...fields, token: secretPrint(fields.token) };
 
 const readSelfHostedFields = (value: unknown): NativeSyncSelfHostedFields | null => (
     isObjectRecord(value) && Object.keys(value).every((key) => ['url', 'token', 'allowInsecureHttp'].includes(key))
@@ -416,9 +317,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
     let screen: Screen | null = null;
     const closedRetirementScreens = new Set<Screen>();
 
-
     const takeToasts = (): NativeSyncToast[] => toasts.splice(0, toasts.length);
-
 
     const logError = (host: NativeSyncSettingsHost, error: unknown) => {
         host.log.error(screen?.host === host
@@ -426,25 +325,16 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             : new Error(redactSyncText(error instanceof Error ? error.message : String(error))));
     };
 
-
     const params = (host: NativeSyncSettingsHost): SyncSettingsTransportParams => {
         const t = deps.t();
         const tr = createSyncSettingsTranslator(t);
         const settings = useTaskStore.getState().settings;
-        const isFossBuild = host.platform.isFossBuild;
 
-
-        const dropboxAppKey = host.platform.dropboxAppKey.trim();
         const push = (toast: SyncSettingsToast) => {
             toasts.push({ title: toast.title, message: toast.message, tone: toast.tone, durationMs: toast.durationMs ?? null });
         };
         return {
-            dropboxAppKey,
-            dropboxConfigured: !isFossBuild && isDropboxClientConfigured(dropboxAppKey),
-            getCloudKitStatusDetails: (status) => getCloudKitStatusDetails(status, tr),
             getSyncFailureToastMessage: (error) => getSyncFailureMessage(error, t),
-            isExpoGo: false,
-            isFossBuild,
             lastSyncStats: settings.lastSyncStats ?? null,
             lastSyncStatus: settings.lastSyncStatus,
             tr,
@@ -457,9 +347,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             showSettingsErrorToast: (title, message, durationMs = 4200) => push({ title, message, tone: 'error', durationMs }),
             showSettingsWarning: (title, message, durationMs = 4200) => push({ title, message, tone: 'warning', durationMs }),
             showToast: push,
-            supportsNativeICloudSync: host.platform.os === 'ios' && host.platform.cloudKitAvailable === true,
             t,
-
 
             ...(host.answersMissingFilesQuestion ? { confirmActivationWithoutFiles: (files: ActivationMissingAttachment[]) => new Promise<boolean>((resolve) => {
                 logMissingFilesAsked(host, files.length);
@@ -539,7 +427,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
     };
 
     const createTransport = (host: NativeSyncSettingsHost, uncertain: () => void) => createSyncSettingsTransport({
-        ...(host.beforeDropboxPromotion ? { beforeDropboxPromotion: host.beforeDropboxPromotion } : {}),
         ...(host.beforeActivation ? { beforeActivation: host.beforeActivation } : {}),
         params: () => params(host),
         storage: host.storage,
@@ -555,24 +442,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             const picked = await host.pickSyncFolder();
             return picked ? { __fileUri: picked.uri, __fileBookmark: picked.bookmark ?? undefined } : null;
         },
-        getCloudKitAccountStatus: () => (host.cloudKit ? host.cloudKit.getAccountStatus() : Promise.resolve('unknown' as const)),
-        rememberWebdavCapabilityProof: (config) => host.rememberWebdavCapabilityProof(config),
         encryption: { getStatus: () => host.encryption.getStatus(), getIncompleteTransition: () => host.encryption.getIncompleteTransition() },
-        dropbox: host.dropbox ?? {
-            authorize: unavailable('Dropbox'),
-            redirectUri: () => '',
-            isConnected: async () => false,
-            disconnect: unavailable('Dropbox'),
-            clearTokens: unavailable('Dropbox'),
-            revokeTokens: unavailable('Dropbox'),
-            getStoredTokens: async (): Promise<DropboxAuthTokens | null> => null,
-            saveTokens: unavailable('Dropbox'),
-            getValidAccessToken: unavailable('Dropbox'),
-            forceRefreshAccessToken: unavailable('Dropbox'),
-            getValidAccessTokenForTokens: unavailable('Dropbox'),
-            forceRefreshAccessTokenForTokens: unavailable('Dropbox'),
-            testAccess: unavailable('Dropbox'),
-        },
         core: host.addBreadcrumb ? { addBreadcrumb: (message) => host.addBreadcrumb?.(message) } : undefined,
     });
 
@@ -619,7 +489,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         );
     };
 
-
     const settle = async (current: Screen) => {
         while (current.pending.size > 0) await Promise.allSettled(Array.from(current.pending));
     };
@@ -629,18 +498,13 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         track(current, read.done);
     };
 
-
     const syncCard = (current: Screen) => {
         const state = current.transport.getState();
         const selection = resolveSyncBackendSelection({
             syncBackend: state.syncBackend,
-            cloudProvider: state.cloudProvider,
-            isFossBuild: current.host.platform.isFossBuild,
-            supportsCloudKit: params(current.host).supportsNativeICloudSync,
         });
-        const busy = state.isSyncing || state.isTestingConnection || state.dropboxBusy;
-        const localCard = state.syncBackend === 'off' && current.host.encryption.mode === 'saved-webdav-or-local';
-        if (!selection.isEncryptionCapableBackend && !localCard) {
+        const busy = state.isSyncing || state.isTestingConnection;
+        if (!selection.isEncryptionCapableBackend) {
             if (current.card) {
                 for (const cancel of current.cardCancels.splice(0)) cancel();
                 current.card = null;
@@ -681,7 +545,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         };
         screen = current;
 
-
         current.unsubscribe = transport.subscribe(() => {
             current.generation += 1;
             if (current.effectsQueued) return;
@@ -692,13 +555,10 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 syncCard(current);
                 const { syncBackend } = transport.getState();
 
-                if (syncBackend !== current.lastBackend && syncBackend === 'cloudkit') track(current, transport.refreshCloudKitAccountStatus());
                 current.lastBackend = syncBackend;
             }));
         });
         startRead(current, transport.load());
-        track(current, transport.refreshCloudKitAccountStatus());
-        startRead(current, transport.loadDropboxState());
         if (host.listRecoverySnapshots) {
             track(current, host.listRecoverySnapshots()
                 .then((names) => { current.snapshots = names; })
@@ -721,7 +581,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
     }
 
     const formatDateTime = (iso: string): string => {
-
 
         const locale = deps.systemLocale();
         const date = new Date(iso);
@@ -780,14 +639,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         const tr = createSyncSettingsTranslator(t);
         const host = current.host;
         const state = current.transport.getState();
-        const p = params(host);
-        const selection = resolveSyncBackendSelection({
-            syncBackend: state.syncBackend,
-            cloudProvider: state.cloudProvider,
-            isFossBuild: p.isFossBuild,
-            supportsCloudKit: p.supportsNativeICloudSync,
-        });
-        const { isSyncing, isTestingConnection, dropboxBusy, dropboxConnected } = state;
+        const { isSyncing, isTestingConnection } = state;
         if (state.syncBackend === 'file') {
             const hasPath = Boolean(state.syncPath);
             return {
@@ -807,45 +659,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 lastSync: lastSyncCard(t, current.transport.redactText),
             };
         }
-        if (state.syncBackend === 'webdav') {
-            const url = draft.url ?? state.webdavUrl;
-            const form = getSyncWebDavFormState(url);
-            return {
-                kind: 'webdav',
-                title: t('settings.syncBackendWebdav'),
-                url: {
-                    label: t('settings.webdavUrl'),
-                    placeholder: t('settings.webdavUrlPlaceholder'),
-                    value: state.webdavUrl,
-                    hint: t('settings.webdavHint'),
-                    invalid: form.urlError ? t('settings.invalidUrlHttp') : null,
-                },
-                allowInsecureHttp: { label: t('settings.allowInsecureHttp'), hint: t('settings.allowInsecureHttpHint'), value: state.webdavAllowInsecureHttp },
-                username: { label: t('settings.webdavUsername'), placeholder: t('settings.webdavUsernamePlaceholder'), value: state.webdavUsername },
-                password: { label: t('settings.webdavPassword'), placeholder: PASSWORD_DOTS, mask: '•'.repeat(state.webdavPassword.length) },
-                save: action(t('settings.webdavSave'), t('settings.webdavUrl'), form.canUseActions, form.canUseActions),
-                syncNow: action(t('settings.syncNow'), t('settings.syncReadMergeWebdav'), !isSyncing && form.canUseActions, form.canUseActions, isSyncing),
-                test: action(
-                    t('settings.testConnection'), t('settings.webdavTestHint'),
-                    !isSyncing && !isTestingConnection && form.canUseActions, form.canUseActions, isTestingConnection,
-                ),
-                lastSync: lastSyncCard(t, current.transport.redactText),
-            };
-        }
-        if (!selection.isCloudSyncSelected) return null;
-        if (selection.isCloudKitSyncSelected) {
-            const details = getCloudKitStatusDetails(state.cloudKitAccountStatus, tr);
-            return {
-                kind: 'cloudkit',
-                help: { title: 'iCloud Sync', text: details.helpText, status: `${tr('settings.syncMobile.accountStatus')}: ${details.label}` },
-                syncNow: action(
-                    t('settings.syncNow'), tr('settings.syncMobile.readAndMergeTheLatestCloudkitDataNow'),
-                    !isSyncing && details.syncEnabled, details.syncEnabled, isSyncing,
-                ),
-                lastSync: lastSyncCard(t, current.transport.redactText),
-            };
-        }
-        if (selection.isSelfHostedSyncSelected) {
+        if (state.syncBackend === 'cloud') {
             const url = draft.url ?? state.cloudUrl;
             const token = draft.token ?? state.cloudToken;
             const form = getSyncSelfHostedFormState(url, token, isValidCloudSyncToken);
@@ -875,179 +689,28 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 lastSync: lastSyncCard(t, current.transport.redactText),
             };
         }
-        if (selection.isDropboxSyncSelected) {
-            const configured = p.dropboxConfigured;
-            return {
-                kind: 'dropbox',
-                title: tr('settings.dropboxAppKey'),
-                description: tr('settings.syncMobile.oauthWithDropboxAppFolderAccessMindwtrSyncsAppsMindwtr'),
-                redirect: `${tr('settings.dropboxRedirectUri')}: ${host.dropbox?.redirectUri() ?? ''}`,
-                notConfigured: configured ? null : tr('settings.syncMobile.dropboxAppKeyIsNotConfiguredForThisBuild'),
-                status: dropboxConnected ? tr('settings.syncMobile.statusConnected') : tr('settings.syncMobile.statusNotConnected'),
-                connected: dropboxConnected,
-                connect: action(
-                    dropboxConnected ? tr('settings.dropboxDisconnect') : tr('settings.dropboxConnect'),
-                    dropboxConnected
-                        ? tr('settings.syncMobile.revokeAppTokenAndRemoveLocalAuth')
-                        : tr('settings.syncMobile.openDropboxOauthSignInInBrowser'),
-                    !dropboxBusy && configured, configured, dropboxBusy,
-                ),
-                test: action(
-                    t('settings.testConnection'), t('settings.dropboxTestHint'),
-                    !isTestingConnection && configured && dropboxConnected, dropboxConnected, isTestingConnection,
-                ),
-                syncNow: action(
-                    t('settings.syncNow'), tr('settings.syncMobile.readAndMergeDropboxData'),
-                    !isSyncing && configured && dropboxConnected, dropboxConnected, isSyncing,
-                ),
-                lastSync: lastSyncCard(t, current.transport.redactText),
-            };
-        }
         return null;
     };
 
-    const isUnlockOnlyAction = (target: { type?: unknown; flow?: unknown; field?: unknown }) => (
-        target.type === 'open' || target.type === 'submit' ? target.flow === 'unlock'
-            : target.type === 'typed' ? target.field === 'current'
-                : target.type === 'cancel' || target.type === 'decline' || target.type === 'retry'
-    );
-    const encryptionMode = (current: Screen) => current.host.encryption.mode
-        ?? (current.host.encryption.unlockOnly === true ? 'unlock-only' : 'full');
-    const hasProvenWebDavBackend = (current: Screen) => {
-        const proven = current.transport.getProven();
-        return current.transport.getState().syncBackend === 'webdav' && proven.backend === 'webdav' && !proven.pending;
-    };
-    const selectedEncryptionTarget = (current: Screen): 'webdav' | 'local' | 'dropbox' | 'file' | null => {
-        const dropbox = current.transport.getProven();
-        if (encryptionMode(current) === 'saved-dropbox' && current.host.dropbox
-            && current.transport.getState().syncBackend === 'cloud' && current.transport.getState().cloudProvider === 'dropbox'
-            && dropbox.backend === 'cloud' && dropbox.cloudProvider === 'dropbox' && !dropbox.pending) return 'dropbox';
-        if (hasProvenWebDavBackend(current)) return 'webdav';
-        const proven = current.transport.getProven();
-        if (encryptionMode(current) === 'saved-webdav-or-local' && current.transport.getState().syncBackend === 'file'
-            && proven.backend === 'file' && !proven.pending) return 'file';
-        return encryptionMode(current) === 'saved-webdav-or-local'
-            && current.transport.getState().syncBackend === 'off' && proven.backend === 'off' && !proven.pending
-            && current.card?.getState().pendingFirstSync ? 'local' : null;
-    };
-    const hasAllWebDavTransitions = (current: Screen) => (
-        encryptionMode(current) === 'saved-webdav' || encryptionMode(current) === 'saved-webdav-or-local' || encryptionMode(current) === 'saved-dropbox'
-    );
-    const refuseSelectedEncryptionTarget = async (current: Screen, captured: 'webdav' | 'local' | 'dropbox' | 'file' | null, revision: string) => {
-        await settle(current);
-        const snapshot = await readConfigSnapshot(current.host), stored = snapshot.backend;
-        const durable = stored == null || stored.trim() === 'off' ? 'local'
-            : stored.trim() === 'webdav' ? 'webdav'
-                : stored.trim() === 'file' && encryptionMode(current) === 'saved-webdav-or-local' ? 'file'
-                : stored.trim() === 'cloud' && snapshot.cloudProvider === 'dropbox' && encryptionMode(current) === 'saved-dropbox' ? 'dropbox' : null;
-        const refused = snapshot.revision !== revision
-            ? fail('STALE_REVISION', 'The stored sync configuration changed since this form was read; read the screen again')
-            : !captured || current.pending.size > 0 || durable !== captured || selectedEncryptionTarget(current) !== captured
-                ? fail('ACTION_FAILED', 'This action requires its saved backend without a staged selection') : null;
-        if (refused) {
-            try {
-                await current.host.log.info('Native encryption selected target refused', {
-                    scope: 'native-sync', force: true,
-                    extra: { releaseCheck: 'v1.3.5/native-encryption-target-guard', outcome: 'refused' },
-                });
-            } catch {
-
-            }
-        }
-        return refused;
-    };
-    const canUnlock = (current: Screen) => {
-        const card = current.card?.getState();
-        return card?.state === 'remote-encrypted-no-key' && !card.incompleteTransition;
-    };
-    const canEnable = (current: Screen) => {
-        const card = current.card?.getState();
-        if (card?.state === 'remote-plaintext') return card.incompleteTransitionKind === null && selectedEncryptionTarget(current) !== 'local';
-        return card?.state === 'off' && !card.partlyEncrypted
-            && (card.incompleteTransitionKind === null || card.incompleteTransitionKind === 'enable');
-    };
-    const canChange = (current: Screen) => {
-        const card = current.card?.getState();
-        return card?.state === 'enabled' && !card.partlyEncrypted
-            && (card.incompleteTransitionKind === null || card.incompleteTransitionKind === 'change-passphrase');
-    };
     const canUpgrade = (current: Screen) => {
         const card = current.card?.getState();
         return card !== undefined && isSyncEncryptionUpgradeAvailable(card);
     };
-    const canDisable = (current: Screen) => {
-        const card = current.card?.getState();
-        return (card?.state === 'enabled' || card?.state === 'remote-plaintext') && !card.partlyEncrypted
-            && (card.incompleteTransitionKind === null || card.incompleteTransitionKind === 'disable');
-    };
-    const canAbandon = (current: Screen) => {
-        const kind = current.card?.getState().incompleteTransitionKind;
-        return kind === 'enable' || hasAllWebDavTransitions(current)
-            && (kind === 'disable' || kind === 'change-passphrase');
-    };
-    const canRecheck = (current: Screen) => {
-        const card = current.card?.getState();
-        return card?.state === 'off' && card.partlyEncrypted && !card.incompleteTransition;
-    };
-    const selectedEncryptionActionAllowed = (current: Screen, target: { type?: unknown; flow?: unknown; field?: unknown }): boolean => {
-        const mode = encryptionMode(current);
-        if (mode === 'full') return true;
-        const location = selectedEncryptionTarget(current);
-        if (!location) return false;
-        if (location === 'local') {
-            if (target.type === 'retry' || target.type === 'cancel') return true;
-            const card = current.card?.getState();
-            if (card?.incompleteTransition) return false;
-            if (target.type === 'open' || target.type === 'submit') {
-                return target.flow === 'enable' ? canEnable(current)
-                    : target.flow === 'disable' && (card?.state === 'enabled' || card?.state === 'remote-plaintext') && canDisable(current);
-            }
-            return target.type === 'typed' && card?.flow === 'enable' && canEnable(current)
-                && (target.field === 'next' || target.field === 'confirm');
-        }
-        if (mode === 'unlock-only') return isUnlockOnlyAction(target)
-            && (canUnlock(current) || target.type === 'retry' || target.type === 'cancel');
-        if (target.type === 'retry' || target.type === 'cancel') return true;
-        if (target.type === 'open' || target.type === 'submit') {
-            return target.flow === 'unlock' ? canUnlock(current)
-                : target.flow === 'enable' ? canEnable(current)
-                    : (target.flow === 'upgrade' || (target.type === 'submit' && target.flow === 'upgrade-trusted-local'))
-                        ? hasAllWebDavTransitions(current) && canUpgrade(current)
-                    : target.flow === 'change' ? hasAllWebDavTransitions(current) && canChange(current)
-                        : target.flow === 'disable' ? hasAllWebDavTransitions(current) && canDisable(current)
-                            : target.flow === 'abandon' && canAbandon(current);
-        }
-        if (target.type === 'typed') {
-            const flow = current.card?.getState().flow;
-            return flow === 'upgrade' ? target.field === 'current' && hasAllWebDavTransitions(current) && canUpgrade(current)
-                : flow === 'unlock' ? target.field === 'current' && canUnlock(current)
-                : flow === 'enable' ? (target.field === 'next' || target.field === 'confirm') && canEnable(current)
-                    : flow === 'change' && hasAllWebDavTransitions(current) && canChange(current)
-                        && (target.field === 'current' || target.field === 'next' || target.field === 'confirm');
-        }
-        return target.type === 'decline' ? canUnlock(current)
-            : target.type === 'recheck' && canRecheck(current);
-    };
-
     const buildEncryption = (current: Screen): NativeSyncEncryptionCard | null => {
         const card = current.card?.getState();
         if (!card) return null;
         const t = deps.t();
-        const language = deps.language();
         const rows: NativeSyncEncryptionRow[] = [];
         const text = (value: string, tone: 'label' | 'description' | 'warning' | 'danger' = 'description') => rows.push({ kind: 'text', text: value, tone });
-        const mode = encryptionMode(current);
         const act = (label: string, target: NativeSyncEncryptionAction, disabled = false) => {
-            if (!selectedEncryptionActionAllowed(current, target)) return;
             rows.push({ kind: 'action', label, action: target, enabled: !(disabled || card.busy), busy: card.busy });
         };
         const field = (label: string, name: SyncEncryptionPassphraseField) => {
-            if (!selectedEncryptionActionAllowed(current, { type: 'typed', field: name })) return;
-            rows.push({ kind: 'field', field: name, label, secure: mode !== 'full' || !card.revealed,
+            rows.push({ kind: 'field', field: name, label, secure: !card.revealed,
                 maxLength: SYNC_ENCRYPTION_PASSPHRASE_MAX_LENGTH, tooLong: t('settings.syncEncryptionPassphraseTooLong') });
         };
         const reveal = () => {
-            if (mode === 'full') rows.push({ kind: 'reveal', label: t('settings.syncEncryptionShowPassphrase'), revealed: card.revealed, action: { type: 'reveal' } });
+            rows.push({ kind: 'reveal', label: t('settings.syncEncryptionShowPassphrase'), revealed: card.revealed, action: { type: 'reveal' } });
         };
         const { errorMessage, reconciliationSummary, progressLabel, warningMessage } = getSyncEncryptionCardMessages(card, t);
         const error = () => {
@@ -1093,7 +756,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             text(card.state === 'remote-plaintext' ? t('settings.syncEncryptionRemotePlaintextDesc') : t('settings.syncEncryptionDesc'));
             if (card.flow === 'none') {
 
-
                 if (card.state === 'enabled') act(t('settings.syncEncryptionChange'), { type: 'open', flow: 'change' });
                 if (card.state === 'remote-plaintext') act(t('settings.syncEncryptionEncryptLocation'), { type: 'open', flow: 'enable' });
                 act(t('settings.syncEncryptionDisable'), { type: 'open', flow: 'disable' });
@@ -1137,7 +799,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 reveal();
                 act(t('settings.syncEncryptionUnlock'), { type: 'submit', flow: 'unlock' }, !card.currentPassphrase);
                 act(t('settings.syncEncryptionDecline'), { type: 'decline' });
-                if (mode !== 'full') act(t('common.cancel'), { type: 'cancel' });
             }
         }
         if (card.flow === 'none' && canUpgrade(current)) {
@@ -1165,21 +826,15 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         if (progressLabel) text(progressLabel);
         if (warningMessage) text(warningMessage, 'warning');
 
-
         if (card.flow === 'none') error();
 
-
         if (card.flow !== 'abandon' && card.incompleteTransition) act(t('settings.syncEncryptionAbandon'), { type: 'open', flow: 'abandon' });
-        if (mode !== 'full' && mode !== 'unlock-only' && current.transport.getState().syncBackend !== 'off'
-            && selectedEncryptionTarget(current) === null) {
-            text(t('settings.syncEncryptionFinishSetupFirst'));
-        }
         return {
             title: t('settings.syncEncryption'),
             guide: {
                 title: t('settings.syncEncryptionGuideTitle'),
                 description: t('settings.syncEncryptionGuideDesc'),
-                url: getDocsGuideUrl('data-sync/', language, 'sync-encryption'),
+                url: getDocsGuideUrl('data-sync/', 'sync-encryption'),
             },
             rows,
         };
@@ -1189,14 +844,8 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         const t = deps.t();
         const tr = createSyncSettingsTranslator(t);
         const state = current.transport.getState();
-        const p = params(current.host);
-        const selection = resolveSyncBackendSelection({
-            syncBackend: state.syncBackend,
-            cloudProvider: state.cloudProvider,
-            isFossBuild: p.isFossBuild,
-            supportsCloudKit: p.supportsNativeICloudSync,
-        });
-        const groups = getSyncBackendGroups({ t, isFossBuild: p.isFossBuild, supportsCloudKit: p.supportsNativeICloudSync });
+        const selection = resolveSyncBackendSelection({ syncBackend: state.syncBackend });
+        const groups = getSyncBackendGroups({ t });
         const selected = (option: SyncSettingsBackendOption) => isSyncBackendOptionSelected(option, state.syncBackend, selection);
         const group = groups.find((entry) => entry.options.some(selected));
         const settings = useTaskStore.getState().settings;
@@ -1206,15 +855,14 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             revision: `${deps.dataRevision()}:${deps.language()}:${deps.systemLocale() ?? ''}:${current.generation}`,
             configRevision: current.configRevision,
             title: t('settings.sync'),
-            gettingStarted: buildGettingStartedRow(t, deps.language()),
             backend: {
                 title: t('settings.syncBackend'),
-                current: getSyncBackendCurrentLabel(state.syncBackend, selection, t),
+                current: getSyncBackendCurrentLabel(state.syncBackend, t),
                 hint: t('settings.syncBackendChoiceHint'),
                 options: getSyncBackendOptions(groups).map((option) => ({ option, label: getSyncBackendOptionLabel(option, t), selected: selected(option) })),
                 group: group ? { title: group.title, description: group.description } : null,
             },
-            guide: { title: t('settings.syncSetupGuideTitle'), description: t('settings.syncSetupGuideDesc'), url: getDocsGuideUrl('data-sync/', deps.language()) },
+            guide: { title: t('settings.syncSetupGuideTitle'), description: t('settings.syncSetupGuideDesc'), url: getDocsGuideUrl('data-sync/') },
             off: state.syncBackend === 'off' ? { title: t('settings.syncOff'), description: t('settings.syncOffDesc') } : null,
             panel: buildPanel(current, draft),
             encryption: buildEncryption(current),
@@ -1241,11 +889,10 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 enabled: !state.isSyncing,
             },
             disclosure: { closed: '▸', open: '▾' },
-            busy: { syncing: state.isSyncing, testing: state.isTestingConnection, dropbox: state.dropboxBusy, encryption: card?.busy === true },
+            busy: { syncing: state.isSyncing, testing: state.isTestingConnection,  encryption: card?.busy === true },
             missingFiles: current.question ? missingFilesPrompt(current.question) : null,
         };
     };
-
 
     const openedScreen = (): { ok: true; value: Screen } | NativeHostResult<never> => {
         const ready = deps.readiness();
@@ -1253,7 +900,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         if (!screen || screen.opening) return fail('ACTION_FAILED', 'Open Settings › Sync first (openSyncSettings), and wait for it');
         return { ok: true, value: screen };
     };
-
 
     const running = new Map<string, { identity: string; startedAt: number; result: Promise<NativeHostResult<NativeSyncCommandResult>> }>();
     const finished = new Map<string, { identity: string; value: NativeSyncCommandResult }>();
@@ -1263,7 +909,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         for (const current of new Set([...closedRetirementScreens, ...(screen ? [screen] : [])])) {
             const transport = current.transport.getState(), card = current.card?.getState();
             const owed = current.opening || current.effectsQueued || current.pending.size > 0
-                || transport.isSyncing || transport.isTestingConnection || transport.dropboxBusy
+                || transport.isSyncing || transport.isTestingConnection
                 || current.transport.getProven().pending || card?.busy === true
                 || card?.pendingFirstSync === true || (card !== undefined && card.flow !== 'none');
             const unknown = current.retirementUncertain || (!current.opening && current.configRevision === '')
@@ -1274,7 +920,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         }
         return { pending, uncertain };
     });
-
 
     const screenActionReceipt = (
         requestId: string,
@@ -1288,7 +933,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
 
         return done ? { ok: true, value: done.value } : null;
     };
-
 
     const runScreenAction = (
         requestId: string,
@@ -1329,7 +973,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         return result;
     };
 
-
     const refuseStaleConfiguration = async (current: Screen, revision: string): Promise<NativeHostResult<never> | null> => (
         await readConfigRevision(current.host) === revision
             ? null
@@ -1337,7 +980,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
     );
 
     const isRequestId = (value: unknown): value is string => typeof value === 'string' && deps.requestIdPattern.test(value);
-
 
     const isOffAlready = async (current: Screen): Promise<boolean> => {
         const proven = current.transport.getProven();
@@ -1348,7 +990,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         return stored === 'off';
     };
 
-
     const panelAction = (current: Screen, pick: 'save' | 'syncNow' | 'test', draft: Draft) => {
         const panel = buildPanel(current, draft);
         if (!panel) return null;
@@ -1356,12 +997,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         return control?.enabled ? panel : null;
     };
 
-    const webdavSettings = (current: Screen, fields: NativeSyncWebDavFields): SyncSettingsWebDavFields => ({
-        allowInsecureHttp: fields.allowInsecureHttp,
-        password: fields.password ?? current.transport.getState().webdavPassword,
-        url: fields.url,
-        username: fields.username,
-    });
     const selfHostedSettings = (current: Screen, fields: NativeSyncSelfHostedFields): SyncSettingsSelfHostedFields => ({
         allowInsecureHttp: fields.allowInsecureHttp,
         token: fields.token ?? current.transport.getState().cloudToken,
@@ -1370,31 +1005,22 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
 
     return {
 
-
         async openSyncSettings(): Promise<NativeHostResult<NativeSyncSettings & NativeSyncCommandResult>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
             const host = deps.host();
             if (!host) return fail('ACTION_FAILED', 'Sync is not available on this host yet');
-            if (host.encryption.mode !== undefined
-                && ((host.encryption.mode !== 'saved-webdav-enable-unlock' && host.encryption.mode !== 'saved-webdav'
-                    && host.encryption.mode !== 'saved-webdav-or-local' && host.encryption.mode !== 'saved-dropbox')
-                    || host.encryption.unlockOnly !== undefined)) {
-                return fail('ACTION_FAILED', 'The selected sync encryption mode cannot be combined with unlockOnly');
-            }
             const current = await openScreen(host);
 
             if (screen !== current) return fail('ACTION_FAILED', 'Settings › Sync closed or opened again before it finished opening');
             return { ok: true, value: { ...buildView(current, {}), toasts: takeToasts() } };
         },
 
-
         closeSyncSettings(): NativeHostResult<null> {
             closeScreen();
             takeToasts();
             return { ok: true, value: null };
         },
-
 
         getSyncSettings(input: { draft?: Draft } = {}): NativeHostResult<NativeSyncSettings> {
             const opened = openedScreen();
@@ -1407,7 +1033,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             }
             return { ok: true, value: buildView(opened.value, draft as Draft) };
         },
-
 
         async selectSyncBackend(input: { requestId: string; option: SyncSettingsBackendOption }): Promise<NativeHostResult<NativeSyncCommandResult>> {
             const opened = openedScreen();
@@ -1436,25 +1061,12 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                             writeError = error;
                         }
 
-
                         const saved = await durableSave();
                         if (writeFailed) throw writeError;
                         if (!saved.ok) return saved;
-                        if (current.host.platform.os === 'ios') {
-                            try {
-                                await current.host.log.info('Native Sync Off durably acknowledged', {
-                                    scope: 'native-sync', force: true,
-                                    extra: { releaseCheck: 'v1.3.5/native-sync-off-durable', operation: 'off', outcome: 'confirmed' },
-                                });
-                            } catch {
-
-                            }
-                        }
                         return undefined;
                     }
-                    case 'dropbox':
                     case 'selfhosted':
-                    case 'cloudkit':
                         return current.transport.handleSelectCloudProvider(input.option);
                     default:
                         return current.transport.handleSelectSyncBackend(input.option);
@@ -1462,80 +1074,59 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             });
         },
 
-
         async saveSyncBackend(input: {
             requestId: string;
 
             revision: string;
-            webdav?: NativeSyncWebDavFields;
             selfHosted?: NativeSyncSelfHostedFields;
         }): Promise<NativeHostResult<NativeSyncCommandResult>> {
             const opened = openedScreen();
             if (!opened.ok) return opened;
             const current = opened.value;
-            const webdav = isObjectRecord(input) && input.webdav !== undefined ? readWebDavFields(input.webdav) : null;
             const selfHosted = isObjectRecord(input) && input.selfHosted !== undefined ? readSelfHostedFields(input.selfHosted) : null;
-            if (!isObjectRecord(input) || !isRequestId(input.requestId) || !isText(input.revision, 100) || Boolean(webdav) === Boolean(selfHosted)) {
-                return fail('INVALID_INPUT', 'A request UUID, the form\'s configRevision and the shown form\'s fields (webdav or selfHosted) are required');
+            if (!isObjectRecord(input) || !isRequestId(input.requestId) || !isText(input.revision, 100) || !selfHosted) {
+                return fail('INVALID_INPUT', 'A request UUID, the form\'s configRevision and the shown form\'s fields are required');
             }
-            const kind = webdav ? 'webdav' : 'selfhosted';
-            const panel = panelAction(current, 'save', webdav ? { url: webdav.url } : { url: selfHosted!.url, token: selfHosted!.token });
-            if (!panel || panel.kind !== kind) return fail('ACTION_FAILED', 'That form\'s Save is not available now; read the screen again');
-            const identity = ['saveSyncBackend', input.revision, fieldsPrint(webdav ?? selfHosted)];
+            const panel = panelAction(current, 'save', { url: selfHosted.url, token: selfHosted.token });
+            if (panel?.kind !== 'selfhosted') return fail('ACTION_FAILED', 'That form\'s Save is not available now; read the screen again');
+            const identity = ['saveSyncBackend', input.revision, fieldsPrint(selfHosted)];
             return runScreenAction(input.requestId, identity, current, async () => {
                 const stale = await refuseStaleConfiguration(current, input.revision);
                 if (stale) return stale;
-                return webdav
-                    ? current.transport.handleSaveWebDavSettings(webdavSettings(current, webdav))
-                    : current.transport.handleSaveSelfHostedSettings(selfHostedSettings(current, selfHosted!));
+                return current.transport.handleSaveSelfHostedSettings(selfHostedSettings(current, selfHosted));
             });
         },
-
 
         async syncNow(input: {
             requestId: string;
 
             revision?: string;
-            webdav?: NativeSyncWebDavFields;
             selfHosted?: NativeSyncSelfHostedFields;
         }): Promise<NativeHostResult<NativeSyncCommandResult>> {
             const opened = openedScreen();
             if (!opened.ok) return opened;
             const current = opened.value;
             const kind = buildPanel(current, {})?.kind;
-            const webdav = isObjectRecord(input) && input.webdav !== undefined ? readWebDavFields(input.webdav) : null;
             const selfHosted = isObjectRecord(input) && input.selfHosted !== undefined ? readSelfHostedFields(input.selfHosted) : null;
-            const withFields = kind === 'webdav' || kind === 'selfhosted';
-            const fieldsOk = kind === 'webdav' ? Boolean(webdav) && input.selfHosted === undefined
-                : kind === 'selfhosted' ? Boolean(selfHosted) && input.webdav === undefined
-                    : input?.webdav === undefined && input?.selfHosted === undefined;
+            const withFields = kind === 'selfhosted';
+            const fieldsOk = withFields ? Boolean(selfHosted) : input?.selfHosted === undefined;
             if (!isObjectRecord(input) || !isRequestId(input.requestId) || !fieldsOk
-                || (withFields ? !isText(input.revision, 100) : kind === 'file' ? input.revision !== undefined && (!isText(input.revision, 100) || !input.revision) : input.revision !== undefined)) {
-                return fail('INVALID_INPUT', 'A request UUID, and the WebDAV or self-hosted form\'s fields with its configRevision when that form shows, are required');
+                || (withFields || input.revision !== undefined) && (!isText(input.revision, 100) || !input.revision)) {
+                return fail('INVALID_INPUT', 'A request UUID, and the self-hosted form\'s fields with its configRevision when that form shows, are required');
             }
-            const draft = webdav ? { url: webdav.url } : selfHosted ? { url: selfHosted.url, token: selfHosted.token } : {};
+            const draft = selfHosted ? { url: selfHosted.url, token: selfHosted.token } : {};
             if (!panelAction(current, 'syncNow', draft)) return fail('ACTION_FAILED', 'Sync now is not available now; read the screen again');
-            const identity = ['syncNow', kind, input.revision ?? null, fieldsPrint(webdav ?? selfHosted)];
+            const identity = ['syncNow', kind, input.revision ?? null, fieldsPrint(selfHosted)];
             return runScreenAction(input.requestId, identity, current, async () => {
-                if (withFields || kind === 'file' && input.revision !== undefined) {
-                    const stale = await refuseStaleConfiguration(current, input.revision!);
+                if (input.revision !== undefined) {
+                    const stale = await refuseStaleConfiguration(current, input.revision);
                     if (stale) return stale;
                 }
-                switch (kind) {
-                    case 'webdav':
-                        return current.transport.handleSync({ backend: 'webdav', webdav: webdavSettings(current, webdav!) });
-                    case 'selfhosted':
-                        return current.transport.handleSync({ backend: 'cloud', cloud: selfHostedSettings(current, selfHosted!), cloudProvider: 'selfhosted' });
-                    case 'file':
-                        return current.transport.handleSync({ backend: 'file' });
-                    case 'dropbox':
-                        return current.transport.handleSync({ backend: 'cloud', cloudProvider: 'dropbox' });
-                    default:
-                        return current.transport.handleSync({ backend: 'cloudkit', cloudProvider: 'cloudkit' });
-                }
+                return kind === 'selfhosted'
+                    ? current.transport.handleSync({ backend: 'cloud', cloud: selfHostedSettings(current, selfHosted!), cloudProvider: 'selfhosted' })
+                    : current.transport.handleSync({ backend: 'file' });
             });
         },
-
 
         answerSyncMissingFiles(input: { questionId: string; continue: boolean }): NativeHostResult<null> {
             const opened = openedScreen();
@@ -1549,7 +1140,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             current.question.answer(input.continue);
             return { ok: true, value: null };
         },
-
 
         async continueSyncWithoutFiles(input: { requestId: string; questionId: string }): Promise<NativeHostResult<NativeSyncCommandResult>> {
             const opened = openedScreen();
@@ -1575,24 +1165,16 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             });
         },
 
-
         async testSyncConnection(input: {
-            webdav?: NativeSyncWebDavFields;
-            selfHosted?: NativeSyncSelfHostedFields;
-        } = {}): Promise<NativeHostResult<NativeSyncCommandResult>> {
+            selfHosted: NativeSyncSelfHostedFields;
+        }): Promise<NativeHostResult<NativeSyncCommandResult>> {
             const opened = openedScreen();
             if (!opened.ok) return opened;
             const current = opened.value;
-            const kind = buildPanel(current, {})?.kind;
-            const webdav = isObjectRecord(input) && input.webdav !== undefined ? readWebDavFields(input.webdav) : null;
             const selfHosted = isObjectRecord(input) && input.selfHosted !== undefined ? readSelfHostedFields(input.selfHosted) : null;
-            const fieldsOk = kind === 'webdav' ? Boolean(webdav) : kind === 'selfhosted' ? Boolean(selfHosted) : kind === 'dropbox' && !webdav && !selfHosted;
-            if (!isObjectRecord(input) || !fieldsOk) return fail('INVALID_INPUT', 'The WebDAV or self-hosted form\'s fields, or nothing for Dropbox, are required');
-            const draft = webdav ? { url: webdav.url } : selfHosted ? { url: selfHosted.url, token: selfHosted.token } : {};
-            if (!panelAction(current, 'test', draft)) return fail('ACTION_FAILED', 'Test connection is not available now; read the screen again');
-            if (kind === 'webdav') await current.transport.handleTestConnection('webdav', { webdav: webdavSettings(current, webdav!) });
-            else if (kind === 'selfhosted') await current.transport.handleTestConnection('cloud', { cloud: selfHostedSettings(current, selfHosted!), cloudProvider: 'selfhosted' });
-            else await current.transport.handleTestDropboxConnection();
+            if (!selfHosted) return fail('INVALID_INPUT', 'The self-hosted form\'s fields are required');
+            if (!panelAction(current, 'test', { url: selfHosted.url, token: selfHosted.token })) return fail('ACTION_FAILED', 'Test connection is not available now; read the screen again');
+            await current.transport.handleTestConnection({ cloud: selfHostedSettings(current, selfHosted), cloudProvider: 'selfhosted' });
             await settle(current);
             return { ok: true, value: { toasts: takeToasts() } };
         },
@@ -1613,39 +1195,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             });
         },
 
-
-        async connectDropbox(input: { requestId: string }): Promise<NativeHostResult<NativeSyncCommandResult>> {
-            const opened = openedScreen();
-            if (!opened.ok) return opened;
-            const current = opened.value;
-            if (!isObjectRecord(input) || !isRequestId(input.requestId)) return fail('INVALID_INPUT', 'A request UUID is required');
-            if (!current.host.dropbox) return fail('ACTION_FAILED', 'Dropbox is not available on this host yet');
-            const panel = buildPanel(current, {});
-            if (panel?.kind !== 'dropbox' || !panel.connect.enabled) return fail('ACTION_FAILED', 'Connect Dropbox is not available now; read the screen again');
-            return runScreenAction(input.requestId, ['connectDropbox'], current, () => {
-
-                if (panel.connected) return undefined;
-                return current.transport.handleConnectDropbox();
-            });
-        },
-
-
-        async disconnectDropbox(input: { requestId: string }): Promise<NativeHostResult<NativeSyncCommandResult>> {
-            const opened = openedScreen();
-            if (!opened.ok) return opened;
-            const current = opened.value;
-            if (!isObjectRecord(input) || !isRequestId(input.requestId)) return fail('INVALID_INPUT', 'A request UUID is required');
-            if (!current.host.dropbox) return fail('ACTION_FAILED', 'Dropbox is not available on this host yet');
-            const panel = buildPanel(current, {});
-            if (panel?.kind !== 'dropbox' || !panel.connect.enabled) return fail('ACTION_FAILED', 'Disconnect Dropbox is not available now; read the screen again');
-            return runScreenAction(input.requestId, ['disconnectDropbox'], current, () => {
-
-                if (!panel.connected) return undefined;
-                return current.transport.handleDisconnectDropbox();
-            });
-        },
-
-
         async setSyncPreference(input: { requestId: string; key: SyncPreferenceKey; value: boolean }): Promise<NativeHostResult<{ changed: boolean }>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -1662,7 +1211,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 return settleWrite(written, { changed: true });
             });
         },
-
 
         async runSyncEncryptionAction(input: {
             requestId?: string;
@@ -1684,16 +1232,11 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             if (type === 'typed' && typeof target!.value === 'string' && target!.value.length > SYNC_ENCRYPTION_PASSPHRASE_MAX_LENGTH) {
                 return fail('INVALID_INPUT', deps.t()('settings.syncEncryptionPassphraseTooLong'));
             }
-            const mode = encryptionMode(current);
-            const selected = mode !== 'full';
-            const savedWebDav = mode === 'saved-webdav-enable-unlock' || hasAllWebDavTransitions(current);
-            const capturedTarget = selectedEncryptionTarget(current);
-            const needsRequest = type === 'submit' || type === 'decline'
-                || savedWebDav && type === 'recheck';
+            const needsRequest = type === 'submit' || type === 'decline';
             if (!valid || (needsRequest ? !isRequestId(input.requestId) : input.requestId !== undefined)) {
-                return fail('INVALID_INPUT', 'An encryption card action is required; an owned submit, decline or selected recheck takes a request UUID');
+                return fail('INVALID_INPUT', 'An encryption card action is required; a submit or decline takes a request UUID');
             }
-            if ((selected || input.revision !== undefined) && (!isText(input.revision, 100) || !input.revision)) {
+            if (input.revision !== undefined && (!isText(input.revision, 100) || !input.revision)) {
                 return fail('INVALID_INPUT', 'An encryption action requires a nonempty configuration revision of at most 100 characters');
             }
             if (!card) return fail('ACTION_FAILED', 'This backend has no encryption card; read the screen again');
@@ -1706,39 +1249,10 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             const identity = ['encryption', target, ...capturedFields,
                 ...(input.revision === undefined ? [] : [input.revision])];
 
-
-            if (savedWebDav && type === 'recheck') {
-                const receipt = screenActionReceipt(input.requestId!, fingerprint(identity));
-                if (receipt) {
-                    if ('ok' in receipt && !receipt.ok) return receipt;
-                    await settle(current);
-                    const stale = await refuseStaleConfiguration(current, input.revision!);
-                    if (stale) return stale;
-                    const refused = await refuseSelectedEncryptionTarget(current, 'webdav', input.revision!);
-                    if (refused) return refused;
-                    const result = await receipt;
-                    return result.ok ? { ok: true, value: { ...result.value, passphrase: null } } : result;
-                }
-            }
-            if (selected && !selectedEncryptionActionAllowed(current, target!)) {
-                return fail('ACTION_FAILED', mode === 'unlock-only'
-                    ? 'This host only supports unlocking saved WebDAV encryption'
-                    : 'This encryption action is not available for the selected sync location');
-            }
             const refuseSelectedConfiguration = async (): Promise<NativeHostResult<never> | null> => {
-                if (selected) await settle(current);
                 if (input.revision !== undefined) {
                     const stale = await refuseStaleConfiguration(current, input.revision);
                     if (stale) return stale;
-                }
-                if (selected) {
-                    const refused = await refuseSelectedEncryptionTarget(current, capturedTarget, input.revision!);
-                    if (refused) return refused;
-                    if (type !== 'retry' && type !== 'cancel' && !selectedEncryptionActionAllowed(current, target!)) {
-                        return fail('ACTION_FAILED', mode === 'unlock-only'
-                            ? 'This WebDAV location is not available for passphrase unlock'
-                            : 'This encryption action is not available for the selected sync location');
-                    }
                 }
                 const actualFields = printCardFields();
                 if (screen !== current || current.card !== card || card.getState().flow !== capturedFlow
@@ -1758,12 +1272,12 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
             if ((type === 'generate' || type === 'submit' || type === 'decline' || type === 'recheck') && !current.host.encryption.transitions) {
                 return fail('ACTION_FAILED', 'Sync encryption is not available on this host yet');
             }
-            if (!needsRequest && (selected || input.revision !== undefined)) {
+            if (!needsRequest && input.revision !== undefined) {
                 const refused = await refuseSelectedConfiguration();
                 if (refused) return refused;
             }
             const answer = (passphrase: string | null = null) => ({ ok: true as const, value: { toasts: takeToasts(), passphrase } });
-            if (type === 'recheck' && !savedWebDav) {
+            if (type === 'recheck') {
                 await card.recheckLocation();
                 return answer();
             }
@@ -1789,7 +1303,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 default: {
                     const run = type === 'decline'
                         ? () => card.decline()
-                        : type === 'recheck' ? () => card.recheckLocation()
                         : target!.flow === 'upgrade' ? () => card.submitUpgrade()
                             : target!.flow === 'upgrade-trusted-local' ? () => card.submitUpgradeTrustedLocal()
                             : target!.flow === 'enable' ? () => card.submitEnable()
@@ -1798,8 +1311,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                                     : target!.flow === 'abandon' ? () => card.submitAbandon()
                                         : () => card.submitUnlock();
                     const result = await runScreenAction(input.requestId!, identity, current, async () => {
-                        try {
-                            if (selected || input.revision !== undefined) {
+                            if (input.revision !== undefined) {
                                 const refused = await refuseSelectedConfiguration();
                                 if (refused) return refused;
                             }
@@ -1807,10 +1319,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                                 ? target!.flow === 'enable' ? 'encrypt' : target!.flow === 'disable' ? 'turn-off' : null : null;
                             await run();
                             if (plaintextChoice) logPlaintextLocationChoice(current.host, plaintextChoice, card.getState().state);
-                        } finally {
-
-                            if (selected && type === 'submit') card.clearPassphrases();
-                        }
                     });
                     return result.ok ? { ok: true, value: { ...result.value, passphrase: null } } : result;
                 }

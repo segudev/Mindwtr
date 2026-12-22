@@ -109,12 +109,6 @@ export function createProjectStatusMethods(deps: {
                 : fail('INVALID_INPUT', 'Project status options exceed the bounded native response');
         },
 
-        probeProjectStatusOutcome(input: NativeProjectStatusRequest): NativeHostResult<NativeProjectStatusResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project status outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded Project status request is required');
-        },
 
         prepareProjectStatus(input: NativeProjectStatusRequest): NativeHostResult<NativeProjectStatusPreparation> {
             const ready = deps.readiness();
@@ -143,12 +137,6 @@ export function createProjectStatusMethods(deps: {
                 : fail('INVALID_INPUT', 'Project status edit exceeds the bounded journal');
         },
 
-        validatePreparedProjectStatus(input: { request: NativeProjectStatusRequest;
-            prepared: NativePreparedProjectStatus }): NativeHostResult<NativeProjectStatusResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project status request or journal does not match');
-        },
 
         async commitPreparedProjectStatus(input: { request: NativeProjectStatusRequest;
             prepared: NativePreparedProjectStatus }): Promise<NativeHostResult<NativeProjectStatusResult>> {

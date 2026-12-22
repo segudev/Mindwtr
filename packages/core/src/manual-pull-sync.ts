@@ -1,9 +1,5 @@
-
-
-
 import { tFallback } from './i18n';
 import type { MobileSyncService } from './mobile-sync-service';
-
 
 export type ManualPullSyncIndicator = 'success' | 'error' | 'idle';
 export type ManualPullSyncToast = { title: string; message: string; tone: 'warning' | 'info' | 'error'; durationMs?: number };
@@ -28,12 +24,11 @@ const formatCountTemplate = (template: string, count: number) => (
         .replace(/\{\s*count\s*\}/g, String(count))
 );
 
-const getSetupMessage = (backend: string, cloudProvider: string | undefined, t: (key: string) => string) => {
+const getSetupMessage = (backend: string, t: (key: string) => string) => {
     if (backend === 'file') return tFallback(t, 'settings.syncMobile.pleaseSetASyncFolderFirst', 'Please set a sync folder first');
-    if (backend === 'webdav') return tFallback(t, 'settings.syncMobile.pleaseSetAWebdavUrlFirst', 'Please set a WebDAV URL first');
-    if (backend === 'cloudkit') return tFallback(t, 'settings.syncMobile.icloudUnavailable', 'iCloud unavailable');
+
     if (backend === 'cloud') {
-        if (cloudProvider === 'dropbox') return tFallback(t, 'settings.syncMobile.pleaseConnectDropboxFirst', 'Please connect Dropbox first.');
+        
         return tFallback(t, 'settings.syncMobile.pleaseSetASelfHostedUrlFirst', 'Please set a self-hosted URL first');
     }
     return tFallback(t, 'settings.syncMobile.pleaseSetUpSyncFirst', 'Please set up sync first');
@@ -45,17 +40,15 @@ const getErrorMessage = (error: unknown) => {
     return 'Sync failed';
 };
 
-
 export async function runManualPullSync(deps: ManualPullSyncDeps): Promise<ManualPullSyncOutcome> {
     const { t } = deps;
     try {
         const status = await deps.getConfigurationStatus();
 
-
         if ((!status.configured || status.backend === 'off') && deps.getActivityState() !== 'syncing') {
             return { indicator: 'error', toast: {
                 title: tFallback(t, 'common.notice', 'Notice'),
-                message: getSetupMessage(status.backend, status.cloudProvider, t),
+                message: getSetupMessage(status.backend, t),
                 tone: 'warning',
                 durationMs: 3600,
             } };
@@ -63,7 +56,6 @@ export async function runManualPullSync(deps: ManualPullSyncDeps): Promise<Manua
 
         const result = await deps.performSync();
         if (result.skipped === 'offline' || deps.isLikelyOfflineSyncError(result.error)) {
-
 
             const serverUnreachable = result.skipped === 'offline' && result.offlineCause === 'request';
             return { indicator: 'error', toast: {
@@ -142,29 +134,9 @@ export async function runManualPullSync(deps: ManualPullSyncDeps): Promise<Manua
                 message: tFallback(
                     t,
                     'settings.syncFileLockUnavailable',
-                    'Mindwtr cannot safely lock this File Sync location. Re-select the folder, restart or update Mindwtr, or use WebDAV.'
+                    'Mindwtr cannot safely lock this File Sync location. Re-select the folder, restart or update Mindwtr.'
                 ),
                 tone: 'error',
-                durationMs: 6000,
-            } };
-        }
-
-        if (result.success && result.remoteFenceDeferred) {
-            const cleanupDeferred = result.remoteFenceDeferred === 'cleanup';
-            return { indicator: cleanupDeferred ? 'success' : 'idle', toast: {
-                title: tFallback(t, 'common.notice', 'Notice'),
-                message: cleanupDeferred
-                    ? tFallback(
-                        t,
-                        'settings.syncRemoteCleanupDeferred',
-                        'The sync operation completed. Mindwtr could not remove the temporary sync lock, but it expires automatically. No retry is needed.'
-                    )
-                    : tFallback(
-                        t,
-                        'settings.syncRemoteBusy',
-                        'Another compatible Mindwtr device is updating this sync location. Wait for it to finish, then sync again.'
-                    ),
-                tone: 'info',
                 durationMs: 6000,
             } };
         }

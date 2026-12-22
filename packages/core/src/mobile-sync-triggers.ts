@@ -1,6 +1,3 @@
-
-
-
 import { createAutoSyncController, type AutoSyncCadence, type AutoSyncController } from './auto-sync-controller';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
 
@@ -10,7 +7,6 @@ export type MobileAutoSyncCadence = AutoSyncCadence & {
 
 const AUTO_SYNC_BACKEND_CACHE_TTL_MS = 5_000;
 const APP_STATE_TRIGGER_DEDUPE_MS = 1_000;
-
 
 const ADAPTIVE_SYNC_DURATION_MULTIPLIER = 9;
 const MAX_ADAPTIVE_SYNC_INTERVAL_MS = 5 * 60_000;
@@ -41,10 +37,9 @@ export const MOBILE_AUTO_SYNC_CADENCE_OFF: MobileAutoSyncCadence = {
   foregroundMinIntervalMs: 60_000,
 };
 
-
 export const getMobileAutoSyncCadence = (backend: string): MobileAutoSyncCadence => {
   if (backend === 'file') return MOBILE_AUTO_SYNC_CADENCE_FILE;
-  if (backend === 'webdav' || backend === 'cloud' || backend === 'cloudkit') return MOBILE_AUTO_SYNC_CADENCE_REMOTE;
+  if (backend === 'cloud') return MOBILE_AUTO_SYNC_CADENCE_REMOTE;
   return MOBILE_AUTO_SYNC_CADENCE_OFF;
 };
 
@@ -79,7 +74,6 @@ export type MobileSyncTriggerPorts = {
 
   showSyncIssue(classification: string): void;
 
-
   holdBackgroundExecution?(onExpire: () => void): (() => void) | null;
 
   waitForSyncIdle?(): Promise<void>;
@@ -100,13 +94,11 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
   let controller: AutoSyncController | null = null;
   let cleanupFailure: NativeAttachmentCleanupUnconfirmedError | null = null;
 
-
   let localChangeSeq = 0;
   let latestLocalChangeAt: number | null = null;
   let coveredLocalChangeSeq = 0;
   let uploadedFingerprint: string | null = null;
   let publishedLocalChangePending = false;
-
 
   let abortRequests = 0;
   const hasPendingLocalChange = () => localChangeSeq > coveredLocalChangeSeq;
@@ -116,7 +108,6 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
     publishedLocalChangePending = pending;
     ports.onLocalChangePendingChange?.(pending);
   };
-
 
   type BackgroundHold = { release: () => void; startedAt: number; work: number; failed: boolean };
   let backgroundHold: BackgroundHold | null = null;
@@ -216,7 +207,6 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
     return syncCadence;
   };
 
-
   const readCurrentSyncChangeFingerprint = (): string | null => {
     if (!isActive) return null;
     try {
@@ -261,11 +251,9 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
     if (isActive) ports.showSyncIssue(classification);
   };
 
-
   const getController = (): AutoSyncController => {
     if (controller) return controller;
     controller = createAutoSyncController({
-
 
       performSync: async () => {
         requireActiveRuntime();
@@ -321,7 +309,6 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
       isRuntimeActive: () => isActive,
       onSyncFailure: reportAutoSyncFailure,
 
-
       isIgnorableFailure: (error) => !isActive || !error || ports.isLikelyOfflineSyncError(error),
       getCadence: () => syncCadence,
       refreshCadence: refreshSyncCadence,
@@ -347,12 +334,10 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
       },
       isSuspended: () => appState !== 'active',
 
-
       continuousDebounceUntilSuspend: true,
       skipRetryWhileCycleRunning: true,
       autoFailureCooldownMs: AUTO_SYNC_FAILURE_COOLDOWN_MS,
       maxFailureCooldownMs: MAX_AUTO_SYNC_FAILURE_COOLDOWN_MS,
-
 
       periodicSyncIntervalMs: null,
     });
@@ -370,7 +355,6 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
       lastAutoSyncPayloadFingerprint = readCurrentSyncChangeFingerprint();
     },
 
-
     requestSync(minIntervalMs?: number): void {
       if (!isActive) return;
       const activeController = getController();
@@ -384,7 +368,6 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
         })
         .catch(reportError);
     },
-
 
     handleStoreChange(state: SyncStoreSnapshot, prevState: SyncStoreSnapshot): void {
       if (!isActive) return;
@@ -400,13 +383,11 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
         )
       ) {
 
-
         activeController.notifyExternalSyncSuccess();
       }
       if (state.settings?.pendingRemoteWriteRetryAt !== prevState.settings?.pendingRemoteWriteRetryAt) {
         activeController.refreshRemoteWriteRetry();
       }
-
 
       if (state.lastDataChangeAt === prevState.lastDataChangeAt) return;
       localChangeSeq += 1;
@@ -414,7 +395,6 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
       publishLocalChangePending();
       activeController.handleDataChange();
     },
-
 
     handleAppStateChange(nextAppState: string): 'resumed' | 'left' | null {
       if (!isActive) return null;
@@ -465,17 +445,9 @@ export const createMobileSyncTriggers = (ports: MobileSyncTriggerPorts) => {
       return transition;
     },
 
-    handleCloudKitChange(): void {
-      if (!isActive) return;
-      void getController().requestAutoSync(0, 'cloudkit').catch(reportError);
-    },
-
-
     hasPendingLocalChange,
 
-
     isRuntimeActive: (): boolean => isActive,
-
 
     dispose: stopRuntime,
   };

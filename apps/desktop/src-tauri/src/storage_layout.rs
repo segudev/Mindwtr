@@ -71,11 +71,6 @@ const MIGRATED_ENTRIES: &[(&str, Destination)] = &[
     (DB_FILE_NAME, Data),
 ];
 
-#[cfg(test)]
-pub(crate) fn migrated_entry_names() -> impl Iterator<Item = &'static str> {
-    MIGRATED_ENTRIES.iter().map(|(name, _)| *name)
-}
-
 fn is_database_entry(name: &str) -> bool {
     name.starts_with(DB_FILE_NAME)
 }
@@ -176,12 +171,9 @@ fn classify(root: &Path) -> Classification {
 }
 
 fn sync_dir(path: &Path) {
-    #[cfg(unix)]
     if let Ok(handle) = File::open(path) {
         let _ = handle.sync_all();
     }
-    #[cfg(not(unix))]
-    let _ = path;
 }
 
 fn write_journal(root: &Path, planned: &[(&'static str, Destination)]) -> Result<(), String> {
@@ -224,7 +216,6 @@ impl MigrationLock {
         let path = root.join(LOCK_FILE_NAME);
         let started = Instant::now();
         let mut waited_for_holder = false;
-        let mut delete_pending_seen = false;
         loop {
             match Self::create(&path) {
                 Ok(()) => {
@@ -235,15 +226,6 @@ impl MigrationLock {
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
 
-                Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied => {
-                    if !delete_pending_seen {
-                        delete_pending_seen = true;
-                        log::info!(
-                            "Storage layout lock was being released; waiting \
-                             extra.releaseCheck=v1.3.3/layout-lock-delete-pending"
-                        );
-                    }
-                }
                 Err(error) => {
                     log::warn!("Failed to take the storage layout migration lock: {error}");
                     return None;
@@ -519,7 +501,6 @@ mod tests {
         assert!(second.subfolders);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_failed_move_keeps_the_flat_profile_whole_and_retries_next_start() {
         use std::os::unix::fs::PermissionsExt;
@@ -560,7 +541,6 @@ mod tests {
         assert!(!root.join(JOURNAL_FILE_NAME).exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_failure_rolls_back_moves_an_earlier_crashed_run_made() {
         use std::os::unix::fs::PermissionsExt;
@@ -628,7 +608,6 @@ mod tests {
         assert!(!root.join(LOCK_FILE_NAME).exists(), "lock is released");
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_stale_lock_that_cannot_be_removed_is_waited_out() {
         use std::os::unix::fs::PermissionsExt;
@@ -945,7 +924,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_rollback_never_puts_a_sidecar_next_to_a_different_root_database() {
         use std::os::unix::fs::PermissionsExt;

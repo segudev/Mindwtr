@@ -745,7 +745,6 @@ export function ContextsView({ onSelectionChange }: { onSelectionChange?: (selec
                 <div ref={contextsLayoutRef} className={cn("mx-auto flex h-full w-full max-w-[84rem] min-w-0 2xl:max-w-[88rem]", !isCompactLayout && "gap-5 xl:gap-6")}>
                     {contextNavigation}
 
-                    {                   }
                     <div className="min-w-0 flex-1 flex flex-col h-full overflow-hidden">
                         <header className="mb-6 flex flex-wrap items-center gap-3">
                             {sidebarCollapsed && !isCompactLayout && <button type="button" onClick={() => setSidebarCollapsed(false)}

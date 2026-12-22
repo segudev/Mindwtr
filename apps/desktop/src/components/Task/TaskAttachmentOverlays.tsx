@@ -2,13 +2,11 @@ import { formatI18nTemplate, parseAttachmentLinkBatch } from '@mindwtr/core';
 import { browseForLinkTarget } from '../../lib/attachment-import';
 import { isTauriRuntime } from '../../lib/runtime';
 import { PromptModal } from '../PromptModal';
-import { AudioAttachmentModal } from './AudioAttachmentModal';
 import { ImageAttachmentModal } from './ImageAttachmentModal';
 import { TextAttachmentModal } from './TextAttachmentModal';
 import type { useTaskItemAttachments } from './useTaskItemAttachments';
 
 type TaskAttachmentOverlaysProps = {
-
 
     attachments: ReturnType<typeof useTaskItemAttachments>;
     t: (key: string) => string;
@@ -17,21 +15,10 @@ type TaskAttachmentOverlaysProps = {
 export function TaskAttachmentOverlays({ attachments, t }: TaskAttachmentOverlaysProps) {
     const {
         showLinkPrompt,
-        linkPromptVariant,
         linkPromptDefaultValue,
         editingLinkAttachmentId,
         closeLinkPrompt,
         handleAddLinkAttachment,
-        audioAttachment,
-        audioSource,
-        audioRef,
-        audioError,
-        audioTranscribing,
-        audioTranscriptionError,
-        closeAudio,
-        handleAudioError,
-        openAudioExternally,
-        retryAudioTranscription,
         imageAttachment,
         imageSource,
         closeImage,
@@ -43,11 +30,8 @@ export function TaskAttachmentOverlays({ attachments, t }: TaskAttachmentOverlay
         closeText,
         openTextExternally,
     } = attachments;
-    const isObsidianLink = linkPromptVariant === 'obsidian';
-
-
-    const canBrowseLinkTarget = linkPromptVariant === 'link' && isTauriRuntime();
-    const batchEntry = !editingLinkAttachmentId && linkPromptVariant === 'link';
+    const canBrowseLinkTarget = isTauriRuntime();
+    const batchEntry = !editingLinkAttachmentId;
 
     return (
         <>
@@ -56,17 +40,11 @@ export function TaskAttachmentOverlays({ attachments, t }: TaskAttachmentOverlay
                     isOpen
                     title={editingLinkAttachmentId
                         ? t('common.edit')
-                        : isObsidianLink
-                            ? t('attachments.attachObsidianNote')
-                            : t('attachments.addLink')}
+                        : t('attachments.addLink')}
                     description={batchEntry
                         ? t('attachments.linkBatchHint')
-                        : isObsidianLink
-                        ? t('attachments.obsidianLinkInputHint')
                         : t('attachments.linkInputHint')}
-                    placeholder={isObsidianLink
-                        ? t('attachments.obsidianLinkPlaceholder')
-                        : t('attachments.linkPlaceholder')}
+                    placeholder={t('attachments.linkPlaceholder')}
                     defaultValue={linkPromptDefaultValue}
                     multiline={batchEntry}
                     validate={batchEntry ? (value) => {
@@ -86,21 +64,6 @@ export function TaskAttachmentOverlays({ attachments, t }: TaskAttachmentOverlay
                     }}
                 />
             )}
-            {audioAttachment ? (
-                <AudioAttachmentModal
-                    attachment={audioAttachment}
-                    audioSource={audioSource}
-                    audioRef={audioRef}
-                    audioError={audioError}
-                    audioTranscribing={audioTranscribing}
-                    audioTranscriptionError={audioTranscriptionError}
-                    onClose={closeAudio}
-                    onAudioError={handleAudioError}
-                    onOpenExternally={openAudioExternally}
-                    onRetryTranscription={retryAudioTranscription}
-                    t={t}
-                />
-            ) : null}
             {imageAttachment ? (
                 <ImageAttachmentModal
                     attachment={imageAttachment}

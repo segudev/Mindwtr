@@ -19,7 +19,6 @@ import { actionFail, actionOk, mutateEntities } from './shared';
 
 export type AreaAdditionRows = { areas: Area[]; projects: Project[]; sections: Section[]; tasks: Task[] };
 
-
 export function planAreaDeletion(area: Area, projects: Project[], tasks: Task[], deviceId: string, now: string, version: 1 | 2 = 2):
     { area: Area; projects: Project[]; tasks: Task[] } {
     return {
@@ -35,13 +34,6 @@ export function planAreaDeletion(area: Area, projects: Project[], tasks: Task[],
     };
 }
 
-export function selectAreaDeleteScope(areas: Area[], projects: Project[], tasks: Task[], areaId: string):
-    PreparedAreaDelete['scope'] | null {
-    const area = areas.find((row) => row.id === areaId);
-    return area ? { area, tasks: tasks.filter((task) => task.areaId === areaId),
-        liveProjects: projects.filter((project) => project.areaId === areaId && !project.deletedAt) } : null;
-}
-
 export function areaDeleteEffect(scope: PreparedAreaDelete['scope'], deviceId: string,
     now: string, detachProjects = false, version: 1 | 2 = 2): PreparedAreaDelete['effect'] {
     const planned = planAreaDeletion(scope.area, detachProjects ? scope.liveProjects : [], scope.tasks, deviceId, now, version);
@@ -50,7 +42,6 @@ export function areaDeleteEffect(scope: PreparedAreaDelete['scope'], deviceId: s
         ...(detachProjects ? { projects: scope.liveProjects.map((before, index) =>
             ({ before, after: planned.projects[index] })) } : {}) };
 }
-
 
 export function selectAreaOrderRows(activeAreas: Area[], orderedIds: string[]): Area[] {
     const areaById = new Map(activeAreas.map((area) => [area.id, area]));
@@ -91,7 +82,6 @@ export function areaColorEffect(scope: PreparedAreaColor['scope'], color: string
             return taskEditValuesEqual(before, after) ? [] : [{ before, after }];
         }) };
 }
-
 
 export function planAreaAddition(rows: AreaAdditionRows, name: string, props: Partial<Area> | undefined,
     id: string, deviceId: string, restoreAt: string, updateAt: string, version: 1 | 2 = 2):
@@ -138,7 +128,6 @@ export function planAreaAddition(rows: AreaAdditionRows, name: string, props: Pa
             sectionId: task.sectionId && restoredSectionIds.has(task.sectionId) ? task.sectionId : undefined,
             updatedAt: restoreAt, rev: nextRevision(task.rev), revBy: deviceId };
     });
-
 
     const update = Boolean(props && Object.keys(props).length > 0) || restored.name !== trimmed;
     let area = restored;
@@ -599,7 +588,6 @@ export const createAreaActions = ({
             let projectsChanged = false;
             let newAllProjects = state._allProjects;
 
-
             const repaintColor = 'color' in updates;
             const nextAreaColor = updates.color ?? DEFAULT_PROJECT_COLOR;
             const nextAreaTitle = nextName.trim() || undefined;
@@ -797,7 +785,6 @@ export const createAreaActions = ({
                 return state;
             }
             const deviceState = ensureDeviceId(state.settings);
-
 
             const cascadeDeletedAt = area.deletedAt;
             const newAllAreas = state._allAreas

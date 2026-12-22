@@ -1,6 +1,3 @@
-
-
-import { workspaceStorageScopeFailed } from './lib/workspace-storage-scope';
 import React from 'react';
 import { markDesktopStartup } from './lib/startup-profiler';
 import ReactDOM from 'react-dom/client';
@@ -8,43 +5,29 @@ import './index.css';
 
 import {
     consoleLogger,
-    createSandboxData,
-    createSandboxStorage,
     getPersistenceStatus,
-    initializeSandboxRuntime,
     setLogger,
     setStorageAdapter,
-    type Language,
 } from '@mindwtr/core';
-import { getCurrentUiLanguage, LanguageProvider } from './contexts/language-context';
-import { isTauriRuntime, isWindowsRuntime } from './lib/runtime';
-import { getSystemShortDatePattern, loadWindowsRegionalDate, syncDesktopDateFormatting } from './lib/system-locale';
+import { LanguageProvider } from './contexts/language-context';
+import { isTauriRuntime } from './lib/runtime';
+import { syncDesktopDateFormatting } from './lib/system-locale';
 import { invokeNative, preloadNativeTransport } from './lib/tauri-invoke';
 import { reportError } from './lib/report-error';
 import { webStorage } from './lib/storage-adapter-web';
 import { isDiagnosticsEnabled, logError, logInfo, logWarn, setupGlobalErrorLogging } from './lib/app-log';
-import { registerWebServiceWorker } from './lib/web-service-worker';
 import {
     THEME_STORAGE_KEY,
     applyNativeTheme,
-    applyStartupSystemThemeBeforeApp,
-    applySystemThemeChange,
     applyThemeMode,
     coerceDesktopThemeMode,
     resolveNativeTheme,
-    resolveSystemThemeCommandPreference,
 } from './lib/theme';
 import { TEXT_SIZE_STORAGE_KEY, applyDesktopTextSize, coerceDesktopTextSize } from './lib/text-size';
 import { FONT_FAMILY_STORAGE_KEY, applyDesktopFontFamily, coerceDesktopFontFamily } from './lib/font-family';
 import { loadStoredFullscreen } from './lib/window-state';
 import { restoreStoredWebviewZoom } from './lib/webview-zoom';
 import { isQuickAddWindowLocation } from './lib/quick-add-window';
-import {
-    sendDesktopDailyHeartbeat,
-} from './lib/analytics-heartbeat';
-import { consumeDesktopSandboxBootRequest } from './lib/sandbox-session';
-import { installAppLockKeyboardGuard, loadWithAppLockState } from './lib/app-lock';
-import { AppLockGate } from './components/AppLockGate';
 
 let coreLoggerBridgeInstalled = false;
 
@@ -152,7 +135,6 @@ async function restoreWebviewZoomState() {
     }
 }
 
-
 function installFileDropNavigationGuard() {
     const isFileDrag = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes('Files'));
     document.addEventListener('dragover', (event) => {
@@ -163,11 +145,9 @@ function installFileDropNavigationGuard() {
     });
 }
 
-
 async function signalUiReady() {
     if (!isTauriRuntime()) return;
     try {
-
 
         await preloadNativeTransport();
         await new Promise<void>((resolve) => {
@@ -184,54 +164,20 @@ async function signalUiReady() {
 
 async function bootstrap() {
     markDesktopStartup('bootstrap');
-    if (!isQuickAddWindow) installAppLockKeyboardGuard();
     installFileDropNavigationGuard();
 
-
-    const sandboxSettings = isQuickAddWindow ? null : consumeDesktopSandboxBootRequest();
-    const sandboxMode = sandboxSettings !== null;
-    initializeSandboxRuntime(sandboxMode);
-    if (sandboxMode) {
-        setStorageAdapter(createSandboxStorage(createSandboxData({ settings: sandboxSettings })));
-        void logInfo('Sandbox workspace bootstrap complete', {
-            scope: 'sandbox',
-            force: true,
-            extra: {
-                releaseCheck: 'v1.3.0/sandbox-workspace',
-                workspace: 'sandbox',
-            },
-        });
-    } else {
-        await initStorage();
-    }
+    await initStorage();
     markDesktopStartup('storage_adapter_ready');
 
-
     const initialTheme = coerceDesktopThemeMode(
-        sandboxMode ? sandboxSettings.theme : localStorage.getItem(THEME_STORAGE_KEY),
+        localStorage.getItem(THEME_STORAGE_KEY),
     );
     applyThemeMode(initialTheme);
-    let appOwnsTheme = false;
-    if (((initialTheme ?? 'system') === 'system' || initialTheme === 'system-oled') && isTauriRuntime()) {
-        void applyStartupSystemThemeBeforeApp(
-            resolveSystemThemeCommandPreference(
-                (step, error) => void logError(error, { scope: 'theme', step: `startup-command:${step}` }),
-            ),
-            () => appOwnsTheme,
-            (theme) => applySystemThemeChange(initialTheme, theme, () => {
-                void applyNativeTheme(
-                    resolveNativeTheme(initialTheme, theme),
-                    () => import('@tauri-apps/api/app'),
-                    () => import('@tauri-apps/api/window'),
-                );
-            }),
-        );
-    }
     applyDesktopTextSize(coerceDesktopTextSize(
-        sandboxMode ? sandboxSettings.appearance?.textSize : localStorage.getItem(TEXT_SIZE_STORAGE_KEY),
+        localStorage.getItem(TEXT_SIZE_STORAGE_KEY),
     ));
     applyDesktopFontFamily(coerceDesktopFontFamily(
-        sandboxMode ? sandboxSettings.appearance?.fontFamily : localStorage.getItem(FONT_FAMILY_STORAGE_KEY),
+        localStorage.getItem(FONT_FAMILY_STORAGE_KEY),
     ));
     if (isTauriRuntime()) {
         void applyNativeTheme(
@@ -241,87 +187,32 @@ async function bootstrap() {
         );
     }
 
-    if (!sandboxMode && isDiagnosticsEnabled()) setupGlobalErrorLogging();
-    if (workspaceStorageScopeFailed) {
-
-        void logWarn('Workspace storage scope unavailable', {
-            scope: 'app',
-            force: true,
-            extra: { releaseCheck: 'v1.3.8/desktop-workspaces', outcome: 'storage-unscoped' },
-        });
-    }
-    if (!isQuickAddWindow && !sandboxMode) {
+    if (isDiagnosticsEnabled()) setupGlobalErrorLogging();
+    if (!isQuickAddWindow) {
         await restoreFullscreenState();
         await restoreWebviewZoomState();
     }
 
-
-    if (!import.meta.env.DEV && !isQuickAddWindow && !isTauriRuntime() && 'serviceWorker' in navigator) {
-        registerWebServiceWorker(() => {
-            void logInfo('Online-only service worker controls this page', {
-                scope: 'pwa', force: true,
-                extra: { releaseCheck: 'v1.3.8/web-online-only' },
-            });
-        });
-    }
-
-    if (!isTauriRuntime()) {
-
-
-        window.addEventListener('vite:preloadError', () => {
-            const RELOAD_FLAG = 'mindwtr-chunk-reload-at';
-            const lastReload = Number(sessionStorage.getItem(RELOAD_FLAG) || 0);
-            if (Date.now() - lastReload < 30_000) return;
-            sessionStorage.setItem(RELOAD_FLAG, String(Date.now()));
-            window.location.reload();
-        });
-    }
-
-
-    if (isTauriRuntime() && isWindowsRuntime()) {
-        await loadWindowsRegionalDate();
-        if (!isQuickAddWindow) void logInfo('Windows regional date settings loaded', {
-            scope: 'settings', force: true,
-            extra: { releaseCheck: 'v1.3.10/windows-regional-date', outcome: getSystemShortDatePattern() ? 'native' : 'fallback' },
-        });
-    }
     const RootApp = isQuickAddWindow
         ? (await import('./QuickAddWindowApp.tsx')).QuickAddWindowApp
-        : await loadWithAppLockState(async () => (await import('./App.tsx')).default);
+        : (await import('./App.tsx')).default;
 
-    const initialLanguage = sandboxSettings?.language && sandboxSettings.language !== 'system'
-        ? sandboxSettings.language as Language
-        : undefined;
-    syncDesktopDateFormatting({
-        language: initialLanguage ?? getCurrentUiLanguage(),
-        dateFormat: sandboxSettings?.dateFormat,
-        calendarSystem: sandboxSettings?.calendarSystem,
-        timeFormat: sandboxSettings?.timeFormat,
-    });
+    syncDesktopDateFormatting({ language: 'en' });
     if (!isQuickAddWindow && isTauriRuntime()) void logInfo('Desktop regional date formatting initialized', {
         scope: 'settings', force: true,
         extra: { releaseCheck: 'v1.3.10/desktop-regional-date', outcome: 'configured' },
     });
     ReactDOM.createRoot(document.getElementById('root')!).render(
         <React.StrictMode>
-            <LanguageProvider initialLanguage={initialLanguage} persistLanguage={!sandboxMode}>
+            <LanguageProvider>
                 <RootApp />
-                {!isQuickAddWindow && <AppLockGate />}
             </LanguageProvider>
         </React.StrictMode>,
     );
 
-    appOwnsTheme = !isQuickAddWindow;
-
     if (!isQuickAddWindow) {
         requestAnimationFrame(() => markDesktopStartup('shell_ready'));
         void signalUiReady();
-        if (!sandboxMode) void sendDesktopDailyHeartbeat().catch((error) => {
-            void logWarn('Desktop analytics heartbeat failed', {
-                scope: 'analytics',
-                extra: { error: error instanceof Error ? error.message : String(error) },
-            });
-        });
     }
 }
 

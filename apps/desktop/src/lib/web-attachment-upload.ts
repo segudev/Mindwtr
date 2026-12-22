@@ -1,6 +1,6 @@
 import {
     buildCloudKey, cloudAttachmentExists, cloudDeleteFile, cloudPutFile, extractExtension, generateUUID, getCloudBaseUrl,
-    isBlockedAttachmentContentRefusal, isSandboxMode, isWorkspaceTransitionActive,
+    isBlockedAttachmentContentRefusal,
     validateAttachmentForUpload, type Attachment,
 } from '@mindwtr/core';
 import { logInfo } from './app-log';
@@ -17,7 +17,6 @@ type DraftFile = {
     storeOwned: boolean; uncertain: boolean; removed: boolean;
 };
 
-
 const stagedPreviewUrls = new Map<string, string>();
 
 export function getStagedWebAttachmentPreviewUrl(id: string): string | undefined {
@@ -32,18 +31,18 @@ const releaseStagedPreview = (id: string) => {
 };
 
 export async function getWebAttachmentUploadTarget(): Promise<UploadTarget> {
-    if (isSandboxMode() || isWorkspaceTransitionActive()) throw new WebAttachmentUploadError('attachments.webUploadChanged');
+    
     if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new WebAttachmentUploadError('attachments.webUploadOffline');
     const generation = getBrowserSyncConfigurationGeneration();
     const { SyncService } = await import('./sync-service');
-    const [backend, provider, encryption, config] = await Promise.all([
-        SyncService.getSyncBackend(), SyncService.getCloudProvider(),
+    const [backend, encryption, config] = await Promise.all([
+        SyncService.getSyncBackend(),
         SyncService.getSyncEncryptionStatus(), SyncService.getCloudConfig({ silent: true }),
     ]);
-    if (generation !== getBrowserSyncConfigurationGeneration() || isSandboxMode() || isWorkspaceTransitionActive()) {
+    if (generation !== getBrowserSyncConfigurationGeneration()) {
         throw new WebAttachmentUploadError('attachments.webUploadChanged');
     }
-    if (backend !== 'cloud' || provider !== 'selfhosted' || !config.url?.trim()) {
+    if (backend !== 'cloud' || !config.url?.trim()) {
         throw new WebAttachmentUploadError('attachments.webUploadRequiresCloud');
     }
     if (encryption.state !== 'off' || encryption.incompleteTransition) throw new WebAttachmentUploadError('attachments.webUploadEncrypted');
@@ -62,7 +61,6 @@ export function pickBrowserAttachmentFiles(onFiles: (files: File[]) => void): vo
     input.click();
 }
 
-
 export function createWebAttachmentDraft() {
     const files = new Map<string, DraftFile>();
     let generation = 0;
@@ -76,7 +74,7 @@ export function createWebAttachmentDraft() {
         void cloudDeleteFile(`${url}/${buildCloudKey(entry.attachment)}`, options).catch(() => undefined);
     };
     const assertCurrent = (expected: number, current: () => boolean) => {
-        if (generation !== expected || !current() || isSandboxMode() || isWorkspaceTransitionActive()) {
+        if (generation !== expected || !current()) {
             throw new WebAttachmentUploadError('attachments.webUploadChanged');
         }
     };
@@ -164,7 +162,7 @@ export function createWebAttachmentDraft() {
             });
             if (included.some((entry) => !entry.uploaded || entry.removed
                 || entry.target?.generation !== getBrowserSyncConfigurationGeneration())
-                || (included.length > 0 && (isSandboxMode() || isWorkspaceTransitionActive()))) {
+                || (included.length > 0 && false)) {
                 throw new WebAttachmentUploadError('attachments.webUploadChanged');
             }
             for (const attachment of attachments) {

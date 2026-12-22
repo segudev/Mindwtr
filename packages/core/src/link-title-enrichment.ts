@@ -1,7 +1,6 @@
 import { createCompactLinkTitle } from './attachment-link-utils';
 import { runSerializedSyncDocumentWriteOperation } from './data-transfer-transaction';
 import { logInfo } from './logger';
-import { isSandboxMode, isWorkspaceTransitionActive } from './sandbox';
 import { flushPendingSave, getStorageAdapter, useTaskStore } from './store';
 import { ensureDeviceId, getNextDataChangeAt, nextRevision } from './store-helpers';
 import { runSyncStoreSave, tryRunIdleStoreSave } from './store-write-gate';
@@ -72,8 +71,7 @@ async function enrichLinkTitle(change: LinkTitleChange, loadTitle: PageTitleLoad
     const eligibleInStore = () => {
         const state = useTaskStore.getState();
         const row = state._tasksById.get(change.id);
-        return state.settings.fetchLinkTitles !== false && !state.persistenceFailure
-            && !isSandboxMode() && !isWorkspaceTransitionActive() && getStorageAdapter() === storage && isStillEligible(row, change);
+        return (state.settings.fetchLinkTitles !== false && !state.persistenceFailure) && getStorageAdapter() === storage && isStillEligible(row, change);
     };
     try {
         if (!eligibleInStore()) return false;
@@ -104,7 +102,7 @@ async function enrichLinkTitle(change: LinkTitleChange, loadTitle: PageTitleLoad
                     continue;
                 }
                 const canonical = saved ?? await storage.getData({ requireCanonical: true });
-                if (getStorageAdapter() === storage && !isWorkspaceTransitionActive()) {
+                if (getStorageAdapter() === storage) {
                     applySyncedDataToStore(canonical);
                     useTaskStore.setState((state) => ({ lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) }));
                 }

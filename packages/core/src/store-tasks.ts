@@ -5,7 +5,6 @@ import {
 } from './app-data-task-mutations';
 export { planTaskUpdateEffects, prepareTaskUpdatesForStore } from './app-data-task-mutations';
 import { applyPreparedCaptureData, applyPreparedCaptureLinesData } from './prepared-capture-data';
-import { nativeVoiceBasis, readNativeVoicePrepared, type NativePreparedVoiceCapture, type NativePreparedVoiceResult } from './native-voice-prepared';
 import { mapSqliteTaskRow, rawReadTaskSnapshot } from './sqlite-adapter';
 import { retainTaskTaxonomy, retainTaxonomyEffects } from './taxonomy-catalog';
 import { rawReadProjectSnapshot } from './sqlite-raw-snapshot';
@@ -95,7 +94,6 @@ type TaskActions = Pick<
     TaskStore,
     | 'addTask'
     | 'addTasks'
-    | 'commitPreparedVoiceRows'
     | 'commitPreparedCapture'
     | 'commitPreparedCaptureLines'
     | 'commitPreparedTaskEdit'
@@ -1326,53 +1324,6 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         return actionOk({ id: resultIds[0], ids: resultIds });
     },
 
-    commitPreparedVoiceRows: async (input: NativePreparedVoiceCapture | NativePreparedVoiceResult, authority) => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Voice rows changed before commit' };
-        const prepared = readNativeVoicePrepared(input);
-        if (!prepared || prepared.kind === 'settings') return result;
-        set(memory => {
-            const before = authority.state, durable = authority.snapshot;
-            if (memory.persistenceFailure || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allSections !== before._allSections || memory._allAreas !== before._allAreas || memory._allPeople !== before._allPeople
-                || memory.settings !== before.settings || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const task = prepared.kind === 'capture' ? prepared.task : prepared.taskAfter;
-            const project = prepared.kind === 'capture' ? prepared.capture.project : prepared.project;
-            const current = durable.tasks.filter(row => row.id === task.id);
-            if (prepared.kind === 'capture') {
-                if (current.length || project && durable.projects.some(row => row.id === project.id)
-                    || project && findSelectableProjectByTitleAndArea(durable.projects, project.title, project.areaId)) return memory;
-            } else {
-                const raw = current.length === 1 ? rawReadTaskSnapshot(current[0]) : null;
-                if (!raw || !sameTaskSqliteRow(raw, prepared.taskBefore) || !taskEditValuesEqual(nativeVoiceBasis(durable), prepared.basis)
-                    || project && durable.projects.some(row => row.id === project.id)) return memory;
-            }
-            const deviceId = prepared.kind === 'capture' ? prepared.capture.deviceIdToInitialize : null;
-            if (prepared.kind === 'capture' && (deviceId ? (durable.settings.deviceId ?? null) !== null : durable.settings.deviceId !== task.revBy)) return memory;
-            if (project?.areaId && !(durable.areas ?? []).some(area => area.id === project.areaId && !area.deletedAt)) return memory;
-            const projects = project ? [...durable.projects, project] : durable.projects;
-            if (!task.deletedAt) {
-                const destination = resolveTaskContainerAssignment({ projectId: task.projectId, sectionId: task.sectionId, areaId: task.areaId,
-                    allProjects: projects, allSections: durable.sections ?? [], allAreas: durable.areas ?? [] });
-                if (!destination.ok || destination.projectId !== task.projectId || destination.sectionId !== task.sectionId
-                    || destination.areaId !== task.areaId || task.projectId && !projects.some(row => row.id === task.projectId && isSelectableProjectForTaskAssignment(row))) return memory;
-            }
-            const tasks = prepared.kind === 'capture' ? [...durable.tasks, task] : durable.tasks.map(row => row.id === task.id ? task : row);
-            const settings = retainTaskTaxonomy(deviceId ? { ...durable.settings, deviceId } : durable.settings,
-                prepared.kind === 'result' ? prepared.taskBefore : undefined, task);
-            const snapshot = { ...durable, tasks, projects, settings };
-            const freshTasks = tasks.map(row => normalizeTaskForLoad(row)), freshProjects = projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks, _allProjects: durable.projects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, snapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = snapshot;
-            result = { success: true, id: task.id, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects, _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
 
     commitPreparedCapture: async ({ task, project, deviceIdToInitialize, deviceIdBefore }, raw) => {
         if (raw) {

@@ -7,7 +7,6 @@ import { useTaskStore } from './store';
 import { logProjectFlowModeSaved, projectFlowEffect, projectFlowModeEffect, projectFlowSections, sameProjectSqliteRow } from './store-projects/project-actions';
 import { validSection } from './native-host-contract-project-section-rename';
 import { getProjectFlowMode } from './task-utils';
-import { getProjectSectionsForView } from './project-utils';
 import { sameSectionSqliteRow, sectionFlowEffect } from './store-projects/section-actions';
 import { logInfo } from './logger';
 import type { PreparedProjectFlow, ProjectFlowAction } from './store-types';
@@ -228,52 +227,11 @@ export function createProjectFlowMethods(deps: {
     return {
         getProjectFlowOptions,
 
-        getProjectFlowModeOptions(input: { projectId: string }): NativeHostResult<{ revision: string;
-            project: { id: string } & NativeProjectFlowToken; canChange: boolean; mode: ProjectFlowMode }> {
-            const options = getProjectFlowOptions(input);
-            if (!options.ok) return options;
-            const project = useTaskStore.getState()._projectsById.get(input.projectId);
-            if (!project) return fail('STALE_REVISION', 'Project is unavailable; refresh before changing flow');
-            const value = { ...options.value, mode: getProjectFlowMode(project) };
-            return isNativeJsonWithinBytes(value) ? { ok: true, value }
-                : fail('INVALID_INPUT', 'Project flow mode options exceed the bounded native response');
-        },
 
-        getProjectSectionFlowOptions(input: { projectId: string }): NativeHostResult<{ revision: string;
-            project: { id: string } & NativeProjectFlowToken; canChange: boolean;
-            sections: Array<{ id: string; title: string; sequential: boolean; token: Section }> }> {
-            if (!record(input) || !exact(input, ['projectId'])) return fail('INVALID_INPUT', 'A Project ID is required');
-            const options = getProjectFlowOptions(input);
-            if (!options.ok) return options;
-            const state = useTaskStore.getState();
-            const project = state._projectsById.get(input.projectId);
-            if (!project) return fail('STALE_REVISION', 'Project is unavailable');
-            const sections = getProjectSectionsForView(project, state.sections, state._allSections)
-                .filter((section) => !section.deletedAt);
-            if (sections.some((section) => !validSection(section, section.id, project.id)))
-                return fail('STALE_REVISION', 'Project sections are unavailable');
-            const value = { ...options.value, canChange: options.value.canChange && getProjectFlowMode(project) === 'perSection',
-                sections: sections.map((section) => ({ id: section.id, title: section.title,
-                    sequential: section.isSequential === true, token: section })) };
-            const frozen = detach<typeof value>(JSON.parse(JSON.stringify(value)));
-            return frozen ? { ok: true, value: frozen } : fail('INVALID_INPUT', 'Project section flow options exceed the bounded native response');
-        },
 
-        probeProjectFlowOutcome(input: NativeProjectFlowRequest): NativeHostResult<NativeProjectFlowResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project flow outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded Project flow request is required');
-        },
 
         prepareProjectFlow,
 
-        validatePreparedProjectFlow(input: { request: NativeProjectFlowRequest;
-            prepared: NativePreparedProjectFlow }): NativeHostResult<NativeProjectFlowResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project flow request or journal does not match');
-        },
 
         async commitPreparedProjectFlow(input: { request: NativeProjectFlowRequest;
             prepared: NativePreparedProjectFlow }): Promise<NativeHostResult<NativeProjectFlowResult>> {

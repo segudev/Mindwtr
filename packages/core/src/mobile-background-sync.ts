@@ -1,28 +1,20 @@
-
-
-
 import { BACKGROUND_SYNC_FAILURE_STATE_KEY, type SyncKeyValueStoragePort } from './sync-storage-keys';
 
 export type MobileBackgroundSyncTrigger = 'scheduled' | 'capture';
 export const MOBILE_BACKGROUND_SYNC_MINIMUM_INTERVAL_MINUTES = 15;
 export const MOBILE_BACKGROUND_SYNC_INTERVAL = '15m' as const;
 
-
 export const MOBILE_BACKGROUND_SYNC_DEADLINE_MS = 4 * 60 * 1000;
 export const MOBILE_BACKGROUND_SYNC_QUIESCE_DEADLINE_MS = 20 * 1000;
 
-
 export const MOBILE_BACKGROUND_SYNC_SLOW_RUN_MS = 60 * 1000;
-
 
 export const MOBILE_BACKGROUND_SYNC_MAX_FAILURE_COOLDOWN_MS =
   8 * MOBILE_BACKGROUND_SYNC_MINIMUM_INTERVAL_MINUTES * 60 * 1000;
 
-
 export const supportsMobileScheduledBackgroundSync = (backend: string): boolean => (
-  backend === 'webdav' || backend === 'cloud' || backend === 'cloudkit'
+  backend === 'cloud'
 );
-
 
 export const shouldScheduleMobileBackgroundSync = (input: {
   schedulerAvailable: boolean;
@@ -83,7 +75,6 @@ const withDeadline = <T>(work: Promise<T>, deadlineMs: number, onDeadline: () =>
   })
 );
 
-
 type BackgroundSyncFailureState = { lastFailureAt: number; consecutiveFailures: number };
 
 export const backgroundSyncFailureCooldownMs = (consecutiveFailures: number): number => Math.min(
@@ -133,7 +124,6 @@ export const createMobileBackgroundSyncRunner = (ports: MobileBackgroundSyncPort
       logBackgroundSyncWarning('Failed to persist the background sync failure record', error);
     }
   };
-
 
   const withDeadlineAndResumeCheck = <T>(
     work: Promise<T>,
@@ -203,7 +193,6 @@ export const createMobileBackgroundSyncRunner = (ports: MobileBackgroundSyncPort
   ): Promise<MobileBackgroundSyncOutcome> => {
     const startedAt = now();
 
-
     const drained = await ports.drainPendingCaptures(trigger).catch((error) => {
       logBackgroundSyncWarning('Background capture import failed', error);
       return 0;
@@ -215,7 +204,6 @@ export const createMobileBackgroundSyncRunner = (ports: MobileBackgroundSyncPort
     if (failureState && trigger === 'scheduled') {
       const cooldownMs = backgroundSyncFailureCooldownMs(failureState.consecutiveFailures);
       const waitedMs = startedAt - failureState.lastFailureAt;
-
 
       if (waitedMs >= 0 && waitedMs < cooldownMs) {
         void ports.log.info('Mobile background sync skipped during failure cooldown', {
@@ -231,14 +219,11 @@ export const createMobileBackgroundSyncRunner = (ports: MobileBackgroundSyncPort
       }
     }
 
-
     const run: { outcome: 'success' | 'failed' | 'abandoned' | 'crashed' } = { outcome: 'crashed' };
-
 
     const deadlineMs = ports.deadlineMs?.() ?? MOBILE_BACKGROUND_SYNC_DEADLINE_MS;
     const deadlineAt = now() + deadlineMs;
     ports.sync.setRequestDeadline(deadlineAt);
-
 
     void ports.log.info('Mobile background sync started', {
       scope: 'sync',
@@ -248,7 +233,6 @@ export const createMobileBackgroundSyncRunner = (ports: MobileBackgroundSyncPort
       const result = await withDeadlineAndResumeCheck(
         performBackgroundSyncWork(),
         deadlineAt,
-
 
         (stage): MobileBackgroundSyncOutcome => {
           ports.sync.abort();
@@ -276,9 +260,7 @@ export const createMobileBackgroundSyncRunner = (ports: MobileBackgroundSyncPort
     } finally {
       ports.sync.setRequestDeadline(null);
 
-
       await quiesceWithinDeadline();
-
 
       await recordBackgroundSyncOutcome(run.outcome === 'success', failureState);
       const elapsedMs = now() - startedAt;
@@ -290,7 +272,6 @@ export const createMobileBackgroundSyncRunner = (ports: MobileBackgroundSyncPort
       }
     }
   };
-
 
   let inFlightBackgroundSync: Promise<MobileBackgroundSyncOutcome> | null = null;
 

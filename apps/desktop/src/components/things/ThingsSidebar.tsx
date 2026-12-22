@@ -17,8 +17,8 @@ import { ThingsDatePopover, toDateKey } from '../Task/ThingsDatePopover';
 
 type Props = { view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
 export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
-    const { language, t } = useLanguage();
-    const label = (id: string) => thingsLabel(id, language);
+    const { t } = useLanguage();
+    const label = (id: string) => thingsLabel(id);
     const projects = useTaskStore((s) => s.projects);
     const areas = useTaskStore((s) => s.areas);
     const tasks = useTaskStore((s) => s.tasks);
@@ -290,7 +290,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
                 </ThingsActionMenu>
             )}
             {scheduleIds.length > 0 && (
-                <ThingsDatePopover mode="when" anchorRef={upcoming} value="" language={language} t={t}
+                <ThingsDatePopover mode="when" anchorRef={upcoming} value="" t={t}
                     onClose={() => setScheduleIds([])} onClear={() => setScheduleIds([])}
                     onSelectDate={day => {
                         setScheduleIds([]);

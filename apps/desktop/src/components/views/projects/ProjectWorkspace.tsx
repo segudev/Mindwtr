@@ -1,6 +1,4 @@
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, type Key, type ReactNode, type RefObject } from 'react';
-import { isGettingStartedProject } from '@mindwtr/core';
-import { GettingStartedActions } from '../../GettingStartedActions';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Attachment,
     Task,
@@ -372,7 +370,6 @@ type ProjectWorkspaceProps = {
 
     isCreatingProject: boolean;
 
-    language: string;
 
     onDuplicateProject: (projectId: string) => Promise<void> | void;
     onConvertProjectToSection?: (projectId: string) => Promise<void> | void;
@@ -415,7 +412,6 @@ export function ProjectWorkspace({
     highlightTaskId,
     isAreaCreating,
     isCreatingProject,
-    language,
     onDuplicateProject,
     onConvertProjectToSection,
     onRequestQuickArea,
@@ -1942,7 +1938,6 @@ export function ProjectWorkspace({
                                 t={t}
                             />
                             <ViewChrome>
-                                {isGettingStartedProject(selectedProject, allTasks) && <GettingStartedActions t={t} />}
 
                                 {projectDetailsExpanded && (
                                     <ProjectDetailsFields
@@ -2042,7 +2037,6 @@ export function ProjectWorkspace({
                                             onRemoveAttachment={removeProjectAttachment}
                                             onUpdateNotes={(value) => updateMutableSelectedProject({ supportNotes: value })}
                                             t={t}
-                                            language={language}
                                             readOnly={isArchivedProject}
                                             readOnlyHint={archivedReadOnlyHint}
                                             showHeading={false}

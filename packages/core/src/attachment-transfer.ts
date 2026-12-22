@@ -38,7 +38,6 @@ export const normalizePendingRemoteDeletes = (
     return Array.from(deduped.values());
 };
 
-
 export const validateAttachmentHash = async (attachment: Attachment, bytes: Uint8Array): Promise<void> => {
     const expected = attachment.fileHash;
     if (!isSha256Hex(expected)) return;
@@ -51,11 +50,9 @@ export const validateAttachmentHash = async (attachment: Attachment, bytes: Uint
     }
 };
 
-
 const unhashableStats = new Map<string, string>();
 
 const statMarker = (stat: LocalFileStat): string => `${stat.mtimeMs}:${stat.size}`;
-
 
 const FILE_SYNC_ENCRYPTED_ARTIFACT_OVERHEAD_BYTES = 70;
 
@@ -80,19 +77,6 @@ export class AttachmentUploadSizeUnavailableError extends Error {
         this.name = 'AttachmentUploadSizeUnavailableError';
     }
 }
-
-
-export class WebdavHostUploadLimitError extends Error {
-    constructor() {
-        super('WebDAV attachment upload cannot be admitted by this host transport');
-        this.name = 'WebdavHostUploadLimitError';
-    }
-}
-
-export const isWebdavHostUploadLimitError = (error: unknown): error is WebdavHostUploadLimitError => (
-    error instanceof WebdavHostUploadLimitError
-);
-
 
 export class CloudHostUploadLimitError extends Error {
     constructor() {
@@ -154,7 +138,6 @@ export const reportProgress = (
     });
 };
 
-
 export const collectAttachmentsById = (appData: AppData): Map<string, Attachment> => {
     const attachmentsById = new Map<string, Attachment>();
     for (const task of appData.tasks) {
@@ -172,7 +155,6 @@ export const collectAttachmentsById = (appData: AppData): Map<string, Attachment
     return attachmentsById;
 };
 
-
 export type AttachmentUploadSnapshot = {
     sourcePath: string;
     fileHash: string;
@@ -181,11 +163,9 @@ export type AttachmentUploadSnapshot = {
     dispose: () => Promise<void>;
 };
 
-
 export type LocalAttachmentPresence = 'present' | 'confirmed-not-found' | 'unreadable';
 
 export type AttachmentTransferDirection = 'upload' | 'download';
-
 
 export type AttachmentTransferAdmission = {
     has(attachment: Attachment, direction: AttachmentTransferDirection): boolean;
@@ -218,7 +198,6 @@ export const createAttachmentTransferAdmission = (
     };
 };
 
-
 export type AttachmentDownloadExpectation =
     | { kind: 'absent' }
     | { kind: 'present'; sha256: string };
@@ -239,62 +218,46 @@ export type AttachmentTransferLifecycleOptions = {
     onDownloadError: (attachment: Attachment, error: unknown) => void;
     resolveLocalPath?: (uri: string) => string;
 
-
     canUploadFrom?: (localPath: string, attachment: Attachment) => boolean;
     beforeEachAttachment?: () => Promise<void>;
 
-
     hasCloudCopy?: (attachment: Attachment) => boolean;
-
 
     deferUploads?: boolean;
 
-
     allowPendingRemoteRecovery?: boolean;
 
-
     policy?: {
-
 
         shouldSkip?: (attachment: Attachment) => boolean;
 
         shouldUpload?: (attachment: Attachment) => boolean;
-
 
         shouldDownload?: (attachment: Attachment) => boolean;
     };
 
     admission?: AttachmentTransferAdmission;
 
-
     adoptExistingDownload?: (attachment: Attachment) => Promise<boolean>;
-
 
     isFatalError?: (error: unknown) => boolean;
 
-
     getLocalFileStat?: (path: string, attachment: Attachment) => Promise<LocalFileStat | null>;
 
-
     maxBufferedUploadBytes?: number;
-
 
     assertUploadStat?: (stat: LocalFileStat | null) => void;
 
     computeLocalFileHash?: (path: string, attachment: Attachment) => Promise<string | null>;
-
 
     createUploadSnapshot?: (
         path: string,
         attachment: Attachment,
     ) => Promise<AttachmentUploadSnapshot | null>;
 
-
     requireUploadSnapshot?: boolean;
 
-
     contentChangePhase?: 'prepare' | 'post-merge';
-
 
     onLocalEditRace?: (attachment: Attachment) => void;
 };
@@ -303,10 +266,8 @@ export type AttachmentTransferResult = {
 
     changed: boolean;
 
-
     patches: Map<string, Attachment>;
 };
-
 
 export const applyAttachmentPatches = (
     appData: AppData,
@@ -336,7 +297,6 @@ export const applyAttachmentPatches = (
     return changed ? { ...appData, tasks, projects } : appData;
 };
 
-
 export const withAttachmentSettingsPatch = (
     appData: AppData,
     attachmentSettings: AttachmentSettings | undefined,
@@ -360,7 +320,6 @@ const defaultResolveLocalPath = (uri: string): string => {
     }
 };
 
-
 export async function runAttachmentTransferLifecycle(
     options: AttachmentTransferLifecycleOptions,
 ): Promise<AttachmentTransferResult> {
@@ -372,7 +331,6 @@ export async function runAttachmentTransferLifecycle(
         if (!stat || options.maxBufferedUploadBytes === undefined) return;
         assertBufferedAttachmentUploadSize(stat.size, options.maxBufferedUploadBytes);
     };
-
 
     const refreshContentStat = async (
         attachment: Attachment,
@@ -397,7 +355,6 @@ export async function runAttachmentTransferLifecycle(
                 || finalStat.mtimeMs !== stat.mtimeMs
                 || finalStat.size !== stat.size
             ) {
-
 
                 options.onLocalEditRace?.(attachment);
                 return;
@@ -444,12 +401,10 @@ export async function runAttachmentTransferLifecycle(
                 await snapshot.dispose();
             } catch (error) {
 
-
                 options.onUploadError(attachment, error);
             }
         }
     };
-
 
     const provePendingUploadIdentity = async (
         attachment: Attachment,
@@ -499,7 +454,6 @@ export async function runAttachmentTransferLifecycle(
         if (original.deletedAt) continue;
         if (options.policy?.shouldSkip?.(original)) continue;
 
-
         const attachment: Attachment = { ...original };
         let itemMutated = false;
         let uploadedThisPass = false;
@@ -511,7 +465,6 @@ export async function runAttachmentTransferLifecycle(
         const localPresence = hasLocalPath
             ? await options.getLocalFilePresence(localPath, attachment).catch(() => 'unreadable' as const)
             : 'confirmed-not-found';
-
 
         if (localPresence === 'unreadable') continue;
 
@@ -533,7 +486,6 @@ export async function runAttachmentTransferLifecycle(
             itemMutated = true;
         }
 
-
         const mayReadForSync = existsLocally && (options.canUploadFrom?.(localPath, attachment) ?? true);
 
         if (
@@ -552,7 +504,6 @@ export async function runAttachmentTransferLifecycle(
             }
         }
 
-
         if (hasPendingContentUpload && !options.deferUploads) {
             const expectedPendingHash = attachment.fileHash?.trim().toLowerCase();
             if (!isSha256Hex(expectedPendingHash)) {
@@ -561,12 +512,10 @@ export async function runAttachmentTransferLifecycle(
                 continue;
             }
 
-
             if (
                 !existsLocally
                 && admitDownload(attachment)
             ) {
-
 
                 const expectedCloudKey = attachment.cloudKey;
                 const expectedFileHash = expectedPendingHash;
@@ -639,7 +588,6 @@ export async function runAttachmentTransferLifecycle(
                 }
             }
 
-
             if (itemMutated) patches.set(attachment.id, attachment);
             continue;
         }
@@ -665,7 +613,6 @@ export async function runAttachmentTransferLifecycle(
                 }
             }
         }
-
 
         if (uploadedThisPass) {
             patches.set(attachment.id, attachment);
@@ -695,7 +642,6 @@ export async function runAttachmentTransferLifecycle(
 
                         attachment.staleContentHash = undefined;
 
-
                         const freshPath = attachment.uri ? resolveLocalPath(attachment.uri) : localPath;
                         if (freshPath) await refreshContentStat(attachment, freshPath, true);
                     }
@@ -706,10 +652,8 @@ export async function runAttachmentTransferLifecycle(
             }
         }
 
-
         if (hasCloudCopy(attachment) && mayReadForSync && options.getLocalFileStat && options.contentChangePhase) {
             const stat = await options.getLocalFileStat(localPath, attachment).catch(() => null);
-
 
             if (!stat || !options.assertUploadStat) assertUploadStatAllowed(stat);
             if (stat) {
@@ -730,19 +674,15 @@ export async function runAttachmentTransferLifecycle(
                     }
                 } else if (!check.hash) {
 
-
                     unhashableStats.set(attachment.id, statMarker(check.stat));
                 } else if (!attachment.fileHash && options.contentChangePhase === 'post-merge') {
-
 
                     applyAttachmentContentStat(attachment, check.stat, check.hash);
                     itemMutated = true;
                 } else if (options.contentChangePhase === 'prepare' && isStaleCopyOfRemoteWinner(attachment, check.hash)) {
 
-
                     logUninstalledRemoteWinner(attachment);
                 } else if (options.contentChangePhase === 'prepare') {
-
 
                     if (options.deferUploads) {
                         applyAttachmentContentStat(attachment, check.stat, check.hash);
@@ -764,7 +704,6 @@ export async function runAttachmentTransferLifecycle(
                         }
                     }
                 } else {
-
 
                     const restat = await options.getLocalFileStat(localPath, attachment).catch(() => null);
                     const stillMatchesDetectedState = restat

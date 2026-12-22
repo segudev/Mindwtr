@@ -1,9 +1,5 @@
-
-
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    isSandboxMode,
     filterCalendarEventsForAreas,
     mergeExternalCalendarSources,
     resolveExternalCalendarColor,
@@ -21,10 +17,9 @@ import { logError, logInfo } from '../../../lib/app-log';
 import { type ExternalCalendarRead, fetchExternalCalendarEvents, summarizeExternalCalendarWarnings } from '../../../lib/external-calendar-events';
 import { getSystemCalendarPlatform } from '../../../lib/system-calendar';
 import { dayKey } from './calendar-primitives';
-import { getWorkspaceCache } from '../../../lib/workspace-cache';
+import { getLocalStorage } from '../../../lib/local-storage';
 
 const HIDDEN_EXTERNAL_CALENDAR_IDS_STORAGE_KEY = 'mindwtr.calendar.hiddenExternalCalendars';
-
 
 export const defaultExternalCalendarColor = (sourceId: string, override?: string, feedColor?: string, theme?: string): string => (
     themeExternalCalendarDisplayColor(resolveExternalCalendarColor(sourceId, override, feedColor), theme)
@@ -40,7 +35,7 @@ export const readHiddenExternalCalendarIds = (): { serialized: string; value: Se
     }
 
     try {
-        const raw = getWorkspaceCache()?.getItem(HIDDEN_EXTERNAL_CALENDAR_IDS_STORAGE_KEY);
+        const raw = getLocalStorage()?.getItem(HIDDEN_EXTERNAL_CALENDAR_IDS_STORAGE_KEY);
         const parsed = raw ? JSON.parse(raw) : [];
         const ids = Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : [];
         return { serialized: serializeHiddenExternalCalendarIds(ids), value: new Set(ids) };
@@ -48,7 +43,6 @@ export const readHiddenExternalCalendarIds = (): { serialized: string; value: Se
         return { serialized: '[]', value: new Set() };
     }
 };
-
 
 export const filterVisibleReviewCalendarEvents = (
     events: readonly ExternalCalendarEvent[],
@@ -88,7 +82,6 @@ export type CalendarExternalEventsOptions = {
 };
 
 export function useCalendarExternalEvents({ filterQuery, visibleRange, areas = [], areaSelection }: CalendarExternalEventsOptions) {
-    const sandboxMode = isSandboxMode();
     const theme = useTaskStore((state) => state.settings?.theme);
     const [externalCalendars, setExternalCalendars] = useState<ExternalCalendarSubscription[]>([]);
     const [externalEvents, setExternalEvents] = useState<ExternalCalendarEvent[]>([]);
@@ -107,18 +100,11 @@ export function useCalendarExternalEvents({ filterQuery, visibleRange, areas = [
         const serialized = serializeHiddenExternalCalendarIds(hiddenExternalCalendarIds);
         if (hiddenExternalCalendarIdsStorageRef.current === serialized) return;
         hiddenExternalCalendarIdsStorageRef.current = serialized;
-        getWorkspaceCache()?.setItem(HIDDEN_EXTERNAL_CALENDAR_IDS_STORAGE_KEY, serialized);
+        getLocalStorage()?.setItem(HIDDEN_EXTERNAL_CALENDAR_IDS_STORAGE_KEY, serialized);
     }, [hiddenExternalCalendarIds]);
 
     useEffect(() => {
-        if (sandboxMode) {
-            lastLinuxSystemRead.current = null;
-            setExternalCalendars([]);
-            setExternalEvents([]);
-            setExternalError(null);
-            setIsExternalLoading(false);
-            return;
-        }
+        
         let cancelled = false;
 
         const load = async () => {
@@ -192,7 +178,7 @@ export function useCalendarExternalEvents({ filterQuery, visibleRange, areas = [
         return () => {
             cancelled = true;
         };
-    }, [sandboxMode, visibleRange]);
+    }, [visibleRange]);
 
     const calendarNameById = useMemo(() => new Map(externalCalendars.map((c) => [c.id, c.name])), [externalCalendars]);
     const calendarColorById = useMemo(
@@ -278,4 +264,3 @@ export function useCalendarExternalEvents({ filterQuery, visibleRange, areas = [
     };
 }
 
-export type CalendarExternalEvents = ReturnType<typeof useCalendarExternalEvents>;

@@ -3,12 +3,6 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { normalizeAttachmentPathForUrl, isLocalAttachmentPath, isUnsafeLocalAttachmentPath, resolveAttachmentOpenTarget } from '../../lib/attachment-paths';
 import { isTauriRuntime } from '../../lib/runtime';
 
-export function isAudioAttachment(attachment: Attachment): boolean {
-    const mime = attachment.mimeType?.toLowerCase();
-    if (mime && mime.startsWith('audio/')) return true;
-    return /\.(m4a|aac|mp3|wav|caf|ogg|oga|flac|webm)$/i.test(attachment.uri);
-}
-
 export function isImageAttachment(attachment: Attachment): boolean {
     const mime = attachment.mimeType?.toLowerCase();
     if (mime && mime.startsWith('image/')) return true;

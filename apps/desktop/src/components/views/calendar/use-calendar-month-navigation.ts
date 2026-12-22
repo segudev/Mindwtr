@@ -1,6 +1,3 @@
-
-
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     addDays,
@@ -42,15 +39,13 @@ import {
     dayKey,
     type CalendarViewMode,
 } from './calendar-primitives';
-import { getWorkspaceCache } from '../../../lib/workspace-cache';
-
+import { getLocalStorage } from '../../../lib/local-storage';
 
 const CALENDAR_TIMELINE_DAY_COUNT_STORAGE_KEY = 'mindwtr.calendar.timelineDayCount';
 
 export type CalendarMonthNavigationOptions = {
     calendarLocale: string;
     calendarSystem: CalendarSystemSetting;
-
 
     onNavigate: () => void;
     weekStartsOn: WeekStartsOnIndex;
@@ -74,9 +69,8 @@ const parseCalendarDateParam = (value: string | null): Date | null => {
 const readStoredTimelineDayCount = (): number => {
     if (typeof window === 'undefined') return CALENDAR_TIMELINE_DAY_COUNT_DEFAULT;
     try {
-        const stored = getWorkspaceCache()?.getItem(CALENDAR_TIMELINE_DAY_COUNT_STORAGE_KEY);
+        const stored = getLocalStorage()?.getItem(CALENDAR_TIMELINE_DAY_COUNT_STORAGE_KEY);
         if (stored == null) return CALENDAR_TIMELINE_DAY_COUNT_DEFAULT;
-
 
         return coerceCalendarTimelineDayCount(Number.parseInt(stored, 10));
     } catch {
@@ -121,7 +115,7 @@ export function useCalendarMonthNavigation({
         setTimelineDayCountState(next);
         if (typeof window === 'undefined') return;
         try {
-            getWorkspaceCache()?.setItem(CALENDAR_TIMELINE_DAY_COUNT_STORAGE_KEY, String(next));
+            getLocalStorage()?.setItem(CALENDAR_TIMELINE_DAY_COUNT_STORAGE_KEY, String(next));
         } catch {
 
         }
@@ -150,7 +144,6 @@ export function useCalendarMonthNavigation({
         start: calendarStart,
         end: calendarEnd,
     });
-
 
     const timelineStart = useMemo(
         () => timelineDayCount === CALENDAR_DAYS_IN_WEEK
@@ -319,4 +312,3 @@ export function useCalendarMonthNavigation({
     };
 }
 
-export type CalendarMonthNavigation = ReturnType<typeof useCalendarMonthNavigation>;

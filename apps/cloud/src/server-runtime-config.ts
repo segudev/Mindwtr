@@ -71,10 +71,6 @@ const NUMERIC_ENVIRONMENT_RULES = [
     { key: 'MINDWTR_CLOUD_AUTH_FAILURE_RATE_MAX', minimum: 1 },
 ] as const satisfies readonly NumericEnvironmentRule[];
 
-export const CLOUD_NUMERIC_ENVIRONMENT_KEYS = Object.freeze(
-    NUMERIC_ENVIRONMENT_RULES.map((rule) => rule.key),
-);
-
 const parseInteger = (
     rawValue: unknown,
     label: string,
@@ -127,7 +123,6 @@ const resolveInteger = (
         : parseInteger(environmentValue, environmentKey, minimum, maximum);
 };
 
-
 export const resolveCloudRuntimeConfig = (
     env: CloudRuntimeEnvironment = process.env,
     overrides: CloudRuntimeConfigOverrides = {},
@@ -171,7 +166,6 @@ export const resolveCloudRuntimeConfig = (
             1,
         ),
         maxBodyBytes,
-
 
         maxDataBodyBytes: resolveInteger(
             env,

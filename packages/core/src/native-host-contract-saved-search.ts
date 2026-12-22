@@ -1,6 +1,3 @@
-
-
-
 import { resolveAreaFilterSelection } from './area-filter';
 import {
     NATIVE_HOST_CONTRACT_VERSION,

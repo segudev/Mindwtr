@@ -3,7 +3,6 @@ import {
     flushPendingSave,
     getStorageAdapter,
     getInMemoryAppDataSnapshot,
-    isWorkspaceTransitionActive,
     mergeAppData,
     normalizeAppData,
     runSerializedSyncDocumentWriteOperation,
@@ -44,7 +43,6 @@ type FsEvent = {
 
 export type LocalDataWatcherDependencies = {
     readDataJson: () => Promise<AppData>;
-
 
     readStorageSnapshot: () => Promise<AppData>;
     refreshStorageData: (isResultStillRelevant?: () => boolean) => Promise<void>;
@@ -157,7 +155,6 @@ type LocalDataWatcherTestUtils = {
 
 export type LocalDataWatcherController = {
     refreshFromDiskNow: () => Promise<void>;
-    resumeAfterWorkspaceTransitionFailure: () => void;
     rearmExhaustedWatchers: () => void;
     markLocalWrite: (data?: AppData) => void;
     markLocalSqliteWrite: () => void;
@@ -220,7 +217,6 @@ export const createLocalDataWatcherController = (
     let pendingSqliteChangePaths: string[] = [];
     let pendingExternalChange = false;
 
-
     let droppedPendingChangeAtStop = false;
     let mergeInFlight: Promise<void> | null = null;
     let mergeInFlightGeneration: number | null = null;
@@ -230,9 +226,6 @@ export const createLocalDataWatcherController = (
     let delayedMergedPersistRetryCount = 0;
     let sqliteRefreshRetryTimer: ReturnType<typeof setTimeout> | null = null;
     let delayedSqliteRefreshRetryCount = 0;
-    let deferredExternalChangeDuringTransition = false;
-    let deferredSqliteChangeDuringTransition = false;
-    let deferredSqliteChangePaths: string[] = [];
     let watcherGeneration = 0;
     let sqliteEditUnlockUnsubscribe: (() => void) | null = null;
     let stopDataVersionPoll: (() => void) | null = null;
@@ -288,7 +281,6 @@ export const createLocalDataWatcherController = (
     type SnapshotTraceSummary = {
         dataSig: string;
 
-
         tasksSig?: string;
         projectsSig?: string;
         sectionsSig?: string;
@@ -310,7 +302,6 @@ export const createLocalDataWatcherController = (
         const areas = Array.isArray(normalized.areas) ? normalized.areas : [];
         const people = Array.isArray(normalized.people) ? (normalized.people ?? []) : [];
         const settings = normalized.settings ?? {};
-
 
         const detailed = normalized.settings?.diagnostics?.loggingEnabled === true;
         const dataSig = await localDataWatcherDependencies.hashPayload(toStableJson(normalized));
@@ -345,11 +336,9 @@ export const createLocalDataWatcherController = (
         Object.fromEntries(
             Object.entries(summary)
 
-
                 .filter(([, value]) => value !== undefined)
                 .map(([name, value]) => [`${prefix}${name.charAt(0).toUpperCase()}${name.slice(1)}`, value as string]),
         );
-
 
     const changed = (name: string, before: string | undefined, after: string | undefined): Record<string, string> =>
         before === undefined || after === undefined ? {} : { [name]: String(before !== after) };
@@ -371,7 +360,6 @@ export const createLocalDataWatcherController = (
         };
     };
 
-
     const isRelevantSyncEvent = (paths: string[]): boolean => {
         return paths.some((p) => {
             const name = getPathBasename(p);
@@ -387,7 +375,6 @@ export const createLocalDataWatcherController = (
 
     const isRelevantSqliteEvent = (paths: string[], dbPath: string): boolean => {
         const dbName = getPathBasename(dbPath);
-
 
         const sqliteNames = new Set([dbName, `${dbName}-wal`]);
         return paths.some((path) => sqliteNames.has(getPathBasename(path)));
@@ -471,15 +458,11 @@ export const createLocalDataWatcherController = (
 
         sqliteEditUnlockUnsubscribe = localDataWatcherDependencies.subscribeStore(drainAfterUnlock);
 
-
         drainAfterUnlock();
     };
 
     const runPendingMerge = (generation: number = watcherGeneration): Promise<void> => {
-        if (isWorkspaceTransitionActive()) {
-            deferredExternalChangeDuringTransition = true;
-            return Promise.resolve();
-        }
+        
         if (!isCurrentWatcherGeneration(generation)) return Promise.resolve();
         if (mergeInFlight) {
             const activeMerge = mergeInFlight;
@@ -633,7 +616,6 @@ export const createLocalDataWatcherController = (
             } catch (error) {
                 if (!isCurrentWatcherGeneration(generation)) return null;
 
-
                 pendingSelfWrites = pendingSelfWritesBeforeAttempt;
                 if (isTerminalMergedPersistError(error)) throw error;
                 if (attempt === MAX_MERGED_PERSIST_ATTEMPTS) throw error;
@@ -686,7 +668,6 @@ export const createLocalDataWatcherController = (
     };
 
     async function mergeExternalData(generation: number): Promise<void> {
-
 
         await runSerializedSyncDocumentWriteOperation(async () => {
             if (!isCurrentWatcherGeneration(generation)) return;
@@ -760,10 +741,7 @@ export const createLocalDataWatcherController = (
     }
 
     const runSqliteRefresh = (generation: number = watcherGeneration): Promise<void> => {
-        if (isWorkspaceTransitionActive()) {
-            deferredSqliteChangeDuringTransition = true;
-            return Promise.resolve();
-        }
+        
         if (!isCurrentWatcherGeneration(generation)) return Promise.resolve();
         if (sqliteRefreshInFlight) {
             const activeRefresh = sqliteRefreshInFlight;
@@ -791,7 +769,6 @@ export const createLocalDataWatcherController = (
                     '[local-data-watcher] SQLite refresh start',
                     prefixSnapshotTraceSummary('before', beforeSummary),
                 );
-
 
                 try {
                     const candidateSummary = await buildSnapshotTraceSummary(
@@ -862,14 +839,7 @@ export const createLocalDataWatcherController = (
     };
 
     async function handleSqliteChange(options: { immediate?: boolean; paths?: string[] } = {}): Promise<void> {
-        if (isWorkspaceTransitionActive()) {
-            deferredSqliteChangeDuringTransition = true;
-            deferredSqliteChangePaths = Array.from(new Set([
-                ...deferredSqliteChangePaths,
-                ...(options.paths ?? []),
-            ])).slice(0, 8);
-            return;
-        }
+        
         const generation = watcherGeneration;
         const paths = options.paths ?? [];
         const now = localDataWatcherDependencies.now();
@@ -885,7 +855,6 @@ export const createLocalDataWatcherController = (
 
         if (!options.immediate) {
 
-
             delayedSqliteRefreshRetryCount = 0;
             localDataWatcherDependencies.logInfo(
                 '[local-data-watcher] SQLite event received',
@@ -896,7 +865,6 @@ export const createLocalDataWatcherController = (
                 if (now < sqliteSelfWriteUntil) {
                     sqliteSuppressedSelfWriteEvents += 1;
                 }
-
 
                 hasPendingSqliteChangeDuringSelfWrite = true;
                 pendingSqliteChangePaths = paths.slice(0, 8);
@@ -977,8 +945,7 @@ export const createLocalDataWatcherController = (
     }
 
     const isDataVersionPollPaused = (): boolean => (
-        isWorkspaceTransitionActive()
-        || localDataWatcherDependencies.getEditLockCount() > 0
+        (localDataWatcherDependencies.getEditLockCount() > 0)
         || sqliteRefreshInFlight !== null
         || localDataWatcherDependencies.now() < sqliteIgnoreUntil
     );
@@ -1065,10 +1032,7 @@ export const createLocalDataWatcherController = (
     async function handleExternalChange(
         options: { immediate?: boolean; ignoreSelfWindow?: boolean } = {},
     ): Promise<void> {
-        if (isWorkspaceTransitionActive()) {
-            deferredExternalChangeDuringTransition = true;
-            return;
-        }
+        
         const generation = watcherGeneration;
         const now = localDataWatcherDependencies.now();
         pruneExpiredSelfWrites(now);
@@ -1098,22 +1062,6 @@ export const createLocalDataWatcherController = (
             void runPendingMerge(generation);
         }, DEBOUNCE_MS);
     }
-
-    function resumeAfterWorkspaceTransitionFailure(): void {
-        if (isWorkspaceTransitionActive()) return;
-        if (deferredExternalChangeDuringTransition) {
-            deferredExternalChangeDuringTransition = false;
-            pendingExternalChange = true;
-            void runPendingMerge();
-        }
-        if (deferredSqliteChangeDuringTransition) {
-            deferredSqliteChangeDuringTransition = false;
-            const paths = deferredSqliteChangePaths;
-            deferredSqliteChangePaths = [];
-            void handleSqliteChange({ immediate: true, paths });
-        }
-    }
-
 
     function rearmExhaustedWatchers(): void {
         rearmExhaustedWatchChannel(dataWatchChannel);
@@ -1260,7 +1208,6 @@ export const createLocalDataWatcherController = (
         });
     };
 
-
     const rearmExhaustedWatchChannel = (channel: WatchChannelState): void => {
         if (!channel.path || channel.unwatch || channel.registration || channel.retryTimer) return;
         if (channel.retryCount < MAX_WATCH_REGISTRATION_RETRIES) return;
@@ -1298,7 +1245,6 @@ export const createLocalDataWatcherController = (
                     if (!isFileContentChange(event)) return;
                     const paths = normalizePathsFromEvent(event);
                     if (paths.length === 0) return;
-
 
                     if (!isRelevantSyncEvent(paths)) return;
                     void handleExternalChange();
@@ -1344,7 +1290,6 @@ export const createLocalDataWatcherController = (
             await startLocalApiWriteListening(startGeneration);
         }
 
-
         if (droppedPendingChangeAtStop) {
             droppedPendingChangeAtStop = false;
             await handleExternalChange({ immediate: true, ignoreSelfWindow: true });
@@ -1353,7 +1298,6 @@ export const createLocalDataWatcherController = (
 
     function stop(): void {
         watcherGeneration += 1;
-
 
         if (pendingExternalChange || debounceTimer) {
             droppedPendingChangeAtStop = true;
@@ -1399,12 +1343,8 @@ export const createLocalDataWatcherController = (
         hasPendingChangeDuringIgnore = false;
         hasPendingSqliteChangeDuringSelfWrite = false;
         pendingSqliteChangePaths = [];
-        deferredExternalChangeDuringTransition = false;
-        deferredSqliteChangeDuringTransition = false;
-        deferredSqliteChangePaths = [];
         pendingExternalChange = false;
         pendingSelfWrites = [];
-
 
         ignoreUntil = 0;
         lastKnownHash = '';
@@ -1455,9 +1395,6 @@ export const createLocalDataWatcherController = (
             sqliteSuppressedSelfWriteEvents = 0;
             hasPendingSqliteChangeDuringSelfWrite = false;
             pendingSqliteChangePaths = [];
-            deferredExternalChangeDuringTransition = false;
-            deferredSqliteChangeDuringTransition = false;
-            deferredSqliteChangePaths = [];
             lastKnownHash = '';
             pendingSelfWrites = [];
             mergeInFlight = null;
@@ -1479,7 +1416,6 @@ export const createLocalDataWatcherController = (
 
     return {
         refreshFromDiskNow,
-        resumeAfterWorkspaceTransitionFailure,
         rearmExhaustedWatchers,
         markLocalWrite,
         markLocalSqliteWrite,
@@ -1492,10 +1428,6 @@ export const createLocalDataWatcherController = (
 const defaultLocalDataWatcherController = createLocalDataWatcherController();
 
 export const refreshFromDiskNow = (): Promise<void> => defaultLocalDataWatcherController.refreshFromDiskNow();
-
-export const resumeAfterWorkspaceTransitionFailure = (): void => {
-    defaultLocalDataWatcherController.resumeAfterWorkspaceTransitionFailure();
-};
 
 export const rearmExhaustedWatchers = (): void => defaultLocalDataWatcherController.rearmExhaustedWatchers();
 
@@ -1514,4 +1446,3 @@ export const stop = (): void => {
     defaultLocalDataWatcherController.stop();
 };
 
-export const __localDataWatcherTestUtils = defaultLocalDataWatcherController.testUtils;

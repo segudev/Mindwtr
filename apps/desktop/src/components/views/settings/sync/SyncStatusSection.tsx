@@ -205,11 +205,9 @@ export function SyncStatusSection({
                     {syncOptionsOpen && (
                         <div className="space-y-3">
                             {renderSyncToggle('appearance', t.syncPreferenceAppearance)}
-                            {renderSyncToggle('language', t.syncPreferenceLanguage)}
                             {renderSyncToggle('gtd', t.syncPreferenceGtd)}
                             {renderSyncToggle('savedFilters', t.syncPreferenceSavedFilters)}
                             {renderSyncToggle('externalCalendars', t.syncPreferenceExternalCalendars)}
-                            {renderSyncToggle('ai', t.syncPreferenceAi, t.syncPreferenceAiHint)}
                         </div>
                     )}
                 </div>

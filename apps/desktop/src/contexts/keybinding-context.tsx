@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { isSandboxMode, resolveFeatureFlags, shallow, useTaskStore } from '@mindwtr/core';
+import { resolveFeatureFlags, shallow, useTaskStore } from '@mindwtr/core';
 import { useLanguage } from './language-context';
 import { KeybindingHelpModal } from '../components/KeybindingHelpModal';
-import { isFlatpakRuntime, isLinuxRuntime, isTauriRuntime } from '../lib/runtime';
+import { isTauriRuntime } from '../lib/runtime';
 import { reportError } from '../lib/report-error';
 import { isImeComposing } from '../lib/ime';
 import { nextDensityMode } from '../lib/density';
@@ -20,7 +20,7 @@ import {
 } from '../lib/global-quick-add-shortcut';
 import { areaFilterSelectionToFilters } from '@mindwtr/core';
 import type { TaskStatus } from '@mindwtr/core';
-import { getWorkspaceCache } from '../lib/workspace-cache';
+import { getLocalStorage } from '../lib/local-storage';
 import type { NavigationDirection, NavigationInput } from '../lib/navigation-history';
 
 export type KeybindingStyle = 'vim' | 'emacs' | 'standard';
@@ -47,7 +47,6 @@ export interface TaskListScope {
     copySelected?: (includeDescription: boolean, requireHighlight?: boolean) => boolean;
     focusAddInput?: () => boolean;
 
-
     focusSelected?: () => boolean;
 }
 
@@ -61,7 +60,6 @@ export interface ProjectListScope {
     activateSelected?: () => void;
     ownsFocus: () => boolean;
 }
-
 
 const STATUS_CHORD_MAP: Record<string, TaskStatus> = {
     i: 'inbox',
@@ -91,16 +89,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
         || target.closest('[contenteditable]:not([contenteditable="false"]), [role="textbox"]') !== null;
 }
 
-
 function hasModalDialogOpen(): boolean {
     return document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
 }
 
-
 function hasOpenPopup(): boolean {
     return document.querySelector('[role="menu"], [role="listbox"]') !== null;
 }
-
 
 function hasInteractiveFocus(): boolean {
     const active = document.activeElement;
@@ -205,7 +200,6 @@ function triggerQuickAdd() {
     window.dispatchEvent(new Event('mindwtr:quick-add'));
 }
 
-
 function clickVisibleAddTaskTrigger(): boolean {
     const root = document.querySelector<HTMLElement>('[data-main-content]') ?? document.body;
     const target = Array.from(root.querySelectorAll<HTMLElement>('[data-add-task-trigger]'))
@@ -223,16 +217,13 @@ function clickVisibleAddTaskTrigger(): boolean {
 function getAppScopedShortcutKey(event: KeyboardEvent): string {
     if (event.key.length !== 1) return event.key;
 
-
     if (event.key.toLowerCase() === 'a') return event.shiftKey ? 'A' : 'a';
     return event.key;
 }
 
-
 const CHORD_MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph']);
 
 function getAreaChordKey(event: KeyboardEvent): string {
-
 
     const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
     return digit ?? event.key;
@@ -254,10 +245,7 @@ export function KeybindingProvider({
     onNavigate: (view: string) => void;
     onNavigateHistory?: (direction: NavigationDirection, input: NavigationInput) => void;
 }) {
-    const sandboxMode = isSandboxMode();
     const isTest = import.meta.env.MODE === 'test' || import.meta.env.VITEST || process.env.NODE_ENV === 'test';
-    const isWindows = typeof navigator !== 'undefined' && /win/i.test(navigator.userAgent);
-    const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.userAgent);
     const { areas, settings, updateSettings } = useTaskStore(
         (state) => ({
             areas: state.areas,
@@ -285,12 +273,8 @@ export function KeybindingProvider({
     const [style, setStyleState] = useState<KeybindingStyle>(initialStyle);
     const [isHelpOpen, setIsHelpOpen] = useState(false);
     const quickAddShortcut = useMemo(
-        () => normalizeGlobalQuickAddShortcut(settings.globalQuickAddShortcut, {
-            isFlatpak: isFlatpakRuntime(),
-            isMac,
-            isWindows,
-        }),
-        [isMac, isWindows, settings.globalQuickAddShortcut]
+        () => normalizeGlobalQuickAddShortcut(settings.globalQuickAddShortcut),
+        [settings.globalQuickAddShortcut]
     );
     const sortedAreas = useMemo(
         () => [...areas].sort((a, b) => a.order - b.order),
@@ -390,13 +374,11 @@ export function KeybindingProvider({
         if (pendingRef.current.key === 'y') pendingRef.current.key = null;
     }, [currentView, style]);
 
-
     const focusFirstTaskRow = useCallback((): boolean => {
         const root = document.querySelector<HTMLElement>('[data-main-content]') ?? document.body;
         const row = root.querySelector<HTMLElement>('[data-task-id]');
         if (!row) return false;
         row.scrollIntoView?.({ block: 'nearest' });
-
 
         const focusTarget = row.querySelector<HTMLElement>('[data-task-view-toggle]')
             ?? row.querySelector<HTMLElement>('button, [tabindex]:not([tabindex="-1"])');
@@ -404,7 +386,6 @@ export function KeybindingProvider({
         focusTarget.focus();
         return true;
     }, []);
-
 
     const focusTaskSelection = useCallback((): boolean => {
         if (scopeRef.current?.focusSelected?.()) return true;
@@ -460,7 +441,7 @@ export function KeybindingProvider({
             const isFullscreen = await current.isFullscreen();
             const nextFullscreen = !isFullscreen;
             await current.setFullscreen(nextFullscreen);
-            const storage = getWorkspaceCache();
+            const storage = getLocalStorage();
             if (storage) saveStoredFullscreen(nextFullscreen, storage);
         } catch (error) {
             void logWarn('Failed to toggle fullscreen', {
@@ -469,7 +450,6 @@ export function KeybindingProvider({
             });
         }
     }, []);
-
 
     const timelineEnabled = resolveFeatureFlags(settings).timeline;
 
@@ -488,7 +468,6 @@ export function KeybindingProvider({
         ...(timelineEnabled ? { t: 'timeline' } : {}),
         d: 'done',
         a: 'archived',
-
 
         T: 'trash',
     }), [timelineEnabled]);
@@ -632,7 +611,6 @@ export function KeybindingProvider({
                     break;
             }
         };
-
 
         const handleStandard = (e: KeyboardEvent) => {
             if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -859,9 +837,8 @@ export function KeybindingProvider({
             if (!onNavigateHistory || (e.button !== 3 && e.button !== 4)) return;
             e.preventDefault();
             e.stopPropagation();
-            const isWryGtkMouseRelease = e.type === 'mouseup' && !e.isTrusted && isTauriRuntime() && isLinuxRuntime();
-            if ((e.type === 'auxclick' || isWryGtkMouseRelease) && !isHistoryNavigationBlocked(e.target)) {
-                navigateHistory(e.button === 3 ? -1 : 1, isWryGtkMouseRelease ? 'gtk-mouse' : 'mouse');
+            if ((e.type === 'auxclick') && !isHistoryNavigationBlocked(e.target)) {
+                navigateHistory(e.button === 3 ? -1 : 1, 'mouse');
             }
         };
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -910,15 +887,12 @@ export function KeybindingProvider({
                 return;
             }
 
-
             if (
                 e.target instanceof HTMLElement
                 && e.target.closest('[role="menu"], [role="listbox"]')
             ) return;
 
-
             if (hasModalDialogOpen()) return;
-
 
             if (hasProjectNestedControlFocus(e.target)) return;
             if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
@@ -992,7 +966,6 @@ export function KeybindingProvider({
                     return;
                 }
 
-
                 if (!pendingRef.current.key && !e.shiftKey) {
                     const bareDigit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
                     if (bareDigit && applyAreaFilterShortcut(bareDigit)) {
@@ -1046,7 +1019,6 @@ export function KeybindingProvider({
                     }
                 }
             }
-
 
             if (
                 !isTauriRuntime()
@@ -1121,20 +1093,15 @@ export function KeybindingProvider({
         applyAreaFilterShortcut,
     ]);
 
-
     const isStoreHydrated = Boolean(settings.deviceId);
     const startupShortcutAppliedRef = useRef(false);
     useEffect(() => {
-        if (sandboxMode || isTest || !isTauriRuntime() || !isStoreHydrated) return;
+        if (isTest || !isTauriRuntime() || !isStoreHydrated) return;
         let cancelled = false;
         applyGlobalQuickAddShortcut(quickAddShortcut)
             .then((result) => {
                 if (cancelled) return;
-                const appliedShortcut = normalizeGlobalQuickAddShortcut(result?.shortcut, {
-                    isFlatpak: isFlatpakRuntime(),
-                    isMac,
-                    isWindows,
-                });
+                const appliedShortcut = normalizeGlobalQuickAddShortcut(result?.shortcut);
                 void logInfo('Hydrated global quick add shortcut applied', {
                     scope: 'shortcuts',
                     force: true,
@@ -1151,8 +1118,6 @@ export function KeybindingProvider({
                     requested: quickAddShortcut,
                     applied: appliedShortcut,
                     isStartup,
-                    isFlatpak: isFlatpakRuntime(),
-                    isMac,
                     translate: translateRef.current,
                 });
                 if (outcome.takenNotice) {
@@ -1172,7 +1137,7 @@ export function KeybindingProvider({
         return () => {
             cancelled = true;
         };
-    }, [isTest, isMac, isWindows, isStoreHydrated, quickAddShortcut, showToast, updateSettings]);
+    }, [isTest, isStoreHydrated, quickAddShortcut, showToast, updateSettings]);
 
     const contextValue = useMemo<KeybindingContextType>(() => ({
         style,
@@ -1199,7 +1164,6 @@ export function KeybindingProvider({
         </KeybindingContext.Provider>
     );
 }
-
 
 export function useOptionalKeybindings(): KeybindingContextType | null {
     return useContext(KeybindingContext) ?? null;

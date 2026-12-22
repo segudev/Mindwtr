@@ -1,6 +1,3 @@
-
-
-
 import { randomUUID } from 'node:crypto';
 import * as z from 'zod';
 import type { Attachment } from '@mindwtr/core';
@@ -56,7 +53,6 @@ type NormalizedLinkInput = {
 
 type NetworkSharePermission = (input: { id?: string; uri: string }) => boolean;
 
-
 const isNetworkShareUri = (uri: string): boolean => {
   const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(uri)?.[0];
   if (!scheme) return /^[/\\]{2}/.test(uri);
@@ -69,7 +65,6 @@ const isNetworkShareUri = (uri: string): boolean => {
     if ((host !== '' && host !== 'localhost')
       || normalized.slice(authority[0].length).startsWith('//')) return true;
   }
-
 
   if (!/^file:\/\//i.test(uri)) return false;
   try {
@@ -98,7 +93,6 @@ const normalizeInputs = (
       throw new ValidationError(`Link attachment uri must not point at a network share: ${trimmedUri}`);
     }
 
-
     const uri = preservedNetworkShare ? input.uri : trimmedUri;
     if (id && seenIds.has(id)) throw new ValidationError(`Duplicate link attachment id: ${id}`);
     if (id) seenIds.add(id);
@@ -110,7 +104,6 @@ const normalizeInputs = (
   }
   return normalized;
 };
-
 
 export const normalizeLinkAttachmentInputs = (inputs: readonly LinkAttachmentInput[]): LinkAttachmentInput[] => (
   normalizeInputs(inputs).map(({ id, title, uri }) => ({ ...(id ? { id } : {}), kind: 'link', title, uri }))
@@ -132,7 +125,6 @@ export const buildLinkAttachments = (
   }));
 };
 
-
 export type ApplyLinkAttachmentsResult = {
   attachments: Attachment[];
   preservedNetworkLinkCount: number;
@@ -153,7 +145,6 @@ export const applyLinkAttachmentsWithResult = (
     if (!liveLinksByUri.has(attachment.uri)) liveLinksByUri.set(attachment.uri, attachment);
   }
   const normalized = normalizeInputs(inputs ?? [], (input) => {
-
 
     const match = input.id
       ? liveLinksById.get(input.id)
@@ -207,9 +198,3 @@ export const applyLinkAttachmentsWithResult = (
   };
 };
 
-export const applyLinkAttachments = (
-  existing: readonly Attachment[] | undefined,
-  inputs: readonly LinkAttachmentInput[] | null,
-  now: string = new Date().toISOString(),
-  makeId: () => string = randomUUID,
-): Attachment[] => applyLinkAttachmentsWithResult(existing, inputs, now, makeId).attachments;

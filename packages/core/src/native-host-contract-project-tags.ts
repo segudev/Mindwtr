@@ -123,12 +123,6 @@ export function createProjectTagsWriteMethods(deps: {
                 : fail('INVALID_INPUT', 'Project Tags options exceed the bounded native response');
         },
 
-        probeProjectTagsWriteOutcome(input: NativeProjectTagsWriteRequest): NativeHostResult<NativeProjectTagsWriteResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project Tags outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded Project Tags request is required');
-        },
 
         prepareProjectTagsWrite(input: NativeProjectTagsWriteRequest): NativeHostResult<NativeProjectTagsWritePreparation> {
             const ready = deps.readiness();
@@ -160,12 +154,6 @@ export function createProjectTagsWriteMethods(deps: {
                 : fail('INVALID_INPUT', 'Project Tags edit exceeds the bounded journal');
         },
 
-        validatePreparedProjectTagsWrite(input: { request: NativeProjectTagsWriteRequest;
-            prepared: NativePreparedProjectTagsWrite }): NativeHostResult<NativeProjectTagsWriteResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project Tags request or journal does not match');
-        },
 
         async commitPreparedProjectTagsWrite(input: { request: NativeProjectTagsWriteRequest;
             prepared: NativePreparedProjectTagsWrite }): Promise<NativeHostResult<NativeProjectTagsWriteResult>> {

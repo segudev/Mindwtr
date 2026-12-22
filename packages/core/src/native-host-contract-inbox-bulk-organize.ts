@@ -1,11 +1,7 @@
-import type { NativeHostResult } from './native-host-contract';
 import type { AppData, Project, Section, Task } from './types';
-import type { PreparedAreaAuthority, PreparedNativeSaveBoundary } from './store-types';
-import type { NativeProjectTasksOrganizeRequest, NativeProjectTasksOrganizePrepared } from './native-host-contract-project-bulk-organize';
+import type { NativeProjectTasksOrganizeRequest } from './native-host-contract-project-bulk-organize';
 import type { NativeInboxTasksMoveParams, NativeReviewTasksParams, NativeContextsSelectionParams } from './native-host-contract-inbox-bulk-status';
-import type { NativeShownSelection } from './native-host-contract-reference-bulk-status';
 import type { RecurrenceProjection } from './recurrence';
-import { projectNextRecurringTask } from './recurrence';
 import { exact, iso, record } from './native-host-contract-project-shared';
 import { validSection } from './native-host-contract-project-section-rename';
 import { validFrozenFocusDate } from './native-host-contract-task-focus';
@@ -14,20 +10,27 @@ import { hasValidBulkOrganizeDates, readBulkOrganizeDraftShape } from './native-
 import { BULK_ORGANIZE_KEEP, BULK_ORGANIZE_NONE, buildBulkOrganizeInput,
     getBulkOrganizeAreaOptions, getBulkOrganizeProjectOptions, isBulkOrganizeEstimateValid, isBulkOrganizePersonValid, planBulkOrganize, type BulkOrganizeDraft } from './task-list-bulk-actions';
 import { resolveFeatureFlags } from './resolve-feature-flags';
-import { createAreaSaveGuard, readAreaDurableData } from './native-host-contract-area-durable';
-import { createNativeRequestReceipts, isNativeRequestReceiptDurable, NativeReceiptSqliteAdapter } from './native-request-receipts';
 import { taskEditValuesEqual as same } from './json-value-equality';
-import { buildEntityMap, ensureDeviceId } from './store-helpers';
+import { buildEntityMap } from './store-helpers';
 import { planTaskBatchUpdateEffects, prepareTaskBatchUpdatesForStore } from './store-tasks';
-import { getStorageAdapter, useTaskStore } from './store';
-import { projectFocusDateValues, type FocusDateProjection } from './task-utils';
+import { type FocusDateProjection } from './task-utils';
 import { generateUUID } from './uuid';
-import { logInfo } from './logger';
 import { referenceBatchModules } from './store-reference-batch-modules';
-import { detachReferenceBatchJson, detachReferenceBatchValue, readStatusBatchSelectionRequest, statusBatchSourcesMatch,
-    statusBatchSettings, rawReferenceBatchScope, loadedReferenceBatchProject, referenceBatchSettingsReadable,
-    requiredReferenceBatchDates, validReferenceBatchTask, validReferenceBatchProject, validReferenceBatchArea,
-    validReferenceBatchRecurrenceProjection, referenceTasksMoveScope, type NativeReferenceTasksMoveScope } from './native-host-contract-reference-bulk-status';
+import {
+    detachReferenceBatchJson,
+    readStatusBatchSelectionRequest,
+    statusBatchSourcesMatch,
+    statusBatchSettings,
+    rawReferenceBatchScope,
+    loadedReferenceBatchProject,
+    requiredReferenceBatchDates,
+    validReferenceBatchTask,
+    validReferenceBatchProject,
+    validReferenceBatchArea,
+    validReferenceBatchRecurrenceProjection,
+    referenceTasksMoveScope,
+    type NativeReferenceTasksMoveScope,
+} from './native-host-contract-reference-bulk-status';
 
 export type NativeInboxTasksOrganizeRequest = { requestId: string; taskIds: string[]; taskRevisions: Record<string, string>;
     draft: BulkOrganizeDraft } & ({ source: 'inbox'; params: NativeInboxTasksMoveParams } | { source: 'review'; params: NativeReviewTasksParams }
@@ -50,12 +53,9 @@ type OrganizeSource = 'inbox' | 'project';
 type OrganizeRequest = NativeInboxTasksOrganizeRequest | NativeProjectTasksOrganizeRequest;
 type OrganizePrepared = Omit<NativeInboxTasksOrganizePrepared, 'request'> & { request: OrganizeRequest };
 type OrganizeEnvelope = { request: OrganizeRequest; prepared: OrganizePrepared };
-type OrganizePreparation = { kind: 'noop'; result: { count: 0; changed: false } } | { kind: 'prepared'; prepared: OrganizePrepared };
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const text = (value: unknown, limit: number): value is string => typeof value === 'string' && Boolean(value.trim()) && value.length <= limit;
 const unique = (rows: { id: string }[]) => new Set(rows.map((row) => row.id)).size === rows.length;
-const fail = (code: 'INVALID_INPUT' | 'STALE_REVISION' | 'SAVE_FAILED', message: string): NativeHostResult<never> =>
-    ({ ok: false, error: { code, message } });
 const selectionRequest = (request: OrganizeRequest) => {
     const base = { requestId: request.requestId, taskIds: request.taskIds, taskRevisions: request.taskRevisions,
         status: request.draft.status === 'done' ? 'done' as const : 'next' as const };
@@ -188,178 +188,10 @@ export const tasksOrganizeAuthorityMatches = (prepared: OrganizePrepared, data: 
         && same(tasksOrganizeEffect({ ...prepared, scope: current }), prepared.effect));
 };
 
-export function createTasksOrganizeMethods(deps: {
-    readiness: () => NativeHostResult<null>; save: () => Promise<NativeHostResult<null>>; shown?: NativeShownSelection;
-}, source: OrganizeSource) {
-    const label = source === 'project' ? 'Project' : 'Inbox';
-    const family = `${source}TasksOrganize`;
-    const guardedAdapter = (): NativeHostResult<null> => {
-        const adapter = getStorageAdapter();
-        if (source === 'project' && !isNativeRequestReceiptDurable('projectTasksOrganize'))
-            return fail('SAVE_FAILED', 'Project Organize receipt storage is unavailable');
-        return adapter instanceof NativeReceiptSqliteAdapter && adapter.concurrentWritesGuarded
-            ? { ok: true, value: null } : fail('SAVE_FAILED', `${label} Organize requires guarded canonical SQLite storage`);
-    };
-    const checkForeignKeyAuthority = async (adapter: ReturnType<typeof getStorageAdapter>): Promise<NativeHostResult<null>> => {
-        if (getStorageAdapter() !== adapter) return fail('STALE_REVISION', `${label} Organize storage changed while reading`);
-        if (!(adapter instanceof NativeReceiptSqliteAdapter) || !adapter.concurrentWritesGuarded)
-            return fail('SAVE_FAILED', `${label} Organize requires guarded canonical SQLite storage`);
-        const state = useTaskStore.getState();
-        try {
-            const invalid = await adapter.hasForeignKeyViolations();
-            if (getStorageAdapter() !== adapter) return fail('STALE_REVISION', `${label} Organize storage changed while reading`);
-            const current = useTaskStore.getState();
-            if (current._allTasks !== state._allTasks || current._allProjects !== state._allProjects
-                || current._allSections !== state._allSections || current._allAreas !== state._allAreas
-                || current._allPeople !== state._allPeople || current.settings !== state.settings
-                || current.lastDataChangeAt !== state.lastDataChangeAt)
-                return fail('STALE_REVISION', `${label} Organize data changed while checking saved references`);
-            return invalid ? fail('SAVE_FAILED', `Saved ${label} data has invalid container references`) : { ok: true, value: null };
-        } catch { return fail('SAVE_FAILED', `Saved ${label} container references could not be checked`); }
-    };
-    const saves = createAreaSaveGuard(deps.save);
-    let pending: { envelope: OrganizeEnvelope; adapter: ReturnType<typeof getStorageAdapter>;
-        boundary: PreparedNativeSaveBoundary | undefined } | null = null;
-    const payload = (envelope: OrganizeEnvelope): string => JSON.stringify([family, envelope], (_name, item) => record(item)
-        ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : item);
-    const checkAuthority = (envelope: OrganizeEnvelope, authority: PreparedAreaAuthority): NativeHostResult<null> => {
-        const guarded = guardedAdapter(); if (!guarded.ok) return guarded;
-        if (!referenceBatchSettingsReadable(authority.snapshot.settings)) return fail('SAVE_FAILED', `Saved ${label} settings JSON is unreadable`);
-        try { return tasksOrganizeAuthorityMatches(envelope.prepared, authority.snapshot)
-            ? { ok: true, value: null } : fail('STALE_REVISION', `${label} Organize selection, options or saved dependency context changed`); }
-        catch { return fail('STALE_REVISION', `${label} Organize rules changed since preparation`); }
-    };
-    const apply = (envelope: OrganizeEnvelope, authority: PreparedAreaAuthority) => source === 'project'
-        ? useTaskStore.getState().commitPreparedProjectTasksOrganize(envelope.prepared as NativeProjectTasksOrganizePrepared, authority)
-        : useTaskStore.getState().commitPreparedInboxTasksOrganize(envelope.prepared as NativeInboxTasksOrganizePrepared, authority);
-    const receipts = createNativeRequestReceipts({ save: async requestId => {
-        const owned = pending;
-        if (!owned || owned.envelope.request.requestId !== requestId) return fail('SAVE_FAILED', `${label} Organize has no owned raw save`);
-        if (useTaskStore.getState().persistenceFailure) {
-            if (!saves.mayApply(owned.envelope, owned.adapter)) return fail('SAVE_FAILED', `${label} Organize has an unrelated persistence failure`);
-            const read = await readAreaDurableData(true, true); if (!read.ok) return read;
-            if (read.value.adapter !== owned.adapter) return fail('STALE_REVISION', `${label} Organize storage changed before retry`);
-            const foreignKeys = await checkForeignKeyAuthority(read.value.adapter); if (!foreignKeys.ok) return foreignKeys;
-            const checked = checkAuthority(owned.envelope, read.value.authority); if (!checked.ok) return checked;
-            const applied = await apply(owned.envelope, read.value.authority);
-            if (!applied.success || applied.outcome !== 'applied') return fail('STALE_REVISION', applied.error ?? `${label} Organize retry was superseded`);
-            owned.boundary = read.value.authority.saveBoundary;
-        }
-        const saved = await saves.finish(owned.envelope, owned.adapter, false, owned.boundary);
-        if (saved.ok) pending = null;
-        return saved;
-    } });
-    return {
-        async prepareTasksOrganize(input: OrganizeRequest): Promise<NativeHostResult<OrganizePreparation>> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const guarded = guardedAdapter(); if (!guarded.ok) return guarded;
-            const request = readRequest(input, source);
-            if (!request) return fail('INVALID_INPUT', `Select saved ${label} tasks with exact revisions, a complete Organize draft and list scope`);
-            const memory = useTaskStore.getState(); const now = new Date();
-            if (!statusBatchSourcesMatch(selectionRequest(request), { tasks: memory._allTasks, projects: memory._allProjects,
-                sections: memory._allSections, areas: memory._allAreas, settings: memory.settings }, now.toISOString())
-                || ((request.source === 'review' || request.source === 'contexts') && deps.shown?.(request) !== true))
-                return fail('STALE_REVISION', `${request.source === 'contexts' ? 'Contexts' : request.source === 'review' ? 'Review' : label} selection changed since it was shown`);
-            if (!offersChoices(request, { tasks: memory._allTasks, projects: memory._allProjects,
-                sections: memory._allSections, areas: memory._allAreas, settings: memory.settings }))
-                return fail('INVALID_INPUT', `${label} Organize choices are not offered`);
-            const read = await readAreaDurableData(false, true); if (!read.ok) return read;
-            const foreignKeys = await checkForeignKeyAuthority(read.value.adapter); if (!foreignKeys.ok) return foreignKeys;
-            const data = read.value.authority.snapshot;
-            if (!referenceBatchSettingsReadable(data.settings)) return fail('SAVE_FAILED', `Saved ${label} settings JSON is unreadable`);
-            const scope = rawReferenceBatchScope(tasksOrganizeScope(request, data));
-            if (!scope) return fail('SAVE_FAILED', `Saved ${label} raw JSON could not be bound safely`);
-            if (!detachReferenceBatchValue(scope)) return fail('INVALID_INPUT', `${label} Organize witness is too large; select a smaller library`);
-            if (!statusBatchSourcesMatch(selectionRequest(request), scope, now.toISOString()) || !offersChoices(request, scope))
-                return fail('STALE_REVISION', `Saved ${label} selection or offered destinations changed`);
-            const loaded = buildEntityMap(scope.tasks.map(row => historyRowLoadProjection(row, now.toISOString())));
-            const count = updates(request, [...loaded.values()], scope.settings).length;
-            if (!count) return { ok: true, value: { kind: 'noop', result: { count: 0, changed: false } } };
-            const end = new Date(now); end.setHours(23, 59, 59, 999); const device = ensureDeviceId(scope.settings);
-            const base = { version: 1 as const, request, scope, deviceIdBefore: scope.settings.deviceId ?? null,
-                deviceIdToInitialize: device.updated ? device.deviceId : null, updateAt: now.toISOString(),
-                preparedLocalDay: new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
-                preparedOffsetMinutes: now.getTimezoneOffset(), boundaryOffsetMinutes: end.getTimezoneOffset(), futureBoundary: end.toISOString(),
-                dates: projectFocusDateValues(requiredDates(request, scope)), recurrenceProjections: request.taskIds.map(id => ({ id,
-                    projection: request.draft.status === 'done' ? projectNextRecurringTask(loaded.get(id)!, now.toISOString()) : null })),
-                allocatedIds: [] as string[], result: { count, changed: true } };
-            let effect;
-            try {
-                const fullScope = rawReferenceBatchScope({ tasks: data.tasks, projects: data.projects, sections: data.sections,
-                    areas: data.areas, settings: statusBatchSettings(data.settings, request.source) });
-                if (!fullScope) return fail('SAVE_FAILED', `Saved ${label} raw JSON could not be bound safely`);
-                const first = tasksOrganizeEffect({ ...base, scope: fullScope, dates: projectFocusDateValues(requiredDates(request, fullScope)) }, true);
-                effect = tasksOrganizeEffect(base);
-                if (!same(first, effect) || data.tasks.some(row => base.allocatedIds.includes(row.id))) effect = null;
-            } catch { effect = null; }
-            const prepared = effect && detachReferenceBatchValue<OrganizePrepared>({ ...base, effect });
-            return prepared && readTasksOrganizeEnvelope({ request, prepared }, source) ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', `${label} Organize cannot prepare these rows or its journal is too large; select fewer tasks`);
-        },
-        validatePreparedTasksOrganize(input: OrganizeEnvelope): NativeHostResult<NativeInboxTasksOrganizeResult> {
-            const envelope = readTasksOrganizeEnvelope(input, source); return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', `Prepared ${label} Organize is malformed`);
-        },
-        tasksOrganizeOutcome(input: OrganizeEnvelope): NativeHostResult<NativeInboxTasksOrganizeResult | null> {
-            const envelope = readTasksOrganizeEnvelope(input, source);
-            if (source === 'project' && !isNativeRequestReceiptDurable('projectTasksOrganize'))
-                return fail('SAVE_FAILED', 'Project Organize receipt storage is unavailable');
-            return envelope
-                ? receipts.saved<NativeInboxTasksOrganizeResult>(envelope.request.requestId, payload(envelope)) ?? { ok: true, value: null }
-                : fail('INVALID_INPUT', `Prepared ${label} Organize is malformed`);
-        },
-        async commitPreparedTasksOrganize(input: OrganizeEnvelope): Promise<NativeHostResult<NativeInboxTasksOrganizeResult>> {
-            const envelope = readTasksOrganizeEnvelope(input, source); if (!envelope) return fail('INVALID_INPUT', `Prepared ${label} Organize is malformed`);
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const guarded = guardedAdapter(); if (!guarded.ok) return guarded;
-            const boundPayload = payload(envelope); const saved = receipts.saved<NativeInboxTasksOrganizeResult>(envelope.request.requestId, boundPayload);
-            if (saved) return saved.ok && !same(saved.value, envelope.prepared.result)
-                ? fail('INVALID_INPUT', `Saved ${label} Organize result does not match its journal`) : saved;
-            let prewriteFailure: NativeHostResult<never> | null = null;
-            const notLanded = (message: string): NativeHostResult<never> => { prewriteFailure = fail('SAVE_FAILED', message);
-                return { ok: false, error: { code: 'ACTION_FAILED', message } }; };
-            const confirmed = await receipts.run(envelope.request.requestId, boundPayload, async () => {
-                if (useTaskStore.getState().persistenceFailure) return notLanded(`${label} Organize has an unresolved persistence failure`);
-                const read = await readAreaDurableData(false, true);
-                if (!read.ok) return read.error.code === 'SAVE_FAILED' ? notLanded(read.error.message) : read;
-                const foreignKeys = await checkForeignKeyAuthority(read.value.adapter);
-                if (!foreignKeys.ok) return foreignKeys.error.code === 'SAVE_FAILED' ? notLanded(foreignKeys.error.message) : foreignKeys;
-                const checked = checkAuthority(envelope, read.value.authority); if (!checked.ok) return checked;
-                const applied = await apply(envelope, read.value.authority);
-                if (!applied.success || applied.outcome !== 'applied') return fail('STALE_REVISION', applied.error ?? `${label} Organize conflicts with saved data`);
-                pending = { envelope, adapter: read.value.adapter, boundary: read.value.authority.saveBoundary };
-                return { ok: true, value: envelope.prepared.result };
-            });
-            if (prewriteFailure) return prewriteFailure;
-            if (confirmed.ok && !same(confirmed.value, envelope.prepared.result)) return fail('INVALID_INPUT', `Saved ${label} Organize result does not match its journal`);
-            if (confirmed.ok) {
-                const list = envelope.request.source;
-                try { logInfo(`Native ${list === 'contexts' ? 'Contexts' : list === 'review' ? 'Review' : label} bulk Organize confirmed`, { scope: 'native-host', category: 'storage', ...(list !== 'inbox' ? { force: true } : {}),
-                    context: { releaseCheck: list === 'contexts' ? 'v1.3.10/contexts-bulk-organize' : list === 'project' ? 'v1.3.9/ios-project-bulk-organize' : list === 'review' ? 'v1.3.9/ios-review-bulk-organize' : 'v1.3.5/ios-inbox-bulk-organize', count: confirmed.value.count, outcome: 'organized' } }); }
-                catch { }
-            }
-            return confirmed;
-        },
-    };
-}
-export const inboxTasksOrganizeScope = (request: NativeInboxTasksOrganizeRequest,
-    data: Pick<AppData, 'tasks' | 'projects' | 'sections' | 'areas' | 'settings'>): NativeReferenceTasksMoveScope => tasksOrganizeScope(request, data);
-export const inboxTasksOrganizeEffect = (prepared: Pick<NativeInboxTasksOrganizePrepared,
-    'request' | 'scope' | 'deviceIdBefore' | 'deviceIdToInitialize' | 'updateAt' | 'futureBoundary' | 'dates' | 'recurrenceProjections' | 'allocatedIds'>,
-    allocate = false): NativeInboxTasksOrganizePrepared['effect'] | null => tasksOrganizeEffect(prepared, allocate);
 export const readInboxTasksOrganizeEnvelope = (input: unknown): NativeInboxTasksOrganizeEnvelope | null =>
     readTasksOrganizeEnvelope(input, 'inbox') as NativeInboxTasksOrganizeEnvelope | null;
 export const inboxTasksOrganizeAuthorityMatches = (prepared: NativeInboxTasksOrganizePrepared, data: AppData): boolean =>
     tasksOrganizeAuthorityMatches(prepared, data);
-export function createInboxTasksOrganizeMethods(deps: Parameters<typeof createTasksOrganizeMethods>[0]) {
-    const methods = createTasksOrganizeMethods(deps, 'inbox');
-    return {
-        prepareInboxTasksOrganize: (input: NativeInboxTasksOrganizeRequest) => methods.prepareTasksOrganize(input) as Promise<NativeHostResult<NativeInboxTasksOrganizePreparation>>,
-        validatePreparedInboxTasksOrganize: (input: NativeInboxTasksOrganizeEnvelope) => methods.validatePreparedTasksOrganize(input),
-        inboxTasksOrganizeOutcome: (input: NativeInboxTasksOrganizeEnvelope) => methods.tasksOrganizeOutcome(input),
-        commitPreparedInboxTasksOrganize: (input: NativeInboxTasksOrganizeEnvelope) => methods.commitPreparedTasksOrganize(input),
-    };
-}
 referenceBatchModules.inboxOrganize = input => {
     const prepared = input as NativeInboxTasksOrganizePrepared;
     return { validateEnvelope: () => Boolean(readInboxTasksOrganizeEnvelope({ request: prepared.request, prepared })),

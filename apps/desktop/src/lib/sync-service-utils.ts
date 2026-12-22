@@ -51,7 +51,6 @@ export const fallbackHashString = (value: string): string => {
     return (hash >>> 0).toString(16);
 };
 
-
 const RENDERER_YIELD_TIMEOUT_MS = 100;
 
 export const yieldToRenderer = async (): Promise<'frame' | 'timer'> => {
@@ -116,16 +115,12 @@ const isPathWithin = (dir: string, path: string, ignoreCase = false): boolean =>
     return Boolean(root) && (path === root || path.startsWith(`${root}/`));
 };
 
-
 const isCaseInsensitiveDataDir = (osDataDir: string): boolean =>
     /^([A-Za-z]:\/|\/\/)/.test(osDataDir) || osDataDir.includes('/Library/Application Support');
 
-
 const ATTACHMENT_SOURCE_DIR_NAMES = [ATTACHMENTS_DIR_NAME, 'audio-captures', 'quick-add-images'];
 
-
 const LEGACY_SHARED_DOWNLOAD_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.[A-Za-z0-9]{1,16})?$/i;
-
 
 export const createManagedAttachmentSourcePredicate = async (): Promise<(localPath: string) => boolean> => {
     const { dataDir } = await import('@tauri-apps/api/path');
@@ -137,7 +132,6 @@ export const createManagedAttachmentSourcePredicate = async (): Promise<(localPa
     const profileRoots = [trimRoot(managedDataDir), osProfile, osProfile && `${osProfile}/data`]
         .filter(Boolean);
     const allowedDirs = profileRoots.flatMap((root) => ATTACHMENT_SOURCE_DIR_NAMES.map((name) => `${root}/${name}`));
-
 
     const legacySharedDir = trimRoot(osDataDir) ? `${trimRoot(osDataDir)}/${ATTACHMENTS_DIR_NAME}` : '';
     const ignoreCase = isCaseInsensitiveDataDir(trimRoot(osDataDir));
@@ -166,7 +160,6 @@ export const createManagedAttachmentSourcePredicate = async (): Promise<(localPa
     };
 };
 
-
 export const createLocalAttachmentFs = (
     logSyncWarning: (message: string, error?: unknown) => void,
     deps: {
@@ -175,9 +168,7 @@ export const createLocalAttachmentFs = (
         exists: (path: string, options?: { baseDir: any }) => Promise<boolean>;
         readFile: (path: string, options?: { baseDir: any }) => Promise<Uint8Array>;
 
-
         managedAttachmentsDir?: string;
-
 
         stat?: (path: string, options?: { baseDir: any }) => Promise<{ mtime: Date | null; size: number }>;
     },
@@ -195,7 +186,6 @@ export const createLocalAttachmentFs = (
         || path.startsWith(`${baseDataDir}\\`)
     );
     const toRelative = (path: string): string => path.slice(baseDataDir.length).replace(/^[\\/]/, '');
-
 
     const managedFallbackPaths = (path: string, attachment: Pick<Attachment, 'id'>): string[] => {
         if (!deps.managedAttachmentsDir) return [];
@@ -260,7 +250,6 @@ export const createLocalAttachmentFs = (
         return sawError ? 'unreadable' : 'confirmed-not-found';
     };
 
-
     const localFileExists = async (
         path: string,
         attachment: Pick<Attachment, 'id'>,
@@ -299,66 +288,6 @@ export const createLocalAttachmentFs = (
 
     return { readLocalFile, localFilePresence, localFileExists, statLocalFile };
 };
-
-const ATTACHMENT_TEMP_FILE_PREFIX = '.mindwtr-attachment-write-';
-
-const buildTempPath = (relativePath: string): string => {
-    const separatorIndex = Math.max(relativePath.lastIndexOf('/'), relativePath.lastIndexOf('\\'));
-    const parent = separatorIndex >= 0 ? relativePath.slice(0, separatorIndex + 1) : '';
-    const suffix = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 14).padEnd(12, '0')}`;
-    return `${parent}${ATTACHMENT_TEMP_FILE_PREFIX}${suffix}.tmp`;
-};
-
-export const writeAttachmentFileSafely = async (
-    relativePath: string,
-    bytes: Uint8Array,
-    options: {
-        baseDir: any;
-        writeFile: (path: string, data: Uint8Array, opts: { baseDir: any }) => Promise<void>;
-        rename: (oldPath: string, newPath: string, opts: { oldPathBaseDir: any; newPathBaseDir: any }) => Promise<void>;
-        remove: (path: string, opts: { baseDir: any }) => Promise<void>;
-    }
-): Promise<void> => {
-    const tempPath = buildTempPath(relativePath);
-    await options.writeFile(tempPath, bytes, { baseDir: options.baseDir });
-    try {
-        await options.rename(tempPath, relativePath, {
-            oldPathBaseDir: options.baseDir,
-            newPathBaseDir: options.baseDir,
-        });
-    } catch {
-        await options.writeFile(relativePath, bytes, { baseDir: options.baseDir });
-        try {
-            await options.remove(tempPath, { baseDir: options.baseDir });
-        } catch {
-
-        }
-    }
-};
-
-export const writeFileSafelyAbsolute = async (
-    path: string,
-    bytes: Uint8Array,
-    options: {
-        writeFile: (path: string, data: Uint8Array) => Promise<void>;
-        rename: (oldPath: string, newPath: string) => Promise<void>;
-        remove: (path: string) => Promise<void>;
-    }
-): Promise<void> => {
-    const tempPath = buildTempPath(path);
-    await options.writeFile(tempPath, bytes);
-    try {
-        await options.rename(tempPath, path);
-    } catch {
-        await options.writeFile(path, bytes);
-        try {
-            await options.remove(tempPath);
-        } catch {
-
-        }
-    }
-};
-
 
 export const resolveFileBackendPath = async (
     join: (...paths: string[]) => Promise<string>,

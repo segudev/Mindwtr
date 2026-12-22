@@ -3,12 +3,9 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { SettingsLabels } from './labels';
 import type { LocalApiServerStatus } from '../../../lib/local-api-server';
-import type { DesktopRenderingConfig } from '../../../lib/desktop-rendering';
 import { Switch } from '../../ui/Switch';
 import type { SettingsKeyboardWindowProps } from './SettingsMainPage';
 import { SettingRow, SettingsCard, SettingsDisclosureCard, SettingsSectionHeader } from './SettingRow';
-import type { AppLockAvailability } from '../../../lib/app-lock';
-import { AppLockSettingsSection } from './AppLockSettingsSection';
 
 export type SettingsAdvancedPageProps = SettingsKeyboardWindowProps & {
     t: SettingsLabels;
@@ -18,16 +15,11 @@ export type SettingsAdvancedPageProps = SettingsKeyboardWindowProps & {
     localApiBusy: boolean;
     localApiPortError: string;
     networkProxyUrl: string;
-    desktopRenderingConfig: DesktopRenderingConfig;
-    desktopRenderingBusy: boolean;
     onLocalApiToggle: (enabled: boolean) => void;
     onLocalApiPortInputChange: (value: string) => void;
     onLocalApiPortCommit: () => void;
     onNetworkProxyUrlChange: (value: string) => void;
     onSaveNetworkProxy: () => Promise<void> | void;
-    onDesktopRenderingToggle: (disableHardwareAcceleration: boolean) => void;
-
-    appLockAvailability?: AppLockAvailability;
 };
 
 const inputCls =
@@ -41,20 +33,14 @@ export function SettingsAdvancedPage({
     localApiBusy,
     localApiPortError,
     networkProxyUrl,
-    desktopRenderingConfig,
-    desktopRenderingBusy,
     onLocalApiToggle,
     onLocalApiPortInputChange,
     onLocalApiPortCommit,
     onNetworkProxyUrlChange,
-    onSaveNetworkProxy,
-    onDesktopRenderingToggle,
-    appLockAvailability = { supported: false, available: false },
-    onOpenHelp,
+    onSaveNetworkProxy,    onOpenHelp,
     keybindingStyle,
     onKeybindingStyleChange,
-    showWindowDecorations = false,
-    windowDecorationsEnabled = true,
+    windowDecorationsEnabled,
     onWindowDecorationsChange,
     showCloseBehavior = false,
     closeBehavior = 'ask',
@@ -106,15 +92,13 @@ export function SettingsAdvancedPage({
                         </button>
                     </div>
                 </SettingRow>
-                {showWindowDecorations && (
-                    <SettingRow padded settingsKey="windowDecorations" title={t.windowDecorations} description={t.windowDecorationsDesc}>
-                        <Switch
-                            checked={windowDecorationsEnabled}
-                            aria-label={t.windowDecorations}
-                            onCheckedChange={() => onWindowDecorationsChange?.(!windowDecorationsEnabled)}
-                        />
-                    </SettingRow>
-                )}
+                <SettingRow padded settingsKey="windowDecorations" title={t.windowDecorations} description={t.windowDecorationsDesc}>
+                    <Switch
+                        checked={windowDecorationsEnabled}
+                        aria-label={t.windowDecorations}
+                        onCheckedChange={() => onWindowDecorationsChange(!windowDecorationsEnabled)}
+                    />
+                </SettingRow>
                 {showCloseBehavior && (
                     <SettingRow padded settingsKey="closeBehavior" title={t.closeBehavior} description={t.closeBehaviorDesc}>
                         <Select
@@ -149,7 +133,6 @@ export function SettingsAdvancedPage({
                     </SettingRow>
                 )}
             </SettingsDisclosureCard>
-            <AppLockSettingsSection t={t} availability={appLockAvailability} />
             <SettingsSectionHeader>{t.automation}</SettingsSectionHeader>
             <SettingsCard>
                 <SettingRow padded settingsKey="localApiServer" title={t.localApiServer} description={statusText}>
@@ -194,17 +177,6 @@ export function SettingsAdvancedPage({
             </SettingsCard>
             {isTauri && (
                 <>
-                    <SettingsSectionHeader>{t.rendering}</SettingsSectionHeader>
-                    <SettingsCard>
-                        <SettingRow padded settingsKey="softwareRendering" title={t.softwareRendering} description={t.softwareRenderingDesc}>
-                            <Switch
-                                disabled={desktopRenderingBusy}
-                                checked={desktopRenderingConfig.disableHardwareAcceleration}
-                                aria-label={t.softwareRendering}
-                                onCheckedChange={() => onDesktopRenderingToggle(!desktopRenderingConfig.disableHardwareAcceleration)}
-                            />
-                        </SettingRow>
-                    </SettingsCard>
                     <SettingsSectionHeader>{t.network}</SettingsSectionHeader>
                     <SettingsCard>
                         <div>

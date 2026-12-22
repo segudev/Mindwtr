@@ -53,7 +53,7 @@ import { isArchiveRetentionSyncCompleted } from './store-archive-retention';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openScratchSqlite } from './screen-parity.replay';
+import { openScratchSqlite } from './scratch-sqlite';
 import { SqliteAdapter } from './sqlite-adapter';
 
 
@@ -3157,7 +3157,7 @@ describe('runSharedSyncCycle', () => {
         const { log, lines } = createRecordingLog();
         const files = createMobileAttachmentFiles({
             fs: memory.fs, storage: createMemoryStorage().storage,
-            getSecureConfigValue: async () => null, log, core: { isSandboxMode: () => false },
+            getSecureConfigValue: async () => null, log,
         });
         const installer = {} as never;
         const common = createMobileAttachmentCommon({
@@ -3245,7 +3245,7 @@ describe('runSharedSyncCycle', () => {
         const { log, lines } = createRecordingLog();
         const files = createMobileAttachmentFiles({
             fs: memory.fs, storage: createMemoryStorage().storage,
-            getSecureConfigValue: async () => null, log, core: { isSandboxMode: () => false },
+            getSecureConfigValue: async () => null, log,
         });
         const installer = {} as never;
         const common = createMobileAttachmentCommon({
@@ -3345,7 +3345,6 @@ describe('runSharedSyncCycle', () => {
             const files = createMobileAttachmentFiles({
                 fs: memory.fs, storage: createMemoryStorage().storage,
                 getSecureConfigValue: async () => null, log,
-                core: { isSandboxMode: () => false },
             });
             const installer = {} as never;
             const common = createMobileAttachmentCommon({
@@ -3433,7 +3432,6 @@ describe('runSharedSyncCycle', () => {
                 const files = createMobileAttachmentFiles({
                     fs: memory.fs, storage: createMemoryStorage().storage,
                     getSecureConfigValue: async () => null, log,
-                    core: { isSandboxMode: () => false },
                 });
                 const installGeneration = vi.fn();
                 const installer = { installAttachmentFileGeneration: installGeneration } as never;

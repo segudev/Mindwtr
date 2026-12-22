@@ -1,17 +1,16 @@
-import { deterministicHash128Hex, isAllowedInsecureUrl, normalizeCloudUrl, normalizeWebdavUrl } from '@mindwtr/core';
-import { getWorkspaceCache } from './workspace-cache';
+import { deterministicHash128Hex, isAllowedInsecureUrl, normalizeCloudUrl } from '@mindwtr/core';
+import { getLocalStorage } from './local-storage';
 
 
-export function getCleartextSyncDestination(backend: 'webdav' | 'cloud', rawUrl: string): string | null {
+export function getCleartextSyncDestination(rawUrl: string): string | null {
     try {
         const url = new URL(rawUrl.trim());
         if (url.protocol !== 'http:' || isAllowedInsecureUrl(url.href)) return null;
         url.username = '';
         url.password = '';
         url.hash = '';
-        const endpoint = backend === 'webdav' ? normalizeWebdavUrl(url.href) : normalizeCloudUrl(url.href);
-
-        return `mindwtr:cleartextSyncDismissed:${backend}:${deterministicHash128Hex(endpoint)}`;
+        const endpoint = normalizeCloudUrl(url.href);
+        return `mindwtr:cleartextSyncDismissed:cloud:${deterministicHash128Hex(endpoint)}`;
     } catch {
         return null;
     }
@@ -19,7 +18,7 @@ export function getCleartextSyncDestination(backend: 'webdav' | 'cloud', rawUrl:
 
 export function isCleartextSyncDismissed(destination: string): boolean {
     try {
-        return getWorkspaceCache()?.getItem(destination) === 'true';
+        return getLocalStorage()?.getItem(destination) === 'true';
     } catch {
         return false;
     }
@@ -27,7 +26,7 @@ export function isCleartextSyncDismissed(destination: string): boolean {
 
 export function dismissCleartextSyncWarning(destination: string): void {
     try {
-        getWorkspaceCache()?.setItem(destination, 'true');
+        getLocalStorage()?.setItem(destination, 'true');
     } catch {
 
     }

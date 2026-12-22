@@ -24,7 +24,6 @@ type SettingsManagePageProps = {
     requestConfirmation: (options: ConfirmationRequestOptions) => Promise<boolean>;
 };
 
-
 function SortableAreaRow({
     area,
     onDelete,
@@ -194,7 +193,6 @@ function SortableViewSectionRow({
         </div>
     );
 }
-
 
 function NewTokenRow({ kind, onCreate, translate, disabled = false }: {
     kind: 'context' | 'tag';
@@ -435,7 +433,6 @@ function PersonRow({
     );
 }
 
-
 function ManageSection({
     settingsKey,
     title,
@@ -469,7 +466,6 @@ function ManageSection({
     );
 }
 
-
 export function SettingsManagePage({ t: _t, translate, requestConfirmation }: SettingsManagePageProps) {
     const areas = useTaskStore((s) => s.areas);
     const people = useTaskStore((s) => s.people);
@@ -493,12 +489,10 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
 
     const { allContexts, allTags } = getDerivedState();
 
-
     const [tokenEditor, setTokenEditor] = useState<TokenEditorState | null>(null);
     const contextRows = tokenEditor?.kind === 'context' ? tokenEditor.values : allContexts;
     const [showRules, setShowRules] = useState(false);
     const rules = mergeTagRules(settings.tagRules);
-    const french = settings.language === 'fr';
     const [ruleError, setRuleError] = useState(false);
     const saveRule = async (kind: 'area' | 'parent', source: string, values: string[]) => {
         setRuleError(false);
@@ -540,7 +534,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
         }
     };
 
-
     const sortedAreas = [...areas].sort((a, b) => a.order - b.order);
     const sortedPeople = [...people].sort((a, b) => baseTextCollator.compare(a.name, b.name));
     const somedaySections = sortViewSectionDefinitions(settings?.gtd?.viewSections?.someday);
@@ -554,7 +547,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
         }));
     };
 
-
     const [newAreaName, setNewAreaName] = useState('');
     const [newAreaColor, setNewAreaColor] = useState<string | undefined>(DEFAULT_AREA_COLOR);
     const [isCreatingArea, setIsCreatingArea] = useState(false);
@@ -565,7 +557,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
         useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
     );
-
 
     const persistSomedaySections = useCallback((edit: (stored: ViewSectionDefinition[] | undefined) => ViewSectionDefinition[] | null) => {
         void updateSettingsFromLatest((current) => {
@@ -584,7 +575,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
         ids.splice(newIndex, 0, ...ids.splice(oldIndex, 1));
         persistSomedaySections((stored) => orderSomedaySections(stored, ids));
     }, [persistSomedaySections, somedaySections]);
-
 
     const newAreaNameTaken = isManageAreaNameTaken('newArea', newAreaName, areas);
     const handleCreateArea = useCallback(async () => {
@@ -672,7 +662,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
 
     return (
         <div className="space-y-6">
-            {           }
             <ManageSection
                 settingsKey="manageAreas"
                 title={resolveText('areas.manage', 'Manage Areas')}
@@ -763,7 +752,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                 </div>
             </ManageSection>
 
-            {            }
             <ManageSection
                 settingsKey="managePeople"
                 title={resolveText('people.title', 'People')}
@@ -819,7 +807,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                 </div>
             </ManageSection>
 
-            {                      }
             <ManageSection
                 settingsKey="manageSomedaySections"
                 title={resolveText('viewSections.somedaySections', 'Someday sections')}
@@ -856,7 +843,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                 )}
             </ManageSection>
 
-            {              }
             <ManageSection
                 settingsKey="manageContexts"
                 title={resolveText('contexts.title', 'Contexts')}
@@ -884,7 +870,6 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                 <NewTokenRow kind="context" onCreate={addContext} translate={translate} disabled={tokenEditor !== null} />
             </ManageSection>
 
-            {          }
             <ManageSection
                 settingsKey="manageTags"
                 title={resolveText('tags.title', 'Tags')}
@@ -892,10 +877,8 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
             >
                 {ruleError && <p role="alert">{translate('common.error')}</p>}
                 {tagRows.length > 0 && <details className="py-2" onToggle={event => setShowRules(event.currentTarget.open)}>
-                    <summary className="cursor-pointer">{french ? 'Héritage et hiérarchie' : 'Inheritance and hierarchy'}</summary>
-                    <p className="my-2 text-sm text-muted-foreground">{french
-                        ? 'Les tâches héritent des mots-clés de leur domaine et de leur projet. Un filtre parent inclut ses enfants.'
-                        : 'Tasks inherit area and project tags. Filtering by a parent includes its children.'}</p>
+                    <summary className="cursor-pointer">{'Inheritance and hierarchy'}</summary>
+                    <p className="my-2 text-sm text-muted-foreground">{'Tasks inherit area and project tags. Filtering by a parent includes its children.'}</p>
                     {showRules && areas.map(area => {
                         const assigned = rules.find(r => r.kind === 'area' && r.key === area.id)?.tags ?? [];
                         return <details key={area.id} className="py-1">
@@ -909,13 +892,13 @@ export function SettingsManagePage({ t: _t, translate, requestConfirmation }: Se
                             </div>
                         </details>;
                     })}
-                    <h4 className="mt-3 mb-2">{french ? 'Mot-clé parent' : 'Parent tag'}</h4>
+                    <h4 className="mt-3 mb-2">{'Parent tag'}</h4>
                     {showRules && tagRows.map(token => <label key={token} className="flex items-center justify-between gap-2 py-1">
                         {token}
                         <select className="bg-background border rounded px-2 py-1"
                             value={rules.find(r => r.kind === 'parent' && r.key === token.toLowerCase())?.tags[0] ?? ''}
                             onChange={event => void saveRule('parent', token, [event.target.value])}>
-                            <option value="">{french ? 'Aucun' : 'None'}</option>
+                            <option value="">{'None'}</option>
                             {tagRows.filter(parent => !ancestry.get(parent)?.has(token.toLowerCase()))
                                 .map(parent => <option key={parent} value={parent}>{parent}</option>)}
                         </select>

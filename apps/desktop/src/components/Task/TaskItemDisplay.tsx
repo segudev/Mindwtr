@@ -187,7 +187,7 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
     const recurrencePreviewLabel = recurrenceLabel && projectedRecurrenceDateLabel
         ? `${recurrenceLabel} · ${tFallback(t, 'recurrence.nextCalendarPreview', 'Next calendar preview')}: ${projectedRecurrenceDateLabel}`
         : recurrenceLabel;
-    const ageLabel = getTaskAgeLabel(task.createdAt, language);
+    const ageLabel = getTaskAgeLabel(task.createdAt);
     const capturedExactLabel = tFallback(t, 'task.capturedAgo', 'Captured {{time}}')
         .replace('{{time}}', safeFormatDate(task.createdAt, 'Pp', task.createdAt));
     const isBareFileReference = useBareFileReferenceCheck();
@@ -863,7 +863,6 @@ export const TaskItemDisplay = memo(function TaskItemDisplay({
                                     <Repeat aria-hidden="true" className="h-3.5 w-3.5" />
                                 </span>
                             )}
-                            {                                                                         }
                             {!isViewOpen && !showCompactMeta && !isReference && descriptionPreview && (
                                 <span title={tFallback(t, 'taskEdit.descriptionLabel', 'Description')} className="ms-1 inline-block align-[-2px]">
                                     <AlignLeft aria-hidden="true" className="h-3.5 w-3.5" />

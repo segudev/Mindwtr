@@ -1,5 +1,4 @@
-import type { NativeHostResult } from './native-host-contract';
-import { createTasksRemoveTagMethods, readTasksRemoveTagEnvelope, referenceTasksRemoveTagAuthorityMatches,
+import {  readTasksRemoveTagEnvelope, referenceTasksRemoveTagAuthorityMatches,
     type NativeReferenceTasksRemoveTagPrepared, type NativeReferenceTasksRemoveTagResult } from './native-host-contract-reference-bulk-remove-tag';
 import type { NativeProjectTasksMoveParams } from './native-host-contract-project-bulk-status';
 import { referenceBatchModules } from './store-reference-batch-modules';
@@ -12,15 +11,6 @@ export type NativeProjectTasksRemoveTagEnvelope = { request: NativeProjectTasksR
 export type NativeProjectTasksRemoveTagPreparation = { kind: 'noop'; result: { count: 0; changed: false } }
     | { kind: 'prepared'; prepared: NativeProjectTasksRemoveTagPrepared };
 
-export function createProjectTasksRemoveTagMethods(deps: Parameters<typeof createTasksRemoveTagMethods>[0]) {
-    const methods = createTasksRemoveTagMethods(deps, 'project');
-    return {
-        prepareProjectTasksRemoveTag: (input: NativeProjectTasksRemoveTagRequest) => methods.prepareTasksRemoveTag(input) as Promise<NativeHostResult<NativeProjectTasksRemoveTagPreparation>>,
-        validatePreparedProjectTasksRemoveTag: (input: NativeProjectTasksRemoveTagEnvelope) => methods.validatePreparedTasksRemoveTag(input),
-        projectTasksRemoveTagOutcome: (input: NativeProjectTasksRemoveTagEnvelope) => methods.tasksRemoveTagOutcome(input),
-        commitPreparedProjectTasksRemoveTag: (input: NativeProjectTasksRemoveTagEnvelope) => methods.commitPreparedTasksRemoveTag(input),
-    };
-}
 referenceBatchModules.projectRemoveTag = (input) => {
     const prepared = input as NativeProjectTasksRemoveTagPrepared;
     return { validateEnvelope: () => Boolean(readTasksRemoveTagEnvelope({ request: prepared.request, prepared }, 'project')),

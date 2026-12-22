@@ -1,6 +1,3 @@
-
-
-
 import {
     BOARD_CARD_SWIPES,
     BOARD_DUE_DATE_PRESETS,
@@ -27,11 +24,11 @@ import {
 import { canCompleteNativeBoardTask } from './native-host-contract-task-checklist';
 import { isFilterDateRange, matchesPickerQuery } from './native-host-contract-menu-views';
 import { createProjectOrderReserver, ensureDeviceId, matchesDuplicateSource, nextRevision } from './store-helpers';
-import { boardMoveEffect, boardMoveScope, boardReactivationContainerAllowed, samePreparedTask, buildDuplicateTask, sanitizeRestoredTaskContainerReferences, taskEditValuesEqual } from './store-tasks';
+import { boardMoveEffect, boardMoveScope, boardReactivationContainerAllowed, buildDuplicateTask, sanitizeRestoredTaskContainerReferences, taskEditValuesEqual } from './store-tasks';
 import { TASK_SYNC_FIELD_SCHEMA } from './task-sync-schema';
 import { boardOrderForDuplicate, projectFocusDateValues } from './task-utils';
 import { validFrozenFocusDate } from './native-host-contract-task-focus';
-import type { PreparedAreaAuthority, PreparedBoardMove, PreparedNativeSaveBoundary, TaskStore } from './store-types';
+import type { PreparedBoardMove } from './store-types';
 import { PROJECT_SYNC_FIELD_SCHEMA } from './project-sync-schema';
 import { SECTION_SYNC_FIELD_SCHEMA } from './section-sync-schema';
 import { AREA_SYNC_FIELD_SCHEMA } from './area-sync-schema';
@@ -43,20 +40,18 @@ import {
     type NativeHostResult,
     type NativeTaskRow,
 } from './native-host-contract';
-import { createNativeRequestReceipts, isRevision, refuseStale, runStoreWrite, settleWrite, taskRevisionOf, NativeReceiptSqliteAdapter, isNativeRequestReceiptDurable, type NativeUnsavedWrite } from './native-request-receipts';
+import { createNativeRequestReceipts, isRevision, refuseStale, runStoreWrite, settleWrite, taskRevisionOf, type NativeUnsavedWrite } from './native-request-receipts';
 import { isProjectedRecurringTaskId } from './recurrence';
 import { isStatusListTaskReadOnly } from './menu-views-model';
 import { resolveFeatureFlags } from './resolve-feature-flags';
-import { getPersistenceStatus, getStorageAdapter, useTaskStore } from './store';
+import { useTaskStore } from './store';
 import { themeDescriptor } from './theme-scheme';
-import { createAreaSaveGuard, readAreaDurableData } from './native-host-contract-area-durable';
 import { validRawTask } from './native-host-contract-task-save';
-import type { AppData, Area, Project, Section, Task } from './types';
+import type { Area, Project, Section, Task } from './types';
 import { resolveI18nText } from './i18n';
 import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
 import { logInfo } from './logger';
-import { boardOrderWritability, createBoardOrderMethods,
-    type NativeBoardOrderRequest, type NativePreparedBoardOrder, type NativeBoardOrderActions, type NativeBoardColumnOrder } from './native-host-contract-board-order';
+import { boardOrderWritability, createBoardOrderMethods, type NativeBoardOrderActions, type NativeBoardColumnOrder } from './native-host-contract-board-order';
 
 type NativeHostErrorCode = Extract<NativeHostResult<never>, { ok: false }>['error']['code'];
 type Translate = (key: string) => string;
@@ -71,7 +66,6 @@ export type BoardViewDeps = {
     rows: (tasks: readonly Task[], now: Date) => NativeTaskRow[];
     requestIdPattern: RegExp;
 };
-
 
 export type NativeBoardFilters = Partial<BoardFilterState>;
 export type NativeBoardWindow<T> = { total: number; items: T[] };
@@ -136,13 +130,11 @@ export type NativeBoardList = 'cards' | 'tokens' | 'projects' | 'chips';
 
 export type NativeBoardAction =
 
-
     | { type: 'moveCard'; taskId: string; status: BoardStatus; afterId?: string | null; filters?: NativeBoardFilters; taskRevision: string }
     | { type: 'duplicateTask'; taskId: string }
     | { type: 'trashTask'; taskId: string; taskRevision: string };
 
 export type NativeBoardMoveStatus = Extract<BoardStatus, 'inbox' | 'next' | 'waiting' | 'someday'>;
-
 
 export type NativeBoardWriteRequest = {
     requestId: string;
@@ -173,14 +165,6 @@ export type NativeBoardActionResult = {
     open: { taskId: string; projectId: string | null; tab: 'task' } | null;
 };
 
-export type NativeCalendarDeleteRequest = { requestId: string; taskId: string; taskRevision: string };
-export type NativePreparedCalendarDelete = {
-    version: 1;
-    request: NativeCalendarDeleteRequest;
-    board: { request: NativeBoardWriteRequest; prepared: NativePreparedBoardAction };
-};
-export type NativeCalendarDeletePreparation = { kind: 'prepared'; prepared: NativePreparedCalendarDelete };
-
 export type NativeTaskDeleteRequest = { requestId: string; taskId: string; taskRevision: string; source?: 'archive' | 'done' | 'reference' };
 export type NativeTaskDeleteResult = {
     id: string; deletion: { message: string; undoLabel: string; undoEnabled: true };
@@ -201,13 +185,6 @@ export type NativePreparedTaskDeleteUndo = {
 };
 export type NativeTaskDeleteUndoPreparation = { kind: 'prepared'; prepared: NativePreparedTaskDeleteUndo };
 export type NativeTaskDeleteUndoEnvelope = { request: NativeTaskDeleteUndoRequest; prepared: NativePreparedTaskDeleteUndo };
-export type NativeTrashTaskRestoreRequest = { requestId: string; taskId: string; taskRevision: string };
-export type NativePreparedTrashTaskRestore = {
-    version: 1; request: NativeTrashTaskRestoreRequest; before: Task; after: Task; scope: NativeRestoreScope;
-    deviceIdBefore: string | null; deviceIdToInitialize: string | null; result: { id: string };
-};
-export type NativeTrashTaskRestorePreparation = { kind: 'prepared'; prepared: NativePreparedTrashTaskRestore };
-export type NativeTrashTaskRestoreEnvelope = { request: NativeTrashTaskRestoreRequest; prepared: NativePreparedTrashTaskRestore };
 
 const fail = (code: NativeHostErrorCode, message: string): NativeHostResult<never> => ({ ok: false, error: { code, message } });
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => (
@@ -319,7 +296,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
 
     let cache: { key: string; value: ReturnType<typeof buildBoard> } | null = null;
 
-
     function buildBoard(input: BoardFilterState, now: Date, state = useTaskStore.getState(), includeOrdering = true) {
         const t = deps.t();
         const areas = sortAreasForDisplay(state.areas);
@@ -415,7 +391,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
         snapshot: (filters, now, state) => { const board = buildBoard(filters, now, state, false);
             return { filters: board.view.filters, columns: board.columns }; } });
 
-
     const readBoard = (input: Record<string, unknown>) => {
         const read = readFilters(input.filters);
         if (!read || (input.filterEdit !== undefined && !isFilterEdit(input.filterEdit))) return null;
@@ -443,7 +418,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
         const rows = deps.rows(tasks, now);
         const state = useTaskStore.getState();
 
-
         const projects = new Map<string, Project[]>(); const sections = new Map<string, Section[]>();
         for (const row of state._allProjects) projects.set(row.id, [...(projects.get(row.id) ?? []), row]);
         for (const row of state._allSections) sections.set(row.id, [...(sections.get(row.id) ?? []), row]);
@@ -463,7 +437,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
         }));
     };
 
-
     type Outcome = NativeHostResult<NativeBoardActionResult> | NativeUnsavedWrite<NativeBoardActionResult>;
 
     type Prepared = { result: Outcome } | { write: () => Promise<Outcome> };
@@ -479,7 +452,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
         const task = typeof id === 'string' ? useTaskStore.getState()._tasksById.get(id) : undefined;
         return task && !task.deletedAt && !task.purgedAt ? task : undefined;
     };
-
 
     const written = async (call: Parameters<typeof runStoreWrite>[0], open: () => NativeBoardActionResult['open'] = () => null): Promise<Outcome> => {
         const before = useTaskStore.getState()._allTasks;
@@ -665,34 +637,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
         const prepared = readPrepared(input.prepared);
         return request && prepared && taskEditValuesEqual(request, prepared.request) ? prepared : null;
     };
-    const readCalendarDeleteRequest = (input: unknown): NativeCalendarDeleteRequest | null => (
-        isObjectRecord(input) && exactKeys(input, ['requestId', 'taskId', 'taskRevision'])
-        && typeof input.requestId === 'string' && deps.requestIdPattern.test(input.requestId)
-        && typeof input.taskId === 'string' && input.taskId.length > 0 && input.taskId.length <= 200
-        && typeof input.taskRevision === 'string' && input.taskRevision.length > 0 && input.taskRevision.length <= 200
-            ? input as NativeCalendarDeleteRequest : null
-    );
-    const readPreparedCalendarDelete = (input: unknown): NativePreparedCalendarDelete | null => {
-        try {
-            const json = JSON.stringify(input);
-            if (typeof json !== 'string' || !utf8Within(json, 2_000_000)
-                || !isObjectRecord(input) || !exactKeys(input, ['request', 'prepared'])
-                || !isObjectRecord(input.prepared) || !exactKeys(input.prepared, ['version', 'request', 'board'])
-                || input.prepared.version !== 1 || !isObjectRecord(input.prepared.board)
-                || !exactKeys(input.prepared.board, ['request', 'prepared'])) return null;
-            const request = readCalendarDeleteRequest(input.request);
-            const wrapped = readCalendarDeleteRequest(input.prepared.request);
-            const board = readPreparedCommand(input.prepared.board);
-            if (!request || !wrapped || !board || !taskEditValuesEqual(request, wrapped)
-                || board.request.requestId !== request.requestId || board.request.action.type !== 'trashTask'
-                || board.request.action.taskId !== request.taskId || board.before.id !== request.taskId
-                || taskRevisionOf(board.before) !== request.taskRevision
-                || board.before.deletedAt || board.before.purgedAt || board.before.status === 'reference'
-                || isProjectedRecurringTaskId(request.taskId)
-                || !taskEditValuesEqual(board.result, { changed: true, open: null })) return null;
-            return input.prepared as NativePreparedCalendarDelete;
-        } catch { return null; }
-    };
     const bounded = (input: unknown): unknown => {
         try {
             const json = JSON.stringify(input);
@@ -798,52 +742,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
             return taskEditValuesEqual(after, expected) ? envelope as NativeTaskDeleteUndoEnvelope : null;
         } catch { return null; }
     };
-    const readPreparedTrashTaskRestore = (input: unknown): NativeTrashTaskRestoreEnvelope | null => {
-        const envelope = bounded(input);
-        if (!isObjectRecord(envelope) || !exactKeys(envelope, ['request', 'prepared'])
-            || !isObjectRecord(envelope.prepared)
-            || !exactKeys(envelope.prepared, ['version', 'request', 'before', 'after', 'scope',
-                'deviceIdBefore', 'deviceIdToInitialize', 'result']) || envelope.prepared.version !== 1) return null;
-        const request = readTaskDeleteRequest(envelope.request);
-        const raw = envelope.prepared;
-        const wrapped = readTaskDeleteRequest(raw.request);
-        if (!request || !wrapped || !taskEditValuesEqual(request, wrapped)
-            || !validRawTask(raw.before, request.taskId) || !validRawTask(raw.after, request.taskId)
-            || !isObjectRecord(raw.scope) || !exactKeys(raw.scope, ['projects', 'sections', 'areas'])
-            || !Array.isArray(raw.scope.projects) || !Array.isArray(raw.scope.sections) || !Array.isArray(raw.scope.areas)
-            || raw.scope.projects.length > 2 || raw.scope.sections.length > 1 || raw.scope.areas.length > 1
-            || !raw.scope.projects.every((entry) => isObjectRecord(entry) && typeof entry.id === 'string')
-            || !raw.scope.sections.every((entry) => isObjectRecord(entry) && typeof entry.id === 'string'
-                && typeof entry.projectId === 'string')
-            || !raw.scope.areas.every((entry) => isObjectRecord(entry) && typeof entry.id === 'string')
-            || !isObjectRecord(raw.result) || !exactKeys(raw.result, ['id'])) return null;
-        const prepared = raw as unknown as NativePreparedTrashTaskRestore;
-        const { before, after, scope } = prepared;
-        const section = scope.sections[0];
-        const allowedProjects = new Set([before.projectId, section?.projectId]);
-        if (!before.deletedAt || before.purgedAt || isProjectedRecurringTaskId(request.taskId)
-            || taskRevisionOf(before) !== request.taskRevision || prepared.result.id !== request.taskId
-            || scope.projects.some((entry) => !allowedProjects.has(entry.id))
-            || scope.sections.some((entry) => entry.id !== before.sectionId)
-            || scope.areas.some((entry) => entry.id !== before.areaId)
-            || new Set(scope.projects.map((entry) => entry.id)).size !== scope.projects.length
-            || !isText(after.revBy) || !after.revBy
-            || typeof after.updatedAt !== 'string' || !Number.isFinite(Date.parse(after.updatedAt))
-            || new Date(after.updatedAt).toISOString() !== after.updatedAt
-            || prepared.deviceIdBefore !== null && typeof prepared.deviceIdBefore !== 'string'
-            || (prepared.deviceIdBefore === null
-                ? typeof prepared.deviceIdToInitialize !== 'string'
-                    || !deps.requestIdPattern.test(prepared.deviceIdToInitialize)
-                    || after.revBy !== prepared.deviceIdToInitialize
-                : prepared.deviceIdToInitialize !== null || after.revBy !== prepared.deviceIdBefore)) return null;
-        try {
-            const expected = { ...before, deletedAt: undefined,
-                ...sanitizeRestoredTaskContainerReferences(before, {
-                    _allProjects: scope.projects, _allSections: scope.sections, _allAreas: scope.areas,
-                }), updatedAt: after.updatedAt, rev: nextRevision(before.rev), revBy: after.revBy };
-            return taskEditValuesEqual(after, expected) ? envelope as NativeTrashTaskRestoreEnvelope : null;
-        } catch { return null; }
-    };
 
     const canonicalJSON = (input: unknown): string => JSON.stringify(input, (_name, value) =>
         isObjectRecord(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value);
@@ -901,153 +799,9 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
             : fail('INVALID_INPUT', 'Board action cannot produce a valid bounded journal');
     };
 
-    const commitPreparedBoard = (prepared: NativePreparedBoardAction, receiptKind: 'preparedBoard' | 'preparedCalendarDelete', respectReadOnly = false) => (
-        receipts.run(prepared.request.requestId, canonicalJSON([receiptKind, prepared]), async () => {
-            const result = await useTaskStore.getState().commitPreparedBoardTask({
-                kind: prepared.request.action.type, before: prepared.before, after: prepared.after,
-                deviceIdToInitialize: prepared.deviceIdToInitialize,
-                ...(prepared.request.action.type === 'moveCard' ? { move: prepared.move,
-                    admitMove: () => {
-                        const current = useTaskStore.getState()._tasksById.get(prepared.before.id);
-                        const shown = readBoard({ filters: (prepared.request.action as Extract<NativeBoardWriteRequest['action'], { type: 'moveCard' }>).filters });
-                        return Boolean(current && moveAllowed(current) && shown?.board.columns.some(column => column.tasks.some(row => row.id === current.id)));
-                    } } : {}),
-                ...(respectReadOnly ? { respectReadOnly: true as const } : {}),
-            });
-            if (!result.success) return fail(result.reason === 'conflict' ? 'STALE_REVISION' : 'INVALID_INPUT', result.error ?? 'Prepared Board action refused');
-            return { ok: true as const, value: prepared.result };
-        })
-    );
-
-
-    let reactivationAdapter: NativeReceiptSqliteAdapter | null = null;
-    const boundReactivationAdapter = (): NativeReceiptSqliteAdapter | null => {
-        if (!deps.readiness().ok) return null;
-        const adapter = getStorageAdapter();
-        if (!(adapter instanceof NativeReceiptSqliteAdapter) || !adapter.concurrentWritesGuarded
-            || !isNativeRequestReceiptDurable('boardTaskReactivate')) return null;
-        if (reactivationAdapter === null) reactivationAdapter = adapter;
-        return reactivationAdapter === adapter ? adapter : null;
-    };
-    const reactivationSaves = createAreaSaveGuard(deps.save);
-    let pendingReactivation: { prepared: NativePreparedBoardAction; adapter: ReturnType<typeof getStorageAdapter>;
-        boundary: PreparedNativeSaveBoundary | undefined } | null = null;
-    const reactivationPayload = (prepared: NativePreparedBoardAction) => canonicalJSON(['boardTaskReactivate', prepared]);
-    const reactivationState = (data: AppData): TaskStore => ({ ...useTaskStore.getState(),
-        _allTasks: data.tasks, _allProjects: data.projects, _allSections: data.sections ?? [], _allAreas: data.areas ?? [],
-        tasks: data.tasks.filter(row => !row.deletedAt && !row.purgedAt),
-        projects: data.projects.filter(row => !row.deletedAt && !row.purgedAt),
-        areas: (data.areas ?? []).filter(row => !row.deletedAt), settings: data.settings });
-    const checkReactivation = (prepared: NativePreparedBoardAction, authority: PreparedAreaAuthority): NativeHostResult<null> => {
-        const data = authority.snapshot; const source = data.tasks.filter(row => row.id === prepared.before.id);
-        const state = reactivationState(data); const move = prepared.move!;
-        if (source.length !== 1 || !samePreparedTask(source[0], prepared.before)
-            || data.settings.deviceId !== move.deviceIdBefore
-            || !boardReactivationContainerAllowed(source[0], data.projects, data.sections ?? [])
-            || !taskEditValuesEqual(boardMoveScope(state, source[0]), move.scope))
-            return fail('STALE_REVISION', 'Board reactivation source or dependencies changed');
-        const action = prepared.request.action as Extract<NativeBoardWriteRequest['action'], { type: 'moveCard' }>;
-        const shown = buildBoard({ ...EMPTY_BOARD_FILTER_STATE, ...action.filters }, new Date(prepared.after.updatedAt), state);
-        if (!shown.columns.some(column => column.tasks.some(row => row.id === source[0].id)))
-            return fail('STALE_REVISION', 'Board reactivation source is no longer visible');
-        try { return samePreparedTask(boardMoveEffect(source[0], action.status, move, prepared.after.updatedAt), prepared.after)
-            ? { ok: true, value: null } : fail('STALE_REVISION', 'Board reactivation effect changed'); }
-        catch { return fail('STALE_REVISION', 'Board reactivation dependencies refused'); }
-    };
-    const applyReactivation = (prepared: NativePreparedBoardAction, authority: PreparedAreaAuthority) =>
-        useTaskStore.getState().commitPreparedTaskDraftV2({ request: { id: prepared.before.id },
-            deviceIdBefore: prepared.move!.deviceIdBefore, deviceIdToInitialize: null,
-            effect: { task: { before: prepared.before, after: prepared.after } } }, authority);
-    const reactivationReceipts = createNativeRequestReceipts({ save: async requestId => {
-        const pending = pendingReactivation;
-        if (!pending || pending.prepared.request.requestId !== requestId)
-            return fail('SAVE_FAILED', 'Board reactivation has no owned raw save');
-        if (useTaskStore.getState().persistenceFailure) {
-            if (!reactivationSaves.mayApply(pending.prepared, pending.adapter))
-                return fail('SAVE_FAILED', 'Board reactivation has an unrelated persistence failure');
-            const read = await readAreaDurableData(true, true); if (!read.ok) return read;
-            if (read.value.adapter !== pending.adapter) return fail('STALE_REVISION', 'Board reactivation storage changed');
-            const checked = checkReactivation(pending.prepared, read.value.authority); if (!checked.ok) return checked;
-            const applied = await applyReactivation(pending.prepared, read.value.authority);
-            if (!applied.success || applied.outcome !== 'applied') return fail('STALE_REVISION', 'Board reactivation raw retry was superseded');
-            pending.boundary = read.value.authority.saveBoundary;
-        }
-        const saved = await reactivationSaves.finish(pending.prepared, pending.adapter, false, pending.boundary);
-        if (saved.ok) pendingReactivation = null;
-        return saved;
-    } });
-    const reactivationOutcome = async (prepared: NativePreparedBoardAction): Promise<NativeHostResult<NativeBoardActionResult | null>> => {
-        const ready = deps.readiness(); if (!ready.ok) return ready;
-        const adapter = boundReactivationAdapter(); const state = useTaskStore.getState(); const status = getPersistenceStatus();
-        const settled = () => {
-            const current = useTaskStore.getState(); const persistence = getPersistenceStatus();
-            return deps.readiness().ok && getStorageAdapter() === adapter && !current.persistenceFailure
-                && !persistence.queued && !persistence.inFlight && !persistence.immediate && !persistence.retrying
-                && persistence.generation === status.generation && current._allTasks === state._allTasks
-                && current._allProjects === state._allProjects && current._allSections === state._allSections
-                && current._allAreas === state._allAreas && current._allPeople === state._allPeople
-                && current.settings === state.settings && current.lastDataChangeAt === state.lastDataChangeAt;
-        };
-
-
-        if (!adapter || !settled())
-            return fail('SAVE_FAILED', 'Board reactivation saved outcome is not available');
-        try {
-
-
-            const data = await adapter.getData({ rawTasks: true });
-            if (!settled()) return fail('STALE_REVISION', 'Board reactivation changed during saved outcome read');
-            const receipt = await adapter.readDurableReceipt(prepared.request.requestId, reactivationPayload(prepared), { committedOnly: true });
-            if (!receipt.ok) return receipt;
-
-
-            const baseline = await adapter.readRowBaseline();
-            if (!baseline || !settled()) return fail('STALE_REVISION', 'Board reactivation durable proof changed');
-            if (receipt.value === null) return { ok: true, value: null };
-            if (!taskEditValuesEqual(receipt.value, prepared.result)) return fail('INVALID_INPUT', 'Board reactivation saved receipt does not match');
-            const rows = data.tasks.filter(row => row.id === prepared.after.id);
-            return { ok: true, value: rows.length === 1 && samePreparedTask(rows[0], prepared.after) ? prepared.result : null };
-        } catch { return fail('SAVE_FAILED', 'Board reactivation saved outcome could not be read'); }
-    };
-    const commitReactivation = async (prepared: NativePreparedBoardAction): Promise<NativeHostResult<NativeBoardActionResult>> => {
-        const adapter = boundReactivationAdapter();
-        if (!adapter) return fail('SAVE_FAILED', 'Board reactivation requires guarded receipt ownership');
-        const payload = reactivationPayload(prepared);
-        const saved = reactivationReceipts.saved<NativeBoardActionResult>(prepared.request.requestId, payload);
-        if (saved) {
-            if (!saved.ok) return saved;
-            const outcome = await reactivationOutcome(prepared);
-            return !outcome.ok ? outcome : outcome.value === null
-                ? fail('STALE_REVISION', 'Board reactivation saved row changed') : { ok: true, value: outcome.value };
-        }
-        let readFailure: NativeHostResult<never> | null = null;
-        const result = await reactivationReceipts.run(prepared.request.requestId, payload, async () => {
-
-
-            if (useTaskStore.getState().persistenceFailure) {
-                readFailure = fail('SAVE_FAILED', 'Board reactivation has an unresolved persistence failure');
-                return fail('ACTION_FAILED', 'Board reactivation has an unresolved persistence failure');
-            }
-            const read = await readAreaDurableData(false, true);
-            if (!read.ok) {
-                if (read.error.code === 'SAVE_FAILED') { readFailure = read; return fail('ACTION_FAILED', read.error.message); }
-                return read;
-            }
-            if (read.value.adapter !== adapter) return fail('STALE_REVISION', 'Board reactivation storage changed');
-            const checked = checkReactivation(prepared, read.value.authority); if (!checked.ok) return checked;
-            const applied = await applyReactivation(prepared, read.value.authority);
-            if (!applied.success || applied.outcome !== 'applied') return fail('STALE_REVISION', 'Board reactivation raw write was superseded');
-            pendingReactivation = { prepared, adapter, boundary: read.value.authority.saveBoundary };
-            return { ok: true, value: prepared.result };
-        });
-        return readFailure ?? result;
-    };
-
-
     const entered = new Map<string, string>();
 
     return {
-
 
         getBoardView(input: { filters?: NativeBoardFilters; filterEdit?: BoardFilterEdit; limit: number }): NativeHostResult<NativeBoardView> {
             const ready = deps.readiness();
@@ -1076,7 +830,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
             }
             return { ok: true, value };
         },
-
 
         getBoardList(input: {
             filters?: NativeBoardFilters;
@@ -1114,87 +867,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
             return { ok: true, value };
         },
 
-
-        prepareBoardAction(input: NativeBoardWriteRequest | NativeBoardOrderRequest) {
-            return input?.action?.type === 'orderCard' ? orderMethods.prepare(input) : prepareBoardActionBody(input as NativeBoardWriteRequest);
-        },
-
-
-        validatePreparedBoardAction(input: { request: NativeBoardWriteRequest; prepared: NativePreparedBoardAction } | { request: NativeBoardOrderRequest; prepared: NativePreparedBoardOrder }): NativeHostResult<NativeBoardActionResult> {
-            if (input?.request?.action?.type === 'orderCard') {
-                const envelope = orderMethods.readEnvelope(input);
-                return envelope ? { ok: true, value: envelope.prepared.result } : fail('INVALID_INPUT', 'Prepared Board order does not match');
-            }
-            const prepared = readPreparedCommand(input);
-            return prepared ? { ok: true, value: prepared.result } : fail('INVALID_INPUT', 'Prepared Board request or journal does not match');
-        },
-
-
-        async boardMoveOutcome(input: { request: NativeBoardWriteRequest; prepared: NativePreparedBoardAction }): Promise<NativeHostResult<NativeBoardActionResult | null>> {
-            const prepared = readPreparedCommand(input);
-            return prepared && prepared.request.action.type === 'moveCard' && prepared.before.status === 'done'
-                ? reactivationOutcome(prepared) : fail('INVALID_INPUT', 'A prepared Done Board move is required');
-        },
-
-        async boardOrderOutcome(input: { request: NativeBoardOrderRequest; prepared: NativePreparedBoardOrder }): Promise<NativeHostResult<NativeBoardActionResult | null>> {
-            return orderMethods.outcome(input);
-        },
-
-        async commitPreparedBoardAction(input: { request: NativeBoardWriteRequest; prepared: NativePreparedBoardAction } | { request: NativeBoardOrderRequest; prepared: NativePreparedBoardOrder }): Promise<NativeHostResult<NativeBoardActionResult>> {
-            if (input?.request?.action?.type === 'orderCard') return orderMethods.commit(input);
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const prepared = readPreparedCommand(input);
-            if (!prepared) return fail('INVALID_INPUT', 'Prepared Board request or journal does not match');
-            const result = await (prepared.request.action.type === 'moveCard' && prepared.before.status === 'done'
-                ? commitReactivation(prepared) : commitPreparedBoard(prepared, 'preparedBoard'));
-            if (result.ok && prepared.request.action.type === 'duplicateTask') {
-                try { logInfo('Native duplicate checklist state confirmed', { scope: 'native-host', category: 'storage', force: true,
-                    context: { version: prepared.version, outcome: 'confirmed' } }); }
-                catch {                                                               }
-            }
-            return result;
-        },
-
-
-        prepareCalendarDelete(input: NativeCalendarDeleteRequest): NativeHostResult<NativeCalendarDeletePreparation> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const request = readCalendarDeleteRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A Calendar task and view revision are required');
-            const state = useTaskStore.getState();
-            const task = state._tasksById.get(request.taskId);
-            if (!task || task.deletedAt || task.purgedAt || task.status === 'reference'
-                || isProjectedRecurringTaskId(request.taskId) || isStatusListTaskReadOnly(task, state._allProjects)) {
-                return fail('TASK_NOT_FOUND', 'Task is not deletable');
-            }
-            if (taskRevisionOf(task) !== request.taskRevision) return fail('STALE_REVISION', 'Task changed since the Calendar view');
-            const boardRequest: NativeBoardWriteRequest = { requestId: request.requestId, action: { type: 'trashTask', taskId: request.taskId } };
-            const board = prepareBoardActionBody(boardRequest);
-            if (!board.ok) return board;
-            if (board.value.kind !== 'prepared') return fail('TASK_NOT_FOUND', 'Task is not deletable');
-            const prepared: NativePreparedCalendarDelete = { version: 1, request, board: { request: boardRequest, prepared: board.value.prepared } };
-            return readPreparedCalendarDelete({ request, prepared })
-                ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', 'Calendar Delete could not produce a valid prepared journal');
-        },
-
-
-        validatePreparedCalendarDelete(input: { request: NativeCalendarDeleteRequest; prepared: NativePreparedCalendarDelete }): NativeHostResult<NativeBoardActionResult> {
-            const prepared = readPreparedCalendarDelete(input);
-            return prepared ? { ok: true, value: prepared.board.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Calendar Delete request or journal does not match');
-        },
-
-        async commitPreparedCalendarDelete(input: { request: NativeCalendarDeleteRequest; prepared: NativePreparedCalendarDelete }): Promise<NativeHostResult<NativeBoardActionResult>> {
-            const prepared = readPreparedCalendarDelete(input);
-            if (!prepared) return fail('INVALID_INPUT', 'Prepared Calendar Delete request or journal does not match');
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return commitPreparedBoard(prepared.board.prepared, 'preparedCalendarDelete', true);
-        },
-
-
         prepareTaskDelete(input: NativeTaskDeleteRequest): NativeHostResult<NativeTaskDeletePreparation> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -1223,23 +895,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
             return readPreparedTaskDelete({ request, prepared })
                 ? { ok: true, value: { kind: 'prepared', prepared } }
                 : fail('INVALID_INPUT', 'Task Delete could not produce a valid prepared journal');
-        },
-
-        validatePreparedTaskDelete(input: NativeTaskDeleteEnvelope): NativeHostResult<NativeTaskDeleteResult> {
-            const envelope = readPreparedTaskDelete(input);
-            return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Task Delete request or journal does not match');
-        },
-
-
-        taskDeleteOutcome(input: NativeTaskDeleteEnvelope): NativeHostResult<NativeTaskDeleteResult | null> {
-            const envelope = readPreparedTaskDelete(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Task Delete request or journal does not match');
-            const saved = receipts.saved<NativeTaskDeleteResult>(envelope.request.requestId,
-                canonicalJSON(['preparedTaskDelete', envelope]));
-            if (saved?.ok && !taskEditValuesEqual(saved.value, envelope.prepared.result))
-                return fail('INVALID_INPUT', 'Saved Task Delete result does not match the prepared request');
-            return saved === null ? { ok: true, value: null } : saved;
         },
 
         async commitPreparedTaskDelete(input: NativeTaskDeleteEnvelope): Promise<NativeHostResult<NativeTaskDeleteResult>> {
@@ -1305,23 +960,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
                 : fail('INVALID_INPUT', 'Task Delete Undo could not produce a valid prepared journal');
         },
 
-        validatePreparedTaskDeleteUndo(input: NativeTaskDeleteUndoEnvelope): NativeHostResult<{ id: string }> {
-            const envelope = readPreparedTaskDeleteUndo(input);
-            return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Task Delete Undo is malformed');
-        },
-
-
-        taskDeleteUndoOutcome(input: NativeTaskDeleteUndoEnvelope): NativeHostResult<{ id: string } | null> {
-            const envelope = readPreparedTaskDeleteUndo(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Task Delete Undo is malformed');
-            const saved = receipts.saved<{ id: string }>(envelope.request.requestId,
-                canonicalJSON(['preparedTaskDeleteUndo', envelope]));
-            if (saved?.ok && !taskEditValuesEqual(saved.value, envelope.prepared.result))
-                return fail('INVALID_INPUT', 'Saved Task Delete Undo result does not match the prepared request');
-            return saved === null ? { ok: true, value: null } : saved;
-        },
-
         async commitPreparedTaskDeleteUndo(input: NativeTaskDeleteUndoEnvelope): Promise<NativeHostResult<{ id: string }>> {
             const envelope = readPreparedTaskDeleteUndo(input);
             if (!envelope) return fail('INVALID_INPUT', 'Prepared Task Delete Undo is malformed');
@@ -1347,56 +985,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
             return confirmed;
         },
 
-
-        prepareTrashTaskRestore(input: NativeTrashTaskRestoreRequest): NativeHostResult<NativeTrashTaskRestorePreparation> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const request = readTaskDeleteRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A Restore UUID, task and saved Trash revision are required');
-            const state = useTaskStore.getState();
-            const source = state._tasksById.get(request.taskId);
-            if (!source || !source.deletedAt || source.purgedAt || isProjectedRecurringTaskId(request.taskId))
-                return fail('TASK_NOT_FOUND', 'Task is not restorable from Trash');
-            if (taskRevisionOf(source) !== request.taskRevision)
-                return fail('STALE_REVISION', 'Task changed since Trash was read');
-            const before = bounded(source) as Task | null;
-            if (!validRawTask(before, request.taskId)) return fail('INVALID_INPUT', 'Task cannot fit a valid bounded Restore journal');
-            const device = ensureDeviceId(state.settings);
-            const scope = restoreScope(before, state);
-            const after: Task = { ...before, deletedAt: undefined,
-                ...sanitizeRestoredTaskContainerReferences(before, {
-                    _allProjects: scope.projects, _allSections: scope.sections, _allAreas: scope.areas,
-                }), updatedAt: new Date().toISOString(), rev: nextRevision(before.rev), revBy: device.deviceId };
-            const prepared = bounded({ version: 1, request, before, after, scope,
-                deviceIdBefore: state.settings.deviceId ?? null,
-                deviceIdToInitialize: device.updated ? device.deviceId : null, result: { id: before.id } }) as NativePreparedTrashTaskRestore | null;
-            return prepared && readPreparedTrashTaskRestore({ request, prepared })
-                ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', 'Trash Restore could not produce a valid prepared journal');
-        },
-
-        validatePreparedTrashTaskRestore(input: NativeTrashTaskRestoreEnvelope): NativeHostResult<{ id: string }> {
-            const envelope = readPreparedTrashTaskRestore(input);
-            return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Trash Restore is malformed');
-        },
-
-        async commitPreparedTrashTaskRestore(input: NativeTrashTaskRestoreEnvelope): Promise<NativeHostResult<{ id: string }>> {
-            const envelope = readPreparedTrashTaskRestore(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Trash Restore is malformed');
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return receipts.run(envelope.request.requestId, canonicalJSON(['preparedTrashTaskRestore', envelope]), async () => {
-                const { before, after, deviceIdBefore, deviceIdToInitialize, result } = envelope.prepared;
-                const applied = await useTaskStore.getState().commitPreparedBoardTask({
-                    kind: 'restoreTask', before, after, deviceIdBefore, deviceIdToInitialize,
-                });
-                if (!applied.success) return fail('STALE_REVISION', applied.error ?? 'Prepared Trash Restore conflicts with saved data');
-                return { ok: true, value: result };
-            });
-        },
-
-
         async runBoardAction(input: { requestId: string; action: NativeBoardAction }): Promise<NativeHostResult<NativeBoardActionResult>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -1406,7 +994,6 @@ export function createBoardViewMethods(deps: BoardViewDeps) {
             const action = input.action as NativeBoardAction;
             const requestId = input.requestId;
             const payload = JSON.stringify(['board', action]);
-
 
             const known = entered.get(requestId);
             if (known === undefined) {

@@ -9,7 +9,6 @@ type ClosePromptRef = {
 type HandleDesktopCloseRequestOptions = {
     getWindowSettings: () => WindowSettings | undefined;
     hideToTray: () => Promise<void>;
-    isFlatpak: boolean;
     logStep?: (step: string) => void;
     promptOpenRef: ClosePromptRef;
     quitApp: () => Promise<void>;
@@ -21,7 +20,6 @@ type HandleDesktopCloseRequestOptions = {
 export async function handleDesktopCloseRequest({
     getWindowSettings,
     hideToTray,
-    isFlatpak,
     logStep,
     promptOpenRef,
     quitApp,
@@ -33,7 +31,6 @@ export async function handleDesktopCloseRequest({
     const closeAction = resolveCloseRequestAction(
         windowSettings?.closeBehavior,
         windowSettings?.showTray,
-        isFlatpak,
     );
     logStep?.(`close action resolved to ${closeAction}`);
 

@@ -1,10 +1,13 @@
-export type { Language } from './i18n-types';
 import { en } from './locales/en';
-import { LOCALES, MIXED_ENGLISH_COVERAGE_CEILING, type LocaleDescriptor } from './i18n-locales';
-import { getTranslationsSync } from './i18n-loader';
-import { isSupportedLanguage } from './i18n-constants';
+
+/** The app is English only. The type stays because settings and view models still name the language they format for. */
+export type Language = 'en';
 
 export type TranslateFn = (key: string) => string;
+
+export const translate: TranslateFn = (key) => en[key] ?? key;
+
+export const getTranslations = (): Record<string, string> => en;
 
 let englishTextToKey: Map<string, string> | null = null;
 
@@ -19,22 +22,8 @@ export function getI18nKeyForEnglishText(text: string): string | undefined {
     return englishTextToKey.get(text);
 }
 
-
-export function getTranslator(language: string): TranslateFn {
-    const translations = isSupportedLanguage(language) ? getTranslationsSync(language) : {};
-    return (key: string) => translations[key] ?? en[key] ?? key;
-}
-
 export function getEnglishI18nValue(key: string): string | undefined {
     return en[key];
-}
-
-
-export function getLocaleCoverageTier(code: string): 'full' | 'partial' {
-    const descriptor = (LOCALES as Record<string, LocaleDescriptor | undefined>)[code];
-    if (!descriptor || descriptor.translatedKeyFloor === 'all') return 'full';
-    const coverage = (descriptor.translatedKeyFloor / Object.keys(en).length) * 100;
-    return coverage < MIXED_ENGLISH_COVERAGE_CEILING ? 'partial' : 'full';
 }
 
 export function translateWithFallback(t: TranslateFn, key: string, fallback: string): string {
@@ -43,7 +32,6 @@ export function translateWithFallback(t: TranslateFn, key: string, fallback: str
 }
 
 export type I18nTemplateValues = Record<string, string | number | boolean | null | undefined>;
-
 
 export function resolveI18nText(
     t: TranslateFn,
@@ -57,15 +45,7 @@ export function resolveI18nText(
     return options?.values ? formatI18nTemplate(text, options.values) : text;
 }
 
-
-export const I18N_TEMPLATE_SLOT_PATTERN = /\{\{?\s*([A-Za-z0-9_]+)\s*\}\}?/g;
-
-
-export function i18nTemplateSlots(template: string): string[] {
-    const names = new Set<string>();
-    for (const match of template.matchAll(I18N_TEMPLATE_SLOT_PATTERN)) names.add(match[1]);
-    return [...names].sort();
-}
+const I18N_TEMPLATE_SLOT_PATTERN = /\{\{?\s*([A-Za-z0-9_]+)\s*\}\}?/g;
 
 export function formatI18nTemplate(
     template: string,

@@ -1,19 +1,13 @@
 use crate::*;
 
-#[cfg(target_os = "macos")]
 use std::sync::OnceLock;
 
-#[cfg(target_os = "macos")]
 const MACOS_WIDGET_APP_GROUP: &str = env!("MINDWTR_MACOS_APP_GROUP");
-#[cfg(target_os = "macos")]
 const MACOS_WIDGET_PAYLOAD_FILE_NAME: &str = "widget-payload.json";
-#[cfg(target_os = "macos")]
 static MACOS_WIDGET_CAPTURE_APP_HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
 
-#[cfg(target_os = "macos")]
 type MacosWidgetCaptureCallback = extern "C" fn();
 
-#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn mindwtr_macos_widget_container_path(app_group: *const c_char) -> *mut c_char;
     fn mindwtr_macos_widget_free_string(ptr: *mut c_char);
@@ -24,7 +18,6 @@ unsafe extern "C" {
     fn mindwtr_reload_widgets();
 }
 
-#[cfg(target_os = "macos")]
 extern "C" fn handle_macos_widget_capture_request() {
     let Some(app) = MACOS_WIDGET_CAPTURE_APP_HANDLE.get() else {
         log::warn!("macOS widget capture request arrived before host listener setup");
@@ -42,7 +35,6 @@ pub(crate) fn install_macos_widget_capture_listener(app: &tauri::AppHandle) {
     if cfg!(feature = "qa-profile") {
         return;
     }
-    #[cfg(target_os = "macos")]
     {
         if MACOS_WIDGET_CAPTURE_APP_HANDLE.get().is_some() {
             return;
@@ -65,13 +57,8 @@ pub(crate) fn install_macos_widget_capture_listener(app: &tauri::AppHandle) {
             log::warn!("macOS widget capture listener could not be installed");
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = app;
-    }
 }
 
-#[cfg(target_os = "macos")]
 fn macos_widget_container_dir() -> Option<PathBuf> {
     let group_cstring = CString::new(MACOS_WIDGET_APP_GROUP).ok()?;
     let raw = unsafe { mindwtr_macos_widget_container_path(group_cstring.as_ptr()) };
@@ -86,7 +73,6 @@ fn macos_widget_container_dir() -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-#[cfg(target_os = "macos")]
 fn publish_macos_widget_payload(payload_json: &str) {
     if cfg!(feature = "qa-profile") {
         return;
@@ -113,28 +99,8 @@ fn publish_macos_widget_payload(payload_json: &str) {
     unsafe { mindwtr_reload_widgets() };
 }
 
-pub(crate) fn redact_macos_widget_for_app_lock() {
-    #[cfg(target_os = "macos")]
-    {
-        let payload = crate::windows_widget_card::locked_desktop_widget_payload_json();
-        publish_macos_widget_payload(&payload);
-    }
-}
-
 #[tauri::command(async)]
 pub(crate) fn write_macos_widget_payload(payload_json: String) -> Result<(), String> {
-    let effective = crate::windows_widget_card::effective_widget_payload_json(
-        &payload_json,
-        crate::app_lock::is_enabled() || crate::app_lock::is_locked(),
-    );
-    #[cfg(target_os = "macos")]
-    {
-        publish_macos_widget_payload(&effective);
-        Ok(())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = effective;
-        Ok(())
-    }
+    publish_macos_widget_payload(&payload_json);
+    Ok(())
 }

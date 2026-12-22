@@ -1,12 +1,4 @@
 import { SQLITE_SCHEMA_VERSION } from '@mindwtr/core';
-
-import {
-    detectDesktopPlatform,
-    getDesktopChannel,
-    getDesktopLocale,
-    getDesktopOsMajor,
-    getDesktopVersion,
-} from './analytics-heartbeat';
 import { isDiagnosticsEnabled, logInfo } from './app-log';
 import { isTauriRuntime } from './runtime';
 
@@ -22,11 +14,12 @@ export async function logDesktopStartupContext(loggingEnabled: boolean): Promise
     if (startupContextLogged) return;
     startupContextLogged = true;
 
-    const platform = detectDesktopPlatform();
-    const [channel, version, osMajor, syncBackend] = await Promise.all([
-        getDesktopChannel(),
-        getDesktopVersion(),
-        getDesktopOsMajor(platform),
+    const [version, syncBackend] = await Promise.all([
+        isTauriRuntime()
+            ? import('@tauri-apps/api/app')
+                .then(({ getVersion }) => getVersion())
+                .catch(() => 'unknown')
+            : Promise.resolve('web'),
         isTauriRuntime()
             ? import('./sync-service')
                 .then(({ SyncService }) => SyncService.getSyncBackend())
@@ -39,10 +32,7 @@ export async function logDesktopStartupContext(loggingEnabled: boolean): Promise
         force: true,
         extra: {
             version,
-            platform,
-            osMajor,
-            locale: getDesktopLocale(),
-            channel,
+            locale: navigator.language,
             syncBackend,
             schemaVersion: String(SQLITE_SCHEMA_VERSION),
             loggingReason: getLoggingReason(loggingEnabled),

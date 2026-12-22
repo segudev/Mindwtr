@@ -1,8 +1,7 @@
 import { Select } from './ui/Select';
 import { memo, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, CheckCircle, ChevronLeft, ClipboardList, Loader2, Sparkles, Trash2, User, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle, ChevronLeft, ClipboardList, Trash2, User, X } from 'lucide-react';
 import { INCUBATE_ICON as IncubateIcon, START_LATER_ICON as StartLaterIcon, TASK_STATUS_ICONS } from '../lib/task-status-icons';
-
 
 const SomedayIcon = TASK_STATUS_ICONS.someday;
 const ReferenceIcon = TASK_STATUS_ICONS.reference;
@@ -27,9 +26,6 @@ import {
     type InboxProcessingOptionLists,
     type InboxProcessingVisibility,
 } from './views/inbox/inbox-processing-utils';
-import { TaskEditorAiPanels } from './Task/TaskEditorAiPanels';
-import { useTaskItemAi } from './Task/useTaskItemAi';
-import { useLanguage } from '../contexts/language-context';
 import { TaskCapturedLine } from './Task/TaskCapturedLine';
 import { TokenAutocompleteInput } from './Task/TokenAutocompleteInput';
 import { TokenPicker } from './Task/TokenPicker';
@@ -216,7 +212,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
     visibleScheduleFieldKeys,
     settings,
 }: InboxProcessingWizardProps) {
-    const { language } = useLanguage();
     const { nativeDateInputLocale, dateFormatSetting } = useNativeDateInputLocale();
     const {
         allContexts,
@@ -242,7 +237,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
         showTimeEstimateField,
     } = visibility;
 
-
     const processingTitle = draft.title;
     const titleInputRef = useProcessingTitleFocus(processingTask?.id, processingStep);
     const processingDescription = draft.description;
@@ -254,7 +248,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
     const selectedTimeEstimate = draft.timeEstimate || undefined;
     const selectedProjectId = draft.projectId || null;
     const selectedAreaId = draft.areaId || null;
-    const [destinationRevision, setDestinationRevision] = useState(0);
     const setProcessingTitle = (value: string) => setField('title', value);
     const setProcessingDescription = (value: string) => setField('description', value);
     const setSelectedEnergyLevel = (value: Task['energyLevel']) => setField('energyLevel', value ?? '');
@@ -262,11 +255,9 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
     const setSelectedPriority = (value: TaskPriority | undefined) => setField('priority', value ?? '');
     const setSelectedTimeEstimate = (value: TimeEstimate | undefined) => setField('timeEstimate', value ?? '');
     const setSelectedProjectId = (value: string | null) => {
-        setDestinationRevision((revision) => revision + 1);
         setField('projectId', value ?? '');
     };
     const setSelectedAreaId = (value: string | null) => {
-        setDestinationRevision((revision) => revision + 1);
         setField('areaId', value ?? '');
     };
     const somedaySections = settings?.gtd?.viewSections?.someday ?? [];
@@ -288,35 +279,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
             />
         </div>
     );
-
-
-    const ai = useTaskItemAi({
-        taskId: processingTask?.id ?? '',
-        settings,
-        t,
-        language,
-        editTitle: draft.title,
-        editDescription: draft.description,
-        editContexts: draft.contexts,
-        editTags: draft.tags,
-        editStartTime: draft.startTime,
-        editDueDate: draft.dueDate,
-        editReviewAt: draft.reviewAt,
-        contextOptions: allContexts,
-        tagOptions: allTags,
-        projectContext: null,
-        timeEstimatesEnabled: showTimeEstimateField,
-        setField,
-        areas: showAreaField && !convertToProject ? areas : undefined,
-        destination: {
-            areaId: draft.areaId || processingTask?.areaId,
-            projectId: draft.projectId || processingTask?.projectId,
-            sectionId: draft.sectionId || processingTask?.sectionId,
-        },
-        destinationRevision,
-        copilotEnabled: false,
-    });
-
 
     const panelRef = useRef<HTMLDivElement | null>(null);
     const [actionableChoice, setActionableChoice] = useState<'initial' | 'not-actionable' | 'later' | 'incubate'>('initial');
@@ -350,7 +312,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
     const projectHasSections = (projectId: string) => sections.some((section) => (
         section.projectId === projectId && !section.deletedAt
     ));
-
 
     const chooseStepProject = (projectId: string) => {
         if (!projectHasSections(projectId)) {
@@ -444,7 +405,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
 
     return (
         <div ref={panelRef} className="bg-card border border-border rounded-xl overflow-visible">
-            {            }
             <div className="flex items-center justify-between px-5 py-3.5">
                 <div className="flex items-center gap-2.5">
                     {canGoBack && (
@@ -512,9 +472,7 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
 
             <div className="h-px bg-border" />
 
-            {          }
             <div className="px-6 py-5 space-y-5">
-                {                    }
                 <div className="flex items-center justify-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-primary" />
                     <span className="text-xs font-medium text-primary">{stepLabel[processingStep]}</span>
@@ -531,12 +489,11 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                     </div>
                 )}
 
-                {                }
                 <div className="space-y-1">
                     <p className="text-center font-medium text-base leading-snug">
                         {processingTitle || processingTask.title}
                     </p>
-                    <TaskCapturedLine createdAt={processingTask.createdAt} language={language} t={t} className="text-center" />
+                    <TaskCapturedLine createdAt={processingTask.createdAt} t={t} className="text-center" />
                 </div>
 
             {processingStep === 'refine' ? (
@@ -619,30 +576,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                         {showProjectInRefine && sectionField(
                             'text-[11px] text-muted-foreground font-medium',
                             'rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary/40 focus:outline-none',
-                        )}
-                        {ai.aiEnabled && (
-                            <div className="flex flex-col gap-2 text-xs">
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={ai.handleAIClarify}
-                                        disabled={ai.isAIWorking}
-                                        aria-busy={ai.isAIWorking}
-                                        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-                                    >
-                                        {ai.isAIWorking
-                                            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                            : <Sparkles className="h-3.5 w-3.5" />}
-                                        {t('taskEdit.aiClarify')}
-                                    </button>
-                                    {ai.isAIWorking && (
-                                        <span role="status" aria-live="polite" className="text-muted-foreground">
-                                            {tFallback(t, 'ai.working', 'Working...')}
-                                        </span>
-                                    )}
-                                </div>
-                                <TaskEditorAiPanels ai={ai} timeEstimatesEnabled={showTimeEstimateField} t={t} />
-                            </div>
                         )}
                     </div>
                 </div>
@@ -816,7 +749,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                     <div className="flex flex-wrap gap-3">
                         <button
                             onClick={() => {
-                                setDestinationRevision((revision) => revision + 1);
                                 handleProjectCheckYes();
                             }}
                             className={DECISION_CHOICE_BUTTON_CLASS}
@@ -1226,7 +1158,6 @@ export const InboxProcessingWizard = memo(function InboxProcessingWizard({
                         <button
                             type="button"
                             onClick={() => {
-                                setDestinationRevision((revision) => revision + 1);
                                 setConvertToProject(!convertToProject);
                             }}
                             className={cn(

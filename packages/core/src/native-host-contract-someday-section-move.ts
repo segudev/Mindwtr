@@ -1,16 +1,11 @@
-import { resolveAreaFilterSelection } from './area-filter';
 import type { NativeHostResult } from './native-host-contract';
 import { detach, exact, iso, record } from './native-host-contract-project-shared';
 import { isNativeJsonWithinBytes, readChecklist } from './native-host-contract-task-view';
-import { logInfo } from './logger';
-import { isStatusListTaskReadOnly } from './menu-views-model';
-import { createNativeRequestReceipts, revisionOf, runStoreWrite, settleWrite } from './native-request-receipts';
-import { buildSomedaySectionMoveDialog, formatSomedaySectionMoved, getSomedaySectionMoveTasks,
-    getSomedaySectionMoveText, planSomedaySectionMove } from './someday-sections-model';
-import { useTaskStore } from './store';
-import { sameSectionDeleteJson, sameTaskSqliteRow } from './store-projects/section-actions';
+import { revisionOf,  } from './native-request-receipts';
+import { planSomedaySectionMove } from './someday-sections-model';
+import { sameSectionDeleteJson } from './store-projects/section-actions';
 import { nextRevision } from './sync-revision';
-import { TASK_SQLITE_COLUMNS, TASK_SYNC_FIELD_SCHEMA, taskFromSqliteRow, taskToSqliteRow } from './task-sync-schema';
+import { TASK_SYNC_FIELD_SCHEMA, taskToSqliteRow } from './task-sync-schema';
 import type { Task, ViewSectionDefinition } from './types';
 import { buildTaskViewSectionUndoUpdates, setTaskViewSectionId, sortViewSectionDefinitions } from './view-sections';
 
@@ -79,18 +74,6 @@ const readUndoRequest = (value: unknown): NativeSomedaySectionMoveUndoRequest | 
         && input.requestId !== input.moveRequestId
         ? input as NativeSomedaySectionMoveUndoRequest : null;
 };
-const rawSections = (): NativeHostResult<ViewSectionDefinition[]> => {
-    const gtd = useTaskStore.getState().settings.gtd;
-    if (gtd === undefined) return { ok: true, value: [] };
-    if (!record(gtd)) return fail('INVALID_INPUT', 'Stored Someday sections are malformed');
-    if (gtd.viewSections === undefined) return { ok: true, value: [] };
-    if (!record(gtd.viewSections)) return fail('INVALID_INPUT', 'Stored Someday sections are malformed');
-    const raw = gtd.viewSections.someday;
-    if (raw === undefined) return { ok: true, value: [] };
-    const sections = detached<ViewSectionDefinition[]>(raw);
-    return Array.isArray(raw) && sections ? { ok: true, value: sections }
-        : fail('INVALID_INPUT', 'Stored Someday sections are malformed');
-};
 const selectedSection = (raw: readonly ViewSectionDefinition[], id: string): ViewSectionDefinition | null => {
     const matching = raw.filter((row) => record(row) && row.id === id);
     return matching.length === 1 && sortViewSectionDefinitions(raw).includes(matching[0]) ? matching[0] : null;
@@ -131,26 +114,6 @@ const validTask = (value: unknown, id: string): value is Task => {
 };
 const validMap = (value: unknown): value is NonNullable<Task['viewSectionIds']> => record(value)
     && Object.entries(value).every(([key, part]) => nonempty(key, 500) && nonempty(part, 500));
-const hydrated = (task: Task): Task => {
-    const row = taskToSqliteRow(task);
-    return taskFromSqliteRow(Object.fromEntries(TASK_SQLITE_COLUMNS.map((column, index) => [column, row[index]])));
-};
-const persistedSame = (left: Task, right: Task): boolean => {
-    try { return sameTaskSqliteRow(hydrated(left), hydrated(right)); }
-    catch { return false; }
-};
-const eligibleTasks = (ids: readonly string[]): Task[] | null => {
-    const state = useTaskStore.getState();
-    const tasks = getSomedaySectionMoveTasks({ tasks: state.tasks, projects: state.projects,
-        areas: state.areas, ids,
-        resolvedAreaFilter: resolveAreaFilterSelection(state.settings.filters, state.areas) });
-    if (!tasks) return null;
-    const wanted = new Set(ids);
-    const stored = new Map<string, number>();
-    for (const row of state._allTasks) if (wanted.has(row.id)) stored.set(row.id, (stored.get(row.id) ?? 0) + 1);
-    return tasks.every((task) => !isStatusListTaskReadOnly(task, state._allProjects) && stored.get(task.id) === 1) ? tasks : null;
-};
-const eligibleTask = (id: string): Task | null => eligibleTasks([id])?.[0] ?? null;
 const moveChanges = (before: Task, sectionId: string | null): MapChange | null => {
     const planned = planSomedaySectionMove({ ids: [before.id], tasks: [before], destination: sectionId ?? undefined });
     return planned.updates.length === 1 && planned.updates[0].updates.viewSectionIds
@@ -203,7 +166,6 @@ const readUndoEnvelope = (value: unknown): NativeSomedaySectionMoveUndoEnvelope 
         ? envelope as unknown as NativeSomedaySectionMoveUndoEnvelope : null;
 };
 
-
 export const validatePreparedSomedaySectionMove = (value: unknown): NativeHostResult<NativeSomedaySectionMoveResult> => {
     const envelope = readMoveEnvelope(value);
     return envelope ? { ok: true, value: envelope.prepared.result }
@@ -216,196 +178,9 @@ export const validatePreparedSomedaySectionMoveUndo = (value: unknown): NativeHo
         : fail('INVALID_INPUT', 'Prepared Someday section Undo is malformed');
 };
 
-export function createSomedaySectionMoveMethods(deps: {
-    readiness: () => NativeHostResult<null>;
-    save: () => Promise<NativeHostResult<null>>;
-    revision: () => string;
-    t: () => (key: string) => string;
-}) {
-    const durableSave = async (): Promise<NativeHostResult<null>> => {
-        try { if (useTaskStore.getState().persistenceFailure) await useTaskStore.getState().retryPersistence(); }
-        catch (error) { return fail('SAVE_FAILED', error instanceof Error ? error.message : String(error)); }
-        return deps.save();
-    };
-    const receipts = createNativeRequestReceipts({ save: durableSave });
-    const target = (before: Task, changes: MapChange, deviceId: string,
-        result: NativeSomedaySectionMoveResult): NativeHostResult<NativeSomedaySectionMoveResult> => {
-        const matches = useTaskStore.getState()._allTasks.filter((task) => task.id === before.id);
-        const current = matches.length === 1 ? matches[0] : null;
-        return current && !current.deletedAt && !current.purgedAt && current.status === 'someday'
-            && current.rev === nextRevision(before.rev) && current.revBy === deviceId
-            && sameSectionDeleteJson(current.viewSectionIds ?? null, changes.viewSectionIds)
-            && persistedSame({ ...current, viewSectionIds: before.viewSectionIds,
-                rev: before.rev, revBy: before.revBy, updatedAt: before.updatedAt }, before)
-            ? { ok: true, value: result }
-            : fail('STALE_REVISION', 'Someday section move outcome is not present');
-    };
-    const applied = (prepared: NativePreparedSomedaySectionMove | NativePreparedSomedaySectionMoveUndo) =>
-        target(prepared.before, prepared.changes, prepared.deviceId, prepared.result);
-    const firstApply = async (prepared: NativePreparedSomedaySectionMove | NativePreparedSomedaySectionMoveUndo): Promise<NativeHostResult<NativeSomedaySectionMoveResult> | ReturnType<typeof settleWrite<NativeSomedaySectionMoveResult>>> => {
-        const state = useTaskStore.getState();
-        const matches = state._allTasks.filter((task) => task.id === prepared.before.id);
-        if (matches.length !== 1 || !persistedSame(matches[0], prepared.before))
-            return fail('STALE_REVISION', 'Someday task changed before its section move');
-        if (prepared.kind === 'move') {
-            if (!eligibleTask(prepared.request.taskId)) return fail('STALE_REVISION', 'Someday task is no longer eligible');
-            const sections = rawSections();
-            if (!sections.ok) return sections;
-            if (prepared.request.sectionId !== null) {
-                const section = selectedSection(sections.value, prepared.request.sectionId);
-                if (!section || !sameSectionDeleteJson(section, prepared.sectionWitness))
-                    return fail('STALE_REVISION', 'Someday section changed before the move');
-            }
-        } else if (matches[0].status !== 'someday'
-            || isStatusListTaskReadOnly(matches[0], state._allProjects)
-            || (matches[0].viewSectionIds?.someday ?? null) !== prepared.move.request.sectionId) {
-            return fail('STALE_REVISION', 'Someday task moved since Undo preparation');
-        }
-        if (state.settings.deviceId !== prepared.deviceId)
-            return fail('STALE_REVISION', 'Device identity changed before the move');
-        const written = await runStoreWrite(() => useTaskStore.getState().commitPreparedTaskEdit({
-            before: prepared.before, changes: prepared.changes,
-        }));
-        return settleWrite(written, prepared.result);
-    };
-    const commit = async (envelope: NativeSomedaySectionMoveEnvelope | NativeSomedaySectionMoveUndoEnvelope) => {
-        const prepared = envelope.prepared;
-        const payload = JSON.stringify([prepared.kind === 'move' ? 'somedaySectionMove' : 'somedaySectionMoveUndo', envelope]);
-        const outcome = await receipts.run(prepared.request.requestId, payload, async () => {
-            const existing = useTaskStore.getState()._allTasks.some((task) => task.id === prepared.before.id);
-            if (existing && applied(prepared).ok) return applied(prepared);
-            return firstApply(prepared);
-        });
-        return outcome.ok ? applied(prepared) : outcome;
-    };
+export function createSomedaySectionMoveMethods() {
     return {
-        getSomedaySectionMoveOptions(input: { taskId: string; offset?: number; limit?: number; revision?: string }): NativeHostResult<{
-            revision: string; taskId: string; taskRevision: string; title: string;
-            choices: { total: number; items: Array<{ sectionId: string | null; title: string; selected: boolean; toast: string }> };
-            cancelLabel: string; undoLabel: string; errorTitle: string; moveFailed: string; undoFailed: string;
-        }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const request = detached<Record<string, unknown>>(input);
-            if (!request || !Object.keys(request).every((key) => ['taskId', 'offset', 'limit', 'revision'].includes(key))
-                || !nonempty(request.taskId, 500)
-                || (request.offset !== undefined && (!Number.isSafeInteger(request.offset) || (request.offset as number) < 0))
-                || (request.limit !== undefined && (!Number.isSafeInteger(request.limit) || (request.limit as number) < 1
-                    || (request.limit as number) > 100))
-                || (request.revision !== undefined && !nonempty(request.revision, 500))
-                || ((request.offset as number | undefined ?? 0) > 0 && request.revision === undefined))
-                return fail('INVALID_INPUT', 'A bounded Someday task and window are required');
-            const task = eligibleTask(request.taskId);
-            if (!task) return fail('INVALID_INPUT', 'Someday task is unavailable');
-            if (!nonempty(revisionOf(task), 200)) return fail('INVALID_INPUT', 'Someday task revision is too large');
-            const sections = rawSections();
-            if (!sections.ok) return sections;
-            const dialog = buildSomedaySectionMoveDialog([task], sections.value, deps.t());
-            if (dialog.choices.some((row) => row.sectionId !== null && !selectedSection(sections.value, row.sectionId)))
-                return fail('INVALID_INPUT', 'Someday sections are ambiguous');
-            const revision = deps.revision();
-            if (request.revision !== undefined && request.revision !== revision)
-                return fail('STALE_REVISION', 'Someday move choices changed');
-            const offset = request.offset as number | undefined ?? 0;
-            const limit = request.limit as number | undefined ?? 100;
-            const text = getSomedaySectionMoveText(deps.t());
-            const value = { revision, taskId: task.id, taskRevision: revisionOf(task), title: dialog.title,
-                choices: { total: dialog.choices.length, items: dialog.choices.slice(offset, offset + limit).map((row) => ({
-                    ...row, toast: formatSomedaySectionMoved(deps.t(), 1, row.sectionId === null ? undefined : row.title),
-                })) }, cancelLabel: dialog.cancelLabel, ...text };
-            return isNativeJsonWithinBytes(value, LIMIT) && safeJsonStrings(value)
-                ? { ok: true, value } : fail('INVALID_INPUT', 'Someday move choices exceed the bounded response');
-        },
 
-        prepareSomedaySectionMove(input: NativeSomedaySectionMoveRequest): NativeHostResult<{
-            kind: 'noop'; result: NativeSomedaySectionMoveResult;
-        } | { kind: 'prepared'; prepared: NativePreparedSomedaySectionMove }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const request = readMoveRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A bounded Someday move request is required');
-            const before = eligibleTask(request.taskId);
-            if (!before || revisionOf(before) !== request.taskRevision)
-                return fail('STALE_REVISION', 'Someday task changed before the move');
-            const sections = rawSections();
-            if (!sections.ok) return sections;
-            const section = request.sectionId === null ? null : selectedSection(sections.value, request.sectionId);
-            if (request.sectionId !== null && !section) return fail('INVALID_INPUT', 'Someday section is unavailable');
-            const result: NativeSomedaySectionMoveResult = { id: before.id, changed: true, sectionId: request.sectionId };
-            const changes = moveChanges(before, request.sectionId);
-            if (!changes) return { ok: true, value: { kind: 'noop', result: { ...result, changed: false } } };
-            const deviceId = useTaskStore.getState().settings.deviceId;
-            if (!nonempty(deviceId, 500)) return fail('INVALID_INPUT', 'Loaded device identity is required');
-            const prepared: NativePreparedSomedaySectionMove = { version: 1, kind: 'move', request,
-                before, changes, deviceId, sectionWitness: section, result };
-            const frozen = detached<NativePreparedSomedaySectionMove>(JSON.parse(JSON.stringify(prepared)));
-            return frozen && readMoveEnvelope({ request, prepared: frozen })
-                ? { ok: true, value: { kind: 'prepared', prepared: frozen } }
-                : fail('INVALID_INPUT', 'Someday move exceeds the bounded journal');
-        },
-
-        validatePreparedSomedaySectionMove,
-        probeSomedaySectionMoveOutcome(input: NativeSomedaySectionMoveEnvelope): NativeHostResult<NativeSomedaySectionMoveResult> {
-            const envelope = readMoveEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Someday section move is malformed');
-            const ready = deps.readiness();
-            return ready.ok ? applied(envelope.prepared) : ready;
-        },
-        async commitPreparedSomedaySectionMove(input: NativeSomedaySectionMoveEnvelope): Promise<NativeHostResult<NativeSomedaySectionMoveResult>> {
-            const envelope = readMoveEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Someday section move is malformed');
-            const ready = deps.readiness();
-            return ready.ok ? commit(envelope) : ready;
-        },
-
-        prepareSomedaySectionMoveUndo(input: { request: NativeSomedaySectionMoveUndoRequest; move: NativeSomedaySectionMoveEnvelope }): NativeHostResult<{
-            kind: 'noop'; result: NativeSomedaySectionMoveResult;
-        } | { kind: 'prepared'; prepared: NativePreparedSomedaySectionMoveUndo }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const outer = detached<Record<string, unknown>>(input);
-            if (!outer || !exact(outer, ['request', 'move']))
-                return fail('INVALID_INPUT', 'A confirmed Someday move and new Undo UUID are required');
-            const request = readUndoRequest(outer.request);
-            const move = readMoveEnvelope(outer.move);
-            if (!request || !move || request.moveRequestId !== move.request.requestId)
-                return fail('INVALID_INPUT', 'A confirmed Someday move and new Undo UUID are required');
-            const state = useTaskStore.getState();
-            const matches = state._allTasks.filter((task) => task.id === move.request.taskId);
-            const task = matches.length === 1 ? matches[0] : null;
-            const result: NativeSomedaySectionMoveResult = {
-                id: move.request.taskId, changed: true,
-                sectionId: move.prepared.before.viewSectionIds?.someday ?? null,
-            };
-            if (!task || task.deletedAt || task.purgedAt || task.status !== 'someday')
-                return { ok: true, value: { kind: 'noop', result: { ...result, changed: false } } };
-            if (isStatusListTaskReadOnly(task, state._allProjects))
-                return fail('STALE_REVISION', 'Someday task is no longer editable');
-            const changes = undoChanges(task, move);
-            if (!changes) return { ok: true, value: { kind: 'noop', result: { ...result, changed: false } } };
-            const deviceId = state.settings.deviceId;
-            if (!nonempty(deviceId, 500)) return fail('INVALID_INPUT', 'Loaded device identity is required');
-            const prepared: NativePreparedSomedaySectionMoveUndo = { version: 1, kind: 'undo', request,
-                move, before: task, changes, deviceId, result };
-            const frozen = detached<NativePreparedSomedaySectionMoveUndo>(JSON.parse(JSON.stringify(prepared)));
-            return frozen && readUndoEnvelope({ request, prepared: frozen })
-                ? { ok: true, value: { kind: 'prepared', prepared: frozen } }
-                : fail('INVALID_INPUT', 'Someday Undo exceeds the bounded journal');
-        },
-
-        validatePreparedSomedaySectionMoveUndo,
-        probeSomedaySectionMoveUndoOutcome(input: NativeSomedaySectionMoveUndoEnvelope): NativeHostResult<NativeSomedaySectionMoveResult> {
-            const envelope = readUndoEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Someday section Undo is malformed');
-            const ready = deps.readiness();
-            return ready.ok ? applied(envelope.prepared) : ready;
-        },
-        async commitPreparedSomedaySectionMoveUndo(input: NativeSomedaySectionMoveUndoEnvelope): Promise<NativeHostResult<NativeSomedaySectionMoveResult>> {
-            const envelope = readUndoEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Someday section Undo is malformed');
-            const ready = deps.readiness();
-            return ready.ok ? commit(envelope) : ready;
-        },
     };
 }
 
@@ -524,202 +299,8 @@ export const validatePreparedSomedaySectionBulkMoveUndo = (value: unknown): Nati
         : fail('INVALID_INPUT', 'Prepared Someday bulk section Undo is malformed');
 };
 
-export function createSomedaySectionBulkMoveMethods(deps: {
-    readiness: () => NativeHostResult<null>;
-    save: () => Promise<NativeHostResult<null>>;
-    revision: () => string;
-    t: () => (key: string) => string;
-}) {
-    const durableSave = async (): Promise<NativeHostResult<null>> => {
-        try { if (useTaskStore.getState().persistenceFailure) await useTaskStore.getState().retryPersistence(); }
-        catch (error) { return fail('SAVE_FAILED', error instanceof Error ? error.message : String(error)); }
-        return deps.save();
-    };
-    const receipts = createNativeRequestReceipts({ save: durableSave });
-    type Prepared = NativePreparedSomedaySectionBulkMove | NativePreparedSomedaySectionBulkMoveUndo;
-    const currentRow = (id: string): Task | null => {
-        const matches = useTaskStore.getState()._allTasks.filter((task) => task.id === id);
-        return matches.length === 1 ? matches[0] : null;
-    };
-    const applied = <T extends Prepared>(prepared: T): NativeHostResult<T['result']> => prepared.rows.every((row) => {
-        const current = currentRow(row.id);
-        return current && !current.deletedAt && !current.purgedAt && current.status === 'someday'
-            && current.rev === nextRevision(revOf(row.revision)) && current.revBy === prepared.deviceId
-            && sameSectionDeleteJson(current.viewSectionIds ?? null, row.after);
-    }) ? { ok: true, value: prepared.result } : fail('STALE_REVISION', 'Someday bulk section move outcome is not present');
-    const firstApply = async (prepared: Prepared) => {
-        const state = useTaskStore.getState();
-        const before: Task[] = [];
-        for (const row of prepared.rows) {
-            const current = currentRow(row.id);
-            if (!current || revisionOf(current) !== row.revision || current.deletedAt || current.purgedAt
-                || current.status !== 'someday' || isStatusListTaskReadOnly(current, state._allProjects)
-                || !sameSectionDeleteJson(current.viewSectionIds ?? null, row.before))
-                return fail('STALE_REVISION', 'Someday task changed before its section move');
-            before.push(current);
-        }
-        if (prepared.kind === 'move') {
-            if (!eligibleTasks(prepared.rows.map((row) => row.id))) return fail('STALE_REVISION', 'Someday tasks are no longer eligible');
-            const sections = rawSections();
-            if (!sections.ok) return sections;
-            if (prepared.request.sectionId !== null) {
-                const section = selectedSection(sections.value, prepared.request.sectionId);
-                if (!section || !sameSectionDeleteJson(section, prepared.sectionWitness))
-                    return fail('STALE_REVISION', 'Someday section changed before the move');
-            }
-        }
-        if (state.settings.deviceId !== prepared.deviceId)
-            return fail('STALE_REVISION', 'Device identity changed before the move');
-        const written = await runStoreWrite(() => useTaskStore.getState().commitPreparedTaskEdits(
-            before.map((task, index) => ({ before: task, changes: { viewSectionIds: prepared.rows[index].after } }))));
-        return settleWrite(written, prepared.result);
-    };
-    const commit = async <T extends Prepared>(envelope: { request: T['request']; prepared: T }): Promise<NativeHostResult<T['result']>> => {
-        const prepared = envelope.prepared;
-        const payload = JSON.stringify([prepared.kind === 'move' ? 'somedaySectionBulkMove' : 'somedaySectionBulkMoveUndo', envelope]);
-        const outcome = await receipts.run(prepared.request.requestId, payload, async () => {
-            const done = applied(prepared);
-            return done.ok ? done : firstApply(prepared);
-        });
-        const confirmed = outcome.ok ? applied(prepared) : outcome;
-        if (!confirmed.ok) return confirmed;
-        try {
-            logInfo('Native Someday bulk section move confirmed', { scope: 'native-host', category: 'storage', force: true,
-                context: { releaseCheck: 'v1.3.9/ios-someday-section-bulk-move', operation: prepared.kind,
-                    count: prepared.result.taskIds.length, outcome: 'confirmed' } });
-        } catch {
-            return confirmed;
-        }
-        return confirmed;
-    };
-    const frozen = <T>(prepared: T, valid: (envelope: unknown) => unknown, request: unknown, limit: number): T | null => {
-        const copy = bulkDetached<T>(JSON.parse(JSON.stringify(prepared)), limit);
-        return copy && valid({ request, prepared: copy }) ? copy : null;
-    };
+export function createSomedaySectionBulkMoveMethods() {
     return {
-        getSomedaySectionBulkMoveOptions(input: { taskIds: string[]; offset?: number; limit?: number; revision?: string }): NativeHostResult<{
-            revision: string; taskIds: string[]; taskRevisions: Record<string, string>; title: string;
-            choices: { total: number; items: Array<{ sectionId: string | null; title: string; selected: boolean; toast: string }> };
-            cancelLabel: string; undoLabel: string; errorTitle: string; moveFailed: string; undoFailed: string;
-        }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const request = bulkDetached<Record<string, unknown>>(input, BULK_MOVE_BYTES);
-            if (!request || !Object.keys(request).every((key) => ['taskIds', 'offset', 'limit', 'revision'].includes(key))
-                || !Array.isArray(request.taskIds) || !request.taskIds.length || request.taskIds.length > BULK_TASKS
-                || !request.taskIds.every((id) => nonempty(id, 500)) || new Set(request.taskIds).size !== request.taskIds.length
-                || (request.offset !== undefined && (!Number.isSafeInteger(request.offset) || (request.offset as number) < 0))
-                || (request.limit !== undefined && (!Number.isSafeInteger(request.limit) || (request.limit as number) < 1
-                    || (request.limit as number) > 100))
-                || (request.revision !== undefined && !nonempty(request.revision, 500))
-                || ((request.offset as number | undefined ?? 0) > 0 && request.revision === undefined))
-                return fail('INVALID_INPUT', 'Bounded Someday tasks and a window are required');
-            const tasks = eligibleTasks(request.taskIds as string[]);
-            if (!tasks) return fail('INVALID_INPUT', 'Someday tasks are unavailable');
-            const taskRevisions = Object.fromEntries(tasks.map((task) => [task.id, revisionOf(task)]));
-            if (!Object.values(taskRevisions).every((revision) => nonempty(revision, 200)))
-                return fail('INVALID_INPUT', 'Someday task revision is too large');
-            const sections = rawSections();
-            if (!sections.ok) return sections;
-            const dialog = buildSomedaySectionMoveDialog(tasks, sections.value, deps.t());
-            if (dialog.choices.some((row) => row.sectionId !== null && !selectedSection(sections.value, row.sectionId)))
-                return fail('INVALID_INPUT', 'Someday sections are ambiguous');
-            const revision = deps.revision();
-            if (request.revision !== undefined && request.revision !== revision)
-                return fail('STALE_REVISION', 'Someday move choices changed');
-            const offset = request.offset as number | undefined ?? 0;
-            const limit = request.limit as number | undefined ?? 100;
-            const moving = (sectionId: string | null) => tasks.filter((task) => somedayOf(task.viewSectionIds) !== (sectionId ?? undefined)).length;
-            const value = { revision, taskIds: tasks.map((task) => task.id), taskRevisions, title: dialog.title,
-                choices: { total: dialog.choices.length, items: dialog.choices.slice(offset, offset + limit).map((row) => ({
-                    ...row, toast: formatSomedaySectionMoved(deps.t(), moving(row.sectionId), row.sectionId === null ? undefined : row.title),
-                })) }, cancelLabel: dialog.cancelLabel, ...getSomedaySectionMoveText(deps.t()) };
-            return isNativeJsonWithinBytes(value, BULK_MOVE_BYTES) && safeJsonStrings(value)
-                ? { ok: true, value } : fail('INVALID_INPUT', 'Someday move choices exceed the bounded response');
-        },
 
-        prepareSomedaySectionBulkMove(input: NativeSomedaySectionBulkMoveRequest): NativeHostResult<{
-            kind: 'noop'; result: NativeSomedaySectionBulkMoveResult;
-        } | { kind: 'prepared'; prepared: NativePreparedSomedaySectionBulkMove }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const request = readBulkMoveRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A bounded Someday bulk move request is required');
-            const tasks = eligibleTasks(request.taskIds);
-            if (!tasks || tasks.some((task) => revisionOf(task) !== request.taskRevisions[task.id]))
-                return fail('STALE_REVISION', 'Someday tasks changed before the move');
-            const sections = rawSections();
-            if (!sections.ok) return sections;
-            const section = request.sectionId === null ? null : selectedSection(sections.value, request.sectionId);
-            if (request.sectionId !== null && !section) return fail('INVALID_INPUT', 'Someday section is unavailable');
-            const planned = planSomedaySectionMove({ ids: request.taskIds, tasks, destination: request.sectionId ?? undefined });
-            const byId = new Map(tasks.map((task) => [task.id, task]));
-            const rows: BulkRow[] = planned.updates.map((update) => ({ id: update.id, revision: request.taskRevisions[update.id],
-                before: byId.get(update.id)!.viewSectionIds ?? null, after: update.updates.viewSectionIds! }));
-            const result: NativeSomedaySectionBulkMoveResult = { taskIds: rows.map((row) => row.id), changed: true, sectionId: request.sectionId };
-            if (!rows.length) return { ok: true, value: { kind: 'noop', result: { ...result, changed: false } } };
-            const deviceId = useTaskStore.getState().settings.deviceId;
-            if (!nonempty(deviceId, 500)) return fail('INVALID_INPUT', 'Loaded device identity is required');
-            const prepared = frozen<NativePreparedSomedaySectionBulkMove>({ version: 1, kind: 'move', request, rows, deviceId,
-                sectionWitness: section, result }, readBulkMoveEnvelope, request, BULK_MOVE_BYTES);
-            return prepared ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', 'Someday bulk move exceeds the bounded journal');
-        },
-
-        validatePreparedSomedaySectionBulkMove,
-        probeSomedaySectionBulkMoveOutcome(input: NativeSomedaySectionBulkMoveEnvelope): NativeHostResult<NativeSomedaySectionBulkMoveResult> {
-            const envelope = readBulkMoveEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Someday bulk section move is malformed');
-            const ready = deps.readiness();
-            return ready.ok ? applied(envelope.prepared) : ready;
-        },
-        async commitPreparedSomedaySectionBulkMove(input: NativeSomedaySectionBulkMoveEnvelope): Promise<NativeHostResult<NativeSomedaySectionBulkMoveResult>> {
-            const envelope = readBulkMoveEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Someday bulk section move is malformed');
-            const ready = deps.readiness();
-            return ready.ok ? commit(envelope) : ready;
-        },
-
-        prepareSomedaySectionBulkMoveUndo(input: { request: NativeSomedaySectionMoveUndoRequest; move: NativeSomedaySectionBulkMoveEnvelope }): NativeHostResult<{
-            kind: 'noop'; result: NativeSomedaySectionBulkMoveUndoResult;
-        } | { kind: 'prepared'; prepared: NativePreparedSomedaySectionBulkMoveUndo }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const outer = bulkDetached<Record<string, unknown>>(input, BULK_MOVE_BYTES + 1_000);
-            const request = outer && exact(outer, ['request', 'move']) ? readUndoRequest(outer.request) : null;
-            const move = outer && readBulkMoveEnvelope(outer.move);
-            if (!request || !move || request.moveRequestId !== move.request.requestId)
-                return fail('INVALID_INPUT', 'A confirmed Someday bulk move and new Undo UUID are required');
-            const state = useTaskStore.getState();
-            const editable = move.prepared.rows.map((row) => currentRow(row.id)).filter((task): task is Task => Boolean(task
-                && !task.deletedAt && !task.purgedAt && task.status === 'someday' && !isStatusListTaskReadOnly(task, state._allProjects)));
-            const previous = move.prepared.rows.map((row) => ({ id: row.id, sectionId: somedayOf(row.before) }));
-            const byId = new Map(editable.map((task) => [task.id, task]));
-            const rows: BulkRow[] = buildTaskViewSectionUndoUpdates(editable, 'someday', previous, move.request.sectionId ?? undefined)
-                .map((update) => ({ id: update.id, revision: revisionOf(byId.get(update.id)!),
-                    before: byId.get(update.id)!.viewSectionIds ?? null, after: update.updates.viewSectionIds! }));
-            const result: NativeSomedaySectionBulkMoveUndoResult = { taskIds: rows.map((row) => row.id), changed: true };
-            if (!rows.length) return { ok: true, value: { kind: 'noop', result: { ...result, changed: false } } };
-            const deviceId = state.settings.deviceId;
-            if (!nonempty(deviceId, 500)) return fail('INVALID_INPUT', 'Loaded device identity is required');
-            const prepared = frozen<NativePreparedSomedaySectionBulkMoveUndo>({ version: 1, kind: 'undo', request, move, rows,
-                deviceId, result }, readBulkUndoEnvelope, request, BULK_UNDO_BYTES);
-            return prepared ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', 'Someday bulk Undo exceeds the bounded journal');
-        },
-
-        validatePreparedSomedaySectionBulkMoveUndo,
-        probeSomedaySectionBulkMoveUndoOutcome(input: NativeSomedaySectionBulkMoveUndoEnvelope): NativeHostResult<NativeSomedaySectionBulkMoveUndoResult> {
-            const envelope = readBulkUndoEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Someday bulk section Undo is malformed');
-            const ready = deps.readiness();
-            return ready.ok ? applied(envelope.prepared) : ready;
-        },
-        async commitPreparedSomedaySectionBulkMoveUndo(input: NativeSomedaySectionBulkMoveUndoEnvelope): Promise<NativeHostResult<NativeSomedaySectionBulkMoveUndoResult>> {
-            const envelope = readBulkUndoEnvelope(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Someday bulk section Undo is malformed');
-            const ready = deps.readiness();
-            return ready.ok ? commit(envelope) : ready;
-        },
     };
 }

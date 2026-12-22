@@ -1,6 +1,6 @@
 import { normalizeWidgetTokenListId } from './widget-lists';
 import { getFocusWidgetFilter } from './focus-widget-filter';
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 import type { AppData } from './types';
 import { createWidgetPayloadProjection } from './widget-payload';
 

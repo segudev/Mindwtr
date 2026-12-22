@@ -1,13 +1,7 @@
 export const KEYRING_FALLBACK_WARNING_EVENT = 'keyring-fallback-warning';
 
 const ALLOWED_CREDENTIAL_LABELS = new Set([
-    'OpenAI API key',
-    'Anthropic API key',
-    'Gemini API key',
-    'WebDAV password',
     'Cloud token',
-    'Dropbox credentials',
-    'Dropbox recovery credentials',
 ]);
 
 const GENERIC_WARNING = (

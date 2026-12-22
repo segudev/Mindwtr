@@ -1,11 +1,7 @@
-
-
-
 import type { AppData, Attachment } from './types';
 import { applyAttachmentContentStat, type LocalFileStat } from './attachment-change-detection';
 import { computeSha256Hex, isSha256Hex } from './attachment-hash';
-import { ATTACHMENTS_DIR_NAME, buildCloudKey, buildFileSyncGenerationCloudKey, extractExtension } from './attachment-paths';
-import { isAttachmentPresenceRepairCandidate, repairMissingRemoteAttachments } from './attachment-presence-repair';
+import { buildCloudKey, buildFileSyncGenerationCloudKey, extractExtension } from './attachment-paths';
 import {
   applyAttachmentPatches,
   collectAttachmentsById,
@@ -15,66 +11,28 @@ import {
   MAX_FILE_SYNC_BUFFERED_PLAINTEXT_BYTES,
   reportProgress,
   validateAttachmentHash,
-  WebdavHostUploadLimitError,
   type AttachmentDownloadExpectation,
   type AttachmentTransferAdmission,
 } from './attachment-transfer';
-import { handleRemoteAttachmentNotFound, markAttachmentUnrecoverable, validateAttachmentForUpload } from './attachment-validation';
+import { validateAttachmentForUpload } from './attachment-validation';
 import {
   ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS,
-  AttachmentUploadRefusedError,
-  countNeverUploadedRefusal,
-  isNeverUploadedAttachmentRefusedHere,
 } from './attachment-upload-refusal';
 import { cloudAttachmentExists, cloudGetFile, cloudPutFile, isBlockedAttachmentContentRefusal } from './cloud';
-import {
-  createDropboxAttachmentPresenceIndex,
-  DROPBOX_ATTACHMENTS_PATH,
-  DropboxConflictError,
-  DropboxFileNotFoundError,
-  downloadDropboxFile,
-  getDropboxFileMetadata,
-  listDropboxFolderFiles,
-  uploadDropboxFileVersioned,
-} from './dropbox';
-import { isAbortError, isHostResponseTooLargeError, refuseWriteRedirect } from './http-utils';
+import { isAbortError, isHostResponseTooLargeError } from './http-utils';
 import { withRetry } from './retry-utils';
-import { encryptedSyncArtifactByteLength, inspectSyncArtifact, type SyncKeyMaterial } from './sync-crypto';
-import { isSyncRemoteMutationFenceError } from './sync-remote-fence';
+import { inspectSyncArtifact, type SyncKeyMaterial } from './sync-crypto';
 import { compareSyncTransitionEntryNames, isSyncEncryptionPartlyEncryptedError, SyncEncryptionPartlyEncryptedError } from './sync-encryption';
-import { getErrorStatus, isWebdavRateLimitedError } from './sync-runtime-utils';
 import {
-  isWebdavRemoteWriteConflictError,
-  normalizeStrongWebdavEtag,
-  webdavConfirmUploadedFile,
-  webdavFileExists,
-  webdavGetFile,
-  webdavHeadFile,
-  webdavMakeDirectory,
-  webdavPutFileVersioned,
-} from './webdav';
-import {
-  assertMobileWebdavConnection,
   getMobileCloudRequestOptions,
-  getMobileWebDavRequestOptions,
-  type MobileWebDavStoredConfig,
 } from './mobile-sync-utils';
 import {
   DEFAULT_ATTACHMENT_CONTENT_TYPE,
-  DROPBOX_ATTACHMENT_MAX_DOWNLOADS_PER_SYNC,
-  DROPBOX_ATTACHMENT_MAX_UPLOADS_PER_SYNC,
   FILE_BACKEND_VALIDATION_CONFIG,
   getAttachmentLocalStatus,
   getSafDocumentName,
-  isContentAttachmentUri,
   isHttpAttachmentUri,
   toAttachmentArrayBuffer,
-  WEBDAV_ATTACHMENT_COOLDOWN_MS,
-  WEBDAV_ATTACHMENT_MAX_DOWNLOADS_PER_SYNC,
-  WEBDAV_ATTACHMENT_MAX_UPLOADS_PER_SYNC,
-  WEBDAV_ATTACHMENT_MIN_INTERVAL_MS,
-  WEBDAV_ATTACHMENT_RETRY_OPTIONS,
-  type DropboxAccessTokenResolver,
   type MobileAttachmentFiles,
   type MobileAttachmentFileSystemPort,
 } from './mobile-attachment-files';
@@ -88,45 +46,20 @@ import {
 import type { MobileAttachmentInstaller } from './mobile-attachment-installer';
 import type { MobileCloudSyncConfig, MobileSyncLogPort } from './mobile-sync-service';
 
-
 export type MobileAttachmentBackendsCoreFunctions = {
   withRetry: typeof withRetry;
-  webdavFileExists: typeof webdavFileExists;
-  webdavGetFile: typeof webdavGetFile;
-  webdavHeadFile: typeof webdavHeadFile;
-  webdavMakeDirectory: typeof webdavMakeDirectory;
-  webdavPutFileVersioned: typeof webdavPutFileVersioned;
-  webdavConfirmUploadedFile: typeof webdavConfirmUploadedFile;
   cloudAttachmentExists: typeof cloudAttachmentExists;
   cloudGetFile: typeof cloudGetFile;
   cloudPutFile: typeof cloudPutFile;
-  downloadDropboxFile: typeof downloadDropboxFile;
-  getDropboxFileMetadata: typeof getDropboxFileMetadata;
-  listDropboxFolderFiles: typeof listDropboxFolderFiles;
-  uploadDropboxFileVersioned: typeof uploadDropboxFileVersioned;
-  isDropboxConflictError(error: unknown): boolean;
-  isDropboxFileNotFoundError(error: unknown): boolean;
 
   maxFileSyncBufferedPlaintextBytes(): number;
 };
 
 const CORE_FUNCTIONS: MobileAttachmentBackendsCoreFunctions = {
   withRetry,
-  webdavFileExists,
-  webdavGetFile,
-  webdavHeadFile,
-  webdavMakeDirectory,
-  webdavPutFileVersioned,
-  webdavConfirmUploadedFile,
   cloudAttachmentExists,
   cloudGetFile,
   cloudPutFile,
-  downloadDropboxFile,
-  getDropboxFileMetadata,
-  listDropboxFolderFiles,
-  uploadDropboxFileVersioned,
-  isDropboxConflictError: (error) => error instanceof DropboxConflictError,
-  isDropboxFileNotFoundError: (error) => error instanceof DropboxFileNotFoundError,
   maxFileSyncBufferedPlaintextBytes: () => MAX_FILE_SYNC_BUFFERED_PLAINTEXT_BYTES,
 };
 
@@ -150,12 +83,7 @@ export type MobileAttachmentBackendsHost = {
   >;
   log: Pick<MobileSyncLogPort, 'sanitize'>;
 
-
-  maxWebdavBufferedUploadBytes?: number;
-
   maxCloudBufferedUploadBytes?: number;
-  maxDropboxBufferedUploadBytes?: number;
-  boundedWebdavResponses?: boolean;
   eagerFileSyncDownloads?: boolean;
   core?: Partial<MobileAttachmentBackendsCoreFunctions>;
 };
@@ -165,37 +93,13 @@ export type CloudAttachmentSyncOptions = {
 
   transferAdmission?: AttachmentTransferAdmission;
   assertCurrent?: () => void;
-  assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>;
   phase?: 'prepare' | 'post-merge';
   signal?: AbortSignal;
 };
-
-export type DropboxAttachmentSyncOptions = {
-  activationProbe?: boolean;
-
-  transferAdmission?: AttachmentTransferAdmission;
-  phase?: 'prepare' | 'post-merge';
-  resolveAccessToken?: DropboxAccessTokenResolver;
-  signal?: AbortSignal;
-  assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>;
-
-  material?: SyncKeyMaterial | null;
-};
-
-const CLOUD_REMOTE_MUTATION_REQUEST_HORIZON_MS = 35_000;
-
 
 const downloadFilename = (attachment: Attachment): string => (
   attachment.cloudKey?.split('/').pop() || `${attachment.id}${extractExtension(attachment.title)}`
 );
-
-
-class LocalReadFailure extends Error {
-  constructor(public readonly cause: unknown) {
-    super('Attachment local file is unreadable');
-  }
-}
-
 
 type PendingUploadMutation = {
   attachment: Attachment;
@@ -206,12 +110,6 @@ type PendingUploadMutation = {
   totalBytes: number;
 };
 
-type DropboxDownloadCandidate = {
-  attachment: Attachment;
-  expectation: AttachmentDownloadExpectation;
-  recoverPendingUpload: boolean;
-};
-
 const abortCheck = (message: string) => (signal?: AbortSignal): void => {
   if (!signal?.aborted) return;
   const error = new Error(message);
@@ -220,7 +118,6 @@ const abortCheck = (message: string) => (signal?: AbortSignal): void => {
 };
 
 const assertCloudNotAborted = abortCheck('Attachment upload aborted');
-const assertDropboxNotAborted = abortCheck('Dropbox attachment sync aborted');
 
 const isAbortLikeError = (error: unknown, signal?: AbortSignal): boolean => (
   Boolean(signal?.aborted) || isAbortError(error)
@@ -230,669 +127,11 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
   const core: MobileAttachmentBackendsCoreFunctions = { ...CORE_FUNCTIONS, ...host.core };
   const { fs, files, common, installer } = host;
 
-
-  const adoptVerifiedDownloadTarget = async (attachment: Attachment, targetPath: string): Promise<boolean> => {
-    const expected = attachment.fileHash?.trim().toLowerCase();
-    if (!isSha256Hex(expected) || !targetPath) return false;
-    if (await files.getLocalAttachmentPresence(targetPath).catch(() => 'unreadable' as const) !== 'present') return false;
-    let actual: string | undefined;
-    try {
-      actual = (await installer.hashAttachmentFileGeneration(targetPath)).sha256?.trim().toLowerCase();
-    } catch {
-      return false;
-    }
-    if (actual !== expected) return false;
-    attachment.uri = targetPath;
-    attachment.localStatus = 'available';
-    files.clearWebdavDownloadBackoff(attachment.id);
-    files.logAttachmentInfo('Attachment download reused a verified local file', {
-      attachmentId: attachment.id,
-      kind: 'adopted',
-      releaseCheck: 'v1.3.7/attachment-download-reuse',
-    });
-    return true;
-  };
-  const noteNeverUploadedRefusal = (
-    attachment: Attachment,
-    error: unknown,
-    activationProbe: boolean | undefined,
-    backend: 'webdav' | 'dropbox',
-  ): void => {
-    if (!countNeverUploadedRefusal(attachment, error, activationProbe)) return;
-    files.logAttachmentWarn('Attachment upload refused by the server; kept on this device only', error, {
-      releaseCheck: 'v1.4.0/attachment-upload-refused-terminal',
-      backend,
-      attempts: String(ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS),
-    });
-  };
-  const maxWebdavBufferedUploadBytes = host.maxWebdavBufferedUploadBytes;
   const maxCloudBufferedUploadBytes = host.maxCloudBufferedUploadBytes;
-  const maxDropboxBufferedUploadBytes = host.maxDropboxBufferedUploadBytes;
-  if (maxDropboxBufferedUploadBytes !== undefined && (!Number.isSafeInteger(maxDropboxBufferedUploadBytes) || maxDropboxBufferedUploadBytes <= 0))
-    throw new Error('Dropbox buffered upload capability is invalid');
-  if (maxWebdavBufferedUploadBytes !== undefined
-    && (!Number.isSafeInteger(maxWebdavBufferedUploadBytes) || maxWebdavBufferedUploadBytes <= 0)) {
-    throw new Error('WebDAV buffered upload capability is invalid');
-  }
   if (maxCloudBufferedUploadBytes !== undefined
     && (!Number.isSafeInteger(maxCloudBufferedUploadBytes) || maxCloudBufferedUploadBytes <= 0)) {
     throw new Error('Cloud buffered upload capability is invalid');
   }
-
-  const runWebdavAttachmentPass = async (
-    appData: AppData,
-    webDavConfig: MobileWebDavStoredConfig,
-    baseSyncUrl: string,
-    signal?: AbortSignal,
-    options: {
-      activationProbe?: boolean;
-      activationContinuation?: boolean;
-      phase?: 'prepare' | 'post-merge';
-
-      material?: SyncKeyMaterial | null;
-      assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>;
-      onTransferBatchDeferred?: () => void;
-
-      transferAdmission?: AttachmentTransferAdmission;
-    } = {}
-  ): Promise<AppData | false> => {
-    assertAttachmentSyncNotAborted(signal);
-    const material = options.material ?? null;
-    await common.assertEncryptionPosture(material);
-    const maxBufferedPlaintextBytes = maxWebdavBufferedUploadBytes === undefined
-      ? undefined
-      : Math.max(0, maxWebdavBufferedUploadBytes - (material ? encryptedSyncArtifactByteLength(0) : 0));
-    const assertUploadStat = maxBufferedPlaintextBytes === undefined ? undefined : (stat: LocalFileStat | null) => {
-
-
-      assertBufferedAttachmentUploadSize(stat?.size ?? NaN, maxBufferedPlaintextBytes);
-      if (material) {
-        assertBufferedAttachmentUploadSize(encryptedSyncArtifactByteLength(stat!.size), maxWebdavBufferedUploadBytes!);
-      }
-    };
-    let lastRequestAt = 0;
-    let blockedUntil = 0;
-    const waitForSlot = async (): Promise<void> => {
-      assertAttachmentSyncNotAborted(signal);
-      const now = Date.now();
-      if (blockedUntil && now < blockedUntil) {
-        throw new Error(`WebDAV rate limited for ${blockedUntil - now}ms`);
-      }
-      const elapsed = now - lastRequestAt;
-      if (elapsed < WEBDAV_ATTACHMENT_MIN_INTERVAL_MS) {
-        await common.waitForAttachmentSyncDelay(WEBDAV_ATTACHMENT_MIN_INTERVAL_MS - elapsed, signal);
-      }
-      assertAttachmentSyncNotAborted(signal);
-      lastRequestAt = Date.now();
-    };
-    const handleRateLimit = (error: unknown): boolean => {
-      if (!isWebdavRateLimitedError(error)) return false;
-      blockedUntil = Date.now() + WEBDAV_ATTACHMENT_COOLDOWN_MS;
-      files.logAttachmentWarn('WebDAV rate limited; pausing attachment sync', error);
-      return true;
-    };
-
-    const attachmentsDirUrl = `${baseSyncUrl}/${ATTACHMENTS_DIR_NAME}`;
-
-
-    assertMobileWebdavConnection(attachmentsDirUrl, webDavConfig.allowInsecureHttp);
-
-
-    let attachmentsDirEnsured = false;
-    const ensureRemoteAttachmentsDir = async (): Promise<void> => {
-      if (attachmentsDirEnsured) return;
-      try {
-        await options.assertRemoteMutationFenceHeld?.(35_000);
-        await core.webdavMakeDirectory(attachmentsDirUrl, {
-          ...getMobileWebDavRequestOptions(webDavConfig.allowInsecureHttp),
-          username: webDavConfig.username,
-          password: webDavConfig.password,
-          signal,
-        });
-      } catch (error) {
-        if (isAttachmentSyncAbortError(error, signal)) throw error;
-        if (isHostResponseTooLargeError(error)) throw error;
-        if (isSyncRemoteMutationFenceError(error)) throw error;
-        files.logAttachmentWarn('Failed to ensure WebDAV attachments directory', error);
-      }
-
-
-      attachmentsDirEnsured = true;
-    };
-
-    const attachmentsDir = await files.getAttachmentsDir();
-    if (!attachmentsDir) return false;
-    const attachmentsById = collectAttachmentsById(appData);
-
-    if (!options.activationProbe) files.pruneWebdavDownloadBackoff();
-    const reconcilePresence = options.activationProbe
-      ? options.activationContinuation !== true
-      : await files.isAttachmentPresenceReconciliationDue();
-    files.logAttachmentInfo('WebDAV attachment sync start', {
-      count: String(attachmentsById.size),
-      presence: reconcilePresence ? 'reconcile' : 'skipped',
-    });
-
-
-    const allPatches = await common.migrateAttachmentsLocallyBeforeSync(
-      attachmentsById, signal, maxBufferedPlaintextBytes, assertUploadStat,
-    );
-
-    let abortedByRateLimit = false;
-    const presenceCandidates: Attachment[] = [];
-
-
-    for (const attachment of attachmentsById.values()) {
-      if (!reconcilePresence && !files.getWebdavDownloadBackoff(attachment.id)) continue;
-      assertAttachmentSyncNotAborted(signal);
-      if (attachment.kind !== 'file' || attachment.deletedAt) continue;
-
-      const uri = attachment.uri || '';
-      const isHttp = isHttpAttachmentUri(uri);
-      const hasLocalPath = Boolean(uri) && !isHttp;
-      const localPresence = hasLocalPath
-        ? await files.getLocalAttachmentPresence(uri)
-        : 'confirmed-not-found';
-      if (localPresence === 'unreadable') {
-        attachmentsById.delete(attachment.id);
-        continue;
-      }
-      const existsLocally = localPresence === 'present';
-      files.logAttachmentInfo('WebDAV attachment check', {
-        id: attachment.id,
-        uri: files.describeAttachmentUriForLog(uri),
-        cloud: attachment.cloudKey ? 'set' : 'missing',
-        local: hasLocalPath ? 'true' : 'false',
-        exists: existsLocally ? 'true' : 'false',
-      });
-
-      if (existsLocally && !options.activationProbe && attachment.fileHash && files.getWebdavDownloadBackoff(attachment.id)) {
-        const localHash = await files.computeAttachmentFileHash(uri);
-        assertAttachmentSyncNotAborted(signal);
-        if (localHash === attachment.fileHash.trim().toLowerCase()) files.clearWebdavDownloadBackoff(attachment.id);
-      }
-
-      if (reconcilePresence && hasLocalPath && existsLocally && !isHttp && isAttachmentPresenceRepairCandidate(attachment)) {
-        presenceCandidates.push(attachment);
-      }
-    }
-
-    if (reconcilePresence) {
-      const presenceResult = await repairMissingRemoteAttachments({
-        candidates: presenceCandidates,
-        probe: async (attachment) => {
-          try {
-            const remoteExists = await core.withRetry(async () => {
-              await waitForSlot();
-              return await core.webdavFileExists(`${baseSyncUrl}/${attachment.cloudKey}`, {
-                ...getMobileWebDavRequestOptions(webDavConfig.allowInsecureHttp),
-                username: webDavConfig.username,
-                password: webDavConfig.password,
-                signal,
-              });
-            }, WEBDAV_ATTACHMENT_RETRY_OPTIONS);
-            files.logAttachmentInfo('WebDAV attachment remote exists', {
-              id: attachment.id,
-              exists: remoteExists ? 'true' : 'false',
-            });
-            return remoteExists;
-          } catch (error) {
-            if (isAttachmentSyncAbortError(error, signal)) throw error;
-            if (isHostResponseTooLargeError(error)) throw error;
-            if (isSyncRemoteMutationFenceError(error) || isWebdavRemoteWriteConflictError(error)) throw error;
-            if (handleRateLimit(error)) abortedByRateLimit = true;
-            else files.logAttachmentWarn('WebDAV attachment remote check failed', error);
-            return null;
-          }
-        },
-        clear: (attachment) => {
-          const patched: Attachment = { ...attachment, cloudKey: undefined };
-          allPatches.set(patched.id, patched);
-          attachmentsById.set(patched.id, patched);
-          if (!options.activationProbe) files.clearWebdavDownloadBackoff(attachment.id);
-        },
-      });
-      files.logAttachmentInfo('WebDAV attachment presence proof finished', {
-        releaseCheck: 'v1.3.0/webdav-presence-proof',
-        checked: String(presenceResult.checked),
-        cleared: String(presenceResult.cleared),
-        complete: presenceResult.complete ? 'true' : 'false',
-      });
-      if (presenceResult.complete && !options.activationProbe) {
-        await files.markAttachmentPresenceReconciled();
-      }
-    }
-
-
-    let uploadCount = 0;
-    let uploadLimitLogged = false;
-    let downloadCount = 0;
-    let downloadLimitLogged = false;
-    const unversionedRemote = { adopted: 0, refused: 0 };
-
-
-    const remoteHoldsLocalBytes = async (
-      uploadUrl: string, cloudKey: string, localPath: string, statedLength: string | null,
-    ): Promise<boolean> => {
-      if (!host.boundedWebdavResponses) return false;
-
-      const size = (await files.statAttachmentFile(localPath))?.size;
-      if (size === undefined) return false;
-      const wireBytes = material ? encryptedSyncArtifactByteLength(size) : size;
-      const stated = statedLength?.trim();
-      if (stated && Number(stated) !== wireBytes) return false;
-      let remote: Uint8Array;
-      try {
-        const body = await core.withRetry(async () => {
-          await waitForSlot();
-          return await core.webdavGetFile(uploadUrl, {
-            ...getMobileWebDavRequestOptions(webDavConfig.allowInsecureHttp),
-            username: webDavConfig.username,
-            password: webDavConfig.password,
-            signal,
-            maxBytes: wireBytes,
-          });
-        }, WEBDAV_ATTACHMENT_RETRY_OPTIONS);
-        remote = new Uint8Array(body);
-        if (remote.byteLength !== wireBytes) return false;
-        if (material && inspectSyncArtifact(remote).kind !== 'encrypted') return false;
-        remote = await common.openAttachmentBytesFromDownload(remote, material, cloudKey);
-      } catch (error) {
-        if (isAttachmentSyncAbortError(error, signal) || isWebdavRateLimitedError(error)) throw error;
-        return false;
-      }
-      const localHash = await files.computeAttachmentFileHash(localPath);
-      return localHash !== null && localHash === await computeSha256Hex(remote);
-    };
-
-    const shouldUpload = (attachment: Attachment): boolean => {
-      if (!options.activationProbe && isNeverUploadedAttachmentRefusedHere(attachment)) return false;
-      if (uploadCount >= WEBDAV_ATTACHMENT_MAX_UPLOADS_PER_SYNC) {
-        if (!uploadLimitLogged) {
-          files.logAttachmentInfo('WebDAV attachment upload limit reached', {
-            limit: String(WEBDAV_ATTACHMENT_MAX_UPLOADS_PER_SYNC),
-          });
-          uploadLimitLogged = true;
-        }
-        options.onTransferBatchDeferred?.();
-        return false;
-      }
-      uploadCount += 1;
-      return true;
-    };
-
-    const shouldDownload = (attachment: Attachment): boolean => {
-
-
-      if (!options.activationProbe && files.getWebdavDownloadBackoff(attachment.id)) return false;
-      if (downloadCount >= WEBDAV_ATTACHMENT_MAX_DOWNLOADS_PER_SYNC) {
-        if (!downloadLimitLogged) {
-          files.logAttachmentInfo('WebDAV attachment download limit reached', {
-            limit: String(WEBDAV_ATTACHMENT_MAX_DOWNLOADS_PER_SYNC),
-          });
-          downloadLimitLogged = true;
-        }
-        options.onTransferBatchDeferred?.();
-        return false;
-      }
-      downloadCount += 1;
-      return true;
-    };
-
-    const { patches } = await common.runMobileAttachmentLifecycle({
-      attachmentsById,
-      getLocalFilePresence: files.getLocalAttachmentPresence,
-      deferUploads: options.phase === 'prepare',
-      admission: options.activationProbe ? undefined : options.transferAdmission,
-      adoptExistingDownload: options.activationProbe ? undefined : (attachment) => (
-        adoptVerifiedDownloadTarget(attachment, `${attachmentsDir}${downloadFilename(attachment)}`)
-      ),
-      getLocalFileStat: (path) => files.statAttachmentFile(path),
-      computeLocalFileHash: (path) => files.computeAttachmentFileHash(path),
-      contentChangePhase: options.phase,
-      maxBufferedUploadBytes: maxBufferedPlaintextBytes,
-      assertUploadStat,
-      isFatalError: (error) => (
-        isAttachmentSyncAbortError(error, signal)
-        || isHostResponseTooLargeError(error)
-        || isSyncRemoteMutationFenceError(error)
-        || isWebdavRemoteWriteConflictError(error)
-        || (maxWebdavBufferedUploadBytes !== undefined && isAttachmentUploadAdmissionError(error))
-      ),
-      policy: {
-        shouldSkip: () => abortedByRateLimit,
-        shouldUpload,
-        shouldDownload,
-      },
-      onUpload: async (attachment, localPath) => {
-        try {
-          await ensureRemoteAttachmentsDir();
-          let size = await files.getAttachmentByteSize(attachment, localPath);
-          let fileData: Uint8Array | null = null;
-          if (!Number.isFinite(size ?? NaN)) {
-            const readResult = await files.readAttachmentBytesForUpload(localPath);
-            if (readResult.readFailed) throw new LocalReadFailure(readResult.error);
-            fileData = readResult.data;
-            size = fileData.byteLength;
-          }
-          const validation = await validateAttachmentForUpload(attachment, size);
-          if (!validation.valid) {
-            files.logAttachmentWarn(`Attachment validation failed (${validation.error}) for ${attachment.id}`);
-            return false;
-          }
-          const cloudKey = buildCloudKey(attachment);
-          const startedAt = Date.now();
-          const uploadBytes = Math.max(0, Number(size ?? 0));
-          reportProgress(attachment.id, 'upload', 0, uploadBytes, 'active');
-          const uploadUrl = `${baseSyncUrl}/${cloudKey}`;
-          const remoteVersion = await core.withRetry(async () => {
-            await waitForSlot();
-            return core.webdavHeadFile(uploadUrl, {
-              ...getMobileWebDavRequestOptions(webDavConfig.allowInsecureHttp),
-              username: webDavConfig.username,
-              password: webDavConfig.password,
-              signal,
-            });
-          }, WEBDAV_ATTACHMENT_RETRY_OPTIONS);
-          const expectedEtag = remoteVersion.exists
-            ? normalizeStrongWebdavEtag(remoteVersion.etag)
-            : null;
-          if (remoteVersion.exists && !expectedEtag) {
-            if (!await remoteHoldsLocalBytes(uploadUrl, cloudKey, localPath, remoteVersion.contentLength)) {
-              unversionedRemote.refused += 1;
-              throw new AttachmentUploadRefusedError('WebDAV attachment version is unavailable; refusing an unconditional overwrite');
-            }
-            unversionedRemote.adopted += 1;
-            attachment.cloudKey = cloudKey;
-            if (!Number.isFinite(attachment.size ?? NaN)) attachment.size = uploadBytes;
-            reportProgress(attachment.id, 'upload', uploadBytes, uploadBytes, 'completed');
-            return true;
-          }
-          files.logAttachmentInfo('WebDAV attachment upload start', {
-            id: attachment.id,
-            bytes: String(uploadBytes),
-            cloudKey,
-          });
-
-
-          const uploadedWithFileSystem = material ? false : await core.withRetry(
-            async () => {
-              await waitForSlot();
-              await options.assertRemoteMutationFenceHeld?.(35_000);
-              return await common.uploadWebdavFileWithFileSystem(
-                uploadUrl,
-                localPath,
-                attachment.mimeType || DEFAULT_ATTACHMENT_CONTENT_TYPE,
-                webDavConfig.username,
-                webDavConfig.password,
-                webDavConfig.allowInsecureHttp,
-                (loaded, total) => reportProgress(attachment.id, 'upload', loaded, total, 'active'),
-                uploadBytes,
-                signal,
-                expectedEtag,
-              );
-            },
-            {
-              ...WEBDAV_ATTACHMENT_RETRY_OPTIONS,
-              onRetry: (error, attempt, delayMs) => {
-                files.logAttachmentInfo('Retrying WebDAV attachment upload', {
-                  id: attachment.id,
-                  attempt: String(attempt + 1),
-                  delayMs: String(delayMs),
-                  error: host.log.sanitize(error instanceof Error ? error.message : String(error)),
-                });
-              },
-            }
-          );
-
-
-          const findUploadAtUrl = async () => {
-            const sentBytes = (await files.statAttachmentFile(localPath))?.size ?? uploadBytes;
-            return core.withRetry(async () => {
-              await waitForSlot();
-              return core.webdavConfirmUploadedFile(uploadUrl, sentBytes, {
-                ...getMobileWebDavRequestOptions(webDavConfig.allowInsecureHttp),
-                username: webDavConfig.username,
-                password: webDavConfig.password,
-                signal,
-              });
-            }, WEBDAV_ATTACHMENT_RETRY_OPTIONS);
-          };
-          let storedByStream = uploadedWithFileSystem;
-          if (uploadedWithFileSystem) {
-            const landed = await findUploadAtUrl();
-            if (landed.redirected) {
-
-
-              storedByStream = false;
-              files.logAttachmentInfo('WebDAV streamed upload unproven after a redirected HEAD; sending it through the checked PUT', {
-                id: attachment.id,
-                releaseCheck: 'v1.3.4/streamed-upload-head-fallback',
-              });
-            } else if (!landed.confirmed) {
-              refuseWriteRedirect({ releaseCheck: 'v1.3.4/fetch-redirect-refused-upload', method: 'PUT', status: landed.status });
-            }
-          }
-          if (!storedByStream) {
-            let uploadData = fileData;
-            if (!uploadData) {
-              const readResult = await files.readAttachmentBytesForUpload(localPath);
-              if (readResult.readFailed) throw new LocalReadFailure(readResult.error);
-              uploadData = readResult.data;
-            }
-            const buffer = toAttachmentArrayBuffer(await common.sealAttachmentBytesForUpload(uploadData, material, cloudKey));
-            try {
-              await core.withRetry(
-                async () => {
-                  await waitForSlot();
-                  await options.assertRemoteMutationFenceHeld?.(35_000);
-                  return await core.webdavPutFileVersioned(uploadUrl, buffer, attachment.mimeType || DEFAULT_ATTACHMENT_CONTENT_TYPE, expectedEtag, {
-                    ...getMobileWebDavRequestOptions(webDavConfig.allowInsecureHttp),
-                    username: webDavConfig.username,
-                    password: webDavConfig.password,
-                    signal,
-                  });
-                },
-                {
-                  ...WEBDAV_ATTACHMENT_RETRY_OPTIONS,
-                  onRetry: (error, attempt, delayMs) => {
-                    files.logAttachmentInfo('Retrying WebDAV attachment upload', {
-                      id: attachment.id,
-                      attempt: String(attempt + 1),
-                      delayMs: String(delayMs),
-                      error: host.log.sanitize(error instanceof Error ? error.message : String(error)),
-                    });
-                  },
-                }
-              );
-            } catch (error) {
-
-
-              if (isHostResponseTooLargeError(error)) throw error;
-              if (!(uploadedWithFileSystem && getErrorStatus(error) === 412)) throw error;
-              const stored = await findUploadAtUrl();
-              if (!stored.confirmed) {
-                refuseWriteRedirect({ releaseCheck: 'v1.3.4/fetch-redirect-refused-upload', method: 'PUT', status: stored.status });
-              }
-              files.logAttachmentInfo('WebDAV attachment already stored by the streamed upload', { id: attachment.id });
-            }
-          }
-          attachment.cloudKey = cloudKey;
-          if (!Number.isFinite(attachment.size ?? NaN) && Number.isFinite(size ?? NaN)) {
-            attachment.size = Number(size);
-          }
-
-
-          reportProgress(attachment.id, 'upload', uploadBytes, uploadBytes, 'completed');
-          files.logAttachmentInfo('Attachment uploaded', {
-            id: attachment.id,
-            bytes: String(uploadBytes),
-            ms: String(Date.now() - startedAt),
-          });
-          return true;
-        } catch (error) {
-          if (isAttachmentSyncAbortError(error, signal)) throw error;
-          if (isHostResponseTooLargeError(error)) throw error;
-          if (isSyncRemoteMutationFenceError(error) || isWebdavRemoteWriteConflictError(error)) throw error;
-          if (handleRateLimit(error)) {
-            abortedByRateLimit = true;
-            return false;
-          }
-          if (error instanceof LocalReadFailure) {
-            const mutated = markAttachmentUnrecoverable(attachment);
-            files.logAttachmentWarn(
-              `Attachment local file is unreadable; marking unrecoverable (${attachment.id})`,
-              error.cause
-            );
-            return mutated;
-          }
-          noteNeverUploadedRefusal(attachment, error, options.activationProbe, 'webdav');
-          reportProgress(
-            attachment.id,
-            'upload',
-            0,
-            attachment.size ?? 0,
-            'failed',
-            error instanceof Error ? error.message : String(error)
-          );
-          files.logAttachmentWarn(`Failed to upload attachment ${attachment.id}`, error);
-          return false;
-        }
-      },
-      onUploadError: () => {
-
-
-      },
-      onDownload: async (attachment, expectation) => {
-        if (!attachment.cloudKey) return false;
-        const cloudKey = attachment.cloudKey;
-        let fileData: ArrayBuffer;
-        try {
-          fileData = await core.withRetry(async () => {
-            await waitForSlot();
-            return await core.webdavGetFile(`${baseSyncUrl}/${cloudKey}`, {
-              ...getMobileWebDavRequestOptions(webDavConfig.allowInsecureHttp),
-              username: webDavConfig.username,
-              password: webDavConfig.password,
-              signal,
-              onProgress: (loaded, total) => reportProgress(attachment.id, 'download', loaded, total, 'active'),
-            });
-          }, WEBDAV_ATTACHMENT_RETRY_OPTIONS);
-        } catch (error) {
-          if (isAttachmentSyncAbortError(error, signal)) throw error;
-          if (isHostResponseTooLargeError(error)) throw error;
-          if (handleRateLimit(error)) {
-            abortedByRateLimit = true;
-            return false;
-          }
-          const status = getErrorStatus(error);
-          if (status === 404) {
-
-            if (!options.activationProbe) files.setWebdavDownloadBackoff(attachment.id, error);
-            files.logAttachmentInfo('WebDAV attachment not found (404); row kept', {
-              id: attachment.id,
-              releaseCheck: 'v1.3.8/attachment-not-found-kept',
-            });
-            return handleRemoteAttachmentNotFound(attachment, options.activationProbe === true);
-          }
-          throw error;
-        }
-
-
-        const bytes = await common.openAttachmentBytesFromDownload(
-          fileData instanceof ArrayBuffer ? new Uint8Array(fileData) : new Uint8Array(fileData as ArrayBuffer),
-          material,
-          cloudKey,
-        );
-        await validateAttachmentHash(attachment, bytes);
-        const targetUri = resolveAttachmentDownloadTargetPath(
-          attachment,
-          `${attachmentsDir}${downloadFilename(attachment)}`,
-          expectation,
-        );
-        const installed = await common.installAttachmentDownloadBytes(
-          attachment,
-          attachmentsDir,
-          targetUri,
-          bytes,
-          expectation,
-          signal,
-        );
-        if (!installed) return false;
-        attachment.uri = targetUri;
-        const statusChanged = attachment.localStatus !== 'available';
-        if (statusChanged) {
-          attachment.localStatus = 'available';
-        }
-        if (!options.activationProbe) files.clearWebdavDownloadBackoff(attachment.id);
-        reportProgress(attachment.id, 'download', bytes.length, bytes.length, 'completed');
-        return statusChanged;
-      },
-      onDownloadError: (attachment, error) => {
-
-
-        if (!options.activationProbe) files.setWebdavDownloadBackoff(attachment.id, error);
-        reportProgress(
-          attachment.id,
-          'download',
-          0,
-          attachment.size ?? 0,
-          'failed',
-          error instanceof Error ? error.message : String(error)
-        );
-        files.logAttachmentWarn(`Failed to download attachment ${attachment.id}`, error);
-      },
-    });
-
-    for (const patch of patches.values()) allPatches.set(patch.id, patch);
-    const nextData = applyAttachmentPatches(appData, allPatches);
-    const didMutate = nextData !== appData;
-
-    if (abortedByRateLimit) {
-      files.logAttachmentWarn('WebDAV attachment sync aborted due to rate limiting');
-    }
-    if (unversionedRemote.adopted || unversionedRemote.refused) {
-      files.logAttachmentInfo('WebDAV attachments without a strong ETag compared by content', {
-        releaseCheck: 'v1.3.7/webdav-weak-etag-adopt',
-        adopted: String(unversionedRemote.adopted),
-        refused: String(unversionedRemote.refused),
-      });
-    }
-    files.logAttachmentInfo('WebDAV attachment sync done', {
-      mutated: didMutate ? 'true' : 'false',
-    });
-    return didMutate ? nextData : false;
-  };
-
-  const syncWebdavAttachments = async (
-    ...args: Parameters<typeof runWebdavAttachmentPass>
-  ): Promise<AppData | false> => {
-    try {
-      return await runWebdavAttachmentPass(...args);
-    } catch (error) {
-      if (isHostResponseTooLargeError(error)) {
-        try {
-          files.logAttachmentWarn('WebDAV host download limit refused', undefined, {
-            releaseCheck: 'v1.3.5/webdav-host-download-limit', operation: 'download', outcome: 'refused',
-          });
-        } catch {
-
-        }
-        throw error;
-      }
-      if (maxWebdavBufferedUploadBytes !== undefined && isAttachmentUploadAdmissionError(error)) {
-        try {
-          files.logAttachmentWarn('WebDAV host upload admission refused', undefined, {
-            releaseCheck: 'v1.3.5/webdav-host-upload-limit', operation: 'upload', outcome: 'refused',
-          });
-        } catch {
-
-        }
-        throw new WebdavHostUploadLimitError();
-      }
-      throw error;
-    }
-  };
 
   const runCloudAttachmentPass = async (
     appData: AppData,
@@ -905,7 +144,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
 
     const attachmentsById = collectAttachmentsById(appData);
 
-
     const allPatches = await common.migrateAttachmentsLocallyBeforeSync(attachmentsById, options.signal, maxCloudBufferedUploadBytes);
     const recordPatch = (attachment: Attachment): void => {
       allPatches.set(attachment.id, attachment);
@@ -914,7 +152,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
 
     const pendingUploadMutations: PendingUploadMutation[] = [];
     const cloudRequestOptions = getMobileCloudRequestOptions(cloudConfig.allowInsecureHttp);
-
 
     const reconcilePresence = options.activationProbe || await files.isAttachmentPresenceReconciliationDue();
     const presenceProven = !reconcilePresence || await common.reconcileRemoteAttachmentPresence({
@@ -929,7 +166,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
           ...cloudRequestOptions,
           token: cloudConfig.token,
           ...(options.signal ? { signal: options.signal } : {}),
-
 
           partialBodyReads: false,
           onHeadUnsupported: () => files.logAttachmentInfo('Sync server is too old for attachment presence checks', {
@@ -953,7 +189,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
         : 'confirmed-not-found';
       if (localPresence === 'unreadable') continue;
       const existsLocally = localPresence === 'present';
-
 
       if (
         options.phase !== 'prepare'
@@ -1061,7 +296,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
         continue;
       }
 
-
       if (remoteWinnerExpectation && attachmentsDir && attachment.cloudKey) {
         try {
           assertCloudNotAborted(options.signal);
@@ -1107,7 +341,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
         continue;
       }
 
-
       if (
         options.phase !== 'prepare'
         && (!attachment.cloudKey || attachment.pendingContentUpload === true)
@@ -1148,12 +381,10 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
           const cloudKey = buildCloudKey(attachment);
           const uploadUrl = `${baseSyncUrl}/${cloudKey}`;
           try {
-            await options.assertRemoteMutationFenceHeld?.(CLOUD_REMOTE_MUTATION_REQUEST_HORIZON_MS);
           } catch (error) {
             shouldPropagateError = true;
             throw error;
           }
-
 
           assertCloudNotAborted(options.signal);
           const readResult = await files.readAttachmentBytesForUpload(snapshot.sourcePath);
@@ -1163,7 +394,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
           }
           const buffer = toAttachmentArrayBuffer(readResult.data);
           try {
-            await options.assertRemoteMutationFenceHeld?.(CLOUD_REMOTE_MUTATION_REQUEST_HORIZON_MS);
           } catch (error) {
             shouldPropagateError = true;
             throw error;
@@ -1196,11 +426,9 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
           if (maxCloudBufferedUploadBytes !== undefined && isAttachmentUploadAdmissionError(error)) throw error;
           if (shouldPropagateError || isAbortLikeError(error, options.signal)) {
 
-
             throw error;
           }
           const status = Number((error as { status?: unknown } | null)?.status);
-
 
           const refusesTheseBytes = status === 413
             || (status === 400 && isBlockedAttachmentContentRefusal(error));
@@ -1257,7 +485,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
       reportProgress(pending.attachment.id, 'upload', pending.totalBytes, pending.totalBytes, 'completed');
     }
 
-
     if (reconcilePresence && presenceProven && !options.activationProbe) {
       await files.markAttachmentPresenceReconciled();
     }
@@ -1296,398 +523,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
     }
   };
 
-  const runDropboxAttachmentPass = async (
-    appData: AppData,
-    dropboxClientId: string,
-    fetcher: typeof fetch,
-    options: DropboxAttachmentSyncOptions = {}
-  ): Promise<AppData | false> => {
-    await common.assertEncryptionPosture(options.material);
-    if (!dropboxClientId) return false;
-    const plaintextLimit = maxDropboxBufferedUploadBytes === undefined ? undefined
-      : Math.max(0, maxDropboxBufferedUploadBytes - (options.material ? encryptedSyncArtifactByteLength(0) : 0));
-    const attachmentsDir = await files.getAttachmentsDir();
-    const attachmentsById = collectAttachmentsById(appData);
-    const allPatches = await common.migrateAttachmentsLocallyBeforeSync(attachmentsById, options.signal, plaintextLimit);
-    const recordPatch = (attachment: Attachment): void => {
-      allPatches.set(attachment.id, attachment);
-      attachmentsById.set(attachment.id, attachment);
-    };
-    const foldPatches = (): AppData | false => {
-      const nextData = applyAttachmentPatches(appData, allPatches);
-      return nextData !== appData ? nextData : false;
-    };
-
-
-    const reconcilePresence = options.activationProbe || await files.isAttachmentPresenceReconciliationDue();
-    const presenceProven = !reconcilePresence || await common.reconcileRemoteAttachmentPresence({
-      label: 'Dropbox',
-      attachmentsById,
-      recordPatch,
-      signal: options.signal,
-      createProbe: async () => {
-        try {
-          const isPresent = createDropboxAttachmentPresenceIndex(await files.runDropboxAuthorized(
-            dropboxClientId,
-            (accessToken) => core.listDropboxFolderFiles(
-              accessToken,
-              DROPBOX_ATTACHMENTS_PATH,
-              fetcher,
-              { signal: options.signal },
-            ),
-            fetcher,
-            options.resolveAccessToken,
-          ));
-          return async (attachment) => isPresent(attachment.cloudKey ?? '');
-        } catch (error) {
-          if (isAbortLikeError(error, options.signal)) throw error;
-          files.logAttachmentWarn('Failed to list Dropbox attachments for the presence pass', error);
-          return null;
-        }
-      },
-    });
-
-    const downloadQueue: DropboxDownloadCandidate[] = [];
-    const pendingUploadMutations: PendingUploadMutation[] = [];
-    let uploadCount = 0;
-    let uploadLimitLogged = false;
-
-    for (const original of attachmentsById.values()) {
-      if (original.kind !== 'file') continue;
-      if (original.deletedAt) continue;
-
-      const attachment: Attachment = { ...original };
-
-      const uri = attachment.uri || '';
-      const isHttp = isHttpAttachmentUri(uri);
-      const isContent = isContentAttachmentUri(uri);
-      const hasLocalPath = Boolean(uri) && !isHttp;
-      const localPresence = hasLocalPath
-        ? await files.getLocalAttachmentPresence(uri)
-        : 'confirmed-not-found';
-      if (localPresence === 'unreadable') continue;
-      const existsLocally = localPresence === 'present';
-      if (existsLocally) files.clearWebdavDownloadBackoff(attachment.id);
-      const nextStatus = getAttachmentLocalStatus(uri, localPresence);
-      if (attachment.localStatus !== nextStatus) {
-        attachment.localStatus = nextStatus;
-        recordPatch(attachment);
-      }
-
-      const mayUploadLocalFile = hasLocalPath
-        && existsLocally
-        && !isHttp
-        && files.canUploadAttachmentFrom(uri);
-      if (
-        options.phase === 'prepare'
-        && (attachment.cloudKey || attachment.pendingContentUpload === true)
-        && mayUploadLocalFile
-      ) {
-        if (await common.prepareBespokeAttachmentContentCandidate(attachment, uri, plaintextLimit)) {
-          recordPatch(attachment);
-        }
-      }
-
-      if (
-        !options.activationProbe
-        && options.phase === 'post-merge'
-        && attachment.cloudKey
-        && mayUploadLocalFile
-        && attachment.pendingContentUpload !== true
-      ) {
-        const contentCheck = await common.checkBespokeAttachmentRemoteWinner(attachment, uri, plaintextLimit);
-        if (contentCheck.metadataChanged) recordPatch(attachment);
-        if (contentCheck.kind === 'local-edit-race') {
-          files.logAttachmentWarn(`Skipped remote attachment replacement after a local edit race (${attachment.id})`);
-        } else if (contentCheck.kind === 'download') {
-          downloadQueue.push({
-            attachment,
-            expectation: contentCheck.expectation,
-            recoverPendingUpload: false,
-          });
-        }
-      }
-
-
-      if (
-        options.phase !== 'prepare'
-        && (!attachment.cloudKey || attachment.pendingContentUpload === true)
-        && mayUploadLocalFile
-      ) {
-        if (!options.activationProbe && isNeverUploadedAttachmentRefusedHere(attachment)) continue;
-        if (!options.activationProbe && options.transferAdmission?.has(attachment, 'upload')) continue;
-        if (!options.activationProbe && uploadCount >= DROPBOX_ATTACHMENT_MAX_UPLOADS_PER_SYNC) {
-          if (!uploadLimitLogged) {
-            uploadLimitLogged = true;
-            files.logAttachmentInfo('Dropbox attachment upload limit reached', {
-              limit: String(DROPBOX_ATTACHMENT_MAX_UPLOADS_PER_SYNC),
-            });
-          }
-          continue;
-        }
-        uploadCount += 1;
-        if (!options.activationProbe) options.transferAdmission?.record(attachment, 'upload');
-        let snapshot: Awaited<ReturnType<typeof common.createMobileAttachmentUploadSnapshot>> = null;
-        try {
-          assertDropboxNotAborted(options.signal);
-          snapshot = await common.createMobileAttachmentUploadSnapshotWithLimit(uri, attachment, plaintextLimit);
-          if (!snapshot) continue;
-          if (
-            attachment.pendingContentUpload === true
-            && snapshot.fileHash !== attachment.fileHash?.trim().toLowerCase()
-          ) {
-            continue;
-          }
-          const fileSize = snapshot.stat.size;
-
-          const validation = await validateAttachmentForUpload(attachment, fileSize);
-          if (!validation.valid) {
-            files.logAttachmentWarn(`Attachment validation failed (${validation.error}) for ${attachment.id}`);
-            continue;
-          }
-          const totalBytes = Math.max(0, Number(fileSize ?? 0));
-          reportProgress(attachment.id, 'upload', 0, totalBytes, 'active');
-
-          const cloudKey = buildCloudKey(attachment);
-          const readResult = await files.readAttachmentBytesForUpload(snapshot.sourcePath);
-          if (readResult.readFailed) throw readResult.error;
-          const uploadBytes = readResult.data;
-          if (plaintextLimit !== undefined) assertBufferedAttachmentUploadSize(uploadBytes.byteLength, plaintextLimit);
-          const wireBytes = await common.sealAttachmentBytesForUpload(uploadBytes, options.material, cloudKey);
-          if (maxDropboxBufferedUploadBytes !== undefined) assertBufferedAttachmentUploadSize(wireBytes.byteLength, maxDropboxBufferedUploadBytes);
-          const expectedRev = await files.runDropboxAuthorized(
-            dropboxClientId,
-            (accessToken) => core.getDropboxFileMetadata(
-              accessToken,
-              cloudKey,
-              fetcher,
-              { signal: options.signal },
-            ),
-            fetcher,
-            options.resolveAccessToken,
-          ).then((metadata) => metadata.rev);
-          await files.runDropboxAuthorized(
-            dropboxClientId,
-            async (accessToken) => {
-              await options.assertRemoteMutationFenceHeld?.(35_000);
-              return core.uploadDropboxFileVersioned(
-                accessToken,
-                cloudKey,
-                toAttachmentArrayBuffer(wireBytes),
-                expectedRev,
-                fetcher,
-                { signal: options.signal },
-              );
-            },
-            fetcher,
-            options.resolveAccessToken,
-          );
-
-          assertDropboxNotAborted(options.signal);
-          pendingUploadMutations.push({
-            attachment,
-            cloudKey,
-            fileHash: snapshot.fileHash,
-            stat: snapshot.stat,
-            fileSize: Number.isFinite(fileSize ?? NaN) ? Number(fileSize) : undefined,
-            totalBytes,
-          });
-        } catch (error) {
-          if (isAbortLikeError(error, options.signal) || maxDropboxBufferedUploadBytes !== undefined && isAttachmentUploadAdmissionError(error)) {
-            throw error;
-          }
-          if (isSyncRemoteMutationFenceError(error) || core.isDropboxConflictError(error)) {
-            throw error;
-          }
-          noteNeverUploadedRefusal(attachment, error, options.activationProbe, 'dropbox');
-          reportProgress(
-            attachment.id,
-            'upload',
-            0,
-            attachment.size ?? 0,
-            'failed',
-            error instanceof Error ? error.message : String(error)
-          );
-          files.logAttachmentWarn(`Failed to upload attachment ${attachment.id}`, error);
-        } finally {
-          if (snapshot) {
-            await snapshot.dispose().catch((error) => {
-              files.logAttachmentWarn(`Failed to clean up attachment upload snapshot ${attachment.id}`, error);
-            });
-          }
-        }
-      }
-
-      if (
-        options.phase !== 'prepare'
-        && attachment.cloudKey
-        && !existsLocally
-        && !isContent
-        && !isHttp
-      ) {
-        if (attachment.pendingContentUpload !== true) {
-          downloadQueue.push({ attachment, expectation: { kind: 'absent' }, recoverPendingUpload: false });
-        } else if (isSha256Hex(attachment.fileHash?.trim().toLowerCase())) {
-          downloadQueue.push({ attachment, expectation: { kind: 'absent' }, recoverPendingUpload: true });
-        }
-      }
-    }
-
-    for (const pending of pendingUploadMutations) {
-      pending.attachment.cloudKey = pending.cloudKey;
-      pending.attachment.pendingContentUpload = undefined;
-      applyAttachmentContentStat(pending.attachment, pending.stat, pending.fileHash);
-      if (!Number.isFinite(pending.attachment.size ?? NaN) && Number.isFinite(pending.fileSize ?? NaN)) {
-        pending.attachment.size = Number(pending.fileSize);
-      }
-      pending.attachment.localStatus = 'available';
-      recordPatch(pending.attachment);
-      reportProgress(pending.attachment.id, 'upload', pending.totalBytes, pending.totalBytes, 'completed');
-    }
-
-    if (!attachmentsDir) return foldPatches();
-
-    let downloadCount = 0;
-    for (const { attachment, expectation, recoverPendingUpload } of downloadQueue) {
-      if (attachment.kind !== 'file') continue;
-      if (attachment.deletedAt) continue;
-      if (!attachment.cloudKey) continue;
-      if (
-        !options.activationProbe
-        && expectation.kind === 'absent'
-        && !recoverPendingUpload
-        && await adoptVerifiedDownloadTarget(attachment, `${attachmentsDir}${downloadFilename(attachment)}`)
-      ) {
-        await common.refreshBespokeAttachmentDownloadedContentStat(attachment, attachment.uri!);
-        recordPatch(attachment);
-        continue;
-      }
-      if (!options.activationProbe && options.transferAdmission?.has(attachment, 'download')) continue;
-
-      if (!options.activationProbe && files.getWebdavDownloadBackoff(attachment.id)) continue;
-      if (!options.activationProbe && downloadCount >= DROPBOX_ATTACHMENT_MAX_DOWNLOADS_PER_SYNC) {
-        files.logAttachmentInfo('Dropbox attachment download limit reached', {
-          limit: String(DROPBOX_ATTACHMENT_MAX_DOWNLOADS_PER_SYNC),
-        });
-        break;
-      }
-      downloadCount += 1;
-      if (!options.activationProbe) options.transferAdmission?.record(attachment, 'download');
-
-      const cloudKey = attachment.cloudKey;
-      try {
-        assertDropboxNotAborted(options.signal);
-        reportProgress(attachment.id, 'download', 0, attachment.size ?? 0, 'active');
-        const data = await files.runDropboxAuthorized(
-          dropboxClientId,
-          (accessToken) => core.downloadDropboxFile(
-            accessToken,
-            cloudKey,
-            fetcher,
-            { signal: options.signal },
-          ),
-          fetcher,
-          options.resolveAccessToken,
-        );
-
-
-        const bytes = await common.openAttachmentBytesFromDownload(
-          data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data as ArrayBuffer),
-          options.material,
-          cloudKey,
-        );
-        await validateAttachmentHash(attachment, bytes);
-        const targetUri = resolveAttachmentDownloadTargetPath(
-          attachment,
-          `${attachmentsDir}${downloadFilename(attachment)}`,
-          expectation,
-        );
-        assertDropboxNotAborted(options.signal);
-        const installed = await common.installAttachmentDownloadBytes(
-          attachment,
-          attachmentsDir,
-          targetUri,
-          bytes,
-          expectation,
-          options.signal,
-        );
-        if (!installed) {
-          files.logAttachmentWarn(`Skipped remote attachment replacement after a native conflict (${attachment.id})`);
-          continue;
-        }
-        if (recoverPendingUpload && attachment.pendingContentUpload === true) {
-          attachment.pendingContentUpload = undefined;
-        }
-        attachment.uri = targetUri;
-        attachment.localStatus = 'available';
-        if (!options.activationProbe) files.clearWebdavDownloadBackoff(attachment.id);
-        await common.refreshBespokeAttachmentDownloadedContentStat(attachment, targetUri);
-        recordPatch(attachment);
-        reportProgress(attachment.id, 'download', bytes.length, bytes.length, 'completed');
-      } catch (error) {
-        if (isAbortLikeError(error, options.signal)) {
-          throw error;
-        }
-        const notFound = core.isDropboxFileNotFoundError(error);
-        if (!options.activationProbe) files.setWebdavDownloadBackoff(attachment.id, notFound ? { status: 404 } : error);
-        if (
-          expectation.kind === 'absent'
-          && notFound
-          && attachment.cloudKey
-        ) {
-          if (!options.activationProbe) {
-            files.logAttachmentInfo('Dropbox attachment not found; row kept', {
-              id: attachment.id,
-              releaseCheck: 'v1.3.8/attachment-not-found-kept',
-            });
-          }
-          if (!recoverPendingUpload && handleRemoteAttachmentNotFound(attachment, options.activationProbe === true)) {
-            recordPatch(attachment);
-          }
-        }
-        if (
-          expectation.kind === 'absent'
-          && !notFound
-          && attachment.localStatus !== 'missing'
-        ) {
-          attachment.localStatus = 'missing';
-          recordPatch(attachment);
-        }
-        reportProgress(
-          attachment.id,
-          'download',
-          0,
-          attachment.size ?? 0,
-          'failed',
-          error instanceof Error ? error.message : String(error)
-        );
-        files.logAttachmentWarn(`Failed to download attachment ${attachment.id}`, error, {
-          releaseCheck: 'v1.4.0/attachment-download-failure-backoff',
-        });
-      }
-    }
-
-
-    if (reconcilePresence && presenceProven && !options.activationProbe) {
-      await files.markAttachmentPresenceReconciled();
-    }
-
-    return foldPatches();
-  };
-
-  const syncDropboxAttachments = async (...args: Parameters<typeof runDropboxAttachmentPass>): Promise<AppData | false> => {
-    try { return await runDropboxAttachmentPass(...args); }
-    catch (error) {
-      if (maxDropboxBufferedUploadBytes !== undefined && isAttachmentUploadAdmissionError(error)) {
-        try { files.logAttachmentWarn('Dropbox host upload admission refused', undefined, {
-          releaseCheck: 'v1.3.9/ios-dropbox', operation: 'attachment-upload', outcome: 'refused',
-        }); } catch { }
-        throw new Error('Dropbox attachment upload cannot be admitted by this host transport');
-      }
-      throw error;
-    }
-  };
-
   const syncFileAttachments = async (
     appData: AppData,
     syncPath: string,
@@ -1714,7 +549,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
     const syncDir = await files.resolveFileSyncDir(syncPath);
     if (!syncDir) return false;
 
-
     if (syncDir.type === 'file') {
       await installer.recoverFileSyncAttachmentPublications(syncDir.attachmentsDirUri);
     }
@@ -1733,7 +567,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
       }
     };
 
-
     let safEntriesByName: Map<string, string> | null = null;
 
     let safEntrySizes = new Map<string, number | null>();
@@ -1751,7 +584,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
     const getSafEntriesByName = async (): Promise<Map<string, string>> => (
       safEntriesByName ?? refreshSafEntriesByName()
     );
-
 
     type ListedEntry = { uri: string; size: () => Promise<number | null>; directory: () => Promise<boolean> };
     const statPathEntry = (uri: string) => fs.getInfo(uri).catch((): { exists?: boolean; isDirectory?: boolean; size?: number } => ({}));
@@ -1783,7 +615,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
       name.startsWith('.mindwtr-encryption-stage-') || name.startsWith('.mindwtr-encryption-quarantine-')
     );
     const isTransitionScratch = (name: string) => name.includes('.mindwtr-et-') || name.endsWith('.enctransition');
-
 
     const isNotAttachment = (name: string) => name === '.mindwtr-attachment-installer.lock' || isTransitionScratch(name) || isRecoveryFolderName(name);
 
@@ -1845,10 +676,8 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
     const remoteFilenameFor = (cloudKey: string, attachment: { id: string; title: string }): string =>
       cloudKey.split('/').pop() || `${attachment.id}${extractExtension(attachment.title)}`;
 
-
     const reconcilePresence = options.activationProbe || await files.isAttachmentPresenceReconciliationDue();
     const migrateAttachmentLocally = files.createAttachmentLocalMigrationLimiter();
-
 
     const allPatches = new Map<string, Attachment>();
     for (const original of attachmentsById.values()) {
@@ -1918,7 +747,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
         || isAttachmentUploadAdmissionError(error)
         || isSyncEncryptionPartlyEncryptedError(error)
       ),
-
 
       onDownload: async (attachment, expectation) => {
         if (!attachment.cloudKey) return false;
@@ -1999,7 +827,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
         if (!options.activationProbe) return false;
         if (!remoteExists) {
 
-
           files.logAttachmentWarn('File Sync activation left an attachment the folder does not hold yet', undefined, {
             releaseCheck: 'v1.3.0/mobile-file-activation-absent-blob',
           });
@@ -2052,7 +879,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
           }
           if (initialPresence === 'confirmed-not-found') {
 
-
             await installer.clearFileSyncAttachmentPublicationRecovery(targetUri);
           }
           if (initialPresence === 'present') {
@@ -2077,7 +903,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
             await installer.abandonFileSyncAttachmentPublication(reservation).catch(() => undefined);
             throw error;
           }
-
 
           const currentPresence = await files.getLocalAttachmentPresence(targetUri);
           if (currentPresence === 'unreadable') {
@@ -2177,7 +1002,6 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
         }
         recordPublishedGeneration();
 
-
         return true;
       },
       onUploadError: (attachment, error) => {
@@ -2191,9 +1015,7 @@ export const createMobileAttachmentBackends = (host: MobileAttachmentBackendsHos
   };
 
   return {
-    syncWebdavAttachments,
     syncCloudAttachments,
-    syncDropboxAttachments,
     syncFileAttachments,
   };
 };

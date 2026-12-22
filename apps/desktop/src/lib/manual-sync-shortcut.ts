@@ -1,7 +1,5 @@
 type ManualSyncShortcutEvent = Pick<KeyboardEvent, 'altKey' | 'code' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>;
 
-export const MANUAL_SYNC_SHORTCUT_DISPLAY = 'Ctrl+Alt+S / Cmd+Option+S';
-
 export function isManualSyncShortcut(event: ManualSyncShortcutEvent): boolean {
     if (!event.altKey || event.shiftKey) return false;
     if (!event.ctrlKey && !event.metaKey) return false;

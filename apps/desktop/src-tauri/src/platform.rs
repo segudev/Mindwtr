@@ -155,12 +155,6 @@ fn normalize_open_path_with(
 }
 
 fn require_local_resolved_path(path: PathBuf) -> Result<PathBuf, String> {
-    #[cfg(target_os = "windows")]
-    if !matches!(path.components().next(), Some(Component::Prefix(prefix))
-        if matches!(prefix.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
-    {
-        return Err("Only local file paths can be opened.".to_string());
-    }
     Ok(path)
 }
 
@@ -219,7 +213,6 @@ fn path_is_openable(path: &Path) -> Result<bool, String> {
     if !ATTACHMENT_DOCUMENT_EXTENSIONS.contains(&extension.as_str()) {
         return Ok(false);
     }
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         if metadata.permissions().mode() & 0o111 != 0 {
@@ -281,7 +274,6 @@ fn open_local_attachment(
     Ok(true)
 }
 
-#[cfg(target_os = "macos")]
 fn parse_macos_eventkit_json(raw: *mut c_char) -> Result<Value, String> {
     if raw.is_null() {
         return Err("EventKit bridge returned null output".to_string());
@@ -297,7 +289,6 @@ fn parse_macos_eventkit_json(raw: *mut c_char) -> Result<Value, String> {
 
 #[tauri::command(async)]
 pub(crate) fn get_macos_calendar_permission_status() -> Result<String, String> {
-    #[cfg(target_os = "macos")]
     {
         let value =
             parse_macos_eventkit_json(unsafe { mindwtr_macos_calendar_permission_status_json() })?;
@@ -307,15 +298,10 @@ pub(crate) fn get_macos_calendar_permission_status() -> Result<String, String> {
             .unwrap_or("denied");
         return Ok(status.to_string());
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Ok("unsupported".to_string())
-    }
 }
 
 #[tauri::command]
 pub(crate) async fn request_macos_calendar_permission() -> Result<String, String> {
-    #[cfg(target_os = "macos")]
     {
         let value = tauri::async_runtime::spawn_blocking(|| {
             parse_macos_eventkit_json(unsafe { mindwtr_macos_calendar_request_permission_json() })
@@ -328,10 +314,6 @@ pub(crate) async fn request_macos_calendar_permission() -> Result<String, String
             .unwrap_or("denied");
         return Ok(status.to_string());
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Ok("unsupported".to_string())
-    }
 }
 
 #[tauri::command(async)]
@@ -339,7 +321,6 @@ pub(crate) fn get_macos_calendar_events(
     range_start: String,
     range_end: String,
 ) -> Result<MacOsCalendarReadResult, String> {
-    #[cfg(target_os = "macos")]
     {
         let start = CString::new(range_start.as_str())
             .map_err(|error| format!("Invalid calendar range start: {error}"))?;
@@ -352,30 +333,15 @@ pub(crate) fn get_macos_calendar_events(
             .map_err(|error| format!("Failed to decode EventKit payload: {error}"))?;
         return Ok(parsed);
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = range_start;
-        let _ = range_end;
-        Ok(MacOsCalendarReadResult {
-            permission: "unsupported".to_string(),
-            calendars: Vec::new(),
-            events: Vec::new(),
-        })
-    }
 }
 
 #[tauri::command(async)]
 pub(crate) fn get_macos_writable_calendars() -> Result<Vec<MacOsCalendarPushTarget>, String> {
-    #[cfg(target_os = "macos")]
     {
         let value = parse_macos_eventkit_json(unsafe { mindwtr_macos_writable_calendars_json() })?;
         let parsed = serde_json::from_value::<Vec<MacOsCalendarPushTarget>>(value)
             .map_err(|error| format!("Failed to decode writable EventKit calendars: {error}"))?;
         return Ok(parsed);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Ok(Vec::new())
     }
 }
 
@@ -383,7 +349,6 @@ pub(crate) fn get_macos_writable_calendars() -> Result<Vec<MacOsCalendarPushTarg
 pub(crate) fn ensure_macos_mindwtr_calendar(
     stored_calendar_id: Option<String>,
 ) -> Result<Option<MacOsCalendarPushTarget>, String> {
-    #[cfg(target_os = "macos")]
     {
         let stored = CString::new(stored_calendar_id.unwrap_or_default())
             .map_err(|error| format!("Invalid stored calendar ID: {error}"))?;
@@ -397,14 +362,8 @@ pub(crate) fn ensure_macos_mindwtr_calendar(
             .map_err(|error| format!("Failed to decode Mindwtr EventKit calendar: {error}"))?;
         return Ok(Some(parsed));
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = stored_calendar_id;
-        Ok(None)
-    }
 }
 
-#[cfg(target_os = "macos")]
 fn encode_macos_calendar_event_payload(
     details: &MacOsCalendarEventPayload,
 ) -> Result<CString, String> {
@@ -417,7 +376,6 @@ fn encode_macos_calendar_event_payload(
 pub(crate) fn create_macos_calendar_event(
     details: MacOsCalendarEventPayload,
 ) -> Result<MacOsCalendarEventWriteResult, String> {
-    #[cfg(target_os = "macos")]
     {
         let event_json = encode_macos_calendar_event_payload(&details)?;
         let value = parse_macos_eventkit_json(unsafe {
@@ -427,15 +385,6 @@ pub(crate) fn create_macos_calendar_event(
             .map_err(|error| format!("Failed to decode EventKit create result: {error}"))?;
         return Ok(parsed);
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = details;
-        Ok(MacOsCalendarEventWriteResult {
-            ok: false,
-            event_id: None,
-            error: Some("unsupported".to_string()),
-        })
-    }
 }
 
 #[tauri::command(async)]
@@ -443,7 +392,6 @@ pub(crate) fn update_macos_calendar_event(
     event_id: String,
     details: MacOsCalendarEventPayload,
 ) -> Result<MacOsCalendarEventWriteResult, String> {
-    #[cfg(target_os = "macos")]
     {
         let event_id = CString::new(event_id.as_str())
             .map_err(|error| format!("Invalid EventKit event ID: {error}"))?;
@@ -455,23 +403,12 @@ pub(crate) fn update_macos_calendar_event(
             .map_err(|error| format!("Failed to decode EventKit update result: {error}"))?;
         return Ok(parsed);
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = event_id;
-        let _ = details;
-        Ok(MacOsCalendarEventWriteResult {
-            ok: false,
-            event_id: None,
-            error: Some("unsupported".to_string()),
-        })
-    }
 }
 
 #[tauri::command(async)]
 pub(crate) fn delete_macos_calendar_event(
     event_id: String,
 ) -> Result<MacOsCalendarEventWriteResult, String> {
-    #[cfg(target_os = "macos")]
     {
         let event_id = CString::new(event_id.as_str())
             .map_err(|error| format!("Invalid EventKit event ID: {error}"))?;
@@ -481,347 +418,6 @@ pub(crate) fn delete_macos_calendar_event(
         let parsed = serde_json::from_value::<MacOsCalendarEventWriteResult>(value)
             .map_err(|error| format!("Failed to decode EventKit delete result: {error}"))?;
         return Ok(parsed);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = event_id;
-        Ok(MacOsCalendarEventWriteResult {
-            ok: false,
-            event_id: None,
-            error: Some("unsupported".to_string()),
-        })
-    }
-}
-
-#[cfg(any(target_os = "macos", test))]
-const CLOUDKIT_ATTACHMENT_NOT_FOUND_CODE: &str = "ERR_CLOUDKIT_ATTACHMENT_NOT_FOUND";
-
-#[derive(Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct CloudKitAttachmentCommandError {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    code: Option<String>,
-    message: String,
-}
-
-impl CloudKitAttachmentCommandError {
-    fn transport(message: impl Into<String>) -> Self {
-        Self {
-            code: None,
-            message: message.into(),
-        }
-    }
-
-    #[cfg(any(target_os = "macos", test))]
-    fn bridge(message: &str, code: Option<&str>) -> Self {
-        Self {
-            code: (code == Some(CLOUDKIT_ATTACHMENT_NOT_FOUND_CODE))
-                .then(|| CLOUDKIT_ATTACHMENT_NOT_FOUND_CODE.to_string()),
-            message: format!("CloudKit error: {message}"),
-        }
-    }
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn parse_cloudkit_value(value: Value) -> Result<Value, String> {
-    if let Some(err) = value.get("error").and_then(|error| error.as_str()) {
-        return Err(format!("CloudKit error: {err}"));
-    }
-    Ok(value)
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn parse_cloudkit_attachment_value(value: Value) -> Result<Value, CloudKitAttachmentCommandError> {
-    if let Some(err) = value.get("error").and_then(|error| error.as_str()) {
-        let code = value.get("errorCode").and_then(|code| code.as_str());
-        return Err(CloudKitAttachmentCommandError::bridge(err, code));
-    }
-    Ok(value)
-}
-
-#[cfg(target_os = "macos")]
-fn decode_cloudkit_json(raw: *mut c_char) -> Result<Value, String> {
-    if raw.is_null() {
-        return Err("CloudKit bridge returned null output".to_string());
-    }
-    let text = unsafe { CStr::from_ptr(raw) }
-        .to_string_lossy()
-        .into_owned();
-    unsafe { mindwtr_cloudkit_free_string(raw) };
-    serde_json::from_str(&text)
-        .map_err(|error| format!("Failed to parse CloudKit bridge output: {error}"))
-}
-
-#[cfg(target_os = "macos")]
-fn parse_cloudkit_json(raw: *mut c_char) -> Result<Value, String> {
-    parse_cloudkit_value(decode_cloudkit_json(raw)?)
-}
-
-#[cfg(target_os = "macos")]
-fn parse_cloudkit_attachment_json(
-    raw: *mut c_char,
-) -> Result<Value, CloudKitAttachmentCommandError> {
-    let value = decode_cloudkit_json(raw).map_err(CloudKitAttachmentCommandError::transport)?;
-    parse_cloudkit_attachment_value(value)
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_account_status() -> Result<String, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let value = tauri::async_runtime::spawn_blocking(|| {
-            parse_cloudkit_json(unsafe { mindwtr_cloudkit_account_status() })
-        })
-        .await
-        .map_err(|error| format!("CloudKit account status task failed: {error}"))??;
-        let status = value
-            .get("status")
-            .and_then(|s| s.as_str())
-            .unwrap_or("unknown");
-        return Ok(status.to_string());
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Ok("unsupported".to_string())
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_ensure_zone() -> Result<bool, String> {
-    #[cfg(target_os = "macos")]
-    {
-        tauri::async_runtime::spawn_blocking(|| {
-            parse_cloudkit_json(unsafe { mindwtr_cloudkit_ensure_zone() })
-        })
-        .await
-        .map_err(|error| format!("CloudKit ensure zone task failed: {error}"))??;
-        return Ok(true);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Err("CloudKit is not available on this platform".to_string())
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_ensure_subscription() -> Result<bool, String> {
-    #[cfg(target_os = "macos")]
-    {
-        tauri::async_runtime::spawn_blocking(|| {
-            parse_cloudkit_json(unsafe { mindwtr_cloudkit_ensure_subscription() })
-        })
-        .await
-        .map_err(|error| format!("CloudKit ensure subscription task failed: {error}"))??;
-        return Ok(true);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Err("CloudKit is not available on this platform".to_string())
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_fetch_all_records(record_type: String) -> Result<Value, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let value = tauri::async_runtime::spawn_blocking(move || {
-            let c_type = CString::new(record_type.as_str())
-                .map_err(|e| format!("Invalid record type: {e}"))?;
-            parse_cloudkit_json(unsafe { mindwtr_cloudkit_fetch_all_records(c_type.as_ptr()) })
-        })
-        .await
-        .map_err(|error| format!("CloudKit fetch all records task failed: {error}"))??;
-        return Ok(value);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = record_type;
-        Err("CloudKit is not available on this platform".to_string())
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_fetch_changes(change_token: Option<String>) -> Result<Value, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let value = tauri::async_runtime::spawn_blocking(move || {
-            let c_token = change_token
-                .as_deref()
-                .map(|s| CString::new(s).ok())
-                .flatten();
-            let ptr = c_token.as_ref().map_or(std::ptr::null(), |c| c.as_ptr());
-            parse_cloudkit_json(unsafe { mindwtr_cloudkit_fetch_changes(ptr) })
-        })
-        .await
-        .map_err(|error| format!("CloudKit fetch changes task failed: {error}"))??;
-        return Ok(value);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = change_token;
-        Err("CloudKit is not available on this platform".to_string())
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_save_records(
-    record_type: String,
-    records_json: String,
-    assume_new: Option<bool>,
-) -> Result<Value, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let value = tauri::async_runtime::spawn_blocking(move || {
-            let c_type = CString::new(record_type.as_str())
-                .map_err(|e| format!("Invalid record type: {e}"))?;
-            let c_json = CString::new(records_json.as_str())
-                .map_err(|e| format!("Invalid records JSON: {e}"))?;
-            parse_cloudkit_json(unsafe {
-                mindwtr_cloudkit_save_records(c_type.as_ptr(), c_json.as_ptr(), assume_new.unwrap_or(false))
-            })
-        })
-        .await
-        .map_err(|error| format!("CloudKit save records task failed: {error}"))??;
-        return Ok(value);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (record_type, records_json, assume_new);
-        Err("CloudKit is not available on this platform".to_string())
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_save_attachment_asset(
-    record_name: String,
-    file_path: String,
-    metadata_json: String,
-) -> Result<Value, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let value = tauri::async_runtime::spawn_blocking(move || {
-            let c_record_name = CString::new(record_name.as_str())
-                .map_err(|e| format!("Invalid attachment record name: {e}"))?;
-            let c_file_path = CString::new(file_path.as_str())
-                .map_err(|e| format!("Invalid attachment file path: {e}"))?;
-            let c_metadata = CString::new(metadata_json.as_str())
-                .map_err(|e| format!("Invalid attachment metadata JSON: {e}"))?;
-            parse_cloudkit_json(unsafe {
-                mindwtr_cloudkit_save_attachment_asset(
-                    c_record_name.as_ptr(),
-                    c_file_path.as_ptr(),
-                    c_metadata.as_ptr(),
-                )
-            })
-        })
-        .await
-        .map_err(|error| format!("CloudKit save attachment task failed: {error}"))??;
-        return Ok(value);
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (record_name, file_path, metadata_json);
-        Err("CloudKit is not available on this platform".to_string())
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_fetch_attachment_asset(
-    record_name: String,
-    target_path: String,
-) -> Result<Value, CloudKitAttachmentCommandError> {
-    #[cfg(target_os = "macos")]
-    {
-        let value = tauri::async_runtime::spawn_blocking(move || {
-            let c_record_name = CString::new(record_name.as_str()).map_err(|e| {
-                CloudKitAttachmentCommandError::transport(format!(
-                    "Invalid attachment record name: {e}"
-                ))
-            })?;
-            let c_target_path = CString::new(target_path.as_str()).map_err(|e| {
-                CloudKitAttachmentCommandError::transport(format!(
-                    "Invalid attachment target path: {e}"
-                ))
-            })?;
-            parse_cloudkit_attachment_json(unsafe {
-                mindwtr_cloudkit_fetch_attachment_asset(
-                    c_record_name.as_ptr(),
-                    c_target_path.as_ptr(),
-                )
-            })
-        })
-        .await
-        .map_err(|error| {
-            CloudKitAttachmentCommandError::transport(format!(
-                "CloudKit fetch attachment task failed: {error}"
-            ))
-        })??;
-        return Ok(value);
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (record_name, target_path);
-        Err(CloudKitAttachmentCommandError::transport(
-            "CloudKit is not available on this platform",
-        ))
-    }
-}
-
-#[tauri::command]
-pub(crate) async fn cloudkit_delete_records(
-    record_type: String,
-    record_ids: Vec<String>,
-) -> Result<bool, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let value = tauri::async_runtime::spawn_blocking(move || {
-            let c_type = CString::new(record_type.as_str())
-                .map_err(|e| format!("Invalid record type: {e}"))?;
-            let ids_json = serde_json::to_string(&record_ids)
-                .map_err(|e| format!("Failed to serialize record IDs: {e}"))?;
-            let c_ids = CString::new(ids_json.as_str())
-                .map_err(|e| format!("Invalid record IDs JSON: {e}"))?;
-            parse_cloudkit_json(unsafe {
-                mindwtr_cloudkit_delete_records(c_type.as_ptr(), c_ids.as_ptr())
-            })
-        })
-        .await
-        .map_err(|error| format!("CloudKit delete records task failed: {error}"))??;
-        let _ = value;
-        return Ok(true);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (record_type, record_ids);
-        Err("CloudKit is not available on this platform".to_string())
-    }
-}
-
-#[tauri::command]
-pub(crate) fn cloudkit_consume_pending_remote_change() -> Result<bool, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let had_change = unsafe { mindwtr_cloudkit_consume_pending_remote_change() };
-        return Ok(had_change != 0);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Ok(false)
-    }
-}
-
-#[tauri::command]
-pub(crate) fn cloudkit_register_for_notifications() -> Result<bool, String> {
-    #[cfg(target_os = "macos")]
-    {
-        unsafe { mindwtr_cloudkit_register_for_remote_notifications() };
-        return Ok(true);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Ok(false)
     }
 }
 
@@ -915,233 +511,6 @@ pub(crate) fn get_device_managed_data_dir(app: tauri::AppHandle) -> String {
         .into_owned()
 }
 
-fn legacy_webview_data_root() -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join("mindwtr"))
-}
-
-fn standard_install_present(legacy_root: &Path) -> bool {
-    use crate::storage_layout::{CONFIG_DIR_NAME, DATA_DIR_NAME, DATA_JSON_BACKUP_FILE_NAME};
-
-    let data_subfolder = legacy_root.join(DATA_DIR_NAME);
-    let data_present = [legacy_root, &data_subfolder].iter().any(|root| {
-        root.join(DATA_FILE_NAME).exists()
-            || root.join(DB_FILE_NAME).exists()
-            || root.join(DATA_JSON_BACKUP_FILE_NAME).exists()
-    });
-    data_present
-        || legacy_root.join(CONFIG_FILE_NAME).exists()
-        || legacy_root
-            .join(CONFIG_DIR_NAME)
-            .join(CONFIG_FILE_NAME)
-            .exists()
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PortableAttachmentMigration {
-    is_portable: bool,
-    legacy_attachments_dir: String,
-    managed_attachments_dir: String,
-    migrated_file_names: Vec<String>,
-}
-
-fn legacy_portable_attachment_dirs(legacy_root: &Path) -> Vec<PathBuf> {
-    use crate::storage_layout::DATA_DIR_NAME;
-
-    [legacy_root.to_path_buf(), legacy_root.join(DATA_DIR_NAME)]
-        .into_iter()
-        .map(|root| root.join("attachments"))
-        .filter(|dir| dir.is_dir())
-        .collect()
-}
-
-fn migrate_portable_attachment_files(
-    source_dirs: &[PathBuf],
-    managed_dir: &Path,
-    keep_legacy_copy: bool,
-    file_names: Vec<String>,
-) -> Result<Vec<String>, String> {
-    let mut migrated = Vec::new();
-    for file_name in file_names {
-        if file_name.is_empty()
-            || file_name.contains('/')
-            || file_name.contains('\\')
-            || file_name == "."
-            || file_name == ".."
-        {
-            continue;
-        }
-        let Some(source) = source_dirs
-            .iter()
-            .map(|dir| dir.join(&file_name))
-            .find(|candidate| candidate.is_file())
-        else {
-            continue;
-        };
-        let target = managed_dir.join(&file_name);
-        if target.exists() {
-            migrated.push(file_name);
-            continue;
-        }
-        if let Err(error) = fs::create_dir_all(managed_dir) {
-            return Err(format!("Failed to create attachments directory: {error}"));
-        }
-        let moved = if keep_legacy_copy {
-            fs::copy(&source, &target).map(|_| ())
-        } else {
-            fs::rename(&source, &target).or_else(|_| {
-                fs::copy(&source, &target).map(|_| {
-                    let _ = fs::remove_file(&source);
-                })
-            })
-        };
-        match moved {
-            Ok(()) => migrated.push(file_name),
-            Err(error) => {
-                log::warn!("Failed to migrate portable attachment {file_name}: {error}");
-            }
-        }
-    }
-    Ok(migrated)
-}
-
-#[tauri::command(async)]
-pub(crate) fn migrate_portable_attachments(
-    app: tauri::AppHandle,
-    file_names: Vec<String>,
-) -> Result<PortableAttachmentMigration, String> {
-    let managed_dir = get_data_dir(&app).join("attachments");
-    let legacy_root = legacy_webview_data_root();
-    let legacy_dir = legacy_root
-        .as_ref()
-        .map(|root| root.join("attachments"))
-        .unwrap_or_default();
-    let mut result = PortableAttachmentMigration {
-        is_portable: crate::storage::is_portable_mode(),
-        legacy_attachments_dir: legacy_dir.to_string_lossy().into_owned(),
-        managed_attachments_dir: managed_dir.to_string_lossy().into_owned(),
-        migrated_file_names: Vec::new(),
-    };
-
-    if !result.is_portable
-        || file_names.is_empty()
-        || crate::workspaces::active_workspace_id().is_some()
-    {
-        return Ok(result);
-    }
-    let Some(legacy_root) = legacy_root else {
-        return Ok(result);
-    };
-    let source_dirs: Vec<PathBuf> = legacy_portable_attachment_dirs(&legacy_root)
-        .into_iter()
-        .filter(|dir| *dir != managed_dir)
-        .collect();
-    if source_dirs.is_empty() {
-        return Ok(result);
-    }
-    let keep_legacy_copy = standard_install_present(&legacy_root);
-    result.migrated_file_names = migrate_portable_attachment_files(
-        &source_dirs,
-        &managed_dir,
-        keep_legacy_copy,
-        file_names,
-    )?;
-    Ok(result)
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn link_folder_bookmark_for(raw: Option<&str>, attachment_id: &str) -> Option<String> {
-    let map = serde_json::from_str::<Map<String, Value>>(raw?).ok()?;
-    map.get(attachment_id)?.as_str().map(str::to_string)
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn with_link_folder_bookmark(raw: Option<&str>, attachment_id: &str, bookmark: String) -> String {
-    let mut map = raw
-        .and_then(|raw| serde_json::from_str::<Map<String, Value>>(raw).ok())
-        .unwrap_or_default();
-    map.insert(attachment_id.to_string(), Value::String(bookmark));
-    Value::Object(map).to_string()
-}
-
-#[tauri::command(async)]
-pub(crate) fn remember_link_folder_access(
-    app: tauri::AppHandle,
-    attachment_id: String,
-    path: String,
-) -> Result<bool, String> {
-    #[cfg(target_os = "macos")]
-    {
-        if !crate::install::is_mac_app_store_build() {
-            return Ok(false);
-        }
-        let c_path = CString::new(path).map_err(|e| e.to_string())?;
-        let raw = unsafe { mindwtr_macos_create_security_bookmark(c_path.as_ptr()) };
-        if raw.is_null() {
-            log::warn!("Linked folder bookmark could not be created extra.releaseCheck=v1.3.4/link-folder-bookmark outcome=create-failed");
-            return Ok(false);
-        }
-        let bookmark = unsafe { CStr::from_ptr(raw) }.to_string_lossy().to_string();
-        unsafe { mindwtr_macos_free_bookmark_string(raw) };
-        let _config_guard = lock_config_read_modify_write()?;
-        let mut config = read_config(&app);
-        config.link_folder_bookmarks = Some(with_link_folder_bookmark(
-            config.link_folder_bookmarks.as_deref(),
-            &attachment_id,
-            bookmark,
-        ));
-        write_config_files(&get_config_path(&app), &get_secrets_path(&app), &config)?;
-        log::info!("Linked folder bookmark saved extra.releaseCheck=v1.3.4/link-folder-bookmark outcome=saved");
-        Ok(true)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (app, attachment_id, path);
-        Ok(false)
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn open_through_link_folder_bookmark(
-    app: &tauri::AppHandle,
-    path: &str,
-    attachment_id: Option<&str>,
-) -> Result<bool, String> {
-    let Some(attachment_id) = attachment_id else {
-        return Ok(false);
-    };
-    if !crate::install::is_mac_app_store_build() {
-        return Ok(false);
-    }
-    let config = read_config(app);
-    let Some(bookmark) =
-        link_folder_bookmark_for(config.link_folder_bookmarks.as_deref(), attachment_id)
-    else {
-        return Ok(false);
-    };
-    let expected = strip_file_scheme(path.trim())?;
-    let (Ok(c_bookmark), Ok(c_expected)) = (CString::new(bookmark), CString::new(expected)) else {
-        return Ok(false);
-    };
-    let outcome =
-        unsafe { mindwtr_macos_open_security_bookmark(c_bookmark.as_ptr(), c_expected.as_ptr()) };
-    let label = match outcome {
-        1 => "opened",
-        2 => "revealed",
-        0 => "fallback",
-        _ => "open-failed",
-    };
-    log::info!("Linked folder opened through its bookmark extra.releaseCheck=v1.3.4/link-folder-bookmark outcome={label}");
-    if matches!(outcome, 1 | 2) {
-        log::info!("Attachment launch policy applied extra.releaseCheck=v1.3.9/attachment-open-policy outcome=bookmarked-folder-{label}");
-    }
-    match outcome {
-        1 | 2 => Ok(true),
-        0 => Ok(false),
-        _ => Err("Path does not exist or cannot be opened.".to_string()),
-    }
-}
-
 #[tauri::command(async)]
 pub(crate) fn open_path(
     app: tauri::AppHandle,
@@ -1151,10 +520,6 @@ pub(crate) fn open_path(
     if let Err(error) = strip_file_scheme(path.trim()) {
         log::warn!("Attachment path refused extra.releaseCheck=v1.3.9/attachment-open-policy outcome=refused-path");
         return Err(error);
-    }
-    #[cfg(target_os = "macos")]
-    if open_through_link_folder_bookmark(&app, &path, attachment_id.as_deref())? {
-        return Ok(true);
     }
     let managed_attachments_dir = get_data_dir(&app).join("attachments");
     let normalized = normalize_open_path(
@@ -1168,149 +533,6 @@ pub(crate) fn open_path(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_standard_install_is_recognized_from_every_profile_marker() {
-        use crate::storage_layout::{CONFIG_DIR_NAME, DATA_DIR_NAME, DATA_JSON_BACKUP_FILE_NAME};
-
-        let temp = tempfile::tempdir().expect("temp dir");
-        let root = temp.path();
-        assert!(!standard_install_present(root), "empty OS data dir");
-
-        let data = root.join(DATA_DIR_NAME);
-        let config = root.join(CONFIG_DIR_NAME);
-        std::fs::create_dir_all(&data).expect("data dir");
-        std::fs::create_dir_all(&config).expect("config dir");
-
-        assert!(!standard_install_present(root));
-
-        let markers = [
-            root.join(DB_FILE_NAME),
-            root.join(DATA_FILE_NAME),
-            root.join(CONFIG_FILE_NAME),
-            root.join(DATA_JSON_BACKUP_FILE_NAME),
-            data.join(DB_FILE_NAME),
-            data.join(DATA_FILE_NAME),
-            data.join(DATA_JSON_BACKUP_FILE_NAME),
-            config.join(CONFIG_FILE_NAME),
-        ];
-        for marker in markers {
-            std::fs::write(&marker, "x").expect("marker");
-            assert!(
-                standard_install_present(root),
-                "{} must count as an installed profile",
-                marker.display()
-            );
-            std::fs::remove_file(&marker).expect("remove marker");
-        }
-        assert!(!standard_install_present(root));
-    }
-
-    #[test]
-    fn portable_migration_finds_legacy_files_in_both_layouts() {
-        use crate::storage_layout::DATA_DIR_NAME;
-
-        let temp = tempfile::tempdir().expect("temp dir");
-        let legacy_root = temp.path().join("os-data").join("mindwtr");
-        let flat_dir = legacy_root.join("attachments");
-        let moved_dir = legacy_root.join(DATA_DIR_NAME).join("attachments");
-        let managed_dir = temp.path().join("portable").join("data").join("attachments");
-        std::fs::create_dir_all(&flat_dir).expect("flat dir");
-        std::fs::create_dir_all(&moved_dir).expect("moved dir");
-        std::fs::write(flat_dir.join("flat.pdf"), b"flat").expect("flat file");
-        std::fs::write(moved_dir.join("moved.pdf"), b"moved").expect("moved file");
-
-        let source_dirs = legacy_portable_attachment_dirs(&legacy_root);
-        assert_eq!(source_dirs, vec![flat_dir.clone(), moved_dir.clone()]);
-
-        let migrated = migrate_portable_attachment_files(
-            &source_dirs,
-            &managed_dir,
-            true,
-            vec![
-                "flat.pdf".to_string(),
-                "moved.pdf".to_string(),
-                "../escape.pdf".to_string(),
-            ],
-        )
-        .expect("migration runs");
-
-        assert_eq!(migrated, vec!["flat.pdf".to_string(), "moved.pdf".to_string()]);
-        assert_eq!(
-            std::fs::read(managed_dir.join("moved.pdf")).expect("copy"),
-            b"moved"
-        );
-
-        assert!(flat_dir.join("flat.pdf").is_file());
-        assert!(moved_dir.join("moved.pdf").is_file());
-        assert!(!managed_dir.join("escape.pdf").exists());
-    }
-
-    #[test]
-    fn portable_migration_moves_files_when_no_installed_profile_shares_them() {
-        let temp = tempfile::tempdir().expect("temp dir");
-        let legacy_dir = temp.path().join("os-data").join("mindwtr").join("attachments");
-        let managed_dir = temp.path().join("portable").join("data").join("attachments");
-        std::fs::create_dir_all(&legacy_dir).expect("legacy dir");
-        std::fs::write(legacy_dir.join("a1.pdf"), b"bytes").expect("legacy file");
-
-        let migrated = migrate_portable_attachment_files(
-            std::slice::from_ref(&legacy_dir),
-            &managed_dir,
-            false,
-            vec!["a1.pdf".to_string()],
-        )
-        .expect("migration runs");
-
-        assert_eq!(migrated, vec!["a1.pdf".to_string()]);
-        assert!(managed_dir.join("a1.pdf").is_file());
-        assert!(!legacy_dir.join("a1.pdf").exists());
-    }
-
-    #[test]
-    fn cloudkit_attachment_parser_preserves_only_the_terminal_missing_code() {
-        for reason in ["attachment-record-not-found", "attachment-asset-missing"] {
-            let error = parse_cloudkit_attachment_value(serde_json::json!({
-                "error": reason,
-                "errorCode": CLOUDKIT_ATTACHMENT_NOT_FOUND_CODE,
-            }))
-            .expect_err("terminal attachment absence must reject");
-
-            assert_eq!(
-                error,
-                CloudKitAttachmentCommandError {
-                    code: Some(CLOUDKIT_ATTACHMENT_NOT_FOUND_CODE.to_string()),
-                    message: format!("CloudKit error: {reason}"),
-                }
-            );
-            assert_eq!(
-                serde_json::to_value(&error).expect("serialize command error"),
-                serde_json::json!({
-                    "code": CLOUDKIT_ATTACHMENT_NOT_FOUND_CODE,
-                    "message": format!("CloudKit error: {reason}"),
-                })
-            );
-        }
-
-        let transient = parse_cloudkit_attachment_value(serde_json::json!({
-            "error": "network-unavailable",
-            "errorCode": 4,
-        }))
-        .expect_err("transient CloudKit errors still reject");
-        assert_eq!(
-            transient,
-            CloudKitAttachmentCommandError {
-                code: None,
-                message: "CloudKit error: network-unavailable".to_string(),
-            }
-        );
-        assert_eq!(
-            serde_json::to_value(&transient).expect("serialize transient command error"),
-            serde_json::json!({
-                "message": "CloudKit error: network-unavailable",
-            })
-        );
-    }
 
     #[test]
     fn normalize_open_path_rejects_urls_and_relative_paths() {
@@ -1591,7 +813,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn attachment_open_policy_reveals_executable_documents_and_resolved_script_symlinks() {
         use std::os::unix::{fs::symlink, fs::PermissionsExt};
@@ -1620,40 +841,6 @@ mod tests {
         .expect("reveal");
     }
 
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn attachment_open_policy_accepts_canonical_drive_prefixes_and_refuses_resolved_unc_paths() {
-        let canonical = PathBuf::from(r"\\?\C:\Documents\report.pdf");
-        assert_eq!(
-            normalize_open_path_with(r"C:\Documents\report.pdf", None, None, |_| Ok(
-                canonical.clone()
-            ))
-            .expect("local"),
-            canonical
-        );
-        assert!(
-            normalize_open_path_with(r"C:\Documents\report.pdf", None, None, |_| Ok(
-                PathBuf::from(r"\\?\UNC\host\share\report.pdf")
-            ))
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn link_folder_bookmarks_are_kept_per_attachment() {
-        assert_eq!(link_folder_bookmark_for(None, "a"), None);
-        let one = with_link_folder_bookmark(None, "a", "bm-a".to_string());
-        let two = with_link_folder_bookmark(Some(&one), "b", "bm-b".to_string());
-        assert_eq!(link_folder_bookmark_for(Some(&two), "a").as_deref(), Some("bm-a"));
-        assert_eq!(link_folder_bookmark_for(Some(&two), "b").as_deref(), Some("bm-b"));
-        assert_eq!(link_folder_bookmark_for(Some(&two), "c"), None);
-
-        let replaced = with_link_folder_bookmark(Some(&two), "a", "bm-a2".to_string());
-        assert_eq!(link_folder_bookmark_for(Some(&replaced), "a").as_deref(), Some("bm-a2"));
-        let fresh = with_link_folder_bookmark(Some("not json"), "a", "bm".to_string());
-        assert_eq!(link_folder_bookmark_for(Some(&fresh), "a").as_deref(), Some("bm"));
-    }
-
     #[test]
     fn path_is_openable_allows_existing_user_linked_directories() {
         let temp = tempfile::tempdir().expect("should create temp dir");
@@ -1673,7 +860,6 @@ pub(crate) fn apply_macos_activation_policy(
     app: &tauri::AppHandle,
     accessory: bool,
 ) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
     {
         let policy = if accessory {
             tauri::ActivationPolicy::Accessory
@@ -1682,10 +868,6 @@ pub(crate) fn apply_macos_activation_policy(
         };
         app.set_activation_policy(policy)
             .map_err(|e| e.to_string())?;
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (app, accessory);
     }
     Ok(())
 }

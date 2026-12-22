@@ -1,14 +1,8 @@
 import { foldContextsIntoTags, tagResolver } from './tag-rules';
-import { getTaskCopilotText, resolveSuggestedArea } from './ai-task-actions';
-import { getDocsGuideUrl } from './docs-guidance';
 import { buildContextsFilterModel, CONTEXTS_FILTER_STATUSES, getContextsSaveCriteria } from './contexts-filter';
-import { isGettingStartedProject } from './getting-started-seed';
-import { nativeTaskRowSwipeActions, type NativeTaskRowSwipeActionsInput } from './native-host-contract-row-swipe';
-import { createProjectTasksMoveMethods } from './native-host-contract-project-bulk-status';
 import { isProjectSectionIdList, nativeProjectTaskSources, nativeProjectTaskModel, nativeProjectFilterVisibility } from './native-host-project-task-list';
 import { getFocusHiddenByAreaLabel } from './focus-controls';
 import { getPomodoroTaskChoices } from './pomodoro';
-import { createReferenceProjectNextActionMethods } from './native-host-contract-project-next-action';
 import { MAX_FOCUSED_PROJECTS } from './store-projects/project-actions';
 import { AREA_FILTER_ALL, AREA_FILTER_NONE, areaFilterSelectionToFilters, areaFilterSelectionToValue, cycleAreaFilterSelection, isAreaFilterSelectionActive, isTaskVisibleInArea, isTaskVisibleInInbox, resolveAreaFilterSelection, type AreaFilterSelection } from './area-filter';
 import { resolveDefaultNewTaskAreaId } from './area-utils';
@@ -36,7 +30,6 @@ import { formatTaskTokenInput } from './task-token-input';
 import type { AppSettings, FilterCriteria } from './types';
 import {
     applyTaskDraftPatch,
-    buildTaskDraftDestinationPicker,
     buildTaskEditorModel,
     buildTaskEditUpdatePatch,
     clearInvalidTaskDraftSection,
@@ -58,7 +51,16 @@ import { clearGlobalSearchActiveChip, DEFAULT_GLOBAL_SEARCH_FILTERS, fetchGlobal
 import type { SearchProjectResult } from './storage';
 import { createSearchHighlighter } from './search-highlight';
 import { formatTaskCapturedDisplay, type TaskCapturedDisplay } from './task-captured-display';
-import { configureDateFormatting, createDateFormatter, hasTimeComponent, normalizeClockTimeInput, normalizeSystemDateFormat, safeParseDate, setHostSystemLocale, type DateFormatter, type DateFormattingConfig } from './date';
+import {
+    configureDateFormatting,
+    createDateFormatter,
+    hasTimeComponent,
+    normalizeClockTimeInput,
+    safeParseDate,
+    setHostSystemLocale,
+    type DateFormatter,
+    type DateFormattingConfig,
+} from './date';
 import { normalizeDueReminderLeadMinutes, normalizeStartReminderLeadMinutes } from './schedule-utils';
 import { WEEKDAY_ORDER } from './recurrence-constants';
 import {
@@ -100,32 +102,19 @@ import {
     type FocusListItem,
 } from './focus-controls';
 import { themeDescriptor } from './theme-scheme';
-import { formatLocalDate } from './import-source-reader';
+import { formatLocalDate } from './date';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { isTaskCancelled, isTaskFinished } from './task-status';
 import { buildTaskRowMeta, getTaskRowMetaValidUntil, resolveTaskRowFeatures, resolveTaskRowLookup, type TaskRowMeta, type TaskRowMetaInput } from './task-row-meta';
 import type { ProjectDeadlineBoost } from './task-utils';
-import { getEnglishI18nValue, getTranslator, tFallback } from './i18n';
+import { getEnglishI18nValue, tFallback, translate } from './i18n';
 import { formatTaskMarkedDoneMessage, restoreTaskSnapshot, undoTaskCompletion } from './undo-task-completion';
 import { logInfo, logWarn } from './logger';
-import { isSupportedLanguage } from './i18n/i18n-constants';
-import { loadTranslations } from './i18n/i18n-loader';
-import { resolveLanguageFromLocale } from './i18n/i18n-storage';
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 import type { Area, Attachment, ChecklistItem, Project, RecurrenceWeekday, RelativeStartOffsetUnit, Task, TaskPriority, TaskStatus, TimeEstimate } from './types';
 import { generateUUID } from './uuid';
-import {
-    isNativeInboxWriteRequest,
-    prepareNativeInboxWrite,
-    readNativePreparedInboxWrite,
-    type NativeInboxCommitRequest,
-    type NativeInboxSkipRequest,
-    type NativeInboxWriteRequest,
-    type NativeInboxDurableResult,
-    type NativePreparedInboxWrite,
-} from './native-host-contract-process-inbox';
-import { canonicalInboxJSON, createInboxUndoMethods, nativeInboxDecisionPayload, nativeInboxUndoOffer,
-    type NativeInboxUndoOffer } from './native-host-contract-process-inbox-undo';
+import { readNativePreparedInboxWrite, type NativeInboxWriteRequest, type NativeInboxDurableResult, type NativePreparedInboxWrite } from './native-host-contract-process-inbox';
+import { canonicalInboxJSON,  nativeInboxDecisionPayload, type NativeInboxUndoOffer } from './native-host-contract-process-inbox-undo';
 import type { NativeRequestReceipts } from './native-request-receipts';
 import { isCustomTimeEstimate as isCustomInboxTimeEstimate, TIME_ESTIMATE_OPTIONS as INBOX_TIME_ESTIMATES } from './calendar-scheduling';
 import { resolveProcessInboxPlan } from './process-inbox-plan';
@@ -141,7 +130,6 @@ import {
     formatProcessInboxCommitMessage,
     formatProcessInboxProgressLabel,
     getProcessInboxProgress,
-    getProcessInboxNotice,
     getProcessInboxProjectChoices,
     INITIAL_PROCESS_INBOX_ANSWERS,
     PROCESS_INBOX_ENERGY_LEVEL_OPTIONS,
@@ -301,25 +289,13 @@ import { createMindSweepMethods } from './native-host-contract-mind-sweep';
 import { createProjectNextActionPromptMethods } from './native-host-contract-project-next-action-prompt';
 import { createTaskBackdateMethods } from './native-host-contract-task-backdate';
 import { createTaskSwipeMethods } from './native-host-contract-task-swipe';
-import { createLinkTitleMethods } from './native-host-contract-link-title';
-import { createReviewProjectTaskMethods } from './native-host-contract-review-project-task';
 import { createChecklistMoveMethods } from './native-host-contract-checklist-move';
 import { createTaskRowChecklistMethods } from './native-host-contract-task-row-checklist';
-import { createOwnedEditorCompleteTaskDraftSaveMethods, createOwnedEditorFileEditTaskDraftSaveMethods } from './native-host-contract-owned-file-edit-save';
-import { createOwnedEditorFileAddTaskDraftSaveMethods } from './native-host-contract-owned-editor-save';
-import { createOwnedFileAddTaskDraftSaveMethods } from './native-host-contract-owned-file-save';
 import { createTaskDraftSaveMethods, getNativeTaskScheduleBase, getNativeTaskRecurrenceBase, type NativeTaskScheduleBase, type NativeTaskRecurrenceBase } from './native-host-contract-task-save';
-import { createOwnedTaskEditorResumeMethods, createTaskEditorResumeMethods } from './native-host-contract-task-editor-resume';
 import { canCancelNativeTask, canSkipNativeTaskOccurrence, createTaskChecklistSaveMethods, createNativeWidgetCompletionMethods } from './native-host-contract-task-checklist';
-import { createTaskFocusMethods } from './native-host-contract-task-focus';
-import { createFocusOrderMethods } from './native-host-contract-focus-order';
-import { createFocusSavedFilterMethods } from './native-host-contract-focus-saved-filter';
-import { createSavedSearchWriteMethods } from './native-host-contract-saved-search-write';
-import { createProjectCreateMethods } from './native-host-contract-project-create';
 import { createTaskPromotionMethods } from './native-host-contract-task-promote';
 import { createTaskToSectionMethods } from './native-host-contract-task-to-section';
 import { createTaskEditorActionMethods } from './native-host-contract-task-editor-action';
-import { createProjectFocusMethods } from './native-host-contract-project-focus';
 import { createProjectRenameMethods } from './native-host-contract-project-rename';
 import { createProjectFlowMethods } from './native-host-contract-project-flow';
 import { createProjectTaskSortMethods } from './native-host-contract-project-sort';
@@ -334,36 +310,11 @@ import { createSomedaySectionTaskMethods } from './native-host-contract-someday-
 import { createSomedaySectionBulkMoveMethods, createSomedaySectionMoveMethods } from './native-host-contract-someday-section-move';
 import { createProjectNotesWriteMethods } from './native-host-contract-project-notes';
 import { createProjectTagsWriteMethods } from './native-host-contract-project-tags';
-import { createProjectAttachmentWriteMethods, createProjectFileRemoveWriteMethods } from './native-host-contract-project-attachments';
-import { createProjectFileAddWriteMethods } from './native-host-contract-project-file-add';
-import { createProjectAvailabilityMethods } from './native-host-contract-project-availability';
+import { createProjectAttachmentWriteMethods,  } from './native-host-contract-project-attachments';
 import { createProjectStatusMethods } from './native-host-contract-project-status';
-import { createTrashProjectRestoreMethods } from './native-host-contract-trash-project-restore';
-import { createTrashItemsRestoreMethods } from './native-host-contract-trash-bulk-restore';
-import { createTrashItemsPurgeMethods } from './native-host-contract-trash-purge';
 import { createProjectDeleteMethods } from './native-host-contract-project-delete';
 import { createProjectDuplicateMethods } from './native-host-contract-project-duplicate';
-import { createProjectToSectionMethods } from './native-host-contract-project-to-section';
-import { createSectionMoveToProjectMethods } from './native-host-contract-section-move';
-import { createSectionToProjectMethods } from './native-host-contract-section-to-project';
 import { createProjectLifecycleMethods } from './native-host-contract-project-lifecycle';
-import { createArchivedTaskRestoreMethods } from './native-host-contract-archive-task-restore';
-import { createInboxTasksMoveMethods } from './native-host-contract-inbox-bulk-status';
-import { createReferenceTasksMoveMethods } from './native-host-contract-reference-bulk-status';
-import { createInboxTasksAddTagMethods } from './native-host-contract-inbox-bulk-tag';
-import { createProjectTasksAddTagMethods } from './native-host-contract-project-bulk-tag';
-import { createInboxTasksRemoveTagMethods } from './native-host-contract-inbox-bulk-remove-tag';
-import { createProjectTasksRemoveTagMethods } from './native-host-contract-project-bulk-remove-tag';
-import { createProjectTasksOrganizeMethods } from './native-host-contract-project-bulk-organize';
-import { createInboxTasksOrganizeMethods } from './native-host-contract-inbox-bulk-organize';
-import { createInboxOrganizeDestinationCreateMethods } from './native-host-contract-inbox-organize-create';
-import { createProjectOrganizeDestinationCreateMethods } from './native-host-contract-project-organize-create';
-import { createReferenceTasksAddTagMethods } from './native-host-contract-reference-bulk-tag';
-import { createReferenceTasksRemoveTagMethods } from './native-host-contract-reference-bulk-remove-tag';
-import { createArchivedTasksRestoreMethods } from './native-host-contract-archive-bulk-restore';
-import { createProjectTasksDeleteMethods } from './native-host-contract-project-bulk-delete';
-import { createTaskChecklistMoveMethods } from './native-host-contract-task-checklist-move';
-import { createArchivedTasksDeleteMethods } from './native-host-contract-archive-bulk-delete';
 import { createProjectCalendarReferenceMethods, projectCalendarReferenceDateLabel } from './native-host-contract-project-calendar-reference';
 import { createProjectDateMethods } from './native-host-contract-project-date';
 import { createProjectEditMethods } from './native-host-contract-project-edit';
@@ -372,24 +323,11 @@ import { createProjectSectionMethods } from './native-host-contract-project-sect
 import { createProjectSectionRenameMethods } from './native-host-contract-project-section-rename';
 import { createProjectSectionDeleteMethods } from './native-host-contract-project-section-delete';
 import { createProjectSectionOrderMethods } from './native-host-contract-project-section-order';
-import { createProjectMoveMethods } from './native-host-contract-project-move';
 import { createProjectTaskOrderMethods } from './native-host-contract-project-task-order';
-import { createAreaCreateMethods } from './native-host-contract-area-create';
-import { createPersonCreateMethods } from './native-host-contract-person-create';
-import { createPersonEditMethods } from './native-host-contract-person-edit';
-import { createTaxonomyMethods } from './native-host-contract-taxonomy';
-import { createGeneralPreferenceMethods } from './native-host-contract-general-preference';
-import { createGtdWorkflowMethods } from './native-host-contract-gtd-workflow';
-import { createAppLockMethods } from './native-host-contract-app-lock';
-import { createNotificationSettingsMethods } from './native-host-contract-notification-settings';
-import { buildNotificationSettingsModel } from './notification-settings-model';
-import { buildNativeGeneralSettingsModel } from './native-host-contract-settings';
-import { createPersonDeleteMethods } from './native-host-contract-person-delete';
 import { createAreaColorMethods } from './native-host-contract-area-color';
 import { createAreaRenameMethods } from './native-host-contract-area-rename';
 import { createItemIconMethods } from './native-host-contract-item-icon';
 import { createAreaOrderMethods } from './native-host-contract-area-order';
-import { createAreaDeleteMethods } from './native-host-contract-area-delete';
 import { createEntryPointMethods } from './native-host-contract-entry-points';
 import { createCalendarViewMethods } from './native-host-contract-calendar';
 import { createBoardViewMethods } from './native-host-contract-board';
@@ -407,11 +345,7 @@ import {
 } from './native-host-contract-focus-controls';
 import { createSettingsMethods, type NativePersistentCaptureHost } from './native-host-contract-settings';
 import { createSyncSettingsMethods, type NativeSyncSettingsHost, type NativeSyncSettingsSettlement } from './native-host-contract-settings-sync';
-import { createAIMethods, type NativeAIHost } from './native-host-contract-ai';
-import { createAboutMethods, type NativeAboutHost } from './native-host-contract-about';
-import { createStartupPromptMethods, type NativeStartupPromptHost } from './native-host-contract-startup-prompts';
-export type { NativeAboutHost, NativeAboutNotice, NativeAboutSettings } from './native-host-contract-about';
-export type { NativeStartupPromptHost } from './native-host-contract-startup-prompts';
+
 export { NATIVE_SYNC_SETTINGS_UNJOURNALED_COMMANDS, type NativeSyncSettingsHost } from './native-host-contract-settings-sync';
 import { createCalendarSettingsMethods, type NativeCalendarHost } from './native-host-contract-settings-calendar';
 export {
@@ -425,7 +359,7 @@ export {
     type NativeCalendarSettingsEdit,
     type NativeCalendarToast,
 } from './native-host-contract-settings-calendar';
-export { NATIVE_AI_UNJOURNALED_COMMANDS, type NativeAIHost } from './native-host-contract-ai';
+
 import { createTaskViewMethods, isNativeJsonWithinBytes, readChecklist, sameChecklist, toChecklist } from './native-host-contract-task-view';
 import { createSavedSearchMethods } from './native-host-contract-saved-search';
 import { createWidgetListMethods } from './native-host-contract-widget-list';
@@ -459,7 +393,6 @@ export type NativeTaskEditor = {
     statuses: TaskStatus[];
     priorities: TaskPriority[];
 };
-
 
 export type NativeTaskEditorModel = TaskEditorModel & {
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
@@ -525,11 +458,9 @@ export type NativeTaskRow = Pick<Task, 'id' | 'title' | 'status'> & {
 
     laterTodayLabel?: string | null;
 
-
     focusBlockedLabel?: string | null;
 
     taskRevision: string;
-
 
     meta: NativeTaskRowMeta;
 };
@@ -577,13 +508,10 @@ export type NativeFocusSection = {
     keepsOpen?: boolean;
     rows: NativeTaskRow[];
 
-
     rowTotal?: number;
-
 
     groups?: NativeFocusGroup[] | null;
 };
-
 
 export type NativeFocusGroup = {
     id: string; title: string; count: number; muted: boolean; dotColor: string | null; start: number; axis: string; collapsed: boolean;
@@ -595,7 +523,6 @@ export type NativeFocusView = {
     dateLabel: string;
 
     sections: NativeFocusSection[];
-
 
     reviewProjects: NativeReviewProjectRow[];
 
@@ -664,15 +591,8 @@ export type NativeProjectDetail = {
     completionBlocked?: true;
     metadata: ProjectDetailsMetadata;
 
-    gettingStarted?: NativeGettingStartedActions;
     total: number;
     items: NativeProjectDetailItem[];
-};
-export type NativeGettingStartedActions = {
-    text: string;
-
-    actions: { id: 'capture' | 'inbox' | 'focus'; label: string }[];
-    guide: { label: string; url: string };
 };
 export type NativeProjectDetailView = Omit<NativeProjectDetail, 'items'> & {
     items: (Extract<NativeProjectDetailItem, { type: 'task' }> | {
@@ -744,7 +664,6 @@ export type NativeProjectNotes = {
 export type NativeProjectNotesReferenceTarget = { kind: 'task' | 'project'; id: string };
 type ProjectDetailCache = {
     readOnly: boolean;
-    gettingStarted: NativeGettingStartedActions | null;
     groupCompletedTasksLast: boolean;
     hasReorderTargets: boolean;
     metadata: ProjectDetailsMetadata;
@@ -756,7 +675,6 @@ type ProjectDetailCache = {
 export const sortAreasForDisplay = (areas: Area[]): Area[] => [...areas]
     .filter((area) => !area.deletedAt)
     .sort((a, b) => a.order !== b.order ? a.order - b.order : a.name.localeCompare(b.name));
-
 
 type RowMetaOptions = Omit<TaskRowMetaInput, 'task' | 'lookup' | 'features' | 'language' | 'dateFormatting' | 't' | 'now'>;
 
@@ -892,10 +810,9 @@ const isSameDraftValue = (left: unknown, right: unknown): boolean => (
     left === right || JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
 );
 
-
 export type NativeTaskDraftEdit =
 
-    | { type: 'fields'; patch: Partial<TaskDraft>; suggestedAreaId?: string; areaRequestText?: string }
+    | { type: 'fields'; patch: Partial<TaskDraft> }
     | { type: 'date'; field: TaskEditorDateField; value: string }
 
     | { type: 'pickDate'; field: TaskEditorDateField; date: string }
@@ -994,11 +911,6 @@ const readRecurrenceEdit = (value: unknown, draft: TaskDraft): TaskDraftRecurren
     }
 };
 
-
-const logAcceptedAIArea = () => {
-    void logInfo('AI area suggestion applied to draft', { scope: 'ai', force: true, context: { releaseCheck: 'v1.3.10/ai-area-suggestion' } });
-};
-
 const applyNativeTaskDraftEdit = (
     draft: TaskDraft,
     edit: unknown,
@@ -1014,14 +926,6 @@ const applyNativeTaskDraftEdit = (
             if (fields.some((key) => !DRAFT_FIELD_SET.has(key))) return null;
             const patch = toDraftValues(edit.patch);
             if (!fields.every((key) => DRAFT_VALUE_CHECKS[key](patch[key]))) return null;
-            if (edit.suggestedAreaId !== undefined) {
-                const area = resolveSuggestedArea(edit.suggestedAreaId, useTaskStore.getState().areas, draft);
-                const textMatches = edit.areaRequestText === undefined || edit.areaRequestText === getTaskCopilotText(draft.title, draft.description);
-                if (area && textMatches && !context.task.projectId && !context.task.areaId && !fields.includes('areaId') && !fields.includes('projectId')) {
-                    logAcceptedAIArea();
-                    return applyTaskDraftPatch(draft, { ...patch, areaId: area.id });
-                }
-            }
             return applyTaskDraftPatch(draft, patch);
         }
         case 'date':
@@ -1079,24 +983,18 @@ const applyNativeTaskDraftEdit = (
     }
 };
 
-
 export const NATIVE_CONTRACT_SYNC_SCREEN_METHODS: ReadonlySet<string> = new Set([
     'openSyncSettings', 'closeSyncSettings', 'selectSyncBackend', 'saveSyncBackend', 'syncNow', 'testSyncConnection',
-    'pickSyncFolder', 'connectDropbox', 'disconnectDropbox', 'runSyncEncryptionAction', 'answerSyncMissingFiles', 'continueSyncWithoutFiles',
+    'pickSyncFolder', 'runSyncEncryptionAction', 'answerSyncMissingFiles', 'continueSyncWithoutFiles',
 ]);
-
 
 export const NATIVE_CONTRACT_NETWORK_READS: ReadonlySet<string> = new Set([
-    'loadAIModels', 'requestTaskEditorCopilot', 'requestAICopilot', 'requestTaskEditorClarify', 'requestTaskEditorBreakdown',
-    'requestInboxClarify', 'requestWeeklyReviewAnalysis', 'runAboutUpdateCheck', 'submitAboutFeedback', 'sendAboutHeartbeat', 'syncAboutAnalyticsOptOut',
     'testCalendarFeeds', 'loadExternalCalendarFeed', 'getProjectCalendarReferenceOptions',
 ]);
-
 
 export const NATIVE_CONTRACT_UNGATED_METHODS: ReadonlySet<string> = new Set([
     ...NATIVE_CONTRACT_SYNC_SCREEN_METHODS, ...NATIVE_CONTRACT_NETWORK_READS,
 ]);
-
 
 const NATIVE_CONTRACT_PROMISE_COMMANDS: ReadonlySet<string> = new Set([
     'setFocusGroupBy', 'saveFocusFilter', 'removeFocusFilterCriterion', 'deleteFocusFilter', 'moveFocusFilter', 'reorderFocus',
@@ -1108,12 +1006,6 @@ export function createNativeHostContract(options: {
     syncSettings?: NativeSyncSettingsHost;
     registerSyncSettingsRetirementStatus?: (read: () => NativeSyncSettingsSettlement) => void;
     calendar?: NativeCalendarHost;
-    ai?: NativeAIHost;
-
-    about?: NativeAboutHost;
-    analyticsAbout?: NativeAboutHost;
-
-    startupPromptHost?: NativeStartupPromptHost;
 
     attachments?: NativeAttachmentsHost;
 
@@ -1133,11 +1025,10 @@ export function createNativeHostContract(options: {
     startNativeRequestSession();
     setNativeReplayTokens(options.replayTokens ?? 'optional');
     const processId = generateUUID();
-    let language: Language = 'en';
+    const language: Language = 'en';
     let systemLocale: string | null = null;
     let systemDateFormat: string | null = null;
     const localeRevision = () => (systemDateFormat ? `${systemLocale ?? ''}|${systemDateFormat}` : systemLocale ?? '');
-    let translate = getTranslator(language);
     let readyAdapter: StorageAdapter | null = null;
     let generation = 0;
     let lastTasks = useTaskStore.getState()._allTasks;
@@ -1152,7 +1043,6 @@ export function createNativeHostContract(options: {
     let cachedInbox: Task[] = [];
     let cachedProjectTitles = new Map<string, string>();
     let cachedFocusKey = '';
-
 
     let cachedFocusBuiltAt = 0;
     let cachedFocusValidUntil = 0;
@@ -1179,8 +1069,6 @@ export function createNativeHostContract(options: {
         cachedTokenCatalog = { tasks, taxonomy, tokens };
         return tokens;
     };
-    let cachedProjectNotesKey = '';
-    let cachedProjectNotesBlocks: ResolvedMarkdownBlock[] | null = null;
     useTaskStore.subscribe((state) => {
         if (hasLoadError(state.error)) readyAdapter = null;
     });
@@ -1219,7 +1107,6 @@ export function createNativeHostContract(options: {
         }
         return settingsGeneration;
     };
-
 
     const displayRevision = (now: Date) => (
         `${settingsRevision()}:${language}:${localeRevision()}:${formatLocalDate(now)}:${Math.floor(now.getTime() / 60_000)}`
@@ -1289,7 +1176,6 @@ export function createNativeHostContract(options: {
         return cachedFilteredProjects;
     };
 
-
     const dateFormatting = (): DateFormattingConfig => {
         const settings = useTaskStore.getState().settings;
         return {
@@ -1301,7 +1187,6 @@ export function createNativeHostContract(options: {
             ...(systemDateFormat ? { systemDateFormat } : {}),
         };
     };
-
 
     let appliedDateFormatting = '';
     const applyDateFormatting = () => {
@@ -1354,7 +1239,6 @@ export function createNativeHostContract(options: {
             },
         };
     };
-
 
     const focusSections = (now: Date, controls: FocusControlState | null): CachedFocusSection[] => {
 
@@ -1427,14 +1311,12 @@ export function createNativeHostContract(options: {
         return cachedFocusSections;
     };
 
-
     const focusModel = (controls: FocusControlState | null, now: Date): { model: FocusControlsModel; revision: string } => {
         focusSections(now, controls);
         const currentRevision = `${focusRevision(now)}:${focusModelBuilds}`;
         const model = cachedFocusModel as FocusControlsModel;
         return { model, revision: controls ? `${currentRevision}:${paramsKey(model.filter.state)}` : currentRevision };
     };
-
 
     const readFocusControls = (input: { controls?: unknown; controlEdit?: unknown }, now: Date): { controls: FocusControlState | null } | null => {
         if (input.controls === undefined && input.controlEdit === undefined) return { controls: null };
@@ -1452,12 +1334,10 @@ export function createNativeHostContract(options: {
         return next ? { controls: next } : null;
     };
 
-
     const windowGroups = (section: CachedFocusSection, offset: number, limit: number) => (
         section.groups?.filter(({ start }) => start >= offset
             && (start < offset + limit || (start === section.items.length && offset + limit >= start))) ?? null
     );
-
 
     const foldFocusSection = (section: CachedFocusSection, folds: ReadonlySet<string>): CachedFocusSection => {
         const { groups } = section;
@@ -1471,7 +1351,6 @@ export function createNativeHostContract(options: {
         });
         return { ...section, items, groups: kept };
     };
-
 
     const foldedFocusSections = (now: Date, controls: FocusControlState | null, folds: ReadonlySet<string> | null) => (
         focusSections(now, controls).map((section) => (!folds ? (section.key === 'schedule' ? { ...section, groups: null } : section)
@@ -1505,7 +1384,6 @@ export function createNativeHostContract(options: {
         });
     };
 
-
     const canCompleteProject = (project: Pick<Project, 'repeatAfterCount'>) =>
         !project.repeatAfterCount || options.repeatingProjectCompletion === true;
 
@@ -1529,12 +1407,6 @@ export function createNativeHostContract(options: {
         const area = state.areas.find((candidate) => candidate.id === project.areaId);
         cachedProjectDetail = {
             readOnly: options.readOnly,
-            gettingStarted: isGettingStartedProject(project, projectTasks) ? {
-                text: translate('onboarding.tryWorkflow'),
-                actions: ([['capture', 'onboarding.captureAction'], ['inbox', 'starter.processInbox.check1'], ['focus', 'starter.focus.check1']] as const)
-                    .map(([id, label]) => ({ id, label: translate(label) })),
-                guide: { label: translate('onboarding.readGuide'), url: getDocsGuideUrl('start/getting-started', language, 'basic-workflow') },
-            } : null,
             groupCompletedTasksLast: options.groupCompletedTasksLast,
             hasReorderTargets: model.sections.length > 1 || model.items.some((item) => item.type === 'section'
                 ? item.collapsed && !item.synthetic && item.count > 0
@@ -1576,7 +1448,6 @@ export function createNativeHostContract(options: {
                 ...(!detail.readOnly && !canCompleteProject(savedProject) ? { completionBlocked: true } : {}),
                 metadata: detail.metadata,
 
-                ...(detail.gettingStarted ? { gettingStarted: detail.gettingStarted } : {}),
                 total: detail.items.length,
                 items: detail.items.slice(offset, offset + limit).map((item): NativeProjectDetailItem => (
                     item.type === 'section'
@@ -1692,7 +1563,6 @@ export function createNativeHostContract(options: {
         }
     };
 
-
     const draftSaves = new Map<string, { key: string; task: Task | undefined }>();
     const saveDraftWithoutRequest = async (
         id: string,
@@ -1734,10 +1604,8 @@ export function createNativeHostContract(options: {
         },
     });
 
-
     const isInArchivedProject = (task: Task): boolean => Boolean(task.projectId)
         && useTaskStore.getState()._allProjects.find((project) => project.id === task.projectId)?.status === 'archived';
-
 
     const taskEditorModel = (task: Task, draft: TaskDraft, now: Date, checklist?: ChecklistItem[], displayValues = false): NativeTaskEditorModel => {
         const state = useTaskStore.getState();
@@ -1756,7 +1624,6 @@ export function createNativeHostContract(options: {
             now,
         });
 
-
     return {
             version: NATIVE_HOST_CONTRACT_VERSION,
             revision: `${revision()}:${displayRevision(now)}`,
@@ -1769,7 +1636,7 @@ export function createNativeHostContract(options: {
             cancelLabel: task.recurrence
                 ? tFallback(translate, 'task.cancelRecurringSeries', 'Cancel recurring series')
                 : tFallback(translate, 'task.cancel', 'Cancel task'),
-            captured: formatTaskCapturedDisplay({ createdAt: task.createdAt, now, language,
+            captured: formatTaskCapturedDisplay({ createdAt: task.createdAt, now,
                 formatDate: createDateFormatter(dateFormatting()), t: translate }),
             draft,
             backdatedCompletionStart: getTaskEditorBackdatedCompletionStart(task, draft),
@@ -1801,7 +1668,6 @@ export function createNativeHostContract(options: {
             }) } : {}),
         };
     };
-
 
     const menuViewMethods = createMenuViewMethods({
         readiness,
@@ -1836,12 +1702,6 @@ export function createNativeHostContract(options: {
         pickerRevision: () => `${revision()}:${settingsRevision()}:${language}:${localeRevision()}`,
     });
 
-    const bulkSelectionShown = (request: { source: string; params: Record<string, unknown>; taskIds: string[]; taskRevisions: Record<string, string> }): boolean => {
-        const view = bulkActionMethods.getBulkActions({ list: request.source as 'review' | 'contexts', params: request.params, taskIds: request.taskIds });
-        return view.ok && view.value.selectedIds.length === request.taskIds.length
-            && request.taskIds.every((id) => view.value.taskRevisions[id] === request.taskRevisions[id]);
-    };
-
     const inboxProcessingMethods = createInboxProcessingMethods({
         readiness, save, receipts, t: () => translate, formatDate: () => createDateFormatter(dateFormatting()),
         language: () => language,
@@ -1850,29 +1710,18 @@ export function createNativeHostContract(options: {
     });
 
     const taskChecklistMethods = createTaskChecklistSaveMethods({ readiness, save, receipts, language: () => language,
-        validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value), isReadOnly: isInArchivedProject }, readTaskDraft);
+        validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value), isReadOnly: isInArchivedProject });
     let self: Record<string, unknown> | null = null;
     const calendarSettingsMethods = createCalendarSettingsMethods({ readiness, save, t: () => translate,
         language: () => language, requestIdPattern: CAPTURE_ID_PATTERN, host: () => options.calendar ?? null });
 
     const contract = {
         version: NATIVE_HOST_CONTRACT_VERSION,
-        getTaskRowSwipeActions(input: NativeTaskRowSwipeActionsInput) { return nativeTaskRowSwipeActions(input, translate); },
         ...createProjectEditMethods({ readiness, save, contract: () => self ?? {}, t: () => translate }),
         ...createTaskDraftSaveMethods({ readiness, save, validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value) }),
-        ...createOwnedFileAddTaskDraftSaveMethods({ readiness, save, validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value) }),
-        ...createOwnedEditorFileAddTaskDraftSaveMethods({ readiness, save, validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value) }),
-        ...createOwnedEditorFileEditTaskDraftSaveMethods({ readiness, save, validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value) }),
-        ...createOwnedEditorCompleteTaskDraftSaveMethods({ readiness, save, receipts, language: () => language,
-            validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value), isReadOnly: isInArchivedProject }),
-        ...createTaskEditorResumeMethods({ readiness, validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value),
-            isReadOnly: isInArchivedProject }),
-        ...createOwnedTaskEditorResumeMethods({ readiness, validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value),
-            isReadOnly: isInArchivedProject }),
         ...taskChecklistMethods,
         ...createNativeWidgetCompletionMethods({ readiness, save, receipts, language: () => language,
             validateField: (field, value) => DRAFT_VALUE_CHECKS[field](value), isReadOnly: isInArchivedProject }),
-        ...createReferenceProjectNextActionMethods({ readiness, save, t: () => translate, originMethods: taskChecklistMethods, canCompleteProject }),
         ...createTaskPromotionMethods({ readiness, save, isReadOnly: isInArchivedProject, t: () => translate }),
 
         ...createTaskToSectionMethods({ readiness, receipts, isReadOnly: isInArchivedProject }),
@@ -1880,18 +1729,6 @@ export function createNativeHostContract(options: {
         ...createTaskEditorActionMethods({ readiness, save, receipts, contract: () => self ?? {}, t: () => translate }),
         ...inboxProcessingMethods,
 
-        ...createAIMethods({
-            readiness,
-            save,
-            t: () => translate,
-            language: () => language,
-            requestIdPattern: CAPTURE_ID_PATTERN,
-            host: () => options.ai ?? null,
-            readDraft: readTaskDraft,
-            isReadOnly: isInArchivedProject,
-            inboxStep: (input) => inboxProcessingMethods.getInboxProcessingStep(input),
-        }),
-        ...createTaskFocusMethods({ readiness, save, revision, t: () => translate }),
         ...createListViewMethods({
             readiness, save, t: () => translate, formatDate: () => createDateFormatter(dateFormatting()),
             revision: (now) => `${revision()}:${displayRevision(now)}`,
@@ -1942,8 +1779,6 @@ export function createNativeHostContract(options: {
         ...inboxViewMethods,
 
         ...bulkActionMethods,
-        ...createInboxOrganizeDestinationCreateMethods({ readiness, save, getBulkActions: bulkActionMethods.getBulkActions }),
-        ...createProjectOrganizeDestinationCreateMethods({ readiness, save, getBulkActions: bulkActionMethods.getBulkActions }),
         ...createBoardViewMethods({
             readiness,
             save,
@@ -1963,68 +1798,19 @@ export function createNativeHostContract(options: {
             focusModel,
             requestIdPattern: CAPTURE_ID_PATTERN,
         }),
-        ...createTaskListSortMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: (key) => translate(key),
-        }),
-        ...createSomedaySectionCreateMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: (key) => translate(key),
-        }),
-        ...createSomedaySectionRenameMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: (key) => translate(key),
-        }),
-        ...createSomedayProjectSectionMoveMethods({ readiness, save }),
-        ...createUnassignedAreaColorMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-        }),
-        ...createSomedaySectionDeleteMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: (key) => translate(key),
-        }),
-        ...createSomedaySectionOrderMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-        }),
-        ...createSomedaySectionTaskMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: (key) => translate(key),
-        }),
-        ...createSomedaySectionMoveMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: () => translate,
-        }),
-        ...createSomedaySectionBulkMoveMethods({
-            readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: () => translate,
-        }),
-        ...createFocusOrderMethods({ readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: () => translate,
-            formatDate: (value, format, fallback) => createDateFormatter(dateFormatting())(value, format, fallback),
-        }),
-        ...createFocusSavedFilterMethods({ readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            t: () => translate,
-            formatDate: (value) => createDateFormatter(dateFormatting())(value, 'P', value),
-        }),
-        ...createSavedSearchWriteMethods({ readiness, save, t: (key) => translate(key) }),
-        ...createAboutMethods({ readiness, t: () => translate, language: () => language, host: () => options.about ?? options.analyticsAbout ?? null }),
-
-        ...createStartupPromptMethods({ readiness, save, t: () => translate, language: () => language, host: () => options.about ?? options.startupPromptHost ?? null }),
+        ...createTaskListSortMethods(),
+        ...createSomedaySectionCreateMethods(),
+        ...createSomedaySectionRenameMethods(),
+        ...createSomedayProjectSectionMoveMethods(),
+        ...createUnassignedAreaColorMethods(),
+        ...createSomedaySectionDeleteMethods(),
+        ...createSomedaySectionOrderMethods(),
+        ...createSomedaySectionTaskMethods(),
+        ...createSomedaySectionMoveMethods(),
+        ...createSomedaySectionBulkMoveMethods(),
         ...createSettingsMethods({
             readiness,
             save,
-            about: () => options.about ?? options.analyticsAbout ?? null,
             t: () => translate,
             language: () => language,
             systemLocale: () => systemLocale,
@@ -2048,19 +1834,15 @@ export function createNativeHostContract(options: {
 
         ...calendarSettingsMethods,
 
-
         ...createTaskViewMethods({ readiness, save, t: () => translate, dateFormatting, revision: () => `${revision()}:${settingsRevision()}:${language}:${localeRevision()}`, isReadOnly: isInArchivedProject, readDraft: readTaskDraft }),
 
-
         ...createMindSweepMethods({ readiness, save, t: () => translate, revision: (now) => `${revision()}:${displayRevision(now)}` }),
-        ...createReviewProjectTaskMethods({ readiness, save, t: () => translate }),
 
         ...createProjectNextActionPromptMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
 
         ...createTaskBackdateMethods({ readiness, save, t: () => translate, formatDate: () => createDateFormatter(dateFormatting()), requestIdPattern: CAPTURE_ID_PATTERN }),
 
         ...createTaskSwipeMethods({ readiness, save, t: () => translate, formatDate: () => createDateFormatter(dateFormatting()), requestIdPattern: CAPTURE_ID_PATTERN }),
-        ...createLinkTitleMethods({ readiness, save, requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createChecklistMoveMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createTaskRowChecklistMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createCaptureIngestMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
@@ -2078,7 +1860,6 @@ export function createNativeHostContract(options: {
             formatDate: () => createDateFormatter(dateFormatting()),
             revision: (now) => `${revision()}:${displayRevision(now)}`,
             requestIdPattern: CAPTURE_ID_PATTERN,
-            aiBound: () => Boolean(options.ai),
             attachments: () => options.attachments ?? null,
         }),
 
@@ -2104,13 +1885,6 @@ export function createNativeHostContract(options: {
             },
         }),
 
-        ...createProjectCreateMethods({ readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            sortedAreas: () => sortAreasForDisplay(useTaskStore.getState().areas), t: () => translate }),
-
-        ...createProjectFocusMethods({ readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}` }),
-
         ...createProjectRenameMethods({ readiness, save,
             revision: () => `${revision()}:${settingsRevision()}:${language}` }),
 
@@ -2126,38 +1900,11 @@ export function createNativeHostContract(options: {
             revision: projectMutationRevision }),
         ...createProjectAttachmentWriteMethods({ readiness, save,
             revision: projectMutationRevision, t: () => translate }),
-        ...createProjectFileRemoveWriteMethods({ readiness, save,
-            revision: projectMutationRevision, t: () => translate }),
-        ...createProjectFileAddWriteMethods({ readiness, save, t: () => translate }),
-        ...createProjectAvailabilityMethods({ readiness, save, revision: projectMutationRevision,
-            host: () => options.attachments ?? null }),
         ...createProjectStatusMethods({ readiness, save,
             revision: projectMutationRevision }),
-        ...createTrashProjectRestoreMethods({ readiness, save }),
-        ...createTrashItemsRestoreMethods({ readiness, save }),
-        ...createTrashItemsPurgeMethods({ readiness, save }),
         ...createProjectDeleteMethods({ readiness, save, t: () => translate }),
         ...createProjectDuplicateMethods({ readiness, save, t: () => translate }),
-        ...createProjectToSectionMethods({ readiness, save, t: () => translate }),
-        ...createSectionMoveToProjectMethods({ readiness, save, t: () => translate }),
-        ...createSectionToProjectMethods({ readiness, save, t: () => translate }),
         ...createProjectLifecycleMethods({ readiness, save, canCompleteProject }),
-        ...createArchivedTaskRestoreMethods({ readiness, save }),
-        ...createArchivedTasksRestoreMethods({ readiness, save }),
-        ...createReferenceTasksMoveMethods({ readiness, save }),
-        ...createInboxTasksMoveMethods({ readiness, save, shown: bulkSelectionShown }),
-        ...createProjectTasksMoveMethods({ readiness, save }),
-        ...createReferenceTasksAddTagMethods({ readiness, save }),
-        ...createInboxTasksAddTagMethods({ readiness, save, shown: bulkSelectionShown }),
-        ...createProjectTasksAddTagMethods({ readiness, save }),
-        ...createInboxTasksRemoveTagMethods({ readiness, save }),
-        ...createProjectTasksRemoveTagMethods({ readiness, save }),
-        ...createInboxTasksOrganizeMethods({ readiness, save, shown: bulkSelectionShown }),
-        ...createProjectTasksOrganizeMethods({ readiness, save }),
-        ...createReferenceTasksRemoveTagMethods({ readiness, save }),
-        ...createArchivedTasksDeleteMethods({ readiness, save, t: () => translate, shown: bulkSelectionShown }),
-        ...createTaskChecklistMoveMethods({ readiness, save, t: () => translate }),
-        ...createProjectTasksDeleteMethods({ readiness, save, t: () => translate }),
         ...createProjectCalendarReferenceMethods({ readiness, save, revision: projectMutationRevision,
             formatDate: (reference) => projectCalendarReferenceDateLabel(reference, createDateFormatter(dateFormatting())),
             load: (input) => calendarSettingsMethods.loadExternalCalendarFeed(input) }),
@@ -2174,7 +1921,6 @@ export function createNativeHostContract(options: {
             revision: projectMutationRevision }),
         ...createProjectSectionOrderMethods({ readiness, save,
             revision: projectMutationRevision }),
-        ...createProjectMoveMethods({ readiness, save, projectsView: readProjectsView }),
         ...createProjectTaskOrderMethods({ readiness, save,
             snapshot: (projectId, showCompleted, filters) => {
                 const resolved = readFilterState(filters);
@@ -2185,28 +1931,6 @@ export function createNativeHostContract(options: {
                         settings: current.state.settings, items: current.items } } : null;
             } }),
 
-        ...createPersonCreateMethods({ readiness, save }),
-        ...createPersonEditMethods({ readiness, save }),
-        ...createTaxonomyMethods({ readiness, save, t: () => translate }),
-        ...createGeneralPreferenceMethods({ readiness, save,
-            model: (settings, deviceTheme) => buildNativeGeneralSettingsModel(settings, {
-                t: () => translate, language: () => language,
-                systemLocale: () => systemLocale, dateFormatting,
-            }, deviceTheme, undefined, true) }),
-        ...createGtdWorkflowMethods({ readiness, save, t: () => translate }),
-        ...createNotificationSettingsMethods({ readiness, save,
-            model: (settings) => buildNotificationSettingsModel({ settings, language, systemLocale, t: translate }) }),
-        ...createAppLockMethods({ readiness, save,
-            model: (settings) => buildNativeGeneralSettingsModel(settings, {
-                t: () => translate, language: () => language,
-                systemLocale: () => systemLocale, dateFormatting,
-            }) }),
-        ...createPersonDeleteMethods({ readiness, save, t: () => translate }),
-
-        ...createAreaCreateMethods({ readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            sortedAreas: () => sortAreasForDisplay(useTaskStore.getState().areas) }),
-
         ...createAreaColorMethods({ readiness, save,
             revision: () => `${revision()}:${settingsRevision()}:${language}`,
             sortedAreas: () => sortAreasForDisplay(useTaskStore.getState().areas) }),
@@ -2216,10 +1940,6 @@ export function createNativeHostContract(options: {
         ...createItemIconMethods({ readiness, save }),
 
         ...createAreaOrderMethods({ readiness, save,
-            revision: () => `${revision()}:${settingsRevision()}:${language}`,
-            sortedAreas: () => sortAreasForDisplay(useTaskStore.getState().areas) }),
-
-        ...createAreaDeleteMethods({ readiness, save,
             revision: () => `${revision()}:${settingsRevision()}:${language}`,
             sortedAreas: () => sortAreasForDisplay(useTaskStore.getState().areas) }),
 
@@ -2294,39 +2014,15 @@ export function createNativeHostContract(options: {
             }
         },
 
-        async setLanguage(input: { storedLanguage: string | null; systemLocale: string | null }): Promise<NativeHostResult<{ language: Language }>> {
-            if (!input || (input.storedLanguage !== null && typeof input.storedLanguage !== 'string')
-                || (input.systemLocale !== null && typeof input.systemLocale !== 'string')) {
-                return fail('INVALID_INPUT', 'Stored language and system locale must be strings or null');
+        setSystemLocale(input: { systemLocale: string | null }): NativeHostResult<null> {
+            if (!input || (input.systemLocale !== null && typeof input.systemLocale !== 'string')) {
+                return fail('INVALID_INPUT', 'System locale must be a string or null');
             }
-            const nextLanguage = isSupportedLanguage(input.storedLanguage)
-                ? input.storedLanguage
-                : resolveLanguageFromLocale(input.systemLocale);
-            try {
-                await loadTranslations('en');
-                await loadTranslations(nextLanguage);
-                language = nextLanguage;
-                systemLocale = input.systemLocale;
-
-                setHostSystemLocale(input.systemLocale);
-                translate = getTranslator(language);
-                applyDateFormatting();
-                return { ok: true, value: { language } };
-            } catch (error) {
-                return fail('ACTION_FAILED', error instanceof Error ? error.message : String(error));
-            }
-        },
-
-
-        setSystemDateFormat(input: { systemDateFormat: string | null }): NativeHostResult<{ systemDateFormat: string | null }> {
-            if (!input || (input.systemDateFormat !== null && typeof input.systemDateFormat !== 'string')) {
-                return fail('INVALID_INPUT', 'The system date format must be a string or null');
-            }
-            systemDateFormat = normalizeSystemDateFormat(input.systemDateFormat) ?? null;
+            systemLocale = input.systemLocale;
+            setHostSystemLocale(input.systemLocale);
             applyDateFormatting();
-            return { ok: true, value: { systemDateFormat } };
+            return { ok: true, value: null };
         },
-
 
         getMarkdownToolbarActions(): NativeHostResult<{ actions: Array<{ id: MarkdownToolbarActionId; label: string; shortLabel: string }>; undoLabel: string }> {
             const label = (key: string, fallback: string) => getEnglishI18nValue(key) === undefined ? fallback : translate(key);
@@ -2335,7 +2031,6 @@ export function createNativeHostContract(options: {
                 undoLabel: label('common.undo', 'Undo'),
             } };
         },
-
 
         applyMarkdownToolbar(input: { value: string; start: number; end: number; action: MarkdownToolbarActionId }): NativeHostResult<{ value: string; start: number; end: number }> {
             const index = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
@@ -2346,7 +2041,6 @@ export function createNativeHostContract(options: {
             const { value, selection } = applyMarkdownToolbarAction(input.value, { start: input.start, end: input.end }, input.action);
             return { ok: true, value: { value, start: selection.start, end: selection.end } };
         },
-
 
         applyMarkdownTextChange(input: { previous: string; next: string; start: number; end: number; pairs: boolean }): NativeHostResult<{ changed: boolean; value: string; start: number; end: number }> {
             const index = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
@@ -2380,7 +2074,6 @@ export function createNativeHostContract(options: {
             return { ok: true, value: { language, strings, missing } };
         },
 
-
         async activate(input: { writeSafetyReady: boolean; recoveryLoad?: boolean }): Promise<NativeHostResult<null>> {
             readyAdapter = null;
             const adapter = getStorageAdapter();
@@ -2411,7 +2104,6 @@ export function createNativeHostContract(options: {
                         return true;
                     },
                 });
-
 
                 if (loadInvalidated || relevanceChecks < 3) {
                     return fail('NOT_READY', 'Native storage load was not applied');
@@ -2562,7 +2254,6 @@ export function createNativeHostContract(options: {
             return receipts.run(input.requestId, JSON.stringify(['saveSearch', trimmedQuery, name]), async () => {
                 const savedSearches = useTaskStore.getState().settings.savedSearches || [];
 
-
                 const id = input.requestId.toLowerCase();
                 const made = savedSearches.find((search) => search.id === id);
                 if (made && (made.query !== trimmedQuery || made.name !== name)) return fail('INVALID_INPUT', 'Request ID already belongs to another search');
@@ -2572,7 +2263,6 @@ export function createNativeHostContract(options: {
                 return settleWrite(await runStoreWrite(() => useTaskStore.getState().updateSettings({ savedSearches: [...savedSearches, resolved.search] })), answer);
             });
         },
-
 
         getFocus(input: {
             limit: number; controls?: NativeFocusControlsInput; controlEdit?: FocusControlEdit; collapsedGroupIds?: string[];
@@ -2625,7 +2315,6 @@ export function createNativeHostContract(options: {
             };
         },
 
-
         getProjects(input?: { moves?: true }): NativeHostResult<NativeProjectsView & { moves?: NativeProjectMoves }> {
             const ready = readiness();
             if (!ready.ok) return ready;
@@ -2664,35 +2353,6 @@ export function createNativeHostContract(options: {
             }
             const result = readProjectDetail(input.projectId, input.offset, input.limit, currentRevision, now);
             return result.ok ? { ok: true, value: result.value.value } : result;
-        },
-
-        getProjectDetailView(input: {
-            projectId: string; offset: number; limit: number; revision?: string;
-            showCompleted: boolean; completedCollapsed: boolean;
-        }): NativeHostResult<NativeProjectDetailView> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || !isNativeJsonWithinBytes(input)
-                || Object.keys(input).length !== (input.revision === undefined ? 5 : 6)
-                || !['projectId', 'offset', 'limit', 'showCompleted', 'completedCollapsed'].every((key) => Object.prototype.hasOwnProperty.call(input, key))
-                || (input.revision !== undefined && !Object.prototype.hasOwnProperty.call(input, 'revision'))
-                || typeof input.projectId !== 'string' || !input.projectId.trim() || input.projectId.length > 500
-                || !Number.isSafeInteger(input.offset) || input.offset < 0
-                || !Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > NATIVE_HOST_MAX_WINDOW
-                || (input.offset > 0 && typeof input.revision !== 'string')
-                || (input.revision !== undefined && typeof input.revision !== 'string')
-                || typeof input.showCompleted !== 'boolean' || typeof input.completedCollapsed !== 'boolean') {
-                return fail('INVALID_INPUT', 'A bounded Project view, controls, and revision for later pages are required');
-            }
-            const now = new Date();
-            const currentRevision = JSON.stringify([input.projectId, input.showCompleted, input.completedCollapsed, revision(), displayRevision(now)]);
-            if (input.revision !== undefined && input.revision !== currentRevision) {
-                return fail('STALE_REVISION', 'Project changed; restart paging from offset zero');
-            }
-            const result = readProjectDetail(input.projectId, input.offset, input.limit, currentRevision, now, input.showCompleted, input.completedCollapsed);
-            if (!result.ok) return result;
-            const { value, cache } = result.value;
-            return { ok: true, value: projectDetailView(value, cache, input.offset, input.showCompleted, input.completedCollapsed) };
         },
 
         getProjectTaskOrderView(input: {
@@ -2864,91 +2524,6 @@ export function createNativeHostContract(options: {
             } };
         },
 
-        getProjectNotes(input: { projectId: string; offset: number; limit: number; revision?: string }): NativeHostResult<NativeProjectNotes> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            if (!input || typeof input.projectId !== 'string' || !input.projectId.trim()
-                || !Number.isSafeInteger(input.offset) || input.offset < 0
-                || !Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > NATIVE_HOST_MAX_WINDOW
-                || (input.offset > 0 && typeof input.revision !== 'string')
-                || (input.revision !== undefined && typeof input.revision !== 'string')
-                || !isNativeJsonWithinBytes(input)) {
-                return fail('INVALID_INPUT', 'A Project ID, valid offset, bounded limit, and revision for later Notes pages are required');
-            }
-            const currentRevision = projectMutationRevision();
-            if (input.revision !== undefined && input.revision !== currentRevision) {
-                return fail('STALE_REVISION', 'Project Notes changed; restart paging from offset zero');
-            }
-            const state = useTaskStore.getState();
-            const project = state._allProjects.find((candidate) => candidate.id === input.projectId);
-            if (!project || project.deletedAt || project.purgedAt) return fail('TASK_NOT_FOUND', 'Project not found');
-            const raw = project.supportNotes ?? '';
-            if (typeof raw !== 'string' || !isNativeJsonWithinBytes(raw)) {
-                return fail('INVALID_INPUT', 'Project Notes exceed the bounded native read');
-            }
-            const key = `${currentRevision}\u0000${project.id}`;
-            if (cachedProjectNotesKey !== key || !cachedProjectNotesBlocks) {
-                cachedProjectNotesBlocks = raw.trim()
-                    ? resolveMarkdownBlocks(raw, createMarkdownLinkLookup(state._allTasks, state._allProjects)) : [];
-                cachedProjectNotesKey = key;
-            }
-            const value: NativeProjectNotes = {
-                version: NATIVE_HOST_CONTRACT_VERSION,
-                revision: currentRevision,
-                projectId: project.id,
-                readOnly: getProjectDetailTaskListOptions(project).readOnly,
-                direction: resolveAutoTextDirection(`${project.title ?? ''}\n${raw}`.trim(), language),
-                total: cachedProjectNotesBlocks.length,
-                blocks: cachedProjectNotesBlocks.slice(input.offset, input.offset + input.limit),
-                markdownLabels: {
-                    deletedTask: tFallback(translate, 'markdown.referenceDeletedTask', 'deleted task'),
-                    deletedProject: tFallback(translate, 'markdown.referenceDeletedProject', 'deleted project'),
-                    copyCode: tFallback(translate, 'markdown.copyCode', 'Copy code'),
-                },
-            };
-            return isNativeJsonWithinBytes(value) ? { ok: true, value }
-                : fail('INVALID_INPUT', 'Project Notes page exceeds the bounded native read');
-        },
-
-        getProjectNotesReferenceTarget(input: {
-            projectId: string; revision: string; blockIndex: number; itemIndex?: number; inlineIndex: number;
-        }): NativeHostResult<NativeProjectNotesReferenceTarget> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            const persistence = getPersistenceStatus();
-            if (persistence.failed) {
-                return fail('SAVE_FAILED', 'Previous changes could not be saved; retry before continuing');
-            }
-            if (persistence.queued || persistence.inFlight || persistence.immediate || persistence.retrying) {
-                return fail('NOT_READY', 'Project Notes are still saving');
-            }
-            if (!isObjectRecord(input) || !isNativeJsonWithinBytes(input)
-                || Object.keys(input).length !== (input.itemIndex === undefined ? 4 : 5)
-                || Object.keys(input).some((key) => !['projectId', 'revision', 'blockIndex', 'itemIndex', 'inlineIndex'].includes(key))
-                || typeof input.projectId !== 'string' || !input.projectId.trim() || input.projectId.length > 500
-                || typeof input.revision !== 'string' || !input.revision || input.revision.length > 500
-                || !Number.isSafeInteger(input.blockIndex) || input.blockIndex < 0
-                || !Number.isSafeInteger(input.inlineIndex) || input.inlineIndex < 0
-                || (input.itemIndex !== undefined && (!Number.isSafeInteger(input.itemIndex) || input.itemIndex < 0))) {
-                return fail('INVALID_INPUT', 'A bounded Project Notes reference position is required');
-            }
-            const notes = this.getProjectNotes({ projectId: input.projectId,
-                offset: input.blockIndex, limit: 1, revision: input.revision });
-            if (!notes.ok) return notes;
-            const block = notes.value.blocks[0];
-            const inline = block?.type === 'heading' || block?.type === 'paragraph'
-                ? input.itemIndex === undefined ? block.inline : undefined
-                : block?.type === 'taskList' || block?.type === 'bulletList' || block?.type === 'orderedList'
-                    ? input.itemIndex === undefined ? undefined : block.items[input.itemIndex]?.inline
-                    : undefined;
-            const run = inline?.[input.inlineIndex];
-            if (run?.type !== 'link' || run.target.kind === 'external') {
-                return fail('INVALID_INPUT', 'Project Notes reference is unavailable');
-            }
-            return { ok: true, value: { kind: run.target.kind, id: run.target.id } };
-        },
-
-
         getProjectNotesPreview(input: { projectId: string; text: string }): NativeHostResult<Omit<NativeProjectNotes, 'revision' | 'total'>> {
             const ready = readiness();
             if (!ready.ok) return ready;
@@ -2964,7 +2539,7 @@ export function createNativeHostContract(options: {
                 version: NATIVE_HOST_CONTRACT_VERSION,
                 projectId: project.id,
                 readOnly: getProjectDetailTaskListOptions(project).readOnly,
-                direction: resolveAutoTextDirection(`${project.title ?? ''}\n${input.text}`.trim(), language),
+                direction: resolveAutoTextDirection(`${project.title ?? ''}\n${input.text}`.trim()),
                 blocks: input.text.trim() ? resolveMarkdownBlocks(input.text, createMarkdownLinkLookup(state._allTasks, state._allProjects)) : [],
                 markdownLabels: {
                     deletedTask: tFallback(translate, 'markdown.referenceDeletedTask', 'deleted task'),
@@ -2974,24 +2549,6 @@ export function createNativeHostContract(options: {
             };
             return isNativeJsonWithinBytes(value) ? { ok: true, value }
                 : fail('INVALID_INPUT', 'Project Notes preview exceeds the bounded native read');
-        },
-
-        getProjectNotesDraftDirection(input: { projectId: string; text: string }): NativeHostResult<{ direction: 'ltr' | 'rtl' }> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            if (!input || typeof input !== 'object' || Array.isArray(input)
-                || Object.keys(input).length !== 2 || !Object.prototype.hasOwnProperty.call(input, 'projectId')
-                || !Object.prototype.hasOwnProperty.call(input, 'text') || typeof input.projectId !== 'string'
-                || !input.projectId || input.projectId.length > 500 || typeof input.text !== 'string'
-                || !isNativeJsonWithinBytes(input)) {
-                return fail('INVALID_INPUT', 'A bounded Project Notes draft is required');
-            }
-            const project = useTaskStore.getState()._projectsById.get(input.projectId);
-            if (!project || project.deletedAt || project.purgedAt)
-                return fail('STALE_REVISION', 'Project is unavailable; refresh before editing Notes');
-            return { ok: true, value: {
-                direction: resolveAutoTextDirection(`${project.title ?? ''}\n${input.text}`.trim(), language),
-            } };
         },
 
         getPomodoroTaskWindow(input: {
@@ -3019,7 +2576,6 @@ export function createNativeHostContract(options: {
             return isNativeJsonWithinBytes(value) ? { ok: true, value }
                 : fail('INVALID_INPUT', 'Pomodoro task window exceeds the bounded native read');
         },
-
 
         getFocusSectionWindow(input: {
             key: FocusTaskSectionKey; offset: number; limit: number; revision: string; controls?: NativeFocusControlsInput;
@@ -3071,62 +2627,6 @@ export function createNativeHostContract(options: {
             return { ok: true, value: JSON.parse(JSON.stringify(task)) as Task };
         },
 
-        getTaskEditor(input: { id: string }): NativeHostResult<NativeTaskEditor> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            if (!input || typeof input.id !== 'string' || !input.id.trim()) return fail('INVALID_INPUT', 'Task ID is required');
-            const state = useTaskStore.getState();
-            const task = state._tasksById.get(input.id);
-            if (!task || task.deletedAt) return fail('TASK_NOT_FOUND', 'Task not found');
-            const taskProject = task.projectId
-                ? state._allProjects.find((project) => project.id === task.projectId)
-                : undefined;
-            const projects = state._allProjects
-                .filter((project) => isSelectableProjectForTaskAssignment(project)
-                    || (project.id === task.projectId && !project.deletedAt && project.status === 'archived'))
-                .map(({ id, title }) => ({ id, title }));
-            return {
-                ok: true,
-                value: {
-                    version: NATIVE_HOST_CONTRACT_VERSION,
-                    id: task.id,
-                    fields: {
-                        title: task.title,
-                        description: task.description ?? null,
-                        status: task.status,
-                        priority: task.priority ?? null,
-                        projectId: task.projectId ?? null,
-                        startTime: task.startTime ?? null,
-                        dueDate: task.dueDate ?? null,
-                    },
-                    projects,
-                    readOnly: taskProject?.status === 'archived',
-                    statuses: [...EDITOR_STATUSES],
-                    priorities: [...EDITOR_PRIORITIES],
-                },
-            };
-        },
-
-        getTaskEditorDraftDirection(input: { id: string; title: string; description: string }): NativeHostResult<{ direction: 'ltr' | 'rtl' }> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            if (!input || typeof input !== 'object' || Array.isArray(input)
-                || Object.keys(input).length !== 3 || !Object.prototype.hasOwnProperty.call(input, 'id')
-                || !Object.prototype.hasOwnProperty.call(input, 'title')
-                || !Object.prototype.hasOwnProperty.call(input, 'description')
-                || typeof input.id !== 'string' || !input.id || input.id.length > 500
-                || typeof input.title !== 'string' || typeof input.description !== 'string'
-                || !isNativeJsonWithinBytes(input)) {
-                return fail('INVALID_INPUT', 'A bounded Task Editor draft is required');
-            }
-            const task = useTaskStore.getState()._tasksById.get(input.id);
-            if (!task || task.deletedAt || task.purgedAt)
-                return fail('STALE_REVISION', 'Task is unavailable; refresh before editing');
-            return { ok: true, value: {
-                direction: resolveAutoTextDirection(`${input.title}\n${input.description}`.trim(), language),
-            } };
-        },
-
         async updateTask(input: {
             id: string;
             base: Partial<NativeEditableFields>;
@@ -3154,7 +2654,6 @@ export function createNativeHostContract(options: {
             }
 
             if (typeof input.requestId !== 'string' || !CAPTURE_ID_PATTERN.test(input.requestId)) return fail('INVALID_INPUT', 'A request UUID is required');
-
 
             return receipts.run<{ id: string; changed: boolean }>(input.requestId, JSON.stringify(['updateTask', input.id, input.base, input.patch]), async () => {
                 const state = useTaskStore.getState();
@@ -3250,32 +2749,6 @@ export function createNativeHostContract(options: {
             return { ok: true, value: taskEditorModel(task, createTaskDraft(task), new Date(), undefined, input.displayValues === true) };
         },
 
-
-        getTaskDraftDestinationPicker(input: { id: string; draft: TaskDraft; query: string }): NativeHostResult<NativeTaskDraftDestinationPicker> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || Object.keys(input).some((key) => key !== 'id' && key !== 'draft' && key !== 'query')
-                || typeof input.id !== 'string' || !input.id.trim() || typeof input.query !== 'string') {
-                return fail('INVALID_INPUT', 'A task ID, whole draft and query string are required');
-            }
-            const state = useTaskStore.getState();
-            const task = state._tasksById.get(input.id);
-            if (!task || task.deletedAt) return fail('TASK_NOT_FOUND', 'Task not found');
-            const draft = readTaskDraft(input.draft, task);
-            if (!draft) return fail('INVALID_INPUT', 'draft must hold every task draft field with a valid value');
-            const editor = taskEditorModel(task, draft, new Date());
-            return { ok: true, value: {
-                version: NATIVE_HOST_CONTRACT_VERSION,
-                id: task.id,
-                readOnly: editor.readOnly,
-                ...buildTaskDraftDestinationPicker({
-                    draft, layout: editor.layout, projects: state.projects, sections: state.sections, areas: state.areas,
-                    query: input.query, t: translate, groupDeferredProjects: options.projectPickerGroups === true,
-                }),
-            } };
-        },
-
-
         getTaskEditorSuggestions(input: {
             id: string;
             field: 'contexts' | 'tags' | 'assignedTo';
@@ -3308,7 +2781,6 @@ export function createNativeHostContract(options: {
                 }),
             };
         },
-
 
         async saveTaskDraft(input: {
             id: string;
@@ -3367,7 +2839,6 @@ export function createNativeHostContract(options: {
 
             const focusedBefore = useTaskStore.getState()._tasksById.get(input.id)?.isFocusedToday === true;
 
-
             const payload = JSON.stringify(['saveTaskDraft', input.id, input.base, input.patch, checklistHalf ?? null,
                 ...(attachmentsHalf ? [attachmentsHalf] : []), ...(merging ? [{ mergeSyncedChanges: true }] : [])]);
             const write = async (): Promise<NativeHostResult<{ id: string; draft: TaskDraft }> | NativeUnsavedWrite<{ id: string; draft: TaskDraft }>> => {
@@ -3403,7 +2874,6 @@ export function createNativeHostContract(options: {
                 }
                 const current = createTaskDraft(task);
 
-
                 const nextTitle = typeof patch.title === 'string' && typeof base.title === 'string'
                     ? resolveTaskDraftTitle(patch.title, base.title)
                     : patch.title;
@@ -3415,7 +2885,6 @@ export function createNativeHostContract(options: {
                     formatTaskTokenInput(foldContextsIntoTags(serializeTaskDraftTokens(current.tags, 'tags'), foldedContexts)));
                 const conflicts: string[] = fields.filter((field) => {
                     if (isSameDraftValue(current[field], base[field])) return false;
-
 
                     const isTokenField = field === 'contexts' || field === 'tags';
                     const nextValue = field === 'title' ? nextTitle
@@ -3446,7 +2915,6 @@ export function createNativeHostContract(options: {
                     .filter((field) => isSameDraftValue(current[field], base[field]) && !(field === 'contexts' && contextsLanded))
                     .map((field) => [field, patch[field]]));
 
-
                 let mergedChecklist: ChecklistItem[] | undefined;
                 for (const field of conflicts as Array<TaskDraftField | 'checklist'>) {
                     if (field === 'checklist') {
@@ -3456,7 +2924,6 @@ export function createNativeHostContract(options: {
                         const tokens = (value: unknown) => serializeTaskDraftTokens(value as string, field);
                         const merged = mergeTaskDraftOntoLatest({ ...task, [field]: tokens(base[field]) },
                             { [field]: tokens(patch[field]) }, task)[field] as string[] | undefined;
-
 
                         if (merged) (pending as Record<string, unknown>)[field] = merged.join(', ');
                     } else {
@@ -3501,7 +2968,6 @@ export function createNativeHostContract(options: {
             return result;
         },
 
-
         editTaskDraft(input: {
             id: string;
             draft: TaskDraft;
@@ -3532,28 +2998,6 @@ export function createNativeHostContract(options: {
             return { ok: true, value: taskEditorModel(task, edited, now, checklist, input.displayValues === true) };
         },
 
-
-        async createInboxTask(input: { title: string; captureId: string }): Promise<NativeHostResult<{ id: string }>> {
-            const ready = readiness();
-            if (!ready.ok) return ready;
-            if (!input || typeof input.title !== 'string' || !input.title.trim()
-                || typeof input.captureId !== 'string' || !CAPTURE_ID_PATTERN.test(input.captureId)) {
-                return fail('INVALID_INPUT', 'Task title and capture UUID are required');
-            }
-            try {
-                const result = await useTaskStore.getState().addTask(input.title, { status: 'inbox' }, { captureId: input.captureId });
-                if (!result.success || !result.id) {
-                    const failure = useTaskStore.getState().persistenceFailure;
-                    return fail(failure ? 'SAVE_FAILED' : 'ACTION_FAILED', failure?.message ?? result.error ?? 'Task creation failed');
-                }
-                const saved = await save();
-                if (!saved.ok) return saved;
-                return { ok: true, value: { id: result.id } };
-            } catch (error) {
-                return fail('ACTION_FAILED', error instanceof Error ? error.message : String(error));
-            }
-        },
-
         async createProject(input: { title: string; areaId: string | null; requestId: string }): Promise<NativeHostResult<{ id: string }>> {
             const ready = readiness();
             if (!ready.ok) return ready;
@@ -3562,7 +3006,6 @@ export function createNativeHostContract(options: {
                 || typeof input.requestId !== 'string' || !CAPTURE_ID_PATTERN.test(input.requestId)) {
                 return fail('INVALID_INPUT', 'Project title, area ID, and request UUID are required');
             }
-
 
             const id = input.requestId.toLowerCase();
             return receipts.run(input.requestId, JSON.stringify(['createProject', input.title, input.areaId]), async () => {
@@ -3574,7 +3017,6 @@ export function createNativeHostContract(options: {
                 return created ? { ok: true, value: { id: created.id } } : fail('ACTION_FAILED', useTaskStore.getState().error ?? 'Project creation failed');
             });
         },
-
 
         async setTaskFocus(input: { id: string; focused: boolean; taskRevision?: string }): Promise<NativeHostResult<{ id: string; focused: boolean } | { blocked: string; blockedTitle: string }>> {
             const ready = readiness();
@@ -3613,7 +3055,6 @@ export function createNativeHostContract(options: {
             }
         },
 
-
         async setProjectFocus(input: { id: string; focused: boolean; projectRevision?: string }): Promise<NativeHostResult<{ id: string; focused: boolean } | { blocked: '' }>> {
             const ready = readiness();
             if (!ready.ok) return ready;
@@ -3644,7 +3085,6 @@ export function createNativeHostContract(options: {
                 return fail(failure ? 'SAVE_FAILED' : 'ACTION_FAILED', failure?.message ?? (error instanceof Error ? error.message : String(error)));
             }
         },
-
 
         async completeTask(input: { id: string; taskRevision?: string }): Promise<NativeHostResult<{
             id: string;
@@ -3696,7 +3136,6 @@ export function createNativeHostContract(options: {
             }
         },
 
-
         async undoTaskCompletion(input: { id: string; previousStatus: TaskStatus; wasFocusedToday: boolean; taskRevision: string }): Promise<NativeHostResult<{ id: string }>> {
             const ready = readiness();
             if (!ready.ok) return ready;
@@ -3728,11 +3167,9 @@ export function createNativeHostContract(options: {
     };
     self = contract as unknown as Record<string, unknown>;
 
-
     gateStoreCommands(self, { ungated: NATIVE_CONTRACT_UNGATED_METHODS, promiseCommands: NATIVE_CONTRACT_PROMISE_COMMANDS });
     return contract;
 }
-
 
 export type NativeInboxProcessingView = ProcessInboxStepView & {
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
@@ -3742,21 +3179,15 @@ export type NativeInboxProcessingView = ProcessInboxStepView & {
     taskId: string;
     progress: { processed: number; total: number; label: string };
     draft: ProcessInboxDraft;
-
-    suggestionRevision: number;
-    aiClarify: { label: string; working: string } | null;
 };
-
 
 export type NativeInboxProcessingResult = {
     view: NativeInboxProcessingView | null;
 
     notice: ProcessInboxNotice | null;
 
-
     toast: { message: string; undoLabel: string; undo?: NativeInboxUndoOffer; undoReceipt?: NativeInboxDecisionUndo } | null;
 };
-
 
 export type NativeInboxDecisionUndo = {
     taskId: string;
@@ -3781,7 +3212,6 @@ type InboxProcessingDeps = {
 type InboxProcessingEntry = {
     id: string;
     mode: ProcessInboxMode;
-    suggestionRevision: number;
     session: ProcessInboxSession;
     answers: ProcessInboxAnswers;
     draft: ProcessInboxDraft;
@@ -3879,7 +3309,6 @@ function isValidInboxEdit(edit: unknown): edit is ProcessInboxDraftEdit {
 
 function createInboxProcessingMethods(deps: InboxProcessingDeps) {
 
-
     const sessions = new Map<string, InboxProcessingEntry>();
     const busy = () => fail('ACTION_FAILED', 'Earlier Process Inbox changes are not saved yet. Retry them first.');
     const owesSave = (entry: InboxProcessingEntry) => Array.from(entry.requests.values()).some((done) => !done.saved)
@@ -3911,7 +3340,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
         return resolveDefaultNewTaskAreaId(settings, areas) ?? null;
     };
 
-
     const openCurrent = (entry: InboxProcessingEntry, queue: Task[]): boolean => {
         const task = getProcessInboxCurrentCandidate(entry.session, queue);
         if (!task) return false;
@@ -3942,11 +3370,9 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
             version: NATIVE_HOST_CONTRACT_VERSION,
             revision: deps.revision(now),
             sessionId: entry.id,
-            suggestionRevision: entry.suggestionRevision,
             taskId: task.id,
             progress: { ...progress, label: formatProcessInboxProgressLabel(t, progress.processed, progress.total) },
             draft: entry.draft,
-            aiClarify: state.settings.ai?.enabled === true ? { label: t('taskEdit.aiClarify'), working: t('ai.working') } : null,
             ...buildProcessInboxStepView({
                 task,
                 draft: entry.draft,
@@ -3970,7 +3396,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
         };
     };
 
-
     const current = (input: { sessionId: unknown; taskId: unknown; step: unknown }): NativeHostResult<{ entry: InboxProcessingEntry; task: Task }> => {
         const entry = typeof input.sessionId === 'string' ? sessions.get(input.sessionId) : undefined;
         if (!entry || entry.ended) return fail('STALE_REVISION', 'Process Inbox session ended; start again');
@@ -3993,7 +3418,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
         const failure = useTaskStore.getState().persistenceFailure;
         return fail(failure ? 'SAVE_FAILED' : 'ACTION_FAILED', failure?.message ?? message ?? 'Process Inbox write failed');
     };
-
 
     const once = async (
         entry: InboxProcessingEntry,
@@ -4033,7 +3457,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
         && typeof input.requestId === 'string' && CAPTURE_ID_PATTERN.test(input.requestId)
     );
 
-
     const commitKind = async (
         entry: InboxProcessingEntry,
         task: Task,
@@ -4051,12 +3474,10 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
             previousStatus: task.status,
             wasFocusedToday: task.isFocusedToday === true,
 
-
             restoreUpdates: Object.fromEntries(Object.entries(buildProcessInboxUndoRestoreUpdates(task)).map(([field, value]) => [field, value ?? null])),
         } : undefined;
         const ownId = requestRowId(requestId, 'project');
         const projects = requestProjects(() => ownId);
-
 
         let named: readonly Project[] = state.projects;
         if (kind === 'convert') {
@@ -4079,7 +3500,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
             candidates: queue,
 
             actions: {
-
 
                 updateTask: entry.mergeSyncedChanges
                     ? async (id, updates) => {
@@ -4131,8 +3551,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
     };
 
     return {
-        ...createInboxUndoMethods({ readiness: deps.readiness, receipts: deps.receipts }),
-
 
         async undoInboxDecision(input: NativeInboxDecisionUndo): Promise<NativeHostResult<{ taskId: string }>> {
             const ready = deps.readiness();
@@ -4146,7 +3564,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
             const task = store._allTasks.find((item) => item.id === input.taskId);
             if (!task) return fail('TASK_NOT_FOUND', 'Task not found');
             const restoreUpdates = Object.fromEntries(Object.entries(input.restoreUpdates).map(([field, value]) => [field, value ?? undefined])) as Partial<Task>;
-
 
             const now = buildProcessInboxUndoRestoreUpdates(task) as Record<string, unknown>;
             const plain = (value: unknown) => JSON.stringify(value === false ? null : value ?? null);
@@ -4205,7 +3622,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
                 session: startProcessInboxSession(queue),
                 answers: { ...INITIAL_PROCESS_INBOX_ANSWERS },
                 draft: createProcessInboxDraft(queue[0], processInboxDefaultAreaId()),
-                suggestionRevision: 0,
                 taskRevision: inboxTaskRevision(queue[0]),
                 base: queue[0],
                 mergeSyncedChanges: input.mergeSyncedChanges === true,
@@ -4216,31 +3632,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
             };
             sessions.set(entry.id, entry);
             return { ok: true, value: { sessionId: entry.id, queue: { total: queue.length, taskIds }, view: buildView(entry)! } };
-        },
-
-        reloadInboxProcessingTask(input: { sessionId: string; taskId: string; step: string }): NativeHostResult<NativeInboxProcessingResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || Object.keys(input).length !== 3
-                || !(['sessionId', 'taskId', 'step'] as const).every((field) => typeof input[field] === 'string'
-                    && input[field].length > 0 && input[field].length <= 500))
-                return fail('INVALID_INPUT', 'An exact bounded Process Inbox editor return is required');
-            const entry = sessions.get(input.sessionId);
-            if (!entry || entry.ended || entry.session.currentTaskId !== input.taskId)
-                return fail('STALE_REVISION', 'The processing editor no longer owns this item');
-            const { plan, queue, state } = context();
-            if (owesSave(entry) || awaitingNextView(entry) || state.persistenceFailure) return busy();
-            if (resolveProcessInboxStep(entry.answers, entry.mode, plan) !== input.step)
-                return fail('STALE_REVISION', 'The processing editor no longer owns this step');
-            const latest = getProcessInboxCurrentCandidate(entry.session, queue);
-            if (!latest) {
-                entry.session = advanceProcessInboxSession(entry.session, queue);
-                if (!openCurrent(entry, queue)) entry.ended = true;
-            } else if (inboxTaskRevision(latest) !== entry.taskRevision) {
-                entry.draft = reloadProcessInboxDraft(entry.draft, latest, processInboxDefaultAreaId());
-                entry.taskRevision = inboxTaskRevision(latest);
-            }
-            return { ok: true, value: result(entry, null, null) };
         },
 
         getInboxProcessingStep(input: {
@@ -4278,19 +3669,10 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
                 && useTaskStore.getState().sections.find((section) => section.id === sectionEdit)?.projectId !== entry.draft.projectId) {
                 return fail('INVALID_INPUT', 'The section is not in the chosen project');
             }
-            if (input.edit?.type === 'setArea' && input.edit.expectedSuggestionRevision !== undefined
-                && (input.edit.expectedSuggestionRevision !== entry.suggestionRevision || entry.draft.convertToProject
-                    || task.projectId || task.areaId || !resolveSuggestedArea(input.edit.value, useTaskStore.getState().areas, entry.draft))) {
-                return fail('INVALID_INPUT', 'The suggested Area is no longer available for this task');
-            }
-            if (input.edit?.type === 'setArea' && input.edit.expectedSuggestionRevision !== undefined) logAcceptedAIArea();
-            if (input.edit?.type === 'setArea' || input.edit?.type === 'selectProject'
-                || (input.edit?.type === 'set' && input.edit.field === 'title')) entry.suggestionRevision++;
             if (input.edit) entry.draft = applyProcessInboxDraftEdit(entry.draft, input.edit, context().plan);
             if (input.mode) entry.mode = input.mode;
             return { ok: true, value: buildView(entry)! };
         },
-
 
         async commitInboxProcessingStep(input: {
             sessionId: string;
@@ -4353,7 +3735,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
             });
         },
 
-
         async skipInboxProcessingTask(input: {
             sessionId: string;
             taskId: string;
@@ -4373,100 +3754,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
                 return commitKind(entry, checked.value.task, 'skip', null, input.requestId);
             });
         },
-
-
-        inboxCommitPrepare(input: NativeInboxCommitRequest): NativeHostResult<
-            { kind: 'flow'; result: NativeInboxProcessingResult }
-            | { kind: 'prepared'; prepared: NativePreparedInboxWrite }
-        > {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isNativeInboxWriteRequest(input, 'commit')) return fail('INVALID_INPUT', 'A bounded Inbox decision request is required');
-            const entry = sessions.get(input.sessionId);
-            if (!entry) return fail('STALE_REVISION', 'Process Inbox session ended; start again');
-            if (entry.prepared.has(input.requestId)) return fail('INVALID_INPUT', 'Request ID already belongs to an Inbox write');
-            if (awaitingNextView(entry)) return busy();
-            const checked = current(input);
-            if (!checked.ok) return checked;
-            const { task } = checked.value;
-            const { state, plan, parseTitle } = context();
-            if (input.decision.choice === 'submitProjectSearch') {
-                if (!plan.visibleFields.project || entry.draft.convertToProject) {
-                    return fail('INVALID_INPUT', 'This step does not offer project search');
-                }
-                const exact = getProcessInboxProjectChoices(state.projects, entry.draft.areaId,
-                    entry.draft.projectSearch, entry.draft.projectBrowseScope).exactMatch;
-                const submit = resolveProcessInboxProjectSearchSubmit(entry.draft.projectSearch, exact ?? undefined, entry.draft.areaId);
-                if (submit.type === 'none') return { ok: true, value: { kind: 'flow', result: result(entry, null, null) } };
-                if (submit.type === 'select') {
-                    entry.draft = applyProcessInboxDraftEdit(entry.draft, { type: 'selectProject', value: submit.projectId }, plan);
-                    return { ok: true, value: { kind: 'flow', result: result(entry, null, null) } };
-                }
-                try {
-                    const preparation = prepareNativeInboxWrite({ request: input, source: task, state,
-                        mode: entry.mode, answers: entry.answers, draft: entry.draft, plan,
-                        committed: null, decisionKind: null, parseTitle });
-                    if (preparation.kind !== 'prepared') return fail('INVALID_INPUT', 'Project creation could not be prepared');
-                    return { ok: true, value: preparation };
-                } catch (error) {
-                    return fail('INVALID_INPUT', error instanceof Error ? error.message : 'Project creation could not be prepared');
-                }
-            }
-            const answer = answerProcessInboxStep({ choice: input.decision.choice, answers: entry.answers,
-                draft: entry.draft, mode: entry.mode, plan, task, parseTitle });
-            if (answer.type === 'invalid') return fail('INVALID_INPUT', 'This step does not offer that choice');
-            if (answer.type === 'flow') {
-                entry.answers = answer.answers;
-                entry.draft = answer.draft;
-                return { ok: true, value: { kind: 'flow', result: result(entry, null, null) } };
-            }
-            try {
-                const preparation = prepareNativeInboxWrite({ request: input, source: task, state,
-                    mode: entry.mode, answers: entry.answers, draft: entry.draft, plan,
-                    committed: answer.committed, decisionKind: answer.kind, parseTitle });
-                if (preparation.kind === 'notice' && preparation.reason === 'no-title') {
-                    return fail('INVALID_INPUT', 'Inbox title is required');
-                }
-                if (preparation.kind === 'notice') return { ok: true, value: { kind: 'flow',
-                    result: result(entry, getProcessInboxNotice(deps.t(), preparation.reason as Exclude<typeof preparation.reason, 'no-title'>,
-                        preparation.invalidDateCommands ? { invalidDateCommands: preparation.invalidDateCommands } : undefined), null) } };
-                if (preparation.kind !== 'prepared') return fail('INVALID_INPUT', 'Inbox decision could not be prepared');
-                return { ok: true, value: preparation };
-            } catch (error) {
-                return fail('INVALID_INPUT', error instanceof Error ? error.message : 'Inbox decision could not be prepared');
-            }
-        },
-
-
-        inboxSkipPrepare(input: NativeInboxSkipRequest): NativeHostResult<{ kind: 'prepared'; prepared: NativePreparedInboxWrite }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isNativeInboxWriteRequest(input, 'skip')) return fail('INVALID_INPUT', 'A bounded Inbox Skip request is required');
-            const entry = sessions.get(input.sessionId);
-            if (!entry) return fail('STALE_REVISION', 'Process Inbox session ended; start again');
-            if (entry.prepared.has(input.requestId)) return fail('INVALID_INPUT', 'Request ID already belongs to an Inbox write');
-            if (awaitingNextView(entry)) return busy();
-            const { state, plan, parseTitle } = context();
-            const checked = current({ ...input, step: resolveProcessInboxStep(entry.answers, entry.mode, plan) });
-            if (!checked.ok) return checked;
-            try {
-                const preparation = prepareNativeInboxWrite({ request: input, source: checked.value.task, state,
-                    mode: entry.mode, answers: entry.answers, draft: entry.draft, plan,
-                    committed: null, decisionKind: 'skip', parseTitle });
-                return preparation.kind === 'prepared' ? { ok: true, value: preparation }
-                    : fail('INVALID_INPUT', 'Inbox Skip could not be prepared');
-            } catch (error) {
-                return fail('INVALID_INPUT', error instanceof Error ? error.message : 'Inbox Skip could not be prepared');
-            }
-        },
-
-
-        inboxPreparedValidate(input: { request: NativeInboxWriteRequest; prepared: NativePreparedInboxWrite }): NativeHostResult<NativeInboxDurableResult> {
-            const prepared = readNativePreparedInboxWrite(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Inbox request or journal does not match');
-        },
-
 
         async inboxPreparedCommit(input: { request: NativeInboxWriteRequest; prepared: NativePreparedInboxWrite }): Promise<NativeHostResult<NativeInboxDurableResult>> {
             const ready = deps.readiness();
@@ -4488,7 +3775,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
                 || canonicalInboxJSON(JSON.parse(previous.preparedJSON)) !== canonicalInboxJSON(prepared))) {
                 return fail('INVALID_INPUT', 'Request ID already belongs to another Inbox change');
             }
-
 
             let nextSession: ProcessInboxSession | null = null;
             let selectedProjectId: string | null = null;
@@ -4532,37 +3818,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
             return { ok: true, value: prepared.result };
         },
 
-
-        inboxAfterCommit(input: { sessionId: string; requestId: string }): NativeHostResult<NativeInboxProcessingResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || Object.keys(input).length !== 2
-                || typeof input.sessionId !== 'string' || typeof input.requestId !== 'string') {
-                return fail('INVALID_INPUT', 'A session and request ID are required');
-            }
-            const entry = sessions.get(input.sessionId);
-            const receipt = entry?.prepared.get(input.requestId);
-            if (!entry || !receipt) return fail('STALE_REVISION', 'Process Inbox session ended; start again');
-            if (!receipt.saved) return busy();
-            if (!receipt.advanced) {
-                receipt.advanced = true;
-                if (receipt.selectedProjectId) {
-                    entry.draft = applyProcessInboxDraftEdit(entry.draft,
-                        { type: 'selectProject', value: receipt.selectedProjectId }, context().plan);
-                } else if (receipt.nextSession) {
-                    entry.session = receipt.nextSession;
-                    if (!openCurrent(entry, context().queue)) entry.ended = true;
-                }
-            }
-            const t = deps.t();
-            const prepared = JSON.parse(receipt.preparedJSON) as NativePreparedInboxWrite;
-            const undo = nativeInboxUndoOffer(prepared);
-            return { ok: true, value: result(entry, null, receipt.committed
-                ? { message: formatProcessInboxCommitMessage(t, receipt.committed, receipt.title),
-                    undoLabel: tFallback(t, 'common.undo', 'Undo'), ...(undo ? { undo } : {}) } : null) };
-        },
-
-
         endInboxProcessing(input: { sessionId: string }): NativeHostResult<null> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -4574,7 +3829,6 @@ function createInboxProcessingMethods(deps: InboxProcessingDeps) {
         },
     };
 }
-
 
 export type NativeListToast<Action> = {
     tone: 'success' | 'info';
@@ -4597,7 +3851,6 @@ export type NativeContextsChip = {
     selected: boolean;
 
     next: { tokens: string[]; matchMode: ContextOrTagMatchMode };
-
 
     additive?: { label: string; next: { tokens: string[]; matchMode: ContextOrTagMatchMode } };
 };
@@ -4642,7 +3895,6 @@ export type NativeContextsView = {
     } | null;
 };
 
-
 export type NativeContextsAction =
     | { type: 'setTaskStatus'; taskId: string; status: TaskStatus; taskRevision: string }
     | { type: 'moveTasks'; taskIds: string[]; status: TaskStatus; taskRevisions: NativeRevisions }
@@ -4650,7 +3902,6 @@ export type NativeContextsAction =
     | { type: 'trashTask'; taskId: string; taskRevision: string }
     | { type: 'trashTasks'; taskIds: string[]; taskRevisions: NativeRevisions }
     | { type: 'restoreTasks'; taskIds: string[]; taskRevisions: NativeRevisions };
-
 
 export type NativeArchiveParams = {
     segment?: ArchiveSegment;
@@ -4662,7 +3913,6 @@ export type NativeArchiveParams = {
     filterSheetOpen?: boolean;
     collapsedGroupIds?: string[];
 };
-
 
 export type NativeArchiveSelectAll = {
 
@@ -4740,7 +3990,6 @@ export type NativeArchiveView = {
     confirmations: { trashTask: ListConfirmation; trashTasks: ListConfirmation };
 };
 
-
 export type NativeArchiveAction =
     | { type: 'moveToInbox'; taskId: string; taskRevision: string }
     | { type: 'moveTasksToInbox'; taskIds: string[]; taskRevisions: NativeRevisions }
@@ -4769,7 +4018,6 @@ export type NativeTrashView = {
     total: number;
     items: NativeTrashItem[];
 
-
     selected: { taskIds: string[]; projectIds: string[]; taskRevisions?: NativeRevisions; projectRevisions?: NativeRevisions };
     empty: ReturnType<typeof getTrashEmptyState> | null;
     labels: ReturnType<typeof getTrashRowLabels> & { done: string; clearAll: string; selectAll: string; restoreSelected: string; deleteSelected: string; selected: string };
@@ -4778,14 +4026,12 @@ export type NativeTrashView = {
     emptyTrash: { revision: string; taskCount: number; projectCount: number; confirmation: ListConfirmation } | null;
 };
 
-
 export type NativeTrashAction =
     | { type: 'restoreItem'; kind: 'task' | 'project'; id: string; revision: string }
     | { type: 'restoreItems'; taskIds: string[]; projectIds: string[]; taskRevisions: NativeRevisions; projectRevisions: NativeRevisions }
     | { type: 'purgeItem'; kind: 'task' | 'project'; id: string; revision: string }
     | { type: 'purgeItems'; taskIds: string[]; projectIds: string[]; taskRevisions: NativeRevisions; projectRevisions: NativeRevisions }
     | { type: 'emptyTrash'; revision: string };
-
 
 type ResolvedArchiveAction = Exclude<NativeArchiveAction, { selectAll: NativeArchiveSelectAll }>;
 type ListActionOutcome<Action> = NativeHostResult<NativeListActionResult<Action>> | NativeUnsavedWrite<NativeListActionResult<Action>>;
@@ -4818,7 +4064,6 @@ const isWindow = (input: { offset?: unknown; limit?: unknown; revision?: unknown
     && (input.revision === undefined || typeof input.revision === 'string')
     && ((input.offset as number) === 0 || typeof input.revision === 'string')
 );
-
 
 const readArchiveParams = (input: Record<string, unknown>) => {
     const filters = readFilterState(input.filters);
@@ -4879,7 +4124,6 @@ function createListViewMethods(deps: ListViewDeps) {
     };
     const projectTitles = () => new Map(useTaskStore.getState().projects.map((project) => [project.id, project.title]));
 
-
     const buildTrash = (revision: string) => cached('trash', revision, () => {
         const { state, areaById, projectById, selection } = areaScope();
         const tasks = selectTrashedTasks(state._allTasks, selection, projectById, areaById);
@@ -4889,7 +4133,6 @@ function createListViewMethods(deps: ListViewDeps) {
             taskIds: new Set(tasks.map((task) => task.id)), projectIds: new Set(projects.map((project) => project.id)),
             projectById: new Map(projects.map((project) => [project.id, project])), titles: projectTitles() };
     });
-
 
     const write = runStoreWrite;
     const liveTask = (id: unknown): Task | undefined => {
@@ -4914,7 +4157,6 @@ function createListViewMethods(deps: ListViewDeps) {
     const doneToast = <Action,>(count: number, t: (key: string) => string): NativeListToast<Action> => (
         { tone: 'success', title: t('common.done'), message: tasksCountMessage(count, t), undo: null }
     );
-
 
     const performTaskAction = async (
         screen: 'contexts' | 'archive',
@@ -4965,7 +4207,6 @@ function createListViewMethods(deps: ListViewDeps) {
         }
     };
 
-
     const buildArchive = (params: ArchiveParams, revision: string) => cached('archive', JSON.stringify([revision, params]), () => {
         const t = deps.t();
         const { state, areaById, projectById, selection } = areaScope();
@@ -4999,7 +4240,6 @@ function createListViewMethods(deps: ListViewDeps) {
             titles: projectTitles(),
         };
     });
-
 
     const resolveSelectAll = (selectAll: unknown): { ids: string[]; current: boolean } | NativeHostResult<never> => {
         const params = isObjectRecord(selectAll) && isObjectRecord(selectAll.params) && selectAll.params.filterEdit === undefined
@@ -5232,7 +4472,6 @@ function createListViewMethods(deps: ListViewDeps) {
                             return fail('INVALID_INPUT', 'A bulk status and tasks that exist, with the revision the view showed for each, are required');
                         }
 
-
                         const moving = action.taskIds.filter((id) => liveTask(id)?.status !== action.status);
 
                         if (moving.length === 0) return { ok: true, value: { changed: false, toast: doneToast(action.taskIds.length, t) } };
@@ -5271,7 +4510,6 @@ function createListViewMethods(deps: ListViewDeps) {
                 }
             });
         },
-
 
         getArchiveView(input: NativeArchiveParams & {
             selectedIds?: string[]; selectAll?: { except?: string[] };
@@ -5313,7 +4551,6 @@ function createListViewMethods(deps: ListViewDeps) {
                     };
                 }
                 if (entry.type === 'section') {
-
 
                     const month = /^completedDate:(\d{4})-(\d{2})$/.exec(entry.id);
                     const title = month ? formatDate(new Date(Number(month[1]), Number(month[2]) - 1, 1), 'LLLL yyyy', entry.title) : entry.title;
@@ -5379,34 +4616,6 @@ function createListViewMethods(deps: ListViewDeps) {
             } };
         },
 
-
-        getArchiveTaskSelection(input: {
-            params: Omit<NativeArchiveParams, 'filterEdit'>; revision: string;
-        }): NativeHostResult<{ taskIds: string[]; taskRevisions: NativeRevisions }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const params = isObjectRecord(input) && isNativeJsonWithinBytes(input)
-                && Object.keys(input).length === 2 && isObjectRecord(input.params)
-                && Object.keys(input.params).every((key) => ['segment', 'sortBy', 'groupBy', 'filters', 'filterSheetOpen', 'collapsedGroupIds'].includes(key))
-                ? readArchiveParams(input.params) : null;
-            if (!params || params.segment !== 'tasks' || typeof input.revision !== 'string') {
-                return fail('INVALID_INPUT', 'The displayed Archive Tasks options and revision are required');
-            }
-            const revision = deps.revision(new Date());
-            if (input.revision !== revision) return fail('STALE_REVISION', 'Archive changed; refresh before selecting all');
-            const taskIds = buildArchive(params, revision).visibleIds;
-            if (!isIdList(taskIds, true) || taskIds.some((id) => id.length > 500)) {
-                return fail('INVALID_INPUT', 'Archive selection exceeds the supported task limit');
-            }
-            const result = { taskIds: [...taskIds], taskRevisions: taskRevisionsOf(taskIds) };
-            if (Object.values(result.taskRevisions).some((revision) => !revision || revision.length > 200)
-                || !isNativeJsonWithinBytes(result)) {
-                return fail('INVALID_INPUT', 'Too many tasks to select together; narrow the filters and try again');
-            }
-            return { ok: true, value: result };
-        },
-
-
         getArchiveFilterTokens(input: {
             params?: Omit<NativeArchiveParams, 'filterEdit'>; query?: string; offset: number; limit: number; revision: string;
         }): NativeHostResult<{ version: typeof NATIVE_HOST_CONTRACT_VERSION; revision: string } & NativeWindow<TokenOption>> {
@@ -5428,7 +4637,6 @@ function createListViewMethods(deps: ListViewDeps) {
                 value: { version: NATIVE_HOST_CONTRACT_VERSION, revision, total: matches.length, items: matches.slice(input.offset, input.offset + input.limit) },
             };
         },
-
 
         async runArchiveAction(input: { requestId: string; action: NativeArchiveAction }): Promise<NativeHostResult<NativeListActionResult<NativeArchiveAction>>> {
             const ready = deps.readiness();
@@ -5557,7 +4765,6 @@ function createListViewMethods(deps: ListViewDeps) {
                         }
                 )),
 
-
                 selected: replayTokensRequired() ? {
                     ...view.selected,
                     taskRevisions: taskRevisionsOf(view.selected.taskIds),
@@ -5587,27 +4794,6 @@ function createListViewMethods(deps: ListViewDeps) {
                 },
             } };
         },
-
-
-        getTrashSelection(input: { revision: string }): NativeHostResult<{
-            taskIds: string[]; projectIds: string[]; taskRevisions: NativeRevisions; projectRevisions: NativeRevisions;
-        }> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || Object.keys(input).length !== 1 || typeof input.revision !== 'string'
-                || !input.revision || !isNativeJsonWithinBytes(input)) return fail('INVALID_INPUT', 'The displayed Trash revision is required');
-            const revision = deps.revision(new Date());
-            if (input.revision !== revision) return fail('STALE_REVISION', 'Trash changed; refresh before selecting all');
-            const view = buildTrash(revision), taskIds = [...view.taskIds], projectIds = [...view.projectIds];
-            if (taskIds.length + projectIds.length > 10_000 || !isIdList(taskIds, true) || !isIdList(projectIds, true)
-                || taskIds.some((id) => id.length > 500) || projectIds.some((id) => id.length > 200))
-                return fail('INVALID_INPUT', 'Too many Trash items to select together; narrow the Area filter');
-            const result = { taskIds, projectIds, taskRevisions: taskRevisionsOf(taskIds),
-                projectRevisions: Object.fromEntries(view.projects.map((project) => [project.id, revisionOf(project)])) };
-            if ([...Object.values(result.taskRevisions), ...Object.values(result.projectRevisions)].some((value) => !value || value.length > 200)
-                || !isNativeJsonWithinBytes(result)) return fail('INVALID_INPUT', 'Trash selection is too large; narrow the Area filter');
-            return { ok: true, value: result };
-        },
-
 
         async runTrashAction(input: { requestId: string; action: NativeTrashAction }): Promise<NativeHostResult<NativeListActionResult<NativeTrashAction>>> {
             const ready = deps.readiness();
@@ -5670,7 +4856,6 @@ function createListViewMethods(deps: ListViewDeps) {
                 }
             });
         },
-
 
         getHistoryView(input: { tab?: string | null } = {}): NativeHostResult<{ tab: HistoryTab; tabs: { id: HistoryTab; label: string; selected: boolean }[] }> {
             const ready = deps.readiness();

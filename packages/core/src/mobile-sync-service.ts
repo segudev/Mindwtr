@@ -1,33 +1,26 @@
-
-
-
 import type { AppData, Attachment } from './types';
 import type { SqliteReadToken, SqliteStaleOption } from './sqlite-adapter';
-import { SYNC_ENCRYPTION_LOG_EVENTS, buildSyncEncryptionActivationExtra, buildSyncEncryptionErrorExtra, buildSyncEncryptionRemoteReadExtra, buildSyncEncryptionStateExtra, type SyncEncryptionStateDecision } from './sync-encryption-diagnostics';
-import { buildSyncLocationScope, isSyncEncryptionPartlyEncryptedError, markRemoteEncryptionDiscovered, SyncEncryptionPartlyEncryptedError, markRemotePlaintextDiscovered, restoreVerifiedRemoteEncryption, syncEncryptedArtifactName, SyncEncryptionRemoteConflictError, SyncEncryptionRemotePlaintextError, SYNC_ENCRYPTION_PLAINTEXT_CHOICE_PENDING, SyncEncryptionRemoteVersionUnavailableError, SyncEncryptionTerminalError, SyncEncryptionTransitionIncompleteError, type SyncEncryptionState } from './sync-encryption';
+import { SYNC_ENCRYPTION_LOG_EVENTS, buildSyncEncryptionActivationExtra, buildSyncEncryptionErrorExtra, buildSyncEncryptionStateExtra, type SyncEncryptionStateDecision } from './sync-encryption-diagnostics';
+import { buildSyncLocationScope, isSyncEncryptionPartlyEncryptedError, SyncEncryptionPartlyEncryptedError, SyncEncryptionRemoteConflictError, SyncEncryptionRemotePlaintextError, SYNC_ENCRYPTION_PLAINTEXT_CHOICE_PENDING, SyncEncryptionTerminalError, SyncEncryptionTransitionIncompleteError, type SyncEncryptionState } from './sync-encryption';
 import { SyncEncryptionNoKeyError, SyncEncryptionStateUnavailableError, type SyncEncryptionStateStore } from './sync-encryption-local-state';
 import type { SyncCryptoPrimitives, SyncKeyMaterial } from './sync-crypto';
 import type { AttachmentTransferAdmission } from './attachment-transfer';
 import { clearAttachmentUploadGiveUps } from './attachment-upload-refusal';
 import { UNREACHABLE_ATTACHMENTS_KEY } from './unreachable-attachments';
 import type { SyncEncryptionService } from './sync-encryption-service';
-import { acquireSyncRemoteMutationFence, SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS } from './sync-remote-fence';
-import { createDropboxSyncRemoteMutationFencePort, createWebdavSyncRemoteMutationFencePort, webdavMutationFenceUrl } from './sync-remote-fence-providers';
 import { clearIdleSyncCycleSnapshot, runSharedSyncCycle } from './sync-run';
-import { SyncRemoteWriteConflict, type SyncEncryptionPosture, type SyncFollowUpReason, type SyncRunDiagnosticEvent, type SyncRunNotifier, type SyncRunPlatformHooks, type SyncRunResult, type SyncRunStorage } from './sync-run-ports';
+import { SyncRemoteWriteConflict, type SyncFollowUpReason, type SyncRunDiagnosticEvent, type SyncRunNotifier, type SyncRunPlatformHooks, type SyncRunResult, type SyncRunStorage } from './sync-run-ports';
 import { createSyncBackendIO, type FileSyncReadResult, type SyncBackendContext, type SyncTransport } from './sync-backend-io';
 import type { SyncBackendIO } from './sync-run-ports';
 import { createSyncOrchestrator } from './sync-orchestrator';
 import { syncResultCycleStartChangeAt, syncResultUploadedChangeAt } from './mobile-sync-triggers';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
 import { runSerializedSyncDocumentOperation } from './data-transfer-transaction';
-import { isRetryableError, isRetryableWebdavReadError, isWebdavInvalidJsonError, withRetry } from './retry-utils';
+import { withRetry } from './retry-utils';
 import { cloudGetJson, cloudHeadJson, cloudPutJson } from './cloud';
-import { probeWebdavSyncCompatibility, webdavGetSyncDocument, webdavHeadFile, webdavPutSyncDocument } from './webdav';
-import { deleteDropboxFileVersioned, downloadDropboxAppData, DropboxFileNotFoundError, getDropboxAppDataMetadata, getDropboxFileMetadata, isDropboxUnauthorizedError, uploadDropboxAppData } from './dropbox';
-import { hasPendingSyncSideEffects, injectExternalCalendars as injectExternalCalendarsForSync, normalizeCloudUrl, normalizeWebdavUrl, persistExternalCalendars as persistExternalCalendarsForSync } from './sync-helpers';
+import { hasPendingSyncSideEffects, injectExternalCalendars as injectExternalCalendarsForSync, normalizeCloudUrl,  persistExternalCalendars as persistExternalCalendarsForSync } from './sync-helpers';
 import { buildFastSyncScope, parseFastSyncState, serializeFastSyncState, type FastSyncState } from './sync-fast-sync';
-import { CLOUD_PROVIDER_DROPBOX, CLOUD_PROVIDER_SELF_HOSTED, applySyncedDataToStore, captureInMemoryAppDataSnapshot, createAbortableFetch, getInMemoryAppDataSnapshot, loadLeavesStorePass, prepareSyncedDataPublishPass, normalizeCloudProvider as normalizeCoreCloudProvider, type CloudProvider } from './sync-client-helpers';
+import {  CLOUD_PROVIDER_SELF_HOSTED, applySyncedDataToStore, captureInMemoryAppDataSnapshot, createAbortableFetch, getInMemoryAppDataSnapshot, loadLeavesStorePass, prepareSyncedDataPublishPass, normalizeCloudProvider as normalizeCoreCloudProvider, type CloudProvider } from './sync-client-helpers';
 import { buildSyncPayloadSurfaceTraceExtra, buildSyncPayloadTraceExtra, isSyncPayloadTraceEnabled, SYNC_TRACE_EVENT_MESSAGES } from './sync-payload-trace';
 import { isDeviceOfflineSyncError, isLikelyOfflineSyncError, isRemoteSyncBackend, SYNC_FILE_NAME, SyncFileLockUnavailableError, type SyncBackend } from './sync-service-utils';
 import { summarizeTaskLifecycleCounts } from './task-utils';
@@ -35,42 +28,28 @@ import { decodeUriSafe } from './async-utils';
 import { flushPendingSave, lastStoreLoadWasRecovery, sameStoreData, storeDataOf, useTaskStore } from './store';
 import { getStoreListenerCount } from './store-notify-profiler';
 import { createSlicer, runSliced, type CooperativePass } from './cooperative';
-import { isSandboxMode, isWorkspaceTransitionActive } from './sandbox';
 import { performSyncCycle } from './sync';
 import { isSecretConfigKey } from './sync-secret-storage';
 import { traceSectionAsync } from './perf-trace';
 import { redactSyncText } from './sync-settings-model';
-import { createWebdavSyncRateLimitController } from './sync-rate-limit';
-import type { WebdavCapabilityProofStore } from './webdav-capability-proof';
-import type { DropboxAccessTokenResolution, DropboxAuthTokens } from './dropbox-auth-tokens';
 import {
   CLOUD_ALLOW_INSECURE_HTTP_KEY,
-  CLOUD_PROVIDER_KEY,
   CLOUD_TOKEN_KEY,
   CLOUD_URL_KEY,
-  DROPBOX_LAST_REV_KEY,
   FAST_SYNC_STATE_KEY,
   SYNC_BACKEND_KEY,
   SYNC_PATH_BOOKMARK_KEY,
   SYNC_PATH_KEY,
-  WEBDAV_ALLOW_INSECURE_HTTP_KEY,
-  WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY,
-  WEBDAV_PASSWORD_KEY,
-  WEBDAV_URL_KEY,
-  WEBDAV_USERNAME_KEY,
   type SyncKeyValueStoragePort,
 } from './sync-storage-keys';
 import {
   classifySyncFailure,
-  coerceSupportedBackend,
   formatMobileSyncErrorMessage as formatSyncErrorMessage,
   getMobileCloudRequestOptions,
-  getMobileWebDavRequestOptions,
   isLikelyFilePath,
   normalizeFileSyncPath,
   resolveBackend,
 } from './mobile-sync-utils';
-
 
 const isSyncEncryptionError = (error: unknown): boolean =>
   error instanceof SyncEncryptionNoKeyError
@@ -82,9 +61,6 @@ const isSyncEncryptionError = (error: unknown): boolean =>
 
 const DEFAULT_SYNC_TIMEOUT_MS = 30_000;
 const MOBILE_SYNC_UNANSWERED_ERROR = 'The sync server did not answer';
-const WEBDAV_RETRY_OPTIONS = { maxAttempts: 5, baseDelayMs: 2000, maxDelayMs: 30_000 };
-const WEBDAV_READ_RETRY_OPTIONS = { ...WEBDAV_RETRY_OPTIONS, shouldRetry: isRetryableWebdavReadError };
-const DROPBOX_RETRY_OPTIONS = { maxAttempts: 3, baseDelayMs: 1000, maxDelayMs: 8000 };
 const SYNC_CONFIG_CACHE_TTL_MS = 30_000;
 const LOCAL_SYNC_STATUS_KEY = '@mindwtr_local_sync_status_v1';
 
@@ -97,20 +73,15 @@ const INVALID_CONFIG_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
 type MobileSyncActivityState = 'idle' | 'syncing';
 type MobileSyncActivityListener = (state: MobileSyncActivityState) => void;
 
-
 type MobileSyncOfflineCause = 'network' | 'request';
 type MobileSyncResult = SyncRunResult & { offlineCause?: MobileSyncOfflineCause; activationProof?: 'remote-encrypted-no-key' | 'remote-plaintext' };
-export type MobileWebDavSyncConfig = { url: string; username: string; password: string; allowInsecureHttp?: boolean; allowWeakFingerprint?: boolean };
 export type MobileCloudSyncConfig = { url: string; token: string; allowInsecureHttp?: boolean };
-export type MobileDropboxSyncCredentials = { tokens: DropboxAuthTokens };
 export type MobileSyncConfigOverride = {
   backend: SyncBackend;
   syncPath?: string;
   syncPathBookmark?: string | null;
-  webdav?: MobileWebDavSyncConfig;
   cloudProvider?: CloudProvider;
   cloud?: MobileCloudSyncConfig;
-  dropbox?: MobileDropboxSyncCredentials;
 };
 
 const sanitizeConfigValue = (value: unknown): string | null => {
@@ -153,7 +124,6 @@ const buildSyncDataDiagnostics = (data: AppData | null | undefined): Record<stri
     for (const context of task.contexts) contexts.add(context);
     for (const tag of task.tags) tags.add(tag);
   }
-
 
   const lifecycle = summarizeTaskLifecycleCounts(data.tasks);
   return {
@@ -226,12 +196,10 @@ type MobileSyncRequest = {
 type MobileRequestFollowUp = (nextArg?: MobileSyncRequest) => void;
 type MobileRequestFollowUpAfter = (delayMs: number, nextArg?: MobileSyncRequest) => void;
 
-
 const MIN_FOLLOW_UP_DELAY_MS = 1_000;
 
 const FOLLOW_UP_QUIET_MS = 2_000;
 const MAX_FOLLOW_UP_DELAY_MS = 5 * 60_000;
-
 
 export type MobileSyncNetworkState = {
   isConnected?: boolean | null;
@@ -239,14 +207,12 @@ export type MobileSyncNetworkState = {
   isAirplaneModeEnabled?: unknown;
 };
 
-
 export type MobileSyncNetworkPort = {
   getState(): Promise<MobileSyncNetworkState>;
   subscribe(listener: (state: MobileSyncNetworkState) => void): { remove?: () => void };
 };
 
 export type MobileSyncLogContext = { scope?: string; extra?: Record<string, string>; force?: boolean };
-
 
 export type MobileSyncLogPort = {
   info(message: string, context?: MobileSyncLogContext): unknown;
@@ -263,7 +229,6 @@ export type MobileSyncFileAccessOptions = {
   expectedFingerprint?: string;
   material?: SyncKeyMaterial | null;
 };
-
 
 export type MobileSyncFileSyncPort<Lease> = {
   readVersioned(path: string, options: MobileSyncFileAccessOptions): Promise<FileSyncReadResult>;
@@ -283,44 +248,20 @@ type AttachmentPassResult = Promise<AppData | boolean | null | undefined>;
 export type MobileSyncAttachmentCleanupOptions = {
   appData: AppData;
   backend: SyncBackend;
-  webdavConfig: MobileWebDavSyncConfig | null;
   cloudConfig: MobileCloudSyncConfig | null;
   cloudProvider: CloudProvider;
   fetcher: typeof fetch;
   ensureLocalSnapshotFresh: () => void;
-  assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>;
-  deleteDropboxAttachment: (cloudKey: string, ensureBeforeProviderDelete: () => void) => Promise<void>;
-  isRemoteMissingError: (error: unknown) => boolean;
   logSyncInfo: (message: string, extra?: Record<string, string>) => void;
   logSyncWarning: (message: string, error?: unknown) => void;
 };
 
-
 export type MobileSyncAttachmentsPort = {
-  syncWebdav(data: AppData, config: MobileWebDavSyncConfig, signal: AbortSignal, options: {
-    activationProbe: boolean;
-    activationContinuation?: boolean;
-    phase?: 'prepare' | 'post-merge';
-    assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>;
-    onTransferBatchDeferred?: () => void;
-    material?: SyncKeyMaterial;
-    transferAdmission?: AttachmentTransferAdmission;
-  }): AttachmentPassResult;
   syncCloud(data: AppData, config: MobileCloudSyncConfig, options: {
     activationProbe: boolean;
     assertCurrent: () => void;
-    assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>;
     phase?: 'prepare' | 'post-merge';
     signal: AbortSignal;
-    transferAdmission?: AttachmentTransferAdmission;
-  }): AttachmentPassResult;
-  syncDropbox(data: AppData, clientId: string, fetcher: typeof fetch, options: {
-    activationProbe: boolean;
-    phase?: 'prepare' | 'post-merge';
-    resolveAccessToken: (forceRefresh: boolean) => Promise<string>;
-    signal: AbortSignal;
-    assertRemoteMutationFenceHeld?: (minRemainingMs?: number) => Promise<void>;
-    material?: SyncKeyMaterial;
     transferAdmission?: AttachmentTransferAdmission;
   }): AttachmentPassResult;
   syncFile(data: AppData, syncPath: string, signal: AbortSignal, options: {
@@ -335,31 +276,7 @@ export type MobileSyncAttachmentsPort = {
   hasPendingWork(data: AppData, options: { contentCheckEnabled?: boolean }): Promise<boolean>;
   runCleanup(options: MobileSyncAttachmentCleanupOptions): Promise<{ appData: AppData; shouldInvalidateFastSyncState: boolean }>;
 
-  clearDownloadBackoff?(): void;
 };
-
-
-export type MobileSyncCloudKitPort = {
-  isAvailable(): boolean;
-  ensureReady(options: { signal: AbortSignal }): Promise<void>;
-  read(options: { signal: AbortSignal }): Promise<AppData | null>;
-  write(data: AppData, options: { signal: AbortSignal }): Promise<void>;
-  commitReadPosition?(): Promise<void>;
-  syncAttachments(data: AppData, signal: AbortSignal, options: {
-    activationProbe: boolean;
-    phase?: 'prepare' | 'post-merge';
-  }): AttachmentPassResult;
-};
-
-
-export type MobileSyncDropboxAuthPort = {
-  isConnected(): Promise<boolean>;
-  getValidAccessToken(clientId: string, fetcher: typeof fetch): Promise<string>;
-  forceRefreshAccessToken(clientId: string, fetcher: typeof fetch): Promise<string>;
-  getValidAccessTokenForTokens(clientId: string, tokens: DropboxAuthTokens, fetcher: typeof fetch): Promise<DropboxAccessTokenResolution>;
-  forceRefreshAccessTokenForTokens(clientId: string, tokens: DropboxAuthTokens, fetcher: typeof fetch): Promise<DropboxAccessTokenResolution>;
-};
-
 
 export type MobileSyncEncryptionPort = Pick<
   SyncEncryptionStateStore,
@@ -373,75 +290,34 @@ export type MobileSyncEncryptionPort = Pick<
   | 'syncEncryptionLocalState'
 > & {
 
-
   probeLocationCiphertext?: (target?: Parameters<SyncEncryptionService['probeSyncLocationCiphertext']>[0]) => Promise<'plaintext' | 'encrypted' | 'mixed'>;
 };
-
 
 export type MobileSyncCoreFunctions = {
   useTaskStore: Pick<typeof useTaskStore, 'getState' | 'setState'>;
   flushPendingSave: typeof flushPendingSave;
   getInMemoryAppDataSnapshot: typeof getInMemoryAppDataSnapshot;
-  isSandboxMode: typeof isSandboxMode;
-  isWorkspaceTransitionActive: typeof isWorkspaceTransitionActive;
   performSyncCycle: typeof performSyncCycle;
   withRetry: typeof withRetry;
-  probeWebdavSyncCompatibility: typeof probeWebdavSyncCompatibility;
-  webdavGetSyncDocument: typeof webdavGetSyncDocument;
-  webdavPutSyncDocument: typeof webdavPutSyncDocument;
-  webdavHeadFile: typeof webdavHeadFile;
   cloudGetJson: typeof cloudGetJson;
   cloudPutJson: typeof cloudPutJson;
   cloudHeadJson: typeof cloudHeadJson;
-  acquireSyncRemoteMutationFence: typeof acquireSyncRemoteMutationFence;
-  createWebdavSyncRemoteMutationFencePort: typeof createWebdavSyncRemoteMutationFencePort;
-  createDropboxSyncRemoteMutationFencePort: typeof createDropboxSyncRemoteMutationFencePort;
-  downloadDropboxAppData: typeof downloadDropboxAppData;
-  uploadDropboxAppData: typeof uploadDropboxAppData;
-  getDropboxAppDataMetadata: typeof getDropboxAppDataMetadata;
-  getDropboxFileMetadata: typeof getDropboxFileMetadata;
-  deleteDropboxFileVersioned: typeof deleteDropboxFileVersioned;
 };
 
 const CORE_FUNCTIONS: MobileSyncCoreFunctions = {
   useTaskStore,
   flushPendingSave,
   getInMemoryAppDataSnapshot,
-  isSandboxMode,
-  isWorkspaceTransitionActive,
   performSyncCycle,
   withRetry,
-  probeWebdavSyncCompatibility,
-  webdavGetSyncDocument,
-  webdavPutSyncDocument,
-  webdavHeadFile,
   cloudGetJson,
   cloudPutJson,
   cloudHeadJson,
-  acquireSyncRemoteMutationFence,
-  createWebdavSyncRemoteMutationFencePort,
-  createDropboxSyncRemoteMutationFencePort,
-  downloadDropboxAppData,
-  uploadDropboxAppData,
-  getDropboxAppDataMetadata,
-  getDropboxFileMetadata,
-  deleteDropboxFileVersioned,
-};
-
-const CLOUDKIT_UNAVAILABLE: MobileSyncCloudKitPort = {
-  isAvailable: () => false,
-  ensureReady: async () => {
-    throw new Error('CloudKit is not available on this platform');
-  },
-  read: async () => null,
-  write: async () => undefined,
-  syncAttachments: async () => false,
 };
 
 export type MobileSyncServiceHost<Lease> = {
 
   allowQueuedFollowUp?: boolean;
-
 
   sliceYield?(): Promise<void>;
 
@@ -454,7 +330,6 @@ export type MobileSyncServiceHost<Lease> = {
 
     isFossBuild: boolean;
 
-    dropboxAppKey(): string;
   };
   network: MobileSyncNetworkPort;
 
@@ -475,11 +350,8 @@ export type MobileSyncServiceHost<Lease> = {
   fetch: typeof fetch;
   crypto: SyncCryptoPrimitives;
   encryption: MobileSyncEncryptionPort;
-  ensureWebdavCapabilityProof: WebdavCapabilityProofStore['ensureWebdavCapabilityProof'];
-  dropboxAuth: MobileSyncDropboxAuthPort;
   fileSync: MobileSyncFileSyncPort<Lease>;
   attachments: MobileSyncAttachmentsPort;
-  cloudKit?: MobileSyncCloudKitPort;
   core?: Partial<MobileSyncCoreFunctions>;
 };
 
@@ -492,10 +364,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
   let fatalCleanupError: NativeAttachmentCleanupUnconfirmedError | null = null;
   const core: MobileSyncCoreFunctions = { ...CORE_FUNCTIONS, ...host.core };
-  const cloudKit = host.cloudKit ?? CLOUDKIT_UNAVAILABLE;
   const syncConfigCache = new Map<string, { value: string | null; readAt: number }>();
-  const dropboxSyncEnabled = !host.platform.isFossBuild;
-
 
   const cycleSecrets = new Set<string>();
   const rememberSecret = (secret: string | null | undefined): void => {
@@ -513,7 +382,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     Object.defineProperty(copy, 'stack', { value: error.stack === undefined ? undefined : redact(error.stack), writable: true, configurable: true });
     return copy;
   };
-
 
   const FAILURE_KIND_WORDS: Partial<Record<string, string>> = {
     auth: 'unauthorized',
@@ -573,7 +441,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     extra: Record<string, string> = {},
   ): void => {
     try {
-      if (core.isSandboxMode() && !isSyncPayloadTraceEnabled(core.useTaskStore.getState().settings)) return;
+      
       const requestClass = request.activationProbe ? 'probe' : request.manual ? 'manual' : 'auto';
       const receipt = `${reason}:${requestClass}:${extra.comparison ?? ''}`;
       if (followUpReceipts.has(receipt)) return;
@@ -585,10 +453,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       })).catch(() => {});
     } catch {                                                    }
   };
-
-  const resolveCloudProvider = (value: string | null): CloudProvider => (
-    normalizeCoreCloudProvider(value, { allowDropbox: dropboxSyncEnabled })
-  );
 
   const externalCalendarProvider = {
     load: () => host.externalCalendars.load(),
@@ -673,7 +537,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     }));
   };
 
-
   const readTokens = new WeakMap<AppData, SqliteReadToken>();
   const mergeLocalSyncStatus = async (data: AppData): Promise<AppData> => {
     const status = await readLocalSyncStatus();
@@ -690,7 +553,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
   let mobileSyncActivityState: MobileSyncActivityState = 'idle';
   const mobileSyncActivityListeners = new Set<MobileSyncActivityListener>();
   const mobileSyncDrainListeners = new Set<() => void>();
-  const webdavSyncRateLimitController = createWebdavSyncRateLimitController();
   let activeMobileSyncAbortController: AbortController | null = null;
 
   let activeMobileSyncAbortReason: 'lifecycle' | 'deadline' | 'unanswered' | null = null;
@@ -719,7 +581,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
   const waitForMobileSyncIdle = async (): Promise<void> => {
     if (fatalCleanupError) throw fatalCleanupError;
-    if (core.isSandboxMode()) return;
+    
     const isDrained = () => {
       const state = mobileSyncOrchestrator.getState();
       return !state.inFlight && !state.queued;
@@ -763,10 +625,8 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     return value;
   };
 
-
   const clearMobileSyncConfigCache = (): void => {
     syncConfigCache.clear();
-    host.attachments.clearDownloadBackoff?.();
     clearAttachmentUploadGiveUps();
   };
 
@@ -818,12 +678,11 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
   };
 
   const getSupportedBackend = (rawBackend: string | null): SyncBackend =>
-    coerceSupportedBackend(resolveBackend(rawBackend), cloudKit.isAvailable());
-
+    resolveBackend(rawBackend);
 
   async function getMobileSelectedSyncBackend(): Promise<SyncBackend> {
     if (fatalCleanupError) throw fatalCleanupError;
-    if (core.isSandboxMode()) return 'off';
+    
     const raw = (await readConfigValue(SYNC_BACKEND_KEY, false))?.trim() ?? null;
     const backend = resolveBackend(raw);
 
@@ -833,7 +692,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
   async function getMobileSyncConfigurationStatus(): Promise<{ backend: SyncBackend; configured: boolean; cloudProvider?: CloudProvider }> {
     if (fatalCleanupError) throw fatalCleanupError;
-    if (core.isSandboxMode()) return { backend: 'off', configured: false };
+    
     const rawBackend = (await readConfigValue(SYNC_BACKEND_KEY, false))?.trim() ?? null;
     const backend: SyncBackend = getSupportedBackend(rawBackend);
 
@@ -844,24 +703,8 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       const syncPath = (await readConfigValue(SYNC_PATH_KEY, false))?.trim();
       return { backend, configured: Boolean(syncPath) };
     }
-    if (backend === 'webdav') {
-      const webdavUrl = (await readConfigValue(WEBDAV_URL_KEY, false))?.trim();
-      return { backend, configured: Boolean(webdavUrl) };
-    }
-    if (backend === 'cloudkit') {
 
-      return { backend, configured: cloudKit.isAvailable() };
-    }
-
-    const cloudProvider = resolveCloudProvider((await readConfigValue(CLOUD_PROVIDER_KEY, false))?.trim() ?? null);
-    if (cloudProvider === CLOUD_PROVIDER_DROPBOX) {
-      const dropboxConnected = await host.dropboxAuth.isConnected().catch(() => false);
-      return {
-        backend,
-        cloudProvider,
-        configured: dropboxSyncEnabled && host.platform.dropboxAppKey().length > 0 && dropboxConnected,
-      };
-    }
+    const cloudProvider = normalizeCoreCloudProvider();
 
     const cloudUrl = (await readConfigValue(CLOUD_URL_KEY, false))?.trim();
     const cloudToken = (await readConfigValue(CLOUD_TOKEN_KEY, false))?.trim();
@@ -906,7 +749,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     return false;
   };
 
-
   class MobileSyncRun {
     private readonly backend: SyncBackend;
     private readonly syncPathOverride: string | undefined;
@@ -921,15 +763,8 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
     private lastStep = 'init';
 
-    private async commitCloudKitReadPosition(): Promise<void> {
-      if (!this.cloudKitReadPositionPending || this.activationProbe) return;
-      this.cloudKitReadPositionPending = false;
-      await cloudKit.commitReadPosition?.();
-    }
-
     private lastPreparedPublish: { data: AppData; storeData: readonly unknown[] } | null = null;
     uploadedChangeAt: number | null = null;
-    private cloudKitReadPositionPending = false;
     private readonly syncDiagnosticStartedAt = Date.now();
     private syncDiagnosticPhaseStartedAt = this.syncDiagnosticStartedAt;
     private attachmentPrepareStartedAt = this.syncDiagnosticStartedAt;
@@ -944,44 +779,27 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     private readonly requestAbortController = new AbortController();
     private readonly fetchWithAbort = createAbortableFetch(host.fetch, { baseSignal: this.requestAbortController.signal });
 
-    private webdavConfig: MobileWebDavSyncConfig | null = null;
     private cloudConfig: MobileCloudSyncConfig | null = null;
     private cloudProvider: CloudProvider = CLOUD_PROVIDER_SELF_HOSTED;
-    private dropboxClientId = '';
-    private dropboxLastRev: string | null = null;
     private fileSyncPath: string | null = null;
     private fileSyncBookmark: string | null = null;
     private fileSyncLease: Lease | null = null;
     private activationProof: MobileSyncResult['activationProof'];
-    private allowLegacyWebdavPlaintext = false;
-
-
-    private syncEncryptionOff = false;
-
 
     private encryptionMaterial: SyncKeyMaterial | null = null;
 
-
     private locationScope: string | null = null;
-
 
     private deferUploadsUntilDiscovery = false;
 
-
     private deferredAttachmentWork = false;
 
-    private locationCiphertext: 'plaintext' | 'encrypted' | 'mixed' | null = null;
-
-
     private encryptionStateAtSetup: SyncEncryptionState | 'unknown' = 'unknown';
-
 
     private buildLocationScope(): string {
       return buildSyncLocationScope({
         backend: this.backend,
         syncPath: this.fileSyncPath,
-        webdavUrl: this.webdavConfig?.url,
-        webdavUsername: this.webdavConfig?.username,
         cloudProvider: this.cloudProvider,
         cloudUrl: this.cloudConfig?.url,
       });
@@ -1046,15 +864,12 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
           policy: {
             preSyncAttachmentsBeforeFastCheck: true,
 
-
             carryIdleCycleSnapshot: true,
-
 
             enableReadCheckSkip: backend !== 'file',
             postMergeAttachmentErrorPolicy: 'fail',
             attachmentPhasesEnabled: true,
           },
-
 
           performSyncCycle: async (io) => {
             const result = await core.performSyncCycle({ ...io, writeLocal: (data) => io.writeLocal(redactSyncData(data)) });
@@ -1079,7 +894,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         ? { ...result, fileSyncLockDeferred: 'cleanup' }
         : result;
     }
-
 
     private async proveCandidatePlaintextRemote(): Promise<void> {
       if (this.activationProof || !this.activationProbe || !this.configOverride || !this.locationScope
@@ -1148,15 +962,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       setMobileSyncActivityState('syncing');
     }
 
-    private ensureWebdavSyncNotRateLimited(): void {
-      webdavSyncRateLimitController.assertReady(this.backend);
-    }
-
-    private handleWebdavRateLimit(error: unknown): void {
-      if (!webdavSyncRateLimitController.noteError(this.backend, error)) return;
-      logSyncWarning('WebDAV rate limited; pausing remote sync', error);
-    }
-
     private markNetworkOffline(cause: string, status?: MobileNetworkStatus): void {
       this.networkWentOffline = true;
       this.offlineDetectionCause = cause;
@@ -1190,7 +995,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       }
     }
 
-
     private async resolveFileBackendConfig(): Promise<boolean> {
       const configuredSyncPath = (await getCachedConfigValue(SYNC_PATH_KEY))?.trim() ?? null;
       let fileSyncPath = this.configOverride?.syncPath || this.syncPathOverride || configuredSyncPath;
@@ -1204,7 +1008,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       if (!fileSyncPath) {
         return false;
       }
-
 
       this.fileSyncLease = await host.fileSync.acquireLease(fileSyncPath);
       const normalizedPath = normalizeFileSyncPath(fileSyncPath, host.platform.os());
@@ -1241,47 +1044,11 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       return true;
     }
 
-    private async resolveWebdavBackendConfig(): Promise<void> {
-      const override = this.configOverride?.webdav;
-      if (override) {
-        const url = override.url.trim();
-        if (!url) throw new Error('WebDAV URL not configured');
-        this.syncUrl = normalizeWebdavUrl(url);
-        this.webdavConfig = {
-          ...override,
-          url: this.syncUrl,
-          username: override.username.trim(),
-        };
-        rememberSecret(this.webdavConfig.password);
-        return;
-      }
-      const url = (await getCachedConfigValue(WEBDAV_URL_KEY))?.trim() ?? null;
-      if (!url) throw new Error('WebDAV URL not configured');
-      this.syncUrl = normalizeWebdavUrl(url);
-      const username = (await getCachedConfigValue(WEBDAV_USERNAME_KEY)) ?? '';
-      const password = (await getCachedConfigValue(WEBDAV_PASSWORD_KEY)) ?? '';
-      const allowInsecureHttp = (await getCachedConfigValue(WEBDAV_ALLOW_INSECURE_HTTP_KEY)) === 'true';
-      const allowWeakFingerprint = (await getCachedConfigValue(WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY)) !== 'false';
-      this.webdavConfig = { url: this.syncUrl, username, password, allowInsecureHttp, allowWeakFingerprint };
-      rememberSecret(password);
-    }
-
     private async resolveCloudBackendConfig(): Promise<void> {
       const overrideProvider = this.configOverride?.cloudProvider;
       if (overrideProvider) {
-        if (!dropboxSyncEnabled && overrideProvider === CLOUD_PROVIDER_DROPBOX) {
-          throw new Error('Dropbox sync is unavailable in this build. Choose Self-hosted Cloud or install the Dropbox-enabled build.');
-        }
+        
         this.cloudProvider = overrideProvider;
-        if (this.cloudProvider === CLOUD_PROVIDER_DROPBOX) {
-          this.dropboxClientId = host.platform.dropboxAppKey();
-          if (!this.dropboxClientId) {
-            throw new Error('Dropbox app key is not configured');
-          }
-          this.dropboxLastRev = (await getCachedConfigValue(DROPBOX_LAST_REV_KEY))?.trim() ?? null;
-          this.syncUrl = 'dropbox://Apps/Mindwtr/data.json';
-          return;
-        }
 
         const override = this.configOverride?.cloud;
         const url = override?.url.trim() ?? '';
@@ -1295,19 +1062,9 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         rememberSecret(this.cloudConfig.token);
         return;
       }
-      const storedCloudProvider = (await getCachedConfigValue(CLOUD_PROVIDER_KEY))?.trim() ?? null;
-      this.cloudProvider = resolveCloudProvider(storedCloudProvider);
-      if (!dropboxSyncEnabled && storedCloudProvider === CLOUD_PROVIDER_DROPBOX) {
-        throw new Error('Dropbox sync is unavailable in this build. Choose Self-hosted Cloud or install the Dropbox-enabled build.');
-      }
-      if (this.cloudProvider === CLOUD_PROVIDER_DROPBOX) {
-        this.dropboxClientId = host.platform.dropboxAppKey();
-        if (!this.dropboxClientId) {
-          throw new Error('Dropbox app key is not configured');
-        }
-        this.dropboxLastRev = (await getCachedConfigValue(DROPBOX_LAST_REV_KEY))?.trim() ?? null;
-        this.syncUrl = 'dropbox://Apps/Mindwtr/data.json';
-      } else {
+      this.cloudProvider = normalizeCoreCloudProvider();
+      
+      {
         const url = (await getCachedConfigValue(CLOUD_URL_KEY))?.trim() ?? null;
         if (!url) throw new Error('Self-hosted URL not configured');
         this.syncUrl = normalizeCloudUrl(url);
@@ -1315,86 +1072,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         const allowInsecureHttp = (await getCachedConfigValue(CLOUD_ALLOW_INSECURE_HTTP_KEY)) === 'true';
         this.cloudConfig = { url: this.syncUrl, token, allowInsecureHttp };
         rememberSecret(token);
-      }
-    }
-
-
-    private webdavRetryOptions(read: boolean) {
-      return { ...(read ? WEBDAV_READ_RETRY_OPTIONS : WEBDAV_RETRY_OPTIONS), signal: this.requestAbortController.signal };
-    }
-
-
-    private dropboxTransientRetryOptions() {
-      return {
-        ...DROPBOX_RETRY_OPTIONS,
-        signal: this.requestAbortController.signal,
-        shouldRetry: (error: unknown) => !this.networkWentOffline
-          && !this.requestAbortController.signal.aborted
-          && isRetryableError(error),
-        onRetry: (error: unknown, attempt: number) => logSyncWarning(`Dropbox request failed (attempt ${attempt}); retrying`, error),
-      };
-    }
-
-
-    private async runDropboxOperation<T>(operation: (accessToken: string) => Promise<T>): Promise<T> {
-      return core.withRetry(async () => {
-        let accessToken = await this.resolveDropboxAccessToken(false);
-        try {
-          return await operation(accessToken);
-        } catch (error) {
-          if (!isDropboxUnauthorizedError(error)) throw error;
-          accessToken = await this.resolveDropboxAccessToken(true);
-          return operation(accessToken);
-        }
-      }, this.dropboxTransientRetryOptions());
-    }
-
-    private async resolveDropboxAccessToken(forceRefresh: boolean): Promise<string> {
-      const stagedCredentials = this.configOverride?.dropbox;
-      if (!stagedCredentials) {
-        const accessToken = forceRefresh
-          ? await host.dropboxAuth.forceRefreshAccessToken(this.dropboxClientId, this.fetchWithAbort)
-          : await host.dropboxAuth.getValidAccessToken(this.dropboxClientId, this.fetchWithAbort);
-        rememberSecret(accessToken);
-        return accessToken;
-      }
-      rememberSecret(stagedCredentials.tokens.accessToken);
-      rememberSecret(stagedCredentials.tokens.refreshToken);
-
-      const resolution = forceRefresh
-        ? await host.dropboxAuth.forceRefreshAccessTokenForTokens(
-          this.dropboxClientId,
-          stagedCredentials.tokens,
-          this.fetchWithAbort,
-        )
-        : await host.dropboxAuth.getValidAccessTokenForTokens(
-          this.dropboxClientId,
-          stagedCredentials.tokens,
-          this.fetchWithAbort,
-        );
-
-
-      stagedCredentials.tokens = resolution.tokens;
-      rememberSecret(resolution.accessToken);
-      rememberSecret(resolution.tokens.accessToken);
-      rememberSecret(resolution.tokens.refreshToken);
-      return resolution.accessToken;
-    }
-
-
-    private runDropboxTransientRetry<T>(operation: () => Promise<T>): Promise<T> {
-      return core.withRetry(operation, this.dropboxTransientRetryOptions());
-    }
-
-    private async persistDropboxRev(rev: string | null): Promise<void> {
-      this.dropboxLastRev = rev;
-      if (this.activationProbe) return;
-      if (rev) {
-        await host.storage.setItem(DROPBOX_LAST_REV_KEY, rev);
-        syncConfigCache.set(DROPBOX_LAST_REV_KEY, { value: rev, readAt: Date.now() });
-      } else {
-        await host.storage.removeItem(DROPBOX_LAST_REV_KEY);
-        syncConfigCache.set(DROPBOX_LAST_REV_KEY, { value: null, readAt: Date.now() });
       }
     }
 
@@ -1444,7 +1121,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
     private createNotifier(): SyncRunNotifier {
 
-
       let lastStepStartedAtMs = 0;
       return {
         setStep: (step) => {
@@ -1477,12 +1153,10 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
               scope: 'sync',
               extra: mergeLog.extra,
 
-
               force: mergeLog.summary.conflicts > 0,
             }
           );
         },
-
 
         tracePayload: (event, data, extra) => {
           if (!isSyncPayloadTraceEnabled(core.useTaskStore.getState().settings)) return;
@@ -1570,47 +1244,10 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       }
     }
 
-
     private supportsSyncEncryption(): boolean {
-      if (this.backend === 'file' || this.backend === 'webdav') return true;
-      return this.backend === 'cloud' && this.cloudProvider === CLOUD_PROVIDER_DROPBOX;
+      if (this.backend === 'file') return true;
+      return false;
     }
-
-
-    private logRemoteRead(input: Parameters<typeof buildSyncEncryptionRemoteReadExtra>[0]): void {
-      host.encryption.logSyncEncryptionEvent(
-        SYNC_ENCRYPTION_LOG_EVENTS.remoteRead,
-        buildSyncEncryptionRemoteReadExtra(input),
-      );
-    }
-
-
-    private async assertLocationNotPartlyEncrypted(): Promise<void> {
-      if (this.encryptionMaterial) return;
-      const probe = host.encryption.probeLocationCiphertext;
-      if (!probe || (this.backend !== 'webdav' && !(this.backend === 'cloud' && this.cloudProvider === 'dropbox'))) return;
-
-      if (this.locationCiphertext === null) {
-        this.locationCiphertext = await probe(this.backend === 'webdav' ? (this.webdavConfig ? { webdav: this.webdavConfig } : undefined) : {
-          dropbox: {
-            clientId: this.dropboxClientId,
-            runAuthorized: (operation) => this.runDropboxOperation(operation),
-            fetcher: this.fetchWithAbort,
-          },
-        });
-        if (this.configOverride && this.backend === 'cloud' && this.cloudProvider === CLOUD_PROVIDER_DROPBOX) {
-          void log.warn('Dropbox candidate location ciphertext checked', { scope: 'sync', extra: {
-            releaseCheck: 'v1.3.5/dropbox-candidate-encryption-probe', backend: this.backend, found: this.locationCiphertext,
-          } });
-        } else if (this.configOverride) {
-          logSyncInfo('Sync candidate location ciphertext checked', {
-            releaseCheck: 'v1.3.5/candidate-ciphertext-probe', backend: this.backend, found: this.locationCiphertext,
-          });
-        }
-      }
-      if (this.locationCiphertext !== 'plaintext') throw new SyncEncryptionPartlyEncryptedError();
-    }
-
 
     private async rememberPartlyEncrypted(): Promise<void> {
       try {
@@ -1649,41 +1286,32 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
     private createHooks(): SyncRunPlatformHooks {
       return {
-        setupCycle: async ({ setStep, setBackend }) => {
+        setupCycle: async ({ setBackend }) => {
           this.deferredAttachmentWork = false;
           const backend = this.backend;
           setBackend(backend);
           if (backend === 'file' && !(await this.resolveFileBackendConfig())) {
             return { kind: 'disabled' };
           }
-          if (backend === 'webdav') {
-            await this.resolveWebdavBackendConfig();
-          }
+          
           if (backend === 'cloud') {
             await this.resolveCloudBackendConfig();
           }
 
-
           const fastSyncScope = buildFastSyncScope({
             backend,
-            webdavConfig: this.webdavConfig,
             cloudProvider: this.cloudProvider,
             cloudConfig: this.cloudConfig,
-            dropboxClientId: this.dropboxClientId,
           });
 
-
-          let legacyWebdavPostureAllowed = false;
           if (this.supportsSyncEncryption()) {
             const probingCandidate = this.activationProbe && Boolean(this.configOverride);
             this.locationScope = this.buildLocationScope();
             const encryptionStatus = await host.encryption.getSyncEncryptionStatus();
             const incompleteTransition = encryptionStatus.incompleteTransition;
 
-
             const localState = await host.encryption.loadSyncEncryptionLocalState().catch(() => null);
             this.encryptionStateAtSetup = localState?.state ?? 'off';
-
 
             const logState = (decision: SyncEncryptionStateDecision, hasMaterial: boolean | null) => {
               host.encryption.logSyncEncryptionEvent(
@@ -1702,11 +1330,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
                 }),
               );
             };
-            legacyWebdavPostureAllowed = backend === 'webdav'
-              && encryptionStatus.state === 'off'
-              && !incompleteTransition;
-            this.allowLegacyWebdavPlaintext = false;
-
 
             if (!probingCandidate && localState?.partlyEncryptedScope
               && (this.locationScope === null || localState.partlyEncryptedScope === this.locationScope)) {
@@ -1719,7 +1342,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
               if (!this.manual && !probingCandidate) return { kind: 'disabled' };
               throw new SyncEncryptionTransitionIncompleteError(incompleteTransition);
             }
-
 
             if (!probingCandidate && await host.encryption.isSyncEncryptionBlocked(this.locationScope)) {
               logState(
@@ -1737,7 +1359,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
               throw new SyncEncryptionNoKeyError();
             }
 
-
             const hasCompletedCycleAgainstLocation = (
               await host.attachments.hasCompletedPresenceReconciliation()
             ) || (backend !== 'file' && fastSyncScope
@@ -1751,47 +1372,13 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
               this.encryptionMaterial = await host.encryption.getSyncEncryptionMaterial();
             } catch (error) {
 
-
               logState('blocked-no-key', false);
               throw error;
             }
             logState(
-              probingCandidate ? 'probe' : legacyWebdavPostureAllowed ? 'legacy-plaintext' : 'proceed',
+              probingCandidate ? 'probe' : 'proceed',
               this.encryptionMaterial !== null,
             );
-          }
-          this.syncEncryptionOff = legacyWebdavPostureAllowed;
-          if (backend === 'webdav') {
-            const webdavConfig = this.webdavConfig!;
-            const compatibility = await host.ensureWebdavCapabilityProof(webdavConfig, async () => {
-
-
-              setStep('webdav_probe');
-
-
-              const compatibility = await core.withRetry(() => core.probeWebdavSyncCompatibility(webdavConfig.url, {
-                ...getMobileWebDavRequestOptions(webdavConfig.allowInsecureHttp),
-                username: webdavConfig.username,
-                password: webdavConfig.password,
-                timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-                fetcher: this.fetchWithAbort,
-              }, {
-                requireStrongEtag: !legacyWebdavPostureAllowed,
-              }), this.webdavRetryOptions(true));
-              if (compatibility === 'legacy-plaintext' && !legacyWebdavPostureAllowed) {
-                throw new SyncEncryptionRemoteVersionUnavailableError('WebDAV data.json');
-              }
-              return compatibility;
-            }, { allowLegacyPlaintext: legacyWebdavPostureAllowed });
-            this.allowLegacyWebdavPlaintext = compatibility === 'legacy-plaintext';
-          }
-
-          if (backend === 'cloudkit') {
-            if (!cloudKit.isAvailable()) {
-              throw new Error('CloudKit is not available on this platform');
-            }
-            setStep('cloudkit_setup');
-            await cloudKit.ensureReady({ signal: this.requestAbortController.signal });
           }
           return {
             kind: 'ready',
@@ -1820,10 +1407,9 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         shouldRunAttachmentPhase: async (data, phase) => {
           const backend = this.backend;
 
-
           if (phase === 'prepare' && this.deferUploadsUntilDiscovery) {
             this.deferredAttachmentWork = await host.attachments.hasPendingWork(data, {
-              contentCheckEnabled: backend === 'file' || backend === 'webdav' || backend === 'cloudkit' || backend === 'cloud',
+              contentCheckEnabled: (backend === 'file') || backend === 'cloud',
             });
             logSyncInfo('Attachment pre-sync skipped', {
               backend,
@@ -1833,10 +1419,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
             return false;
           }
 
-
-          const contentCheckEnabled = backend === 'file'
-            || backend === 'webdav'
-            || backend === 'cloudkit'
+          const contentCheckEnabled = (backend === 'file')
             || backend === 'cloud';
           if (phase === 'prepare') {
             const prepareCheckStartedAt = Date.now();
@@ -1876,34 +1459,10 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
           const cleanupResult = await host.attachments.runCleanup({
             appData: data,
             backend: this.backend,
-            webdavConfig: this.webdavConfig,
             cloudConfig: this.cloudConfig,
             cloudProvider: this.cloudProvider,
             fetcher: this.fetchWithAbort,
             ensureLocalSnapshotFresh: () => context.ensureLocalSnapshotFresh(),
-            assertRemoteMutationFenceHeld: context.assertRemoteMutationFenceHeld,
-            deleteDropboxAttachment: (cloudKey, ensureBeforeProviderDelete) =>
-              this.runDropboxOperation(async (accessToken) => {
-                const { rev } = await core.getDropboxFileMetadata(
-                  accessToken,
-                  cloudKey,
-                  this.fetchWithAbort,
-                  { signal: this.requestAbortController.signal },
-                );
-                if (!rev) throw new DropboxFileNotFoundError('Dropbox file not found');
-
-
-                ensureBeforeProviderDelete();
-                await context.assertRemoteMutationFenceHeld(35_000);
-                return core.deleteDropboxFileVersioned(
-                  accessToken,
-                  cloudKey,
-                  rev,
-                  this.fetchWithAbort,
-                  { signal: this.requestAbortController.signal },
-                );
-              }),
-            isRemoteMissingError: (error) => error instanceof DropboxFileNotFoundError,
             logSyncInfo,
             logSyncWarning,
           });
@@ -1917,7 +1476,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         handleRunErrorBeforeRequeue: async (_error, context) => {
           if (this.requestAbortController.signal.aborted && activeMobileSyncAbortReason === 'deadline') {
             logSyncInfo('Sync aborted at the background run\'s deadline', { backend: this.backend, step: context.step });
-
 
             mobileSyncOrchestrator.clearFollowUp();
             return { success: false, error: 'The background sync deadline passed' };
@@ -1991,15 +1549,11 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         },
         onUnchangedSkip: async (localSnapshotChangeAt) => {
           this.uploadedChangeAt = localSnapshotChangeAt;
-          await this.commitCloudKitReadPosition();
         },
         finalizeSuccess: async (mergedData, info) => {
-          await this.commitCloudKitReadPosition();
-
 
           const refreshStartedAt = Date.now();
           let uploadedChangeAt = info.getLocalSnapshotChangeAt();
-
 
           const published = this.lastPreparedPublish;
           const storeShowsPublish = () => published !== null && published.data === mergedData
@@ -2035,7 +1589,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
           this.uploadedChangeAt = uploadedChangeAt;
           if (!info.localWriteSkipped) {
 
-
             await applyLocalSyncStatus({
               lastSyncAt: mergedData.settings.lastSyncAt,
               lastSyncStatus: mergedData.settings.lastSyncStatus,
@@ -2068,181 +1621,18 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       };
     }
 
-
     private createBackendContext(): SyncBackendContext {
       return {
         backend: this.backend,
         cloudProvider: this.cloudProvider,
-        webdav: this.webdavConfig ? { url: this.webdavConfig.url } : null,
         cloud: this.cloudConfig ? { url: this.cloudConfig.url } : null,
         filePath: this.fileSyncPath ?? '',
-        dropboxAppKey: this.dropboxClientId,
-        dropboxRev: this.dropboxLastRev,
-        allowLegacyWebdavPlaintext: this.allowLegacyWebdavPlaintext,
-        syncEncryptionOff: this.syncEncryptionOff,
       };
     }
 
-
-    private createBackendTransport(ctx: SyncBackendContext): SyncTransport {
+    private createBackendTransport(): SyncTransport {
       return {
 
-
-        acquireWebdavRemoteMutationFence: async () => {
-          const webdavConfig = this.webdavConfig;
-          if (!webdavConfig?.url) throw new Error('WebDAV URL not configured');
-          this.ensureWebdavSyncNotRateLimited();
-
-
-          void log.info('WebDAV sync fence artifact resolved', {
-            scope: 'sync',
-            extra: {
-              releaseCheck: 'v1.2.7/fence-artifact',
-              artifact: webdavMutationFenceUrl(webdavConfig.url).split('/').pop() ?? 'none',
-            },
-          });
-          try {
-            return await core.acquireSyncRemoteMutationFence(
-              core.createWebdavSyncRemoteMutationFencePort(webdavConfig.url, {
-                ...getMobileWebDavRequestOptions(webdavConfig.allowInsecureHttp),
-                username: webdavConfig.username,
-                password: webdavConfig.password,
-                timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-                fetcher: host.fetch,
-              }),
-              { ownerId: 'mindwtr-mobile', purpose: 'ordinary-sync' },
-            );
-          } catch (error) {
-            if (!isSyncEncryptionError(error)) this.handleWebdavRateLimit(error);
-            throw error;
-          }
-        },
-        acquireDropboxRemoteMutationFence: (token) => core.acquireSyncRemoteMutationFence(
-          core.createDropboxSyncRemoteMutationFencePort(token, host.fetch, {
-            timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-          }),
-          { ownerId: 'mindwtr-mobile', purpose: 'ordinary-sync' },
-        ),
-        webdavGet: async () => {
-          const webdavConfig = this.webdavConfig!;
-          const requestOptions = {
-            ...getMobileWebDavRequestOptions(webdavConfig.allowInsecureHttp),
-            username: webdavConfig.username,
-            password: webdavConfig.password,
-            timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-            fetcher: this.fetchWithAbort,
-            signal: this.requestAbortController.signal,
-            allowWeakFingerprint: webdavConfig.allowWeakFingerprint,
-          };
-          this.ensureWebdavSyncNotRateLimited();
-          try {
-
-
-            return await core.withRetry(
-              () => core.webdavGetSyncDocument<AppData>(webdavConfig.url, {
-                ...requestOptions,
-                material: this.encryptionMaterial ?? undefined,
-                cryptoPrims: host.crypto,
-              }),
-              this.webdavRetryOptions(true)
-            );
-          } catch (error) {
-
-
-            if (!isWebdavInvalidJsonError(error) && !isSyncEncryptionError(error)) {
-              this.handleWebdavRateLimit(error);
-            }
-            throw error;
-          }
-        },
-        webdavPut: async (sanitized, expectedEtag, assertRemoteMutationFenceHeld) => {
-          const webdavConfig = this.webdavConfig;
-          if (!webdavConfig?.url) throw new Error('WebDAV URL not configured');
-          const requestOptions = {
-            ...getMobileWebDavRequestOptions(webdavConfig.allowInsecureHttp),
-            username: webdavConfig.username,
-            password: webdavConfig.password,
-            timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-            fetcher: this.fetchWithAbort,
-            signal: this.requestAbortController.signal,
-            allowWeakFingerprint: webdavConfig.allowWeakFingerprint,
-          };
-          this.ensureWebdavSyncNotRateLimited();
-          try {
-            const material = this.encryptionMaterial;
-            return await core.withRetry(
-              async () => {
-                await assertRemoteMutationFenceHeld?.(SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS);
-                return core.webdavPutSyncDocument(webdavConfig.url, sanitized, {
-                  ...requestOptions,
-                  material: material ?? undefined,
-                  cryptoPrims: host.crypto,
-                  expectedEtag,
-                });
-              },
-              this.webdavRetryOptions(false)
-            );
-          } catch (error) {
-            if (!isSyncEncryptionError(error)) this.handleWebdavRateLimit(error);
-            throw error;
-          }
-        },
-        webdavPutLegacyPlaintext: async (sanitized, assertRemoteMutationFenceHeld) => {
-          const webdavConfig = this.webdavConfig;
-          if (!webdavConfig?.url) throw new Error('WebDAV URL not configured');
-
-
-          if (!ctx.allowLegacyWebdavPlaintext || this.encryptionMaterial) {
-            throw new SyncEncryptionRemoteVersionUnavailableError('Encrypted WebDAV sync document');
-          }
-          const requestOptions = {
-            ...getMobileWebDavRequestOptions(webdavConfig.allowInsecureHttp),
-            username: webdavConfig.username,
-            password: webdavConfig.password,
-            timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-            fetcher: this.fetchWithAbort,
-            signal: this.requestAbortController.signal,
-            allowWeakFingerprint: webdavConfig.allowWeakFingerprint,
-          };
-          this.ensureWebdavSyncNotRateLimited();
-          try {
-            await assertRemoteMutationFenceHeld?.(SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS);
-
-
-            return await core.webdavPutSyncDocument(webdavConfig.url, sanitized, {
-              ...requestOptions,
-              legacyUnconditionalPlaintext: true,
-            });
-          } catch (error) {
-            if (!isSyncEncryptionError(error)) this.handleWebdavRateLimit(error);
-            throw error;
-          }
-        },
-        webdavHead: async () => {
-          const webdavConfig = this.webdavConfig!;
-          this.ensureWebdavSyncNotRateLimited();
-          try {
-            const material = this.encryptionMaterial;
-            const headUrl = material ? syncEncryptedArtifactName(webdavConfig.url) : webdavConfig.url;
-            const metadata = await core.withRetry(
-              () =>
-                core.webdavHeadFile(headUrl, {
-                  ...getMobileWebDavRequestOptions(webdavConfig.allowInsecureHttp),
-                  username: webdavConfig.username,
-                  password: webdavConfig.password,
-                  timeoutMs: DEFAULT_SYNC_TIMEOUT_MS,
-                  fetcher: this.fetchWithAbort,
-                  signal: this.requestAbortController.signal,
-                  allowWeakFingerprint: webdavConfig.allowWeakFingerprint,
-                }),
-              this.webdavRetryOptions(true)
-            );
-            return metadata;
-          } catch (error) {
-            this.handleWebdavRateLimit(error);
-            throw error;
-          }
-        },
         cloudGet: async () => {
           const cloudConfig = this.cloudConfig!;
           return core.cloudGetJson<AppData>(cloudConfig.url, {
@@ -2279,7 +1669,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
           if (!fileSyncPath) throw new Error('No sync folder configured');
           await this.assertFileSyncLeaseHeld();
 
-
           try {
             const result = await host.fileSync.readVersioned(fileSyncPath, {
               bookmark: this.fileSyncBookmark,
@@ -2314,133 +1703,15 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
             throw error;
           }
         },
-        cloudKitRead: async () => {
-          this.cloudKitReadPositionPending = true;
-          return cloudKit.read({ signal: this.requestAbortController.signal });
-        },
-        cloudKitWrite: async (sanitized) => {
-          this.cloudKitReadPositionPending = true;
-          await cloudKit.write(sanitized, { signal: this.requestAbortController.signal });
-        },
-        resolveDropboxToken: (forceRefresh) => this.runDropboxTransientRetry(
-          () => this.resolveDropboxAccessToken(forceRefresh),
-        ),
-        dropboxDownload: async (token) => {
-          const material = this.encryptionMaterial;
-          const result = await this.runDropboxTransientRetry(
-            () => core.downloadDropboxAppData(
-              token,
-              this.fetchWithAbort,
-              material ? { material, cryptoPrims: host.crypto } : {},
-              { signal: this.requestAbortController.signal },
-            )
-          );
-          if (result.encryptedNoKey) {
-            this.logRemoteRead({
-              artifact: syncEncryptedArtifactName(SYNC_FILE_NAME),
-              exists: true,
-              kind: 'encrypted',
-              headerSalt: result.encryptedNoKey.salt,
-              headerKdf: result.encryptedNoKey.params,
-              version: 'n/a',
-              foreignSalt: material !== null,
-              decision: 'no-key',
-            });
-            markRemoteEncryptionDiscovered(host.encryption.syncEncryptionLocalState, result.encryptedNoKey, this.locationScope);
-            await host.encryption.flushSyncEncryptionLocalState();
-            this.markCandidateEncryptedRemoteProven();
-            throw new SyncEncryptionNoKeyError();
-          }
-          if (result.remotePlaintext) {
-            this.logRemoteRead({
-              artifact: SYNC_FILE_NAME,
-              exists: true,
-              kind: 'plaintext',
-              version: 'n/a',
-              decision: 'plaintext-discovered',
-            });
-            markRemotePlaintextDiscovered(host.encryption.syncEncryptionLocalState, this.locationScope);
-            await host.encryption.flushSyncEncryptionLocalState();
-            throw new SyncEncryptionRemotePlaintextError();
-          }
-          this.logRemoteRead({
-            artifact: material ? syncEncryptedArtifactName(SYNC_FILE_NAME) : SYNC_FILE_NAME,
-            exists: result.data != null,
-            kind: result.data == null ? 'absent' : material ? 'encrypted' : 'plaintext',
-            headerSalt: material?.salt,
-            headerKdf: material?.params,
-            version: result.rev ? 'strong' : 'none',
-            foreignSalt: false,
-            decision: result.data == null ? 'absent' : material ? 'decrypt' : 'plaintext',
-          });
-          await this.persistDropboxRev(result.rev);
-          return result;
-        },
-        dropboxUpload: async (token, sanitized, expectedRev, assertRemoteMutationFenceHeld) => {
-          const material = this.encryptionMaterial;
-          const result = await this.runDropboxTransientRetry(
-            async () => {
-              await assertRemoteMutationFenceHeld?.(SYNC_REMOTE_MUTATION_REQUEST_HORIZON_MS);
-              return core.uploadDropboxAppData(
-                token,
-                sanitized,
-                expectedRev,
-                this.fetchWithAbort,
-                material ? { material, cryptoPrims: host.crypto } : {},
-                { signal: this.requestAbortController.signal },
-              );
-            }
-          );
-          await this.persistDropboxRev(result.rev);
-          return result;
-        },
-        dropboxMetadata: (token) => this.runDropboxTransientRetry(() => core.getDropboxAppDataMetadata(
-          token,
-          this.fetchWithAbort,
-          {},
-          { signal: this.requestAbortController.signal },
-        )),
 
-
-        syncWebdavAttachments: async (data, helpers) => {
-          await this.assertLocationNotPartlyEncrypted();
-          const webdavConfig = this.webdavConfig!;
-          return host.attachments.syncWebdav(data, webdavConfig, this.requestAbortController.signal, {
-            activationProbe: helpers.activationProbe,
-            activationContinuation: helpers.activationContinuation,
-            phase: helpers.phase,
-            assertRemoteMutationFenceHeld: helpers.assertRemoteMutationFenceHeld,
-            onTransferBatchDeferred: helpers.onTransferBatchDeferred,
-            transferAdmission: helpers.transferAdmission,
-            ...(this.encryptionMaterial ? { material: this.encryptionMaterial } : {}),
-          });
-        },
-        syncCloudKitAttachments: async (data, helpers) => cloudKit.syncAttachments(
-          data,
-          this.requestAbortController.signal,
-          { activationProbe: helpers.activationProbe, phase: helpers.phase }
-        ),
         syncCloudAttachments: async (data, helpers) => {
           const cloudConfig = this.cloudConfig!;
           return host.attachments.syncCloud(data, cloudConfig, {
             activationProbe: helpers.activationProbe,
             assertCurrent: () => helpers.ensureLocalSnapshotFresh(),
-            assertRemoteMutationFenceHeld: helpers.assertRemoteMutationFenceHeld,
             phase: helpers.phase,
             signal: this.requestAbortController.signal,
             transferAdmission: helpers.transferAdmission,
-          });
-        },
-        syncDropboxAttachments: async (data, helpers) => {
-          await this.assertLocationNotPartlyEncrypted();
-          return host.attachments.syncDropbox(data, this.dropboxClientId, this.fetchWithAbort, {
-            activationProbe: helpers.activationProbe,
-            phase: helpers.phase,
-            resolveAccessToken: (forceRefresh) => this.resolveDropboxAccessToken(forceRefresh),
-            signal: this.requestAbortController.signal,
-            assertRemoteMutationFenceHeld: helpers.assertRemoteMutationFenceHeld,
-            transferAdmission: helpers.transferAdmission,
-            ...(this.encryptionMaterial ? { material: this.encryptionMaterial } : {}),
           });
         },
         syncFileAttachments: async (data, helpers) => {
@@ -2462,49 +1733,12 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       };
     }
 
-
     private createBackendIO(): SyncBackendIO {
       const ctx = this.createBackendContext();
 
-
-      const encryptionPosture: SyncEncryptionPosture = {
-        material: this.encryptionMaterial,
-        logRemoteRead: (input) => this.logRemoteRead(input),
-        onRemoteEncryptionVerified: async (material) => {
-          const restored = await restoreVerifiedRemoteEncryption(host.encryption.syncEncryptionLocalState, material, this.locationScope);
-          await host.encryption.flushSyncEncryptionLocalState();
-          if (restored) {
-            void log.info('Verified encrypted remote cleared stale plaintext state', {
-              scope: 'sync',
-              extra: { releaseCheck: 'v1.3.3/encrypted-remote-recovery' },
-            });
-          }
-        },
-
-
-        onRemotePlaintextDiscovered: async () => {
-          markRemotePlaintextDiscovered(host.encryption.syncEncryptionLocalState, this.locationScope);
-          await host.encryption.flushSyncEncryptionLocalState();
-        },
-        onRemoteEncryptionDiscovered: async (discovered) => {
-          markRemoteEncryptionDiscovered(host.encryption.syncEncryptionLocalState, discovered, this.locationScope);
-          await host.encryption.flushSyncEncryptionLocalState();
-          this.markCandidateEncryptedRemoteProven();
-        },
-        noKeyError: () => new SyncEncryptionNoKeyError(),
-        onWeakEtagPlaintextRead: (etag) => {
-
-
-          void log.info('WebDAV read returned no strong ETag; using the plaintext compatibility write', {
-            scope: 'sync',
-            extra: { etag: String(etag ?? 'none') },
-          });
-        },
-      };
-      const io = createSyncBackendIO(ctx, this.createBackendTransport(ctx), encryptionPosture);
+      const io = createSyncBackendIO(ctx, this.createBackendTransport());
       return {
         ...io,
-
 
         getSyncUrl: () => ctx.syncUrl ?? this.syncUrl,
       };
@@ -2537,7 +1771,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     }
   }
 
-
   let quietMeasuredFrom: number | null = null;
   const quietWaitMs = () => {
     if (!host.sliceYield) return 0;
@@ -2553,7 +1786,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       const waitingCaller = waitingCallerJoinedFollowUp;
       waitingCallerJoinedFollowUp = false;
       const pacedDelayMs = Math.min(Math.max(lastCycleDurationMs, MIN_FOLLOW_UP_DELAY_MS), MAX_FOLLOW_UP_DELAY_MS);
-
 
       const delayMs = waitingCaller ? MIN_FOLLOW_UP_DELAY_MS : Math.max(pacedDelayMs, minimumDelayMs, quietWaitMs());
       logSyncInfo('Sync follow-up scheduled', {
@@ -2590,7 +1822,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         return result;
       } finally {
 
-
         if (!fatalCleanupError && mobileSyncOrchestrator.getState().queued && mobileSyncActivityState === 'syncing'
           && core.useTaskStore.getState().lastDataChangeAt === changeAtStart) {
           setMobileSyncActivityState('idle');
@@ -2616,7 +1847,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     },
   });
 
-
   async function performMobileSync(
     syncPathOverride?: string,
     options?: {
@@ -2629,16 +1859,13 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     }
   ): Promise<MobileSyncResult> {
     if (fatalCleanupError) throw fatalCleanupError;
-    if (core.isSandboxMode() || core.isWorkspaceTransitionActive()) {
-      return { success: true, skipped: 'disabled' };
-    }
+    
     const wasInFlight = mobileSyncOrchestrator.getState().inFlight;
     if (wasInFlight) {
       logFollowUpDecision('busy-request', activeFollowUpContext?.backend ?? 'unknown',
         activeFollowUpContext?.step ?? 'setup', options ?? {}, !allowQueuedFollowUp || options?.activationProbe === true);
     }
     if (wasInFlight && (!allowQueuedFollowUp || options?.activationProbe)) {
-
 
       return { success: true, skipped: 'requeued' };
     }
@@ -2653,7 +1880,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       configOverride: options?.configOverride,
     });
     if (wasInFlight && options?.configOverride) {
-
 
       void result.catch((error) => {
         if (!(error instanceof NativeAttachmentCleanupUnconfirmedError)) {
@@ -2671,7 +1897,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     return result;
   }
 
-
   function abortMobileSync(reason: 'lifecycle' | 'deadline' | 'unanswered' = 'lifecycle'): boolean {
     if (!activeMobileSyncAbortController) return false;
 
@@ -2685,13 +1910,11 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     reset() {
       mobileSyncOrchestrator.reset();
 
-
       clearIdleSyncCycleSnapshot();
       clearMobileSyncConfigCache();
       mobileSyncActivityListeners.clear();
       mobileSyncDrainListeners.clear();
       mobileSyncActivityState = 'idle';
-      webdavSyncRateLimitController.reset();
       activeMobileSyncAbortController = null;
       activeMobileSyncAbortReason = null;
       fatalCleanupError = null;
@@ -2701,9 +1924,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       previousCycleRequestedContribution = false;
       contributionComparisonCaptured = false;
       activeFollowUpContext = null;
-    },
-    getWebdavSyncBlockedUntil() {
-      return webdavSyncRateLimitController.getBlockedUntil();
     },
     queueFollowUpForTests() {
       mobileSyncOrchestrator.requestFollowUp(undefined);

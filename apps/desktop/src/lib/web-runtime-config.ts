@@ -1,6 +1,3 @@
-
-
-
 const PROBE_TIMEOUT_MS = 3000;
 
 type WebRuntimeConfig = { defaultCloudUrl?: unknown };
@@ -35,7 +32,6 @@ const sameOriginCloudDetected = async (): Promise<boolean> => {
     if (!response?.ok) return false;
     try {
 
-
         const body = await response.json() as { ok?: unknown };
         return body?.ok === true;
     } catch {
@@ -49,7 +45,6 @@ const resolveDefault = async (): Promise<string> => {
     return (await sameOriginCloudDetected()) ? window.location.origin : '';
 };
 
-
 export function getWebDefaultCloudUrl(): Promise<string> {
     if (!cachedDefault) {
         cachedDefault = resolveDefault().catch(() => '');
@@ -57,6 +52,3 @@ export function getWebDefaultCloudUrl(): Promise<string> {
     return cachedDefault;
 }
 
-export function resetWebDefaultCloudUrlForTests(): void {
-    cachedDefault = null;
-}

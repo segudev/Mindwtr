@@ -126,12 +126,6 @@ export function createProjectSectionRenameMethods(deps: {
                 : fail('INVALID_INPUT', 'Section rename options exceed the bounded native response');
         },
 
-        probeProjectSectionRenameOutcome(input: NativeProjectSectionRenameRequest): NativeHostResult<NativeProjectSectionRenameResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Section rename outcome is unknown')
-                : fail('INVALID_INPUT', 'A bounded Section rename request is required');
-        },
 
         prepareProjectSectionRename(input: NativeProjectSectionRenameRequest): NativeHostResult<NativeProjectSectionRenamePreparation> {
             const ready = deps.readiness();
@@ -161,12 +155,6 @@ export function createProjectSectionRenameMethods(deps: {
                 : fail('INVALID_INPUT', 'Section rename exceeds the bounded journal');
         },
 
-        validatePreparedProjectSectionRename(input: { request: NativeProjectSectionRenameRequest;
-            prepared: NativePreparedProjectSectionRename }): NativeHostResult<NativeProjectSectionRenameResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Section rename request or journal does not match');
-        },
 
         async commitPreparedProjectSectionRename(input: { request: NativeProjectSectionRenameRequest;
             prepared: NativePreparedProjectSectionRename }): Promise<NativeHostResult<NativeProjectSectionRenameResult>> {

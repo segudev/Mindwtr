@@ -3,24 +3,19 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import {
     buildQuickAddParseOptions,
     buildReviewSteps,
-    createAIProvider,
     DEFAULT_AREA_COLOR,
     formatI18nTemplate,
     formatTimeSpentLabel,
     getExternalCalendarDaySummaries,
     getUsedTaskTokens,
-    getWeeklyReviewAnalysisError,
     getWeeklyReviewBuckets,
     getWeeklyReviewRecapPage,
     getProjectAccentColor,
     einkSafeColor,
-    isActionableWeeklyReviewSuggestion,
-    isSandboxMode,
     isTaskInActiveProject,
     isTaskFinished,
     parseProjectNextActionInput,
     parseStoredReviewStepSession,
-    readWeeklyReviewAnalysis,
     resolveFeatureFlags,
     resolveReviewStepSession,
     safeFormatDate,
@@ -30,13 +25,10 @@ import {
     type CalendarReviewEntry,
     type ExternalCalendarDaySummary,
     type ExternalCalendarEvent,
-    type ReviewSuggestion,
     type StoredReviewStepSession,
     useTaskStore,
     type Project,
     type Task,
-    type TaskStatus,
-    type AIProviderId,
 } from '@mindwtr/core';
 import { Archive, ArrowRight, Calendar, Check, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, History, Image as ImageIcon, Layers, MapPin, RefreshCw, X, type LucideIcon } from 'lucide-react';
 
@@ -49,17 +41,15 @@ import { DeferredProjectRow } from '../list/DeferredProjectRow';
 import { cn } from '../../../lib/utils';
 import { isImeComposing } from '../../../lib/ime';
 import { useLanguage } from '../../../contexts/language-context';
-import { buildAIConfig, isAIKeyRequired, loadAIKey } from '../../../lib/ai-config';
 import { fetchExternalCalendarEvents, summarizeExternalCalendarWarnings } from '../../../lib/external-calendar-events';
 import { useUiStore } from '../../../store/ui-store';
 import { dispatchNavigateEvent } from '../../../lib/navigation-events';
-import { getWorkspaceCache } from '../../../lib/workspace-cache';
+import { getLocalStorage } from '../../../lib/local-storage';
 import { ShareCardDialog } from '../../ShareCardDialog';
 import { runAfterTaskEditExit } from '../../Task/task-edit-session';
 import { filterVisibleReviewCalendarEvents } from '../calendar/use-calendar-external-events';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
 import { reportError } from '../../../lib/report-error';
-import { logInfo } from '../../../lib/app-log';
 
 type ReviewStep = 'inbox' | 'stale' | 'calendar' | 'waiting' | 'contexts' | 'projects' | 'someday' | 'completed';
 type ReviewStepDefinition = {
@@ -122,7 +112,6 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
             }).format(new Date());
         }
     });
-    const sandboxMode = isSandboxMode();
     const [isProcessing, setIsProcessing] = useState(false);
     const [expandedExternalDays, setExpandedExternalDays] = useState<Set<string>>(new Set());
     const [expandedContextGroups, setExpandedContextGroups] = useState<Set<string>>(new Set());
@@ -137,7 +126,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     const [keepProjectsStep, setKeepProjectsStep] = useState(false);
     const completingProjectRef = useRef(false);
     const { requestConfirmation, confirmModal } = useConfirmDialog();
-    const { tasks, projects, sections, areas, settings, addProject, updateProject, updateTask, deleteTask, batchUpdateTasks } = useTaskStore(
+    const { tasks, projects, sections, areas, settings, addProject, updateProject, updateTask, deleteTask } = useTaskStore(
         (state) => ({
             tasks: state.tasks,
             projects: state.projects,
@@ -155,7 +144,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     const [reviewSession, setReviewSession] = useState<StoredReviewStepSession<ReviewStep>>(() => {
         const now = new Date();
         return parseStoredReviewStepSession(
-            getWorkspaceCache()?.getItem(WEEKLY_REVIEW_STEP_STORAGE_KEY) ?? null,
+            getLocalStorage()?.getItem(WEEKLY_REVIEW_STEP_STORAGE_KEY) ?? null,
             WEEKLY_REVIEW_STEPS,
             { cadence: 'weekly', now, weekStart: settings?.weekStart },
         ) ?? { step: 'inbox', startedAt: now.toISOString() };
@@ -206,36 +195,19 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     );
     const allContexts = useMemo(() => getUsedTaskTokens(activeTasks, (task) => task.contexts, { prefix: '@' }), [activeTasks]);
     const allTags = useMemo(() => getUsedTaskTokens(activeTasks, (task) => task.tags, { prefix: '#' }), [activeTasks]);
-    const [aiSuggestions, setAiSuggestions] = useState<ReviewSuggestion[]>([]);
-    const [aiSelectedIds, setAiSelectedIds] = useState<Set<string>>(new Set());
-    const [aiLoading, setAiLoading] = useState(false);
-    const [aiError, setAiError] = useState<string | null>(null);
-    const [aiRan, setAiRan] = useState(false);
     const [externalCalendarEvents, setExternalCalendarEvents] = useState<ExternalCalendarEvent[]>([]);
     const [externalCalendarLoading, setExternalCalendarLoading] = useState(false);
     const [externalCalendarError, setExternalCalendarError] = useState<string | null>(null);
 
-    const aiEnabled = settings?.ai?.enabled === true;
     const includeContextStep = settings?.gtd?.weeklyReview?.includeContextStep !== false;
-    const aiProvider = (settings?.ai?.provider ?? 'openai') as AIProviderId;
-
-
     const somedayDefinitions = settings?.gtd?.viewSections?.someday;
     const weeklyBuckets = useMemo(
         () => getWeeklyReviewBuckets(tasks, projects, { weekStart: settings?.weekStart, sections, somedaySections: somedayDefinitions, areas }),
         [areas, projects, sections, settings?.weekStart, somedayDefinitions, tasks],
     );
     const staleItems = weeklyBuckets.staleItems;
-    const staleItemTitleMap = useMemo(() => {
-        return staleItems.reduce((acc, item) => {
-            acc[item.id] = item.title;
-            return acc;
-        }, {} as Record<string, string>);
-    }, [staleItems]);
-
 
     const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
-
 
     const seenStaleTasksRef = useRef(new Map<string, number>());
     const staleTaskEntries = useMemo(() => {
@@ -286,7 +258,6 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     const contextReviewGroups = weeklyBuckets.contextGroups;
     const calendarReviewItems = weeklyBuckets.calendarItems;
 
-
     const waitingScheduledCount = waitingGroups.scheduled.length + waitingProjects.scheduled.length;
     const waitingCount = waitingScheduledCount + waitingGroups.due.length + waitingGroups.unscheduled.length
         + waitingProjects.due.length + waitingProjects.unscheduled.length;
@@ -298,7 +269,6 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     const reviewLookBack = weeklyBuckets.lookBack;
     const estimatedDuration = formatTimeSpentLabel(reviewLookBack.estimatedMinutes);
     const trackedDuration = formatTimeSpentLabel(reviewLookBack.trackedMinutes);
-
 
     const { pomodoro: pomodoroEnabled, timeEstimates: timeEstimatesEnabled } = resolveFeatureFlags(settings);
     const showEstimateLookBack = reviewLookBack.estimatedTaskCount > 0 && timeEstimatesEnabled;
@@ -353,7 +323,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     }, [displayedStep]);
 
     useEffect(() => {
-        getWorkspaceCache()?.setItem(WEEKLY_REVIEW_STEP_STORAGE_KEY, JSON.stringify(reviewSession));
+        getLocalStorage()?.setItem(WEEKLY_REVIEW_STEP_STORAGE_KEY, JSON.stringify(reviewSession));
     }, [reviewSession]);
 
     useEffect(() => {
@@ -375,7 +345,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
     }, [closeReview, shareCardOpen]);
 
     useEffect(() => {
-        if (sandboxMode) return;
+        
         let cancelled = false;
         const loadCalendar = async () => {
             setExternalCalendarLoading(true);
@@ -402,7 +372,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
         return () => {
             cancelled = true;
         };
-    }, [sandboxMode]);
+    }, []);
 
     const nextStep = () => {
         if (nextStepId) runAfterTaskEditExit(() => setCurrentStep(nextStepId));
@@ -414,7 +384,7 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
 
     const finishReview = () => {
         runAfterTaskEditExit(() => {
-            getWorkspaceCache()?.removeItem(WEEKLY_REVIEW_STEP_STORAGE_KEY);
+            getLocalStorage()?.removeItem(WEEKLY_REVIEW_STEP_STORAGE_KEY);
             onClose();
         });
     };
@@ -456,101 +426,6 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
         </div>
     );
 
-    const getSuggestionProjectId = (id: string) => (
-        id.startsWith('project:') ? id.slice('project:'.length) : null
-    );
-
-    const getSuggestionProjectStatus = (action: ReviewSuggestion['action']): Project['status'] | null => {
-        if (action === 'someday') return 'someday';
-        if (action === 'archive') return 'archived';
-        return null;
-    };
-
-    const toggleSuggestion = (id: string) => {
-        setAiSelectedIds((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) {
-                next.delete(id);
-            } else {
-                next.add(id);
-            }
-            return next;
-        });
-    };
-
-    const runAiAnalysis = async () => {
-        setAiError(null);
-        setAiRan(true);
-        if (!aiEnabled) {
-            setAiError(t('ai.disabledBody'));
-            return;
-        }
-        const apiKey = await loadAIKey(aiProvider);
-        if (isAIKeyRequired(settings) && !apiKey) {
-            setAiError(t('ai.missingKeyBody'));
-            return;
-        }
-        if (staleItems.length === 0) {
-            setAiSuggestions([]);
-            setAiSelectedIds(new Set());
-            return;
-        }
-        setAiLoading(true);
-        try {
-            const provider = createAIProvider(await buildAIConfig(settings, apiKey, language));
-            void logInfo('Weekly review sequence candidates prepared', {
-                extra: {
-                    candidateCount: staleItems.length,
-                    staleTaskCount: staleItems.filter((item) => !item.id.startsWith('project:')).length,
-                    staleProjectCount: staleItems.filter((item) => item.id.startsWith('project:')).length,
-                },
-            });
-            const response = await provider.analyzeReview({ items: staleItems });
-
-
-            const { suggestions, selectedIds } = readWeeklyReviewAnalysis(response, staleItems, { includeProjects: true });
-            setAiSuggestions(suggestions);
-            setAiSelectedIds(new Set(selectedIds));
-        } catch (error) {
-            setAiError(getWeeklyReviewAnalysisError(error, t, apiKey, settings));
-        } finally {
-            setAiLoading(false);
-        }
-    };
-
-    const applyAiSuggestions = async () => {
-        const selectedSuggestions = aiSuggestions
-            .filter((suggestion) => aiSelectedIds.has(suggestion.id))
-            .filter((suggestion) => isActionableWeeklyReviewSuggestion(suggestion, { includeProjects: true }));
-
-        const taskUpdates = selectedSuggestions
-            .filter((suggestion) => !getSuggestionProjectId(suggestion.id))
-            .map((suggestion) => {
-                if (suggestion.action === 'someday') {
-                    return { id: suggestion.id, updates: { status: 'someday' as TaskStatus } };
-                }
-                if (suggestion.action === 'archive') {
-                    return { id: suggestion.id, updates: { status: 'archived' as TaskStatus, completedAt: new Date().toISOString() } };
-                }
-                return null;
-            })
-            .filter(Boolean) as Array<{ id: string; updates: Partial<Task> }>;
-
-        const projectUpdates = selectedSuggestions
-            .map((suggestion) => {
-                const projectId = getSuggestionProjectId(suggestion.id);
-                const status = getSuggestionProjectStatus(suggestion.action);
-                return projectId && status ? { id: projectId, updates: { status } } : null;
-            })
-            .filter(Boolean) as Array<{ id: string; updates: Partial<Project> }>;
-
-        if (taskUpdates.length === 0 && projectUpdates.length === 0) return;
-        if (taskUpdates.length > 0) {
-            await batchUpdateTasks(taskUpdates);
-        }
-        await Promise.all(projectUpdates.map((update) => updateProject(update.id, update.updates)));
-    };
-
     const openQuickAdd = (initialProps?: Partial<Task>) => {
         window.dispatchEvent(new CustomEvent('mindwtr:quick-add', {
             detail: { initialProps: initialProps ?? {} },
@@ -588,7 +463,6 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
         const trimmed = value.trim();
         if (!trimmed) return null;
 
-
         const state = useTaskStore.getState();
         const { title, props, invalidDateCommands } = parseProjectNextActionInput(trimmed, {
             projectId: targetProject.projectId,
@@ -616,7 +490,6 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
 
     const saveAndEditProjectTask = (value: string) => {
         void createProjectTaskFromPrompt(value).then((taskId) => {
-
 
             if (taskId) runAfterTaskEditExit(() => setEditingTaskId(taskId));
         });
@@ -1031,85 +904,6 @@ export function WeeklyReviewGuideModal({ onClose }: WeeklyReviewGuideModalProps)
                                     );
                                 })}
                             </div>
-                        )}
-                        {aiEnabled && (
-                    <div className="space-y-4 border-t border-border pt-4">
-                        <div className="flex items-center justify-between gap-4">
-                            <div className="text-sm text-muted-foreground">
-                                {t('review.aiStepDesc')}
-                            </div>
-                            <button
-                                onClick={runAiAnalysis}
-                                className="bg-primary text-primary-foreground px-3 py-1.5 rounded-md text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                disabled={aiLoading}
-                            >
-                                {aiLoading ? t('review.aiRunning') : t('review.aiRun')}
-                            </button>
-                        </div>
-
-                        {aiError && (
-                            <div className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md p-3">
-                                {aiError}
-                            </div>
-                        )}
-
-                        {aiRan && !aiLoading && aiSuggestions.length === 0 && !aiError && (
-                            <div className="text-sm text-muted-foreground">{t('review.aiEmpty')}</div>
-                        )}
-
-                        {aiSuggestions.length > 0 && (
-                            <div className="space-y-3">
-                                {aiSuggestions.map((suggestion) => {
-                                    const actionable = isActionableWeeklyReviewSuggestion(suggestion, { includeProjects: true });
-                                    const suggestionTitle = staleItemTitleMap[suggestion.id] || suggestion.id;
-                                    const actionLabel = t(`review.aiAction.${suggestion.action}`);
-                                    return (
-                                        <div
-                                            key={suggestion.id}
-                                            className="border border-border rounded-lg p-3 flex items-start gap-3"
-                                        >
-                                            {actionable ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => toggleSuggestion(suggestion.id)}
-                                                    className={cn(
-                                                        "mt-1 h-4 w-4 rounded border flex items-center justify-center text-xs",
-                                                        aiSelectedIds.has(suggestion.id)
-                                                            ? "bg-primary text-primary-foreground border-primary"
-                                                            : "border-border text-muted-foreground",
-                                                    )}
-                                                    aria-label={`${suggestionTitle}: ${actionLabel}`}
-                                                    aria-pressed={aiSelectedIds.has(suggestion.id)}
-                                                >
-                                                    {aiSelectedIds.has(suggestion.id) ? <Check className="h-3 w-3" strokeWidth={3} /> : null}
-                                                </button>
-                                            ) : (
-                                                <span className="mt-1 h-4 w-4 rounded border border-border/50" />
-                                            )}
-                                            <div className="flex-1">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-sm font-medium">{suggestionTitle}</span>
-                                                    <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                                                        {actionLabel}
-                                                    </span>
-                                                </div>
-                                                <div className="text-xs text-muted-foreground mt-1">{suggestion.reason}</div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                                <div className="flex justify-end">
-                                    <button
-                                        onClick={applyAiSuggestions}
-                                        className="bg-primary text-primary-foreground px-4 py-2 rounded-md text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                        disabled={aiSelectedIds.size === 0}
-                                    >
-                                        {t('review.aiApply')} ({aiSelectedIds.size})
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
                         )}
                     </div>
                 );

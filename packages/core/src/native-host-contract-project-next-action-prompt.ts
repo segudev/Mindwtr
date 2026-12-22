@@ -1,6 +1,3 @@
-
-
-
 import { formatI18nTemplate } from './i18n';
 import { logInfo } from './logger';
 import type { NativeHostResult } from './native-host-contract';

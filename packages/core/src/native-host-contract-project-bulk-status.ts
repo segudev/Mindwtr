@@ -1,5 +1,4 @@
-import type { NativeHostResult } from './native-host-contract';
-import { createTasksMoveMethods, readTasksMoveEnvelope, referenceTasksMoveAuthorityMatches,
+import {  readTasksMoveEnvelope, referenceTasksMoveAuthorityMatches,
     type NativeReferenceTasksMovePrepared } from './native-host-contract-reference-bulk-status';
 import type { NativeProjectBulkParams } from './native-host-project-task-list';
 import type { ListFilterState } from './list-filter-state';
@@ -18,15 +17,6 @@ export type NativeProjectTasksMovePrepared = Omit<NativeReferenceTasksMovePrepar
 export type NativeProjectTasksMoveEnvelope = { request: NativeProjectTasksMoveRequest; prepared: NativeProjectTasksMovePrepared };
 export type NativeProjectTasksMovePreparation = { kind: 'prepared'; prepared: NativeProjectTasksMovePrepared };
 
-export function createProjectTasksMoveMethods(deps: Parameters<typeof createTasksMoveMethods>[0]) {
-    const methods = createTasksMoveMethods(deps, 'project');
-    return {
-        prepareProjectTasksMove: (input: NativeProjectTasksMoveRequest) => methods.prepareTasksMove(input) as Promise<NativeHostResult<NativeProjectTasksMovePreparation>>,
-        validatePreparedProjectTasksMove: (input: NativeProjectTasksMoveEnvelope) => methods.validatePreparedTasksMove(input) as NativeHostResult<NativeProjectTasksMoveResult>,
-        projectTasksMoveOutcome: (input: NativeProjectTasksMoveEnvelope) => methods.tasksMoveOutcome(input) as NativeHostResult<NativeProjectTasksMoveResult | null>,
-        commitPreparedProjectTasksMove: (input: NativeProjectTasksMoveEnvelope) => methods.commitPreparedTasksMove(input) as Promise<NativeHostResult<NativeProjectTasksMoveResult>>,
-    };
-}
 
 referenceBatchModules.projectMove = input => {
     const prepared = input as NativeProjectTasksMovePrepared;

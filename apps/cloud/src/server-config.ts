@@ -1,6 +1,5 @@
 import type { Area, Project, Section, Task } from '@mindwtr/core';
 
-
 import { TASK_SYNC_FIELD_SCHEMA } from '../../../packages/core/src/task-sync-schema';
 import { PROJECT_SYNC_FIELD_SCHEMA } from '../../../packages/core/src/project-sync-schema';
 import { SECTION_SYNC_FIELD_SCHEMA } from '../../../packages/core/src/section-sync-schema';
@@ -27,7 +26,6 @@ export type CloudFailureContext = {
         | 'server_start_failed'
         | 'stored_data_invalid'
         | 'stored_data_invalid_json';
-
 
     failureErrno?: string;
     requestId?: string;
@@ -137,24 +135,20 @@ const cloudRuntimeConfig = resolveCloudRuntimeConfig(process.env);
 export const MAX_TASK_TITLE_LENGTH = cloudRuntimeConfig.maxTaskTitleLength;
 export const MAX_TASK_QUICK_ADD_LENGTH = cloudRuntimeConfig.maxTaskQuickAddLength;
 
-
 export const MAX_AREA_NAME_LENGTH = cloudRuntimeConfig.maxAreaNameLength;
 export const MAX_ITEMS_PER_COLLECTION = cloudRuntimeConfig.maxItemsPerCollection;
 export const LIST_DEFAULT_LIMIT = cloudRuntimeConfig.listDefaultLimit;
 
-
 export const LIST_MAX_LIMIT = cloudRuntimeConfig.listMaxLimit;
-export const RATE_LIMIT_MAX_KEYS = cloudRuntimeConfig.rateMaxKeys;
+
 export const MAX_PENDING_REMOTE_DELETE_ATTEMPTS = 100;
 export const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export const AUTH_FAILURE_RATE_MAX = cloudRuntimeConfig.authFailureRateMax;
-export const ATTACHMENT_PATH_ALLOWLIST = /^[a-zA-Z0-9._/-]+$/;
 
+export const ATTACHMENT_PATH_ALLOWLIST = /^[a-zA-Z0-9._/-]+$/;
 
 export const ATTACHMENT_PATH_MAX_SEGMENTS = 16;
 export const ATTACHMENT_PATH_MAX_LENGTH = 512;
 export const CLOUD_DATA_LOCK_WAIT_TIMEOUT_MS = 60_000;
-
 
 export const CLOUD_TASK_CREATION_ALLOWED_PROP_KEYS = new Set<keyof Task>(
     TASK_SYNC_FIELD_SCHEMA
@@ -166,7 +160,6 @@ export const CLOUD_TASK_PATCH_ALLOWED_PROP_KEYS = new Set<keyof Task>(
         .filter((field) => field.cloudWrite === 'create-patch' || field.cloudWrite === 'patch')
         .map((field) => field.name),
 );
-
 
 export const CLOUD_PROJECT_CREATION_ALLOWED_PROP_KEYS = new Set<keyof Project>(
     PROJECT_SYNC_FIELD_SCHEMA
@@ -198,7 +191,6 @@ export const CLOUD_AREA_PATCH_ALLOWED_PROP_KEYS = new Set<keyof Area>([
     ...CLOUD_AREA_CREATION_ALLOWED_PROP_KEYS,
 ]);
 export const CLOUD_API_REV_BY = 'cloud';
-
 
 export const BEARER_TOKEN_PATTERN = /^[A-Za-z0-9._~+/=-]{20,512}$/;
 

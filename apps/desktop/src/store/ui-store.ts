@@ -9,7 +9,7 @@ import {
     type HideableSidebarViewId,
     type OptInSidebarViewId,
 } from '../lib/sidebar-views';
-import { getWorkspaceCache } from '../lib/workspace-cache';
+import { getLocalStorage } from '../lib/local-storage';
 
 type ToastPauseReason = 'pointer' | 'focus';
 
@@ -82,7 +82,7 @@ const DEFAULT_LIST_OPTIONS: ListOptions = {
 };
 
 function getPersistentStorage(): Storage | null {
-    return getWorkspaceCache();
+    return getLocalStorage();
 }
 
 function readStoredListOptions(): ListOptions {

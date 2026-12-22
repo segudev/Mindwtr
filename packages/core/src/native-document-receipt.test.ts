@@ -7,7 +7,7 @@ import {
     NativeReceiptSqliteAdapter, resetNativeRequestReceipts, startNativeRequestSession,
     type NativeDocumentReceiptInput,
 } from './native-request-receipts';
-import { openScratchSqlite } from './screen-parity.replay';
+import { openScratchSqlite } from './scratch-sqlite';
 import { SqliteAdapter, type SqliteClient } from './sqlite-adapter';
 import * as logger from './logger';
 import * as store from './store';

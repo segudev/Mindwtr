@@ -1,6 +1,6 @@
 import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
-import { AlignLeft, Eye, Loader2, Maximize2, Mic, Pencil, Square } from 'lucide-react';
-import { tFallback, type Attachment, type MarkdownSelection, type MarkdownToolbarActionId, type MarkdownToolbarResult } from '@mindwtr/core';
+import { AlignLeft, Eye, Maximize2, Pencil } from 'lucide-react';
+import { type Attachment, type MarkdownSelection, type MarkdownToolbarActionId, type MarkdownToolbarResult } from '@mindwtr/core';
 
 import { cn } from '../../../lib/utils';
 import { ExpandedMarkdownEditor } from '../../ExpandedMarkdownEditor';
@@ -9,8 +9,6 @@ import { MarkdownReferenceAutocompleteMenu, useMarkdownReferenceAutocomplete } f
 import { RichMarkdown } from '../../RichMarkdown';
 import { AutosizeTextarea } from '../../ui/AutosizeTextarea';
 import { QUICK_ADD_FIELD_TOKENS, QuickAddTokenBadge, TaskEditorFieldLabel } from '../task-editor-label';
-
-type DescriptionAudioState = 'idle' | 'recording' | 'transcribing';
 
 type DescriptionFieldProps = {
     t: (key: string) => string;
@@ -26,8 +24,7 @@ type DescriptionFieldProps = {
     descriptionTextareaRef: RefObject<HTMLTextAreaElement | null>;
     descriptionSelection: MarkdownSelection;
     descriptionAutocomplete: ReturnType<typeof useMarkdownReferenceAutocomplete>;
-    descriptionAudioState: DescriptionAudioState;
-    descriptionAudioError: string | null;
+    descriptionError: string | null;
     onTogglePreview: () => void;
     onEditFromPreview: (source?: HTMLElement) => void;
     onExpand: () => void;
@@ -46,7 +43,6 @@ type DescriptionFieldProps = {
     onApplyAction: (actionId: MarkdownToolbarActionId, selection: MarkdownSelection) => MarkdownToolbarResult;
     onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
     onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
-    onDescriptionAudioInput: () => void;
 };
 
 export function DescriptionField({
@@ -63,8 +59,7 @@ export function DescriptionField({
     descriptionTextareaRef,
     descriptionSelection,
     descriptionAutocomplete,
-    descriptionAudioState,
-    descriptionAudioError,
+    descriptionError,
     onTogglePreview,
     onEditFromPreview,
     onExpand,
@@ -76,7 +71,6 @@ export function DescriptionField({
     onApplyAction,
     onKeyDown,
     onPaste,
-    onDescriptionAudioInput,
 }: DescriptionFieldProps) {
     const handlePreviewClick = (event: MouseEvent<HTMLDivElement>) => {
         const target = event.target instanceof HTMLElement ? event.target : null;
@@ -88,34 +82,8 @@ export function DescriptionField({
         event.preventDefault();
         onEditFromPreview(event.currentTarget);
     };
-    const descriptionAudioLabel = descriptionAudioState === 'recording'
-        ? tFallback(t, 'taskEdit.descriptionAudioStop', 'Stop dictation')
-        : tFallback(t, 'taskEdit.descriptionAudio', 'Dictate description');
-
-
     const descriptionModeToggleLabel = showDescriptionPreview ? t('markdown.edit') : t('markdown.preview');
     const compact = !editDescription && !showDescriptionPreview;
-    const audioButton = (
-        <button
-            type="button"
-            onClick={onDescriptionAudioInput}
-            disabled={descriptionAudioState === 'transcribing'}
-            className={cn(
-                'rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60',
-                descriptionAudioState === 'recording' && 'text-destructive hover:text-destructive'
-            )}
-            aria-label={descriptionAudioLabel}
-            title={descriptionAudioLabel}
-        >
-            {descriptionAudioState === 'transcribing' ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-            ) : descriptionAudioState === 'recording' ? (
-                <Square className="h-4 w-4 fill-current" />
-            ) : (
-                <Mic className="h-4 w-4" />
-            )}
-        </button>
-    );
     const previewToggle = (
         <button
             type="button"
@@ -148,7 +116,6 @@ export function DescriptionField({
                     <QuickAddTokenBadge t={t} token={QUICK_ADD_FIELD_TOKENS.note} />
                 </TaskEditorFieldLabel>
                 <div className="flex items-center gap-2">
-                    {audioButton}
                     {previewToggle}
                     {expandButton}
                 </div>
@@ -200,7 +167,6 @@ export function DescriptionField({
                             spellCheck={true}
                             dir={resolvedDirection}
                         />
-                        {compact && audioButton}
                     </div>
                     {!compact && (
                         <div className="flex flex-wrap items-center gap-2">
@@ -214,7 +180,6 @@ export function DescriptionField({
                                 />
                             </div>
                             <div className="flex items-center gap-2">
-                                {audioButton}
                                 {previewToggle}
                                 {expandButton}
                             </div>
@@ -232,8 +197,8 @@ export function DescriptionField({
                     />
                 </div>
             )}
-            {descriptionAudioError ? (
-                <p className="text-xs text-destructive">{descriptionAudioError}</p>
+            {descriptionError ? (
+                <p className="text-xs text-destructive">{descriptionError}</p>
             ) : null}
             <ExpandedMarkdownEditor
                 isOpen={descriptionExpanded}

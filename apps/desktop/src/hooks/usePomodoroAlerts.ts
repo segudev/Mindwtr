@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { isSandboxMode, resolveFeatureFlags, translateWithFallback, useTaskStore, type PomodoroAutoStartOptions, type PomodoroEvent } from '@mindwtr/core';
+import { resolveFeatureFlags, translateWithFallback, useTaskStore, type PomodoroAutoStartOptions, type PomodoroEvent } from '@mindwtr/core';
 import { useLanguage } from '../contexts/language-context';
 import { sendDesktopPomodoroCompletionAlert } from '../lib/pomodoro-alert';
 import { reconcilePomodoroSnapshot, usePomodoroStore } from '../store/pomodoro-store';
 
-
 export function usePomodoroAlerts(): void {
-    const personalServicesAllowed = !isSandboxMode();
+    const personalServicesAllowed = true;
     const dataReady = useTaskStore((state) => !state.isLoading && !state.error);
     const hydratePomodoro = usePomodoroStore((state) => state.hydratePomodoro);
     const pomodoroEnabled = useTaskStore((state) => resolveFeatureFlags(state.settings).pomodoro);
@@ -19,7 +18,6 @@ export function usePomodoroAlerts(): void {
     const commitSnapshot = usePomodoroStore((state) => state.commitPomodoro);
     const { t } = useLanguage();
 
-
     const previousEventRef = useRef<PomodoroEvent | null | undefined>(undefined);
 
     const autoStartOptions = useMemo<PomodoroAutoStartOptions>(
@@ -28,11 +26,11 @@ export function usePomodoroAlerts(): void {
     );
 
     useEffect(() => {
-        if (personalServicesAllowed && pomodoroEnabled && dataReady && !hasHydrated) hydratePomodoro(autoStartOptions);
+        if (pomodoroEnabled && dataReady && !hasHydrated) hydratePomodoro(autoStartOptions);
     }, [personalServicesAllowed, pomodoroEnabled, dataReady, hasHydrated, hydratePomodoro, autoStartOptions]);
 
     useEffect(() => {
-        if (!personalServicesAllowed || !pomodoroEnabled || !isRunning) return;
+        if (!pomodoroEnabled || !isRunning) return;
         const intervalId = window.setInterval(() => {
             commitSnapshot((prev) => reconcilePomodoroSnapshot(prev, Date.now(), autoStartOptions));
         }, 1000);
@@ -40,10 +38,9 @@ export function usePomodoroAlerts(): void {
     }, [autoStartOptions, commitSnapshot, isRunning, personalServicesAllowed, pomodoroEnabled]);
 
     useEffect(() => {
-        if (!personalServicesAllowed || !hasHydrated) return;
+        if (!hasHydrated) return;
         const previous = previousEventRef.current;
         previousEventRef.current = lastEvent;
-
 
         if (previous === undefined) return;
         if (!lastEvent || lastEvent === previous || !completionAlertEnabled) return;

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="quick_settings_capture_tile_label" translatable="false">Capture</string>
+  <string name="quick_settings_capture_tile_description" translatable="false">Open Mindwtr quick capture</string>
+</resources>

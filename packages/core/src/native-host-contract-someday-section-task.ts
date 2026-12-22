@@ -1,15 +1,9 @@
-import { resolveDefaultNewTaskAreaId } from './area-utils';
-import { tFallback } from './i18n';
 import type { NativeHostResult } from './native-host-contract';
 import { detach, exact, iso, record } from './native-host-contract-project-shared';
 import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
-import { createNativeRequestReceipts, runStoreWrite, settleWrite } from './native-request-receipts';
-import { getSomedaySectionTaskText, planSomedaySectionTaskAdd } from './someday-sections-model';
-import { useTaskStore } from './store';
+import { planSomedaySectionTaskAdd } from './someday-sections-model';
 import { sameSectionDeleteJson, sameTaskSqliteRow } from './store-projects/section-actions';
 import { buildNewTask } from './task-creation';
-import { getTaskReminderDefault } from './task-reminder-policy';
-import { TASK_SQLITE_COLUMNS, taskFromSqliteRow, taskToSqliteRow } from './task-sync-schema';
 import type { Area, Task, ViewSectionDefinition } from './types';
 import { sortViewSectionDefinitions } from './view-sections';
 
@@ -58,24 +52,6 @@ const readRequest = (input: unknown): NativeSomedaySectionTaskRequest | null => 
         && Boolean(request.title.trim()) && (request.sectionId === null || safeText(request.sectionId, 500))
         ? request : null;
 };
-const readSectionId = (input: unknown): string | null | undefined => {
-    const object = detach<Record<string, unknown>>(input);
-    return object && exact(object, ['sectionId']) && isNativeJsonWithinBytes(object, LIMIT)
-        && (object.sectionId === null || safeText(object.sectionId, 500))
-        ? object.sectionId as string | null : undefined;
-};
-const rawSections = (): NativeHostResult<ViewSectionDefinition[]> => {
-    const gtd = useTaskStore.getState().settings.gtd;
-    if (gtd === undefined) return { ok: true, value: [] };
-    if (!record(gtd)) return fail('INVALID_INPUT', 'Stored Someday sections are malformed');
-    if (gtd.viewSections === undefined) return { ok: true, value: [] };
-    if (!record(gtd.viewSections)) return fail('INVALID_INPUT', 'Stored Someday sections are malformed');
-    const raw = gtd.viewSections.someday;
-    if (raw === undefined) return { ok: true, value: [] };
-    const sections = detach<ViewSectionDefinition[]>(raw);
-    return Array.isArray(raw) && sections && safeJsonStrings(sections)
-        ? { ok: true, value: sections } : fail('INVALID_INPUT', 'Stored Someday sections are malformed');
-};
 const selectedSection = (raw: readonly ViewSectionDefinition[], id: string): ViewSectionDefinition | null => {
     const matches = raw.filter((row) => record(row) && row.id === id);
     if (matches.length !== 1) return null;
@@ -97,13 +73,6 @@ const expectedTask = (prepared: NativePreparedSomedaySectionTask,
     });
     return built.ok ? built.task : null;
 };
-
-
-const hydrated = (task: Task): Task => {
-    const row = taskToSqliteRow(task);
-    return taskFromSqliteRow(Object.fromEntries(TASK_SQLITE_COLUMNS.map((column, index) => [column, row[index]])));
-};
-
 
 export function validatePreparedSomedaySectionTask(input: unknown): NativeHostResult<NativeSomedaySectionTaskResult> {
     const envelope = detach<NativeSomedaySectionTaskEnvelope>(input);
@@ -136,119 +105,8 @@ export function validatePreparedSomedaySectionTask(input: unknown): NativeHostRe
     }
 }
 
-export function createSomedaySectionTaskMethods(deps: {
-    readiness: () => NativeHostResult<null>;
-    save: () => Promise<NativeHostResult<null>>;
-    revision: () => string;
-    t: (key: string) => string;
-}) {
-    const durableSave = async (): Promise<NativeHostResult<null>> => {
-        try { if (useTaskStore.getState().persistenceFailure) await useTaskStore.getState().retryPersistence(); }
-        catch (error) { return fail('SAVE_FAILED', error instanceof Error ? error.message : String(error)); }
-        return deps.save();
-    };
-    const receipts = createNativeRequestReceipts({ save: durableSave });
-    const target = (prepared: NativePreparedSomedaySectionTask): NativeHostResult<NativeSomedaySectionTaskResult> => {
-        const matches = useTaskStore.getState()._allTasks.filter((task) => task.id === prepared.request.requestId);
-        try {
-            if (matches.length === 1 && !matches[0].deletedAt && !matches[0].purgedAt
-                && sameTaskSqliteRow(hydrated(matches[0]), hydrated(prepared.task)))
-                return { ok: true, value: prepared.result };
-        } catch {                                                             }
-        return fail('STALE_REVISION', 'Someday task creation outcome is not present');
-    };
-    const sectionStillMatches = (prepared: NativePreparedSomedaySectionTask): boolean => {
-        if (prepared.request.sectionId === null) return true;
-        const sections = rawSections();
-        return sections.ok && Boolean(prepared.sectionWitness)
-            && Boolean(selectedSection(sections.value, prepared.request.sectionId))
-            && sameSectionDeleteJson(selectedSection(sections.value, prepared.request.sectionId), prepared.sectionWitness);
-    };
+export function createSomedaySectionTaskMethods() {
     return {
-        getSomedaySectionTaskOptions(input: { sectionId: string | null }): NativeHostResult<{
-            revision: string; sectionId: string | null; groupTitle: string;
-            text: ReturnType<typeof getSomedaySectionTaskText>;
-        }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const sectionId = readSectionId(input);
-            if (sectionId === undefined) return fail('INVALID_INPUT', 'A section ID or null is required');
-            const sections = rawSections();
-            if (!sections.ok) return sections;
-            const section = sectionId === null ? null : selectedSection(sections.value, sectionId);
-            if (sectionId !== null && !section) return fail('INVALID_INPUT', 'Someday section is unavailable');
-            const groupTitle = section?.title ?? tFallback(deps.t, 'viewSections.noSection', 'No section');
-            const value = { revision: deps.revision(), sectionId, groupTitle,
-                text: getSomedaySectionTaskText(deps.t, groupTitle) };
-            return isNativeJsonWithinBytes(value, LIMIT) && safeJsonStrings(value) ? { ok: true, value }
-                : fail('INVALID_INPUT', 'Someday task options exceed the bounded response');
-        },
 
-        prepareSomedaySectionTask(input: NativeSomedaySectionTaskRequest): NativeHostResult<{
-            kind: 'prepared'; prepared: NativePreparedSomedaySectionTask;
-        }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const request = readRequest(input);
-            if (!request) return fail('INVALID_INPUT', 'A bounded Someday task request is required');
-            const sections = rawSections();
-            if (!sections.ok) return sections;
-            const section = request.sectionId === null ? null : selectedSection(sections.value, request.sectionId);
-            if (request.sectionId !== null && !section) return fail('INVALID_INPUT', 'Someday section is unavailable');
-            const state = useTaskStore.getState();
-            if (state._allTasks.some((task) => task.id === request.requestId))
-                return fail('INVALID_INPUT', 'Task request ID already exists');
-            if (!safeText(state.settings.deviceId, 500)) return fail('INVALID_INPUT', 'Loaded device identity is required');
-            const areaId = resolveDefaultNewTaskAreaId(state.settings, state._allAreas);
-            const areaMatches = areaId ? state._allAreas.filter((row) => row.id === areaId) : [];
-            if (areaMatches.length > 1) return fail('INVALID_INPUT', 'Default task Area is ambiguous');
-            const area = areaMatches[0];
-            const prepared: NativePreparedSomedaySectionTask = {
-                version: 1, request, task: {} as Task, preparedAt: new Date().toISOString(),
-                deviceId: state.settings.deviceId, selectedArea: area ? { id: area.id } : null,
-                sectionWitness: section, result: { id: request.requestId },
-            };
-            const task = expectedTask(prepared, getTaskReminderDefault(state.settings));
-            if (!task) return fail('INVALID_INPUT', 'Someday task could not be prepared');
-            prepared.task = task;
-            const detached = detach<NativePreparedSomedaySectionTask>(JSON.parse(JSON.stringify(prepared)));
-            const checked = detached ? validatePreparedSomedaySectionTask({ request, prepared: detached }) : null;
-            return detached && checked?.ok ? { ok: true, value: { kind: 'prepared', prepared: detached } }
-                : fail('INVALID_INPUT', checked && !checked.ok ? checked.error.message : 'Someday task exceeds the bounded journal');
-        },
-
-        validatePreparedSomedaySectionTask,
-
-        probeSomedaySectionTaskOutcome(input: NativeSomedaySectionTaskEnvelope): NativeHostResult<NativeSomedaySectionTaskResult> {
-            const checked = validatePreparedSomedaySectionTask(input);
-            if (!checked.ok) return checked;
-            const ready = deps.readiness();
-            return ready.ok ? target(input.prepared) : ready;
-        },
-
-        async commitPreparedSomedaySectionTask(input: NativeSomedaySectionTaskEnvelope): Promise<NativeHostResult<NativeSomedaySectionTaskResult>> {
-            const checked = validatePreparedSomedaySectionTask(input);
-            if (!checked.ok) return checked;
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const prepared = detach<NativePreparedSomedaySectionTask>(input.prepared)!;
-            const payload = JSON.stringify(['somedaySectionTask', input]);
-            const outcome = await receipts.run(prepared.request.requestId, payload, async () => {
-                const existing = useTaskStore.getState()._allTasks.some((task) => task.id === prepared.request.requestId);
-                if (existing) return target(prepared);
-                if (!sectionStillMatches(prepared)) return fail('STALE_REVISION', 'Someday section changed before task creation');
-                if (prepared.selectedArea) {
-                    const areas = useTaskStore.getState()._allAreas.filter((area) => area.id === prepared.selectedArea!.id);
-                    if (areas.length !== 1 || areas[0].deletedAt)
-                        return fail('STALE_REVISION', 'Default task Area is unavailable');
-                }
-                const written = await runStoreWrite(() => useTaskStore.getState().commitPreparedCapture({
-                    task: prepared.task, project: null, deviceIdToInitialize: null,
-                }));
-                return settleWrite(written, prepared.result);
-            });
-
-            return outcome.ok ? target(prepared) : outcome;
-        },
     };
 }

@@ -9,7 +9,6 @@ export type DesktopViewId =
     | 'calendar'
     | 'board'
     | 'timeline'
-    | 'obsidian'
     | 'projects'
     | 'contexts'
     | 'review'

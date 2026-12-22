@@ -9,14 +9,13 @@ export type TaskCapturedDisplay = {
 export function formatTaskCapturedDisplay(input: {
     createdAt: string | undefined | null;
     now: Date;
-    language: string | undefined | null;
     formatDate: DateFormatter;
     t: TranslateFn;
 }): TaskCapturedDisplay | null {
     const created = safeParseDate(input.createdAt);
     if (!created) return null;
     return {
-        label: formatI18nTemplate(tFallback(input.t, 'task.capturedAgo', 'Captured {{time}}'), { time: formatTimeAgo(created, input.now, input.language) }),
+        label: formatI18nTemplate(tFallback(input.t, 'task.capturedAgo', 'Captured {{time}}'), { time: formatTimeAgo(created, input.now) }),
         exactLabel: input.formatDate(created, 'Pp'),
     };
 }

@@ -692,7 +692,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::sync::Arc;
-    use std::time::{Duration, Instant};
+
 
     fn permissions(allowed: bool) -> McpPermissions {
         McpPermissions {
@@ -1674,30 +1674,5 @@ mod tests {
             .unwrap();
             assert_eq!(repaired.port, 9123);
         }
-    }
-    #[test]
-    #[ignore = "Driven by scripts/test-native-mcp.ts with the official MCP SDK"]
-    fn mcp_sdk_listener_fixture() {
-        let port = std::env::var("MINDWTR_MCP_TEST_PORT")
-            .unwrap()
-            .parse()
-            .unwrap();
-        let token = std::env::var("MINDWTR_MCP_TEST_TOKEN").unwrap();
-        let listener = fixture_listener(port, token, false);
-        std::fs::write(
-            std::env::var("MINDWTR_MCP_TEST_READY").unwrap(),
-            listener.port.to_string(),
-        )
-        .unwrap();
-        let stop = std::env::var("MINDWTR_MCP_TEST_STOP").unwrap();
-        let deadline = Instant::now() + Duration::from_secs(90);
-        while !std::path::Path::new(&stop).exists() {
-            assert!(
-                Instant::now() < deadline,
-                "SDK fixture did not receive stop signal"
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        drop(listener);
     }
 }

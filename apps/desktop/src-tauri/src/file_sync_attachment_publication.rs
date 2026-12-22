@@ -2,7 +2,6 @@ use crate::config::restrict_to_owner;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-#[cfg(unix)]
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -21,16 +20,6 @@ const ATTACHMENTS_DIR_NAME: &str = "attachments";
 const PRIVATE_DIRECTORY_PREFIX: &str = ".mindwtr-install-";
 const PRIVATE_DIRECTORY_SUFFIX: &str = ".candidate";
 const PRIVATE_STAGE_NAME: &str = "stage";
-
-#[cfg(windows)]
-const RETAINED_DIRECTORY_ACCESS: u32 =
-    windows_sys::Win32::Foundation::GENERIC_READ | windows_sys::Win32::Foundation::GENERIC_WRITE;
-#[cfg(windows)]
-const _: () = assert!(
-    RETAINED_DIRECTORY_ACCESS & windows_sys::Win32::Foundation::GENERIC_WRITE
-        == windows_sys::Win32::Foundation::GENERIC_WRITE
-);
-
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct DirectoryIdentity {
@@ -81,7 +70,6 @@ pub(crate) enum PublicationAttempt {
     AlreadyExists,
 }
 
-#[cfg(unix)]
 fn directory_identity(file: &File) -> Result<DirectoryIdentity, String> {
     use std::os::unix::fs::MetadataExt as _;
 
@@ -98,37 +86,6 @@ fn directory_identity(file: &File) -> Result<DirectoryIdentity, String> {
     Ok(identity)
 }
 
-#[cfg(windows)]
-fn directory_identity(file: &File) -> Result<DirectoryIdentity, String> {
-    use std::os::windows::io::AsRawHandle as _;
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
-    };
-
-    let mut information = BY_HANDLE_FILE_INFORMATION::default();
-
-    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut information) } == 0 {
-        return Err(format!(
-            "Failed to identify File Sync directory handle: {}",
-            io::Error::last_os_error()
-        ));
-    }
-    let identity = DirectoryIdentity {
-        device_id: u64::from(information.dwVolumeSerialNumber),
-        file_id: (u64::from(information.nFileIndexHigh) << 32)
-            | u64::from(information.nFileIndexLow),
-    };
-    if identity.file_id == 0 {
-        return Err("File Sync filesystem does not expose a stable directory identity".to_string());
-    }
-    Ok(identity)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn directory_identity(_file: &File) -> Result<DirectoryIdentity, String> {
-    Err("File Sync directory identity is unsupported on this platform".to_string())
-}
-
 fn open_directory_no_follow(path: &Path, label: &str) -> Result<BoundDirectory, String> {
     let metadata = fs::symlink_metadata(path)
         .map_err(|error| format!("Failed to inspect File Sync {label} directory: {error}"))?;
@@ -137,34 +94,12 @@ fn open_directory_no_follow(path: &Path, label: &str) -> Result<BoundDirectory, 
             "File Sync {label} path must be a real directory, not a link or reparse point"
         ));
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
-        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return Err(format!(
-                "File Sync {label} path must be a real directory, not a link or reparse point"
-            ));
-        }
-    }
 
     let mut options = OpenOptions::new();
     options.read(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        use windows_sys::Win32::Storage::FileSystem::{
-            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-        };
-
-        options
-            .access_mode(RETAINED_DIRECTORY_ACCESS)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
     }
     let handle = options
         .open(path)
@@ -174,16 +109,6 @@ fn open_directory_no_follow(path: &Path, label: &str) -> Result<BoundDirectory, 
         .map_err(|error| format!("Failed to inspect File Sync {label} directory: {error}"))?;
     if !opened_metadata.is_dir() {
         return Err(format!("File Sync {label} path must be a directory"));
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
-        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-        if opened_metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return Err(format!(
-                "File Sync {label} path must be a real directory, not a link or reparse point"
-            ));
-        }
     }
     let identity = directory_identity(&handle)?;
     Ok(BoundDirectory { identity, handle })
@@ -342,18 +267,6 @@ fn validate_journal_dir(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
-fn same_directory(left: &Path, right: &Path) -> bool {
-    let key = |path: &Path| {
-        dunce::simplified(path)
-            .to_string_lossy()
-            .replace('/', "\\")
-            .to_lowercase()
-    };
-    key(left) == key(right)
-}
-
-#[cfg(not(windows))]
 fn same_directory(left: &Path, right: &Path) -> bool {
     left == right
 }
@@ -410,72 +323,16 @@ fn validate_entry(entry: &PublicationEntry, sync_root: &Path) -> Result<(), Stri
     Ok(())
 }
 
-#[cfg(unix)]
 fn path_to_c_string(path: &Path) -> io::Result<CString> {
     use std::os::unix::ffi::OsStrExt;
     CString::new(path.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains a NUL byte"))
 }
 
-#[cfg(target_os = "linux")]
-fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
-    let source = path_to_c_string(source)?;
-    let destination = path_to_c_string(destination)?;
-
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            source.as_ptr(),
-            libc::AT_FDCWD,
-            destination.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-#[cfg(windows)]
-fn move_replace_durably(source: &Path, destination: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{
-        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-    };
-
-    let source = source
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect::<Vec<_>>();
-    let destination = destination
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect::<Vec<_>>();
-
-    if unsafe {
-        MoveFileExW(
-            source.as_ptr(),
-            destination.as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    } == 0
-    {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
-}
-
-#[cfg(not(windows))]
 fn move_replace_durably(source: &Path, destination: &Path) -> io::Result<()> {
     fs::rename(source, destination)
 }
 
-#[cfg(target_os = "macos")]
 fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
     let source = path_to_c_string(source)?;
     let destination = path_to_c_string(destination)?;
@@ -489,79 +346,16 @@ fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
     }
 }
 
-#[cfg(target_os = "windows")]
-fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
-
-    let source = source
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect::<Vec<_>>();
-    let destination = destination
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect::<Vec<_>>();
-
-    if unsafe {
-        MoveFileExW(
-            source.as_ptr(),
-            destination.as_ptr(),
-            MOVEFILE_WRITE_THROUGH,
-        )
-    } == 0
-    {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-fn move_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
-    fs::hard_link(source, destination)?;
-    fs::remove_file(source)
-}
-
-#[cfg(unix)]
 fn sync_directory(path: &Path) -> Result<(), String> {
     File::open(path)
         .and_then(|directory| directory.sync_all())
         .map_err(|error| format!("Failed to flush attachment publication directory: {error}"))
 }
 
-#[cfg(unix)]
 fn sync_bound_directory(directory: &BoundDirectory) -> Result<(), String> {
     directory.handle.sync_all().map_err(|error| {
         format!("Failed to flush retained attachment publication directory: {error}")
     })
-}
-
-#[cfg(windows)]
-fn sync_bound_directory(directory: &BoundDirectory) -> Result<(), String> {
-    use std::os::windows::io::AsRawHandle as _;
-    use windows_sys::Win32::Storage::FileSystem::FlushFileBuffers;
-
-    if unsafe { FlushFileBuffers(directory.handle.as_raw_handle()) } == 0 {
-        Err(format!(
-            "Failed to flush retained attachment publication directory: {}",
-            io::Error::last_os_error()
-        ))
-    } else {
-        Ok(())
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-fn sync_bound_directory(_directory: &BoundDirectory) -> Result<(), String> {
-    Err("Retained attachment directory flushing is unsupported".to_string())
-}
-
-#[cfg(not(unix))]
-fn sync_directory(_path: &Path) -> Result<(), String> {
-    Ok(())
 }
 
 fn write_entry(data_dir: &Path, entry: &PublicationEntry) -> Result<PathBuf, String> {
@@ -646,34 +440,13 @@ fn replace_entry(data_dir: &Path, entry: &PublicationEntry) -> Result<PathBuf, S
 fn open_regular_no_follow(path: &Path) -> Result<File, String> {
     let mut options = OpenOptions::new();
     options.read(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.custom_flags(libc::O_NOFOLLOW);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
-        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    }
     let file = options
         .open(path)
         .map_err(|error| format!("Failed to open attachment publication journal: {error}"))?;
-    let metadata = file
-        .metadata()
-        .map_err(|error| format!("Failed to inspect attachment publication journal: {error}"))?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
-        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return Err("Attachment publication journal must not be a reparse point".to_string());
-        }
-    }
-    if !metadata.is_file() || metadata.len() > MAX_JOURNAL_ENTRY_BYTES {
-        return Err("Attachment publication journal is not a bounded regular file".to_string());
-    }
     Ok(file)
 }
 
@@ -728,16 +501,6 @@ fn remove_entry_durably(path: &Path) -> Result<(), String> {
         }
     }
 
-    #[cfg(windows)]
-    {
-        let cleared = directory.join(format!(".{}-{JOURNAL_CLEARED_SUFFIX}", random_id()));
-        move_no_replace(path, &cleared)
-            .map_err(|error| format!("Failed to retire attachment publication journal: {error}"))?;
-        let _ = fs::remove_file(cleared);
-        return Ok(());
-    }
-
-    #[cfg(not(windows))]
     {
         fs::remove_file(path)
             .map_err(|error| format!("Failed to remove attachment publication journal: {error}"))?;
@@ -903,23 +666,9 @@ pub(crate) fn reserve(
 fn open_verified_stage(entry: &PublicationEntry) -> Result<File, String> {
     let mut options = OpenOptions::new();
     options.read(true).write(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.custom_flags(libc::O_NOFOLLOW);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt as _;
-        use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
-        use windows_sys::Win32::Storage::FileSystem::{
-            DELETE, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ,
-            FILE_SHARE_WRITE,
-        };
-        options
-            .access_mode(GENERIC_READ | GENERIC_WRITE | DELETE)
-            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
     let mut file = options
         .open(&entry.scratch_path)
@@ -965,43 +714,11 @@ fn open_verified_stage(entry: &PublicationEntry) -> Result<File, String> {
     Ok(file)
 }
 
-#[cfg(windows)]
-fn open_named_stage_for_identity(entry: &PublicationEntry) -> Result<Option<File>, String> {
-    use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
-        FILE_SHARE_READ, FILE_SHARE_WRITE,
-    };
-
-    let mut options = OpenOptions::new();
-    options
-        .read(true)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    let named = match options.open(&entry.scratch_path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(format!(
-                "Failed to reopen named attachment stage for identity comparison: {error}"
-            ))
-        }
-    };
-    let metadata = named.metadata().map_err(|error| {
-        format!("Failed to inspect named attachment stage for identity comparison: {error}")
-    })?;
-    if !metadata.is_file() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        return Ok(None);
-    }
-    Ok(Some(named))
-}
-
 fn named_stage_matches_handle(
     private_directory: &BoundDirectory,
     stage: &File,
     _entry: &PublicationEntry,
 ) -> Result<bool, String> {
-    #[cfg(unix)]
     {
         use std::mem::MaybeUninit;
         use std::os::fd::AsRawFd as _;
@@ -1032,104 +749,8 @@ fn named_stage_matches_handle(
             && named.st_dev as u64 == opened.dev()
             && named.st_ino as u64 == opened.ino());
     }
-
-    #[cfg(windows)]
-    {
-        let Some(named) = open_named_stage_for_identity(_entry)? else {
-            return Ok(false);
-        };
-        return Ok(directory_identity(&named)? == directory_identity(stage)?);
-    }
-
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = (private_directory, stage, _entry);
-        Err("Exact attachment stage identity is unsupported on this platform".to_string())
-    }
 }
 
-#[cfg(target_os = "linux")]
-fn publish_linux_with_fallback<Link, Rename>(link: Link, rename: Rename) -> io::Result<bool>
-where
-    Link: FnOnce() -> io::Result<()>,
-    Rename: FnOnce() -> io::Result<()>,
-{
-    match link() {
-        Ok(()) => Ok(false),
-        Err(error)
-            if matches!(
-                error.raw_os_error(),
-                Some(libc::EXDEV) | Some(libc::EPERM) | Some(libc::EOPNOTSUPP) | Some(libc::ENOSYS)
-            ) =>
-        {
-            rename()?;
-            Ok(true)
-        }
-        Err(error) => Err(error),
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn publish_exact_stage(
-    private_directory: &BoundDirectory,
-    stage: &File,
-    attachments_directory: &BoundDirectory,
-    target_name: &std::ffi::OsStr,
-) -> io::Result<()> {
-    use std::os::fd::AsRawFd as _;
-    use std::os::unix::ffi::OsStrExt as _;
-
-    let source = CString::new(format!("/proc/self/fd/{}", stage.as_raw_fd()))
-        .expect("file descriptor path has no NUL");
-    let target = CString::new(target_name.as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "target contains a NUL byte"))?;
-
-    let stage_name = CString::new(PRIVATE_STAGE_NAME).expect("static stage name has no NUL");
-    let renamed = publish_linux_with_fallback(
-        || {
-            let result = unsafe {
-                libc::linkat(
-                    libc::AT_FDCWD,
-                    source.as_ptr(),
-                    attachments_directory.handle.as_raw_fd(),
-                    target.as_ptr(),
-                    libc::AT_SYMLINK_FOLLOW,
-                )
-            };
-            if result == 0 {
-                Ok(())
-            } else {
-                Err(io::Error::last_os_error())
-            }
-        },
-        || {
-            let result = unsafe {
-                libc::renameat2(
-                    private_directory.handle.as_raw_fd(),
-                    stage_name.as_ptr(),
-                    attachments_directory.handle.as_raw_fd(),
-                    target.as_ptr(),
-                    libc::RENAME_NOREPLACE,
-                )
-            };
-            if result == 0 {
-                Ok(())
-            } else {
-                Err(io::Error::last_os_error())
-            }
-        },
-    )?;
-    if renamed {
-        return Ok(());
-    }
-    if unsafe { libc::unlinkat(private_directory.handle.as_raw_fd(), stage_name.as_ptr(), 0) } != 0
-    {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
 fn publish_exact_stage(
     private_directory: &BoundDirectory,
     _stage: &File,
@@ -1155,78 +776,6 @@ fn publish_exact_stage(
     } else {
         Err(io::Error::last_os_error())
     }
-}
-
-#[cfg(windows)]
-fn publish_exact_stage(
-    _private_directory: &BoundDirectory,
-    stage: &File,
-    attachments_directory: &BoundDirectory,
-    target_name: &std::ffi::OsStr,
-) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt as _;
-    use std::os::windows::io::AsRawHandle as _;
-    use windows_sys::Wdk::Storage::FileSystem::{
-        FileRenameInformation, NtSetInformationFile, FILE_RENAME_INFORMATION,
-    };
-    use windows_sys::Win32::Foundation::RtlNtStatusToDosError;
-    use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
-
-    let target = target_name.encode_wide().collect::<Vec<_>>();
-
-    let fixed = std::mem::size_of::<FILE_RENAME_INFORMATION>();
-    let target_bytes = target
-        .len()
-        .checked_mul(std::mem::size_of::<u16>())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "target name is too long"))?;
-    let buffer_bytes = fixed
-        .checked_add(target_bytes)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "rename buffer overflowed"))?;
-    let information_bytes = u32::try_from(buffer_bytes)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "target name is too long"))?;
-    let target_bytes = u32::try_from(target_bytes)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "target name is too long"))?;
-
-    let words = buffer_bytes.div_ceil(std::mem::size_of::<usize>());
-    let mut buffer = vec![0_usize; words];
-    let information = buffer.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
-    let mut status_block = IO_STATUS_BLOCK::default();
-    unsafe {
-        (*information).Anonymous.ReplaceIfExists = false;
-        (*information).RootDirectory = attachments_directory.handle.as_raw_handle();
-        (*information).FileNameLength = target_bytes;
-        std::ptr::copy_nonoverlapping(
-            target.as_ptr(),
-            (*information).FileName.as_mut_ptr(),
-            target.len(),
-        );
-        let status = NtSetInformationFile(
-            stage.as_raw_handle(),
-            &mut status_block,
-            information.cast(),
-            information_bytes,
-            FileRenameInformation,
-        );
-        if status < 0 {
-            return Err(io::Error::from_raw_os_error(
-                RtlNtStatusToDosError(status) as i32
-            ));
-        }
-    }
-    Ok(())
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn publish_exact_stage(
-    _private_directory: &BoundDirectory,
-    _stage: &File,
-    _attachments_directory: &BoundDirectory,
-    _target_name: &std::ffi::OsStr,
-) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "exact attachment publication is unsupported",
-    ))
 }
 
 fn publish_with_hook<F>(
@@ -1381,79 +930,6 @@ mod tests {
         assert!(validate_generation_target(&sync_root, &nested).is_err());
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn windows_generation_target_matches_verbatim_and_differently_cased_roots() {
-        let name = format!("attachment-1.{}.txt", "a".repeat(64));
-        let target = PathBuf::from(format!(r"C:\Users\Roman\Sync\attachments\{name}"));
-        for root in [
-            r"\\?\C:\Users\Roman\Sync",
-            r"c:\users\roman\sync",
-            "C:/Users/Roman/Sync",
-        ] {
-            assert!(
-                validate_generation_target(Path::new(root), &target).is_ok(),
-                "root {root} must match"
-            );
-        }
-        assert!(validate_generation_target(Path::new(r"C:\Users\Roman\Other"), &target).is_err());
-    }
-
-    #[test]
-    fn windows_exact_stage_rename_uses_the_native_handle_api() {
-        let source = include_str!("file_sync_attachment_publication.rs").replace("\r\n", "\n");
-        let windows_rename = source
-            .split_once("#[cfg(windows)]\nfn publish_exact_stage")
-            .expect("Windows exact-stage rename")
-            .1
-            .split_once("\n#[cfg(not(any(target_os = \"linux\", target_os = \"macos\", windows)))]")
-            .expect("end of exact-stage rename implementations")
-            .0;
-
-        assert!(
-            windows_rename.contains("let fixed = std::mem::size_of::<FILE_RENAME_INFORMATION>();")
-        );
-        assert!(windows_rename.contains("NtSetInformationFile("));
-        assert!(windows_rename.contains("FileRenameInformation"));
-        assert!(windows_rename.contains("RtlNtStatusToDosError(status)"));
-        assert!(!windows_rename.contains("SetFileInformationByHandle("));
-        assert!(windows_rename.contains("(*information).FileName.as_mut_ptr()"));
-    }
-
-    #[test]
-    fn windows_named_stage_identity_check_does_not_reverify_replacement_bytes() {
-        let source = include_str!("file_sync_attachment_publication.rs").replace("\r\n", "\n");
-        let named_stage_match = source
-            .split_once("fn named_stage_matches_handle(")
-            .expect("named stage identity check")
-            .1
-            .split_once("\n#[cfg(target_os = \"linux\")]\nfn publish_exact_stage")
-            .expect("end of named stage identity check")
-            .0;
-        let windows_match = named_stage_match
-            .split_once("#[cfg(windows)]")
-            .expect("Windows named stage identity check")
-            .1
-            .split_once("#[cfg(not(any(unix, windows)))]")
-            .expect("end of Windows named stage identity check")
-            .0;
-        let named_reopen = source
-            .split_once("fn open_named_stage_for_identity(")
-            .expect("Windows named stage reopen")
-            .1
-            .split_once("\nfn named_stage_matches_handle(")
-            .expect("end of Windows named stage reopen")
-            .0;
-
-        assert!(windows_match.contains("open_named_stage_for_identity("));
-        assert!(!windows_match.contains("open_verified_stage("));
-        assert!(named_reopen.contains("FILE_FLAG_OPEN_REPARSE_POINT"));
-        assert!(!named_reopen.contains("Sha256"));
-        assert!(!named_reopen.contains("expected_sha256"));
-        assert!(!named_reopen.contains("expected_size"));
-    }
-
-    #[cfg(unix)]
     #[test]
     fn reserved_hidden_stage_needs_exact_runtime_scope_before_upload() {
         use tauri_plugin_fs::FsExt;
@@ -1632,12 +1108,6 @@ mod tests {
 
         let error = publish_with_hook(&data_dir, &mut root, &reservation.operation_id, |_| {
             if let Err(error) = fs::rename(&attachments, &original) {
-                #[cfg(windows)]
-                if error.kind() == io::ErrorKind::PermissionDenied {
-                    return Err(
-                        "retained attachments handle blocked directory replacement".to_string()
-                    );
-                }
                 return Err(error.to_string());
             }
             fs::create_dir(&attachments).map_err(|error| error.to_string())?;
@@ -1645,38 +1115,12 @@ mod tests {
         })
         .expect_err("replacement must fail closed");
 
-        #[cfg(not(windows))]
         assert!(error.contains("attachments directory changed"));
-        #[cfg(windows)]
-        assert!(error.contains("retained attachments handle blocked directory replacement"));
         assert!(!target.exists());
         assert!(!attachments
             .join(target.file_name().expect("target name"))
             .exists());
         assert!(entry_path(&data_dir, &sync_root, &reservation.operation_id).exists());
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_capability_failure_uses_relative_rename_but_collision_does_not() {
-        let rename_calls = std::cell::Cell::new(0_u8);
-        let renamed = publish_linux_with_fallback(
-            || Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP)),
-            || {
-                rename_calls.set(rename_calls.get() + 1);
-                Ok(())
-            },
-        )
-        .expect("capability fallback");
-        assert!(renamed);
-        assert_eq!(rename_calls.get(), 1);
-
-        let error = publish_linux_with_fallback(
-            || Err(io::Error::from(io::ErrorKind::AlreadyExists)),
-            || panic!("a target collision must never fall back"),
-        )
-        .expect_err("collision remains a collision");
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     }
 
     #[test]
@@ -1697,7 +1141,6 @@ mod tests {
         assert!(scratch.exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn symlink_replacement_fails_closed_without_touching_its_target() {
         use std::os::unix::fs::symlink;
@@ -1738,29 +1181,11 @@ mod tests {
         let mut root = bind(&sync_root);
         let reservation =
             reserve(&data_dir, &mut root, &target, 3, &"b".repeat(64)).expect("reserve");
-        #[cfg(not(windows))]
         let scratch_relative = Path::new(&reservation.scratch_path)
             .strip_prefix(sync_root.join(ATTACHMENTS_DIR_NAME))
             .expect("scratch relative path")
             .to_owned();
 
-        #[cfg(windows)]
-        {
-            fs::write(&reservation.scratch_path, b"original").expect("original scratch");
-            let original_root = temp.path().join("original-sync-root");
-            let error = fs::rename(&sync_root, &original_root)
-                .expect_err("retained Windows handles must block root replacement");
-            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
-            assert_eq!(
-                fs::read(&reservation.scratch_path).expect("original remains"),
-                b"original"
-            );
-            assert!(!target.exists());
-            assert!(entry_path(&data_dir, &sync_root, &reservation.operation_id).exists());
-            return;
-        }
-
-        #[cfg(not(windows))]
         {
             let original_root = temp.path().join("original-sync-root");
             fs::rename(&sync_root, &original_root).expect("move leased root");
@@ -1834,7 +1259,6 @@ mod tests {
         assert!(entry_path(&data_dir, &sync_root, &reservation.operation_id).exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn attachments_symlink_recovery_fails_closed_without_touching_external_file() {
         use std::os::unix::fs::symlink;

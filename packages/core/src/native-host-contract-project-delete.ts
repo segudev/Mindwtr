@@ -228,21 +228,7 @@ export function createProjectDeleteMethods(deps: {
                 ? { ok: true, value: { kind: 'prepared', prepared } }
                 : fail('INVALID_INPUT', 'Project Delete exceeds the bounded native journal');
         },
-        validatePreparedProjectDelete(input: NativeProjectDeleteEnvelope): NativeHostResult<NativeProjectDeleteResult> {
-            const envelope = readDelete(input);
-            return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project Delete is malformed');
-        },
 
-        projectDeleteOutcome(input: NativeProjectDeleteEnvelope): NativeHostResult<NativeProjectDeleteResult | null> {
-            const envelope = readDelete(input);
-            if (!envelope) return fail('INVALID_INPUT', 'Prepared Project Delete is malformed');
-            const saved = receipts.saved<NativeProjectDeleteResult>(envelope.request.requestId,
-                canonicalPayload(['preparedProjectDelete', envelope]));
-            if (saved?.ok && !same(saved.value, envelope.prepared.result))
-                return fail('INVALID_INPUT', 'Saved Project Delete result does not match the prepared request');
-            return saved === null ? { ok: true, value: null } : saved;
-        },
         async commitPreparedProjectDelete(input: NativeProjectDeleteEnvelope): Promise<NativeHostResult<NativeProjectDeleteResult>> {
             const envelope = readDelete(input);
             if (!envelope) return fail('INVALID_INPUT', 'Prepared Project Delete is malformed');
@@ -305,11 +291,6 @@ export function createProjectDeleteMethods(deps: {
             return prepared && readUndo({ request, prepared })
                 ? { ok: true, value: { kind: 'prepared', prepared } }
                 : fail('INVALID_INPUT', 'Project Delete Undo exceeds the bounded native journal');
-        },
-        validatePreparedProjectDeleteUndo(input: NativeProjectDeleteUndoEnvelope): NativeHostResult<{ id: string }> {
-            const envelope = readUndo(input);
-            return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project Delete Undo is malformed');
         },
         async commitPreparedProjectDeleteUndo(input: NativeProjectDeleteUndoEnvelope): Promise<NativeHostResult<{ id: string }>> {
             const envelope = readUndo(input);

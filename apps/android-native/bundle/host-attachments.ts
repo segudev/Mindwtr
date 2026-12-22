@@ -1,21 +1,14 @@
-import type { SyncSettingsDropboxPort } from '@mindwtr/core';
-import { createMobileAttachmentAvailability, getAttachmentDownloadFileName, getAttachmentDownloadIdentity } from '../../../packages/core/src/mobile-attachment-availability';
-import { parseCloudKitAttachmentKey } from '../../../packages/core/src/cloudkit-attachments';
-import { extractExtension } from '../../../packages/core/src/attachment-paths';
+import { createMobileAttachmentAvailability } from '../../../packages/core/src/mobile-attachment-availability';
+
 import type { MobileAttachmentCommonHost } from '../../../packages/core/src/mobile-attachment-common';
-import { readNativeAttachments } from '../../../packages/core/src/native-host-contract-attachments';
-import { bytesToBase64 } from '../../../packages/core/src/base64-bytes';
-import { createSyncSecretVault, getSecureConfigValueReadOnly } from '../../../packages/core/src/sync-secret-storage';
-import { createSyncEncryptionStateStore } from '../../../packages/core/src/sync-encryption-local-state';
-import { normalizeCloudProvider } from '../../../packages/core/src/sync-client-helpers';
+
 import { encryptedSyncArtifactByteLength } from '../../../packages/core/src/sync-crypto';
-import { buildSyncLocationScope, SyncEncryptionTransitionIncompleteError } from '../../../packages/core/src/sync-encryption';
+
 import type { MobileAttachmentCleanupHost } from '../../../packages/core/src/mobile-attachment-cleanup';
 import {
     CLOUD_ALLOW_INSECURE_HTTP_KEY, CLOUD_PROVIDER_KEY, CLOUD_URL_KEY,
     SYNC_BACKEND_KEY, SYNC_PATH_BOOKMARK_KEY, SYNC_PATH_KEY,
     WEBDAV_ALLOW_INSECURE_HTTP_KEY, WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY, WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY,
-    WEBDAV_PASSWORD_KEY, CLOUD_TOKEN_KEY, SYNC_ENCRYPTION_STATE_KEY, SYNC_ENCRYPTION_KEY_KEY,
 } from '../../../packages/core/src/sync-storage-keys';
 import {
     createMobileAttachmentBackends,
@@ -76,7 +69,6 @@ const unavailable = (what: string) => async (): Promise<never> => {
     throw new Error(`${what} is not available on this build yet`);
 };
 
-
 export type NativeFileChannels = {
     files: FileCall;
     installer: FileCall;
@@ -124,7 +116,6 @@ const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels:
             else await call({ op: 'delete', uri });
         },
 
-
         deleteUnlessKept: async (uri, keep) => {
             await call({ op: 'barrier' });
             if (keep()) return false;
@@ -133,7 +124,6 @@ const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels:
             await call({ op: 'syncParent', uri }).catch(() => undefined);
             return true;
         },
-
 
         saf: () => {
             const saf = bindings.saf;
@@ -162,7 +152,6 @@ const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels:
         fetch: bindings.fetch ?? ((input, init) => fetch(input, init)),
         dropboxAuth: bindings.dropboxAuth ?? { getValidAccessToken: unavailable('Dropbox'), forceRefreshAccessToken: unavailable('Dropbox') },
     });
-
 
     const fileSync = unavailable('File sync');
     const nativeInstaller: NativeAttachmentFileInstaller = {
@@ -217,14 +206,12 @@ const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels:
         getLocalAttachmentPresence: (uri) => files.getLocalAttachmentPresence(uri),
     };
 
-
     if (options.installSha256Provider !== false) setSha256HexProvider(async (bytes) => await call({ op: 'sha256' }, bytes) as string);
     return { fs, files, common, installer, contractHost, availability };
 };
 
 export const createNativeAttachments = (bindings: NativeAttachmentBindings, channels: NativeFileChannels) => {
     const { fs, files, common, installer, contractHost, availability } = bindNativeAttachmentFiles(bindings, channels, {
-
 
         preparePlaintextDownload: unavailable('Existing attachment preparation download'),
     });
@@ -240,7 +227,6 @@ export const createNativeAttachments = (bindings: NativeAttachmentBindings, chan
         maxDropboxBufferedUploadBytes: bindings.maxDropboxBufferedUploadBytes,
         boundedWebdavResponses: true,
     });
-
 
     const syncPort: MobileSyncAttachmentsPort = {
         syncWebdav: (data, config, signal, options) => backends.syncWebdavAttachments(data, config, getBaseSyncUrl(config.url), signal, options),
@@ -259,8 +245,6 @@ export const createNativeAttachments = (bindings: NativeAttachmentBindings, chan
         syncCloudKitAttachments: bindings.cloudKit
             ? createMobileCloudKitAttachmentSync({ files, common, cloudKit: bindings.cloudKit }) : undefined };
 };
-
-export type NativeAttachments = ReturnType<typeof createNativeAttachments>;
 
 const createNativeFileSyncAttachmentPass = (bindings: NativeAttachmentBindings, folder: NativeFileSyncAttachments,
     channels: NativeFileChannels): MobileSyncAttachmentsPort['syncFile'] => {
@@ -289,316 +273,6 @@ const createNativeFileSyncAttachmentPass = (bindings: NativeAttachmentBindings, 
     };
 };
 
-const TASK_DOWNLOAD_BYTES = 8 * 1024 * 1024;
-const taskDownloadInvalid = (): never => { throw new Error('INVALID_INPUT: Invalid Task attachment preparation'); };
-const taskDownloadObject = (json: unknown, fields?: readonly string[]): Record<string, unknown> => {
-    if (typeof json !== 'string' || json.length > TASK_DOWNLOAD_BYTES
-        || new TextEncoder().encode(json).byteLength > TASK_DOWNLOAD_BYTES) return taskDownloadInvalid();
-    let value: unknown;
-    try { value = JSON.parse(json); } catch { return taskDownloadInvalid(); }
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return taskDownloadInvalid();
-    if (fields && (Object.keys(value).length !== fields.length || fields.some((name) => !Object.hasOwn(value, name)))) return taskDownloadInvalid();
-    return value as Record<string, unknown>;
-};
-const taskDownloadText = (value: unknown, limit: number): string => {
-    if (typeof value !== 'string' || !value || value.length > limit
-        || new TextEncoder().encode(value).byteLength > limit) return taskDownloadInvalid();
-    return value;
-};
-const taskDownloadCapture = (value: Record<string, unknown>) => {
-    if (value.version !== 1) return taskDownloadInvalid();
-    const taskID = taskDownloadText(value.taskID, 500);
-    const beforePayloadJSON = taskDownloadText(value.beforePayloadJSON, 1_000_000);
-    const request = taskDownloadObject(value.requestJSON, ['version', 'requestId', 'sessionID', 'generation', 'attachmentId', 'identity']);
-    const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-    if (request.version !== 1 || typeof request.requestId !== 'string' || !uuid.test(request.requestId)
-        || typeof request.sessionID !== 'string' || !uuid.test(request.sessionID)
-        || !Number.isSafeInteger(request.generation) || (request.generation as number) < 0) return taskDownloadInvalid();
-    const attachmentId = taskDownloadText(request.attachmentId, 2000);
-    const identity = taskDownloadText(request.identity, 1_000_000);
-    const payload = taskDownloadObject(beforePayloadJSON);
-    const attachments = readNativeAttachments(payload.attachments);
-    if (payload.version !== 2 || payload.taskID !== taskID || payload.attachmentsOwned !== true
-        || !readNativeAttachments(payload.attachmentsBase) || !attachments) return taskDownloadInvalid();
-    const selected = attachments.filter((attachment) => attachment.id === attachmentId);
-    if (selected.length !== 1 || selected[0].kind !== 'file' || selected[0].deletedAt !== undefined
-        || !selected[0].cloudKey || getAttachmentDownloadIdentity(selected[0]) !== identity) return taskDownloadInvalid();
-    return { requestId: request.requestId, attachment: selected[0] };
-};
-
-
-export const prepareNativeTaskAttachmentAvailabilityPreflight = async (json: string) => {
-    const value = taskDownloadObject(json);
-    const cloudKit = Object.hasOwn(value, 'cloudKit');
-    const dropbox = Object.hasOwn(value, 'dropbox');
-    const cloud = Object.hasOwn(value, 'cloudURL');
-    const input = taskDownloadObject(json, ['version', 'taskID', 'beforePayloadJSON', 'requestJSON', 'managedDirectoryURI',
-        ...(cloudKit ? ['cloudKit'] : dropbox ? ['dropbox', 'cloudProvider', 'encryptionStateJSON'] : cloud ? ['cloudURL', 'cloudProvider', 'encryptionStateJSON'] : ['webdavURL'])]);
-    const captured = taskDownloadCapture(input);
-    if (cloudKit) {
-        if (input.cloudKit !== true) return taskDownloadInvalid();
-        const recordName = parseCloudKitAttachmentKey(captured.attachment.cloudKey);
-        if (!recordName || /[\u0000-\u001f\u007f]/u.test(recordName)) return taskDownloadInvalid();
-        taskDownloadText(recordName, 4_096);
-        const directory = taskDownloadText(input.managedDirectoryURI, 16 * 1024);
-        if (!directory.startsWith('file:///') || !directory.endsWith('/')) return taskDownloadInvalid();
-        const extension = extractExtension(captured.attachment.title) || extractExtension(captured.attachment.uri);
-        return { version: 1, requestId: captured.requestId, attachmentJSON: JSON.stringify(captured.attachment), recordName,
-            targetURI: `${directory}${captured.attachment.id}${extension}` };
-    }
-    if (dropbox) {
-        if (input.dropbox !== true || input.cloudProvider !== 'dropbox') return taskDownloadInvalid();
-        await assertNativeSelfHostedAttachmentEncryptionAdmission(input.encryptionStateJSON);
-        const directory = taskDownloadText(input.managedDirectoryURI, 16 * 1024);
-        if (!directory.startsWith('file:///') || !directory.endsWith('/')) return taskDownloadInvalid();
-        return { version: 1, requestId: captured.requestId, attachmentJSON: JSON.stringify(captured.attachment), initialURL: null,
-            targetURI: `${directory}${getAttachmentDownloadFileName(captured.attachment)}` };
-    }
-    const url = taskDownloadText(cloud ? input.cloudURL : input.webdavURL, 16 * 1024);
-    if (cloud) {
-        if (!taskDownloadSelfHostedProvider(input.cloudProvider)) return taskDownloadInvalid();
-        await assertNativeSelfHostedAttachmentEncryptionAdmission(input.encryptionStateJSON);
-    }
-    const directory = taskDownloadText(input.managedDirectoryURI, 16 * 1024);
-    if (!directory.startsWith('file:///') || !directory.endsWith('/')) return taskDownloadInvalid();
-    return { version: 1, requestId: captured.requestId, attachmentJSON: JSON.stringify(captured.attachment),
-        initialURL: `${cloud ? getCloudBaseUrl(url) : getBaseSyncUrl(url)}/${captured.attachment.cloudKey}`,
-        targetURI: `${directory}${getAttachmentDownloadFileName(captured.attachment)}` };
-};
-
-const taskDownloadSelfHostedProvider = (value: unknown): boolean => {
-    if (value !== null && typeof value !== 'string') return false;
-    const provider = (value as string | null)?.trim() || null;
-    return (provider === null || provider === 'selfhosted') && normalizeCloudProvider(provider) === 'selfhosted';
-};
-
-const assertSelfHostedAttachmentEncryptionAdmission = async (encryption: ReturnType<typeof createSyncEncryptionStateStore>) => {
-    const status = await encryption.getSyncEncryptionStatus();
-    const incomplete = await encryption.getIncompleteSyncEncryptionTransition();
-    if ((status.incompleteTransition ?? null) !== incomplete) throw new Error('Self-hosted encryption admission is unavailable');
-    if (incomplete) throw new SyncEncryptionTransitionIncompleteError(incomplete);
-};
-
-
-export const assertNativeSelfHostedAttachmentEncryptionAdmission = async (raw: unknown) => {
-    if (raw !== null && typeof raw !== 'string') return taskDownloadInvalid();
-    const refuse = async (): Promise<never> => { throw new Error('Self-hosted attachment authority is unavailable'); };
-    const encryption = createSyncEncryptionStateStore({
-        storage: { getItem: async (name) => name === SYNC_ENCRYPTION_STATE_KEY ? raw as string | null : refuse(),
-            setItem: refuse, removeItem: refuse },
-        secureConfig: { getSecureConfigValue: refuse, setSecureConfigValue: refuse, deleteSecureConfigValue: refuse },
-        readActiveScope: refuse, log: { info: () => {}, warn: () => {} },
-    });
-    await assertSelfHostedAttachmentEncryptionAdmission(encryption);
-};
-
-export type NativeTaskAttachmentPreparationBindings = {
-    rawConfigJSON: string;
-    dropbox?: { auth: Pick<MobileSyncDropboxAuthPort, 'getValidAccessToken' | 'forceRefreshAccessToken'>; configuration: { clientId: string }; assertCurrent(): void; settings?: SyncSettingsDropboxPort };
-    cloudKit?: MobileCloudKitAttachmentAssetPort;
-    getLegacyValue(key: string): Promise<string | null>;
-    getSecret(account: string): Promise<string | null>;
-    crypto: SyncCryptoPrimitives;
-    prepareSource(metadataJSON: string, plaintextBase64: string): string;
-    fetch?: typeof fetch;
-};
-
-export const nativeTaskAttachmentPreparationUsesCloudKit = (json: string): boolean => {
-    const input = taskDownloadObject(json, ['version', 'taskID', 'beforePayloadJSON', 'requestJSON', 'rawConfigJSON']);
-    const raw = taskDownloadText(input.rawConfigJSON, TASK_DOWNLOAD_BYTES);
-    if (taskDownloadObject(raw).backend !== 'cloudkit') return false;
-    taskDownloadObject(raw, ['backend']);
-    return true;
-};
-
-export const createNativeTaskAttachmentPreparation = (bindings: NativeTaskAttachmentPreparationBindings, channels: NativeFileChannels) => {
-    const value = taskDownloadObject(bindings.rawConfigJSON);
-    const cloudKit = value.backend === 'cloudkit';
-    const cloud = value.backend === 'cloud';
-    const dropbox = cloud && value.provider === 'dropbox';
-    const raw = taskDownloadObject(bindings.rawConfigJSON, cloudKit ? ['backend'] :
-        ['backend', 'url', cloud ? 'provider' : 'username', 'allowInsecureHttp', 'encryptionStateJSON']);
-    if (cloudKit && !bindings.cloudKit) return taskDownloadInvalid();
-    if (Object.values(raw).some((value) => value !== null && typeof value !== 'string')) return taskDownloadInvalid();
-    if (dropbox ? !bindings.dropbox || raw.url !== null || raw.allowInsecureHttp !== null : cloud && !taskDownloadSelfHostedProvider(raw.provider)) return taskDownloadInvalid();
-    if (dropbox) bindings.dropbox!.assertCurrent();
-    const selectedDropboxFetcher: typeof fetch = async (input, init) => {
-        bindings.dropbox!.assertCurrent();
-        const response = await (bindings.fetch ?? fetch)(input, { ...init, redirect: 'error' });
-        bindings.dropbox!.assertCurrent(); return response;
-    };
-    const snapshot = new Map<string, string | null>(cloudKit ? [[SYNC_BACKEND_KEY, 'cloudkit']] : [
-        [SYNC_BACKEND_KEY, raw.backend as string | null], [cloud ? CLOUD_URL_KEY : WEBDAV_URL_KEY, raw.url as string | null],
-        [cloud ? CLOUD_PROVIDER_KEY : WEBDAV_USERNAME_KEY, (cloud ? raw.provider : raw.username) as string | null],
-        [cloud ? CLOUD_ALLOW_INSECURE_HTTP_KEY : WEBDAV_ALLOW_INSECURE_HTTP_KEY, raw.allowInsecureHttp as string | null],
-        [SYNC_ENCRYPTION_STATE_KEY, raw.encryptionStateJSON as string | null],
-    ]);
-    const refuse = async (): Promise<never> => { throw new Error('Task attachment preparation capability is unavailable'); };
-    const legacy = new Map<string, Promise<string | null>>();
-    const secrets = new Map<string, Promise<string | null>>();
-    const storage: SyncKeyValueStoragePort = {
-        getItem: (name) => {
-            if (snapshot.has(name)) return Promise.resolve(snapshot.get(name)!);
-            if (cloudKit) return refuse();
-            if (![cloud ? CLOUD_TOKEN_KEY : WEBDAV_PASSWORD_KEY, SYNC_ENCRYPTION_KEY_KEY].includes(name)) return refuse();
-            if (!legacy.has(name)) legacy.set(name, Promise.resolve().then(() => bindings.getLegacyValue(name)));
-            return legacy.get(name)!;
-        }, setItem: refuse, removeItem: refuse,
-    };
-    const secretPort = {
-        isAvailable: async () => true,
-        getItem: (account: string) => {
-            if (cloudKit) return refuse();
-            if (![cloud ? 'mindwtr_cloud_token' : 'mindwtr_webdav_password', 'mindwtr_sync_encryption_key_v1'].includes(account)) return refuse();
-            if (!secrets.has(account)) secrets.set(account, Promise.resolve().then(() => bindings.getSecret(account)));
-            return secrets.get(account)!;
-        }, setItem: refuse, deleteItem: refuse,
-    };
-    const vault = createSyncSecretVault(secretPort);
-    const secureConfig = { getSecureConfigValue: (name: string) => getSecureConfigValueReadOnly({ storage, secrets: secretPort, vault }, name),
-        setSecureConfigValue: refuse, deleteSecureConfigValue: refuse };
-    const encryption = createSyncEncryptionStateStore({ storage, secureConfig, readActiveScope: async () => buildSyncLocationScope({
-        backend: snapshot.get(SYNC_BACKEND_KEY), webdavUrl: snapshot.get(WEBDAV_URL_KEY),
-        webdavUsername: snapshot.get(WEBDAV_USERNAME_KEY), cloudProvider: snapshot.get(CLOUD_PROVIDER_KEY), cloudUrl: snapshot.get(CLOUD_URL_KEY),
-    }),
-        log: { info: () => {}, warn: () => {} } });
-    let sourceAttempted = false;
-    const { availability } = bindNativeAttachmentFiles({ storage, getSecureConfigValue: cloudKit ? refuse : secureConfig.getSecureConfigValue,
-        ...(cloudKit ? { cloudKit: bindings.cloudKit } : {}),
-        ...(dropbox ? { dropboxAuth: bindings.dropbox!.auth, getDropboxClientId: async () => { bindings.dropbox!.assertCurrent(); return bindings.dropbox!.configuration.clientId; } } : {}),
-        crypto: bindings.crypto, fetch: cloudKit ? refuse : dropbox ? selectedDropboxFetcher : bindings.fetch,
-        log: { info: () => {}, warn: () => {}, sanitize: () => 'Task attachment preparation is unavailable' },
-        encryption: { getSyncEncryptionMaterial: cloudKit ? refuse : encryption.getSyncEncryptionMaterial, getSyncEncryptionStatus: cloudKit ? refuse : encryption.getSyncEncryptionStatus, logSyncEncryptionEvent: async () => {} },
-    }, channels, { installSha256Provider: false, ...(dropbox ? { selectedDropboxDownload: { fetcher: selectedDropboxFetcher } } : {}), preparePlaintextDownload: async (input, bytes, signal) => {
-        if (signal?.aborted) throw signal.reason;
-        if (sourceAttempted || bytes.byteLength > TASK_DOWNLOAD_BYTES) return refuse();
-        sourceAttempted = true;
-        const metadataJSON = JSON.stringify({ version: 1, ...input });
-        if (new TextEncoder().encode(metadataJSON).byteLength > 64 * 1024) return refuse();
-        const result = bindings.prepareSource(metadataJSON, bytesToBase64(bytes));
-        if (typeof result !== 'string' || result.startsWith('!MindwtrNativeError:')) return refuse();
-        try { return JSON.parse(result); } catch { return refuse(); }
-    } });
-    return { prepareAttachmentAvailableDetailed: async (attachment: Parameters<NonNullable<typeof availability.prepareAttachmentAvailableDetailed>>[0], signal?: AbortSignal) => {
-        if (signal?.aborted) throw signal.reason;
-        if (dropbox) bindings.dropbox!.assertCurrent();
-        if (cloud) await assertSelfHostedAttachmentEncryptionAdmission(encryption);
-        const result = await availability.prepareAttachmentAvailableDetailed!(attachment, signal);
-        if (dropbox) bindings.dropbox!.assertCurrent();
-        return result;
-    } };
-};
-
-
-export const createNativeReadOnlySelfHostedAttachments = (
-    bindings: Pick<NativeTaskAttachmentPreparationBindings, 'getLegacyValue' | 'getSecret' | 'crypto' | 'fetch'> & {
-        getConfigValue(name: string): Promise<string | null>;
-    }, channels: NativeFileChannels, webdav = false,
-) => {
-    const refuse = async (): Promise<never> => { throw new Error('Self-hosted attachment authority is unavailable'); };
-    const configNames = [SYNC_BACKEND_KEY, SYNC_ENCRYPTION_STATE_KEY, ...(webdav
-        ? [WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY, WEBDAV_ALLOW_INSECURE_HTTP_KEY]
-        : [CLOUD_URL_KEY, CLOUD_PROVIDER_KEY, CLOUD_ALLOW_INSECURE_HTTP_KEY])];
-    const storage: SyncKeyValueStoragePort = {
-        getItem: (name) => configNames.includes(name) ? bindings.getConfigValue(name)
-            : [webdav ? WEBDAV_PASSWORD_KEY : CLOUD_TOKEN_KEY, SYNC_ENCRYPTION_KEY_KEY].includes(name) ? bindings.getLegacyValue(name) : refuse(),
-        setItem: refuse, removeItem: refuse,
-    };
-    const secrets = { isAvailable: async () => true,
-        getItem: (account: string) => [webdav ? 'mindwtr_webdav_password' : 'mindwtr_cloud_token', 'mindwtr_sync_encryption_key_v1'].includes(account)
-            ? bindings.getSecret(account) : refuse(), setItem: refuse, deleteItem: refuse };
-    const vault = createSyncSecretVault(secrets);
-    const secureConfig = { getSecureConfigValue: (name: string) => getSecureConfigValueReadOnly({ storage, secrets, vault }, name),
-        setSecureConfigValue: refuse, deleteSecureConfigValue: refuse };
-    const encryption = createSyncEncryptionStateStore({ storage, secureConfig, readActiveScope: async () => buildSyncLocationScope({
-        backend: await storage.getItem(SYNC_BACKEND_KEY),
-        ...(webdav ? { webdavUrl: await storage.getItem(WEBDAV_URL_KEY), webdavUsername: await storage.getItem(WEBDAV_USERNAME_KEY) }
-            : { cloudProvider: await storage.getItem(CLOUD_PROVIDER_KEY), cloudUrl: await storage.getItem(CLOUD_URL_KEY) }),
-    }),
-        log: { info: () => {}, warn: () => {} } });
-    const { contractHost, availability } = bindNativeAttachmentFiles({ storage,
-        getSecureConfigValue: secureConfig.getSecureConfigValue, crypto: bindings.crypto, fetch: bindings.fetch,
-        log: { info: () => {}, warn: () => {}, sanitize: () => 'Self-hosted attachment is unavailable' },
-        encryption: { getSyncEncryptionMaterial: encryption.getSyncEncryptionMaterial, getSyncEncryptionStatus: encryption.getSyncEncryptionStatus, logSyncEncryptionEvent: async () => {} },
-    }, channels, { installSha256Provider: false, preparePlaintextDownload: refuse });
-    const admit = async () => {
-        if (webdav ? await storage.getItem(SYNC_BACKEND_KEY) !== 'webdav'
-            : await storage.getItem(SYNC_BACKEND_KEY) !== 'cloud'
-                || !taskDownloadSelfHostedProvider(await storage.getItem(CLOUD_PROVIDER_KEY))) return refuse();
-        await assertSelfHostedAttachmentEncryptionAdmission(encryption);
-    };
-    return {
-        contractHost: { ...contractHost, ensureAttachmentAvailableDetailed: async (attachment: Parameters<typeof contractHost.ensureAttachmentAvailableDetailed>[0]) => {
-            await admit(); return contractHost.ensureAttachmentAvailableDetailed(attachment);
-        } },
-        prepareAttachmentAvailableDetailed: async (attachment: Parameters<NonNullable<typeof availability.prepareAttachmentAvailableDetailed>>[0]) => {
-            await admit(); return availability.prepareAttachmentAvailableDetailed!(attachment);
-        },
-    };
-};
-
-
-export const prepareNativeTaskAttachmentAvailability = async (json: string,
-    bindings: Omit<NativeTaskAttachmentPreparationBindings, 'rawConfigJSON'>, channels: NativeFileChannels, signal: AbortSignal) => {
-    const input = taskDownloadObject(json, ['version', 'taskID', 'beforePayloadJSON', 'requestJSON', 'rawConfigJSON']);
-    const captured = taskDownloadCapture(input);
-    const selected = createNativeTaskAttachmentPreparation({ ...bindings, rawConfigJSON: taskDownloadText(input.rawConfigJSON, TASK_DOWNLOAD_BYTES) }, channels);
-    const result = await selected.prepareAttachmentAvailableDetailed(captured.attachment, signal);
-    const echo = { version: 1, requestId: captured.requestId, status: result.status };
-    if (result.status === 'prepared') return { ...echo, attachmentJSON: JSON.stringify(result.attachment),
-        sourceToken: result.sourceToken, sha256: result.sha256, size: result.size };
-    if (result.status === 'available' || result.status === 'unrecoverable') return { ...echo, attachmentJSON: JSON.stringify(result.attachment) };
-    return echo;
-};
-
-
-export const nativeProjectFileAvailabilityInitialURL = (attachmentJSON: string, url: string, webdav = false): string => {
-    const attachment = readNativeAttachments([taskDownloadObject(attachmentJSON)])?.[0];
-    if (!attachment?.cloudKey || attachment.kind !== 'file' || typeof url !== 'string' || !url) return taskDownloadInvalid();
-    return `${webdav ? getBaseSyncUrl(url) : getCloudBaseUrl(url)}/${attachment.cloudKey}`;
-};
-
-export const prepareNativeProjectFileAvailability = async (json: string,
-    bindings: Omit<NativeTaskAttachmentPreparationBindings, 'rawConfigJSON'>, channels: NativeFileChannels, signal: AbortSignal) => {
-    const input = taskDownloadObject(json, ['version', 'requestId', 'attachmentJSON', 'targetURI', 'rawConfigJSON']);
-    const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-    if (input.version !== 1 || typeof input.requestId !== 'string' || !uuid.test(input.requestId)) return taskDownloadInvalid();
-    const text = taskDownloadText(input.attachmentJSON, 1_000_000);
-    const parsed = taskDownloadObject(text), items = readNativeAttachments([parsed]);
-    const attachment = items?.[0];
-    if (!attachment || items?.length !== 1 || JSON.stringify(attachment) !== text
-        || !uuid.test(attachment.id) || attachment.kind !== 'file' || attachment.deletedAt !== undefined
-        || !attachment.cloudKey || attachment.fileHash !== undefined && (typeof attachment.fileHash !== 'string' || !/^[0-9a-f]{64}$/i.test(attachment.fileHash))
-        || attachment.size !== undefined && (!Number.isSafeInteger(attachment.size) || attachment.size < 0 || attachment.size > TASK_DOWNLOAD_BYTES)) return taskDownloadInvalid();
-    const config = taskDownloadText(input.rawConfigJSON, TASK_DOWNLOAD_BYTES);
-    const backend = taskDownloadObject(config).backend;
-    if (backend !== 'cloud' && backend !== 'webdav' || backend === 'cloud' && attachment.fileHash === undefined) return taskDownloadInvalid();
-    const target = taskDownloadText(input.targetURI, 16 * 1024);
-    const directory = channels.directories.document;
-    if (!directory || target !== `${directory.endsWith('/') ? directory : directory + '/'}attachments/${getAttachmentDownloadFileName(attachment)}`
-        || backend !== 'webdav' && attachment.uri === target && attachment.localStatus === 'available') return taskDownloadInvalid();
-    const selected = createNativeTaskAttachmentPreparation({ ...bindings, rawConfigJSON: config,
-        prepareSource: (metadata, base64) => {
-            const measured = taskDownloadObject(metadata);
-            if (measured.attachmentId !== attachment.id || measured.targetURI !== target
-                || attachment.fileHash !== undefined && measured.sha256 !== attachment.fileHash.toLowerCase()
-                || attachment.size !== undefined && measured.size !== attachment.size) return taskDownloadInvalid();
-            return bindings.prepareSource(metadata, base64);
-        },
-    }, channels);
-    const result = await selected.prepareAttachmentAvailableDetailed(attachment, signal);
-    if (backend === 'webdav' && result.status === 'unrecoverable') return { version: 1, requestId: input.requestId,
-        status: 'unrecoverable' as const, attachmentJSON: JSON.stringify(result.attachment) };
-    if (result.status !== 'prepared') return { version: 1, requestId: input.requestId,
-        status: result.status === 'generation-conflict' ? 'generation-conflict' as const : 'unavailable' as const };
-    if (!uuid.test(result.sourceToken) || attachment.fileHash !== undefined && result.sha256 !== attachment.fileHash.toLowerCase()
-        || !Number.isSafeInteger(result.size) || result.size < 0 || result.size > TASK_DOWNLOAD_BYTES
-        || attachment.size !== undefined && attachment.size !== result.size
-        || result.attachment.id !== attachment.id || result.attachment.uri !== target) return taskDownloadInvalid();
-    return { version: 1, requestId: input.requestId, status: 'prepared' as const,
-        sourceToken: result.sourceToken, sha256: result.sha256, size: result.size };
-};
-
 const LOCAL_UNAVAILABLE = 'Local attachment capability is not available on this host';
 class LocalAttachmentUnavailableError extends Error {
     constructor() { super(LOCAL_UNAVAILABLE); }
@@ -610,7 +284,6 @@ const LOCAL_CONFIG_READS = new Set<string>([
     WEBDAV_ALLOW_INSECURE_HTTP_KEY, WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY,
 ]);
 
-
 export const createNativeLocalAttachmentConfiguration = (): NativeAttachmentBindings => ({
     storage: {
         getItem: async (name) => {
@@ -621,7 +294,6 @@ export const createNativeLocalAttachmentConfiguration = (): NativeAttachmentBind
         removeItem: refuseLocal,
     },
     getSecureConfigValue: refuseLocal,
-
 
     log: { info: () => {}, warn: () => {}, sanitize: () => LOCAL_UNAVAILABLE },
     crypto: {
@@ -638,7 +310,6 @@ export const createNativeLocalAttachmentConfiguration = (): NativeAttachmentBind
     getDropboxClientId: refuseLocal,
 });
 
-
 export const createNativeLocalAttachments = (channels: NativeFileChannels) => {
     const { contractHost } = bindNativeAttachmentFiles(createNativeLocalAttachmentConfiguration(), channels);
     const localHost: NativeAttachmentsHost = {
@@ -646,7 +317,6 @@ export const createNativeLocalAttachments = (channels: NativeFileChannels) => {
         ensureAttachmentAvailableDetailed: async (attachment) => {
             try { return await contractHost.ensureAttachmentAvailableDetailed(attachment); }
             catch (error) {
-
 
                 if (error instanceof LocalAttachmentUnavailableError) return { status: 'unavailable' };
                 throw error;
@@ -656,18 +326,6 @@ export const createNativeLocalAttachments = (channels: NativeFileChannels) => {
     return { contractHost: localHost };
 };
 
-
 export const createNativeLocalAttachmentsForHost = () => {
-    if (globalThis.__mindwtrHostPlatform !== 'ios') return null;
-    const bridge = globalThis.__mindwtrNative as Record<string, unknown> | undefined;
-    if (!bridge || !['fileCall', 'installerCall', 'fileAbort', 'fileDirectories', 'fileDeleteNow', 'ioNext', 'ioBody']
-        .every((name) => typeof bridge[name] === 'function')
-        || typeof globalThis.__mindwtrFileCall !== 'function' || typeof globalThis.__mindwtrInstallerCall !== 'function') return null;
-    try {
-        const channels = nativeFileChannels();
-        if (!channels || Object.keys(channels.directories).sort().join(',') !== 'cache,document'
-            || !Object.values(channels.directories).every((value) => typeof value === 'string' && value.length <= 4096
-                && value.startsWith('file:///') && value.endsWith('/'))) return null;
-        return createNativeLocalAttachments(channels);
-    } catch { return null; }
+    return null;
 };

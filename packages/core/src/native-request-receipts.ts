@@ -797,17 +797,7 @@ export class NativeReceiptSqliteAdapter extends SqliteAdapter {
         if (this.prerequisite?.requestId === requestId && this.prerequisite.fingerprint === fingerprintOf(payload)) this.prerequisite = null;
     }
 
-    armRowFocusAuthority(requestId: string, payload: string, check: (read: SqliteClient['all']) => Promise<boolean>): void {
-        this.refusePomodoroWriteFence();
-        const fingerprint = fingerprintOf(payload), owned = this.rowFocusAuthority;
-        if (fingerprintCommand(fingerprint) !== 'rowTaskFocus' || owned && (owned.requestId !== requestId || owned.fingerprint !== fingerprint))
-            throw new Error('Another request owns Row Focus authority');
-        this.rowFocusAuthority = { requestId, fingerprint, check };
-    }
 
-    clearRowFocusAuthority(requestId: string, payload: string): void {
-        if (this.rowFocusAuthority?.requestId === requestId && this.rowFocusAuthority.fingerprint === fingerprintOf(payload)) this.rowFocusAuthority = null;
-    }
 
     async readTaskChecklistMoveSourceDetails(sourceId: string): Promise<NativeHostResult<TaskChecklistMoveSourceDetails>> {
         return this.exclusive('readTaskChecklistMoveSourceDetails', () => this.readTaskChecklistMoveSourceDetailsNow(sourceId));
@@ -827,20 +817,7 @@ export class NativeReceiptSqliteAdapter extends SqliteAdapter {
         return { ok: false, error: { code: 'SAVE_FAILED', message: 'Checklist move source details could not be read' } };
     }
 
-    armTaskChecklistMoveCompatibility(requestId: string, payload: string, sourceId: string, expected: TaskChecklistMoveSourceDetails): void {
-        this.refusePomodoroWriteFence();
-        const fingerprint = fingerprintOf(payload), owned = this.checklistMoveCompatibility;
-        if (fingerprintCommand(fingerprint) !== 'taskChecklistMove' || !isTaskChecklistMoveSourceDetailsEmpty(expected))
-            throw new Error('Invalid checklist move compatibility prerequisite');
-        if (owned && (owned.requestId !== requestId || owned.fingerprint !== fingerprint))
-            throw new Error('Another request owns checklist move compatibility');
-        this.checklistMoveCompatibility = { requestId, fingerprint, sourceId, expected: JSON.parse(JSON.stringify(expected)) as TaskChecklistMoveSourceDetails };
-    }
 
-    clearTaskChecklistMoveCompatibility(requestId: string, payload: string): void {
-        if (this.checklistMoveCompatibility?.requestId === requestId && this.checklistMoveCompatibility.fingerprint === fingerprintOf(payload))
-            this.checklistMoveCompatibility = null;
-    }
 
     async saveDocumentWithReceipt(input: NativeDocumentReceiptInput): Promise<NativeDocumentReceiptResult> {
         return this.saveAtomicDocumentWithReceipt(input, 'backupDocument');

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="shortcut_add_task_long" translatable="false">Quick capture to Inbox</string>
+  <string name="shortcut_add_task_short" translatable="false">Capture</string>
+  <string name="shortcut_add_task_details_long" translatable="false">Add task with details</string>
+  <string name="shortcut_add_task_details_short" translatable="false">Add task…</string>
+  <string name="shortcut_open_focus_long" translatable="false">Open Focus view</string>
+  <string name="shortcut_open_focus_short" translatable="false">Focus</string>
+  <string name="shortcut_open_search_long" translatable="false">Search tasks</string>
+  <string name="shortcut_open_search_short" translatable="false">Search</string>
+  <string name="shortcut_open_calendar_long" translatable="false">Open Calendar view</string>
+  <string name="shortcut_open_calendar_short" translatable="false">Calendar</string>
+
+  <string-array name="app_action_feature_capture_names" translatable="false">
+    <item>Capture</item>
+    <item>Quick capture</item>
+    <item>Add task</item>
+    <item>New task</item>
+  </string-array>
+  <string-array name="app_action_feature_inbox_names" translatable="false">
+    <item>Inbox</item>
+    <item>Task inbox</item>
+  </string-array>
+  <string-array name="app_action_feature_focus_names" translatable="false">
+    <item>Focus</item>
+    <item>Today</item>
+    <item>Next actions</item>
+  </string-array>
+  <string-array name="app_action_feature_waiting_names" translatable="false">
+    <item>Waiting</item>
+    <item>Waiting for</item>
+  </string-array>
+  <string-array name="app_action_feature_someday_names" translatable="false">
+    <item>Someday</item>
+    <item>Maybe</item>
+    <item>Someday maybe</item>
+  </string-array>
+  <string-array name="app_action_feature_projects_names" translatable="false">
+    <item>Projects</item>
+    <item>Project list</item>
+  </string-array>
+  <string-array name="app_action_feature_review_names" translatable="false">
+    <item>Review</item>
+    <item>Daily review</item>
+    <item>Weekly review</item>
+  </string-array>
+  <string-array name="app_action_feature_calendar_names" translatable="false">
+    <item>Calendar</item>
+    <item>Schedule</item>
+  </string-array>
+</resources>

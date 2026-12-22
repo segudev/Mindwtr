@@ -31,7 +31,7 @@ import {
     type Task,
     useTaskStore,
 } from '@mindwtr/core';
-import { getWorkspaceCache } from '../../../lib/workspace-cache';
+import { getLocalStorage } from '../../../lib/local-storage';
 import {
     buildCalendarDayItems,
     buildTimedCalendarLayouts,
@@ -74,7 +74,7 @@ const CALENDAR_SHOW_SCHEDULED_KEY = 'mindwtr.calendar.showScheduled';
 const readShowCompletedPreference = (): boolean => {
     if (typeof window === 'undefined') return false;
     try {
-        return getWorkspaceCache()?.getItem(CALENDAR_SHOW_COMPLETED_KEY) === 'true';
+        return getLocalStorage()?.getItem(CALENDAR_SHOW_COMPLETED_KEY) === 'true';
     } catch {
         return false;
     }
@@ -83,7 +83,7 @@ const readShowCompletedPreference = (): boolean => {
 const readShowScheduledPreference = (): boolean => {
     if (typeof window === 'undefined') return true;
     try {
-        return getWorkspaceCache()?.getItem(CALENDAR_SHOW_SCHEDULED_KEY) !== 'false';
+        return getLocalStorage()?.getItem(CALENDAR_SHOW_SCHEDULED_KEY) !== 'false';
     } catch {
         return true;
     }
@@ -165,7 +165,7 @@ export function useDesktopCalendarController() {
         setShowCompleted((previous) => {
             const next = !previous;
             try {
-                getWorkspaceCache()?.setItem(CALENDAR_SHOW_COMPLETED_KEY, String(next));
+                getLocalStorage()?.setItem(CALENDAR_SHOW_COMPLETED_KEY, String(next));
             } catch {
 
             }
@@ -177,7 +177,7 @@ export function useDesktopCalendarController() {
         setShowScheduled((previous) => {
             const next = !previous;
             try {
-                getWorkspaceCache()?.setItem(CALENDAR_SHOW_SCHEDULED_KEY, String(next));
+                getLocalStorage()?.setItem(CALENDAR_SHOW_SCHEDULED_KEY, String(next));
             } catch {
 
             }

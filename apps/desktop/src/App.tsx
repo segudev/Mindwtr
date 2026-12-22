@@ -14,7 +14,6 @@ import { ListView } from './components/views/ListView';
 import { CalendarView } from './components/views/CalendarView';
 const BoardView = lazy(() => import('./components/views/BoardView').then((m) => ({ default: m.BoardView })));
 const TimelineView = lazy(() => import('./components/views/TimelineView').then((m) => ({ default: m.TimelineView })));
-const ObsidianView = lazy(() => import('./components/views/ObsidianView').then((m) => ({ default: m.ObsidianView })));
 import { ContextsView } from './components/views/ContextsView';
 import { ProjectsView as ProjectsViewEager } from './components/views/ProjectsView';
 const ReviewView = lazy(() => import('./components/views/ReviewView').then((m) => ({ default: m.ReviewView })));
@@ -23,41 +22,22 @@ import { TrashView } from './components/views/TrashView';
 import { AgendaView } from './components/views/AgendaView';
 import { SearchView } from './components/views/SearchView';
 import {
-    ACTIVE_APP_ANNOUNCEMENT,
-    APP_ANNOUNCEMENT_DISMISSED_VALUE,
-    DONATION_PROMPT_ANNOUNCEMENT,
     addBreadcrumb,
     createAutoSyncController,
     flushPendingSave,
-    getAnnouncementDismissalStorageKey,
-    isSupportedLanguage,
-    isSandboxMode,
     isTaskFinished,
     isTaskFocusedNow,
-    recordDonationPromptShown,
-    recordUpdateReminderChecked,
-    recordUpdateReminderDismissed,
-    recordUpdateReminderShown,
-    shouldShowAppAnnouncement,
-    shouldShowDonationPrompt,
-    withSupportPromptShown,
-    shouldCheckUpdateReminder,
-    shouldShowUpdateReminder,
     sortTasksByFocusOrder,
     summarizeMergeStats,
     translateWithFallback,
     useTaskStore,
     resolveFeatureFlags,
     resolveI18nText,
-    type AppAnnouncement,
-    type AppAnnouncementAction,
 } from '@mindwtr/core';
 import { buildTrayTooltip } from './lib/tray-tooltip';
 import { useLocalDayKey } from './hooks/useLocalDayKey';
 import { GlobalSearch } from './components/GlobalSearch';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { StartupPromptModal, type StartupPromptPresentation } from './components/StartupPromptModal';
-import { DesktopOnboardingFlow } from './components/DesktopOnboardingFlow';
 import { Dialog, DialogBody, DialogFooter } from './components/ui/Dialog';
 import { useLanguage } from './contexts/language-context';
 import { KeybindingProvider } from './contexts/keybinding-context';
@@ -75,41 +55,26 @@ import { startDesktopWidgetSync, stopDesktopWidgetSync } from './lib/desktop-wid
 import { SyncService } from './lib/sync-service';
 import { showSyncErrorToast } from './lib/sync-error-toast';
 import type { ExternalSyncChange, ExternalSyncChangeResolution } from './lib/sync-service';
-import { migratePortableAttachments } from './lib/portable-migration';
-import { startOpenAICompatibleDeviceStep } from './lib/ai-openai-compatible-startup';
 import { logDesktopStartupContext } from './lib/startup-context';
 import * as LocalDataWatcher from './lib/local-data-watcher';
 import { invokeNative } from './lib/tauri-invoke';
 import { syncDesktopDateFormatting } from './lib/system-locale';
-import { getInstallSourceOrFallback, isFlatpakRuntime, isLinuxRuntime, isMacRuntime, isTauriRuntime } from './lib/runtime';
+import { isTauriRuntime } from './lib/runtime';
 import { useDesktopShellSync } from './lib/desktop-shell-sync';
-import { useAppLockStore } from './lib/app-lock';
 import { reportError as reportAppError } from './lib/report-error';
 import { syncNativeProxyUrl } from './lib/tauri-http';
 import { resolveDesktopStartupView } from './lib/sidebar-views';
 import { persistLastView, readRestorableLastView } from './lib/session-restore';
 import { readViewFromUrl, writeViewToUrl } from './lib/view-url-params';
 import { logError, logInfo } from './lib/app-log';
-import {
-    createEmailCaptureController,
-    registerEmailCaptureController,
-    type EmailCaptureController,
-} from './lib/email-capture';
-import {
-    createGmailCaptureController,
-    registerGmailCaptureController,
-} from './lib/gmail-capture';
 import { canDesktopAutoSync } from './lib/desktop-auto-sync-eligibility';
 import { beginSettingsOpenTrace, markSettingsOpenTrace, wrapSettingsOpenImport } from './lib/settings-open-diagnostics';
 import {
     THEME_STORAGE_KEY,
     applyNativeTheme,
-    applySystemThemeChange,
     applyThemeMode,
     resolveDesktopThemeMode,
     resolveNativeTheme,
-    resolveSystemThemeCommandPreference,
-    watchSystemThemePortalPreference,
     watchNativeSystemThemePreference,
     watchSystemThemePreference,
     watchThemeBackgroundColor,
@@ -139,31 +104,13 @@ import { useArchiveRetentionRunner } from './hooks/useArchiveRetentionRunner';
 import { subscribeNavigateEvent } from './lib/navigation-events';
 import { DesktopNavigationHistory, readDestination, type NavigationDirection, type NavigationInput } from './lib/navigation-history';
 import { dispatchContextsViewSelection, type ContextsViewSelection } from './lib/contexts-view-state';
-import { shouldOpenDesktopFirstRunOnboarding, subscribeDesktopOnboardingEvent } from './lib/desktop-onboarding-events';
 import { QUICK_ADD_SAVED_EVENT, type QuickAddSavedEvent } from './lib/quick-add-saved-event';
 import { enrichDesktopCapturedLinkTitle } from './lib/link-title';
-import {
-    readLocalUserPromptState,
-    recordLocalPromptActivity,
-    updateLocalUserPromptState,
-} from './lib/user-prompt-state';
-import {
-    checkForUpdates,
-    normalizeInstallSource,
-    type InstallSource,
-} from './lib/update-service';
-import { getDesktopUpdateTarget, isDesktopUpdateReminderAllowed, isUpdateReminderVersionTrusted } from './lib/desktop-update-targets';
 import { usePomodoroStore } from './store/pomodoro-store';
 import { usePomodoroAlerts } from './hooks/usePomodoroAlerts';
-import {
-    PROMPT_TEST_CONTROLS_ENABLED,
-    subscribePromptTest,
-} from './lib/prompt-test-controls';
-import { useStartupPromptQueue, type StartupPromptDescriptor } from '@mindwtr/core';
 import { useUiStore } from './store/ui-store';
-import { useObsidianStore } from './store/obsidian-store';
-import type { SettingsOnboardingHintPage, SettingsPage } from './components/views/SettingsView';
-import { SandboxSettingsView } from './components/views/SandboxSettingsView';
+import type { SettingsPage } from './components/views/SettingsView';
+
 import { installKeyringFallbackWarningListener } from './lib/keyring-fallback-warning';
 
 const ProjectsView = import.meta.env.DEV
@@ -174,117 +121,14 @@ const SettingsView = lazy(wrapSettingsOpenImport(
     () => import('./components/views/SettingsView').then((m) => ({ default: m.SettingsView }))
 ));
 
-
-const DESKTOP_ONBOARDING_STORAGE_KEY = 'mindwtr:desktop:first-run-onboarding:v1';
-const DONATION_PROMPT_ENABLED = (
-    import.meta.env.VITE_DONATION_PROMPT_ENABLED === '1'
-    || import.meta.env.VITE_DONATION_PROMPT_ENABLED === 'true'
-);
-const DONATION_PROMPT_STARTUP_DELAY_MS = 2000;
-
-
 const CLOSE_FLUSH_TIMEOUT_MS = 10_000;
-const MS_STORE_REVIEW_URL = 'ms-windows-store://review/?ProductId=9N0V5B0B6FRX';
-const MAC_APP_STORE_REVIEW_URL = 'macappstore://itunes.apple.com/app/id6758597144?action=write-review';
-
-type DesktopUpdateReminderInfo = {
-    currentVersion: string;
-    latestVersion: string;
-    latestReleasedAt: string | null;
-    releaseUrl: string;
-    actionLabel?: string;
-    testOnly?: boolean;
-};
-
-const isDesktopDonationPromptAllowed = (installSource: string | null | undefined): boolean => (
-    DONATION_PROMPT_ENABLED && normalizeInstallSource(installSource) !== 'unknown'
-);
-
-const readDesktopOnboardingDismissed = () => {
-    if (typeof window === 'undefined') return true;
-    try {
-        return window.localStorage.getItem(DESKTOP_ONBOARDING_STORAGE_KEY) === 'dismissed';
-    } catch {
-        return false;
-    }
-};
-
-const writeDesktopOnboardingDismissed = () => {
-    if (typeof window === 'undefined') return;
-    try {
-        window.localStorage.setItem(DESKTOP_ONBOARDING_STORAGE_KEY, 'dismissed');
-    } catch {
-
-    }
-};
-
-const buildUpdateReminderAnnouncement = (info: DesktopUpdateReminderInfo): AppAnnouncement => ({
-    id: `update-reminder-${info.latestVersion}`,
-    title: 'Update available',
-    body: `Mindwtr ${info.latestVersion} is available. You are using ${info.currentVersion}. Update when you have a minute to keep fixes and improvements current.`,
-    action: {
-        type: 'url',
-        label: info.actionLabel ?? 'View release',
-        url: info.releaseUrl,
-    },
-});
-
-const PROMPT_TEST_ANNOUNCEMENT: AppAnnouncement = {
-    id: 'prompt-test-announcement',
-    title: 'Test announcement',
-    body: 'This is the temporary announcement template test. It uses the same popup surface as a real maintainer announcement.',
-};
-
-const getDesktopPlatform = (): 'windows' | 'macos' | 'linux' | 'other' => {
-    const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent.toLowerCase();
-    if (userAgent.includes('win')) return 'windows';
-    if (userAgent.includes('mac')) return 'macos';
-    if (userAgent.includes('linux')) return 'linux';
-    return 'other';
-};
-
-const getDesktopReviewTarget = (installSource: InstallSource | null): { label: string; url: string } | null => {
-    const platform = getDesktopPlatform();
-    if (platform === 'linux') return null;
-    if (installSource === 'microsoft-store' || platform === 'windows') {
-        return { label: 'Rate Mindwtr', url: MS_STORE_REVIEW_URL };
-    }
-    if (installSource === 'mac-app-store' || platform === 'macos') {
-        return { label: 'Rate Mindwtr', url: MAC_APP_STORE_REVIEW_URL };
-    }
-    return {
-        label: 'Open GitHub',
-        url: 'https://github.com/dongdongbh/Mindwtr',
-    };
-};
-
-const buildPromptTestReviewAnnouncement = (installSource: InstallSource | null): AppAnnouncement | null => {
-    const target = getDesktopReviewTarget(installSource);
-    if (!target) return null;
-    return {
-        id: 'prompt-test-review',
-        title: 'Enjoying Mindwtr?',
-        body: 'A quick rating helps others discover it. It only takes a moment.',
-        action: {
-            type: 'url',
-            label: target.label,
-            url: target.url,
-        },
-    };
-};
-
-
 const FOCUS_TITLE_SEPARATOR = '\u0000';
 
 function App() {
-    const sandboxMode = isSandboxMode();
-
-
     const [restoredLastView] = useState(() => {
-        if (sandboxMode || import.meta.env.MODE === 'test' || import.meta.env.VITEST || process.env.NODE_ENV === 'test') return null;
+        if ((import.meta.env.MODE === 'test') || import.meta.env.VITEST || process.env.NODE_ENV === 'test') return null;
         return readRestorableLastView();
     });
-
 
     const hiddenSidebarViews = useUiStore((state) => state.hiddenSidebarViews);
     const [startupView] = useState(() => resolveDesktopStartupView(
@@ -301,44 +145,24 @@ function App() {
     });
     const [navigationTrace, setNavigationTrace] = useState<RendererNavigationTrace | null>(null);
 
-
     useEffect(() => {
         writeViewToUrl(currentView);
     }, []);
     const [settingsInitialPage, setSettingsInitialPage] = useState<SettingsPage | undefined>();
-    const [settingsOnboardingHintPage, setSettingsOnboardingHintPage] = useState<
-        SettingsOnboardingHintPage | undefined
-    >();
-    const [desktopOnboardingDismissed, setDesktopOnboardingDismissed] = useState(() => (
-        sandboxMode ? true : readDesktopOnboardingDismissed()
-    ));
-    const [desktopOnboardingOpen, setDesktopOnboardingOpen] = useState(false);
-    const [desktopOnboardingBusy, setDesktopOnboardingBusy] = useState(false);
-    const [desktopOnboardingError, setDesktopOnboardingError] = useState<string | null>(null);
-    const [desktopOnboardingGateSettled, setDesktopOnboardingGateSettled] = useState(false);
-    const [desktopInstallSource, setDesktopInstallSource] = useState<InstallSource | null>(null);
-    const [updateReminderInfo, setUpdateReminderInfo] = useState<DesktopUpdateReminderInfo | null>(null);
-    const [testAnnouncement, setTestAnnouncement] = useState<AppAnnouncement | null>(null);
     const [, startTransition] = useTransition();
     const fetchData = useTaskStore((state) => state.fetchData);
-    const seedGettingStarted = useTaskStore((state) => state.seedGettingStarted);
     const isLoading = useTaskStore((state) => state.isLoading);
     const timelineEnabled = useTaskStore((state) => resolveFeatureFlags(state.settings).timeline);
-    const visibleDataCount = useTaskStore((state) => (
-        state.tasks.length + state.projects.length + state.sections.length + state.areas.length
-    ));
     const setError = useTaskStore((state) => state.setError);
-    const isFlatpak = isFlatpakRuntime();
     const windowDecorations = useTaskStore((state) => state.settings?.window?.decorations);
     const closeBehavior = useTaskStore((state) => (
-        resolveCloseBehavior(state.settings?.window?.closeBehavior, isFlatpak)
+        resolveCloseBehavior(state.settings?.window?.closeBehavior)
     ));
     const showTray = useTaskStore((state) => state.settings?.window?.showTray);
     const settingsTheme = useTaskStore((state) => state.settings?.theme);
     const settingsProxyUrl = useTaskStore((state) => state.settings?.network?.proxyUrl);
     const settingsTextSize = useTaskStore((state) => state.settings?.appearance?.textSize);
     const settingsFontFamily = useTaskStore((state) => state.settings?.appearance?.fontFamily);
-    const settingsLanguage = useTaskStore((state) => state.settings?.language);
     const settingsDateFormat = useTaskStore((state) => state.settings?.dateFormat);
     const settingsCalendarSystem = useTaskStore((state) => state.settings?.calendarSystem);
     const settingsTimeFormat = useTaskStore((state) => state.settings?.timeFormat);
@@ -346,11 +170,9 @@ function App() {
 
     const showToast = useUiStore((state) => state.showToast);
     const { requestConfirmation, confirmModal } = useConfirmDialog();
-    const { t, language, setLanguage, refreshRegionalFormats } = useLanguage();
-
+    const { t, refreshRegionalFormats } = useLanguage();
 
     usePomodoroAlerts();
-
 
     const focusTasks = useTaskStore((state) => state.tasks);
     const localDayKey = useLocalDayKey();
@@ -360,14 +182,12 @@ function App() {
             focusTasks.filter((task) => isTaskFocusedNow(task, now) && !isTaskFinished(task))
         ).map((task) => task.title).join(FOCUS_TITLE_SEPARATOR);
     }, [focusTasks, localDayKey]);
-    const appLocked = useAppLockStore((state) => state.locked);
-    const appLockEnabled = useAppLockStore((state) => state.enabled);
 
     const trayTooltip = useMemo(() => buildTrayTooltip({
         appName: thingsDesktop ? 'Mindwtr QA' : translateWithFallback(t, 'app.name', 'Mindwtr'),
         focusLabel: translateWithFallback(t, 'agenda.todaysFocus', "Today's Focus"),
-        titles: focusTaskTitles && !appLocked ? focusTaskTitles.split(FOCUS_TITLE_SEPARATOR) : [],
-    }), [appLocked, focusTaskTitles, t]);
+        titles: focusTaskTitles ? focusTaskTitles.split(FOCUS_TITLE_SEPARATOR) : [],
+    }), [focusTaskTitles, t]);
     const isActiveRef = useRef(true);
     const lastSyncErrorRef = useRef<string | null>(null);
     const lastSyncErrorAtRef = useRef(0);
@@ -377,9 +197,8 @@ function App() {
     const [resolvingExternalSync, setResolvingExternalSync] = useState(false);
     const [hasHydratedSettings, setHasHydratedSettings] = useState(false);
     const [startupDataReady, setStartupDataReady] = useState(false);
-    const taskLinkController = useTaskDeepLink(startupDataReady && !isLoading, isTauriRuntime() && !sandboxMode, t);
-    useArchiveRetentionRunner(hasHydratedSettings && !isLoading, sandboxMode);
-
+    const taskLinkController = useTaskDeepLink(startupDataReady && !isLoading, isTauriRuntime(), t);
+    useArchiveRetentionRunner(hasHydratedSettings && !isLoading);
 
     const viewSettingsHydrated = hasHydratedSettings
         || import.meta.env.MODE === 'test'
@@ -387,136 +206,7 @@ function App() {
         || process.env.NODE_ENV === 'test';
     const closePromptRememberRef = useRef(false);
     const closePromptOpenRef = useRef(false);
-    const localPromptActivityRecordedRef = useRef(false);
     const lastViewBreadcrumbRef = useRef<string | null>(null);
-    const isObsidianEnabled = useObsidianStore((state) => state.config.enabled);
-    const obsidianVaultPath = useObsidianStore((state) => state.config.vaultPath);
-    const startObsidianWatcher = useObsidianStore((state) => state.startWatcher);
-    const stopObsidianWatcher = useObsidianStore((state) => state.stopWatcher);
-    const activeAnnouncement = testAnnouncement ?? ACTIVE_APP_ANNOUNCEMENT;
-
-
-    const startupPromptsEnabled = !sandboxMode && !(
-        import.meta.env.MODE === 'test' || import.meta.env.VITEST || process.env.NODE_ENV === 'test'
-    );
-    const startupPromptGateOpen = (
-        hasHydratedSettings
-        && !isLoading
-        && desktopOnboardingGateSettled
-        && !desktopOnboardingOpen
-        && !closePromptOpen
-        && !externalSyncChange
-    );
-    const startupPromptDescriptors = useMemo<StartupPromptDescriptor[]>(() => [
-        {
-
-
-            id: 'announcement',
-            priority: 30,
-            delayMs: 250,
-            isEligible: () => {
-                const announcement = ACTIVE_APP_ANNOUNCEMENT;
-                if (!shouldShowAppAnnouncement(announcement, null)) return false;
-                let dismissedValue: string | null = null;
-                try {
-                    dismissedValue = window.localStorage.getItem(getAnnouncementDismissalStorageKey(announcement.id));
-                } catch {
-                    dismissedValue = null;
-                }
-                return shouldShowAppAnnouncement(announcement, dismissedValue);
-            },
-            present: () => true,
-        },
-        {
-
-
-            id: 'update-reminder',
-            priority: 20,
-            delayMs: 1750,
-
-
-            presentTimeoutMs: 15000,
-            isEligible: () => {
-                if (!desktopInstallSource) return false;
-                if (!isDesktopUpdateReminderAllowed(desktopInstallSource)) return false;
-                if (ACTIVE_APP_ANNOUNCEMENT) return false;
-                const promptState = readLocalUserPromptState();
-                return shouldCheckUpdateReminder({ nowMs: Date.now(), promptState, updateReminderAllowed: true });
-            },
-            onSelect: () => {
-                updateLocalUserPromptState((state) => recordUpdateReminderChecked(state, Date.now()));
-            },
-            present: async (signal) => {
-                if (!desktopInstallSource) return false;
-                const { getVersion } = await import('@tauri-apps/api/app');
-                const currentVersion = await getVersion();
-                const info = await checkForUpdates(currentVersion, { installSource: desktopInstallSource });
-                if (signal.aborted) return false;
-                if (!info.hasUpdate) return false;
-                if (!isUpdateReminderVersionTrusted(desktopInstallSource, info.source)) return false;
-                const latestPromptState = readLocalUserPromptState();
-                if (!shouldShowUpdateReminder({
-                    nowMs: Date.now(),
-                    promptState: latestPromptState,
-                    updateReminderAllowed: true,
-                    currentVersion: info.currentVersion,
-                    latestVersion: info.latestVersion,
-                    latestReleasedAt: info.latestReleasedAt,
-                })) {
-                    return false;
-                }
-                if (signal.aborted) return false;
-                updateLocalUserPromptState((state) => recordUpdateReminderShown(state, Date.now()));
-                const updateTarget = getDesktopUpdateTarget(desktopInstallSource);
-                setUpdateReminderInfo({
-                    currentVersion: info.currentVersion,
-                    latestVersion: info.latestVersion,
-                    latestReleasedAt: info.latestReleasedAt,
-                    releaseUrl: updateTarget.url,
-                    actionLabel: updateTarget.label,
-                });
-                return true;
-            },
-            onError: (error, phase) => {
-                const step = phase === 'select'
-                    ? 'recordUpdateReminderChecked'
-                    : phase === 'present'
-                        ? 'checkUpdateReminder'
-                        : 'readUpdateReminderState';
-                void logError(error, { scope: 'prompt-state', step });
-            },
-        },
-        {
-
-
-            id: 'donation',
-            priority: 10,
-            delayMs: DONATION_PROMPT_STARTUP_DELAY_MS,
-            isEligible: () => {
-                if (ACTIVE_APP_ANNOUNCEMENT) return false;
-                if (!isDesktopDonationPromptAllowed(desktopInstallSource)) return false;
-                const promptState = readLocalUserPromptState();
-                return shouldShowDonationPrompt({
-                    nowMs: Date.now(),
-                    promptState,
-                    supportPrompt: useTaskStore.getState().settings.supportPrompt,
-                    donationAllowed: true,
-                });
-            },
-            present: () => true,
-            onError: (error) => {
-                void logError(error, { scope: 'prompt-state', step: 'readDonationPromptState' });
-            },
-        },
-    ], [desktopInstallSource]);
-    const startupPromptQueue = useStartupPromptQueue({
-        enabled: startupPromptsEnabled,
-        gateOpen: startupPromptGateOpen,
-        descriptors: startupPromptDescriptors,
-        signals: [desktopInstallSource],
-    });
-    const startupPromptOpenId = startupPromptQueue.openId;
-
     const setClosePromptRememberValue = useCallback((next: boolean) => {
         closePromptRememberRef.current = next;
         setClosePromptRemember(next);
@@ -565,8 +255,8 @@ function App() {
     }, [updateSettings]);
 
     const getActiveThemeMode = useCallback(() => (
-        resolveDesktopThemeMode(settingsTheme, sandboxMode ? null : localStorage.getItem(THEME_STORAGE_KEY))
-    ), [sandboxMode, settingsTheme]);
+        resolveDesktopThemeMode(settingsTheme, localStorage.getItem(THEME_STORAGE_KEY))
+    ), [settingsTheme]);
 
     const applyActiveNativeTheme = useCallback((stepPrefix = 'apply') => {
         if (!isTauriRuntime()) return;
@@ -577,41 +267,21 @@ function App() {
             () => import('@tauri-apps/api/app'),
             () => import('@tauri-apps/api/window'),
             (step, error) => void logError(error, { scope: 'theme', step: `${stepPrefix}:${step}` }),
-        ).then((applied) => {
-            if (applied && isLinuxRuntime() && (mode === 'system' || mode === 'system-oled')) {
-                void logInfo('Linux native system theme applied', {
-                    scope: 'theme',
-                    extra: { theme: nativeTheme ?? 'unknown' },
-                });
-            }
-        });
+        );
     }, [getActiveThemeMode]);
 
     useEffect(() => {
         if (!hasHydratedSettings) return;
-        let cancelled = false;
         const normalizedTheme = getActiveThemeMode();
-        if (!sandboxMode) localStorage.setItem(THEME_STORAGE_KEY, normalizedTheme);
+        localStorage.setItem(THEME_STORAGE_KEY, normalizedTheme);
         applyThemeMode(normalizedTheme);
-        if ((normalizedTheme === 'system' || normalizedTheme === 'system-oled') && isTauriRuntime()) {
-            void resolveSystemThemeCommandPreference(
-                (step, error) => void logError(error, { scope: 'theme', step: `initial-command:${step}` }),
-            ).then((theme) => {
-                if (!cancelled && theme) {
-                    applySystemThemeChange(normalizedTheme, theme, () => applyActiveNativeTheme('system-command'));
-                }
-            });
-        }
         applyActiveNativeTheme();
         return () => {
-            cancelled = true;
         };
-    }, [applyActiveNativeTheme, getActiveThemeMode, hasHydratedSettings, sandboxMode]);
+    }, [applyActiveNativeTheme, getActiveThemeMode, hasHydratedSettings]);
 
     useEffect(() => {
-
-
-        if (sandboxMode || !hasHydratedSettings || isLoading) return;
+        if (!hasHydratedSettings || isLoading) return;
         const { settings: currentSettings } = useTaskStore.getState();
         if (!resolveFeatureFlags(currentSettings).pomodoro) return;
         const pomodoroState = usePomodoroStore.getState();
@@ -620,7 +290,7 @@ function App() {
             autoStartBreaks: currentSettings.gtd?.pomodoro?.autoStartBreaks === true,
             autoStartFocus: currentSettings.gtd?.pomodoro?.autoStartFocus === true,
         });
-    }, [hasHydratedSettings, isLoading, sandboxMode]);
+    }, [hasHydratedSettings, isLoading]);
 
     useEffect(() => {
         if (!hasHydratedSettings || !isTauriRuntime()) return;
@@ -640,37 +310,31 @@ function App() {
     }, [applyActiveNativeTheme, hasHydratedSettings]);
 
     useEffect(() => {
-        if (sandboxMode || !hasHydratedSettings) return;
-
+        if (!hasHydratedSettings) return;
 
         syncNativeProxyUrl(settingsProxyUrl).catch((error) => {
             reportAppError('Failed to apply proxy to native sync', error);
         });
-    }, [hasHydratedSettings, sandboxMode, settingsProxyUrl]);
+    }, [hasHydratedSettings, settingsProxyUrl]);
 
     useEffect(() => {
         if (!hasHydratedSettings) return;
         const normalizedTextSize = coerceDesktopTextSize(settingsTextSize);
-        if (!sandboxMode) {
-            if (normalizedTextSize === DEFAULT_DESKTOP_TEXT_SIZE_MODE) {
+        if (normalizedTextSize === DEFAULT_DESKTOP_TEXT_SIZE_MODE) {
                 localStorage.removeItem(TEXT_SIZE_STORAGE_KEY);
             } else {
                 localStorage.setItem(TEXT_SIZE_STORAGE_KEY, normalizedTextSize);
             }
-        }
         applyDesktopTextSize(normalizedTextSize);
-    }, [hasHydratedSettings, sandboxMode, settingsTextSize]);
+    }, [hasHydratedSettings, settingsTextSize]);
 
     useEffect(() => {
         if (!hasHydratedSettings) return;
         const fontFamily = coerceDesktopFontFamily(settingsFontFamily);
-        if (!sandboxMode) {
-
-            if (fontFamily) localStorage.setItem(FONT_FAMILY_STORAGE_KEY, fontFamily);
+        if (fontFamily) localStorage.setItem(FONT_FAMILY_STORAGE_KEY, fontFamily);
             else localStorage.removeItem(FONT_FAMILY_STORAGE_KEY);
-        }
         applyDesktopFontFamily(fontFamily);
-    }, [hasHydratedSettings, sandboxMode, settingsFontFamily]);
+    }, [hasHydratedSettings, settingsFontFamily]);
 
     useEffect(() => {
         if (!hasHydratedSettings) return;
@@ -678,7 +342,7 @@ function App() {
         if (normalizedTheme !== 'system' && normalizedTheme !== 'system-oled') return;
 
         const stopWatchingSystemTheme = watchSystemThemePreference((theme) => {
-            applySystemThemeChange(normalizedTheme, theme, () => applyActiveNativeTheme('media'));
+            applyThemeMode(normalizedTheme, theme);
         });
 
         if (!isTauriRuntime()) {
@@ -696,28 +360,11 @@ function App() {
                 void logError(error, { scope: 'theme', step });
             }
         );
-        const stopWatchingPortalTheme = watchSystemThemePortalPreference(
-            () => import('@tauri-apps/api/event'),
-            (theme) => {
-                applySystemThemeChange(normalizedTheme, theme, () => applyActiveNativeTheme('portal'));
-            },
-            (step, error) => {
-                void logError(error, { scope: 'theme', step: `portal:${step}` });
-            }
-        );
-
         return () => {
             stopWatchingSystemTheme();
             stopWatchingNativeTheme();
-            stopWatchingPortalTheme();
         };
     }, [applyActiveNativeTheme, getActiveThemeMode, hasHydratedSettings]);
-
-    useEffect(() => {
-        if (!settingsLanguage || !isSupportedLanguage(settingsLanguage)) return;
-        if (settingsLanguage === language) return;
-        setLanguage(settingsLanguage);
-    }, [settingsLanguage, language, setLanguage]);
 
     useEffect(() => {
         const next = `view:${currentView}`;
@@ -728,48 +375,29 @@ function App() {
 
     useLayoutEffect(() => {
         if (syncDesktopDateFormatting({
-            language: settingsLanguage || language,
+            language: 'en',
             dateFormat: settingsDateFormat,
             calendarSystem: settingsCalendarSystem,
             timeFormat: settingsTimeFormat,
         })) {
             refreshRegionalFormats?.();
         }
-    }, [language, refreshRegionalFormats, settingsCalendarSystem, settingsDateFormat, settingsLanguage, settingsTimeFormat]);
+    }, [refreshRegionalFormats, settingsCalendarSystem, settingsDateFormat, settingsTimeFormat]);
 
     const translateOrFallback = useCallback((key: string, fallback: string) => {
         return translateWithFallback(t, key, fallback);
     }, [t]);
 
-
     const translateOrFallbackRef = useRef(translateOrFallback);
     translateOrFallbackRef.current = translateOrFallback;
 
-    const donationPromptAnnouncement = useMemo<AppAnnouncement>(() => ({
-        ...DONATION_PROMPT_ANNOUNCEMENT,
-        title: translateOrFallback('donationPrompt.title', DONATION_PROMPT_ANNOUNCEMENT.title),
-        body: translateOrFallback('donationPrompt.body', DONATION_PROMPT_ANNOUNCEMENT.body),
-        dismissLabel: translateOrFallback(
-            'donationPrompt.dismiss',
-            DONATION_PROMPT_ANNOUNCEMENT.dismissLabel ?? DONATION_PROMPT_ANNOUNCEMENT.title,
-        ),
-        action: DONATION_PROMPT_ANNOUNCEMENT.action
-            ? {
-                ...DONATION_PROMPT_ANNOUNCEMENT.action,
-                label: translateOrFallback('donationPrompt.action', DONATION_PROMPT_ANNOUNCEMENT.action.label),
-            }
-            : undefined,
-    }), [translateOrFallback]);
-
     const hideToTray = useCallback(async () => {
-
 
         resetCloseFlushGate();
         await hideMainWindowToTray();
     }, []);
 
     const quitAfterCloseFlush = useCallback(async () => {
-
 
         await beginCloseFlush({
             flush: flushPendingSave,
@@ -783,7 +411,6 @@ function App() {
         });
         void logInfo('Close trace: invoking quit_app', { scope: 'app', force: true });
         await invokeNative('quit_app');
-
 
         void logInfo('Close trace: quit_app invoke returned without exit', { scope: 'app', force: true });
     }, []);
@@ -811,20 +438,16 @@ function App() {
                 if (!cancelled) {
                     setHasHydratedSettings(true);
                 }
-                if (!sandboxMode) {
-                    void logDesktopStartupContext(
+                void logDesktopStartupContext(
                         useTaskStore.getState().settings?.diagnostics?.loggingEnabled === true,
                     ).catch(() => undefined);
-                }
             })
             .then(() => {
                 if (!cancelled && !useTaskStore.getState().error) {
                     markDesktopStartup('local_data_ready');
                     setStartupDataReady(true);
                 }
-                if (!sandboxMode && !disposed && isTauriRuntime()) {
-                    if (!useTaskStore.getState().error) void startOpenAICompatibleDeviceStep();
-                    void migratePortableAttachments();
+                if (!disposed && isTauriRuntime()) {
                     stopCalendarPush = startDesktopCalendarPushSync();
                     runFullDesktopCalendarPushSync()
                         .catch((error) => reportError('Calendar push failed', error));
@@ -833,14 +456,6 @@ function App() {
             })
             .catch((error) => reportError('Data load failed', error));
 
-
-        if (sandboxMode) {
-            return () => {
-                cancelled = true;
-                disposed = true;
-            };
-        }
-        useObsidianStore.getState().loadConfig().catch((error) => reportError('Obsidian init failed', error));
         const unsubscribeExternalSync = SyncService.subscribeExternalSyncChange(setExternalSyncChange);
 
         const handleUnload = () => {
@@ -859,7 +474,6 @@ function App() {
                         isClosing = true;
                         event.preventDefault();
 
-
                         const logStep = (step: string) => {
                             void logInfo(`Close trace: ${step}`, { scope: 'app', force: true });
                         };
@@ -874,7 +488,6 @@ function App() {
                         try {
                             ({ timedOut } = await boundedCloseFlushPromise);
                         } finally {
-
 
                             closingPromise = null;
                             isClosing = false;
@@ -894,7 +507,6 @@ function App() {
                         if (!closeAnyway) {
                             logStep('user kept the window open while save continues');
 
-
                             resetCloseFlushGate();
                             return;
                         }
@@ -910,12 +522,10 @@ function App() {
                 .catch((error) => reportError('Window listener failed', error));
         }
 
-
         startDesktopNotifications().catch((error) => reportError('Notifications failed', error));
 
         if (isTauriRuntime()) {
             SyncService.startFileWatcher().catch((error) => reportError('File watcher failed', error));
-
 
             Promise.all([
                 invokeNative<string>('get_data_path_cmd'),
@@ -935,7 +545,6 @@ function App() {
             const nowMs = Date.now();
             const isSameError = message === lastSyncErrorRef.current;
 
-
             const shouldAlert = !isSameError || nowMs - lastSyncErrorAtRef.current > 2 * 60 * 1000;
             if (shouldAlert) {
                 lastSyncErrorRef.current = message;
@@ -951,7 +560,6 @@ function App() {
         const autoSyncController = createAutoSyncController({
             canSync: () => canDesktopAutoSync(SyncService),
             syncEncryptionSuspension: async () => {
-
 
                 const { state } = await SyncService.getSyncEncryptionStatus();
                 return state === 'remote-encrypted-no-key' || state === 'remote-plaintext' ? state : null;
@@ -969,23 +577,6 @@ function App() {
             getPendingRemoteWriteRetryAt: () => useTaskStore.getState().settings.pendingRemoteWriteRetryAt,
             logInfo: traceAutoSync,
         });
-
-        let emailCaptureController: EmailCaptureController | null = null;
-        if (isTauriRuntime()) {
-            emailCaptureController = createEmailCaptureController({
-                addTasks: (items) => useTaskStore.getState().addTasks(items),
-                flushPendingSave,
-                reportError,
-                logInfo: (message, extra) => {
-                    void logInfo(message, { scope: 'email-capture', extra });
-                },
-                onTerminalError: (error) => {
-                    showToast(`${t('settings.emailCaptureFailed')}: ${error.message}`, 'error', 6000);
-                },
-            });
-            registerEmailCaptureController(emailCaptureController);
-            emailCaptureController.start();
-        }
 
         const focusListener = () => {
             LocalDataWatcher.rearmExhaustedWatchers();
@@ -1047,8 +638,6 @@ function App() {
             storeUnsubscribe();
             autoSyncController.dispose();
             traceAutoSync('Desktop auto sync lifecycle', { phase: 'dispose', runtimeActive: 'false' });
-            registerEmailCaptureController(null);
-            emailCaptureController?.dispose();
             stopCalendarPush?.();
             stopDesktopCalendarPushSync();
             stopDesktopWidgetSync();
@@ -1057,27 +646,10 @@ function App() {
             SyncService.stopFileWatcher().catch((error) => reportError('File watcher failed', error));
             unsubscribeExternalSync();
         };
-    }, [fetchData, quitApp, requestConfirmation, sandboxMode, setError, showToast]);
+    }, [fetchData, quitApp, requestConfirmation, setError, showToast]);
 
     useEffect(() => {
-        if (!startupDataReady || sandboxMode || !isTauriRuntime()) return;
-        const controller = createGmailCaptureController({
-            addTasks: (items) => useTaskStore.getState().addTasks(items),
-            flushPendingSave,
-            logInfo: (message, extra, force) => {
-                void logInfo(message, { scope: 'gmail-capture', extra, force });
-            },
-        });
-        registerGmailCaptureController(controller);
-        controller.start();
-        return () => {
-            registerGmailCaptureController(null);
-            controller.dispose();
-        };
-    }, [sandboxMode, startupDataReady]);
-
-    useEffect(() => {
-        if (sandboxMode || !isTauriRuntime()) return;
+        if (!isTauriRuntime()) return;
         let disposed = false;
         let unlisten: (() => void) | undefined;
         const reportQuickAddRefreshError = (error: unknown) => {
@@ -1109,17 +681,17 @@ function App() {
             disposed = true;
             if (unlisten) unlisten();
         };
-    }, [sandboxMode, setError]);
+    }, [setError]);
 
     useEffect(() => {
-        if (sandboxMode || !isTauriRuntime()) return;
+        if (!isTauriRuntime()) return;
         return installKeyringFallbackWarningListener({
             onWarning: (message) => showToast(message, 'error', 8000),
             onError: (error) => {
                 void logError(error, { scope: 'app', step: 'keyringFallbackWarningListener' });
             },
         });
-    }, [sandboxMode, showToast]);
+    }, [showToast]);
 
     useEffect(() => {
         if (!isTauriRuntime()) return;
@@ -1139,17 +711,13 @@ function App() {
                     void logError(error, { scope: 'app', step: 'acknowledgeCloseRequest' });
                 });
                 void logInfo('Close trace: close request acknowledged', { scope: 'app', force: true });
-                if (sandboxMode) {
-                    await quitApp();
-                    return;
-                }
+                
                 await handleDesktopCloseRequest({
                     logStep: (step) => {
                         void logInfo(`Close trace: ${step}`, { scope: 'app', force: true });
                     },
                     getWindowSettings: () => useTaskStore.getState().settings?.window,
                     hideToTray,
-                    isFlatpak,
                     promptOpenRef: closePromptOpenRef,
                     quitApp,
                     reportCloseError,
@@ -1170,10 +738,10 @@ function App() {
             disposed = true;
             if (unlisten) unlisten();
         };
-    }, [hideToTray, isFlatpak, quitApp, sandboxMode, setClosePromptOpenValue, setClosePromptRememberValue, setError]);
+    }, [hideToTray, quitApp, setClosePromptOpenValue, setClosePromptRememberValue, setError]);
 
     useEffect(() => {
-        if (!isTauriRuntime() || !isMacRuntime()) return;
+        if (!isTauriRuntime()) return;
         return watchThemeBackgroundColor((color) => {
             invokeNative('plugin:window|set_background_color', { value: color })
                 .catch((error) => void logError(error, { scope: 'window', step: 'setBackgroundColor' }));
@@ -1183,13 +751,13 @@ function App() {
     useEffect(() => {
         if (!isTauriRuntime()) return;
         if (windowDecorations === undefined) return;
-        if (!/linux/i.test(navigator.userAgent || '') && !isMacRuntime()) return;
+        
         invokeNative('set_window_decorations', { enabled: windowDecorations })
             .catch((error) => void logError(error, { scope: 'window', step: 'setDecorations' }));
     }, [windowDecorations]);
 
     useEffect(() => {
-        if (sandboxMode || !isTauriRuntime()) return;
+        if (!isTauriRuntime()) return;
         let cancelled = false;
         let unlistenResize: (() => void) | undefined;
 
@@ -1223,42 +791,27 @@ function App() {
             cancelled = true;
             if (unlistenResize) unlistenResize();
         };
-    }, [sandboxMode]);
+    }, []);
 
     useEffect(() => {
-        if (sandboxMode || !isTauriRuntime()) return;
+        if (!isTauriRuntime()) return;
         return installWebviewZoomShortcuts({
             storage: localStorage,
             onError: (error) => void logError(error, { scope: 'window', step: 'setWebviewZoom' }),
         });
-    }, [sandboxMode]);
-
-    useEffect(() => {
-        if (sandboxMode || !isTauriRuntime()) return;
-        if (!isObsidianEnabled || !obsidianVaultPath) {
-            void stopObsidianWatcher().catch((error) => void logError(error, { scope: 'obsidian', step: 'stopWatcher' }));
-            return;
-        }
-
-        void startObsidianWatcher().catch((error) => void logError(error, { scope: 'obsidian', step: 'startWatcher' }));
-
-        return () => {
-            void stopObsidianWatcher().catch((error) => void logError(error, { scope: 'obsidian', step: 'stopWatcher' }));
-        };
-    }, [isObsidianEnabled, obsidianVaultPath, sandboxMode, startObsidianWatcher, stopObsidianWatcher]);
+    }, []);
 
     useDesktopShellSync({
-        enabled: !sandboxMode, showTray, trayTooltip, closeBehavior,
+        enabled: true, showTray, trayTooltip, closeBehavior,
         trayLabels: {
             quickAdd: t('tray.quickAdd'),
             show: thingsDesktop ? t('tray.show').replace('Mindwtr', 'Mindwtr QA') : t('tray.show'),
             quit: t('tray.quit'),
-            lock: appLockEnabled ? t('appLock.lockNow') : null,
         },
     });
 
     useEffect(() => {
-        if (sandboxMode || import.meta.env.MODE === 'test' || import.meta.env.VITEST || process.env.NODE_ENV === 'test') return;
+        if ((import.meta.env.MODE === 'test') || import.meta.env.VITEST || process.env.NODE_ENV === 'test') return;
 
         void import('./components/views/SettingsView');
         const idleCallback =
@@ -1270,15 +823,13 @@ function App() {
         const id = idleCallback(() => {
             void import('./components/views/BoardView');
             void import('./components/views/TimelineView');
-            void import('./components/views/ObsidianView');
             if (!import.meta.env.DEV) {
                 void import('./components/views/ProjectsView');
             }
             void import('./components/views/ReviewView');
         });
         return () => idleCancel(id);
-    }, [sandboxMode]);
-
+    }, []);
 
     const fallbackView = resolveDesktopStartupView(null, undefined, hiddenSidebarViews);
     const renderedView = activeView === 'timeline' && !timelineEnabled ? fallbackView : activeView;
@@ -1292,7 +843,6 @@ function App() {
             const savedSearchId = renderedView.replace('savedSearch:', '');
             return <SearchView savedSearchId={savedSearchId} />;
         }
-
 
         switch (renderedView) {
             case 'inbox':
@@ -1322,8 +872,6 @@ function App() {
                 return <BoardView />;
             case 'timeline':
                 return <TimelineView />;
-            case 'obsidian':
-                return <ObsidianView />;
             case 'projects':
                 return <ProjectsView />;
             case 'contexts':
@@ -1331,11 +879,9 @@ function App() {
             case 'review':
                 return <ReviewView />;
             case 'settings':
-                return sandboxMode ? <SandboxSettingsView /> : (
+                return (
                     <SettingsView
                         initialPage={settingsInitialPage}
-                        onboardingHintPage={settingsOnboardingHintPage}
-                        onResumeOnboarding={resumeDesktopOnboarding}
                     />
                 );
             case 'trash':
@@ -1349,11 +895,8 @@ function App() {
         const trace = beginRendererNavigation(nextView);
         if (nextView !== 'settings') {
             setSettingsInitialPage(undefined);
-            setSettingsOnboardingHintPage(undefined);
         }
-        if (!sandboxMode) {
-            persistLastView(nextView, useUiStore.getState().projectView.selectedProjectId);
-        }
+        persistLastView(nextView, useUiStore.getState().projectView.selectedProjectId);
         writeViewToUrl(nextView);
         setCurrentView(nextView);
         if (nextView === 'settings') {
@@ -1364,10 +907,9 @@ function App() {
             setActiveView(nextView);
             setNavigationTrace(trace);
         });
-    }, [sandboxMode, startTransition]);
+    }, [startTransition]);
 
-    const handleViewChange = useCallback((view: string) => {
-        const nextView = view === 'obsidian' && !useObsidianStore.getState().config.enabled ? 'settings' : view;
+    const handleViewChange = useCallback((nextView: string) => {
         const changeView = () => {
             if (nextView !== 'contexts' || navigationHistory.current.view !== 'contexts') {
                 navigationHistory.record(readDestination(nextView));
@@ -1406,9 +948,8 @@ function App() {
         });
     }, [applyViewChange, navigationHistory]);
 
-
     useEffect(() => {
-        if (sandboxMode || !isTauriRuntime()) return;
+        if (!isTauriRuntime()) return;
         let disposed = false;
         let unlisten: (() => void) | undefined;
 
@@ -1429,7 +970,7 @@ function App() {
             disposed = true;
             unlisten?.();
         };
-    }, [handleViewChange, sandboxMode]);
+    }, [handleViewChange]);
 
     const pendingSearchHighlightRef = useRef<{ view: string; taskId: string } | null>(null);
     const handleSearchNavigate = useCallback((view: string, _id?: string, options?: { highlightTaskId?: string }) => {
@@ -1453,15 +994,8 @@ function App() {
         if (!viewSettingsHydrated || isLoading || timelineEnabled) return;
         if (currentView !== 'timeline' && activeView !== 'timeline') return;
 
-
         handleViewChange(fallbackView);
     }, [activeView, currentView, fallbackView, handleViewChange, isLoading, timelineEnabled, viewSettingsHydrated]);
-
-    useEffect(() => {
-        if (isObsidianEnabled || currentView !== 'obsidian') return;
-        handleViewChange('settings');
-    }, [currentView, handleViewChange, isObsidianEnabled]);
-
 
     useEffect(() => {
         if (restoredLastView?.view !== 'projects' || !restoredLastView.projectId) return;
@@ -1477,7 +1011,7 @@ function App() {
     }), [navigationHistory]);
 
     useEffect(() => {
-        if (sandboxMode) return;
+        
         const refreshLastView = () => {
             persistLastView(currentView, useUiStore.getState().projectView.selectedProjectId);
         };
@@ -1490,326 +1024,16 @@ function App() {
             document.removeEventListener('visibilitychange', onVisibilityChange);
             window.removeEventListener('beforeunload', refreshLastView);
         };
-    }, [currentView, sandboxMode]);
-
-    useEffect(() => {
-        if (!hasHydratedSettings || isLoading) return;
-        if (sandboxMode) {
-            setDesktopOnboardingGateSettled(true);
-            return;
-        }
-        if (desktopOnboardingDismissed || visibleDataCount > 0) {
-            setDesktopOnboardingGateSettled(true);
-            return;
-        }
-
-        let cancelled = false;
-        setDesktopOnboardingGateSettled(false);
-        SyncService.getSyncBackend()
-            .then((backend) => {
-                if (cancelled) return;
-                if (shouldOpenDesktopFirstRunOnboarding({
-                    hasHydratedSettings,
-                    isLoading,
-                    dismissed: desktopOnboardingDismissed,
-                    visibleDataCount,
-                    syncBackend: backend,
-                })) {
-                    setDesktopOnboardingOpen(true);
-                }
-                setDesktopOnboardingGateSettled(true);
-            })
-            .catch((error) => {
-                void logError(error, { scope: 'onboarding', step: 'readSyncBackend' });
-                if (!cancelled && shouldOpenDesktopFirstRunOnboarding({
-                    hasHydratedSettings,
-                    isLoading,
-                    dismissed: desktopOnboardingDismissed,
-                    visibleDataCount,
-                    syncBackend: 'off',
-                })) {
-                    setDesktopOnboardingOpen(true);
-                }
-                if (!cancelled) {
-                    setDesktopOnboardingGateSettled(true);
-                }
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [desktopOnboardingDismissed, hasHydratedSettings, isLoading, sandboxMode, visibleDataCount]);
-
-    const dismissDesktopOnboarding = useCallback(() => {
-        writeDesktopOnboardingDismissed();
-        setDesktopOnboardingDismissed(true);
-        setDesktopOnboardingOpen(false);
-    }, []);
-
-    const resumeDesktopOnboarding = useCallback(() => {
-        setDesktopOnboardingBusy(false);
-        setDesktopOnboardingError(null);
-        setDesktopOnboardingDismissed(false);
-        setDesktopOnboardingOpen(true);
-    }, []);
-
-    const openSettingsPage = useCallback((page: SettingsOnboardingHintPage) => {
-        setDesktopOnboardingOpen(false);
-        setSettingsInitialPage(page);
-        setSettingsOnboardingHintPage(page);
-        handleViewChange('settings');
-    }, [handleViewChange]);
+    }, [currentView]);
 
     const openSyncSettings = useCallback(() => {
         setSettingsInitialPage('sync');
         handleViewChange('settings');
     }, [handleViewChange]);
 
-    const handleStartFreshOnboarding = useCallback(() => {
-        if (desktopOnboardingBusy) return;
-        setDesktopOnboardingBusy(true);
-        setDesktopOnboardingError(null);
-        seedGettingStarted({ language })
-            .then((result) => {
-                if (!result.id) {
-                    setDesktopOnboardingError(t('onboarding.errorNotCreated'));
-                    showToast(t('onboarding.toastNotCreated'), 'info');
-                    return;
-                }
-                dismissDesktopOnboarding();
-                useUiStore.getState().setProjectView({ selectedProjectId: result.id });
-                handleViewChange('projects');
-                showToast(t('onboarding.toastReady'), 'success');
-            })
-            .catch((error) => {
-                setDesktopOnboardingError(t('onboarding.errorFailed'));
-                showToast(t('onboarding.toastFailed'), 'error');
-                void logError(error, { scope: 'onboarding', step: 'seedGettingStarted' });
-            })
-            .finally(() => setDesktopOnboardingBusy(false));
-    }, [desktopOnboardingBusy, dismissDesktopOnboarding, handleViewChange, language, seedGettingStarted, showToast, t]);
-
-    const dismissAppAnnouncement = useCallback(() => {
-        if (testAnnouncement) {
-            setTestAnnouncement(null);
-            startupPromptQueue.closeAll();
-            return;
-        }
-        const announcement = ACTIVE_APP_ANNOUNCEMENT;
-        if (announcement && typeof window !== 'undefined') {
-            try {
-                window.localStorage.setItem(
-                    getAnnouncementDismissalStorageKey(announcement.id),
-                    APP_ANNOUNCEMENT_DISMISSED_VALUE,
-                );
-            } catch {
-
-            }
-        }
-        startupPromptQueue.dismiss('announcement');
-    }, [startupPromptQueue, testAnnouncement]);
-
-    const openAnnouncementUrl = useCallback(async (url: string) => {
-        const nextUrl = url.trim();
-        if (!nextUrl) return;
-        let openError: unknown = null;
-        if (isTauriRuntime()) {
-            try {
-                const { open } = await import('@tauri-apps/plugin-shell');
-                await open(nextUrl);
-                return;
-            } catch (error) {
-                openError = error;
-            }
-        }
-
-        const opened = window.open(nextUrl, '_blank', 'noopener,noreferrer');
-        if (!opened) {
-            void logError(openError ?? new Error('Failed to open announcement link'), {
-                scope: 'announcement',
-                step: 'openUrl',
-            });
-        }
-    }, []);
-
-
-    const performAnnouncementNavigation = useCallback((action: AppAnnouncementAction) => {
-        if (action.type === 'feedback') {
-            setSettingsInitialPage('about');
-            setSettingsOnboardingHintPage(undefined);
-            handleViewChange('settings');
-            return;
-        }
-        void openAnnouncementUrl(action.url);
-    }, [handleViewChange, openAnnouncementUrl]);
-
-    const handleAppAnnouncementAction = useCallback((action: AppAnnouncementAction) => {
-        dismissAppAnnouncement();
-        performAnnouncementNavigation(action);
-    }, [dismissAppAnnouncement, performAnnouncementNavigation]);
-
-    const dismissDonationPrompt = useCallback(() => {
-        startupPromptQueue.dismiss('donation');
-    }, [startupPromptQueue]);
-
-    const handleDonationPromptAction = useCallback((action: AppAnnouncementAction) => {
-        dismissDonationPrompt();
-        performAnnouncementNavigation(action);
-    }, [dismissDonationPrompt, performAnnouncementNavigation]);
-
-    const recordDonationPromptVisible = useCallback(() => {
-        const nowMs = Date.now();
-        try {
-            updateLocalUserPromptState((state) => recordDonationPromptShown(state, nowMs));
-        } catch (error) {
-            void logError(error, { scope: 'prompt-state', step: 'recordDonationShown' });
-        }
-
-        void updateSettings({
-            supportPrompt: withSupportPromptShown(useTaskStore.getState().settings.supportPrompt, nowMs),
-        });
-    }, [updateSettings]);
-
-    const dismissUpdateReminder = useCallback(() => {
-        const latestVersion = updateReminderInfo?.latestVersion;
-        if (latestVersion && updateReminderInfo?.testOnly !== true) {
-            try {
-                updateLocalUserPromptState((state) => recordUpdateReminderDismissed(state, latestVersion));
-            } catch (error) {
-                void logError(error, { scope: 'prompt-state', step: 'dismissUpdateReminder' });
-            }
-        }
-        startupPromptQueue.dismiss('update-reminder');
-    }, [startupPromptQueue, updateReminderInfo?.latestVersion, updateReminderInfo?.testOnly]);
-
-    const handleUpdateReminderAction = useCallback((action: AppAnnouncementAction) => {
-        dismissUpdateReminder();
-        performAnnouncementNavigation(action);
-    }, [dismissUpdateReminder, performAnnouncementNavigation]);
-
-
-    const startupPromptsBlocked = desktopOnboardingOpen || closePromptOpen || Boolean(externalSyncChange);
-
-    const startupPrompts = useMemo<StartupPromptPresentation[]>(() => [
-        {
-            id: 'announcement',
-            announcement: activeAnnouncement,
-            onAction: handleAppAnnouncementAction,
-            onDismiss: dismissAppAnnouncement,
-        },
-        {
-            id: 'donation',
-            announcement: donationPromptAnnouncement,
-            onAction: handleDonationPromptAction,
-            onDismiss: dismissDonationPrompt,
-            onShown: recordDonationPromptVisible,
-        },
-        {
-            id: 'update-reminder',
-            announcement: updateReminderInfo ? buildUpdateReminderAnnouncement(updateReminderInfo) : null,
-            onAction: handleUpdateReminderAction,
-            onDismiss: dismissUpdateReminder,
-        },
-    ], [
-        activeAnnouncement,
-        dismissAppAnnouncement,
-        dismissDonationPrompt,
-        dismissUpdateReminder,
-        donationPromptAnnouncement,
-        handleAppAnnouncementAction,
-        handleDonationPromptAction,
-        handleUpdateReminderAction,
-        recordDonationPromptVisible,
-        updateReminderInfo,
-    ]);
-
-    useEffect(() => {
-        if (!PROMPT_TEST_CONTROLS_ENABLED) return;
-        let disposed = false;
-        const closePromptSurfaces = () => {
-            startupPromptQueue.closeAll();
-            setTestAnnouncement(null);
-        };
-
-        const unsubscribe = subscribePromptTest((kind) => {
-            closePromptSurfaces();
-            if (kind === 'announcement') {
-                setTestAnnouncement(PROMPT_TEST_ANNOUNCEMENT);
-                startupPromptQueue.forceOpen('announcement');
-                return;
-            }
-            if (kind === 'donation') {
-                startupPromptQueue.forceOpen('donation');
-                return;
-            }
-            if (kind === 'review') {
-                const reviewAnnouncement = buildPromptTestReviewAnnouncement(desktopInstallSource);
-                if (!reviewAnnouncement) return;
-                setTestAnnouncement(reviewAnnouncement);
-                startupPromptQueue.forceOpen('announcement');
-                return;
-            }
-            const openUpdateTest = async () => {
-                let currentVersion = 'this build';
-                try {
-                    const { getVersion } = await import('@tauri-apps/api/app');
-                    currentVersion = await getVersion();
-                } catch {
-                    currentVersion = 'this build';
-                }
-                if (disposed) return;
-                const updateTarget = getDesktopUpdateTarget(desktopInstallSource);
-                setUpdateReminderInfo({
-                    currentVersion,
-                    latestVersion: '99.99.99',
-                    latestReleasedAt: new Date().toISOString(),
-                    releaseUrl: updateTarget.url,
-                    actionLabel: updateTarget.label,
-                    testOnly: true,
-                });
-                startupPromptQueue.forceOpen('update-reminder');
-            };
-            void openUpdateTest();
-        });
-        return () => {
-            disposed = true;
-            unsubscribe();
-        };
-    }, [desktopInstallSource, startupPromptQueue]);
-
-    useEffect(() => {
-        if (sandboxMode || import.meta.env.MODE === 'test' || import.meta.env.VITEST || process.env.NODE_ENV === 'test') return;
-        if (localPromptActivityRecordedRef.current || !hasHydratedSettings || isLoading) return;
-        localPromptActivityRecordedRef.current = true;
-        try {
-            recordLocalPromptActivity();
-        } catch (error) {
-            void logError(error, { scope: 'prompt-state', step: 'recordActivity' });
-        }
-    }, [hasHydratedSettings, isLoading]);
-
-    useEffect(() => {
-        if (sandboxMode || import.meta.env.MODE === 'test' || import.meta.env.VITEST || process.env.NODE_ENV === 'test') return;
-        let cancelled = false;
-        getInstallSourceOrFallback('unknown')
-            .then((installSource) => {
-                if (cancelled) return;
-                const normalized = normalizeInstallSource(installSource);
-                setDesktopInstallSource(normalized);
-            })
-            .catch((error) => {
-                if (!cancelled) {
-                    setDesktopInstallSource('unknown');
-                }
-                void logError(error, { scope: 'prompt-state', step: 'resolveDonationInstallSource' });
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [sandboxMode]);
-
     const closeLabel = (label: string, key: string, fallback: string) =>
-        thingsDesktop && (language === 'fr' || language === 'en')
-            ? thingsLabel(label, language)
+        thingsDesktop
+            ? thingsLabel(label)
             : translateOrFallback(key, fallback);
 
     const LoadingFallback = ({ view }: { view: string }) => {
@@ -1835,13 +1059,6 @@ function App() {
             handleViewChange(view);
         });
     }, [handleViewChange]);
-
-    useEffect(() => {
-        if (sandboxMode) return;
-        return subscribeDesktopOnboardingEvent(() => {
-            resumeDesktopOnboarding();
-        });
-    }, [resumeDesktopOnboarding, sandboxMode]);
 
     return (
         <ErrorBoundary>
@@ -1890,7 +1107,6 @@ function App() {
                         onCancel={() => {
                             setClosePromptOpenValue(false);
 
-
                             resetCloseFlushGate();
                         }}
                         onStay={() => {
@@ -1899,7 +1115,6 @@ function App() {
                                     await persistCloseBehavior('tray');
                                 }
                                 setClosePromptOpenValue(false);
-
 
                                 await hideToTray();
                             };
@@ -1921,20 +1136,6 @@ function App() {
                                 void logError(error, { scope: 'app', step: 'close-quit' });
                             });
                         }}
-                    />
-                    <DesktopOnboardingFlow
-                        isOpen={desktopOnboardingOpen}
-                        busy={desktopOnboardingBusy}
-                        error={desktopOnboardingError}
-                        onOpenSync={() => openSettingsPage('sync')}
-                        onOpenImport={() => openSettingsPage('data')}
-                        onStartFresh={handleStartFreshOnboarding}
-                        onSkip={dismissDesktopOnboarding}
-                    />
-                    <StartupPromptModal
-                        openId={startupPromptOpenId}
-                        blocked={startupPromptsBlocked}
-                        prompts={startupPrompts}
                     />
                     <CalendarOpenTaskModal controller={taskLinkController} readOnly={taskLinkController.openTask?.status === 'archived'} />
                     {externalSyncChange && (

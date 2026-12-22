@@ -1,6 +1,3 @@
-
-
-
 import { getArchiveCompletedAtPickerStart, resolvePickedCompletedAt } from './archive-view-model';
 import { normalizeTimeFormatSetting } from './date';
 import type { DateFormatter } from './date';

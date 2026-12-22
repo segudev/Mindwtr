@@ -1101,7 +1101,7 @@ export type ProcessInboxDraftEdit =
     | { type: 'setSomedaySection'; value: string | null }
 
     | { type: 'setSection'; value: string | null }
-    | { type: 'setArea'; value: string | null; expectedSuggestionRevision?: number }
+    | { type: 'setArea'; value: string | null }
     | { type: 'setProjectBrowseScope'; value: ProcessInboxProjectBrowseScope }
     | { type: 'selectProject'; value: string | null }
     | { type: 'toggleContext'; value: string }
@@ -1962,7 +1962,7 @@ export function buildProcessInboxStepView(input: ProcessInboxViewInput): Process
             title: draft.title,
             titleLabel: t(titleLabelKey),
             returningLabel: isProcessInboxReturningTask(input.task, input.now) ? tf('process.returningItem', 'Back to clarify') : null,
-            captured: formatTaskCapturedDisplay({ createdAt: input.task.createdAt, now: input.now, language: input.language, formatDate: input.formatDate, t }),
+            captured: formatTaskCapturedDisplay({ createdAt: input.task.createdAt, now: input.now, formatDate: input.formatDate, t }),
             description: draft.description,
             notePreview: getProcessInboxNotePreview(draft.description),
             descriptionLabel: t('taskEdit.descriptionLabel'),

@@ -116,12 +116,6 @@ export function createProjectTaskSortMethods(deps: {
                 : fail('INVALID_INPUT', 'Project task sort options exceed the bounded native response');
         },
 
-        probeProjectTaskSortOutcome(input: NativeProjectTaskSortRequest): NativeHostResult<NativeProjectTaskSortResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project task sort outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded Project task sort request is required');
-        },
 
         prepareProjectTaskSort(input: NativeProjectTaskSortRequest): NativeHostResult<NativeProjectTaskSortPreparation> {
             const ready = deps.readiness();
@@ -153,12 +147,6 @@ export function createProjectTaskSortMethods(deps: {
                 : fail('INVALID_INPUT', 'Project task sort exceeds the bounded journal');
         },
 
-        validatePreparedProjectTaskSort(input: { request: NativeProjectTaskSortRequest;
-            prepared: NativePreparedProjectTaskSort }): NativeHostResult<NativeProjectTaskSortResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project task sort request or journal does not match');
-        },
 
         async commitPreparedProjectTaskSort(input: { request: NativeProjectTaskSortRequest;
             prepared: NativePreparedProjectTaskSort }): Promise<NativeHostResult<NativeProjectTaskSortResult>> {

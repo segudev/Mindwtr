@@ -890,36 +890,13 @@
     }
 
 
-    var IOS_SECRET_SLOTS = 2;
-    var iosSecretsInFlight = 0;
-    var iosSecretsWaiting = [];
-    var releaseIosSecretSlot = function () {
-        iosSecretsInFlight -= 1;
-        var waiting = iosSecretsWaiting.shift();
-        if (waiting) waiting();
-    };
-    var secretCall = function (op, key, value, refuse, accessibility) {
+    var secretCall = function (op, key, value, refuse) {
         return new Promise(function (resolve, reject) {
             if (refuse) refuseIfCancelled();
-            var ios = global.__mindwtrHostPlatform === 'ios';
-            var payload = { op: op, key: String(key), value: value };
-            if (op === 'set' && ios && accessibility !== undefined) payload.accessibility = accessibility;
-            var send = function () {
-                if (ios) iosSecretsInFlight += 1;
-                try {
-                    if (refuse) refuseIfCancelled();
-                    startIo(hostCall(native().secretCall(JSON.stringify(payload))), function (answer) {
-                        if (ios) releaseIosSecretSlot();
-                        if (answer.error !== undefined) reject(new Error(answer.error));
-                        else resolve(op === 'get' ? answer.value : undefined);
-                    });
-                } catch (error) {
-                    if (ios) releaseIosSecretSlot();
-                    reject(error);
-                }
-            };
-            if (ios && iosSecretsInFlight >= IOS_SECRET_SLOTS) iosSecretsWaiting.push(send);
-            else send();
+            startIo(hostCall(native().secretCall(JSON.stringify({ op: op, key: String(key), value: value }))), function (answer) {
+                if (answer.error !== undefined) reject(new Error(answer.error));
+                else resolve(op === 'get' ? answer.value : undefined);
+            });
         });
     };
     var secrets = function (refuse) {
@@ -1070,16 +1047,7 @@
         global.__mindwtrCalendarPushCall = fileChannel('calendarPushCall', 'calendarPushAbort');
     }
 
-    if (global.__mindwtrNative && typeof global.__mindwtrNative.cloudKitCall === 'function') {
-        var cloudKitChannel = fileChannel('cloudKitCall', 'cloudKitAbort');
-        global.__mindwtrCloudKitCall = function (request, signal) { return cloudKitChannel(request, undefined, signal); };
-    }
-
-    if (global.__mindwtrHostPlatform === 'ios' && global.__mindwtrNative && typeof global.__mindwtrNative.dropboxCall === 'function') {
-        var dropboxChannel = fileChannel('dropboxCall', 'dropboxCancel');
-        global.__mindwtrDropboxCall = function (request, signal) { return dropboxChannel(request, undefined, signal); };
-    }
-    else if (global.__mindwtrNative && typeof global.__mindwtrNative.dropboxCall === 'function') {
+    if (global.__mindwtrNative && typeof global.__mindwtrNative.dropboxCall === 'function') {
         global.__mindwtrDropboxCall = function (request) {
             return new Promise(function (resolve, reject) {
                 startIo(hostCall(native().dropboxCall(JSON.stringify(request))), function (answer) {

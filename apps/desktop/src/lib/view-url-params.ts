@@ -6,7 +6,7 @@ import { isQuickAddWindowLocation } from './quick-add-window';
 export const VIEW_URL_PARAM = 'view';
 
 
-const URL_KNOWN_VIEWS = new Set([...RESTORABLE_VIEWS, 'settings', 'obsidian']);
+const URL_KNOWN_VIEWS = new Set([...RESTORABLE_VIEWS, 'settings']);
 
 const isKnownView = (view: string): boolean =>
     URL_KNOWN_VIEWS.has(view) || view.startsWith('savedSearch:') || (thingsDesktop && view.startsWith('area:') && view.length > 5);

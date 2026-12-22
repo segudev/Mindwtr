@@ -1,12 +1,8 @@
-
-
-
 import {
     REMINDER_NOTIFICATION_CHANNEL_NAME,
     REMINDER_NOTIFICATION_EVENT_RESCHEDULE_DELAY_MS,
     REMINDER_STORE_RESCHEDULE_DELAY_MS,
     hasActiveMobileNotificationFeature,
-    isSandboxMode,
     logInfo,
     logWarn,
     nameNotifyListener,
@@ -25,9 +21,7 @@ type ReminderPlan = {
     topUpDelayMs: number | null;
 };
 
-
 type SnoozeAlarm = NativeReminderAlarm;
-
 
 type Stored = { alarms: string | null; state: string | null };
 
@@ -66,7 +60,6 @@ export const createNativeReminders = (bindings: NativeReminderBindings) => {
     let storeTimer: ReturnType<typeof setTimeout> | null = null;
     let topUpTimer: ReturnType<typeof setTimeout> | null = null;
     let eventTimer: ReturnType<typeof setTimeout> | null = null;
-
 
     const runCycle = async (requested: boolean | string[]) => {
 
@@ -119,14 +112,12 @@ export const createNativeReminders = (bindings: NativeReminderBindings) => {
         return summary;
     };
 
-
     const serial = <T>(work: () => Promise<T>): Promise<T> => {
         const next = queue.catch(() => undefined).then(work);
         queue = next.catch(() => undefined);
         return next;
     };
     const cycle = (requested: boolean | string[]) => serial(() => runCycle(requested));
-
 
     const runSnooze = async (alarm: SnoozeAlarm) => {
         const stored = await bindings.readStored();
@@ -145,9 +136,7 @@ export const createNativeReminders = (bindings: NativeReminderBindings) => {
 
     return {
 
-
         async start() {
-            if (isSandboxMode()) return { mode: 'sandbox', ask: false };
 
             if (!started) {
                 started = true;
@@ -167,13 +156,12 @@ export const createNativeReminders = (bindings: NativeReminderBindings) => {
         },
 
         async cycle(rebuild: boolean) {
-            if (isSandboxMode()) return { mode: 'sandbox' };
+            
             return cycle(rebuild);
         },
 
-
         async background(reason: 'capture' | 'sync') {
-            if (isSandboxMode()) return { mode: 'sandbox', outcome: 'skipped' };
+            
             const receipt = (outcome: string) => log('Background reminder reconciliation',
                 { reason, outcome }, outcome === 'failed');
             try {
@@ -187,17 +175,17 @@ export const createNativeReminders = (bindings: NativeReminderBindings) => {
         },
 
         async fired(key: string) {
-            if (isSandboxMode()) return { mode: 'sandbox' };
+            
             return cycle([key]);
         },
 
         async snooze(alarm: SnoozeAlarm) {
-            if (isSandboxMode()) return;
+            
             await serial(() => runSnooze(alarm));
         },
 
         event() {
-            if (isSandboxMode()) return;
+            
             if (eventTimer) clearTimeout(eventTimer);
             eventTimer = setTimeout(() => {
                 eventTimer = null;
@@ -207,4 +195,3 @@ export const createNativeReminders = (bindings: NativeReminderBindings) => {
     };
 };
 
-export type NativeReminders = ReturnType<typeof createNativeReminders>;

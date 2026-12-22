@@ -709,7 +709,6 @@ export interface TaskStore {
         onDataChangeAdvanced?: (previousChangeAt: number, nextChangeAt: number) => void;
     }) => Promise<void>;
 
-    seedGettingStarted: (options?: { language?: string; awaitSave?: boolean }) => Promise<StoreActionResult>;
 
     addTask: (
         title: string,
@@ -722,11 +721,6 @@ export interface TaskStore {
         initialProps?: Partial<Task>;
         captureId?: string;
     }>) => Promise<StoreActionResult>;
-    commitPreparedVoiceRows: (prepared: Exclude<import('./native-voice-prepared').NativeVoicePrepared, { kind: 'settings' }>,
-        authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    commitPreparedVoiceSettings: (request: import('./native-voice-settings').NativeVoiceSettingsRequest,
-        authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    retryPreparedVoiceSnapshot: (authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
     commitPreparedCapture: (input: {
         task: Task;
         project: Project | null;
@@ -909,34 +903,16 @@ export interface TaskStore {
         detachProjects?: true }; result: { areaId: string } }, authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
     commitPreparedTaxonomy: (input: PreparedTaxonomy, authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
 
-    commitPreparedGeneralPreference: (input: import('./native-host-contract-general-preference').NativePreparedGeneralPreference,
-        authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
 
     commitPreparedGtdWorkflow: (input: import('./native-host-contract-gtd-workflow').NativePreparedGtdWorkflow,
         authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
 
-    commitPreparedAppLock: (request: import('./native-host-contract-app-lock').AppLockRequest,
-        authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    retryPreparedAppLockSnapshot: (authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
 
     commitPreparedNotificationSetting: (request: import('./native-host-contract-notification-settings').NotificationSettingRequest,
         authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
     retryPreparedNotificationSettingSnapshot: (authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
 
-    commitPreparedAIRequestTimeout: (request: import('./native-ai-request-timeout').AIRequestTimeoutRequest,
-        authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    retryPreparedAIRequestTimeoutSnapshot: (authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    commitPreparedAITextConfiguration: (request: import('./native-ai-text-configuration-request').AITextConfigurationRequest
-        | import('./native-ai-text-configuration-request').AITextConfigurationRequestV2,
-        authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    retryPreparedAITextConfigurationSnapshot: (authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    applyPreparedAIReasoningEffort: (request: import('./native-ai-reasoning-effort').AIReasoningEffortRequest,
-        authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    retryPreparedAIReasoningEffortSnapshot: (authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
 
-    applyPreparedAIGeminiThinkingBudget: (request: import('./native-ai-gemini-thinking-budget').AIGeminiThinkingBudgetRequest,
-        authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
-    retryPreparedAIGeminiThinkingBudgetSnapshot: (authority: PreparedAreaAuthority) => Promise<PreparedTaskEditResult>;
 
     commitPreparedCalendarSubscriptionSetting: (prepared: import('./native-host-contract-calendar-subscription-settings').PreparedCalendarSubscriptionSetting,
         authority: PreparedAreaAuthority, legacyRaw: string | null) => Promise<PreparedTaskEditResult>;

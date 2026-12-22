@@ -20,16 +20,13 @@ import {
 } from '../../../../lib/sync-encryption-service';
 import { SyncService } from '../../../../lib/sync-service';
 import type {
-    CloudProvider,
     SyncEncryptionController,
     SyncEncryptionErrorKind,
     SyncEncryptionWarningKind,
 } from './types';
 
 
-export const isEncryptionCapableBackend = (backend: SyncBackend, cloudProvider: CloudProvider): boolean => (
-    backend === 'file' || backend === 'webdav' || (backend === 'cloud' && cloudProvider === 'dropbox')
-);
+export const isEncryptionCapableBackend = (backend: SyncBackend): boolean => backend === 'file';
 
 
 export const classifyFailure = (error: unknown, terminal: SyncEncryptionErrorKind): SyncEncryptionErrorKind => {
@@ -46,17 +43,15 @@ export const classifyFailure = (error: unknown, terminal: SyncEncryptionErrorKin
 
 export function useSyncEncryptionSettings(
     syncBackend: SyncBackend,
-    cloudProvider: CloudProvider,
     persistedSyncBackend: SyncBackend,
-    persistedCloudProvider: CloudProvider,
 
 
     transportBusy = false,
 ): SyncEncryptionController {
-    const supported = isEncryptionCapableBackend(syncBackend, cloudProvider);
+    const supported = isEncryptionCapableBackend(syncBackend);
 
 
-    const pendingFirstSync = !isEncryptionCapableBackend(persistedSyncBackend, persistedCloudProvider);
+    const pendingFirstSync = !isEncryptionCapableBackend(persistedSyncBackend);
     const [state, setState] = useState<SyncEncryptionController['state']>(null);
     const [stateUnavailable, setStateUnavailable] = useState(false);
     const [incompleteTransitionKind, setIncompleteTransitionKind] = useState<SyncEncryptionTransitionKind | null>(null);

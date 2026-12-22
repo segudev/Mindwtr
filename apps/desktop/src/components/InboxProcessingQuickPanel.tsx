@@ -14,7 +14,6 @@ import { DEFAULT_PROJECT_COLOR, filterProjectsBySelectedArea, formatTimeEstimate
 import { cn } from '../lib/utils';
 import { isImeComposing } from '../lib/ime';
 import { useNativeDateInputLocale } from '../hooks/use-native-date-input-locale';
-import { useLanguage } from '../contexts/language-context';
 import { InboxNextActionDrafts } from './InboxNextActionDrafts';
 import {
     InboxProcessingScheduleFields,
@@ -173,7 +172,6 @@ export function InboxProcessingQuickPanel({
     onSubmit,
 }: InboxProcessingQuickPanelProps) {
     const { nativeDateInputLocale, dateFormatSetting } = useNativeDateInputLocale();
-    const { language } = useLanguage();
     const {
         allContexts,
         allTags,
@@ -513,7 +511,7 @@ export function InboxProcessingQuickPanel({
                     <p className="text-center font-medium text-base leading-snug">
                         {processingTitle || processingTask.title}
                     </p>
-                    <TaskCapturedLine createdAt={processingTask.createdAt} language={language} t={t} className="text-center" />
+                    <TaskCapturedLine createdAt={processingTask.createdAt} t={t} className="text-center" />
                     <p className="text-center text-sm text-muted-foreground">
                         {t('process.quickDesc')}
                     </p>

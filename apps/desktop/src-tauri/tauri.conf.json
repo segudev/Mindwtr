@@ -32,26 +32,7 @@
   "bundle": {
     "active": true,
     "homepage": "https://mindwtr.app",
-    "linux": {
-      "deb": {
-        "desktopTemplate": "./linux/mindwtr.desktop.template",
-        "files": {
-          "/usr/share/applications/mindwtr.desktop": "./linux/mindwtr-window-matcher.desktop"
-        }
-      },
-      "rpm": {
-        "desktopTemplate": "./linux/mindwtr.desktop.template",
-        "files": {
-          "/usr/share/applications/mindwtr.desktop": "./linux/mindwtr-window-matcher.desktop"
-        }
-      }
-    },
     "targets": [
-      "nsis",
-      "appimage",
-      "deb",
-      "rpm",
-      "dmg",
       "app"
     ],
     "macOS": {
@@ -65,8 +46,7 @@
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
+      "icons/icon.icns"
     ]
   },
   "plugins": {
@@ -81,7 +61,7 @@
       "requireLiteralLeadingDot": false
     },
     "shell": {
-      "open": "^(mailto:[^\\s]+|tel:[^\\s]+|mid:[^\\s]+|https?://[^\\s]+|[uU][pP][nN][oO][tT][eE]://[^\\s]+|[jJ][oO][pP][lL][iI][nN]://[^\\s]+|obsidian://[^\\s]+|ms-windows-store://[^\\s]+)$"
+      "open": "^(mailto:[^\\s]+|tel:[^\\s]+|mid:[^\\s]+|https?://[^\\s]+|[uU][pP][nN][oO][tT][eE]://[^\\s]+|[jJ][oO][pP][lL][iI][nN]://[^\\s]+|obsidian://[^\\s]+)$"
     }
   }
 }

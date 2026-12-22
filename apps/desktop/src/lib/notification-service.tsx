@@ -10,21 +10,16 @@ import {
     getTaskReminderPlan,
     resolveDueReminders,
     shouldRescheduleReminderAlarms,
-    type Language,
     type NotificationSettings,
     type Task,
-    getTranslationsSync,
-    getTranslator,
+    getTranslations,
     resolveI18nText,
-    loadTranslations,
-    loadStoredLanguageSync,
-    getSystemDefaultLanguage,
+    translate,
 } from '@mindwtr/core';
 import { useTaskStore } from '@mindwtr/core';
-import { isFlatpakRuntime, isLinuxRuntime, isMacRuntime, isTauriRuntime, isWindowsRuntime } from './runtime';
+import { isTauriRuntime } from './runtime';
 import { invokeNative } from './tauri-invoke';
 import { logInfo, logWarn } from './app-log';
-import { isAppLocked } from './app-lock';
 
 const notifiedAtByTask = new Map<string, string>();
 const advanceObservedByTask = new Set<string>();
@@ -49,19 +44,6 @@ let tauriNotificationApi: TauriNotificationApi | null = null;
 
 const CHECK_INTERVAL_MS = 15_000;
 const REPEAT_CATCH_UP_MS = CHECK_INTERVAL_MS;
-const LINUX_NOTIFICATION_ERROR_TYPES = [
-    'invalid_title',
-    'session_bus_unavailable',
-    'service_unavailable',
-    'daemon_rejected',
-    'protocol_error',
-    'delivery_timeout',
-    'portal_unavailable',
-    'portal_rejected',
-    'unsupported_install',
-    'unsupported_platform',
-] as const;
-
 
 const MAX_CATCH_UP_MS = 5 * 60_000;
 let lastPollAt: number | null = null;
@@ -79,12 +61,10 @@ function observeDateOnlyPreferences(settings: NotificationSettings, nowMs: numbe
     }
 }
 
-
 export function resolvePollCatchUpMs(nowMs: number, lastPollAtMs: number | null): number {
     if (lastPollAtMs === null) return CHECK_INTERVAL_MS;
     return Math.min(Math.max(nowMs - lastPollAtMs, CHECK_INTERVAL_MS), MAX_CATCH_UP_MS);
 }
-
 
 export function resolveDueRepeatToFire(
     task: Task,
@@ -113,18 +93,12 @@ export function resolveDueRepeatToFire(
     return { key: chosen.dedupeKey, index: chosen.repeatIndex, scheduledAt: chosen.scheduledAt, ...(chosen.dateOnly ? { dateOnly: true } : {}) };
 }
 
-function getCurrentLanguage(): Language {
-    if (typeof localStorage === 'undefined') return 'en';
-    return loadStoredLanguageSync(localStorage, getSystemDefaultLanguage());
-}
-
 function localDateKey(date: Date): string {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
 }
-
 
 export const buildDesktopTaskNotificationBody = buildReminderNotificationBody;
 
@@ -182,7 +156,6 @@ export async function sendDesktopImmediateNotification(title: string, body?: str
     await sendNotification(title, body);
 }
 
-
 function logNotificationSent(path: string): void {
     void logInfo('Desktop notification sent', {
         scope: 'notification',
@@ -200,74 +173,8 @@ function logNotificationFailed(path: string, error: unknown): void {
     });
 }
 
-function classifyLinuxNotificationError(error: unknown): string {
-    const detail = error instanceof Error
-        ? error.message
-        : typeof error === 'string'
-            ? error
-            : error && typeof error === 'object' && 'kind' in error
-                ? String((error as { kind?: unknown }).kind ?? '')
-                : '';
-    return LINUX_NOTIFICATION_ERROR_TYPES.find((candidate) => detail.includes(candidate)) ?? 'unknown';
-}
-
-
-async function handleLinuxNotification(title: string, body?: string, tag?: string): Promise<boolean | null> {
-    if (!isTauriRuntime() || (!isLinuxRuntime() && !isFlatpakRuntime())) return null;
-
-    const flatpak = isFlatpakRuntime();
-    const backend = flatpak ? 'linux-portal' : 'linux-dbus';
-    const command = flatpak ? 'send_flatpak_notification' : 'send_linux_notification';
-
-    try {
-        await invokeNative(command, {
-            title,
-            body: body?.trim() ? body : undefined,
-            tag,
-        });
-        void logInfo('Linux desktop notification submitted', {
-            scope: 'notification',
-            extra: {
-                backend,
-                outcome: 'submitted',
-            },
-        });
-        return true;
-    } catch (error) {
-        void logWarn('Linux desktop notification delivery failed', {
-            scope: 'notification',
-            extra: {
-                backend,
-                outcome: 'failed',
-                errorType: classifyLinuxNotificationError(error),
-            },
-        });
-    }
-
-
-    return false;
-}
-
-
-async function sendWindowsPackagedNotification(title: string, body?: string, tag?: string): Promise<boolean> {
-    if (!isTauriRuntime() || !isWindowsRuntime()) return false;
-
-    try {
-        await invokeNative('send_windows_packaged_notification', {
-            title,
-            body: body?.trim() ? body : undefined,
-            tag,
-        });
-        return true;
-    } catch (error) {
-        logNotificationFailed('windows-packaged', error);
-        return false;
-    }
-}
-
-
 async function sendReplacingNotification(title: string, body: string | undefined, tag: string): Promise<boolean> {
-    if (!isTauriRuntime() || (!isMacRuntime() && !isWindowsRuntime())) return false;
+    if (!isTauriRuntime()) return false;
 
     try {
         await invokeNative('send_replacing_notification', {
@@ -282,22 +189,7 @@ async function sendReplacingNotification(title: string, body: string | undefined
     }
 }
 
-
 async function sendNotification(title: string, body?: string, tag?: string): Promise<boolean> {
-
-
-    if (isAppLocked()) {
-        title = resolveI18nText(getTranslator(getCurrentLanguage()), 'appLock.lockedReminder', { fallback: 'Mindwtr reminder' });
-        body = undefined;
-    }
-    const linuxSent = await handleLinuxNotification(title, body, tag);
-    if (linuxSent !== null) return linuxSent;
-
-    if (await sendWindowsPackagedNotification(title, body, tag)) {
-        logNotificationSent('windows-packaged');
-        return true;
-    }
-
     if (tag && await sendReplacingNotification(title, body, tag)) {
         logNotificationSent('replacing');
         return true;
@@ -328,7 +220,6 @@ async function sendNotification(title: string, body?: string, tag?: string): Pro
     return false;
 }
 
-
 function logReminderFired(kind: 'due-repeat' | 'task' | 'project', fireAt: string): void {
     void logInfo('Desktop reminder fired', {
         scope: 'notification',
@@ -351,7 +242,6 @@ export type DesktopReminderGates = {
     eveningDigestEnabled: boolean;
 };
 
-
 export function resolveDesktopReminderGates(
     settings: NotificationSettings,
     digest: DigestSchedule = getDigestSchedule(settings),
@@ -371,14 +261,9 @@ function checkDueAndNotify() {
     observeDateOnlyPreferences(settings, now.getTime());
 
     const dateKey = localDateKey(now);
-    const lang = getCurrentLanguage();
-    void loadTranslations(lang);
-    const tr = getTranslationsSync(lang);
+    const tr = getTranslations();
 
-
-    const translator = getTranslator(lang);
-    const text = (key: string, fallback: string) => resolveI18nText(translator, key, { fallback });
-
+    const text = (key: string, fallback: string) => resolveI18nText(translate, key, { fallback });
 
     const catchUpMs = resolvePollCatchUpMs(now.getTime(), lastPollAt);
     lastPollAt = now.getTime();
@@ -388,7 +273,6 @@ function checkDueAndNotify() {
     const digest = getDigestSchedule(settings);
     const gates = resolveDesktopReminderGates(settings, digest);
     const includeDueDate = areDueDateRemindersEnabled(settings);
-
 
     tasks.forEach((task: Task) => {
         const repeat = resolveDueRepeatToFire(task, now, repeatNotifiedByTask.get(task.id), { includeDueDate, catchUpMs, taskReminderDefault: settings.taskReminderDefault,
@@ -401,7 +285,6 @@ function checkDueAndNotify() {
         });
         repeatNotifiedByTask.set(task.id, repeat.key);
     });
-
 
     const dueReminders = resolveDueReminders(
         { settings, tasks, projects, translations: tr },
@@ -508,7 +391,6 @@ export async function startDesktopNotifications() {
     startPromise = (async () => {
         started = true;
         try {
-            await loadTranslations(getCurrentLanguage());
             await ensurePermission();
             await loadTauriNotificationApi();
         } catch (error) {
@@ -519,7 +401,6 @@ export async function startDesktopNotifications() {
         if (intervalId) clearInterval(intervalId);
         intervalId = window.setInterval(checkDueAndNotify, CHECK_INTERVAL_MS);
         checkDueAndNotify();
-
 
         storeSubscription?.();
         storeSubscription = useTaskStore.subscribe((state, prevState) => {

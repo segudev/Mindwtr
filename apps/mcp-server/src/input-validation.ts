@@ -68,9 +68,6 @@ export const taskRecurrenceInputSchema = z.union([
 
 export type TaskRecurrenceInput = z.infer<typeof taskRecurrenceInputSchema>;
 
-
-export const TASK_RECURRENCE_INPUT_FIELD_KEYS: readonly string[] = Object.keys(recurrenceObjectSchema.shape);
-
 type TaskTokenField = 'contexts' | 'tags';
 
 const TASK_TOKEN_LABELS: Record<TaskTokenField, string> = {
@@ -227,7 +224,6 @@ export const normalizeNullableTaskRecurrence = (
   value === undefined || value === null ? value : normalizeTaskRecurrence(value)
 );
 
-
 export const relativeStartOffsetInputSchema = z.object({
   amount: z.number(),
   unit: z.enum(['minute', 'hour', 'day', 'week']),
@@ -255,7 +251,6 @@ export const normalizeNullableTaskRelativeStartOffset = (
   value === undefined || value === null ? value : normalizeTaskRelativeStartOffset(value)
 );
 
-
 const checklistItemInputSchema = z.object({
   id: z.string().trim().min(1),
   title: z.string().trim().min(1),
@@ -263,7 +258,6 @@ const checklistItemInputSchema = z.object({
 });
 
 export const taskChecklistInputSchema = z.array(checklistItemInputSchema);
-
 
 const normalizeTaskTimeSpentMinutesValue = (value: number): number => {
   if (value === 0) return value;
@@ -284,7 +278,6 @@ export const normalizeNullableTaskTimeSpentMinutes = (
 ): number | null | undefined => (
   value === undefined || value === null ? value : normalizeTaskTimeSpentMinutesValue(value)
 );
-
 
 const normalizeTaskRepeatReminderMinutesValue = (value: number): number => {
   if (value === 0) return value;

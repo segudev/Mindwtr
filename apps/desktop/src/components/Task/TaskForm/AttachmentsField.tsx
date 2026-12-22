@@ -1,4 +1,4 @@
-import { BookOpen, Folder, FolderOpen, Link2, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { Folder, FolderOpen, Link2, Paperclip, Pencil, Trash2 } from 'lucide-react';
 import { isAttachmentKeptWithoutFile, isNeverUploadedAttachmentRefusedHere, tFallback, type Attachment } from '@mindwtr/core';
 import { isFolderLinkAttachment, useBareFileReferenceCheck, useExternalFileReferenceCheck } from '../../../lib/attachment-reference';
 import { getAttachmentDisplayTitle } from '../../../lib/attachment-utils';
@@ -7,7 +7,6 @@ import { isImageAttachment } from '../task-item-attachment-utils';
 import { AttachmentImage } from '../AttachmentImage';
 import { QUICK_ADD_FIELD_TOKENS, QuickAddTokenBadge, TaskEditorFieldLabel } from '../task-editor-label';
 import { AttachmentProgressIndicator } from '../../AttachmentProgressIndicator';
-
 
 const taskEditorAddButtonClassName = 'inline-flex h-7 items-center gap-1.5 rounded-md border border-primary/30 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/10';
 
@@ -19,8 +18,6 @@ type AttachmentsFieldProps = {
     addLinkAttachment: () => void;
 
     addFolderLinkAttachment?: () => void;
-    addObsidianNoteAttachment: () => void;
-    showObsidianNoteAttachment: boolean;
     editLinkAttachment: (attachment: Attachment) => void;
     openAttachment: (attachment: Attachment) => void;
     removeAttachment: (id: string) => void;
@@ -33,14 +30,11 @@ export function AttachmentsField({
     addFileAttachment,
     addLinkAttachment,
     addFolderLinkAttachment,
-    addObsidianNoteAttachment,
-    showObsidianNoteAttachment,
     editLinkAttachment,
     openAttachment,
     removeAttachment,
 }: AttachmentsFieldProps) {
     const isBareFileReference = useBareFileReferenceCheck();
-
 
     const isExternalFileReference = useExternalFileReferenceCheck();
     const canEditAsLink = (attachment: Attachment) =>
@@ -89,16 +83,6 @@ export function AttachmentsField({
                         >
                             <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
                             {t('attachments.linkFolder')}
-                        </button>
-                    )}
-                    {showObsidianNoteAttachment && (
-                        <button
-                            type="button"
-                            onClick={addObsidianNoteAttachment}
-                            className={taskEditorAddButtonClassName}
-                        >
-                            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                            {t('attachments.attachObsidianNote')}
                         </button>
                     )}
                 </div>
@@ -184,7 +168,6 @@ export function AttachmentsField({
                         const displayTitle = getAttachmentDisplayTitle(attachment);
                         const isPointer = attachment.kind === 'link' || isBareFileReference(attachment);
                         const fullTitle = isPointer ? attachment.uri : attachment.title;
-
 
                         const stagedInBrowser = !isTauriRuntime() && attachment.localStatus === 'available';
                         const isMissing = attachment.kind === 'file'

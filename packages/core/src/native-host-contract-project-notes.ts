@@ -103,12 +103,6 @@ export function createProjectNotesWriteMethods(deps: {
                 : fail('INVALID_INPUT', 'Project Notes options exceed the bounded native response');
         },
 
-        probeProjectNotesWriteOutcome(input: NativeProjectNotesWriteRequest): NativeHostResult<NativeProjectNotesWriteResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project Notes outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded Project Notes request is required');
-        },
 
         prepareProjectNotesWrite(input: NativeProjectNotesWriteRequest): NativeHostResult<NativeProjectNotesWritePreparation> {
             const ready = deps.readiness();
@@ -136,12 +130,6 @@ export function createProjectNotesWriteMethods(deps: {
                 : fail('INVALID_INPUT', 'Project Notes edit exceeds the bounded journal');
         },
 
-        validatePreparedProjectNotesWrite(input: { request: NativeProjectNotesWriteRequest;
-            prepared: NativePreparedProjectNotesWrite }): NativeHostResult<NativeProjectNotesWriteResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project Notes request or journal does not match');
-        },
 
         async commitPreparedProjectNotesWrite(input: { request: NativeProjectNotesWriteRequest;
             prepared: NativePreparedProjectNotesWrite }): Promise<NativeHostResult<NativeProjectNotesWriteResult>> {

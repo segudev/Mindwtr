@@ -8,7 +8,6 @@ import {
     createTaskSimilarityIndex,
     DEFAULT_PROJECT_COLOR,
     generateUUID,
-    isSandboxMode,
     parseAttachmentLinkBatch,
     enterProcessInboxStep,
     getPersonOptionNames,
@@ -50,7 +49,6 @@ import {
 } from './inbox-processing-utils';
 import { useInboxProcessingState } from './useInboxProcessingState';
 import { createSomedaySection } from '../../../lib/someday-section-actions';
-
 
 const CLEARED_ON_SESSION_END = ['contexts', 'tags', 'energyLevel', 'assignedTo', 'priority', 'timeEstimate'] as const;
 
@@ -198,10 +196,7 @@ export function useInboxProcessingController({
         [draft.title, parseProcessingTitle],
     );
     const addLinks = useCallback((value: string): boolean => {
-        if (isSandboxMode()) {
-            showToast(t('sandbox.unavailable'), 'error');
-            return false;
-        }
+        
         const batch = parseAttachmentLinkBatch(value, true);
         if (batch.invalidLine !== null || batch.entries.length === 0) return false;
         const now = new Date().toISOString();
@@ -215,7 +210,6 @@ export function useInboxProcessingController({
     }, [setPendingLinks, showToast, t]);
     const linkAttachments = useMemo(() => [...(processingTask?.attachments ?? []), ...pendingLinks], [processingTask, pendingLinks]);
     const isReturningItem = Boolean(processingTask && isProcessInboxReturningTask(processingTask));
-
 
     const selectedContexts = useMemo(() => parseContextsInput(draft.contexts), [draft.contexts]);
     const selectedTags = useMemo(() => parseTagsInput(draft.tags), [draft.tags]);
@@ -257,7 +251,6 @@ export function useInboxProcessingController({
         addBreadcrumb('inbox:done');
         setProcessingSession(nextSession);
         setIsProcessing(false);
-
 
         for (const field of CLEARED_ON_SESSION_END) setField(field, '');
     }, [
@@ -319,7 +312,6 @@ export function useInboxProcessingController({
     ): Promise<boolean> => {
         if (!processingTask) return false;
 
-
         const prepared = prepareProcessInboxCommit({
             task: processingTask,
             plan: processInboxPlan,
@@ -359,7 +351,6 @@ export function useInboxProcessingController({
             }
             return false;
         }
-
 
         const base = processingBaseRef.current?.id === processingTask.id ? processingBaseRef.current : processingTask;
         const updateTaskFromDraft = (id: string, updates: Partial<Task>) => saveTaskDraftOntoLatest(id, base, {
@@ -629,7 +620,6 @@ export function useInboxProcessingController({
         const body = bodyParts.join('\n');
         const subject = `Delegation: ${title}`;
 
-
         const email = resolveDelegateEmail(people, who);
         const mailto = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
         if (!isTauriRuntime()) {
@@ -765,7 +755,6 @@ export function useInboxProcessingController({
             );
             if (!project) return;
 
-
             const extraActions = extraActionDrafts
                 .map((draftValue) => ({ draftValue, title: draftValue.trim() }))
                 .filter(({ title }) => Boolean(title));
@@ -830,7 +819,6 @@ export function useInboxProcessingController({
         const person = await addPerson(trimmed);
         if (!person) showToast(tFallback(t, 'task.addFailed', 'Failed to add task'), 'error');
     }, [addPerson, showToast, t]);
-
 
     const handleCreateSection = useCallback(async (title: string) => {
         const trimmed = title.trim();

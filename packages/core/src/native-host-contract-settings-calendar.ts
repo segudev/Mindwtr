@@ -1,6 +1,3 @@
-
-
-
 import {
     CALENDAR_PUSH_CALENDAR_ID_KEY,
     CALENDAR_PUSH_CREATION_INTENT_KEY,
@@ -58,7 +55,7 @@ import {
     type SystemCalendarSettings,
 } from './external-calendar-feeds';
 import { resolveI18nText, type I18nTemplateValues } from './i18n';
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 import { taskEditValuesEqual } from './json-value-equality';
 import type { ExternalCalendarSubscription } from './ics';
 import type { AppSettings, Area } from './types';
@@ -67,7 +64,6 @@ import type { NativeCalendarFeed } from './native-host-contract-calendar';
 import { fail, isObjectRecord, isText } from './native-host-contract-menu-views';
 import { createNativeRequestReceipts, runStoreWrite, settleWrite, type NativeUnsavedWrite } from './native-request-receipts';
 import { getStorageAdapter, useTaskStore } from './store';
-import { isSandboxMode } from './sandbox';
 import { themeDescriptor } from './theme-scheme';
 import { deterministicHash128Hex } from './uuid';
 
@@ -83,7 +79,6 @@ function boundedFeedError(error: unknown): string {
     const message = error instanceof Error ? error.message : String(error);
     return message.length <= 2000 ? message : 'Calendar events could not be read';
 }
-
 
 export type NativeCalendarHost = {
     platform: { os: 'android' | 'ios' };
@@ -137,7 +132,6 @@ export type NativeCalendarSettingsEdit =
 export type CalendarSubscriptionSettingsModel = Pick<NativeCalendarSettings['feeds'],
     'title' | 'description' | 'revision' | 'listTitle' | 'items'>;
 
-
 export function buildCalendarSubscriptionSettingsModel(feeds: readonly ExternalCalendarSubscription[], revision: string,
     options: { t: Translate; areas: readonly Area[]; theme?: AppSettings['theme'] }): CalendarSubscriptionSettingsModel {
     const { t, areas } = options;
@@ -162,7 +156,6 @@ export function buildCalendarSubscriptionSettingsModel(feeds: readonly ExternalC
     };
 }
 
-
 export type NativeCalendarFeedAdd =
     | { requestId: string; name: string; url: string; revision: string }
     | { requestId: string; name: string; fileName: string | null; uri: string; revision: string };
@@ -174,7 +167,6 @@ function isFeedAdd(input: unknown): input is NativeCalendarFeedAdd {
     return keys === 'fileName,name,requestId,revision,uri' && (input.fileName === null || isText(input.fileName, 500))
         && isText(input.uri, 4000) && input.uri.trim().length > 0;
 }
-
 
 export type NativeCalendarAreaChoice = {
     key: string;
@@ -273,10 +265,8 @@ export type NativeCalendarCommandResult = {
 
     clearDraft: boolean;
 
-
     requestAccess?: true;
 };
-
 
 export const NATIVE_CALENDAR_FEED_SLOTS = ['calendar', 'weeklyReview', 'dailyReview', 'projectCalendar'] as const;
 export type NativeCalendarFeedSlot = typeof NATIVE_CALENDAR_FEED_SLOTS[number];
@@ -311,7 +301,6 @@ export function isSystemCalendarSettings(value: unknown): value is SystemCalenda
 }
 
 export type NativeDeviceCalendarSettingsEdit = Extract<NativeCalendarSettingsEdit, { type: 'deviceCalendars' }>;
-
 
 export function planDeviceCalendarSetting(stored: SystemCalendarSettings, edit: NativeDeviceCalendarSettingsEdit): NativeHostResult<{
     settings: SystemCalendarSettings; result: NativeCalendarCommandResult;
@@ -358,7 +347,6 @@ const unavailable = (what: string) => async (): Promise<never> => {
     throw new Error(`${what} is not available on this host yet`);
 };
 
-
 const hasCalendarPush = (host: NativeCalendarHost): boolean => Boolean(host.syncEntries)
     && (['getSources', 'createCalendar', 'deleteCalendar', 'createEvent', 'updateEvent', 'deleteEvent'] as const)
         .every((name) => typeof host.calendars[name] === 'function');
@@ -396,7 +384,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
     const ownsSources = (owner: SourceOwner): boolean => {
         try {
             return deps.readiness().ok && deps.host() === owner.host && getStorageAdapter() === owner.adapter
-                && canonicalSubscriptions() === owner.canonical && !isSandboxMode();
+                && canonicalSubscriptions() === owner.canonical;
         } catch { return false; }
     };
     const readSourceCells = async (owner: SourceOwner): Promise<SourceCells> => {
@@ -429,7 +417,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             } });
         } catch {                                       }
     };
-
 
     const device = (host: NativeCalendarHost) => {
         if (bound?.host === host) return bound;
@@ -494,12 +481,10 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
         } catch {                                      }
     };
 
-
     const shownFeeds = (current: Session): ExternalCalendarSubscription[] => {
         const synced = useTaskStore.getState().settings.externalCalendars;
         return Array.isArray(synced) ? synced : current.storedFeeds;
     };
-
 
     const feedsRevision = (current: Session): string => {
         const settings = useTaskStore.getState().settings;
@@ -507,7 +492,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             ? `synced:${settings.syncPreferencesUpdatedAt?.externalCalendars ?? ''}`
             : `device:${deterministicHash128Hex(JSON.stringify(current.storedFeeds))}`;
     };
-
 
     const loadPushTargets = async (current: Session) => {
         const { push } = device(current.host);
@@ -593,7 +577,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             showToast(translators().toastsOf.loadSavedCalendarsFailed());
         }
     };
-
 
     let shownCalendarId: string | null = null;
     let shownCreationIntentRevision: string | null = null;
@@ -723,7 +706,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 guide: {
                     title: t('settings.calendarIntegrationGuideTitle'),
                     description: t('settings.calendarIntegrationGuideDesc'),
-                    url: getDocsGuideUrl('use/calendar-integration', deps.language()),
+                    url: getDocsGuideUrl('use/calendar-integration'),
                 },
                 name: { label: t('settings.externalCalendarName'), placeholder: tr('settings.calendarMobile.optional') },
                 url: { label: t('settings.externalCalendarUrl'), placeholder: t('settings.externalCalendarUrlPlaceholder') },
@@ -766,14 +749,12 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
         shownCreationIntentRevision = intent === null ? null : deterministicHash128Hex(intent);
     };
 
-
     const writeFeeds = async (current: Session, next: ExternalCalendarSubscription[], extra: Partial<NativeCalendarCommandResult> = {}) => {
         await device(current.host).feeds.saveExternalCalendars(next);
         current.storedFeeds = next;
         const written = await runStoreWrite(() => useTaskStore.getState().updateSettings({ externalCalendars: next }));
         return settleWrite(written, { changed: true, toasts: [] as NativeCalendarToast[], open: extra.open ?? null, clearDraft: extra.clearDraft ?? false });
     };
-
 
     const applyAdd = async (current: Session, input: NativeCalendarFeedAdd): Promise<NativeHostResult<NativeCalendarCommandResult> | NativeUnsavedWrite<NativeCalendarCommandResult>> => {
         const shown = shownFeeds(current);
@@ -880,7 +861,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 if (!pushAvailable) return fail('ACTION_FAILED', 'Calendar push is not available on this host yet');
                 if (current.push.deleting) return fail('ACTION_FAILED', 'The Mindwtr calendar is being deleted');
 
-
                 const [savedId, marker, intent] = await Promise.all([
                     current.host.storage.getItem(CALENDAR_PUSH_CALENDAR_ID_KEY),
                     current.host.storage.getItem(CALENDAR_PUSH_PENDING_KEY),
@@ -893,7 +873,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 if (savedId === null && marker === null && intent === null && !await push.getCalendarPushEnabled()) return result(false);
                 current.push.deleting = true;
                 try {
-
 
                     await push.setCalendarPushEnabled(false);
                     current.push.enabled = false;
@@ -959,7 +938,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
         }
     };
 
-
     const loadFeed = (host: NativeCalendarHost, start: Date, end: Date, timeoutMs: number | undefined, signal: AbortSignal, sources?: Sources) => {
         let failedFeeds = 0;
         let deviceError: string | null = null;
@@ -987,7 +965,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
     if (lifecycleHost?.bindPushLifecycle && lifecycleAdmission) {
         let generation = 0;
         const push = () => {
-            if (deps.host() !== lifecycleHost || !deps.readiness().ok || !hasCalendarPush(lifecycleHost) || isSandboxMode()) {
+            if (deps.host() !== lifecycleHost || !deps.readiness().ok || !hasCalendarPush(lifecycleHost)) {
                 throw new Error('NOT_READY: Calendar push lifecycle is unavailable');
             }
             return device(lifecycleHost).push;
@@ -1040,7 +1018,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             return { ok: true, value: null };
         },
 
-
         getCalendarSettings(input: { draft?: Draft } = {}): NativeHostResult<NativeCalendarSettings> {
             const opened = openedSession();
             if (!opened.ok) return opened;
@@ -1051,7 +1028,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             }
             return { ok: true, value: buildView(opened.value, draft as Draft) };
         },
-
 
         async setCalendarSetting(input: { requestId: string; edit: NativeCalendarSettingsEdit }): Promise<NativeHostResult<NativeCalendarCommandResult>> {
             const ready = deps.readiness();
@@ -1073,7 +1049,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             );
             return outcome.ok ? { ok: true, value: { ...outcome.value, toasts: takeToasts() } } : outcome;
         },
-
 
         async addCalendarFeed(input: NativeCalendarFeedAdd): Promise<NativeHostResult<NativeCalendarCommandResult>> {
             const ready = deps.readiness();
@@ -1097,14 +1072,12 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             return outcome.ok ? { ok: true, value: { ...outcome.value, toasts: takeToasts() } } : outcome;
         },
 
-
         async grantDeviceCalendarAccess(): Promise<NativeHostResult<{ toasts: NativeCalendarToast[] }>> {
             const opened = openedSession();
             if (!opened.ok) return opened;
             await loadDevice(opened.value, true);
             return { ok: true, value: { toasts: takeToasts() } };
         },
-
 
         async refreshCalendarPushTargets(): Promise<NativeHostResult<{ toasts: NativeCalendarToast[] }>> {
             const opened = openedSession();
@@ -1117,7 +1090,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             }
             return { ok: true, value: { toasts: takeToasts() } };
         },
-
 
         async testCalendarFeeds(options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<NativeHostResult<{ toasts: NativeCalendarToast[] }>> {
             if (options?.signal?.aborted) return staleLoad();
@@ -1137,7 +1109,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 }, options.timeoutMs) : null;
             const current = () => !options?.signal?.aborted && session === opened.value
                 && (owner ? ownsSources(owner) : deps.readiness().ok && deps.host() === opened.value.host);
-
 
             const read = <T,>(start: () => Promise<T>): Promise<T> => new Promise((resolve, reject) => {
                 let settled = false;
@@ -1159,10 +1130,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 } catch (error) { finish(() => reject(error)); }
             });
             try {
-                if (isSandboxMode()) {
-                    showToast(toastsOf.testResult(0, 0, deps.language()));
-                    return { ok: true, value: { toasts: takeToasts() } };
-                }
+                
                 owner = sourceOwner(opened.value.host);
                 const capturedOwner = owner;
                 const cells = await read(() => readSourceCells(capturedOwner));
@@ -1191,7 +1159,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             return { ok: true, value: { toasts: takeToasts() } };
         },
 
-
         async loadExternalCalendarFeed(input: { slot: NativeCalendarFeedSlot; start: string; end: string; timeoutMs?: number; refresh?: boolean }, signal?: AbortSignal): Promise<NativeHostResult<NativeCalendarFeed>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -1205,7 +1172,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
             }
             if (signal?.aborted) return fail('STALE_REVISION', 'This Calendar load was cancelled');
 
-            if (isSandboxMode()) return { ok: true, value: { status: 'ready', calendars: [], events: [] } };
             const host = deps.host();
             if (!host) return fail('ACTION_FAILED', 'Calendars are not available on this host yet');
             let capturedOwner: SourceOwner | null = null;

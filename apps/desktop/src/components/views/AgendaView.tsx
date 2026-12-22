@@ -1449,7 +1449,6 @@ export function AgendaView() {
 
             {todaysFocusSection}
 
-            {                    }
             <div className="space-y-6">
                 {sections.schedule.length > 0 && (
                     <AgendaCollapsibleSection

@@ -1,19 +1,12 @@
-
-
-
 import type { Attachment } from './types';
 import { computeSha256Hex, isSha256Hex } from './attachment-hash';
-import { extractExtension, getBaseSyncUrl, getCloudBaseUrl } from './attachment-paths';
+import { extractExtension, getCloudBaseUrl } from './attachment-paths';
 import { reportProgress, validateAttachmentHash } from './attachment-transfer';
 import { cloudGetFile } from './cloud';
-import { parseCloudKitAttachmentKey } from './cloudkit-attachments';
-import { DropboxFileNotFoundError, downloadDropboxFile } from './dropbox';
 import { withRetry } from './retry-utils';
 import { getErrorStatus } from './sync-runtime-utils';
-import { isSandboxMode } from './sandbox';
-import { CLOUD_PROVIDER_DROPBOX, CLOUD_PROVIDER_KEY, SYNC_BACKEND_KEY, SYNC_PATH_KEY, type SyncKeyValueStoragePort } from './sync-storage-keys';
-import { webdavGetFile } from './webdav';
-import { getMobileCloudRequestOptions, getMobileWebDavRequestOptions } from './mobile-sync-utils';
+import {  SYNC_BACKEND_KEY, SYNC_PATH_KEY, type SyncKeyValueStoragePort } from './sync-storage-keys';
+import { getMobileCloudRequestOptions,  } from './mobile-sync-utils';
 import { isHttpAttachmentUri, type MobileAttachmentFiles } from './mobile-attachment-files';
 import { assertAttachmentSyncNotAborted, type MobileAttachmentCommon, type PreparedAttachmentDownloadBytes } from './mobile-attachment-common';
 import type { MobileSyncEncryptionPort } from './mobile-sync-service';
@@ -24,10 +17,8 @@ export type AttachmentAvailabilityOutcome =
   | { status: 'unrecoverable'; attachment: Attachment }
   | { status: 'unavailable' };
 
-
 export const getAttachmentDownloadFileName = (attachment: Attachment): string =>
   attachment.cloudKey?.split('/').pop() || `${attachment.id}${extractExtension(attachment.title)}`;
-
 
 export type PreparedAttachmentAvailabilityOutcome = AttachmentAvailabilityOutcome | {
   status: 'prepared';
@@ -53,7 +44,6 @@ type InternalPreparedOutcome = PreparedAttachmentDownloadBytes & {
 };
 type InternalPreparationOutcome = InternalAvailabilityOutcome | InternalPreparedOutcome;
 
-
 export const getAttachmentDownloadIdentity = (attachment: Attachment): string => JSON.stringify([
   attachment.id,
   attachment.cloudKey ?? null,
@@ -66,7 +56,6 @@ export const hasAttachmentDownloadIdentity = (
   identity: string,
 ): attachment is Attachment => Boolean(attachment && getAttachmentDownloadIdentity(attachment) === identity);
 
-
 export const getAttachmentAvailabilityPatch = (
   current: Attachment,
   resolved: Attachment,
@@ -75,7 +64,6 @@ export const getAttachmentAvailabilityPatch = (
   localStatus: resolved.localStatus,
   ...(!current.fileHash && resolved.fileHash ? { fileHash: resolved.fileHash } : {}),
 });
-
 
 export const getAttachmentUnrecoverablePatch = (
   resolved: Attachment,
@@ -87,50 +75,30 @@ export const getAttachmentUnrecoverablePatch = (
   updatedAt: resolved.updatedAt,
 });
 
-
 export type MobileAttachmentAvailabilityCoreFunctions = {
-  isSandboxMode: typeof isSandboxMode;
   withRetry: typeof withRetry;
   cloudGetFile: typeof cloudGetFile;
-  webdavGetFile: typeof webdavGetFile;
-  downloadDropboxFile: typeof downloadDropboxFile;
-  isDropboxFileNotFoundError: (error: unknown) => boolean;
-};
-
-
-export type MobileAttachmentCloudKitPort = {
-  fetchAttachmentAsset(recordName: string, stagedUri: string, options?: { signal?: AbortSignal }): Promise<unknown>;
-  isAttachmentNotFoundError(error: unknown): boolean;
 };
 
 export type MobileAttachmentAvailabilityHost = {
-  selectedDropboxDownload?: { fetcher: typeof fetch };
   files: MobileAttachmentFiles;
   common: MobileAttachmentCommon;
 
   storage: Pick<SyncKeyValueStoragePort, 'getItem'>;
   encryption: Pick<MobileSyncEncryptionPort, 'getSyncEncryptionMaterial'>;
 
-  getDropboxClientId(): Promise<string>;
-
-  cloudKit?: MobileAttachmentCloudKitPort;
   core?: Partial<MobileAttachmentAvailabilityCoreFunctions>;
 };
 
 export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailabilityHost) => {
   const core: MobileAttachmentAvailabilityCoreFunctions = {
-    isSandboxMode,
     withRetry,
     cloudGetFile,
-    webdavGetFile,
-    downloadDropboxFile: (...args) => downloadDropboxFile(...args),
-    isDropboxFileNotFoundError: (error) => error instanceof DropboxFileNotFoundError,
     ...host.core,
   };
   const { files, common } = host;
   const prepareAttachmentDownloadBytes = common.prepareAttachmentDownloadBytes;
   const downloadLocks = new Map<string, Promise<AttachmentAvailabilityOutcome>>();
-
 
   const downloadFailed = (
     attachment: Attachment,
@@ -154,7 +122,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
     return null;
   };
 
-
   const resolveMatchingManagedTarget = async (
     attachment: Attachment,
     targetUri: string,
@@ -174,7 +141,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
       return GENERATION_CONFLICT;
     }
   };
-
 
   const installMissingAttachmentBytes = async (
     attachment: Attachment,
@@ -265,7 +231,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
     let installerOwnsStage = false;
     try {
 
-
       const material = await host.encryption.getSyncEncryptionMaterial();
       let sourceUri: string;
       if (syncDir.type === 'file') {
@@ -289,83 +254,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
     }
   };
 
-  const ensureCloudKitAttachmentAvailable = async (
-    attachment: Attachment,
-    cloudKit: MobileAttachmentCloudKitPort,
-    purpose: 'install' | 'prepare' = 'install',
-    signal?: AbortSignal,
-  ): Promise<InternalPreparationOutcome> => {
-    const preparing = purpose === 'prepare';
-    assertAttachmentSyncNotAborted(signal);
-    const recordName = parseCloudKitAttachmentKey(attachment.cloudKey);
-    if (!recordName) return null;
-    const attachmentsDir = preparing ? files.getManagedAttachmentsDir() : await files.getAttachmentsDir();
-    assertAttachmentSyncNotAborted(signal);
-    if (!attachmentsDir) return null;
-    const extension = extractExtension(attachment.title) || extractExtension(attachment.uri);
-    const targetUri = `${attachmentsDir}${attachment.id}${extension}`;
-    const targetPresence = await files.getLocalAttachmentPresence(targetUri);
-    assertAttachmentSyncNotAborted(signal);
-    if (targetPresence === 'unreadable') return null;
-    if (targetPresence === 'present') {
-      return resolveMatchingManagedTarget(attachment, targetUri, signal);
-    }
-
-    const stagedUri = common.createAttachmentDownloadStagePath(attachmentsDir, attachment);
-    let installerOwnsStage = false;
-    try {
-      reportProgress(attachment.id, 'download', 0, attachment.size ?? 0, 'active');
-      if (preparing) {
-        await cloudKit.fetchAttachmentAsset(recordName, stagedUri, { signal });
-        assertAttachmentSyncNotAborted(signal);
-        const bytes = await files.readFileAsBytes(stagedUri);
-        assertAttachmentSyncNotAborted(signal);
-        const prepared = await installMissingAttachmentBytes(attachment, attachmentsDir, targetUri, bytes, purpose, signal);
-        assertAttachmentSyncNotAborted(signal);
-        return prepared;
-      }
-      await cloudKit.fetchAttachmentAsset(recordName, stagedUri);
-      installerOwnsStage = true;
-      const installed = await common.installStagedAttachmentDownload({
-        attachment,
-        stagedPath: stagedUri,
-        targetPath: targetUri,
-        expectation: { kind: 'absent' },
-      });
-      if (!installed) return GENERATION_CONFLICT;
-      reportProgress(
-        attachment.id,
-        'download',
-        attachment.size ?? 0,
-        attachment.size ?? 0,
-        'completed',
-      );
-      return { ...attachment, uri: targetUri, localStatus: 'available' };
-    } catch (error) {
-      if (!preparing && !installerOwnsStage) {
-        await common.deleteAttachmentDownloadStageBestEffort(stagedUri);
-      }
-      assertAttachmentSyncNotAborted(signal);
-      const terminalNotFound = cloudKit.isAttachmentNotFoundError(error);
-      reportProgress(
-        attachment.id,
-        'download',
-        0,
-        attachment.size ?? 0,
-        'failed',
-        terminalNotFound
-          ? 'Attachment is no longer available'
-          : error instanceof Error ? error.message : String(error),
-      );
-      if (terminalNotFound) {
-        files.logAttachmentWarn(`CloudKit attachment ${attachment.id} is no longer available`, error);
-        return null;
-      }
-      files.logAttachmentWarn(`Failed to download CloudKit attachment ${attachment.id}`, error);
-      return null;
-    }
-  };
-
   function ensureAttachmentAvailableInternal(attachment: Attachment): Promise<InternalAvailabilityOutcome>;
   function ensureAttachmentAvailableInternal(attachment: Attachment, purpose: 'prepare', signal?: AbortSignal): Promise<InternalPreparationOutcome>;
   async function ensureAttachmentAvailableInternal(
@@ -380,11 +268,8 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
     if (preparing && localAttachment.deletedAt) return null;
     const preparedBackend = preparing ? await host.storage.getItem(SYNC_BACKEND_KEY) : undefined;
     assertAttachmentSyncNotAborted(signal);
-    if (preparing && preparedBackend !== 'webdav' && !(preparedBackend === 'cloudkit' && host.cloudKit)) {
+    if (preparing) {
       if (preparedBackend !== 'cloud') return null;
-      const provider = (await host.storage.getItem(CLOUD_PROVIDER_KEY))?.trim() || '';
-      assertAttachmentSyncNotAborted(signal);
-      if (provider && provider !== 'selfhosted' && !(provider === CLOUD_PROVIDER_DROPBOX && host.selectedDropboxDownload)) return null;
     }
     const uri = localAttachment.uri || '';
     if (uri && isHttpAttachmentUri(uri)) {
@@ -405,7 +290,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
       }
     }
 
-
     if (preparing && !localAttachment.cloudKey) return null;
     const backend = preparing ? preparedBackend : await host.storage.getItem(SYNC_BACKEND_KEY);
     if (backend === 'file') {
@@ -415,11 +299,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
         if (resolved) return resolved;
       }
       return null;
-    }
-
-    if (backend === 'cloudkit') {
-      if (!host.cloudKit) return null;
-      return ensureCloudKitAttachmentAvailable(localAttachment, host.cloudKit, purpose, signal);
     }
 
     if (backend === 'cloud' && localAttachment.cloudKey) {
@@ -433,42 +312,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
       if (targetPresence === 'unreadable') return null;
       if (targetPresence === 'present') {
         return resolveMatchingManagedTarget(localAttachment, targetUri, signal);
-      }
-      const cloudProvider = ((await host.storage.getItem(CLOUD_PROVIDER_KEY)) || '').trim();
-      assertAttachmentSyncNotAborted(signal);
-      if (cloudProvider === CLOUD_PROVIDER_DROPBOX) {
-        const dropboxClientId = await host.getDropboxClientId();
-        if (!dropboxClientId) return null;
-        try {
-          const data = await files.runDropboxAuthorized(
-            dropboxClientId,
-            (accessToken) => preparing && host.selectedDropboxDownload
-              ? core.downloadDropboxFile(accessToken, localAttachment.cloudKey as string, host.selectedDropboxDownload.fetcher, { signal })
-              : core.downloadDropboxFile(accessToken, localAttachment.cloudKey as string),
-            preparing ? host.selectedDropboxDownload?.fetcher : undefined,
-          );
-          const bytes = await common.openAttachmentBytesFromDownload(
-            data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data as ArrayBuffer),
-            await host.encryption.getSyncEncryptionMaterial(),
-            localAttachment.cloudKey,
-          );
-          const installedAttachment = await installMissingAttachmentBytes(
-            localAttachment,
-            attachmentsDir,
-            targetUri,
-            bytes, purpose, signal,
-          );
-          if (installedAttachment === GENERATION_CONFLICT) return GENERATION_CONFLICT;
-          if (!installedAttachment) return null;
-          reportProgress(localAttachment.id, 'download', bytes.length, bytes.length, 'completed');
-          return installedAttachment;
-        } catch (error) {
-          assertAttachmentSyncNotAborted(signal);
-          return downloadFailed(localAttachment, error, core.isDropboxFileNotFoundError(error), {
-            message: `Dropbox attachment ${localAttachment.id} is no longer available`,
-            releaseCheck: 'v1.3.4/dropbox-download-not-found',
-          });
-        }
       }
       const config = await files.loadCloudConfig();
       assertAttachmentSyncNotAborted(signal);
@@ -516,73 +359,13 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
       }
     }
 
-    if (localAttachment.cloudKey) {
-      const config = await files.loadWebDavConfig();
-      assertAttachmentSyncNotAborted(signal);
-      if (!config?.url) return null;
-      const baseSyncUrl = getBaseSyncUrl(config.url);
-      const attachmentsDir = preparing ? files.getManagedAttachmentsDir() : await files.getAttachmentsDir();
-      assertAttachmentSyncNotAborted(signal);
-      if (!attachmentsDir) return null;
-      const filename = getAttachmentDownloadFileName(localAttachment);
-      const targetUri = `${attachmentsDir}${filename}`;
-      const targetPresence = await files.getLocalAttachmentPresence(targetUri);
-      assertAttachmentSyncNotAborted(signal);
-      if (targetPresence === 'unreadable') return null;
-      if (targetPresence === 'present') {
-        return resolveMatchingManagedTarget(localAttachment, targetUri, signal);
-      }
-      try {
-        const data = await core.withRetry(() => {
-          assertAttachmentSyncNotAborted(signal);
-          return core.webdavGetFile(`${baseSyncUrl}/${localAttachment.cloudKey}`, {
-            ...getMobileWebDavRequestOptions(config.allowInsecureHttp),
-            username: config.username,
-            password: config.password,
-            ...(preparing ? { signal } : {}),
-            onProgress: (loaded, total) => reportProgress(localAttachment.id, 'download', loaded, total, 'active'),
-          });
-        });
-        assertAttachmentSyncNotAborted(signal);
-        const wireBytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data as ArrayBuffer);
-        const material = await host.encryption.getSyncEncryptionMaterial();
-        assertAttachmentSyncNotAborted(signal);
-        const bytes = await common.openAttachmentBytesFromDownload(
-          wireBytes,
-          material,
-          localAttachment.cloudKey,
-        );
-        assertAttachmentSyncNotAborted(signal);
-        const installedAttachment = await installMissingAttachmentBytes(
-          localAttachment,
-          attachmentsDir,
-          targetUri,
-          bytes,
-          purpose,
-          signal,
-        );
-        assertAttachmentSyncNotAborted(signal);
-        if (installedAttachment === GENERATION_CONFLICT) return GENERATION_CONFLICT;
-        if (!installedAttachment) return null;
-        if ('availabilityStatus' in installedAttachment && installedAttachment.availabilityStatus === 'prepared') return installedAttachment;
-        reportProgress(localAttachment.id, 'download', bytes.length, bytes.length, 'completed');
-        return installedAttachment;
-      } catch (error) {
-        assertAttachmentSyncNotAborted(signal);
-        return downloadFailed(localAttachment, error, getErrorStatus(error) === 404, {
-          message: `WebDAV attachment ${localAttachment.id} is no longer available`,
-          releaseCheck: 'v1.3.4/webdav-download-not-found',
-        });
-      }
-    }
-
     return null;
   }
 
   const ensureAttachmentAvailableDetailed = async (
     attachment: Attachment,
   ): Promise<AttachmentAvailabilityOutcome> => {
-    if (core.isSandboxMode()) return { status: 'unavailable' };
+    
     if (attachment.kind !== 'file') return { status: 'available', attachment };
     const identity = getAttachmentDownloadIdentity(attachment);
     const existing = downloadLocks.get(identity);
@@ -593,7 +376,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
       if ('availabilityStatus' in result) {
         return { status: 'unrecoverable', attachment: result.attachment };
       }
-      files.clearWebdavDownloadBackoff(attachment.id);
       return { status: 'available', attachment: result };
     });
     downloadLocks.set(identity, downloadPromise);
@@ -603,7 +385,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
       downloadLocks.delete(identity);
     }
   };
-
 
   const ensureAttachmentAvailable = async (attachment: Attachment): Promise<Attachment | null> => {
     const outcome = await ensureAttachmentAvailableDetailed(attachment);
@@ -615,7 +396,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
     signal?: AbortSignal,
   ): Promise<PreparedAttachmentAvailabilityOutcome> => {
     assertAttachmentSyncNotAborted(signal);
-    if (core.isSandboxMode()) return { status: 'unavailable' };
 
     const result = await ensureAttachmentAvailableInternal(attachment, 'prepare', signal);
     assertAttachmentSyncNotAborted(signal);
@@ -623,7 +403,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
     if (!result) return { status: 'unavailable' };
     if ('availabilityStatus' in result) {
       if (result.availabilityStatus === 'prepared') {
-        files.clearWebdavDownloadBackoff(attachment.id);
         return {
           status: 'prepared', attachment: result.attachment, sourceToken: result.sourceToken,
           sha256: result.sha256, size: result.size,
@@ -631,7 +410,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
       }
       return { status: 'unrecoverable', attachment: result.attachment };
     }
-    files.clearWebdavDownloadBackoff(attachment.id);
     return { status: 'available', attachment: result };
   } : undefined;
 

@@ -1,6 +1,3 @@
-
-
-
 import { useMemo, useState } from 'react';
 import {
     formatCalendarTimeInputValue,
@@ -241,4 +238,3 @@ export function useCalendarComposer({
     };
 }
 
-export type CalendarComposer = ReturnType<typeof useCalendarComposer>;

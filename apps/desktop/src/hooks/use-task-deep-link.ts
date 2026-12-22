@@ -3,7 +3,6 @@ import { isEntityOpenUrl, parseEntityOpenUrl, translateWithFallback, useTaskStor
 import { logInfo, logWarn } from '../lib/app-log';
 import { OpenAttachmentTaskEvent } from '../lib/navigation-events';
 import { useUiStore } from '../store/ui-store';
-import { logLockGuard, useAppLockStore } from '../lib/app-lock';
 
 
 export function useTaskDeepLink(dataReady: boolean, enabled: boolean, t: (key: string) => string) {
@@ -12,7 +11,6 @@ export function useTaskDeepLink(dataReady: boolean, enabled: boolean, t: (key: s
     const linkedTask = useTaskStore((state) => openTaskId ? state._tasksById.get(openTaskId) : undefined);
     const projects = useTaskStore((state) => state.projects);
     const error = useTaskStore((state) => state.error);
-    const locked = useAppLockStore((state) => state.locked);
     const loadFailed = useRef(false);
 
     useEffect(() => {
@@ -52,10 +50,6 @@ export function useTaskDeepLink(dataReady: boolean, enabled: boolean, t: (key: s
 
     useEffect(() => {
         if (!pendingTask) return;
-        if (locked) {
-            logLockGuard('App lock held a link until unlock', 'task-link');
-            return;
-        }
         if (!dataReady) {
             if (error && !loadFailed.current) {
                 loadFailed.current = true;
@@ -82,7 +76,7 @@ export function useTaskDeepLink(dataReady: boolean, enabled: boolean, t: (key: s
                 outcome: task && !task.deletedAt ? 'opened' : 'missing',
             },
         }).catch(() => undefined);
-    }, [dataReady, error, locked, pendingTask, t]);
+    }, [dataReady, error, pendingTask, t]);
 
     const openTask = linkedTask && !linkedTask.deletedAt ? linkedTask : null;
     return {

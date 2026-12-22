@@ -105,7 +105,6 @@ export const boardOrderWritable = (task: Task, scope: Pick<NativeBoardOrderScope
     && boardReactivationContainerAllowed(task, scope.projects, scope.sections)
     && (!task.areaId || scope.areas.filter(row => row.id === task.areaId && !row.deletedAt).length === 1);
 
-
 export const boardOrderWritability = (scope: Pick<NativeBoardOrderScope, 'projects' | 'sections' | 'areas'>) => {
     const projects = new Map(scope.projects.map(row => [row.id, row]));
     const sections = new Map(scope.sections.map(row => [row.id, row]));
@@ -259,7 +258,7 @@ export function createBoardOrderMethods(deps: { readiness: () => NativeHostResul
     };
     return {
         snapshot,
-        readEnvelope,
+        
         prepare(value: unknown): NativeHostResult<{ kind: 'prepared'; prepared: NativePreparedBoardOrder } | { kind: 'noop'; result: { changed: false; open: null } }> {
             const ready = deps.readiness(); if (!ready.ok) return ready;
             const r = request(value); if (!r) return fail('INVALID_INPUT', 'A strict Board order request is required');

@@ -4,7 +4,7 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
-use std::env;
+
 use std::fs;
 use std::fs::File;
 use std::io::{self, Write};
@@ -24,11 +24,6 @@ use crate::{
     SECRETS_FILE_NAME,
 };
 
-const PORTABLE_MARKER_FILE_NAME: &str = "portable.txt";
-const PORTABLE_PROFILE_DIR_NAME: &str = "profile";
-const PORTABLE_CONFIG_DIR_NAME: &str = "config";
-const PORTABLE_DATA_DIR_NAME: &str = "data";
-const PORTABLE_WEBVIEW_DIR_NAME: &str = "webview";
 const SEARCH_RESULT_LIMIT: usize = 200;
 const SEARCH_RESULT_QUERY_LIMIT: i64 = (SEARCH_RESULT_LIMIT as i64) + 1;
 const ORPHAN_SECTION_TOMBSTONES_TABLE: &str = "orphan_section_tombstones";
@@ -316,61 +311,6 @@ pub(crate) struct TaskQueryOptions {
     is_focused_today: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum StorageMode {
-    Standard,
-    Portable { profile_root: PathBuf },
-}
-
-fn portable_profile_root_for_exe_dir(exe_dir: &Path) -> PathBuf {
-    exe_dir.join(PORTABLE_PROFILE_DIR_NAME)
-}
-
-fn detect_storage_mode_from_exe_dir(exe_dir: Option<&Path>) -> StorageMode {
-    let Some(exe_dir) = exe_dir else {
-        return StorageMode::Standard;
-    };
-    let marker_path = exe_dir.join(PORTABLE_MARKER_FILE_NAME);
-    if marker_path.exists() {
-        return StorageMode::Portable {
-            profile_root: portable_profile_root_for_exe_dir(exe_dir),
-        };
-    }
-    StorageMode::Standard
-}
-
-fn detect_storage_mode() -> StorageMode {
-    let exe_dir = env::current_exe()
-        .ok()
-        .and_then(|path| path.parent().map(Path::to_path_buf));
-    detect_storage_mode_from_exe_dir(exe_dir.as_deref())
-}
-
-pub(crate) fn is_portable_mode() -> bool {
-    matches!(detect_storage_mode(), StorageMode::Portable { .. })
-}
-
-pub(crate) fn portable_webview_data_dir() -> Option<PathBuf> {
-    if let StorageMode::Portable { profile_root } = detect_storage_mode() {
-        return Some(profile_root.join(PORTABLE_WEBVIEW_DIR_NAME));
-    }
-    None
-}
-
-fn remove_dir_if_empty(path: &Path) -> bool {
-    std::fs::remove_dir(path).is_ok()
-}
-
-pub(crate) fn cleanup_portable_os_config_dir(app: &tauri::AppHandle) {
-    if !is_portable_mode() {
-        return;
-    }
-    let Ok(os_config_dir) = app.path().app_config_dir() else {
-        return;
-    };
-    remove_dir_if_empty(&os_config_dir);
-}
-
 fn os_config_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
@@ -399,12 +339,6 @@ fn standard_dirs(app: Option<&tauri::AppHandle>) -> (PathBuf, PathBuf) {
 }
 
 pub(crate) fn device_dirs_for_startup() -> (PathBuf, PathBuf) {
-    if let StorageMode::Portable { profile_root } = detect_storage_mode() {
-        return (
-            profile_root.join(PORTABLE_CONFIG_DIR_NAME),
-            profile_root.join(PORTABLE_DATA_DIR_NAME),
-        );
-    }
     standard_dirs(None)
 }
 
@@ -412,36 +346,20 @@ pub(crate) fn get_device_config_dir_for_startup() -> PathBuf {
     device_dirs_for_startup().0
 }
 
-pub(crate) fn get_device_config_path_for_startup() -> PathBuf {
-    get_device_config_dir_for_startup().join(CONFIG_FILE_NAME)
-}
-
 pub(crate) fn get_device_config_dir(app: &tauri::AppHandle) -> PathBuf {
-    if let StorageMode::Portable { profile_root } = detect_storage_mode() {
-        return profile_root.join(PORTABLE_CONFIG_DIR_NAME);
-    }
     standard_dirs(Some(app)).0
 }
 
 pub(crate) fn get_device_data_dir(app: &tauri::AppHandle) -> PathBuf {
-    if let StorageMode::Portable { profile_root } = detect_storage_mode() {
-        return profile_root.join(PORTABLE_DATA_DIR_NAME);
-    }
     standard_dirs(Some(app)).1
 }
 
 pub(crate) fn get_config_dir(app: &tauri::AppHandle) -> PathBuf {
-    crate::workspaces::workspace_dir(
-        &get_device_config_dir(app),
-        crate::workspaces::active_workspace_id(),
-    )
+    get_device_config_dir(app)
 }
 
 pub(crate) fn get_data_dir(app: &tauri::AppHandle) -> PathBuf {
-    crate::workspaces::workspace_dir(
-        &get_device_data_dir(app),
-        crate::workspaces::active_workspace_id(),
-    )
+    get_device_data_dir(app)
 }
 
 pub(crate) fn get_config_path(app: &tauri::AppHandle) -> PathBuf {
@@ -628,7 +546,6 @@ fn resolved_sqlite_path(db_path: &Path) -> PathBuf {
     fs::canonicalize(db_path).unwrap_or_else(|_| db_path.to_path_buf())
 }
 
-#[cfg(unix)]
 fn storage_file_identity(path: &Path) -> Option<SqliteFileIdentity> {
     use std::os::unix::fs::MetadataExt;
 
@@ -637,30 +554,6 @@ fn storage_file_identity(path: &Path) -> Option<SqliteFileIdentity> {
         volume: metadata.dev(),
         file: metadata.ino(),
     })
-}
-
-#[cfg(windows)]
-fn storage_file_identity(path: &Path) -> Option<SqliteFileIdentity> {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
-    };
-
-    let file = File::open(path).ok()?;
-    let mut metadata = BY_HANDLE_FILE_INFORMATION::default();
-
-    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut metadata) } == 0 {
-        return None;
-    }
-    Some(SqliteFileIdentity {
-        volume: u64::from(metadata.dwVolumeSerialNumber),
-        file: (u64::from(metadata.nFileIndexHigh) << 32) | u64::from(metadata.nFileIndexLow),
-    })
-}
-
-#[cfg(not(any(unix, windows)))]
-fn storage_file_identity(_path: &Path) -> Option<SqliteFileIdentity> {
-    None
 }
 
 fn ensure_sqlite_initialized(
@@ -796,7 +689,6 @@ fn lock_snapshot_operation() -> Result<std::sync::MutexGuard<'static, ()>, Strin
 }
 
 fn sync_parent_directory(path: &Path) -> Result<(), String> {
-    #[cfg(unix)]
     {
         let parent = path
             .parent()
@@ -805,69 +697,7 @@ fn sync_parent_directory(path: &Path) -> Result<(), String> {
             .and_then(|directory| directory.sync_all())
             .map_err(|e| e.to_string())?;
     }
-    #[cfg(not(unix))]
-    let _ = path;
     Ok(())
-}
-
-fn cleanup_stale_data_json_backup_unlocked(data_path: &Path) -> Result<(), String> {
-    cleanup_stale_data_json_backup_for_platform(data_path, cfg!(windows))
-}
-
-fn cleanup_stale_data_json_backup_for_platform(
-    data_path: &Path,
-    use_backup_replacement: bool,
-) -> Result<(), String> {
-    if !use_backup_replacement {
-        return Ok(());
-    }
-    let backup_path = data_json_backup_path(data_path);
-    if !backup_path.exists() {
-        return Ok(());
-    }
-    if data_path.exists() {
-        fs::remove_file(&backup_path)
-            .map_err(|e| format!("Failed to remove stale backup file: {e}"))?;
-        return Ok(());
-    }
-    fs::rename(&backup_path, data_path)
-        .map_err(|e| format!("Failed to restore data file from backup: {e}"))?;
-    Ok(())
-}
-
-fn replace_data_json_with_backup<R, D>(
-    replacement_path: &Path,
-    data_path: &Path,
-    backup_path: &Path,
-    mut rename: R,
-    mut remove: D,
-) -> Result<(), String>
-where
-    R: FnMut(&Path, &Path) -> io::Result<()>,
-    D: FnMut(&Path) -> io::Result<()>,
-{
-    rename(data_path, backup_path).map_err(|e| e.to_string())?;
-    match rename(replacement_path, data_path) {
-        Ok(()) => {
-            let _ = remove(backup_path);
-            Ok(())
-        }
-        Err(rename_error) => {
-            let restore_error = rename(backup_path, data_path).err();
-            match restore_error {
-                Some(error) => Err(format!(
-                    "Failed to replace data file: {rename_error}; original data kept at {} but restore also failed: {error}",
-                    backup_path.display()
-                )),
-                None => Err(format!("Failed to replace data file: {rename_error}")),
-            }
-        }
-    }
-}
-
-fn cleanup_stale_data_json_backup(data_path: &Path) -> Result<(), String> {
-    let _publication_guard = lock_data_json_publication();
-    cleanup_stale_data_json_backup_unlocked(data_path)
 }
 
 fn write_data_json_file(data_path: &Path, data: &Value) -> Result<(), String> {
@@ -875,8 +705,6 @@ fn write_data_json_file(data_path: &Path, data: &Value) -> Result<(), String> {
     if let Some(parent) = data_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    cleanup_stale_data_json_backup_unlocked(data_path)?;
-    let backup_path = data_json_backup_path(data_path);
     let content = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
     let parent = data_path
         .parent()
@@ -893,18 +721,6 @@ fn write_data_json_file(data_path: &Path, data: &Value) -> Result<(), String> {
 
     let temp_path = temp_file.into_temp_path();
 
-    if cfg!(windows) && data_path.exists() {
-        replace_data_json_with_backup(
-            &temp_path,
-            data_path,
-            &backup_path,
-            |from, to| fs::rename(from, to),
-            |path| fs::remove_file(path),
-        )?;
-        sync_parent_directory(data_path)?;
-        return Ok(());
-    }
-
     fs::rename(&temp_path, data_path).map_err(|e| e.to_string())?;
     sync_parent_directory(data_path)?;
     Ok(())
@@ -916,7 +732,6 @@ fn write_initial_data_json_file(data_path: &Path, data: &Value) -> Result<bool, 
         .parent()
         .ok_or_else(|| "Failed to resolve data.json parent directory".to_string())?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    cleanup_stale_data_json_backup_unlocked(data_path)?;
 
     if data_path.exists() {
         if read_json_with_retries(data_path, 1).is_ok() {
@@ -4310,11 +4125,7 @@ fn bootstrap_storage_layout(app: &tauri::AppHandle) -> Result<(), String> {
     fs::create_dir_all(&config_dir).map_err(|e| e.to_string())?;
     fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
 
-    let import_legacy = crate::workspaces::active_workspace_id().is_none();
-    let legacy_config: LegacyAppConfigJson = match import_legacy
-        .then(|| fs::read_to_string(get_legacy_config_json_path(app)).ok())
-        .flatten()
-    {
+    let legacy_config: LegacyAppConfigJson = match fs::read_to_string(get_legacy_config_json_path(app)).ok() {
         Some(content) => serde_json::from_str(&content).unwrap_or_default(),
         None => LegacyAppConfigJson::default(),
     };
@@ -4326,16 +4137,13 @@ fn bootstrap_storage_layout(app: &tauri::AppHandle) -> Result<(), String> {
     )?;
 
     let data_path = get_data_path(app);
-    cleanup_stale_data_json_backup(&data_path)?;
     if !data_path.exists() {
         let mut legacy_sources = Vec::new();
         if let Some(custom_path) = legacy_config.data_file_path.as_ref() {
             legacy_sources.push(PathBuf::from(custom_path));
         }
-        if import_legacy {
-            legacy_sources.push(config_dir.join(DATA_FILE_NAME));
-            legacy_sources.push(get_legacy_data_json_path(app));
-        }
+        legacy_sources.push(config_dir.join(DATA_FILE_NAME));
+        legacy_sources.push(get_legacy_data_json_path(app));
         for source in legacy_sources {
             if !source.exists() {
                 continue;
@@ -4477,7 +4285,6 @@ pub(crate) async fn read_data_json(app: tauri::AppHandle) -> Result<Value, Strin
     tauri::async_runtime::spawn_blocking(move || {
         let data_path = get_data_path(&app);
         let _publication_guard = lock_data_json_publication();
-        cleanup_stale_data_json_backup_unlocked(&data_path)?;
         read_json_with_retries(&data_path, 2).map_err(|e| e.to_string())
     })
     .await
@@ -5796,20 +5603,6 @@ where
     Ok((result, canonical, changed))
 }
 
-fn commit_task_row_mutation<T, F>(
-    conn: &Connection,
-    scope: &TaskMutationReadScope,
-    mutate: &mut F,
-) -> Result<(T, Value, TaskMutationReadStats), String>
-where
-    T: Serialize + serde::de::DeserializeOwned,
-    F: FnMut(&mut Value) -> Result<(T, Vec<Value>), String>,
-{
-    let (result, canonical, stats, _) =
-        commit_task_row_mutation_with_receipt(conn, scope, None, 0, mutate)?;
-    Ok((result, canonical, stats))
-}
-
 fn commit_task_row_mutation_with_receipt<T, F>(
     conn: &Connection,
     scope: &TaskMutationReadScope,
@@ -5941,17 +5734,6 @@ pub(crate) struct TaskSaveResult {
     committed: bool,
     canonical: Option<Value>,
     canonical_reload_required: bool,
-}
-
-fn persist_task_snapshot(
-    conn: &Connection,
-    task: &Value,
-    data_path: &Path,
-    baseline_task: Option<&Value>,
-) -> Result<Value, String> {
-    persist_task_snapshot_result(conn, task, data_path, baseline_task)?
-        .canonical
-        .ok_or_else(|| "Committed task snapshot requires a canonical reload".to_string())
 }
 
 fn persist_task_snapshot_result(
@@ -6541,10 +6323,6 @@ fn read_data_version_from(
         .map_err(|error| error.to_string())
 }
 
-pub(crate) fn release_sqlite_data_version_reader() {
-    *lock_data_version_reader() = None;
-}
-
 #[tauri::command(async)]
 pub(crate) fn get_sqlite_data_version(app: tauri::AppHandle) -> Result<i64, String> {
     read_data_version_from(&mut lock_data_version_reader(), &get_db_path(&app))
@@ -6575,6 +6353,38 @@ fn parse_json_relaxed(raw: &str) -> Result<Value, serde_json::Error> {
     }
     let mut de = serde_json::Deserializer::from_str(body);
     Value::deserialize(&mut de)
+}
+
+#[cfg(test)]
+fn commit_task_row_mutation<T, F>(
+    conn: &Connection,
+    scope: &TaskMutationReadScope,
+    mutate: &mut F,
+) -> Result<(T, Value, TaskMutationReadStats), String>
+where
+    T: Serialize + serde::de::DeserializeOwned,
+    F: FnMut(&mut Value) -> Result<(T, Vec<Value>), String>,
+{
+    let (result, canonical, stats, _) =
+        commit_task_row_mutation_with_receipt(conn, scope, None, 0, mutate)?;
+    Ok((result, canonical, stats))
+}
+
+#[cfg(test)]
+fn persist_task_snapshot(
+    conn: &Connection,
+    task: &Value,
+    data_path: &Path,
+    baseline_task: Option<&Value>,
+) -> Result<Value, String> {
+    persist_task_snapshot_result(conn, task, data_path, baseline_task)?
+        .canonical
+        .ok_or_else(|| "Committed task snapshot requires a canonical reload".to_string())
+}
+
+#[cfg(test)]
+pub(crate) fn release_sqlite_data_version_reader() {
+    *lock_data_version_reader() = None;
 }
 
 #[cfg(test)]
@@ -7461,70 +7271,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
-    fn profile_large_snapshot_save() {
-        let temp = tempfile::tempdir().expect("synthetic profile");
-        let mut conn = open_sqlite_path(&temp.path().join("snapshot.db")).unwrap();
-        if std::env::var("MINDWTR_SNAPSHOT_CACHE").as_deref() == Ok("0") {
-            conn.set_prepared_statement_cache_capacity(0);
-        }
-        let tasks: Vec<Value> = (0..10_000)
-            .map(|i| {
-                serde_json::json!({
-                    "id": format!("perf-task-{i}"), "title": format!("Synthetic task {i}"),
-                    "status": "inbox", "tags": [format!("tag-{}", i % 7)],
-                    "contexts": [format!("@context-{}", i % 4)],
-                    "createdAt": "2020-01-01T00:00:00.000Z", "updatedAt": "2020-01-01T00:00:00.000Z"
-                })
-            })
-            .collect();
-        let seed = serde_json::json!({"tasks":tasks,"projects":[],"sections":[],"areas":[],"people":[],"settings":{}});
-        migrate_json_to_sqlite(&mut conn, &seed).unwrap();
-        for run in 0..3 {
-            let mut incoming = read_sqlite_snapshot(&conn).unwrap();
-            incoming["tasks"]
-                .as_array_mut()
-                .unwrap()
-                .push(serde_json::json!({
-                    "id": format!("capture-{run}"), "title": "Synthetic capture", "status": "inbox",
-                    "createdAt": "2026-09-09T00:00:00.000Z", "updatedAt": "2026-09-09T00:00:00.000Z"
-                }));
-            let started = std::time::Instant::now();
-            conn.execute_batch("BEGIN IMMEDIATE").unwrap();
-            let locked = started.elapsed().as_secs_f64() * 1000.0;
-            let current = read_sqlite_data(&conn).unwrap();
-            let read = started.elapsed().as_secs_f64() * 1000.0;
-            let merged = merge_data_snapshots(&current, &incoming, None);
-            let merge = started.elapsed().as_secs_f64() * 1000.0;
-            let (canonical, retained) =
-                if std::env::var("MINDWTR_SNAPSHOT_APPEND").as_deref() == Ok("0") {
-                    (replace_data_in_transaction(&conn, merged).unwrap(), 0)
-                } else {
-                    write_merged_snapshot_in_transaction(&conn, &current, merged).unwrap()
-                };
-            let replace = started.elapsed().as_secs_f64() * 1000.0;
-            conn.execute_batch("COMMIT").unwrap();
-            let committed = started.elapsed().as_secs_f64() * 1000.0;
-            assert_eq!(canonical["tasks"].as_array().unwrap().len(), 10_001 + run);
-            let reader = Connection::open(temp.path().join("snapshot.db")).unwrap();
-            assert_eq!(
-                reader
-                    .query_row("SELECT count(*) FROM tasks", [], |row| row.get::<_, i64>(0))
-                    .unwrap() as usize,
-                10_001 + run
-            );
-            println!("snapshot run={run} retained={retained} lock_ms={locked:.2} read_ms={:.2} merge_ms={:.2} replace_ms={:.2} commit_ms={:.2} total_ms={committed:.2}",
-                read - locked, merge - read, replace - merge, committed - replace);
-            if let Ok(budget) = std::env::var("MINDWTR_SNAPSHOT_BUDGET_MS") {
-                assert!(
-                    committed < budget.parse::<f64>().unwrap(),
-                    "snapshot exceeded diagnostic budget: {committed:.2}ms"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn classifies_a_real_contended_sqlite_write_as_retryable() {
         let temp = tempfile::tempdir().expect("should create temp dir");
         let db_path = temp.path().join("contended.db");
@@ -8084,45 +7830,6 @@ mod tests {
     }
 
     #[test]
-    fn detect_storage_mode_returns_standard_without_marker() {
-        let exe_dir = std::env::temp_dir().join("mindwtr-portable-mode-without-marker");
-
-        let mode = detect_storage_mode_from_exe_dir(Some(&exe_dir));
-
-        assert_eq!(mode, StorageMode::Standard);
-    }
-
-    #[test]
-    fn empty_leftover_directory_is_removed() {
-        let parent = tempfile::tempdir().expect("should create temp parent");
-        let target = parent.path().join("mindwtr-empty");
-        fs::create_dir(&target).expect("should create target dir");
-
-        assert!(remove_dir_if_empty(&target));
-        assert!(!target.exists());
-    }
-
-    #[test]
-    fn directory_holding_anything_is_left_alone() {
-        let parent = tempfile::tempdir().expect("should create temp parent");
-        let target = parent.path().join("mindwtr-occupied");
-        fs::create_dir(&target).expect("should create target dir");
-        let occupant = target.join("someone-elses.json");
-        fs::write(&occupant, b"{}").expect("should write occupant file");
-
-        assert!(!remove_dir_if_empty(&target));
-        assert!(target.exists());
-        assert!(occupant.exists());
-    }
-
-    #[test]
-    fn missing_directory_is_not_an_error() {
-        let parent = tempfile::tempdir().expect("should create temp parent");
-
-        assert!(!remove_dir_if_empty(&parent.path().join("never-created")));
-    }
-
-    #[test]
     fn bootstrap_publication_replaces_partial_but_preserves_valid_data() {
         let temp = tempfile::tempdir().expect("data directory");
         let partial_path = temp.path().join("partial.json");
@@ -8150,43 +7857,6 @@ mod tests {
         assert_eq!(
             read_json_with_retries(&existing_path, 1).expect("preserved existing"),
             existing
-        );
-    }
-
-    #[test]
-    fn detect_storage_mode_returns_portable_when_marker_exists() {
-        let exe_dir = tempfile::tempdir().expect("should create temp exe dir");
-        let marker_path = exe_dir.path().join(PORTABLE_MARKER_FILE_NAME);
-        fs::write(&marker_path, b"portable").expect("should write portable marker");
-
-        let mode = detect_storage_mode_from_exe_dir(Some(exe_dir.path()));
-
-        assert_eq!(
-            mode,
-            StorageMode::Portable {
-                profile_root: exe_dir.path().join(PORTABLE_PROFILE_DIR_NAME),
-            }
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_keeps_the_two_xdg_directories_as_they_are() {
-        assert_ne!(os_config_dir(), os_data_dir());
-        assert_eq!(get_device_config_dir_for_startup(), os_config_dir());
-        assert_eq!(
-            crate::storage_layout::standard_layout_root(&os_config_dir(), &os_data_dir()),
-            None
-        );
-    }
-
-    #[test]
-    fn portable_profile_root_is_nested_under_executable_dir() {
-        let exe_dir = std::env::temp_dir().join("mindwtr-portable");
-
-        assert_eq!(
-            portable_profile_root_for_exe_dir(&exe_dir),
-            exe_dir.join(PORTABLE_PROFILE_DIR_NAME)
         );
     }
 
@@ -11366,145 +11036,6 @@ mod tests {
     }
 
     #[test]
-    fn failed_backup_replacement_restores_the_original_data_file() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let data_path = temp.path().join("data.json");
-        let backup_path = data_json_backup_path(&data_path);
-        let replacement_path = temp.path().join("replacement.tmp");
-        fs::write(&data_path, b"original").expect("original data");
-        fs::write(&replacement_path, b"replacement").expect("replacement data");
-        let mut rename_call = 0;
-
-        let error = replace_data_json_with_backup(
-            &replacement_path,
-            &data_path,
-            &backup_path,
-            |from, to| {
-                rename_call += 1;
-                if rename_call == 2 {
-                    return Err(io::Error::new(
-                        io::ErrorKind::PermissionDenied,
-                        "injected replacement failure",
-                    ));
-                }
-                fs::rename(from, to)
-            },
-            |path| fs::remove_file(path),
-        )
-        .expect_err("replacement must fail");
-
-        assert!(error.contains("injected replacement failure"));
-        assert_eq!(
-            fs::read(&data_path).expect("restored original"),
-            b"original"
-        );
-        assert!(!backup_path.exists());
-        assert_eq!(
-            fs::read(&replacement_path).expect("unpublished replacement"),
-            b"replacement"
-        );
-    }
-
-    #[test]
-    fn failed_backup_replacement_and_restore_leave_a_recoverable_backup() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let data_path = temp.path().join("data.json");
-        let backup_path = data_json_backup_path(&data_path);
-        let replacement_path = temp.path().join("replacement.tmp");
-        fs::write(&data_path, b"original").expect("original data");
-        fs::write(&replacement_path, b"replacement").expect("replacement data");
-        let mut rename_call = 0;
-
-        let error = replace_data_json_with_backup(
-            &replacement_path,
-            &data_path,
-            &backup_path,
-            |from, to| {
-                rename_call += 1;
-                match rename_call {
-                    2 => Err(io::Error::new(
-                        io::ErrorKind::PermissionDenied,
-                        "injected replacement failure",
-                    )),
-                    3 => Err(io::Error::new(
-                        io::ErrorKind::PermissionDenied,
-                        "injected restore failure",
-                    )),
-                    _ => fs::rename(from, to),
-                }
-            },
-            |path| fs::remove_file(path),
-        )
-        .expect_err("replacement and immediate restore must fail");
-
-        assert!(error.contains("injected replacement failure"));
-        assert!(error.contains("injected restore failure"));
-        assert!(
-            error.contains(&backup_path.display().to_string()),
-            "the diagnostic must identify the recovery copy"
-        );
-        assert!(
-            !data_path.exists(),
-            "the failed restore leaves no partial final file"
-        );
-        assert_eq!(
-            fs::read(&backup_path).expect("recoverable original"),
-            b"original"
-        );
-        assert_eq!(
-            fs::read(&replacement_path).expect("unpublished replacement"),
-            b"replacement"
-        );
-
-        cleanup_stale_data_json_backup_for_platform(&data_path, true)
-            .expect("the next startup restores the recovery copy");
-        assert_eq!(
-            fs::read(&data_path).expect("restored original"),
-            b"original"
-        );
-        assert!(!backup_path.exists());
-    }
-
-    #[test]
-    fn stale_backup_cleanup_restores_or_discards_transactionally() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let data_path = temp.path().join("data.json");
-        let backup_path = data_json_backup_path(&data_path);
-        fs::write(&backup_path, b"recoverable").expect("backup");
-
-        cleanup_stale_data_json_backup_for_platform(&data_path, true)
-            .expect("restore missing data");
-        assert_eq!(fs::read(&data_path).expect("restored data"), b"recoverable");
-        assert!(!backup_path.exists());
-
-        fs::write(&backup_path, b"stale").expect("stale backup");
-        cleanup_stale_data_json_backup_for_platform(&data_path, true)
-            .expect("discard stale backup");
-        assert_eq!(
-            fs::read(&data_path).expect("canonical data"),
-            b"recoverable"
-        );
-        assert!(!backup_path.exists());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_data_json_replacement_uses_backup_and_cleans_it() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let data_path = temp.path().join("data.json");
-        fs::write(&data_path, b"{\"version\":1}").expect("original");
-
-        write_data_json_file(&data_path, &serde_json::json!({ "version": 2 }))
-            .expect("Windows replacement");
-
-        assert_eq!(
-            read_json_with_retries(&data_path, 1).expect("new data")["version"],
-            2
-        );
-        assert!(!data_json_backup_path(&data_path).exists());
-    }
-
-    #[test]
     fn exact_replace_removes_rows_even_when_target_is_empty() {
         let mut conn = Connection::open_in_memory().expect("should open in-memory db");
         conn.execute_batch(SQLITE_SCHEMA)
@@ -13886,7 +13417,6 @@ mod tests {
             );
         }
 
-        #[cfg(unix)]
         {
             let link = dir.path().join("data.link.snapshot.json");
             std::os::unix::fs::symlink(&path, &link).expect("create snapshot symlink");

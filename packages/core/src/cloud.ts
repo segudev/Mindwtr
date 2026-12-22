@@ -19,7 +19,7 @@ import {
 import { getCloudBaseUrl } from './attachment-paths';
 import { logWarn } from './logger';
 import type { ClockSkewWarning, MergeStats } from './sync-types';
-import { buildHttpRemoteFileFingerprint, type RemoteFileMetadata, type RemoteJsonWriteResult } from './webdav';
+import { buildHttpRemoteFileFingerprint, type RemoteFileMetadata } from './remote-file-metadata';
 
 
 export type CloudCalendarFeed = {
@@ -58,7 +58,7 @@ export interface CloudOptions {
     allowInsecureHttp?: boolean;
 }
 
-export type CloudJsonWriteResult = RemoteJsonWriteResult & {
+export type CloudJsonWriteResult = RemoteFileMetadata & {
     stats?: MergeStats;
     clockSkewWarning?: ClockSkewWarning | null;
     serverMergedRemoteData?: boolean;

@@ -21,23 +21,17 @@ import {
   Monitor,
   RefreshCw,
   SlidersHorizontal,
-  Sparkles,
-  X,
 } from "lucide-react";
 import {
-  DEFAULT_ANTHROPIC_THINKING_BUDGET,
   translateWithFallback,
-  LOCALES,
-  submitFeedbackSubmission,
   useTaskStore,
   type AppData,
 } from "@mindwtr/core";
 
 import { useKeybindings } from "../../contexts/keybinding-context";
-import { useLanguage, type Language } from "../../contexts/language-context";
-import { isFlatpakRuntime, isTauriRuntime } from "../../lib/runtime";
+import { useLanguage } from "../../contexts/language-context";
+import { isTauriRuntime } from "../../lib/runtime";
 import { maskCalendarSourceUrl as maskCalendarUrl } from "../../lib/external-calendar-source";
-import { collectFeedbackDiagnostics } from "../../lib/app-log";
 import {
   markSettingsOpenTrace,
   wrapSettingsOpenImport,
@@ -52,14 +46,10 @@ import {
   type SettingsSearchResult,
 } from "./settings/settings-search";
 import { LIST_END_GAP } from "./list/list-toolbar";
-import { SettingsUpdateModal } from "./settings/SettingsUpdateModal";
 import { SettingsSidebar } from "./settings/SettingsSidebar";
 
-
 import { SettingsMainPage } from "./settings/SettingsMainPage";
-import { useAiSettings } from "./settings/useAiSettings";
 import { useCalendarSettings } from "./settings/useCalendarSettings";
-import { useObsidianSettings } from "./settings/useObsidianSettings";
 import { useSettingsAboutPage } from "./settings/useSettingsAboutPage";
 import { useSettingsAdvancedPage } from "./settings/useSettingsAdvancedPage";
 import { useSettingsDataPage } from "./settings/useSettingsDataPage";
@@ -69,13 +59,6 @@ import { useSyncSettings } from "./settings/useSyncSettings";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { usePerformanceMonitor } from "../../hooks/usePerformanceMonitor";
 import { checkBudget } from "../../config/performanceBudgets";
-import {
-  dismissDesktopOnboardingHint,
-  isDesktopOnboardingHintDismissed,
-  type DesktopOnboardingHandoffPage,
-} from "../../lib/desktop-onboarding-events";
-import type { FeedbackSubmitInput } from "./settings/SettingsFeedbackModal";
-
 export type SettingsPage =
   | "main"
   | "gtd"
@@ -84,13 +67,8 @@ export type SettingsPage =
   | "sync"
   | "data"
   | "integrations"
-  | "ai"
   | "advanced"
   | "about";
-
-export type SettingsOnboardingHintPage = DesktopOnboardingHandoffPage;
-
-const FEEDBACK_ENDPOINT_URL = String(import.meta.env.VITE_FEEDBACK_ENDPOINT_URL || '').trim();
 
 const SettingsGtdPage = lazy(
   wrapSettingsOpenImport("page-chunk:gtd", () =>
@@ -103,13 +81,6 @@ const SettingsManagePage = lazy(
   wrapSettingsOpenImport("page-chunk:manage", () =>
     import("./settings/SettingsManagePage").then((m) => ({
       default: m.SettingsManagePage,
-    })),
-  ),
-);
-const SettingsAiPage = lazy(
-  wrapSettingsOpenImport("page-chunk:ai", () =>
-    import("./settings/SettingsAiPage").then((m) => ({
-      default: m.SettingsAiPage,
     })),
   ),
 );
@@ -156,31 +127,21 @@ const SettingsAboutPage = lazy(
   ),
 );
 
-
-const LANGUAGES: { id: Language; native: string }[] = [
-  { id: "en", native: "English" },
-  ...Object.entries(LOCALES).map(([id, descriptor]) => ({ id: id as Language, native: descriptor.native })),
-];
-
 type SettingsViewProps = {
   initialPage?: SettingsPage;
-  onboardingHintPage?: SettingsOnboardingHintPage;
-  onResumeOnboarding?: () => void;
 };
 
 const QA_SETTINGS_PAGES = new Set<SettingsPage>(["main", "notifications", "sync", "data"]);
 
-export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboarding }: SettingsViewProps = {}) {
+export function SettingsView({ initialPage }: SettingsViewProps = {}) {
   if (thingsDesktop && initialPage && !QA_SETTINGS_PAGES.has(initialPage)) initialPage = "main";
   const perf = usePerformanceMonitor("SettingsView");
   const [page, setPage] = useState<SettingsPage>(initialPage ?? "main");
   const [isPagePending, startPageTransition] = useTransition();
 
-
   const selectPage = useCallback((next: SettingsPage) => {
     startPageTransition(() => setPage(next));
   }, [startPageTransition]);
-
 
   const [visitedPages, setVisitedPages] = useState(() => new Set<SettingsPage>([initialPage ?? "main"]));
   useEffect(() => {
@@ -199,18 +160,7 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
       advancedLoadEnabled,
     });
   }, [page, integrationsLoadEnabled, syncLoadEnabled, advancedLoadEnabled]);
-  const [dismissedOnboardingHintPages, setDismissedOnboardingHintPages] = useState<
-    Set<SettingsOnboardingHintPage>
-  >(() => {
-    const dismissed = new Set<SettingsOnboardingHintPage>();
-    (["sync", "data"] as SettingsOnboardingHintPage[]).forEach((hintPage) => {
-      if (isDesktopOnboardingHintDismissed(hintPage)) {
-        dismissed.add(hintPage);
-      }
-    });
-    return dismissed;
-  });
-  const { language, setLanguage, t: translate } = useLanguage();
+  const { language, t: translate } = useLanguage();
   const {
     style: keybindingStyle,
     setStyle: setKeybindingStyle,
@@ -223,23 +173,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
   const areas = useTaskStore((state) => state.areas);
   const updateSettings = useTaskStore((state) => state.updateSettings);
   const isTauri = isTauriRuntime();
-  const isFlatpak = isFlatpakRuntime();
-  const isLinux = useMemo(() => {
-    if (!isTauri) return false;
-    try {
-      return /linux/i.test(navigator.userAgent);
-    } catch {
-      return false;
-    }
-  }, [isTauri]);
-  const isMac = useMemo(() => {
-    if (!isTauri) return false;
-    try {
-      return /mac/i.test(navigator.userAgent);
-    } catch {
-      return false;
-    }
-  }, [isTauri]);
   const autoArchiveDays = Number.isFinite(settings?.gtd?.autoArchiveDays)
     ? Math.max(0, Math.floor(settings?.gtd?.autoArchiveDays as number))
     : 7;
@@ -254,31 +187,20 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
     selectPage(initialPage);
   }, [initialPage, selectPage]);
 
-  const aiPageProps = useAiSettings({
-    isTauri,
-    settings,
-    updateSettings,
-    showSaved,
-    enabled: page === "ai",
-  });
   const selectSyncFolderTitle = useMemo(() => {
     return translateWithFallback(translate, "settings.selectSyncFolderTitle", "Select sync folder");
-  }, [translate]);
-  const selectObsidianVaultTitle = useMemo(() => {
-    return translateWithFallback(translate, "settings.selectObsidianVaultTitle", "Select Obsidian vault");
   }, [translate]);
   const cancelLabel = useMemo(() => {
     return translateWithFallback(translate, "common.cancel", "Cancel");
   }, [translate]);
 
-  const t = useMemo(() => buildSettingsLabels(translate), [language, translate]);
+  const t = useMemo(() => buildSettingsLabels(translate), [translate]);
 
   const searchResults = useMemo(
     () => buildDesktopSettingsSearchResults((key) => translateWithFallback(translate, key, "")),
-    [language, translate],
+    [translate],
   );
   const [revealSetting, setRevealSetting] = useState<SettingsSearchResult | null>(null);
-
 
   useEffect(() => {
     if (!revealSetting) return;
@@ -313,7 +235,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
     startPageTransition(() => {
       setPage(result.pageId as SettingsPage);
 
-
       setRevealSetting({ ...result });
     });
   }, [startPageTransition]);
@@ -332,40 +253,16 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
   );
   const mainPageProps = useSettingsMainPage({
     globalQuickAddShortcut,
-    isFlatpak,
-    isLinux,
-    isMac,
     isTauri,
     keybindingStyle,
-    language,
     openHelp,
     setGlobalQuickAddShortcut,
     setKeybindingStyle,
-    setLanguage,
     settings,
     showSaved,
     updateSettings,
   });
-  const { aboutPageProps, hasUpdateBadge, logPath, updateModalProps } =
-    useSettingsAboutPage({ t });
-  const handleSubmitFeedback = useCallback(async (input: FeedbackSubmitInput) => {
-    const diagnosticsLogs = input.includeDiagnostics && input.category === 'bug'
-      ? await collectFeedbackDiagnostics()
-      : null;
-    await submitFeedbackSubmission(FEEDBACK_ENDPOINT_URL, {
-      category: input.category,
-      email: input.email,
-      message: input.message,
-      metadata: {
-        appVersion: aboutPageProps.appVersion,
-        installChannel: aboutPageProps.installChannel ?? undefined,
-        locale: language,
-        os: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
-        platform: 'desktop',
-      },
-      ...(diagnosticsLogs ? { diagnostics: { logs: diagnosticsLogs } } : {}),
-    });
-  }, [aboutPageProps.appVersion, aboutPageProps.installChannel, language]);
+  const { aboutPageProps, logPath } = useSettingsAboutPage();
 
   useLayoutEffect(() => {
     markSettingsOpenTrace(
@@ -392,19 +289,9 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
     return () => window.clearTimeout(timer);
   }, [perf.enabled]);
 
-  const anthropicThinkingOptions = [
-    {
-      value: DEFAULT_ANTHROPIC_THINKING_BUDGET || 1024,
-      label: t.aiThinkingLow,
-    },
-    { value: 2048, label: t.aiThinkingMedium },
-    { value: 4096, label: t.aiThinkingHigh },
-  ];
-
   const notificationsPageProps = useSettingsNotificationsPage({
     language,
     dateFormat: mainPageProps.dateFormat,
-    calendarSystem: mainPageProps.calendarSystem,
     showSaved,
   });
 
@@ -416,8 +303,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
         return t.manage;
       case "notifications":
         return t.notifications;
-      case "ai":
-        return t.ai;
       case "advanced":
         return t.advanced;
       case "sync":
@@ -431,45 +316,13 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
       default:
         return t.general;
     }
-  }, [language, page, t]);
-  const activeOnboardingHintPage =
-    onboardingHintPage === page && !dismissedOnboardingHintPages.has(onboardingHintPage)
-      ? onboardingHintPage
-      : undefined;
-  const onboardingHintContent = useMemo(() => {
-    if (activeOnboardingHintPage === "sync") {
-      return {
-        title: "Recommended sync path",
-        body: "Dropbox is easiest for most cross-platform setups. Apple-only users can use iCloud. Use WebDAV or self-hosted if you already know you need custom storage.",
-      };
-    }
-    if (activeOnboardingHintPage === "data") {
-      return {
-        title: "Import before organizing",
-        body: "Pick the app you exported from, then use the Import guide for file formats and mappings. Imports add data; sync is configured separately.",
-      };
-    }
-    return null;
-  }, [activeOnboardingHintPage]);
-  const dismissOnboardingHint = useCallback(() => {
-    if (!activeOnboardingHintPage) return;
-    dismissDesktopOnboardingHint(activeOnboardingHintPage);
-    setDismissedOnboardingHintPages((current) => {
-      if (current.has(activeOnboardingHintPage)) return current;
-      const next = new Set(current);
-      next.add(activeOnboardingHintPage);
-      return next;
-    });
-  }, [activeOnboardingHintPage]);
-
+  }, [page, t]);
   const navItems = useMemo<
     Array<{
       id: SettingsPage;
       icon: ComponentType<{ className?: string }>;
       label: string;
       description?: string;
-      badge?: boolean;
-      badgeLabel?: string;
     }>
   >(
     () => [
@@ -509,11 +362,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
         label: t.integrations,
       },
       {
-        id: "ai",
-        icon: Sparkles,
-        label: t.ai,
-      },
-      {
         id: "advanced",
         icon: SlidersHorizontal,
         label: t.advanced,
@@ -522,11 +370,9 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
         id: "about",
         icon: Info,
         label: t.about,
-        badge: hasUpdateBadge,
-        badgeLabel: t.updateAvailable,
       },
     ],
-    [hasUpdateBadge, language, t],
+    [t],
   );
 
   const { syncPageProps, dataTransferProps } = useSyncSettings({
@@ -540,7 +386,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
   });
   const dataPageProps = useSettingsDataPage({
     isTauri,
-    language,
     logPath,
     cancelLabel,
     translate,
@@ -549,32 +394,17 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
     t,
     dataTransferProps,
   });
-  const obsidianPageProps = useObsidianSettings({
-    loadEnabled: integrationsLoadEnabled,
-    isTauri,
-    showSaved,
-    selectVaultFolderTitle: selectObsidianVaultTitle,
-    messages: {
-      missingMarker: t.obsidianMissingMarker,
-      chooseFailed: t.obsidianChooseVaultFailed,
-      saveFailed: t.obsidianSaveFailed,
-      removeFailed: t.obsidianRemoveFailed,
-      scanFailed: t.obsidianScanFailed,
-      scanSuccess: t.obsidianScanSuccess,
-    },
-  });
-
   const calendarPageProps = useCalendarSettings({
     loadEnabled: integrationsLoadEnabled,
     showSaved,
     settings,
     updateSettings,
-    supportsSystemCalendar: isMac || isLinux,
+    supportsSystemCalendar: true,
   });
 
   const renderPage = () => {
     if (page === "main") {
-      return <SettingsMainPage t={t} translate={translate} languages={LANGUAGES} {...mainPageProps} />;
+      return <SettingsMainPage t={t} translate={translate} {...mainPageProps} />;
     }
 
     if (page === "gtd") {
@@ -595,16 +425,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
       return <SettingsManagePage t={t} translate={translate} requestConfirmation={requestConfirmation} />;
     }
 
-    if (page === "ai") {
-      return (
-        <SettingsAiPage
-          t={t}
-          anthropicThinkingOptions={anthropicThinkingOptions}
-          {...aiPageProps}
-        />
-      );
-    }
-
     if (page === "notifications") {
       return <SettingsNotificationsPage t={t} {...notificationsPageProps} />;
     }
@@ -614,10 +434,8 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
         <SettingsIntegrationsPage
           t={t}
           isTauri={isTauri}
-          showSaved={showSaved}
           maskCalendarUrl={maskCalendarUrl}
           {...calendarPageProps}
-          {...obsidianPageProps}
         />
       );
     }
@@ -638,7 +456,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
           onOpenHelp={mainPageProps.onOpenHelp}
           keybindingStyle={mainPageProps.keybindingStyle}
           onKeybindingStyleChange={mainPageProps.onKeybindingStyleChange}
-          showWindowDecorations={mainPageProps.showWindowDecorations}
           windowDecorationsEnabled={mainPageProps.windowDecorationsEnabled}
           onWindowDecorationsChange={mainPageProps.onWindowDecorationsChange}
           showCloseBehavior={mainPageProps.showCloseBehavior}
@@ -657,12 +474,7 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
 
     if (page === "about") {
       return (
-        <SettingsAboutPage
-          t={t}
-          {...aboutPageProps}
-          feedbackConfigured={Boolean(FEEDBACK_ENDPOINT_URL)}
-          onSubmitFeedback={handleSubmitFeedback}
-        />
+        <SettingsAboutPage t={t} {...aboutPageProps} />
       );
     }
 
@@ -717,37 +529,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
                     </h2>
                   </div>
                 </header>
-                {onboardingHintContent ? (
-                  <div
-                    className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-foreground"
-                    role="note"
-                  >
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium">{onboardingHintContent.title}</div>
-                      <div className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                        {onboardingHintContent.body}
-                      </div>
-                    </div>
-                    {onResumeOnboarding ? (
-                      <button
-                        type="button"
-                        onClick={onResumeOnboarding}
-                        className="shrink-0 rounded-md border border-primary/30 bg-background/50 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
-                      >
-                        Continue setup
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={dismissOnboardingHint}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                      aria-label="Dismiss onboarding hint"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                ) : null}
                 <Suspense fallback={<PageFallback currentPage={page} />}>
                   {renderPage()}
                 </Suspense>
@@ -756,10 +537,6 @@ export function SettingsView({ initialPage, onboardingHintPage, onResumeOnboardi
           </div>
         </div>
 
-        <SettingsUpdateModal
-          t={t}
-          {...updateModalProps}
-        />
         {confirmModal}
       </div>
     </ErrorBoundary>

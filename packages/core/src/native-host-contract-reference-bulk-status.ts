@@ -1,27 +1,22 @@
-import type { NativeHostResult } from './native-host-contract';
 import type { AppData, Area, Project, Section, Task, TaskStatus } from './types';
-import type { PreparedAreaAuthority, PreparedNativeSaveBoundary } from './store-types';
 import { exact, iso, record, validProject } from './native-host-contract-project-shared';
 import { validSection } from './native-host-contract-project-section-rename';
 import { validRawTask } from './native-host-contract-task-save';
 import { validFrozenFocusDate } from './native-host-contract-task-focus';
 import { historyRowLoadProjection } from './native-host-contract-task-checklist';
 import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
-import { createAreaSaveGuard, readAreaDurableData } from './native-host-contract-area-durable';
-import { createNativeRequestReceipts, isNativeRequestReceiptDurable, NativeReceiptSqliteAdapter, taskRevisionOf } from './native-request-receipts';
+import { NativeReceiptSqliteAdapter, taskRevisionOf } from './native-request-receipts';
 import { taskEditValuesEqual } from './json-value-equality';
-import { buildEntityMap, ensureDeviceId } from './store-helpers';
+import { buildEntityMap } from './store-helpers';
 import { planTaskBatchUpdateEffects, prepareTaskBatchUpdatesForStore } from './store-tasks';
-import { getStorageAdapter, useTaskStore } from './store';
 import { normalizeProjectLifecycleFields } from './project-status';
-import { isProjectedRecurringTaskId, projectNextRecurringTask, type RecurrenceProjection } from './recurrence';
-import { projectFocusDateValues, type FocusDateProjection } from './task-utils';
-import { logInfo } from './logger';
+import { isProjectedRecurringTaskId, type RecurrenceProjection } from './recurrence';
+import { type FocusDateProjection } from './task-utils';
 import { referenceBatchModules } from './store-reference-batch-modules';
 import { getBulkMoveStatusOptions } from './task-list-bulk-actions';
 import { isStatusListTaskReadOnly } from './menu-views-model';
 import { generateUUID } from './uuid';
-import { rawReadAreaSnapshot, rawReadProjectSnapshot, rawReadSettingsJson, rawReadTaskSnapshot } from './sqlite-raw-snapshot';
+import { rawReadAreaSnapshot, rawReadProjectSnapshot, rawReadTaskSnapshot } from './sqlite-raw-snapshot';
 import { isTaskVisibleInArea, resolveAreaFilterSelection } from './area-filter';
 import { buildSomedayFilterOptions, buildSomedayViewModel, buildStatusListFilterOptions, buildStatusListModel, buildWaitingViewModel,
     REFERENCE_LIST_DEFAULT_GROUP_BY, selectSomedayTasks, selectStatusListTasks, SOMEDAY_GROUP_OPTIONS, TASK_LIST_GROUP_OPTIONS } from './menu-views-model';
@@ -30,10 +25,10 @@ import { isFoldIdList, isText, readFilterState } from './native-host-contract-me
 import { resolveListFilterState, type ListFilterState } from './list-filter-state';
 import { projectFromSqliteRow, projectToSqliteRow, PROJECT_SQLITE_COLUMNS } from './project-sync-schema';
 import { normalizeRelativeStartOffset } from './task-relative-start';
-import type { NativeInboxTasksMoveRequest, NativeInboxTasksMovePrepared, NativeStatusListTasksMoveRequest, NativeReviewTasksMoveRequest, NativeContextsTasksMoveRequest } from './native-host-contract-inbox-bulk-status';
+import type { NativeInboxTasksMoveRequest, NativeStatusListTasksMoveRequest, NativeReviewTasksMoveRequest, NativeContextsTasksMoveRequest } from './native-host-contract-inbox-bulk-status';
 import type { TaskGroupBy } from './task-group-sections';
 import type { TaskLoadTemporalContext } from './task-status';
-import type { NativeProjectTasksMoveRequest, NativeProjectTasksMovePrepared } from './native-host-contract-project-bulk-status';
+import type { NativeProjectTasksMoveRequest } from './native-host-contract-project-bulk-status';
 import { nativeProjectSelectableTasks, readProjectBulkParams } from './native-host-project-task-list';
 
 export type NativeReferenceTasksMoveStatus = 'inbox' | 'next' | 'waiting' | 'someday' | 'done';
@@ -67,7 +62,6 @@ type MoveEnvelope = { request: MoveRequest; prepared: MovePrepared };
 const sourceOf = (request: MoveRequest): MoveSource => 'source' in request ? request.source : 'reference';
 const STATUS_LIST_SOURCES: readonly MoveSource[] = ['inbox', 'waiting', 'someday', 'review', 'contexts'];
 const SHOWN_SOURCES: readonly MoveSource[] = ['review', 'contexts'];
-const MOVE_LABELS: Record<MoveSource, string> = { reference: 'Reference', inbox: 'Inbox', project: 'Project', waiting: 'Waiting', someday: 'Someday', review: 'Review', contexts: 'Contexts' };
 const REVIEW_PARAMS = ['scope', 'expandedAreaIds', 'expandedProjectIds', 'expandedLaterProjectIds'];
 const CONTEXTS_PARAMS = ['tokens', 'matchMode', 'searchQuery', 'filters', 'savedFilterId', 'preservedCriteria', 'sortOverride'];
 const isTextList = (value: unknown): boolean => Array.isArray(value) && value.length <= 10_000 && value.every((item) => isText(item, 500));
@@ -86,14 +80,9 @@ const SOMEDAY_PARAMS = ['sortBy', 'groupBy', 'showDetails', 'projectsInSections'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const same = taskEditValuesEqual;
-const fail = (code: 'INVALID_INPUT' | 'STALE_REVISION' | 'TASK_NOT_FOUND' | 'SAVE_FAILED', message: string): NativeHostResult<never> =>
-    ({ ok: false, error: { code, message } });
 const text = (value: unknown, limit: number): value is string =>
     typeof value === 'string' && Boolean(value.trim()) && value.length <= limit;
 const unique = (rows: { id: string }[]) => new Set(rows.map((row) => row.id)).size === rows.length;
-const canonicalPayload = (value: unknown): string => JSON.stringify(value, (_name, item) => record(item)
-    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : item);
-
 
 const detach = <T>(value: unknown): T | null => {
     const valid = (item: unknown, depth: number, path: string): boolean => {
@@ -110,9 +99,7 @@ const detach = <T>(value: unknown): T | null => {
     if (!isNativeJsonWithinBytes(value) || !valid(value, 0, '')) return null;
     return JSON.parse(JSON.stringify(value)) as T;
 };
-const jsonSafe = <T>(value: unknown): T | null => {
-    try { return detach<T>(JSON.parse(JSON.stringify(value))); } catch { return null; }
-};
+
 const readMoveRequest = (input: unknown, source: MoveSource): MoveRequest | null => {
     const request = detach<Record<string, unknown>>(input);
     if (!request || !exact(request, ['requestId', 'taskIds', 'taskRevisions', 'status', 'params', ...(source !== 'reference' ? ['source'] : [])])
@@ -144,7 +131,7 @@ const readMoveRequest = (input: unknown, source: MoveSource): MoveRequest | null
         || !readFilterState(request.params.filters)) return null;
     return request as MoveRequest;
 };
-const readRequest = (input: unknown): NativeReferenceTasksMoveRequest | null => readMoveRequest(input, 'reference') as NativeReferenceTasksMoveRequest | null;
+
 const readFamilyMoveRequest = (input: unknown, family: MoveFamily): MoveRequest | null => {
     if (family !== 'inbox') return readMoveRequest(input, family);
     const source = record(input) ? input.source : undefined;
@@ -171,7 +158,6 @@ const frozenInstant = (value: unknown): boolean => record(value) && exact(value,
     && Number.isInteger(value.offsetMinutes) && Math.abs(value.offsetMinutes as number) <= 840
     && typeof value.local === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}$/.test(value.local)
     && Date.parse(`${value.local}Z`) + (value.offsetMinutes as number) * 60_000 === value.epochMs;
-
 
 const validRecurrenceProjection = (value: unknown): boolean => {
     if (value === null) return true;
@@ -213,7 +199,6 @@ const moveSettings = (settings: AppData['settings'], source: MoveSource): AppDat
     const value = relevantSettings(settings); delete value.filters;
     return JSON.parse(JSON.stringify({ ...value, features: { ...value.features, priorities: settings.features?.priorities } })) as AppData['settings'];
 };
-
 
 export const referenceTasksMoveScope = (request: MoveRequest,
     data: Pick<AppData, 'tasks' | 'projects' | 'sections' | 'areas' | 'settings'>): NativeReferenceTasksMoveScope => {
@@ -269,11 +254,7 @@ const loadedProject = (project: Project): Project => {
     return normalizeProjectLifecycleFields(projectFromSqliteRow(Object.fromEntries(
         PROJECT_SQLITE_COLUMNS.map((name, index) => [name, values[index]]))));
 };
-const settingsReadable = (settings: AppData['settings']): boolean => {
-    const raw = rawReadSettingsJson(settings, JSON.stringify(settings));
-    if (raw == null) return true;
-    try { return record(JSON.parse(raw)); } catch { return false; }
-};
+
 const requiredDates = (scope: NativeReferenceTasksMoveScope) => [...new Set(scope.tasks.flatMap((row) =>
     [row.startTime, row.dueDate, row.reviewAt].filter((value): value is string => typeof value === 'string')))].sort();
 const statusListShownTasks = (request: NativeStatusListTasksMoveRequest, scope: NativeReferenceTasksMoveScope,
@@ -333,10 +314,6 @@ const selectedSourcesMatch = (request: MoveRequest, scope: NativeReferenceTasksM
 const moveTemporal = (prepared: Pick<MovePrepared, 'request' | 'futureBoundary' | 'dates'>): TaskLoadTemporalContext | undefined =>
     sourceOf(prepared.request) === 'project'
         ? { futureBoundary: prepared.futureBoundary, dates: new Map(prepared.dates.map(row => [row.value, row])) } : undefined;
-
-const referenceSourcesMatch = (request: NativeReferenceTasksMoveRequest, scope: NativeReferenceTasksMoveScope, at: string): boolean =>
-    sourceOf(request) === 'reference' && selectedSourcesMatch(request, scope, at);
-
 
 export const referenceTasksMoveEffect = (prepared: Pick<MovePrepared,
     'request' | 'scope' | 'deviceIdBefore' | 'deviceIdToInitialize' | 'updateAt' | 'futureBoundary' | 'dates' | 'recurrenceProjections' | 'allocatedIds'>,
@@ -419,7 +396,6 @@ export const readTasksMoveEnvelope = (input: unknown, family: MoveFamily): MoveE
 export const readReferenceTasksMoveEnvelope = (input: unknown): NativeReferenceTasksMoveEnvelope | null =>
     readTasksMoveEnvelope(input, 'reference') as NativeReferenceTasksMoveEnvelope | null;
 
-
 export const referenceTasksMoveAuthorityMatches = (prepared: MovePrepared, data: AppData): boolean => {
     const current = rawScope(referenceTasksMoveScope(prepared.request, data));
     return Boolean(current && same(current, prepared.scope) && selectedSourcesMatch(prepared.request, current, prepared.updateAt, moveTemporal(prepared))
@@ -427,185 +403,11 @@ export const referenceTasksMoveAuthorityMatches = (prepared: MovePrepared, data:
         && same(referenceTasksMoveEffect({ ...prepared, scope: current }), prepared.effect));
 };
 
-export type NativeShownSelection = (request: { source: string; params: Record<string, unknown>; taskIds: string[]; taskRevisions: Record<string, string> }) => boolean;
-export function createTasksMoveMethods(deps: {
-    readiness: () => NativeHostResult<null>; save: () => Promise<NativeHostResult<null>>; shown?: NativeShownSelection;
-}, source: MoveFamily) {
-    const label = MOVE_LABELS[source];
-    const labelOf = (request: MoveRequest) => MOVE_LABELS[sourceOf(request)];
-    const guardedAdapter = (): NativeHostResult<null> => {
-        const adapter = getStorageAdapter();
-        if (source === 'project' && !isNativeRequestReceiptDurable('projectTasksMove'))
-            return fail('SAVE_FAILED', 'Project Move receipt storage is unavailable');
-        return adapter instanceof NativeReceiptSqliteAdapter && adapter.concurrentWritesGuarded
-            ? { ok: true, value: null } : fail('SAVE_FAILED', `${label} Move requires guarded canonical SQLite storage`);
-    };
-    const checkForeignKeyAuthority = async (adapter: ReturnType<typeof getStorageAdapter>): Promise<NativeHostResult<null>> => {
-        if (getStorageAdapter() !== adapter) return fail('STALE_REVISION', `${label} Move storage changed while reading`);
-        if (!(adapter instanceof NativeReceiptSqliteAdapter) || !adapter.concurrentWritesGuarded)
-            return fail('SAVE_FAILED', `${label} Move requires guarded canonical SQLite storage`);
-        try {
-            const invalid = await adapter.hasForeignKeyViolations();
-            if (getStorageAdapter() !== adapter) return fail('STALE_REVISION', `${label} Move storage changed while reading`);
-            return invalid ? fail('SAVE_FAILED', `Saved ${label} data has invalid container references`) : { ok: true, value: null };
-        } catch { return fail('SAVE_FAILED', `Saved ${label} container references could not be checked`); }
-    };
-    const saves = createAreaSaveGuard(deps.save);
-    const diagnoseProject = (result: MovePrepared['result']) => {
-        if (source !== 'project') return;
-        try { logInfo('Native Project bulk status confirmed', { scope: 'native-host', category: 'storage', force: true,
-            context: { releaseCheck: 'v1.3.9/ios-project-bulk-status', count: result.count, status: result.status, outcome: 'moved' } }); }
-        catch { }
-    };
-    let pending: { envelope: MoveEnvelope; adapter: ReturnType<typeof getStorageAdapter>;
-        boundary: PreparedNativeSaveBoundary | undefined } | null = null;
-    const payload = (envelope: MoveEnvelope) => canonicalPayload([source === 'project' ? 'projectTasksMove' : source === 'inbox' ? 'inboxTasksMove' : 'referenceTasksMove', envelope]);
-    const checkAuthority = (envelope: MoveEnvelope, authority: PreparedAreaAuthority): NativeHostResult<null> => {
-        const guarded = guardedAdapter(); if (!guarded.ok) return guarded;
-        const label = labelOf(envelope.request);
-        if (!settingsReadable(authority.snapshot.settings)) return fail('SAVE_FAILED', `Saved ${label} settings JSON is unreadable`);
-        const prepared = envelope.prepared; const current = rawScope(referenceTasksMoveScope(envelope.request, authority.snapshot));
-        if (!current) return fail('SAVE_FAILED', `Saved ${label} raw JSON could not be bound safely`);
-        if (!same(current, prepared.scope) || !selectedSourcesMatch(envelope.request, current, prepared.updateAt, moveTemporal(prepared))
-            || authority.snapshot.tasks.some((row) => prepared.allocatedIds.includes(row.id)))
-            return fail('STALE_REVISION', `${label} selection or its saved dependency context changed`);
-        try { return same(referenceTasksMoveEffect({ ...prepared, scope: current }), prepared.effect)
-            ? { ok: true, value: null } : fail('STALE_REVISION', `${label} Move rules changed since preparation`); }
-        catch { return fail('STALE_REVISION', `${label} Move destination changed since preparation`); }
-    };
-    const apply = (envelope: MoveEnvelope, authority: PreparedAreaAuthority) =>
-        source === 'project'
-            ? useTaskStore.getState().commitPreparedProjectTasksMove(envelope.prepared as NativeProjectTasksMovePrepared, authority)
-            : source === 'inbox'
-            ? useTaskStore.getState().commitPreparedInboxTasksMove(envelope.prepared as NativeInboxTasksMovePrepared, authority)
-            : useTaskStore.getState().commitPreparedReferenceTasksMove(envelope.prepared as NativeReferenceTasksMovePrepared, authority);
-    const receipts = createNativeRequestReceipts({ save: async (requestId) => {
-        const owned = pending;
-        if (!owned || owned.envelope.request.requestId !== requestId) return fail('SAVE_FAILED', `${label} Move has no owned raw save`);
-        if (useTaskStore.getState().persistenceFailure) {
-            if (!saves.mayApply(owned.envelope, owned.adapter)) return fail('SAVE_FAILED', `${label} Move has an unrelated persistence failure`);
-            const read = await readAreaDurableData(true, true); if (!read.ok) return read;
-            if (read.value.adapter !== owned.adapter) return fail('STALE_REVISION', `${label} Move storage changed before retry`);
-            const foreignKeys = await checkForeignKeyAuthority(read.value.adapter); if (!foreignKeys.ok) return foreignKeys;
-            const checked = checkAuthority(owned.envelope, read.value.authority); if (!checked.ok) return checked;
-            const applied = await apply(owned.envelope, read.value.authority);
-            if (!applied.success || applied.outcome !== 'applied') return fail('STALE_REVISION', applied.error ?? `${label} Move retry was superseded`);
-            owned.boundary = read.value.authority.saveBoundary;
-        }
-        const saved = await saves.finish(owned.envelope, owned.adapter, false, owned.boundary);
-        if (saved.ok) pending = null;
-        return saved;
-    } });
-    return {
-        async prepareTasksMove(input: MoveRequest): Promise<NativeHostResult<{ kind: 'prepared'; prepared: MovePrepared }>> {
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const guarded = guardedAdapter(); if (!guarded.ok) return guarded;
-            const request = readFamilyMoveRequest(input, source);
-            if (!request) return fail('INVALID_INPUT', `Select saved ${MOVE_LABELS[source]} tasks with their exact revisions and list scope; select fewer tasks if the request is too large`);
-            const label = labelOf(request);
-            const memory = useTaskStore.getState(); const now = new Date();
-            if (!selectedSourcesMatch(request, { tasks: memory._allTasks, projects: memory._allProjects, sections: memory._allSections,
-                areas: memory._allAreas, settings: memory.settings }, now.toISOString())
-                || (SHOWN_SOURCES.includes(sourceOf(request)) && deps.shown?.(request as never) !== true)) return fail('STALE_REVISION', `${label} selection changed since it was shown`);
-            const read = await readAreaDurableData(false, true); if (!read.ok) return read;
-            const foreignKeys = await checkForeignKeyAuthority(read.value.adapter); if (!foreignKeys.ok) return foreignKeys;
-            const data = read.value.authority.snapshot;
-            if (!settingsReadable(data.settings)) return fail('SAVE_FAILED', `Saved ${label} settings JSON is unreadable`);
-            const scope = rawScope(referenceTasksMoveScope(request, data));
-            if (!scope) return fail('SAVE_FAILED', `Saved ${label} raw JSON could not be bound safely`);
-            if (!selectedSourcesMatch(request, scope, now.toISOString())) return fail('STALE_REVISION', `Saved ${label} selection changed`);
-            const end = new Date(now); end.setHours(23, 59, 59, 999); const device = ensureDeviceId(scope.settings);
-            const loaded = buildEntityMap(scope.tasks.map((row) => historyRowLoadProjection(row, now.toISOString())));
-            const base = { version: 1 as const, request, scope, deviceIdBefore: scope.settings.deviceId ?? null,
-                deviceIdToInitialize: device.updated ? device.deviceId : null, updateAt: now.toISOString(),
-                preparedLocalDay: new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
-                preparedOffsetMinutes: now.getTimezoneOffset(), boundaryOffsetMinutes: end.getTimezoneOffset(), futureBoundary: end.toISOString(),
-                dates: projectFocusDateValues(requiredDates(scope)), recurrenceProjections: request.taskIds.map((id) => ({ id,
-                    projection: request.status === 'done' ? projectNextRecurringTask(loaded.get(id)!, now.toISOString()) : null })),
-                allocatedIds: [] as string[], result: { count: request.taskIds.length, status: request.status } };
-            let effect;
-            try {
-                const fullScope = rawScope({ tasks: data.tasks, projects: data.projects, sections: data.sections, areas: data.areas,
-                    settings: moveSettings(data.settings, sourceOf(request)) });
-                if (!fullScope) return fail('SAVE_FAILED', `Saved ${label} raw JSON could not be bound safely`);
-                const first = referenceTasksMoveEffect({ ...base, scope: fullScope, dates: projectFocusDateValues(requiredDates(fullScope)) }, true);
-                effect = referenceTasksMoveEffect(base);
-                if (!same(first, effect) || data.tasks.some((row) => base.allocatedIds.includes(row.id))) effect = null;
-            } catch { effect = null; }
-            const prepared = effect && jsonSafe<MovePrepared>({ ...base, effect });
-            return prepared && readTasksMoveEnvelope({ request, prepared }, source) ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', `${label} Move cannot prepare these rows or its journal is too large; select fewer tasks`);
-        },
-        validatePreparedTasksMove(input: MoveEnvelope): NativeHostResult<MovePrepared['result']> {
-            const envelope = readTasksMoveEnvelope(input, source); return envelope ? { ok: true, value: envelope.prepared.result }
-                : fail('INVALID_INPUT', `Prepared ${label} Move is malformed`);
-        },
-        tasksMoveOutcome(input: MoveEnvelope): NativeHostResult<MovePrepared['result'] | null> {
-            const envelope = readTasksMoveEnvelope(input, source);
-            if (!envelope) return fail('INVALID_INPUT', `Prepared ${label} Move is malformed`);
-            if (source === 'project' && !isNativeRequestReceiptDurable('projectTasksMove'))
-                return fail('SAVE_FAILED', 'Project Move receipt storage is unavailable');
-            const saved = receipts.saved<MovePrepared['result']>(envelope.request.requestId, payload(envelope));
-            if (saved?.ok) diagnoseProject(saved.value);
-            return saved ?? { ok: true, value: null };
-        },
-        async commitPreparedTasksMove(input: MoveEnvelope): Promise<NativeHostResult<MovePrepared['result']>> {
-            const envelope = readTasksMoveEnvelope(input, source); if (!envelope) return fail('INVALID_INPUT', `Prepared ${MOVE_LABELS[source]} Move is malformed`);
-            const label = labelOf(envelope.request);
-            const ready = deps.readiness(); if (!ready.ok) return ready;
-            const guarded = guardedAdapter(); if (!guarded.ok) return guarded;
-            const boundPayload = payload(envelope); const saved = receipts.saved<MovePrepared['result']>(envelope.request.requestId, boundPayload);
-            if (saved) {
-                if (saved.ok && !same(saved.value, envelope.prepared.result)) return fail('INVALID_INPUT', `Saved ${label} Move result does not match its journal`);
-                if (saved.ok) diagnoseProject(saved.value);
-                return saved;
-            }
-            let prewriteFailure: NativeHostResult<never> | null = null;
-            const notLanded = (message: string): NativeHostResult<never> => { prewriteFailure = fail('SAVE_FAILED', message);
-                return { ok: false, error: { code: 'ACTION_FAILED', message } }; };
-            const confirmed = await receipts.run(envelope.request.requestId, boundPayload, async () => {
-                if (useTaskStore.getState().persistenceFailure) return notLanded(`${label} Move has an unresolved persistence failure`);
-                const read = await readAreaDurableData(false, true);
-                if (!read.ok) return read.error.code === 'SAVE_FAILED' ? notLanded(read.error.message) : read;
-                const foreignKeys = await checkForeignKeyAuthority(read.value.adapter);
-                if (!foreignKeys.ok) return foreignKeys.error.code === 'SAVE_FAILED' ? notLanded(foreignKeys.error.message) : foreignKeys;
-                const checked = checkAuthority(envelope, read.value.authority); if (!checked.ok) return checked;
-                const applied = await apply(envelope, read.value.authority);
-                if (!applied.success || applied.outcome !== 'applied') return fail('STALE_REVISION', applied.error ?? `${label} Move conflicts with saved data`);
-                pending = { envelope, adapter: read.value.adapter, boundary: read.value.authority.saveBoundary };
-                return { ok: true, value: envelope.prepared.result };
-            });
-            if (prewriteFailure) return prewriteFailure;
-            if (confirmed.ok && !same(confirmed.value, envelope.prepared.result)) return fail('INVALID_INPUT', `Saved ${label} Move result does not match its journal`);
-            if (confirmed.ok) {
-                const kind = sourceOf(envelope.request); const statusList = kind === 'waiting' || kind === 'someday' || SHOWN_SOURCES.includes(kind);
-                try { logInfo(`Native ${labelOf(envelope.request)} bulk status confirmed`, { scope: 'native-host', category: 'storage', ...(source === 'project' || statusList ? { force: true } : {}),
-                    context: { releaseCheck: source === 'project' ? 'v1.3.9/ios-project-bulk-status' : statusList ? 'v1.3.9/ios-status-list-bulk-status' : source === 'inbox' ? 'v1.3.5/ios-inbox-bulk-status' : 'v1.3.4/ios-reference-bulk-status', count: confirmed.value.count,
-                        status: confirmed.value.status, outcome: 'moved' } }); }
-                catch {                                                               }
-            }
-            return confirmed;
-        },
-    };
-}
-
-export function createReferenceTasksMoveMethods(deps: Parameters<typeof createTasksMoveMethods>[0]) {
-    const methods = createTasksMoveMethods(deps, 'reference');
-    return {
-        prepareReferenceTasksMove: (input: NativeReferenceTasksMoveRequest) => methods.prepareTasksMove(input) as Promise<NativeHostResult<NativeReferenceTasksMovePreparation>>,
-        validatePreparedReferenceTasksMove: (input: NativeReferenceTasksMoveEnvelope) => methods.validatePreparedTasksMove(input) as NativeHostResult<NativeReferenceTasksMoveResult>,
-        referenceTasksMoveOutcome: (input: NativeReferenceTasksMoveEnvelope) => methods.tasksMoveOutcome(input) as NativeHostResult<NativeReferenceTasksMoveResult | null>,
-        commitPreparedReferenceTasksMove: (input: NativeReferenceTasksMoveEnvelope) => methods.commitPreparedTasksMove(input) as Promise<NativeHostResult<NativeReferenceTasksMoveResult>>,
-    };
-}
-
-
-export { detach as detachReferenceBatchJson, jsonSafe as detachReferenceBatchValue,
-    validRecurrenceProjection as validReferenceBatchRecurrenceProjection,
-    readRequest as readReferenceBatchSelectionRequest, readMoveRequest as readStatusBatchSelectionRequest,
+export { detach as detachReferenceBatchJson,
+    validRecurrenceProjection as validReferenceBatchRecurrenceProjection, readMoveRequest as readStatusBatchSelectionRequest,
     selectedSourcesMatch as statusBatchSourcesMatch, moveSettings as statusBatchSettings, rawScope as rawReferenceBatchScope,
-    loadedProject as loadedReferenceBatchProject, settingsReadable as referenceBatchSettingsReadable,
-    requiredDates as requiredReferenceBatchDates, referenceSourcesMatch as referenceBatchSourcesMatch,
+    loadedProject as loadedReferenceBatchProject,
+    requiredDates as requiredReferenceBatchDates,
     validTask as validReferenceBatchTask, validContextProject as validReferenceBatchProject,
     validArea as validReferenceBatchArea, relevantSettings as relevantReferenceBatchSettings };
 

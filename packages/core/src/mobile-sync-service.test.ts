@@ -145,8 +145,6 @@ const createFakeHost = (options: FakeOptions = {}) => {
       },
       flushPendingSave: async () => undefined,
       getInMemoryAppDataSnapshot: () => emptyData(),
-      isSandboxMode: () => false,
-      isWorkspaceTransitionActive: () => false,
       performSyncCycle: vi.fn(async (io) => {
         const local = await io.readLocal();
         const remoteData = await io.readRemote();

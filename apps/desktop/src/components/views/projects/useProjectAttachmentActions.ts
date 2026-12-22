@@ -1,6 +1,6 @@
 import { isUpNoteHref, showExternalLinkFailure } from '../../../lib/external-link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isSandboxMode, updateProjectFromLatest, useTaskStore, type Attachment, type Project } from '@mindwtr/core';
+import { updateProjectFromLatest, useTaskStore, type Attachment, type Project } from '@mindwtr/core';
 import { importPickedFileAttachment, pickFolderLinkAttachment } from '../../../lib/attachment-import';
 import { openAttachmentTarget } from '../../../lib/open-attachment-target';
 import { isTauriRuntime } from '../../../lib/runtime';
@@ -12,7 +12,6 @@ type UseProjectAttachmentActionsParams = {
     readOnly?: boolean;
 };
 
-
 export const appendProjectAttachments = (projectId: string, added: Attachment[]) => updateProjectFromLatest(projectId, (latest) => (
     latest.status === 'archived' ? null : { attachments: [...(latest.attachments || []), ...added] }
 ));
@@ -22,7 +21,6 @@ export function useProjectAttachmentActions({
     selectedProject,
     readOnly = false,
 }: UseProjectAttachmentActionsParams) {
-    const sandboxMode = isSandboxMode();
     const selectedProjectRef = useRef(selectedProject);
     selectedProjectRef.current = selectedProject;
     const readOnlyRef = useRef(readOnly);
@@ -49,12 +47,8 @@ export function useProjectAttachmentActions({
     }, []);
 
     const openAttachment = useCallback(async (attachment: Attachment) => {
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return;
-        }
+        
         try {
-
 
             await openAttachmentTarget(attachment.uri, attachment.id);
         } catch (error) {
@@ -69,13 +63,10 @@ export function useProjectAttachmentActions({
             const message = error instanceof Error ? error.message : String(error);
             setAttachmentError(message || t('attachments.fileNotSupported'));
         }
-    }, [sandboxMode, t]);
+    }, [t]);
 
     const addProjectFileAttachment = useCallback(async () => {
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return;
-        }
+        
         const projectAtStart = getMutableProject();
         if (!projectAtStart) return;
         if (isProjectAttachmentBusy) return;
@@ -104,23 +95,17 @@ export function useProjectAttachmentActions({
         } finally {
             setIsProjectAttachmentBusy(false);
         }
-    }, [getMutableProject, isProjectAttachmentBusy, sandboxMode, t]);
+    }, [getMutableProject, isProjectAttachmentBusy, t]);
 
     const addProjectLinkAttachment = useCallback(() => {
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return;
-        }
+        
         if (!getMutableProject()) return;
         setAttachmentError(null);
         setShowLinkPrompt(true);
-    }, [getMutableProject, sandboxMode, t]);
+    }, [getMutableProject, t]);
 
     const addProjectFolderLinkAttachment = useCallback(async () => {
-        if (sandboxMode) {
-            setAttachmentError(t('sandbox.unavailable'));
-            return;
-        }
+        
         const projectAtStart = getMutableProject();
         if (!projectAtStart || isProjectAttachmentBusy || !isTauriRuntime()) return;
         setIsProjectAttachmentBusy(true);
@@ -134,7 +119,7 @@ export function useProjectAttachmentActions({
         } finally {
             setIsProjectAttachmentBusy(false);
         }
-    }, [getMutableProject, isProjectAttachmentBusy, sandboxMode, t]);
+    }, [getMutableProject, isProjectAttachmentBusy, t]);
 
     const removeProjectAttachment = useCallback((id: string) => {
         const current = getMutableProject();

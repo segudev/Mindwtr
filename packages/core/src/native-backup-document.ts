@@ -1,24 +1,12 @@
 import { findLiveAttachmentResourceReferences, holdRestoreUndoAttachments, markMissingLocalAttachmentFiles } from './attachment-cleanup';
 import type { LocalAttachmentPresence } from './attachment-transfer';
 import { MAX_BACKUP_SOURCE_BYTES, serializeBackupData } from './backup-transfer';
-import { base64ToBytes } from './base64-bytes';
 import { runSerializedSyncDocumentWriteOperation } from './data-transfer-transaction';
-import { createImportDiagnostic, createImportDiagnostics, formatImportDiagnostic, importDiagnosticLocationParams, type ImportDiagnostic, type ImportDiagnosticCode, type ImportDiagnosticTranslator } from './import-diagnostics';
-import { DEFAULT_IMPORT_SOURCE_LIMITS } from './import-source-reader';
+import { formatImportDiagnostic, type ImportDiagnosticTranslator } from './import-diagnostics';
 import { applyImportSource, parseImportSource, summarizeBackupMerge } from './import-runner';
 import { taskEditValuesEqual } from './json-value-equality';
-import type { MindwtrCsvImportExecutionResult } from './mindwtr-csv-import';
-import type { TodoistImportExecutionResult } from './todoist-import';
-import type { TickTickImportExecutionResult } from './ticktick-import';
-import type { DgtImportExecutionResult } from './dgt-import';
-import type { OmniFocusImportExecutionResult } from './omnifocus-import';
-import { MAX_NATIVE_DOCUMENT_RECEIPT_REPLY_BYTES, UNDO_LIMIT_EXCEEDED, type NativeReceiptSqliteAdapter } from './native-request-receipts';
-import { DATA_TRANSFER_TOAST_MS } from './data-settings-model';
-import {
-    buildAreaImportResultMessage, buildBackupPreviewSummary, buildDgtPreviewSummary, buildMergeResultMessage, buildMindwtrCsvPreviewSummary,
-    buildMindwtrCsvResultMessage, buildOmniFocusPreviewSummary, buildOmniFocusResultMessage, buildTickTickPreviewSummary,
-    buildTodoistPreviewSummary, buildTodoistResultMessage,
-} from './data-transfer-messages';
+import { UNDO_LIMIT_EXCEEDED, type NativeReceiptSqliteAdapter } from './native-request-receipts';
+import { buildBackupPreviewSummary, buildMergeResultMessage } from './data-transfer-messages';
 import { formatRecoverySnapshotLabel } from './recovery-snapshot-names';
 import { flushPendingSave, useTaskStore } from './store';
 import { markNextLoadAsDocumentReplacement } from './store-settings';
@@ -33,24 +21,8 @@ export type NativeBackupOperationReference = { id: string; sha256: string; byteC
 export type NativeBackupJsonDocumentReply = {
     version: 1; operation: 'merge' | 'restore' | 'replace'; snapshotName: string; added: number; updated: number;
 };
-export type NativeBackupCsvImportResult = Omit<MindwtrCsvImportExecutionResult, 'data'>;
-export type NativeBackupTodoistImportResult = Omit<TodoistImportExecutionResult, 'data'>;
-export type NativeBackupTickTickImportResult = Omit<TickTickImportExecutionResult, 'data'>;
-export type NativeBackupDgtImportResult = Omit<DgtImportExecutionResult, 'data'>;
-export type NativeBackupOmniFocusImportResult = Omit<OmniFocusImportExecutionResult, 'data'>;
-
-export type NativeBackupDocumentReply = (NativeBackupJsonDocumentReply | {
-    version: 1; operation: 'csv'; snapshotName: string; result: NativeBackupCsvImportResult;
-} | {
-    version: 1; operation: 'todoist'; snapshotName: string; result: NativeBackupTodoistImportResult;
-} | {
-    version: 1; operation: 'ticktick'; snapshotName: string; result: NativeBackupTickTickImportResult;
-} | {
-    version: 1; operation: 'dgt'; snapshotName: string; result: NativeBackupDgtImportResult;
-} | {
-    version: 1; operation: 'omnifocus'; snapshotName: string; result: NativeBackupOmniFocusImportResult;
-}) & { undo?: false };
-type Operation = 'merge' | 'restore' | 'replace' | 'csv' | 'todoist' | 'ticktick' | 'dgt' | 'omnifocus';
+export type NativeBackupDocumentReply = NativeBackupJsonDocumentReply & { undo?: false };
+type Operation = 'merge' | 'restore' | 'replace';
 export type NativeBackupDocumentPrepareInput = {
     requestId: string; mode: Operation; snapshotName: string;
     text: string; metadata: NativeBackupDocumentMetadata;
@@ -88,7 +60,7 @@ const exact = (value: unknown, fields: string[]): value is Record<string, unknow
     && Object.keys(value).length === fields.length && fields.every((field) => Object.prototype.hasOwnProperty.call(value, field));
 const uuid = (value: unknown): value is string => typeof value === 'string'
     && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(value);
-const mode = (value: unknown): value is Operation => value === 'merge' || value === 'restore' || value === 'replace' || value === 'csv' || value === 'todoist' || value === 'ticktick' || value === 'dgt' || value === 'omnifocus';
+const mode = (value: unknown): value is Operation => value === 'merge' || value === 'restore' || value === 'replace';
 const snapshotPattern = /^data\.(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:\.(\d{3})(?:\.\d+)?)?\.snapshot\.json$/u;
 const snapshot = (value: unknown): value is string => {
     if (typeof value !== 'string' || value.length > 128) return false;
@@ -123,136 +95,12 @@ const utf8Bytes = (value: string, limit = Number.POSITIVE_INFINITY): number => {
 };
 
 
-const WARNING_TOKEN = /^([a-z]+(?:-[a-z]+)*):(\d{1,9})(?: \[csv-locations=[\d:,]+; omitted=\d+\])?$/u;
-const persistedWarnings = (warnings: readonly string[]): string[] => warnings.map((warning) => {
-    const token = WARNING_TOKEN.exec(warning);
-    const diagnostic = token ? { code: token[1], params: { count: Number(token[2]) } } : createImportDiagnostic(warning, 'warning');
-    const { code } = diagnostic;
-    const count = typeof diagnostic.params.count === 'number' ? diagnostic.params.count : 1;
-    const { locations, omittedLocations } = code === 'unknown-columns' || code === 'unmapped-date'
-        ? importDiagnosticLocationParams(warning) : {};
-    return `${code}:${count}${typeof locations === 'string' ? ` [csv-locations=${locations}; omitted=${omittedLocations}]` : ''}`;
-});
-
-const storedReply = <R extends NativeBackupDocumentReply>(reply: R): R => 'result' in reply
-    ? { ...reply, result: { ...reply.result, warnings: persistedWarnings(reply.result.warnings) } } : reply;
-const COUNTED_WARNINGS = new Set<ImportDiagnosticCode>(['adjusted-records', 'duplicate-identity', 'empty-records', 'invalid-archive-entry',
-    'missing-parent', 'skipped-archive-entry', 'skipped-existing-records', 'unknown-columns', 'unmapped-date', 'unmapped-status', 'unsupported-recurrence']);
-const warningDiagnostic = (warning: string): ImportDiagnostic => {
-    const token = WARNING_TOKEN.exec(persistedWarnings([warning])[0]);
-    if (!token) return { code: 'adjusted-records', params: { count: 1 }, severity: 'warning' };
-    const code = COUNTED_WARNINGS.has(token[1] as ImportDiagnosticCode) ? token[1] as ImportDiagnosticCode : 'adjusted-records';
-    return { code, params: { count: Number(token[2]), ...importDiagnosticLocationParams(warning) }, severity: 'warning' };
-};
-
-let liveWarnings: { snapshotName: string; tokens: string[]; diagnostics: ImportDiagnostic[] } | null = null;
-
-export const releaseNativeBackupDocumentWarnings = (): void => { liveWarnings = null; };
-
-export const nativeBackupDocumentWarningsHeld = (): boolean => liveWarnings !== null;
 const parseSource = (text: unknown, metadata: unknown) => {
     if (!withinUtf8Limit(text, MAX_BACKUP_SOURCE_BYTES)) invalid('Backup source exceeds 128 MiB');
     if (!metadataValid(metadata)) invalid();
     return parseImportSource('backup', { text, ...metadata });
 };
-const sextet = (code: number): number => code >= 65 && code <= 90 ? code - 65
-    : code >= 97 && code <= 122 ? code - 71 : code >= 48 && code <= 57 ? code + 4
-        : code === 43 ? 62 : code === 47 ? 63 : -1;
-
-const decodeBinarySource = (text: unknown, metadata: unknown, label: 'CSV' | 'Todoist' | 'TickTick' | 'DGT' | 'OmniFocus') => {
-    const limit = DEFAULT_IMPORT_SOURCE_LIMITS.maxInputBytes;
-    if (typeof text !== 'string') invalid();
-    if (text.length > 4 * Math.ceil(limit / 3)) invalid(`${label} source exceeds 16 MiB`);
-    if (text.length % 4 !== 0) invalid();
-    const padding = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
-    const size = text.length / 4 * 3 - padding;
-    if (size > limit) invalid(`${label} source exceeds 16 MiB`);
-    const end = text.length - padding;
-    for (let index = 0; index < end; index += 1) if (sextet(text.charCodeAt(index)) < 0) invalid();
-    if (padding && (end < 2 || (sextet(text.charCodeAt(end - 1)) & (padding === 2 ? 15 : 3)) !== 0)) invalid();
-    if (!metadataValid(metadata)) invalid();
-    return { bytes: base64ToBytes(text), fileName: metadata.fileName };
-};
-const parseCsvSource = (text: unknown, metadata: unknown) => parseImportSource('mindwtr-csv', decodeBinarySource(text, metadata, 'CSV'));
-const parseTodoistSource = (text: unknown, metadata: unknown) => parseImportSource('todoist', decodeBinarySource(text, metadata, 'Todoist'));
-const parseTickTickSource = (text: unknown, metadata: unknown) => parseImportSource('ticktick', decodeBinarySource(text, metadata, 'TickTick'));
-const parseDgtSource = (text: unknown, metadata: unknown) => parseImportSource('dgt', decodeBinarySource(text, metadata, 'DGT'));
-const parseOmniFocusSource = (text: unknown, metadata: unknown) => parseImportSource('omnifocus', decodeBinarySource(text, metadata, 'OmniFocus'));
-const inspectCsv = (text: string, metadata: NativeBackupDocumentMetadata, t: ImportDiagnosticTranslator) => {
-    const model = { valid: false, title: t('settings.backupMobile.importMindwtrCsvData'), summary: '',
-        confirmLabel: t('settings.backupMobile.import'), cancelLabel: t('common.cancel'),
-        errorTitle: t('settings.backupMobile.importFailed'), errorMessage: t('settings.backupMobile.theSelectedFileIsNotASupportedMindwtrCsvFile') };
-    try {
-        const parsed = parseCsvSource(text, metadata);
-        if (!parsed.valid || !parsed.parsedData || !parsed.preview) {
-            const error = parsed.diagnostics.find((item) => item.severity === 'error');
-            return { ...model, errorMessage: error ? formatImportDiagnostic(error, t) : model.errorMessage };
-        }
-        return { ...model, valid: true, summary: buildMindwtrCsvPreviewSummary(parsed.preview, t), errorMessage: '' };
-    } catch { return model; }
-};
-const inspectTodoist = (text: string, metadata: NativeBackupDocumentMetadata, t: ImportDiagnosticTranslator) => {
-    const model = { valid: false, title: t('settings.backupMobile.importTodoistData'), summary: '',
-        confirmLabel: t('settings.backupMobile.import'), cancelLabel: t('common.cancel'),
-        errorTitle: t('settings.backupMobile.importFailed'), errorMessage: t('settings.backupMobile.theSelectedFileIsNotASupportedTodoistExport') };
-    try {
-        const parsed = parseTodoistSource(text, metadata);
-        if (!parsed.valid || !parsed.preview) {
-            const error = parsed.diagnostics.find((item) => item.severity === 'error');
-            return { ...model, errorMessage: error ? formatImportDiagnostic(error, t) : model.errorMessage };
-        }
-        return { ...model, valid: true, summary: buildTodoistPreviewSummary(parsed.preview, t), errorMessage: '' };
-    } catch { return model; }
-};
-const inspectTickTick = (text: string, metadata: NativeBackupDocumentMetadata, t: ImportDiagnosticTranslator) => {
-    const model = { valid: false, title: t('settings.backupMobile.importTicktickData'), summary: '',
-        confirmLabel: t('settings.backupMobile.import'), cancelLabel: t('common.cancel'),
-        errorTitle: t('settings.backupMobile.importFailed'), errorMessage: t('settings.backupMobile.theSelectedFileIsNotASupportedTicktickBackup') };
-    try {
-        const parsed = parseTickTickSource(text, metadata);
-        if (!parsed.valid || !parsed.preview || !parsed.parsedData) {
-            const error = parsed.diagnostics.find((item) => item.severity === 'error');
-            return { ...model, errorMessage: error ? formatImportDiagnostic(error, t) : model.errorMessage };
-        }
-        return { ...model, valid: true, summary: buildTickTickPreviewSummary(parsed.preview, t), errorMessage: '' };
-    } catch { return model; }
-};
-
-const inspectDgt = (text: string, metadata: NativeBackupDocumentMetadata, t: ImportDiagnosticTranslator) => {
-    const model = { valid: false, title: t('settings.backupMobile.importDgtGtdData'), summary: '',
-        confirmLabel: t('settings.backupMobile.import'), cancelLabel: t('common.cancel'),
-        errorTitle: t('settings.backupMobile.importFailed'), errorMessage: t('settings.backupMobile.theSelectedFileIsNotASupportedDgtGtdExport') };
-    try {
-        const parsed = parseDgtSource(text, metadata);
-        if (!parsed.valid || !parsed.preview || !parsed.parsedData) {
-            const error = parsed.diagnostics.find((item) => item.severity === 'error');
-            return { ...model, errorMessage: error ? formatImportDiagnostic(error, t) : model.errorMessage };
-        }
-        return { ...model, valid: true, summary: buildDgtPreviewSummary(parsed.preview, t), errorMessage: '' };
-    } catch { return model; }
-};
-
-const inspectOmniFocus = (text: string, metadata: NativeBackupDocumentMetadata, t: ImportDiagnosticTranslator) => {
-    const model = { valid: false, title: t('settings.backupMobile.importOmnifocusData'), summary: '',
-        confirmLabel: t('settings.backupMobile.import'), cancelLabel: t('common.cancel'),
-        errorTitle: t('settings.backupMobile.importFailed'), errorMessage: t('settings.backupMobile.theSelectedFileIsNotASupportedOmnifocusExport') };
-    try {
-        const parsed = parseOmniFocusSource(text, metadata);
-        if (!parsed.valid || !parsed.preview || !parsed.parsedData) {
-            const error = parsed.diagnostics.find((item) => item.severity === 'error');
-            return { ...model, errorMessage: error ? formatImportDiagnostic(error, t) : model.errorMessage };
-        }
-        return { ...model, valid: true, summary: buildOmniFocusPreviewSummary(parsed.preview, t), errorMessage: '' };
-    } catch { return model; }
-};
-
-
-export function inspectNativeBackupDocument(text: string, metadata: NativeBackupDocumentMetadata, t: ImportDiagnosticTranslator, format: 'json' | 'json-restore' | 'csv' | 'todoist' | 'ticktick' | 'dgt' | 'omnifocus' = 'json') {
-    if (format === 'csv') return inspectCsv(text, metadata, t);
-    if (format === 'todoist') return inspectTodoist(text, metadata, t);
-    if (format === 'ticktick') return inspectTickTick(text, metadata, t);
-    if (format === 'dgt') return inspectDgt(text, metadata, t);
-    if (format === 'omnifocus') return inspectOmniFocus(text, metadata, t);
+export function inspectNativeBackupDocument(text: string, metadata: NativeBackupDocumentMetadata, t: ImportDiagnosticTranslator, format: 'json' | 'json-restore' = 'json') {
     if (format !== 'json' && format !== 'json-restore') invalid();
     const replacing = format === 'json-restore';
     const model = {
@@ -304,7 +152,6 @@ type PreparedUndo = { undo?: boolean };
 export async function prepareNativeBackupDocument(adapter: NativeReceiptSqliteAdapter, input: NativeBackupDocumentPrepareInput): Promise<{ planJSON: string; recoveryJSON: string | null } & PreparedUndo>;
 export async function prepareNativeBackupDocument(adapter: NativeReceiptSqliteAdapter, input: NativeBackupDocumentPrepareInput, sink: NativeBackupPrepareSink): Promise<{ written: true; recovery: boolean } & PreparedUndo>;
 export async function prepareNativeBackupDocument(adapter: NativeReceiptSqliteAdapter, input: NativeBackupDocumentPrepareInput, sink?: NativeBackupPrepareSink): Promise<({ planJSON: string; recoveryJSON: string | null } | { written: true; recovery: boolean }) & PreparedUndo> {
-    releaseNativeBackupDocumentWarnings();
     const fields = ['requestId', 'mode', 'snapshotName', 'text', 'metadata'];
     const admission: unknown = (input as { admission?: unknown }).admission;
     const admitted = admission === undefined ? exact(input, fields) : exact(input, [...fields, 'admission'])
@@ -321,18 +168,10 @@ export async function prepareNativeBackupDocument(adapter: NativeReceiptSqliteAd
     await admit();
 
     let parsed: ReturnType<typeof parseSource>['data'];
-    let csv: ReturnType<typeof parseCsvSource>['parsedData'];
-    let todoist: ReturnType<typeof parseTodoistSource>['parsedProjects'] | undefined;
-    let ticktick: ReturnType<typeof parseTickTickSource>['parsedData'];
-    let dgt: ReturnType<typeof parseDgtSource>['parsedData'];
-    let omnifocus: ReturnType<typeof parseOmniFocusSource>['parsedData'];
     try {
-        if (input.mode === 'csv') { const validation = parseCsvSource(input.text, input.metadata); if (!validation.valid || !validation.parsedData) invalid(); csv = validation.parsedData; }
-        else if (input.mode === 'todoist') { const validation = parseTodoistSource(input.text, input.metadata); if (!validation.valid || !validation.preview) invalid(); todoist = validation.parsedProjects; }
-        else if (input.mode === 'ticktick') { const validation = parseTickTickSource(input.text, input.metadata); if (!validation.valid || !validation.parsedData) invalid(); ticktick = validation.parsedData; }
-        else if (input.mode === 'dgt') { const validation = parseDgtSource(input.text, input.metadata); if (!validation.valid || !validation.parsedData) invalid(); dgt = validation.parsedData; }
-        else if (input.mode === 'omnifocus') { const validation = parseOmniFocusSource(input.text, input.metadata); if (!validation.valid || !validation.parsedData) invalid(); omnifocus = validation.parsedData; }
-        else { const validation = parseSource(input.text, input.metadata); if (!validation.valid || !validation.data) invalid(); parsed = validation.data; }
+        const validation = parseSource(input.text, input.metadata);
+        if (!validation.valid || !validation.data) invalid();
+        parsed = validation.data;
     }
     catch (error) { if (error instanceof BackupInputError) throw error; return invalid(); }
 
@@ -353,55 +192,14 @@ export async function prepareNativeBackupDocument(adapter: NativeReceiptSqliteAd
 
             const expectedCurrent = current;
             const applied = operation === 'merge' ? applyImportSource('backup-merge', current, parsed!) : null;
-            const csvApplied = operation === 'csv' ? applyImportSource('mindwtr-csv', current, csv!) : null;
-            const todoistApplied = operation === 'todoist' ? applyImportSource('todoist', current, todoist!) : null;
-            const ticktickApplied = operation === 'ticktick' ? applyImportSource('ticktick', current, ticktick!) : null;
-            const dgtApplied = operation === 'dgt' ? applyImportSource('dgt', current, dgt!) : null;
-            const omnifocusApplied = operation === 'omnifocus' ? applyImportSource('omnifocus', current, omnifocus!) : null;
-            const appliedData = omnifocusApplied?.data ?? dgtApplied?.data ?? ticktickApplied?.data ?? todoistApplied?.data ?? csvApplied?.data ?? applied?.data ?? applyImportSource('backup', current, parsed!).data;
+            const appliedData = applied?.data ?? applyImportSource('backup', current, parsed!).data;
 
-            parsed = csv = ticktick = dgt = omnifocus = null; todoist = undefined;
+            parsed = null;
 
             const data: AppData = { ...appliedData, settings: stripSensitiveSettings(appliedData.settings) };
             const counts = applied ? summarizeBackupMerge(applied.result) : { added: 0, updated: 0 };
-            let reply: NativeBackupDocumentReply;
-            if (omnifocusApplied) {
-                const result = omnifocusApplied.result;
-                reply = { version: 1, operation: 'omnifocus', snapshotName, result: {
-                    importedAreaCount: result.importedAreaCount, importedChecklistItemCount: result.importedChecklistItemCount,
-                    importedProjectCount: result.importedProjectCount, importedSectionCount: result.importedSectionCount,
-                    importedStandaloneTaskCount: result.importedStandaloneTaskCount, importedTaskCount: result.importedTaskCount, warnings: persistedWarnings(result.warnings),
-                } };
-            } else if (dgtApplied) {
-                const result = dgtApplied.result;
-                reply = { version: 1, operation: 'dgt', snapshotName, result: {
-                    importedAreaCount: result.importedAreaCount, importedChecklistItemCount: result.importedChecklistItemCount,
-                    importedProjectCount: result.importedProjectCount, importedSectionCount: result.importedSectionCount,
-                    importedTaskCount: result.importedTaskCount, warnings: persistedWarnings(result.warnings),
-                } };
-            } else if (ticktickApplied) {
-                const result = ticktickApplied.result;
-                reply = { version: 1, operation: 'ticktick', snapshotName, result: {
-                    importedAreaCount: result.importedAreaCount, importedChecklistItemCount: result.importedChecklistItemCount,
-                    importedProjectCount: result.importedProjectCount, importedSectionCount: result.importedSectionCount,
-                    importedTaskCount: result.importedTaskCount, warnings: persistedWarnings(result.warnings),
-                } };
-            } else if (todoistApplied) {
-                const result = todoistApplied.result;
-                reply = { version: 1, operation: 'todoist', snapshotName, result: {
-                    importedChecklistItemCount: result.importedChecklistItemCount, importedProjectCount: result.importedProjectCount,
-                    importedSectionCount: result.importedSectionCount, importedTaskCount: result.importedTaskCount, warnings: persistedWarnings(result.warnings),
-                } };
-            } else if (csvApplied) {
-                const result = csvApplied.result;
-                reply = { version: 1, operation: 'csv', snapshotName, result: {
-                    importedAreaCount: result.importedAreaCount, importedChecklistItemCount: result.importedChecklistItemCount,
-                    importedProjectCount: result.importedProjectCount, importedSectionCount: result.importedSectionCount,
-                    importedStandaloneTaskCount: result.importedStandaloneTaskCount, importedTaskCount: result.importedTaskCount, warnings: persistedWarnings(result.warnings),
-                } };
-            } else reply = { version: 1, operation: operation as 'merge' | 'restore' | 'replace', snapshotName, ...counts };
+            const reply: NativeBackupDocumentReply = { version: 1, operation, snapshotName, ...counts };
             validateReply(reply);
-            const rawWarnings = (omnifocusApplied ?? dgtApplied ?? ticktickApplied ?? todoistApplied ?? csvApplied)?.result.warnings ?? [];
             const plan: Plan = { version: 1, requestId, mode: operation, preparedAt: new Date().toISOString(),
                 expectedCurrent, data, reply };
             if (!completeDocument(data)) invalid();
@@ -440,10 +238,6 @@ export async function prepareNativeBackupDocument(adapter: NativeReceiptSqliteAd
                     if (!undo) logUndoUnavailable(operation, 'estimate');
                 }
             }
-            const diagnostics = createImportDiagnostics(rawWarnings, 'warning');
-            if (diagnostics.some((diagnostic) => diagnostic.code === 'renamed-container')) {
-                liveWarnings = { snapshotName, tokens: [...(reply as { result: { warnings: string[] } }).result.warnings], diagnostics };
-            }
             const prepared = undo === undefined ? {} : { undo };
             return sink ? { written: true as const, recovery, ...prepared } : { planJSON, recoveryJSON, ...prepared };
         });
@@ -464,17 +258,7 @@ const validateReply = (value: unknown, snapshotName?: string, operation?: Operat
     }
     if (!record(value) || value.version !== 1 || !mode(value.operation) || !snapshot(value.snapshotName)
         || snapshotName !== undefined && value.snapshotName !== snapshotName || operation !== undefined && value.operation !== operation) invalid();
-    if (value.operation === 'csv' || value.operation === 'todoist' || value.operation === 'ticktick' || value.operation === 'dgt' || value.operation === 'omnifocus') {
-        const counts = value.operation === 'csv' || value.operation === 'omnifocus'
-            ? ['importedAreaCount', 'importedChecklistItemCount', 'importedProjectCount', 'importedSectionCount', 'importedStandaloneTaskCount', 'importedTaskCount']
-            : value.operation === 'ticktick' || value.operation === 'dgt' ? ['importedAreaCount', 'importedChecklistItemCount', 'importedProjectCount', 'importedSectionCount', 'importedTaskCount']
-                : ['importedChecklistItemCount', 'importedProjectCount', 'importedSectionCount', 'importedTaskCount'];
-        const result = value.result;
-        if (!exact(value, ['version', 'operation', 'snapshotName', 'result']) || !exact(result, [...counts, 'warnings'])
-            || !counts.every((field) => count(result[field])) || !Array.isArray(result.warnings)
-            || !result.warnings.every((warning) => typeof warning === 'string')) invalid();
-        if (!withinUtf8Limit(JSON.stringify(value), MAX_NATIVE_DOCUMENT_RECEIPT_REPLY_BYTES)) invalid(`${value.operation === 'csv' ? 'CSV' : value.operation === 'ticktick' ? 'TickTick' : value.operation === 'dgt' ? 'DGT' : value.operation === 'omnifocus' ? 'OmniFocus' : 'Todoist'} import result exceeds 64 KiB`);
-    } else if (!exact(value, ['version', 'operation', 'snapshotName', 'added', 'updated']) || !count(value.added) || !count(value.updated)
+    if (!exact(value, ['version', 'operation', 'snapshotName', 'added', 'updated']) || !count(value.added) || !count(value.updated)
         || (value.operation === 'restore' || value.operation === 'replace') && (value.added !== 0 || value.updated !== 0)) invalid();
     return value as NativeBackupDocumentReply;
 };
@@ -496,12 +280,12 @@ const readPlan = (reference: NativeBackupOperationReference, planJSON: string, s
     catch { return invalid(); }
     validateReply(value.reply, snapshotName, value.mode);
 
-    return { ...(value as Plan), reply: storedReply((value as Plan).reply) };
+    return value as Plan;
 };
 const payload = (reference: NativeBackupOperationReference, plan: Pick<Plan, 'mode'>) => JSON.stringify(['backupDocument', plan.mode, reference.id, reference.sha256]);
 const matchedReply = (reply: unknown, plan: Pick<Plan, 'mode' | 'reply'>): NativeBackupDocumentReply => {
     try {
-        const validated = storedReply(validateReply(reply, plan.reply.snapshotName, plan.mode));
+        const validated = validateReply(reply, plan.reply.snapshotName, plan.mode);
 
         const { undo, ...body } = validated;
         const { undo: planned, ...expected } = plan.reply;
@@ -525,16 +309,6 @@ export type NativeBackupPlanSource = { take(): string };
 
 export type NativeBackupCommitOptions = { getLocalAttachmentPresence?: (uri: string) => Promise<LocalAttachmentPresence> };
 export async function commitNativeBackupDocument(adapter: NativeReceiptSqliteAdapter, reference: NativeBackupOperationReference, planJSON: string | NativeBackupPlanSource, snapshotName: string, options: NativeBackupCommitOptions = {}): Promise<NativeBackupDocumentReply> {
-    try {
-        return await commitPlan(adapter, reference, planJSON, snapshotName, options);
-    } catch (error) {
-
-        releaseNativeBackupDocumentWarnings();
-        throw error;
-    }
-}
-
-async function commitPlan(adapter: NativeReceiptSqliteAdapter, reference: NativeBackupOperationReference, planJSON: string | NativeBackupPlanSource, snapshotName: string, options: NativeBackupCommitOptions): Promise<NativeBackupDocumentReply> {
 
     let plan: Plan | null = readPlan(reference, typeof planJSON === 'string' ? planJSON : planJSON.take(), snapshotName);
     const kept = { mode: plan.mode, reply: plan.reply, maxLibraryBytes: plan.maxLibraryBytes, undoLibraryBytes: plan.undoLibraryBytes };
@@ -582,53 +356,22 @@ async function commitPlan(adapter: NativeReceiptSqliteAdapter, reference: Native
     }
 }
 
-const IMPORT_OPERATIONS = new Set(['csv', 'todoist', 'ticktick', 'dgt', 'omnifocus']);
-
-const CAPACITY_REFUSALS = new Set(['INVALID_INPUT: Recovery snapshot exceeds 128 MiB', 'INVALID_INPUT: Prepared backup plan exceeds 512 MiB',
-    ...['CSV', 'Todoist', 'TickTick', 'DGT', 'OmniFocus'].map((label) => `INVALID_INPUT: ${label} source exceeds 16 MiB`)]);
-
-
 export function buildNativeBackupDocumentFailure(operation: string, error: string, t: ImportDiagnosticTranslator, limitMb: number) {
-    releaseNativeBackupDocumentWarnings();
-    const imported = IMPORT_OPERATIONS.has(operation);
-    const title = imported ? t('settings.backupMobile.importFailed')
-        : operation === 'merge' ? t('settings.mergeBackupFailed') : t('settings.backupMobile.restoreFailed');
-    const words = /^[A-Z_]+: /u.test(error) ? error.slice(error.indexOf(': ') + 2) : error;
-
-
-    const capacity = imported && CAPACITY_REFUSALS.has(error);
-    if (error === 'TOO_LARGE' || error.startsWith('TOO_LARGE: ') || capacity) {
-        return { title, message: imported ? t('settings.importDiagnostics.limitExceeded') : t('settings.backupDiagnostics.tooLarge', { maxSizeMb: limitMb }) };
+    const title = operation === 'merge' ? t('settings.mergeBackupFailed') : t('settings.backupMobile.restoreFailed');
+    if (error === 'TOO_LARGE' || error.startsWith('TOO_LARGE: ')) {
+        return { title, message: t('settings.backupDiagnostics.tooLarge', { maxSizeMb: limitMb }) };
     }
-    return { title, message: imported ? formatImportDiagnostic(createImportDiagnostic(words, 'error'), t) : words };
+    return { title, message: /^[A-Z_]+: /u.test(error) ? error.slice(error.indexOf(': ') + 2) : error };
 }
 
+const TOAST_MS = { replace: 5000, merge: 5600 } as const;
 
 export function buildNativeBackupDocumentResult(reply: NativeBackupDocumentReply, t: ImportDiagnosticTranslator) {
     validateReply(reply);
-    if ('result' in reply) {
-        const tokens = persistedWarnings(reply.result.warnings);
-        const live = liveWarnings && liveWarnings.snapshotName === reply.snapshotName && taskEditValuesEqual(liveWarnings.tokens, tokens)
-            ? liveWarnings.diagnostics : null;
-        releaseNativeBackupDocumentWarnings();
-        return importResult({ ...reply, result: { ...reply.result, warnings: live ?? tokens.map(warningDiagnostic) } } as ImportReplyWithDiagnostics, t);
-    }
-    return importResult(reply as ImportReplyWithDiagnostics, t);
-}
-type ImportReplyWithDiagnostics = NativeBackupDocumentReply extends infer R
-    ? R extends { result: infer Result } ? Omit<R, 'result'> & { result: Omit<Result, 'warnings'> & { warnings: ImportDiagnostic[] } } : R
-    : never;
-function importResult(reply: ImportReplyWithDiagnostics, t: ImportDiagnosticTranslator) {
-    const durationMs = reply.operation === 'restore' ? null : DATA_TRANSFER_TOAST_MS[reply.operation];
+    const durationMs = reply.operation === 'restore' ? null : TOAST_MS[reply.operation];
 
     const noUndo = reply.undo === false;
     const withUndoNote = (message: string) => (noUndo ? `${message}\n\n${t('settings.backupMobile.undoUnavailableResult')}` : message);
-    const imported = (message: string) => ({ title: t('settings.backupMobile.importComplete'), message: withUndoNote(message),
-        undoLabel: noUndo ? '' : t('settings.undoImport'), doneLabel: t('common.done'), durationMs });
-    if (reply.operation === 'omnifocus') return imported(buildOmniFocusResultMessage(reply.result, reply.snapshotName, t));
-    if (reply.operation === 'ticktick' || reply.operation === 'dgt') return imported(buildAreaImportResultMessage(reply.result, reply.snapshotName, t));
-    if (reply.operation === 'todoist') return imported(buildTodoistResultMessage(reply.result, reply.snapshotName, t));
-    if (reply.operation === 'csv') return imported(buildMindwtrCsvResultMessage(reply.result, reply.snapshotName, t));
     return {
         title: t(reply.operation === 'merge' ? 'settings.mergeBackup' : 'settings.backupMobile.restoreComplete'),
         message: withUndoNote(reply.operation === 'merge' ? buildMergeResultMessage(reply, reply.snapshotName, t)

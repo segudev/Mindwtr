@@ -1,5 +1,5 @@
 import React from 'react';
-import { isSandboxMode, isSafeMarkdownExternalHref, parseMarkdownReferenceHref, tFallback, useTaskStore, shallow, type Project, type Task } from '@mindwtr/core';
+import { isSafeMarkdownExternalHref, parseMarkdownReferenceHref, tFallback, useTaskStore, shallow, type Project, type Task } from '@mindwtr/core';
 
 import { useLanguage } from '../contexts/language-context';
 import { dispatchNavigateEvent } from '../lib/navigation-events';
@@ -50,7 +50,6 @@ export function createInternalMarkdownLinkContext({
     const deletedTasksById = new Map<string, Task>();
     const projectsById = new Map<string, Project>();
     const deletedProjectsById = new Map<string, Project>();
-
 
     tasks.forEach((task) => {
         if (task.purgedAt) return;
@@ -129,13 +128,12 @@ export function InternalMarkdownLink({ href, className, children, linkContext }:
             return <>{children}</>;
         }
 
-
         return (
             <button
                 type="button"
                 role="link"
-                title={isSandboxMode() ? t('sandbox.unavailable') : href}
-                disabled={isSandboxMode()}
+                title={href}
+                disabled={false}
                 className={cn('bg-transparent p-0 text-left [font:inherit] text-primary underline underline-offset-2 hover:opacity-90', className)}
                 onClick={(event) => {
                     event.stopPropagation();

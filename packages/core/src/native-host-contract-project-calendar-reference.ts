@@ -160,12 +160,6 @@ export function createProjectCalendarReferenceMethods(deps: {
             }
             return response(loaded, input.query ?? '');
         },
-        probeProjectCalendarReferenceOutcome(input: NativeProjectCalendarReferenceRequest): NativeHostResult<NativeProjectCalendarReferenceResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project calendar reference outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded calendar reference request is required');
-        },
         prepareProjectCalendarReference(input: NativeProjectCalendarReferenceRequest): NativeHostResult<NativeProjectCalendarReferencePreparation> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;

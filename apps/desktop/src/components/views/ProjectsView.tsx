@@ -80,7 +80,7 @@ import {
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { usePersistedViewState } from '../../hooks/usePersistedViewState';
 import { useIsFocusMode } from './list/ViewChrome';
-import { getWorkspaceCache } from '../../lib/workspace-cache';
+import { getLocalStorage } from '../../lib/local-storage';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 
 const projectsViewDndMeasuring = {
@@ -142,7 +142,7 @@ function sanitizeProjectsViewState(value: unknown, fallback: ProjectsPersistedVi
 function loadCollapsedAreas(): Record<string, boolean> {
     if (typeof window === 'undefined') return {};
     try {
-        const raw = getWorkspaceCache()?.getItem(COLLAPSED_AREAS_STORAGE_KEY);
+        const raw = getLocalStorage()?.getItem(COLLAPSED_AREAS_STORAGE_KEY);
         if (!raw) return {};
         const parsed = JSON.parse(raw);
         return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
@@ -154,7 +154,7 @@ function loadCollapsedAreas(): Record<string, boolean> {
 function saveCollapsedAreas(state: Record<string, boolean>) {
     if (typeof window === 'undefined') return;
     try {
-        getWorkspaceCache()?.setItem(COLLAPSED_AREAS_STORAGE_KEY, JSON.stringify(state));
+        getLocalStorage()?.setItem(COLLAPSED_AREAS_STORAGE_KEY, JSON.stringify(state));
     } catch {
 
     }
@@ -178,7 +178,7 @@ export function ProjectsView() {
         focusedProjectCount,
         projectTaskSummaryById,
     } = useProjectsViewStore();
-    const { t, language } = useLanguage();
+    const { t } = useLanguage();
     const selectedProjectId = useUiStore((state) => state.projectView.selectedProjectId);
     const setProjectView = useUiStore((state) => state.setProjectView);
     const showToast = useUiStore((state) => state.showToast);
@@ -873,7 +873,6 @@ export function ProjectsView() {
                             highlightTaskId={highlightTaskId}
                             isAreaCreating={isAreaCreating}
                             isCreatingProject={isCreatingProject}
-                            language={language}
                             onDuplicateProject={handleDuplicateProject}
                             onConvertProjectToSection={handleConvertProjectToSection}
                             onRequestQuickArea={(projectId) => {

@@ -6,9 +6,8 @@ import { resolveFeatureFlags } from './resolve-feature-flags';
 import { generateUUID } from './uuid';
 import { normalizeTaskStatus } from './task-status';
 import { getBareHttpUrl, normalizeLinkAttachmentInput } from './attachment-link-utils';
-import { getActiveLanguage, getMonthNamesForLanguage, isActiveDateFormatDayFirst, normalizeClockTimeInput } from './date';
+import { isActiveDateFormatDayFirst, normalizeClockTimeInput } from './date';
 import { chronoLocale } from './quick-add-chrono';
-import type { Language } from './i18n/i18n-types';
 import { getRetainedTaskContexts, getUsedTaskTokens } from './task-token-usage';
 import { getPersonOptionNames } from './people';
 import { getSavedTaxonomyTokens } from './taxonomy-catalog';
@@ -293,78 +292,6 @@ const getQuickAddChrono = (): chrono.Chrono => (isActiveDateFormatDayFirst()
     : quickAddChrono ??= withDotDates(chronoLocale.en().casual.clone()));
 
 
-type LocaleChronoLanguage = 'de' | 'es' | 'fr' | 'it' | 'ja' | 'nl' | 'pt' | 'ru' | 'sv' | 'zh' | 'zh-Hant';
-const LOCALE_CHRONO_FACTORY: Record<LocaleChronoLanguage, () => chrono.Chrono> = {
-    de: () => chronoLocale.de().casual.clone(),
-    es: () => chronoLocale.es().casual.clone(),
-    fr: () => chronoLocale.fr().casual.clone(),
-    it: () => chronoLocale.it().casual.clone(),
-    ja: () => chronoLocale.ja().casual.clone(),
-    nl: () => chronoLocale.nl().casual.clone(),
-    pt: () => chronoLocale.pt().casual.clone(),
-    ru: () => chronoLocale.ru().casual.clone(),
-    sv: () => chronoLocale.sv().casual.clone(),
-    zh: () => chronoLocale.zh().hans.casual.clone(),
-    'zh-Hant': () => chronoLocale.zh().hant.casual.clone(),
-};
-const localeChronoCache = new Map<LocaleChronoLanguage, chrono.Chrono>();
-
-function isLocaleChronoLanguage(language: Language): language is LocaleChronoLanguage {
-
-
-    return Object.prototype.hasOwnProperty.call(LOCALE_CHRONO_FACTORY, language);
-}
-
-
-function getLocaleQuickAddChrono(): chrono.Chrono | null {
-    const language = getActiveLanguage();
-    if (!isLocaleChronoLanguage(language)) return null;
-    let instance = localeChronoCache.get(language);
-    if (!instance) {
-        instance = LOCALE_CHRONO_FACTORY[language]();
-        instance.parsers.push(dotDateParser);
-        localeChronoCache.set(language, instance);
-    }
-    return instance;
-}
-
-
-const TRAILING_DATE_INTRO_WORDS: Partial<Record<Language, ReadonlySet<string>>> = {
-    es: new Set(['el', 'la', 'los', 'las', 'al', 'del', 'de', 'para', 'próximo', 'próxima']),
-    fr: new Set(['le', 'la', 'les', 'du', 'au', 'aux', 'pour', 'prochain', 'prochaine']),
-    pt: new Set(['na', 'no', 'da', 'do', 'em', 'de', 'dia', 'para', 'próxima', 'próximo']),
-    it: new Set(['il', 'lo', 'la', 'al', 'per', 'di', 'prossimo', 'prossima']),
-};
-
-
-function stripTrailingDateIntroWords(title: string, language: Language): string {
-    const words = TRAILING_DATE_INTRO_WORDS[language];
-    if (!words) return title;
-    let result = title;
-    for (let space = result.lastIndexOf(' '); space > 0; space = result.lastIndexOf(' ')) {
-        if (!words.has(result.slice(space + 1).toLowerCase())) break;
-        result = result.slice(0, space).replace(TRAILING_DATE_SEPARATOR_RE, '');
-    }
-    return result;
-}
-
-const localizedMonthNamesCache = new Map<Language, Set<string>>();
-
-function normalizeMonthToken(value: string): string {
-    return value.trim().toLowerCase().replace(/\.$/, '');
-}
-
-
-function isBareMonthName(matchedText: string, language: Language): boolean {
-    if (language === 'en') return BARE_MONTH_RE.test(matchedText);
-    let names = localizedMonthNamesCache.get(language);
-    if (!names) {
-        names = new Set(getMonthNamesForLanguage(language).map(normalizeMonthToken));
-        localizedMonthNamesCache.set(language, names);
-    }
-    return names.has(normalizeMonthToken(matchedText));
-}
-
 type DateCommandParseOptions = {
     defaultScheduleTime?: string | null;
 };
@@ -428,17 +355,6 @@ function resolveChronoDate(
 }
 
 
-const CONTAINS_LETTER_RE = /\p{L}/u;
-
-function orderedChronoInstances(text: string): chrono.Chrono[] {
-    const localeChrono = getLocaleQuickAddChrono();
-    if (!localeChrono) return [getQuickAddChrono()];
-    return CONTAINS_LETTER_RE.test(text)
-        ? [localeChrono, getQuickAddChrono()]
-        : [getQuickAddChrono(), localeChrono];
-}
-
-
 function parseWholeTextResult(chronoInstance: chrono.Chrono, text: string, now: Date): chrono.ParsedResult | null {
     const results = chronoInstance.parse(text, { instant: now }, { forwardDate: true });
     const result = results[0];
@@ -456,25 +372,18 @@ export function parseCalendarDay(raw: string, now = new Date()): string | null {
         const date = new Date(text + 'T12:00:00');
         return isValid(date) && format(date, 'yyyy-MM-dd') === text ? text : null;
     }
-    for (const parser of orderedChronoInstances(text)) {
-        const result = parseWholeTextResult(parser, text, now);
-        if (!result || result.end) continue;
-        const parsed = resolveChronoDate(result, now, 'startOfDay');
-        if (parsed && !parsed.hasExplicitTime) return format(parsed.date, 'yyyy-MM-dd');
-    }
-    return null;
+    const result = parseWholeTextResult(getQuickAddChrono(), text, now);
+    if (!result || result.end) return null;
+    const parsed = resolveChronoDate(result, now, 'startOfDay');
+    return parsed && !parsed.hasExplicitTime ? format(parsed.date, 'yyyy-MM-dd') : null;
 }
 
 function parseNaturalDate(raw: string, now: Date, defaultTimeMode: DateDefaultTimeMode = 'now'): ParsedNaturalDate | null {
     const text = raw.trim();
     if (!text) return { date: buildDefaultDate(now, defaultTimeMode), hasExplicitTime: defaultTimeMode === 'now' };
 
-    for (const instance of orderedChronoInstances(text)) {
-        const result = parseWholeTextResult(instance, text, now);
-        const parsed = result && resolveChronoDate(result, now, defaultTimeMode);
-        if (parsed) return parsed;
-    }
-    return null;
+    const result = parseWholeTextResult(getQuickAddChrono(), text, now);
+    return result && resolveChronoDate(result, now, defaultTimeMode);
 }
 
 function formatDueDateValue(parsed: ParsedNaturalDate): string {
@@ -486,19 +395,15 @@ function findTrailingDateInResults(
     results: chrono.ParsedResult[],
     trimmed: string,
     now: Date,
-    language: Language,
 ): QuickAddDetectedDate | undefined {
     for (let index = results.length - 1; index >= 0; index -= 1) {
         const result = results[index];
         const matchedText = result.text.trim();
         const suffix = trimmed.slice(result.index + result.text.length);
         if (!matchedText || !TRAILING_DATE_SUFFIX_RE.test(suffix)) continue;
-        if (PURE_TIME_ONLY_RE.test(matchedText) || isBareMonthName(matchedText, language)) continue;
+        if (PURE_TIME_ONLY_RE.test(matchedText) || BARE_MONTH_RE.test(matchedText)) continue;
 
-        const beforeDate = trimmed.slice(0, result.index).replace(TRAILING_DATE_SEPARATOR_RE, '').trim();
-
-
-        const titleWithoutDate = stripTrailingDateIntroWords(beforeDate, getActiveLanguage());
+        const titleWithoutDate = trimmed.slice(0, result.index).replace(TRAILING_DATE_SEPARATOR_RE, '').trim();
         if (!titleWithoutDate) continue;
 
         const parsed = resolveChronoDate(result, now, 'now');
@@ -518,18 +423,8 @@ function detectTrailingDate(title: string, now: Date): QuickAddDetectedDate | un
     const trimmed = title.trim();
     if (!trimmed) return undefined;
 
-    const localeChrono = getLocaleQuickAddChrono();
-    let localeDetected: QuickAddDetectedDate | undefined;
-    if (localeChrono) {
-        const localeResults = localeChrono.parse(trimmed, { instant: now }, { forwardDate: true });
-        localeDetected = findTrailingDateInResults(localeResults, trimmed, now, getActiveLanguage());
-
-
-        if (localeDetected && CONTAINS_LETTER_RE.test(localeDetected.matchedText)) return localeDetected;
-    }
-
     const results = getQuickAddChrono().parse(trimmed, { instant: now }, { forwardDate: true });
-    return findTrailingDateInResults(results, trimmed, now, 'en') ?? localeDetected;
+    return findTrailingDateInResults(results, trimmed, now);
 }
 
 function stripToken(source: string, token: string): string {

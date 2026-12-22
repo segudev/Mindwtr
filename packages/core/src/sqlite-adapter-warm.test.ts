@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { openScratchSqlite } from './screen-parity.replay';
+import { openScratchSqlite } from './scratch-sqlite';
 import { SqliteAdapter, warmTaskRowEntries } from './sqlite-adapter';
 import type { AppData, Task } from './types';
 

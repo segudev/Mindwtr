@@ -1,11 +1,10 @@
-import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
 
-import { type Language, getSystemDefaultLanguage, getTranslationsSync, loadTranslations, loadStoredLanguageSync, saveStoredLanguageSync } from '@mindwtr/core';
+import { type Language, translate } from '@mindwtr/core';
 export type { Language };
 
 interface LanguageContextType {
     language: Language;
-    setLanguage: (lang: Language) => void;
     t: (key: string) => string;
     refreshRegionalFormats?: () => void;
 }
@@ -14,66 +13,14 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 
-export function getCurrentUiLanguage(): Language {
-    if (typeof localStorage === 'undefined') return 'en';
-    return loadStoredLanguageSync(localStorage, getSystemDefaultLanguage());
-}
-
-export function LanguageProvider({
-    children,
-    initialLanguage,
-    persistLanguage = true,
-}: {
-    children: React.ReactNode;
-    initialLanguage?: Language;
-    persistLanguage?: boolean;
-}) {
-    const isTest = import.meta.env.MODE === 'test' || import.meta.env.VITEST || process.env.NODE_ENV === 'test';
-    const [language, setLanguageState] = useState<Language>(() => {
-        if (isTest) return 'en';
-        return initialLanguage ?? getCurrentUiLanguage();
-    });
-    const [translationsMap, setTranslationsMap] = useState<Record<string, string>>({});
-    const [fallbackTranslations, setFallbackTranslations] = useState<Record<string, string>>(() => getTranslationsSync('en'));
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
     const [, setRegionalFormatRevision] = useState(0);
     const refreshRegionalFormats = useCallback(() => {
         setRegionalFormatRevision((revision) => revision + 1);
     }, []);
 
-    useEffect(() => {
-        if (isTest) return;
-        setLanguageState(initialLanguage ?? getCurrentUiLanguage());
-        if (!fallbackTranslations['app.name']) {
-            loadTranslations('en').then(setFallbackTranslations).catch(() => setFallbackTranslations({}));
-        }
-    }, [fallbackTranslations, initialLanguage, isTest]);
-
-    useEffect(() => {
-        if (isTest) return;
-        let active = true;
-        loadTranslations(language).then((map) => {
-            if (active) setTranslationsMap(map);
-        }).catch(() => {
-            if (active) setTranslationsMap({});
-        });
-        return () => {
-            active = false;
-        };
-    }, [isTest, language]);
-
-    const setLanguage = (lang: Language) => {
-        if (persistLanguage && typeof localStorage !== 'undefined') {
-            saveStoredLanguageSync(localStorage, lang);
-        }
-        setLanguageState(lang);
-    };
-
-    const t = (key: string): string => {
-        return translationsMap[key] || fallbackTranslations[key] || key;
-    };
-
     return (
-        <LanguageContext.Provider value={{ language, setLanguage, t, refreshRegionalFormats }}>
+        <LanguageContext.Provider value={{ language: 'en', t: translate, refreshRegionalFormats }}>
             {children}
         </LanguageContext.Provider>
     );
@@ -87,7 +34,3 @@ export function useLanguage() {
     return context;
 }
 
-
-export function useDocumentationLanguage(): Language {
-    return useContext(LanguageContext)?.language ?? 'en';
-}

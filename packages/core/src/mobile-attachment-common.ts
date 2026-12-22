@@ -1,6 +1,3 @@
-
-
-
 import type { Attachment } from './types';
 import { applyAttachmentContentStat, bumpAttachmentContentRevision, checkAttachmentContentChange, isStaleCopyOfRemoteWinner, logUninstalledRemoteWinner } from './attachment-change-detection';
 import { computeSha256Hex, isSha256Hex } from './attachment-hash';
@@ -15,52 +12,17 @@ import {
   type AttachmentTransferLifecycleOptions,
   type AttachmentTransferResult,
 } from './attachment-transfer';
-import { bytesToBase64 } from './base64-bytes';
 import { MAX_DOWNLOAD_BYTES, ResponseTooLargeError } from './http-utils';
 import { encryptSyncArtifact, inspectSyncArtifact, SyncCryptoUnsupportedError, type SyncCryptoPrimitives, type SyncKeyMaterial } from './sync-crypto';
 import { buildSyncEncryptionRemoteReadExtra, SYNC_ENCRYPTION_LOG_EVENTS, type SyncEncryptionRemoteReadLogInput } from './sync-encryption-diagnostics';
 import { assertSyncAttachmentEncryptionPosture, decryptRemoteArtifactOrThrow, SyncEncryptionPartlyEncryptedError, SyncEncryptionTerminalError } from './sync-encryption';
-import { applyDefaultWebdavUserAgent, WebDavRemoteWriteConflictError } from './webdav';
-import { assertMobileWebdavConnection } from './mobile-sync-utils';
-import { DEFAULT_ATTACHMENT_CONTENT_TYPE, isHttpAttachmentUri, type MobileAttachmentFiles, type MobileAttachmentFileSystemPort } from './mobile-attachment-files';
+import { isHttpAttachmentUri, type MobileAttachmentFiles, type MobileAttachmentFileSystemPort } from './mobile-attachment-files';
 import type { AttachmentFileInstallResult, MobileAttachmentInstaller } from './mobile-attachment-installer';
 import type { MobileSyncEncryptionPort } from './mobile-sync-service';
 
 const DOWNLOAD_READ_CHUNK_BYTES = 64 * 1024;
-const WEBDAV_STREAM_UPLOAD_TIMEOUT_MS = 30_000;
-
 
 export const CLOUD_ATTACHMENT_PRESENCE_MAX_CHECKS_PER_PASS = 200;
-
-const encodeBase64Utf8 = (value: string): string => {
-  const Encoder = typeof TextEncoder === 'function' ? TextEncoder : undefined;
-  if (Encoder) {
-    return bytesToBase64(new Encoder().encode(value));
-  }
-  try {
-    const encoded = encodeURIComponent(value);
-    const bytes: number[] = [];
-    for (let i = 0; i < encoded.length; i += 1) {
-      const ch = encoded[i];
-      if (ch === '%') {
-        const hex = encoded.slice(i + 1, i + 3);
-        bytes.push(Number.parseInt(hex, 16));
-        i += 2;
-      } else {
-        bytes.push(ch.charCodeAt(0));
-      }
-    }
-    return bytesToBase64(new Uint8Array(bytes));
-  } catch {
-    const bytes = new Uint8Array(value.split('').map((ch) => ch.charCodeAt(0) & 0xff));
-    return bytesToBase64(bytes);
-  }
-};
-
-const buildBasicAuthHeader = (username?: string, password?: string): string | null => {
-  if (!username && !password) return null;
-  return `Basic ${encodeBase64Utf8(`${username || ''}:${password || ''}`)}`;
-};
 
 export const createAttachmentAbortError = (
   message = 'Attachment sync aborted',
@@ -73,9 +35,6 @@ export const createAttachmentAbortError = (
   return error;
 };
 
-const createUploadAbortError = (signal?: AbortSignal): Error =>
-  createAttachmentAbortError('Attachment upload aborted', signal);
-
 export const assertAttachmentSyncNotAborted = (signal?: AbortSignal): void => {
   if (!signal?.aborted) return;
   throw createAttachmentAbortError('Attachment sync aborted', signal);
@@ -84,11 +43,6 @@ export const assertAttachmentSyncNotAborted = (signal?: AbortSignal): void => {
 export const isAttachmentSyncAbortError = (error: unknown, signal?: AbortSignal): boolean => (
   Boolean(signal?.aborted) || (error instanceof Error && error.name === 'AbortError')
 );
-
-const assertUploadNotAborted = (signal?: AbortSignal): void => {
-  if (!signal?.aborted) return;
-  throw createUploadAbortError(signal);
-};
 
 const assertAttachmentDownloadSize = (size: number): void => {
   if (!Number.isFinite(size) || size < 0 || size > MAX_DOWNLOAD_BYTES) {
@@ -116,7 +70,6 @@ const snapshotsMatch = (
 const isInstallerUnavailableError = (error: unknown): boolean => error instanceof Error
   && (error as Error & { code?: unknown }).code === 'ATTACHMENT_FILE_INSTALLER_UNAVAILABLE';
 
-
 const installStagedDownloadWithoutNativeInstaller = (
   stagedPath: string,
 ): AttachmentFileInstallResult => ({ status: 'conflict', preservedPath: stagedPath });
@@ -137,7 +90,6 @@ export type PreparedPlaintextDownloadInput = Readonly<{
   sha256: string;
   size: number;
 }>;
-
 
 export type PreparedPlaintextDownloadSource = Readonly<{
   kind: 'prepared-source';
@@ -167,7 +119,6 @@ const isPreparedPlaintextDownloadSource = (value: unknown): value is PreparedPla
     && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(source.sourceToken);
 };
 
-
 export const resolveAttachmentDownloadTargetPath = (
   attachment: Attachment,
   fallbackTargetPath: string,
@@ -189,14 +140,6 @@ export class StreamedUploadCancellationUnconfirmedError extends Error {
   }
 }
 
-const cancelUploadTask = async (task: unknown): Promise<void> => {
-  const cancelAsync = (task as { cancelAsync?: unknown } | null)?.cancelAsync;
-  if (typeof cancelAsync !== 'function') {
-    throw new Error('Native upload task has no cancellation API');
-  }
-  await cancelAsync.call(task);
-};
-
 export type BespokeAttachmentRemoteWinnerCheck =
   | { kind: 'none'; metadataChanged: boolean }
   | { kind: 'local-edit-race'; metadataChanged: false }
@@ -204,15 +147,12 @@ export type BespokeAttachmentRemoteWinnerCheck =
 
 export type MobileAttachmentUploadProgressEvent = { totalBytesSent?: number; totalBytesExpectedToSend?: number };
 
-
 export type MobileAttachmentUploadTask = {
   uploadAsync(): Promise<unknown>;
   cancelAsync?(): Promise<unknown>;
 };
 
-
 export type MobileAttachmentUploadPort = {
-
 
   createUploadTask(
     url: string,
@@ -229,12 +169,10 @@ export type MobileAttachmentCommonHost = {
   encryption: Pick<MobileSyncEncryptionPort, 'logSyncEncryptionEvent' | 'getSyncEncryptionStatus'>;
   installer: Pick<MobileAttachmentInstaller, 'installAttachmentFileGeneration'>;
 
-
   installerMayBeMissing(): boolean;
 
   timersPaused(): boolean;
   uploads: MobileAttachmentUploadPort;
-
 
   preparePlaintextDownload?: (
     input: PreparedPlaintextDownloadInput,
@@ -249,14 +187,12 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
   let uploadSnapshotSequence = 0;
   let downloadStageSequence = 0;
 
-
   const logAttachmentByteRemoteRead = (input: SyncEncryptionRemoteReadLogInput): void => {
     void host.encryption.logSyncEncryptionEvent(SYNC_ENCRYPTION_LOG_EVENTS.remoteRead, buildSyncEncryptionRemoteReadExtra(input));
   };
 
   const assertEncryptionPosture = async (material: SyncKeyMaterial | null | undefined): Promise<void> =>
     assertSyncAttachmentEncryptionPosture(await host.encryption.getSyncEncryptionStatus(), material);
-
 
   const sealAttachmentBytesForUpload = async (
     bytes: Uint8Array,
@@ -272,7 +208,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     return bytes;
   };
 
-
   const openAttachmentBytesFromDownload = async (
     bytes: Uint8Array,
     material: SyncKeyMaterial | null | undefined,
@@ -280,7 +215,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
   ): Promise<Uint8Array> => {
     await assertEncryptionPosture(material);
     if (!material) {
-
 
       if (inspectSyncArtifact(bytes).kind !== 'plaintext') {
         logAttachmentByteRemoteRead({ artifact: artifact ?? '', exists: true, kind: 'encrypted', decision: 'no-key' });
@@ -336,7 +270,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     };
   };
 
-
   const copyAttachmentDownloadToStage = async (
     attachment: Attachment,
     attachmentsDir: string,
@@ -373,7 +306,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     }
   };
 
-
   const readAttachmentDownloadStageBytes = async (
     stagedPath: string,
   ): Promise<Uint8Array> => {
@@ -401,7 +333,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     }
     return bytes;
   };
-
 
   const installStagedAttachmentDownload = async ({
     attachment,
@@ -442,7 +373,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
         );
       } catch (error) {
 
-
         if (!isInstallerUnavailableError(error) || !host.installerMayBeMissing()) throw error;
         nativeInstallStarted = false;
         result = installStagedDownloadWithoutNativeInstaller(stagedPath);
@@ -470,7 +400,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
       throw error;
     }
   };
-
 
   const installAttachmentDownloadBytes = async (
     attachment: Attachment,
@@ -501,7 +430,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
       expectedStagedHash,
     });
   };
-
 
   const prepareAttachmentDownloadBytes = preparePlaintextDownload ? async (
     attachment: Attachment,
@@ -604,14 +532,12 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     }
   };
 
-
   const createMobileAttachmentUploadSnapshot: NonNullable<
     AttachmentTransferLifecycleOptions['createUploadSnapshot']
   > = async (sourcePath, attachment) => createMobileAttachmentUploadSnapshotWithLimit(
     sourcePath,
     attachment,
   );
-
 
   async function runMobileAttachmentLifecycle(
     options: Omit<
@@ -632,7 +558,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
       requireUploadSnapshot: true,
     });
   }
-
 
   const prepareBespokeAttachmentContentCandidate = async (
     attachment: Attachment,
@@ -679,7 +604,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     if (!check.hash) return false;
     if (isStaleCopyOfRemoteWinner(attachment, check.hash)) {
 
-
       logUninstalledRemoteWinner(attachment);
       return false;
     }
@@ -688,7 +612,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     attachment.pendingContentUpload = true;
     return true;
   };
-
 
   const pendingBespokeAttachmentContentStillMatches = async (
     attachment: Attachment,
@@ -707,7 +630,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     }
     return true;
   };
-
 
   const checkBespokeAttachmentRemoteWinner = async (
     attachment: Attachment,
@@ -766,7 +688,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     };
   };
 
-
   const refreshBespokeAttachmentDownloadedContentStat = async (
     attachment: Attachment,
     localPath: string,
@@ -790,7 +711,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     applyAttachmentContentStat(attachment, restat, expectedRemoteHash);
     return true;
   };
-
 
   const migrateAttachmentsLocallyBeforeSync = async (
     attachmentsById: Map<string, Attachment>,
@@ -829,11 +749,9 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     return patches;
   };
 
-
   const reconcileRemoteAttachmentPresence = async (options: {
     label: string;
     attachmentsById: Map<string, Attachment>;
-
 
     createProbe: () => Promise<((attachment: Attachment) => Promise<boolean | null>) | null>;
     recordPatch: (attachment: Attachment) => void;
@@ -873,7 +791,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     assertAttachmentSyncNotAborted(signal);
     if (ms <= 0) return;
 
-
     if (host.timersPaused()) return;
     if (!signal) {
       await new Promise((resolve) => setTimeout(resolve, ms));
@@ -895,147 +812,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
       }, ms);
       signal.addEventListener('abort', onAbort, { once: true });
     });
-  };
-
-  const runUploadTask = async <T,>(
-    task: { uploadAsync: () => Promise<T> },
-    signal?: AbortSignal,
-    timeoutMs?: number,
-    timeoutMessage = 'Streamed upload timed out',
-  ): Promise<T> => {
-    await assertEncryptionPosture(null);
-    assertUploadNotAborted(signal);
-    if (!signal && timeoutMs === undefined) {
-      return task.uploadAsync();
-    }
-
-    return await new Promise<T>((resolve, reject) => {
-      let settled = false;
-      let cancellationStarted = false;
-      let cancellationCause: Error | null = null;
-      let cancellationState:
-        | { state: 'pending' }
-        | { state: 'confirmed' }
-        | { state: 'failed'; error: unknown } = { state: 'pending' };
-      let onAbort: (() => void) | null = null;
-      let timeoutId: ReturnType<typeof setTimeout> | null = null;
-      const uploadOutcome = Promise.resolve().then(() => task.uploadAsync()).then(
-        (value) => ({ state: 'fulfilled', value } as const),
-        (error) => ({ state: 'rejected', error } as const),
-      );
-      const cleanupTriggers = () => {
-        if (timeoutId !== null) clearTimeout(timeoutId);
-        timeoutId = null;
-        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
-        onAbort = null;
-      };
-      const finish = (fn: () => void) => {
-        if (settled) return;
-        settled = true;
-        cleanupTriggers();
-        fn();
-      };
-      const beginCancellation = (cause: Error) => {
-        if (settled || cancellationStarted) return;
-        cancellationStarted = true;
-        cancellationCause = cause;
-        cleanupTriggers();
-        void cancelUploadTask(task).then(
-          () => { cancellationState = { state: 'confirmed' }; },
-          (error) => { cancellationState = { state: 'failed', error }; },
-        );
-
-
-      };
-      onAbort = () => beginCancellation(createUploadAbortError(signal));
-
-      signal?.addEventListener('abort', onAbort, { once: true });
-
-
-      if (timeoutMs !== undefined && !host.timersPaused()) {
-        timeoutId = setTimeout(() => {
-          beginCancellation(new Error(timeoutMessage));
-        }, timeoutMs);
-      }
-      void uploadOutcome.then((outcome) => {
-        if (!cancellationStarted) {
-          if (outcome.state === 'fulfilled') finish(() => resolve(outcome.value));
-          else finish(() => reject(outcome.error));
-          return;
-        }
-
-        const cause = cancellationCause ?? new Error('Streamed upload cancelled');
-        if (cancellationState.state === 'confirmed') {
-          finish(() => reject(cause));
-          return;
-        }
-        const cancellationError = cancellationState.state === 'failed'
-          ? cancellationState.error
-          : new Error('Native upload cancellation did not acknowledge before the upload terminated');
-        finish(() => reject(new StreamedUploadCancellationUnconfirmedError(cause, cancellationError)));
-      });
-    });
-  };
-
-  const createProgressListener = (
-    onProgress: ((sent: number, total: number) => void) | undefined,
-    totalBytes: number | undefined,
-  ) => (event: MobileAttachmentUploadProgressEvent) => {
-    if (!onProgress) return;
-    const sent = Number(event.totalBytesSent ?? 0);
-    const expected = Number(event.totalBytesExpectedToSend ?? totalBytes ?? 0);
-    if (expected > 0) {
-      onProgress(sent, expected);
-    }
-  };
-
-  const uploadWebdavFileWithFileSystem = async (
-    url: string,
-    fileUri: string,
-    contentType: string,
-    username: string,
-    password: string,
-    allowInsecureHttp: boolean | undefined,
-    onProgress?: (sent: number, total: number) => void,
-    totalBytes?: number,
-    signal?: AbortSignal,
-    expectedEtag: string | null | undefined = undefined,
-    timeoutMs = WEBDAV_STREAM_UPLOAD_TIMEOUT_MS,
-  ): Promise<boolean> => {
-
-
-    assertMobileWebdavConnection(url, allowInsecureHttp);
-    await assertEncryptionPosture(null);
-    assertUploadNotAborted(signal);
-    if (!fileUri.startsWith('file://')) return false;
-
-
-    if (expectedEtag !== null) return false;
-
-    const authHeader = buildBasicAuthHeader(username, password);
-    const headers: Record<string, string> = applyDefaultWebdavUserAgent({
-      'Content-Type': contentType || DEFAULT_ATTACHMENT_CONTENT_TYPE,
-      'If-None-Match': '*',
-    });
-    if (authHeader) headers.Authorization = authHeader;
-
-
-    const task = host.uploads.createUploadTask(
-      url,
-      fileUri,
-      { httpMethod: 'PUT', headers },
-      createProgressListener(onProgress, totalBytes),
-    );
-    if (!task || typeof task.uploadAsync !== 'function') return false;
-    const result = await runUploadTask(task, signal, timeoutMs, 'WebDAV streamed upload timed out');
-    const status = Number((result as { status?: number } | null)?.status ?? 0);
-    if (status && (status < 200 || status >= 300)) {
-      if (status === 409 || status === 412) throw new WebDavRemoteWriteConflictError(status);
-      const error = new Error(`WebDAV File PUT failed (${status})`);
-      (error as { status?: number }).status = status;
-      throw error;
-    }
-    return true;
   };
 
   return {
@@ -1060,7 +836,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     migrateAttachmentsLocallyBeforeSync,
     reconcileRemoteAttachmentPresence,
     waitForAttachmentSyncDelay,
-    uploadWebdavFileWithFileSystem,
   };
 };
 

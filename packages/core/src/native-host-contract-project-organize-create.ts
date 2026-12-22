@@ -1,5 +1,4 @@
-import type { NativeHostResult } from './native-host-contract';
-import { createOrganizeDestinationCreateMethods, readOrganizeDestinationCreateEnvelope, organizeDestinationCreateAuthorityMatches,
+import {  readOrganizeDestinationCreateEnvelope, organizeDestinationCreateAuthorityMatches,
     type NativeInboxOrganizeDestinationCreatePrepared, type NativeInboxOrganizeDestinationCreateResult } from './native-host-contract-inbox-organize-create';
 import type { NativeProjectTasksMoveParams } from './native-host-contract-project-bulk-status';
 import type { BulkOrganizeDraft } from './task-list-bulk-actions';
@@ -12,15 +11,6 @@ export type NativeProjectOrganizeDestinationCreatePrepared = Omit<NativeInboxOrg
 export type NativeProjectOrganizeDestinationCreateEnvelope = { request: NativeProjectOrganizeDestinationCreateRequest; prepared: NativeProjectOrganizeDestinationCreatePrepared };
 export type NativeProjectOrganizeDestinationCreatePreparation = { kind: 'prepared'; prepared: NativeProjectOrganizeDestinationCreatePrepared };
 
-export function createProjectOrganizeDestinationCreateMethods(deps: Parameters<typeof createOrganizeDestinationCreateMethods>[0]) {
-    const methods = createOrganizeDestinationCreateMethods(deps, 'project');
-    return {
-        prepareProjectOrganizeDestinationCreate: (input: NativeProjectOrganizeDestinationCreateRequest) => methods.prepareOrganizeDestinationCreate(input) as Promise<NativeHostResult<NativeProjectOrganizeDestinationCreatePreparation>>,
-        validatePreparedProjectOrganizeDestinationCreate: (input: NativeProjectOrganizeDestinationCreateEnvelope) => methods.validatePreparedOrganizeDestinationCreate(input),
-        projectOrganizeDestinationCreateOutcome: (input: NativeProjectOrganizeDestinationCreateEnvelope) => methods.organizeDestinationCreateOutcome(input),
-        commitPreparedProjectOrganizeDestinationCreate: (input: NativeProjectOrganizeDestinationCreateEnvelope) => methods.commitPreparedOrganizeDestinationCreate(input),
-    };
-}
 referenceBatchModules.projectOrganizeCreate = input => {
     const prepared = input as NativeProjectOrganizeDestinationCreatePrepared;
     return { validateEnvelope: () => Boolean(readOrganizeDestinationCreateEnvelope({ request: prepared.request, prepared }, 'project')),

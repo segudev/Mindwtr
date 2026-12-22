@@ -1,5 +1,5 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
-import { getWorkspaceCache } from '../lib/workspace-cache';
+import { getLocalStorage } from '../lib/local-storage';
 
 type SanitizePersistedViewState<T> = (value: unknown, fallback: T) => T;
 
@@ -8,7 +8,7 @@ function readPersistedViewState<T>(
     fallback: T,
     sanitize?: SanitizePersistedViewState<T>
 ): T {
-    const storage = getWorkspaceCache();
+    const storage = getLocalStorage();
     if (!storage) return fallback;
     try {
         const raw = storage.getItem(storageKey);
@@ -21,7 +21,7 @@ function readPersistedViewState<T>(
 }
 
 function savePersistedViewState<T>(storageKey: string, value: T) {
-    const storage = getWorkspaceCache();
+    const storage = getLocalStorage();
     if (!storage) return;
     try {
         storage.setItem(storageKey, JSON.stringify(value));

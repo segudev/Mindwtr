@@ -2,27 +2,14 @@ import type { CloudProvider } from './sync-client-helpers';
 import { noteSyncBackendActivated } from './sync-activation-history';
 import type { SyncBackend } from './sync-service-utils';
 
-
 export type SyncConfigurationCandidate = {
     backend: SyncBackend;
     syncPath?: string;
 
     syncPathBookmark?: string | null;
-    webdav?: CandidateWebDavConfiguration;
     cloudProvider?: CloudProvider;
     cloud?: CandidateCloudConfiguration;
 
-
-    dropboxCredentialHandle?: string;
-};
-
-export type CandidateWebDavConfiguration = {
-    url: string;
-    username: string;
-    password?: string;
-    hasPassword?: boolean;
-    allowInsecureHttp?: boolean;
-    allowWeakFingerprint?: boolean;
 };
 
 export type CandidateCloudConfiguration = {
@@ -34,14 +21,6 @@ export type CandidateCloudConfiguration = {
 
 export type SecretAuthority = 'known' | 'opaque';
 
-export type PersistedWebDavConfiguration = Omit<CandidateWebDavConfiguration, 'password' | 'hasPassword'> & {
-    password: string | null;
-    passwordAuthority: SecretAuthority;
-    hasPassword: boolean | null;
-    allowInsecureHttp: boolean;
-    allowWeakFingerprint: boolean;
-};
-
 export type PersistedCloudConfiguration = Omit<CandidateCloudConfiguration, 'token'> & {
     token: string | null;
     tokenAuthority: SecretAuthority;
@@ -49,17 +28,11 @@ export type PersistedCloudConfiguration = Omit<CandidateCloudConfiguration, 'tok
     rememberToken: boolean;
 };
 
-type WritableWebDavConfiguration = Omit<PersistedWebDavConfiguration, 'password' | 'passwordAuthority' | 'hasPassword'> & {
-    password: string;
-    hasPassword: boolean;
-};
-
 type WritableCloudConfiguration = Omit<PersistedCloudConfiguration, 'token' | 'tokenAuthority'> & {
     token: string;
 };
 
 export type SyncConfigurationSecretRequirements = {
-    requireWebdavPassword?: boolean;
     requireCloudToken?: boolean;
 };
 
@@ -68,14 +41,12 @@ export type PersistedSyncConfiguration = {
     syncPath: string;
 
     syncPathBookmark?: string | null;
-    webdav: PersistedWebDavConfiguration;
     cloudProvider: CloudProvider;
     cloud: PersistedCloudConfiguration;
 };
 
 export type SyncConfigurationPort = {
     beforeActivation?: (backend: SyncConfigurationCandidate['backend']) => Promise<void>;
-    recoverDropboxCredentialsBeforeConfiguration: () => Promise<void>;
     readConfiguration: (
         requirements?: SyncConfigurationSecretRequirements,
     ) => Promise<PersistedSyncConfiguration>;
@@ -85,21 +56,9 @@ export type SyncConfigurationPort = {
         bookmark?: string | null,
     ) => Promise<{ success: boolean; path: string; error?: string }>;
     clearSyncPath: () => Promise<void>;
-    writeWebDav: (config: WritableWebDavConfiguration) => Promise<void>;
     writeCloud: (config: WritableCloudConfiguration) => Promise<void>;
     writeCloudProvider: (provider: CloudProvider) => Promise<void>;
-    promoteDropboxCredentials: (credentialHandle: string) => Promise<void>;
-    discardDropboxCredentials: (credentialHandle: string) => Promise<void>;
-    rollbackDropboxCredentials: (credentialHandle: string) => Promise<void>;
-    finalizeDropboxCredentials: (credentialHandle: string) => Promise<void>;
 };
-
-export type SyncConfigurationCommitResult = {
-    committed: true;
-    cleanupPending: boolean;
-    handleFinalized: boolean;
-};
-
 
 export class SyncConfigurationDisabledError extends Error {
     readonly syncRemainsDisabled = true;
@@ -118,36 +77,24 @@ const errorMessage = (error: unknown): string => {
 
 type TouchedTransportFields = {
     syncPath: boolean;
-    webdav: boolean;
     cloud: boolean;
     cloudProvider: boolean;
 };
 
 const createTouchedTransportFields = (): TouchedTransportFields => ({
     syncPath: false,
-    webdav: false,
     cloud: false,
     cloudProvider: false,
 });
-
 
 const getCandidateSecretRequirements = (
     candidate: SyncConfigurationCandidate,
     previous: PersistedSyncConfiguration,
 ): SyncConfigurationSecretRequirements => ({
-    requireWebdavPassword: candidate.backend === 'webdav'
-        && !candidate.webdav?.password?.trim()
-        && (
-            previous.backend === 'webdav'
-            || Boolean(previous.webdav.url.trim())
-            || Boolean(previous.webdav.username.trim())
-            || previous.webdav.hasPassword === true
-        ),
-    requireCloudToken: candidate.backend === 'cloud'
-        && (candidate.cloudProvider ?? 'selfhosted') === 'selfhosted'
+    requireCloudToken: (candidate.backend === 'cloud')
         && !candidate.cloud?.token?.trim()
         && (
-            (previous.backend === 'cloud' && previous.cloudProvider === 'selfhosted')
+            (previous.backend === 'cloud')
             || Boolean(previous.cloud.url.trim())
             || previous.cloud.rememberToken
             || (
@@ -156,16 +103,6 @@ const getCandidateSecretRequirements = (
             )
         ),
 });
-
-const webdavSecretMatches = (
-    actual: PersistedWebDavConfiguration,
-    expected: PersistedWebDavConfiguration,
-): boolean => {
-    if (expected.passwordAuthority === 'opaque') return true;
-    return actual.passwordAuthority === 'known'
-        && actual.password === expected.password
-        && actual.hasPassword === expected.hasPassword;
-};
 
 const cloudSecretMatches = (
     actual: PersistedCloudConfiguration,
@@ -188,15 +125,6 @@ const markChangedTransportFields = (
         touched.syncPath = true;
     }
     if (
-        actual.webdav.url !== expected.webdav.url
-        || actual.webdav.username !== expected.webdav.username
-        || !webdavSecretMatches(actual.webdav, expected.webdav)
-        || actual.webdav.allowInsecureHttp !== expected.webdav.allowInsecureHttp
-        || actual.webdav.allowWeakFingerprint !== expected.webdav.allowWeakFingerprint
-    ) {
-        touched.webdav = true;
-    }
-    if (
         actual.cloud.url !== expected.cloud.url
         || !cloudSecretMatches(actual.cloud, expected.cloud)
         || actual.cloud.allowInsecureHttp !== expected.cloud.allowInsecureHttp
@@ -215,11 +143,6 @@ const configurationMatches = (
     && actual.syncPath === expected.syncPath
     && (actual.syncPathBookmark ?? null) === (expected.syncPathBookmark ?? null)
     && actual.cloudProvider === expected.cloudProvider
-    && actual.webdav.url === expected.webdav.url
-    && actual.webdav.username === expected.webdav.username
-    && webdavSecretMatches(actual.webdav, expected.webdav)
-    && actual.webdav.allowInsecureHttp === expected.webdav.allowInsecureHttp
-    && actual.webdav.allowWeakFingerprint === expected.webdav.allowWeakFingerprint
     && actual.cloud.url === expected.cloud.url
     && cloudSecretMatches(actual.cloud, expected.cloud)
     && actual.cloud.allowInsecureHttp === expected.cloud.allowInsecureHttp
@@ -242,7 +165,6 @@ const restoreLastProvenConfiguration = async (
     previous: PersistedSyncConfiguration,
     dependencies: SyncConfigurationPort,
     options: {
-        reactivatePreviousBackend: boolean;
         requirements: SyncConfigurationSecretRequirements;
         touched: TouchedTransportFields;
     },
@@ -256,7 +178,6 @@ const restoreLastProvenConfiguration = async (
         }
     };
 
-
     try {
         await ensureBackendDisabled(dependencies, {});
     } catch (error) {
@@ -265,7 +186,6 @@ const restoreLastProvenConfiguration = async (
             `Previous sync settings were not restored because sync could not be durably disabled. ${errorMessage(error)}`,
         );
     }
-
 
     if (options.touched.syncPath) {
         if (previous.syncPath) {
@@ -279,34 +199,10 @@ const restoreLastProvenConfiguration = async (
             await attempt('clear file path', () => dependencies.clearSyncPath());
         }
     }
-    if (options.touched.webdav) {
-        if (previous.webdav.passwordAuthority !== 'known' || previous.webdav.password === null) {
-            const cleanOpaquePrior = previous.backend !== 'webdav'
-                && !previous.webdav.url.trim()
-                && !previous.webdav.username.trim()
-                && previous.webdav.hasPassword !== true;
-            if (!cleanOpaquePrior) {
-                failures.push('restore WebDAV config: previous password is opaque');
-            } else {
-                await attempt('restore empty WebDAV config', () => dependencies.writeWebDav({
-                    ...previous.webdav,
-                    password: '',
-                    hasPassword: false,
-                }));
-            }
-        } else {
-            const previousPassword = previous.webdav.password;
-            await attempt('restore WebDAV config', () => dependencies.writeWebDav({
-                ...previous.webdav,
-                password: previousPassword,
-                hasPassword: previous.webdav.hasPassword === true,
-            }));
-        }
-    }
     if (options.touched.cloud) {
         if (previous.cloud.tokenAuthority !== 'known' || previous.cloud.token === null) {
             const cleanOpaquePrior = !(
-                previous.backend === 'cloud' && previous.cloudProvider === 'selfhosted'
+                previous.backend === 'cloud'
             )
                 && !previous.cloud.url.trim()
                 && !previous.cloud.rememberToken;
@@ -342,7 +238,6 @@ const restoreLastProvenConfiguration = async (
 
     if (
         failures.length === 0
-        && options.reactivatePreviousBackend
         && previous.backend !== 'off'
     ) {
         await attempt('reactivate previous backend', () => dependencies.writeBackend(previous.backend));
@@ -355,7 +250,6 @@ const restoreLastProvenConfiguration = async (
     }
 
     if (failures.length > 0) {
-
 
         await attempt('keep sync disabled', () => dependencies.writeBackend('off'));
         throw new SyncConfigurationDisabledError(`Previous sync settings could not be fully restored; sync remains disabled. ${failures.join('; ')}`);
@@ -378,52 +272,20 @@ const writeCandidateTransport = async (
         return { ...previous, backend: 'off', syncPath: result.path, syncPathBookmark: bookmark };
     }
 
-    if (candidate.backend === 'webdav') {
-        if (!candidate.webdav) throw new Error('WebDAV configuration is required');
-        const candidatePassword = candidate.webdav.password?.trim();
-        if (
-            previous.webdav.passwordAuthority === 'opaque'
-            && !candidatePassword
-        ) {
-            throw new Error('A WebDAV password is required because no prior password is available');
-        }
-        const password = candidatePassword
-            || (previous.webdav.passwordAuthority === 'known' ? previous.webdav.password : '')
-            || '';
-        const webdav: PersistedWebDavConfiguration = {
-            ...candidate.webdav,
-            password,
-            passwordAuthority: 'known',
-            hasPassword: Boolean(password),
-            allowInsecureHttp: candidate.webdav.allowInsecureHttp
-                ?? previous.webdav.allowInsecureHttp,
-            allowWeakFingerprint: candidate.webdav.allowWeakFingerprint
-                ?? previous.webdav.allowWeakFingerprint,
-        };
-        touched.webdav = true;
-        await dependencies.writeWebDav({
-            ...webdav,
-            password,
-            hasPassword: Boolean(password),
-        });
-        return { ...previous, backend: 'off', webdav };
-    }
-
     if (candidate.backend === 'cloud') {
         const provider = candidate.cloudProvider ?? 'selfhosted';
-        if (provider === 'selfhosted') {
-            if (!candidate.cloud) throw new Error('Self-hosted configuration is required');
-            const candidateToken = candidate.cloud.token?.trim();
-            if (
+        if (!candidate.cloud) throw new Error('Self-hosted configuration is required');
+const candidateToken = candidate.cloud.token?.trim();
+if (
                 previous.cloud.tokenAuthority === 'opaque'
                 && !candidateToken
             ) {
                 throw new Error('A self-hosted token is required because no prior token is available');
             }
-            const token = candidateToken
+const token = candidateToken
                 || (previous.cloud.tokenAuthority === 'known' ? previous.cloud.token : '')
                 || '';
-            const cloud: PersistedCloudConfiguration = {
+const cloud: PersistedCloudConfiguration = {
                 ...candidate.cloud,
                 token,
                 tokenAuthority: 'known',
@@ -432,17 +294,12 @@ const writeCandidateTransport = async (
                 rememberToken: candidate.cloud.rememberToken
                     ?? previous.cloud.rememberToken,
             };
-            touched.cloud = true;
-            await dependencies.writeCloud({ ...cloud, token });
-            touched.cloudProvider = true;
-            await dependencies.writeCloudProvider(provider);
-            return { ...previous, backend: 'off', cloudProvider: provider, cloud };
-        }
-        touched.cloudProvider = true;
-        await dependencies.writeCloudProvider(provider);
-        return { ...previous, backend: 'off', cloudProvider: provider };
+touched.cloud = true;
+await dependencies.writeCloud({ ...cloud, token });
+touched.cloudProvider = true;
+await dependencies.writeCloudProvider(provider);
+return { ...previous, backend: 'off', cloudProvider: provider, cloud };
     }
-
 
     if (candidate.cloudProvider) {
         touched.cloudProvider = true;
@@ -452,37 +309,18 @@ const writeCandidateTransport = async (
     return { ...previous, backend: 'off' };
 };
 
-
 export async function commitProvenSyncConfiguration(
     candidate: SyncConfigurationCandidate,
     dependencies: SyncConfigurationPort,
-): Promise<SyncConfigurationCommitResult> {
-    const credentialHandle = candidate.dropboxCredentialHandle?.trim() || null;
-    if (
-        credentialHandle
-        && (candidate.backend !== 'cloud' || candidate.cloudProvider !== 'dropbox')
-    ) {
-        throw new Error('A staged Dropbox credential can only activate the Dropbox backend');
-    }
-
-
-    if (!credentialHandle) {
-        await dependencies.recoverDropboxCredentialsBeforeConfiguration();
-    }
+): Promise<void> {
     const tolerantPrevious = await dependencies.readConfiguration();
     const requirements = getCandidateSecretRequirements(candidate, tolerantPrevious);
-    const previous = requirements.requireWebdavPassword || requirements.requireCloudToken
+    const previous = requirements.requireCloudToken
         ? await dependencies.readConfiguration(requirements)
         : tolerantPrevious;
     const touched = createTouchedTransportFields();
     let verificationRequirements = requirements;
-    let candidateMutationStarted = false;
-    let credentialPromotionAttempted = false;
-
     try {
-
-
-        candidateMutationStarted = true;
         const initialDisabled = await ensureBackendDisabled(dependencies, requirements);
         const expectedInitialDisabled = { ...previous, backend: 'off' as const };
         if (!configurationMatches(initialDisabled, expectedInitialDisabled)) {
@@ -491,21 +329,11 @@ export async function commitProvenSyncConfiguration(
         }
         const expectedDisabled = await writeCandidateTransport(candidate, previous, dependencies, touched);
         verificationRequirements = {
-            requireWebdavPassword: requirements.requireWebdavPassword || touched.webdav,
             requireCloudToken: requirements.requireCloudToken || touched.cloud,
         };
         const persistedDisabled = await dependencies.readConfiguration(verificationRequirements);
         if (!configurationMatches(persistedDisabled, expectedDisabled)) {
             throw new Error('Persisted sync settings did not match the proven candidate');
-        }
-
-        if (credentialHandle) {
-            credentialPromotionAttempted = true;
-            await dependencies.promoteDropboxCredentials(credentialHandle);
-            const persistedAfterPromotion = await dependencies.readConfiguration(verificationRequirements);
-            if (!configurationMatches(persistedAfterPromotion, expectedDisabled)) {
-                throw new Error('Dropbox credentials were promoted while sync was not durably disabled');
-            }
         }
 
         await dependencies.beforeActivation?.(candidate.backend);
@@ -519,29 +347,11 @@ export async function commitProvenSyncConfiguration(
 
     } catch (commitError) {
 
-
-        let credentialCleanupError: unknown = null;
-        if (credentialHandle && !credentialPromotionAttempted) {
-            try {
-                await dependencies.discardDropboxCredentials(credentialHandle);
-            } catch (cleanupError) {
-                credentialCleanupError = cleanupError;
-            }
-        }
-
-        if (!candidateMutationStarted) {
-            if (credentialCleanupError) {
-                throw new Error(`${errorMessage(commitError)}. ${errorMessage(credentialCleanupError)}`);
-            }
-            throw commitError;
-        }
-
         let rollbackDisableError: unknown = null;
         try {
             await ensureBackendDisabled(dependencies, {});
         } catch (disableError) {
             rollbackDisableError = disableError;
-
 
             try {
                 await dependencies.writeBackend('off');
@@ -552,67 +362,24 @@ export async function commitProvenSyncConfiguration(
             }
         }
 
-        let credentialRollbackError: unknown = null;
-        if (credentialHandle && credentialPromotionAttempted) {
-            try {
-                await dependencies.rollbackDropboxCredentials(credentialHandle);
-            } catch (error) {
-                credentialRollbackError = error;
-            }
-        }
-
         if (rollbackDisableError) {
-            const credentialDetail = credentialRollbackError
-                ? ` Previous Dropbox credentials could not be restored. ${errorMessage(credentialRollbackError)}`
-                : '';
             throw new SyncConfigurationDisabledError(
-                `${errorMessage(commitError)}. Sync could not be durably disabled for transport rollback; no further transport changes were attempted. ${errorMessage(rollbackDisableError)}${credentialDetail}`,
+                `${errorMessage(commitError)}. Sync could not be durably disabled for transport rollback; no further transport changes were attempted. ${errorMessage(rollbackDisableError)}`,
             );
         }
 
         try {
             await restoreLastProvenConfiguration(previous, dependencies, {
-
-
-                reactivatePreviousBackend: credentialRollbackError === null,
-
-
                 requirements,
                 touched,
             });
         } catch (rollbackError) {
-            const cleanupDetail = credentialCleanupError
-                ? ` ${errorMessage(credentialCleanupError)}`
-                : '';
-            const credentialDetail = credentialRollbackError
-                ? ` ${errorMessage(credentialRollbackError)}`
-                : '';
             throw new SyncConfigurationDisabledError(
-                `${errorMessage(commitError)}. ${errorMessage(rollbackError)}${cleanupDetail}${credentialDetail}`,
+                `${errorMessage(commitError)}. ${errorMessage(rollbackError)}`,
             );
         }
 
-        if (credentialRollbackError) {
-            throw new SyncConfigurationDisabledError(
-                `${errorMessage(commitError)}. Previous Dropbox credentials could not be restored; sync remains disabled. ${errorMessage(credentialRollbackError)}`,
-            );
-        }
-        if (credentialCleanupError) {
-            throw new Error(
-                `${errorMessage(commitError)}. Previous sync settings were restored, but the staged Dropbox credential could not be discarded. ${errorMessage(credentialCleanupError)}`,
-            );
-        }
         throw commitError;
     }
 
-
-    if (!credentialHandle) {
-        return { committed: true, cleanupPending: false, handleFinalized: true };
-    }
-    try {
-        await dependencies.finalizeDropboxCredentials(credentialHandle);
-        return { committed: true, cleanupPending: false, handleFinalized: true };
-    } catch {
-        return { committed: true, cleanupPending: true, handleFinalized: false };
-    }
 }

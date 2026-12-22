@@ -17,7 +17,7 @@ import {
     startOfMonth as startOfGregorianMonth,
     type Locale,
 } from 'date-fns';
-import { ar, cs, da, de, enGB, enUS, es, faIR, fr, hi, hu, id, it, ja, ko, nl, pl, ptBR, ru, sv, tr, uk, vi, zhCN, zhTW } from 'date-fns/locale';
+import { enGB, enUS } from 'date-fns/locale';
 import {
     addMonths as addJalaliMonths,
     endOfMonth as endOfJalaliMonth,
@@ -31,7 +31,6 @@ import {
     startOfMonth as startOfJalaliMonth,
 } from 'date-fns-jalali';
 import { faIR as jalaliFaIR } from 'date-fns-jalali/locale/fa-IR';
-import type { Language } from './i18n/i18n-types';
 
 export type DateFormatSetting = 'system' | 'dmy' | 'mdy' | 'ymd';
 export type CalendarSystemSetting = 'gregorian' | 'jalali';
@@ -45,60 +44,6 @@ export const JALALI_LOCALE_TAG = 'fa-IR-u-ca-persian';
 
 const DEFAULT_LOCALE = enUS;
 const DMY_EN_REGIONS = new Set(['GB', 'IE', 'AU', 'NZ', 'ZA']);
-const DATE_LOCALE_BY_LANGUAGE: Record<Language, Locale> = {
-    en: enUS,
-    vi,
-    zh: zhCN,
-    'zh-Hant': zhTW,
-    es,
-    hi,
-    ar,
-    de,
-    ru,
-    ja,
-    fr,
-    pt: ptBR,
-    pl,
-    ko,
-    cs,
-    it,
-    tr,
-    nl,
-    fa: faIR,
-    sv,
-    da,
-    hu,
-    id,
-    uk,
-};
-const LOCALE_TAG_BY_LANGUAGE: Record<Language, string> = {
-    en: 'en-US',
-    vi: 'vi-VN',
-    zh: 'zh-Hans-CN',
-    'zh-Hant': 'zh-Hant-TW',
-    es: 'es-ES',
-    hi: 'hi-IN',
-    ar: 'ar',
-    de: 'de-DE',
-    ru: 'ru-RU',
-    ja: 'ja-JP',
-    fr: 'fr-FR',
-
-
-    pt: 'pt-BR',
-    pl: 'pl-PL',
-    cs: 'cs-CZ',
-    fa: 'fa-IR',
-    ko: 'ko-KR',
-    it: 'it-IT',
-    tr: 'tr-TR',
-    nl: 'nl-NL',
-    sv: 'sv-SE',
-    da: 'da-DK',
-    hu: 'hu-HU',
-    id: 'id-ID',
-    uk: 'uk-UA',
-};
 
 
 export type DateFormattingConfig = {
@@ -115,7 +60,6 @@ type ResolvedDateFormatting = {
     dateFormat: DateFormatSetting;
     timeFormat: TimeFormatSetting;
     calendarSystem: CalendarSystemSetting;
-    language: Language;
 };
 export type DateFormatter = (dateStr: string | Date | undefined | null, formatStr: string, fallback?: string) => string;
 
@@ -124,7 +68,6 @@ let active: ResolvedDateFormatting = {
     dateFormat: 'system',
     timeFormat: 'system',
     calendarSystem: 'gregorian',
-    language: 'en',
 };
 let activeConfig: Readonly<DateFormattingConfig> = {};
 
@@ -206,53 +149,14 @@ const formatStoredDate = (date: Date): string => format(date, 'yyyy-MM-dd');
 
 const hasLocalizedDateToken = (formatStr: string): boolean => /(^|[^'])P{1,4}/.test(formatStr);
 
-const normalizeLanguage = (language?: string | null): Language => {
-    const normalized = normalizeLocaleTag(language);
-    if (normalized in DATE_LOCALE_BY_LANGUAGE) {
-        return normalized as Language;
-    }
-    const lower = normalized.toLowerCase();
-    if (lower.startsWith('zh')) {
-        if (lower.includes('-hant') || /-(tw|hk|mo)\b/.test(lower)) {
-            return 'zh-Hant';
-        }
-        return 'zh';
-    }
-    const primary = lower.split('-')[0];
-    if (primary in DATE_LOCALE_BY_LANGUAGE) {
-        return primary as Language;
-    }
-    return 'en';
-};
-
-const resolveLocaleFromSystem = (systemLocale?: string | null, fallback: Language = 'en'): Locale => {
+const resolveLocaleFromSystem = (systemLocale?: string | null): Locale => {
     const tag = normalizeLocaleTag(systemLocale);
-    const lower = tag.toLowerCase();
-    const primary = lower.split('-')[0];
     const region = getLocaleRegion(tag);
-
-    let baseLocale: Locale;
-    let needsIntlShortDate = false;
-    if (primary === 'en') {
-        const isDmyEn = Boolean(region && DMY_EN_REGIONS.has(region));
-        baseLocale = isDmyEn ? enGB : enUS;
-        needsIntlShortDate = Boolean(region && region !== 'US' && !isDmyEn);
-    } else if (primary === 'zh') {
-        const isHant = lower.includes('-hant') || /-(tw|hk|mo)\b/.test(lower);
-        baseLocale = isHant ? zhTW : zhCN;
-        needsIntlShortDate = Boolean(region && !['CN', 'TW', 'HK', 'MO'].includes(region));
-    } else if (primary in DATE_LOCALE_BY_LANGUAGE) {
-        const lang = primary as Language;
-        baseLocale = DATE_LOCALE_BY_LANGUAGE[lang];
-        const defaultRegion = getLocaleRegion(LOCALE_TAG_BY_LANGUAGE[lang]);
-        needsIntlShortDate = Boolean(region && defaultRegion && region !== defaultRegion);
-    } else {
-        baseLocale = DATE_LOCALE_BY_LANGUAGE[fallback] ?? DEFAULT_LOCALE;
-        needsIntlShortDate = Boolean(tag);
-    }
-
-    const derived = needsIntlShortDate ? deriveIntlShortDateFormat(tag) : undefined;
-    return derived ? withShortDatePattern(baseLocale, derived) : baseLocale;
+    const english = tag.toLowerCase().split('-')[0] === 'en';
+    if (english && region && DMY_EN_REGIONS.has(region)) return enGB;
+    // English words, with the numeric date order of the device's region.
+    const derived = tag && !(english && (!region || region === 'US')) ? deriveIntlShortDateFormat(tag) : undefined;
+    return derived ? withShortDatePattern(enUS, derived) : enUS;
 };
 
 const normalizeLocalizedFormatTokens = (formatStr: string, formatting: ResolvedDateFormatting): string => {
@@ -477,7 +381,6 @@ export function resolveDateLocaleTag(params: {
     systemLocale?: string | null;
 }): string {
     const dateFormat = normalizeDateFormatSetting(params.dateFormat);
-    const language = normalizeLanguage(params.language);
     let systemLocale = normalizeLocaleTag(params.systemLocale);
     try {
         if (systemLocale) {
@@ -494,19 +397,12 @@ export function resolveDateLocaleTag(params: {
     });
     if (calendarSystem === 'jalali') return JALALI_LOCALE_TAG;
     if (dateFormat === 'mdy') return 'en-US';
-    if (dateFormat === 'dmy') {
-        return language === 'en' ? 'en-GB' : LOCALE_TAG_BY_LANGUAGE[language];
-    }
-    if (dateFormat === 'ymd') {
-        if (systemLocale) return systemLocale;
-        return LOCALE_TAG_BY_LANGUAGE[language] ?? 'en-US';
-    }
-    if (systemLocale) return systemLocale;
-    return LOCALE_TAG_BY_LANGUAGE[language] ?? 'en-US';
+    if (dateFormat === 'dmy') return 'en-GB';
+    if (systemLocale.toLowerCase().startsWith('en')) return systemLocale;
+    return isDayFirstLocale(resolveLocaleFromSystem(systemLocale)) ? 'en-GB' : 'en-US';
 }
 
 const resolveDateFormatting = (params: DateFormattingConfig): ResolvedDateFormatting => {
-    const language = normalizeLanguage(params.language);
     const dateFormat = normalizeDateFormatSetting(params.dateFormat);
     const timeFormat = normalizeTimeFormatSetting(params.timeFormat);
     const systemLocale = normalizeLocaleTag(params.systemLocale);
@@ -517,24 +413,19 @@ const resolveDateFormatting = (params: DateFormattingConfig): ResolvedDateFormat
     let locale = dateFormat === 'mdy'
         ? enUS
         : dateFormat === 'dmy'
-            ? (language === 'en' ? enGB : DATE_LOCALE_BY_LANGUAGE[language])
-            : resolveLocaleFromSystem(systemLocale, language);
+            ? enGB
+            : resolveLocaleFromSystem(systemLocale);
     const systemDateFormat = normalizeSystemDateFormat(params.systemDateFormat);
     if (dateFormat === 'system' && calendarSystem === 'gregorian' && systemDateFormat) {
         locale = withShortDatePattern(locale, systemDateFormat);
     }
-    return { locale, dateFormat, timeFormat, calendarSystem, language };
+    return { locale, dateFormat, timeFormat, calendarSystem };
 };
 
 export function configureDateFormatting(params: DateFormattingConfig = {}): void {
     active = resolveDateFormatting(params);
     activeConfig = { ...params };
     setDefaultOptions({ locale: active.locale });
-}
-
-
-export function getLocaleTagForLanguage(language?: string | null): string {
-    return LOCALE_TAG_BY_LANGUAGE[normalizeLanguage(language)] ?? 'en-US';
 }
 
 
@@ -562,39 +453,16 @@ export function isActiveDateFormatDayFirst(): boolean {
 }
 
 
-export function isLocaleDateDayFirst(systemLocale?: string | null, fallback: Language = 'en'): boolean {
-    return isDayFirstLocale(resolveLocaleFromSystem(systemLocale, fallback));
+export function isLocaleDateDayFirst(systemLocale?: string | null): boolean {
+    return isDayFirstLocale(resolveLocaleFromSystem(systemLocale));
 }
 
 
-export function getActiveLanguage(): Language {
-    return active.language;
-}
-
-
-export function getMonthNamesForLanguage(language: Language): string[] {
-    const locale = DATE_LOCALE_BY_LANGUAGE[language];
-    if (!locale?.localize) return [];
-    const names: string[] = [];
-    for (let month = 0; month < 12; month += 1) {
-        const monthIndex = month as Parameters<Locale['localize']['month']>[0];
-        for (const width of ['wide', 'abbreviated'] as const) {
-            names.push(locale.localize.month(monthIndex, { width }));
-
-
-            names.push(locale.localize.month(monthIndex, { width, context: 'formatting' }));
-        }
-    }
-    return names;
-}
-
-
-export function formatTimeAgo(date: Date, now: Date, language?: string | null): string {
-    const locale = DATE_LOCALE_BY_LANGUAGE[normalizeLanguage(language)];
+export function formatTimeAgo(date: Date, now: Date): string {
     const past = date.getTime() > now.getTime() ? now : date;
     return now.getTime() - past.getTime() < 60_000
-        ? formatDistance(past, now, { addSuffix: true, locale })
-        : formatDistanceStrict(past, now, { addSuffix: true, locale, roundingMethod: 'floor' });
+        ? formatDistance(past, now, { addSuffix: true, locale: enUS })
+        : formatDistanceStrict(past, now, { addSuffix: true, locale: enUS, roundingMethod: 'floor' });
 }
 
 
@@ -862,3 +730,6 @@ export function isDueForReview(reviewAt: string | Date | undefined | null, now: 
     if (!date || !isValid(date)) return false;
     return date.getTime() <= now.getTime();
 }
+
+export const formatLocalDate = (date: Date): string =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

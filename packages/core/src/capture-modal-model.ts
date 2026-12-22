@@ -1,6 +1,3 @@
-import { foldContextsIntoTags } from './tag-rules';
-
-
 
 import {
     planCaptureTask,
@@ -14,17 +11,13 @@ import { tFallback, type TranslateFn } from './i18n';
 import { isSelectableProjectForTaskAssignment } from './project-utils';
 import { buildQuickAddPreviewEntries, formatQuickAddHelp, type QuickAddPreviewEntry, type QuickAddResult } from './quick-add';
 import { resolveFeatureFlags } from './resolve-feature-flags';
-import { isSandboxMode } from './sandbox';
 import type { StoreActionResult } from './store-types';
 import { sanitizeAttachmentUriForSyncMerge } from './sync-normalization';
-import { getSavedTaxonomyTokens } from './taxonomy-catalog';
-import { getUsedTaskTokens } from './task-token-usage';
-import type { AppSettings, Area, Attachment, Project, Task, TimeEstimate } from './types';
+import type { AppSettings, Area, Attachment, Project, Task } from './types';
 import { readCaptureDestination, type CaptureDestination } from './capture-destination';
 import { getBareHttpUrl } from './attachment-link-utils';
 
 export type CaptureModalParam = string | string[] | undefined;
-
 
 export type CaptureModalParams = {
 
@@ -57,7 +50,6 @@ const decodeSearchParam = (value: CaptureModalParam): string => {
         return raw;
     }
 };
-
 
 export const sanitizeCaptureReturnToParam = (value: CaptureModalParam): string | null => {
     const decoded = decodeSearchParam(value).trim();
@@ -105,7 +97,6 @@ const normalizeInitialTokenList = (value: unknown, prefix?: '@' | '#'): string[]
     return next.length > 0 ? next : undefined;
 };
 
-
 const sanitizeInitialAttachments = (value: unknown): Attachment[] | undefined => {
     if (!Array.isArray(value)) return undefined;
     const next: Attachment[] = [];
@@ -139,7 +130,6 @@ const sanitizeInitialAttachments = (value: unknown): Attachment[] | undefined =>
     return next.length > 0 ? next : undefined;
 };
 
-
 export function readCaptureModalInitialProps(
     value: CaptureModalParam,
     projects: readonly Project[],
@@ -148,7 +138,7 @@ export function readCaptureModalInitialProps(
     const parsed = parseInitialPropsJson(value);
     const next: Partial<Task> = {};
 
-    const attachments = isSandboxMode() ? undefined : sanitizeInitialAttachments(parsed.attachments);
+    const attachments = sanitizeInitialAttachments(parsed.attachments);
     if (attachments) next.attachments = attachments;
 
     if (typeof parsed.description === 'string' && parsed.description.trim()) {
@@ -179,102 +169,18 @@ export function readCaptureModalInitialProps(
     return next;
 }
 
-
 export const readCaptureModalInitialText = (params: CaptureModalParams): string => (
     decodeSearchParam(params.initialValue)
     || decodeSearchParam(params.text)
     || decodeSearchParam(params.title)
 );
 
-
 export const readCaptureModalProjectParam = (params: CaptureModalParams): string => decodeSearchParam(params.project).trim();
-
 
 export const readCaptureModalOrigin = (params: CaptureModalParams): 'system' | 'share' | null => {
     const origin = firstSearchParam(params.origin);
     return origin === 'system' || origin === 'share' ? origin : null;
 };
-
-
-export type CaptureModalCopilotSuggestion = { context?: string; timeEstimate?: TimeEstimate; tags?: string[] };
-
-export type CaptureModalCopilotApplied = { context?: string; timeEstimate?: TimeEstimate; tags: string[] };
-
-export type CaptureModalCopilotPart = { kind: 'context' | 'timeEstimate' | 'tag'; value: string };
-
-export const getCaptureModalCopilotTokens = (settings: AppSettings, tasks: Task[]) => ({
-    contexts: Array.from(new Set([...getUsedTaskTokens(tasks, (task) => task.contexts, { prefix: '@' }), ...getSavedTaxonomyTokens(settings, 'context')])),
-    tags: Array.from(new Set([...getUsedTaskTokens(tasks, (task) => task.tags, { prefix: '#' }), ...getSavedTaxonomyTokens(settings, 'tag')])),
-});
-
-export function applyCaptureModalCopilotProps(props: Partial<Task>, applied: CaptureModalCopilotApplied,
-    timeEstimatesEnabled: boolean): Partial<Task> {
-    // A suggested context lands in tags: contexts are tags in this fork.
-    return { ...props,
-        ...(timeEstimatesEnabled && applied.timeEstimate && !props.timeEstimate ? { timeEstimate: applied.timeEstimate } : {}),
-        ...(applied.context || applied.tags.length ? { tags: foldContextsIntoTags(Array.from(new Set([...(props.tags ?? []), ...applied.tags])),
-            applied.context ? [applied.context] : []) } : {}),
-    };
-}
-
-export function shouldRequestCaptureModalCopilot(input: { aiEnabled: boolean; keyRequired: boolean; hasKey: boolean; title: string }): boolean {
-    if (!input.aiEnabled || (input.keyRequired && !input.hasKey)) return false;
-    return input.title.length >= 4;
-}
-
-
-export function keepCaptureModalCopilotSuggestion<T extends CaptureModalCopilotSuggestion>(suggestion: T, timeEstimatesEnabled: boolean): T | null {
-    if (!suggestion.context && (!timeEstimatesEnabled || !suggestion.timeEstimate) && !suggestion.tags?.length) return null;
-    return suggestion;
-}
-
-
-export function getCaptureModalCopilotParts(
-    suggestion: CaptureModalCopilotSuggestion | null,
-    applied: CaptureModalCopilotApplied,
-    timeEstimatesEnabled: boolean,
-): CaptureModalCopilotPart[] {
-    if (!suggestion) return [];
-    const parts: CaptureModalCopilotPart[] = [];
-    if (suggestion.context && suggestion.context !== applied.context) {
-        parts.push({ kind: 'context', value: suggestion.context });
-    }
-    if (timeEstimatesEnabled && suggestion.timeEstimate && suggestion.timeEstimate !== applied.timeEstimate) {
-        parts.push({ kind: 'timeEstimate', value: suggestion.timeEstimate });
-    }
-    for (const tag of suggestion.tags ?? []) {
-        if (!applied.tags.includes(tag)) parts.push({ kind: 'tag', value: tag });
-    }
-    return parts;
-}
-
-
-export function applyCaptureModalCopilotParts(
-    applied: CaptureModalCopilotApplied,
-    parts: readonly CaptureModalCopilotPart[],
-    timeEstimatesEnabled: boolean,
-): CaptureModalCopilotApplied {
-    const context = parts.find((part) => part.kind === 'context')?.value;
-    const estimate = parts.find((part) => part.kind === 'timeEstimate')?.value;
-    const tags = parts.filter((part) => part.kind === 'tag').map((part) => part.value);
-    return {
-        context: context || applied.context,
-        timeEstimate: estimate && timeEstimatesEnabled ? estimate as TimeEstimate : applied.timeEstimate,
-        tags: tags.length ? Array.from(new Set([...applied.tags, ...tags])) : applied.tags,
-    };
-}
-
-
-export function formatCaptureModalCopilotApplied(
-    t: TranslateFn,
-    applied: CaptureModalCopilotApplied,
-    timeEstimatesEnabled: boolean,
-): string | null {
-    if (!applied.context && !applied.timeEstimate && applied.tags.length === 0) return null;
-    const estimate = timeEstimatesEnabled ? applied.timeEstimate : undefined;
-    return [t('copilot.applied'), applied.context, estimate, ...applied.tags].filter(Boolean).join(' ');
-}
-
 
 export function buildCaptureModalRequest(input: {
 
@@ -288,10 +194,8 @@ export function buildCaptureModalRequest(input: {
 
     defaultAreaId: string | undefined;
     description: string;
-    copilot: CaptureModalCopilotApplied;
-    timeEstimatesEnabled: boolean;
 }): { input: CaptureAssemblyInput; options: CaptureTransactionOptions } {
-    const { parsed, copilot } = input;
+    const { parsed } = input;
 
     const { description: _shown, ...surfaceProps } = input.initialProps;
     let fallbackProjectTitleToCreate: string | undefined;
@@ -325,7 +229,7 @@ export function buildCaptureModalRequest(input: {
                         ? `${description}\n${parsedDescription}`
                         : description;
                 }
-                return applyCaptureModalCopilotProps(taskProps, copilot, input.timeEstimatesEnabled);
+                return taskProps;
             },
         },
     };
@@ -338,11 +242,9 @@ export type CaptureModalLinesOutcome =
 
     | { kind: 'refused'; invalidDateCommands: string[] }
 
-
     | { kind: 'failed'; stage: 'validation-rejected' | 'prepare-failed' | 'transaction-rejected' };
 
 type BuildLineRequest = (line: string, projects: readonly Project[]) => Promise<CaptureModalRequest | null>;
-
 
 export async function checkCaptureModalLines(input: {
     lines: readonly string[];
@@ -359,7 +261,6 @@ export async function checkCaptureModalLines(input: {
     }
     return null;
 }
-
 
 export async function saveCaptureModalLines(input: {
     lines: readonly string[];
@@ -400,14 +301,11 @@ export async function saveCaptureModalLines(input: {
     return { kind: 'saved', count: items.length };
 }
 
-
 export const planCaptureModalRequest = (request: CaptureModalRequest) => planCaptureTask(request.input, request.options);
-
 
 export const getCaptureModalCloseTarget = (canGoBack: boolean, returnTo: string | null): 'back' | string => (
     canGoBack ? 'back' : returnTo ?? '/inbox'
 );
-
 
 export const getProjectQuickCaptureReturnToProjectId = (returnTo: string | null | undefined): string | null => {
     if (!returnTo) return null;
@@ -415,12 +313,9 @@ export const getProjectQuickCaptureReturnToProjectId = (returnTo: string | null 
     return match ? decodeSearchParam(match[1]) : null;
 };
 
-
 export type CaptureModalAfterSave =
 
-
     | { kind: 'close'; returnToPreviousApp: boolean }
-
 
     | { kind: 'openInProject'; taskId: string; projectId: string }
 
@@ -442,9 +337,7 @@ export function resolveCaptureModalAfterSave(input: {
     return { kind: 'close', returnToPreviousApp: input.origin === 'system' };
 }
 
-
 export { getQuickCaptureBulkConfirm as getCaptureModalBulkConfirm } from './quick-capture-model';
-
 
 export type CaptureModalDraft = {
 
@@ -454,72 +347,39 @@ export type CaptureModalDraft = {
 
     showHelp: boolean;
 
-    suggestion: CaptureModalCopilotSuggestion | null;
-    applied: CaptureModalCopilotApplied;
-
     failed: boolean;
 };
-
 
 export type CaptureModalEdit =
 
     | { type: 'setText'; value: string }
     | { type: 'setDescription'; value: string }
 
-    | { type: 'toggleHelp' }
-
-    | { type: 'applyCopilot'; parts: CaptureModalCopilotPart[] }
-
-    | { type: 'setSuggestion'; title: string; suggestion: CaptureModalCopilotSuggestion };
-
+    | { type: 'toggleHelp' };
 
 export function createCaptureModalDraft(params: CaptureModalParams, initialProps: Partial<Task>): CaptureModalDraft {
     return {
         text: readCaptureModalInitialText(params),
         description: String(initialProps.description ?? ''),
         showHelp: false,
-        suggestion: null,
-        applied: { tags: [] },
         failed: false,
     };
 }
 
-
-export type CaptureModalCopilotSettings = { aiEnabled: boolean; keyRequired: boolean; hasKey: boolean; timeEstimatesEnabled: boolean };
-const asksCopilot = (settings: CaptureModalCopilotSettings, title: string) => shouldRequestCaptureModalCopilot({ ...settings, title });
-
-
-export function applyCaptureModalEdit(draft: CaptureModalDraft, edit: CaptureModalEdit, settings: CaptureModalCopilotSettings): CaptureModalDraft | null {
+export function applyCaptureModalEdit(draft: CaptureModalDraft, edit: CaptureModalEdit): CaptureModalDraft | null {
     switch (edit.type) {
         case 'setText':
-            return {
-                ...draft,
-                text: edit.value,
-                applied: { tags: [] },
-                suggestion: asksCopilot(settings, edit.value.trim()) ? draft.suggestion : null,
-            };
+            return { ...draft, text: edit.value };
         case 'setDescription':
             return { ...draft, description: edit.value };
         case 'toggleHelp':
             return { ...draft, showHelp: !draft.showHelp };
-        case 'applyCopilot': {
-            const pending = getCaptureModalCopilotParts(draft.suggestion, draft.applied, settings.timeEstimatesEnabled);
-            const shown = edit.parts.every((part) => pending.some((entry) => entry.kind === part.kind && entry.value === part.value));
-            return edit.parts.length > 0 && shown
-                ? { ...draft, applied: applyCaptureModalCopilotParts(draft.applied, edit.parts, settings.timeEstimatesEnabled) }
-                : null;
-        }
-        case 'setSuggestion':
-            if (edit.title !== draft.text.trim() || !asksCopilot(settings, edit.title)) return draft;
-            return { ...draft, suggestion: keepCaptureModalCopilotSuggestion(edit.suggestion, settings.timeEstimatesEnabled) };
         default:
             return null;
     }
 }
 
 export type CaptureModalView = {
-
-    sandboxCue: string | null;
     title: string;
 
     hideKeyboard: string;
@@ -531,23 +391,9 @@ export type CaptureModalView = {
     attachments: { label: string; titles: string[] } | null;
 
     description: { label: string; placeholder: string; value: string } | null;
-    copilot: {
-
-        request: { title: string; contexts: string[]; tags: string[] } | null;
-        suggested: {
-            label: string;
-            parts: { label: string; edit: CaptureModalEdit }[];
-
-            applyAll: { label: string; edit: CaptureModalEdit } | null;
-            hint: string;
-        } | null;
-        applied: string | null;
-    };
-
     error: string | null;
     actions: { cancel: string; saveAndEdit: string; save: string };
 };
-
 
 export function buildCaptureModalView(draft: CaptureModalDraft, context: {
     t: TranslateFn;
@@ -555,29 +401,17 @@ export function buildCaptureModalView(draft: CaptureModalDraft, context: {
     projects: readonly Project[];
     areas: readonly Area[];
 
-    tasks: Task[];
-
     initialProps: Partial<Task>;
 
     parsed: QuickAddResult;
     formatDate: DateFormatter;
-
-    aiKey: { required: boolean; available: boolean };
 }): CaptureModalView {
     const { t, settings } = context;
     const flags = resolveFeatureFlags(settings);
-    const copilotSettings = {
-        aiEnabled: settings.ai?.enabled === true,
-        keyRequired: context.aiKey.required,
-        hasKey: context.aiKey.available,
-        timeEstimatesEnabled: flags.timeEstimates,
-    };
     const title = draft.text.trim();
-    const parts = getCaptureModalCopilotParts(draft.suggestion, draft.applied, flags.timeEstimates);
     const attachments = context.initialProps.attachments ?? [];
     const initialDescription = String(context.initialProps.description ?? '');
     return {
-        sandboxCue: isSandboxMode() ? t('sandbox.title') : null,
         title: t('nav.addTask'),
         hideKeyboard: tFallback(t, 'common.hideKeyboard', 'Hide keyboard'),
         help: {
@@ -597,23 +431,6 @@ export function buildCaptureModalView(draft: CaptureModalDraft, context: {
         description: initialDescription.trim() || draft.description.trim()
             ? { label: t('taskEdit.descriptionLabel'), placeholder: t('taskEdit.descriptionPlaceholder'), value: draft.description }
             : null,
-        copilot: {
-            request: asksCopilot(copilotSettings, title)
-                ? {
-                    title,
-                    ...getCaptureModalCopilotTokens(settings, context.tasks),
-                }
-                : null,
-            suggested: parts.length > 0
-                ? {
-                    label: t('copilot.suggested'),
-                    parts: parts.map((part) => ({ label: part.value, edit: { type: 'applyCopilot', parts: [part] } })),
-                    applyAll: parts.length > 1 ? { label: t('copilot.applyAll'), edit: { type: 'applyCopilot', parts } } : null,
-                    hint: t('copilot.applyHint'),
-                }
-                : null,
-            applied: formatCaptureModalCopilotApplied(t, draft.applied, flags.timeEstimates),
-        },
         error: draft.failed ? tFallback(t, 'task.addFailed', 'Failed to add task') : null,
         actions: { cancel: t('common.cancel'), saveAndEdit: t('quickAdd.saveAndEdit'), save: t('common.save') },
     };

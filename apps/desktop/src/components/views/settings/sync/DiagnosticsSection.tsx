@@ -34,34 +34,22 @@ function SyncEncryptionDiagnostics({ title }: { title: string }) {
 type DiagnosticsSectionProps = Pick<
     SettingsDataPageProps,
     | 't'
-    | 'analyticsHeartbeatAvailable'
-    | 'analyticsHeartbeatEnabled'
     | 'loggingEnabled'
     | 'logPath'
-    | 'onAnalyticsHeartbeatChange'
     | 'onToggleLogging'
     | 'onClearLog'
     | 'onSaveLog'
 >;
 
 export function DiagnosticsSection({
-    analyticsHeartbeatAvailable,
-    analyticsHeartbeatEnabled,
     logPath,
     loggingEnabled,
-    onAnalyticsHeartbeatChange,
     onClearLog,
     onSaveLog,
     onToggleLogging,
     t,
 }: DiagnosticsSectionProps) {
     const [open, setOpen] = useState(false);
-    const analyticsHeartbeatOptedOut = analyticsHeartbeatAvailable && !analyticsHeartbeatEnabled;
-    const toggleAnalyticsHeartbeatOptOut = () => {
-        const nextOptedOut = !analyticsHeartbeatOptedOut;
-        void onAnalyticsHeartbeatChange(!nextOptedOut);
-    };
-
     return (
         <SettingsDisclosureCard
             sectionKey="diagnostics"
@@ -71,20 +59,6 @@ export function DiagnosticsSection({
             onToggle={() => setOpen((prev) => !prev)}
         >
             <SyncEncryptionDiagnostics title={t.syncEncryption} />
-            {analyticsHeartbeatAvailable && (
-                <SettingRow
-                    settingsKey="analyticsHeartbeat"
-                    title={t.analyticsHeartbeat}
-                    description={t.analyticsHeartbeatDesc}
-                    padded
-                >
-                    <Switch
-                        aria-label={t.analyticsHeartbeat}
-                        checked={analyticsHeartbeatOptedOut}
-                        onCheckedChange={toggleAnalyticsHeartbeatOptOut}
-                    />
-                </SettingRow>
-            )}
             <SettingRow
                 settingsKey="debugLogging"
                 title={t.debugLogging}

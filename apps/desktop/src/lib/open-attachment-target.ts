@@ -2,7 +2,7 @@ import { open as openShell } from '@tauri-apps/plugin-shell';
 import { isLocalAttachmentPath, resolveAttachmentOpenTarget, toAttachmentBrowserUrl } from './attachment-paths';
 import { isTauriRuntime } from './runtime';
 import { invokeNative } from './tauri-invoke';
-import { isSandboxMode, parseEntityOpenUrl } from '@mindwtr/core';
+import { parseEntityOpenUrl } from '@mindwtr/core';
 import { isUpNoteHref, openExternalLink } from './external-link';
 import { OpenAttachmentTaskEvent } from './navigation-events';
 import { logInfo, logWarn } from './app-log';
@@ -10,7 +10,7 @@ import { logInfo, logWarn } from './app-log';
 const EXTERNAL_ATTACHMENT_LINK = /^(?:(?:https?|upnote|joplin|obsidian|ms-windows-store):\/\/|(?:mailto|tel|mid):)\S+$/i;
 
 export async function openAttachmentTarget(uri: string, attachmentId?: string): Promise<void> {
-    if (isSandboxMode()) throw new Error('Unavailable in sandbox.');
+    
     const trimmed = uri.trim();
     if (!trimmed) return;
     const target = parseEntityOpenUrl(trimmed);

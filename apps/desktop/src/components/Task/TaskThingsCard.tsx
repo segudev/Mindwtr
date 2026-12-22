@@ -6,7 +6,6 @@ import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Star, Tag, X } from
 import {
     formatTaskRelativeDate,
     getDateFormattingConfig,
-    getLocaleTagForLanguage,
     safeParseDate,
     tFallback,
     type TaskDraft,
@@ -188,7 +187,7 @@ export function TaskThingsCard({
         }
     };
 
-    const locale = getLocaleTagForLanguage(language);
+    const locale = 'en-US';
     const todayKey = toDateKey(new Date());
     const formatShortDate = (value: string) => {
         const date = safeParseDate(value.slice(0, 10));
@@ -236,12 +235,12 @@ export function TaskThingsCard({
         setField('dueDate', '');
         setDatePopover(null);
     };
-    const whenTitle = thingsDesktop ? thingsLabel('when',language) : tFallback(t, 'taskEdit.startDateLabel', 'When');
-    const deadlineTitle = thingsDesktop ? thingsLabel('deadline',language) : tFallback(t, 'taskEdit.dueDateLabel', 'Deadline');
+    const whenTitle = thingsDesktop ? thingsLabel('when') : tFallback(t, 'taskEdit.startDateLabel', 'When');
+    const deadlineTitle = thingsDesktop ? thingsLabel('deadline') : tFallback(t, 'taskEdit.dueDateLabel', 'Deadline');
 
     const visibleFields = CARD_FIELDS.filter((field) => openedFields.has(field.id) && (!thingsDesktop || field.id !== 'tags'));
     const hiddenFields = CARD_FIELDS.filter((field) => !openedFields.has(field.id));
-    const notesLabel = thingsDesktop ? thingsLabel('notes',language) : tFallback(t, 'taskEdit.descriptionPlaceholder', 'Notes');
+    const notesLabel = thingsDesktop ? thingsLabel('notes') : tFallback(t, 'taskEdit.descriptionPlaceholder', 'Notes');
 
     const deadlineDetails = draft.dueDate && (
             <div data-task-card-deadline className="group/deadline mt-1 flex items-center gap-2 pl-8 text-sm">
@@ -303,7 +302,7 @@ export function TaskThingsCard({
                     onCreateProject={onCreateProject}
                     onAcceptSuggestion={handleTitleSuggestion}
                     ariaLabel={tFallback(t, 'taskEdit.titleLabel', 'Title')}
-                    placeholder={thingsDesktop ? thingsLabel('newTask',language) : tFallback(t, 'taskEdit.titleLabel', 'Title')}
+                    placeholder={thingsDesktop ? thingsLabel('newTask') : tFallback(t, 'taskEdit.titleLabel', 'Title')}
                     containerClassName="min-w-0 flex-1"
                     className="w-full bg-transparent py-0.5 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                 />
@@ -338,8 +337,8 @@ export function TaskThingsCard({
                         {thingsDesktop && openedFields.has('tags') && <div data-task-card-field="tags" className="things-tag-footer">
                             <ThingsTags contexts={draft.contexts} projectId={draft.projectId} areaId={draft.areaId}
                                 onContexts={value => setField('contexts', value)} value={draft.tags} onChange={value => setField('tags', value)}
-                                label={t('taskEdit.tagsLabel')} removeLabel={tFallback(t, 'common.remove', language === 'fr' ? 'Retirer' : 'Remove')}
-                                newTagLabel={language === 'fr' ? 'Nouveau mot-clé' : 'New tag'} autoFocus={requestedField === 'tags'}/>
+                                label={t('taskEdit.tagsLabel')} removeLabel={tFallback(t, 'common.remove', 'Remove')}
+                                newTagLabel={'New tag'} autoFocus={requestedField === 'tags'}/>
                         </div>}
                         {whenLabel ? (
                             <span data-task-card-when className="group/when mr-auto inline-flex items-center rounded-md bg-muted/70 text-[13px] text-foreground">
@@ -435,7 +434,6 @@ export function TaskThingsCard({
                     mode="when"
                     anchorRef={whenButtonRef}
                     value={isSomeday ? '' : draft.startTime}
-                    language={language}
                     t={t}
                     onSelectDate={selectWhen}
                     onEvening={thingsDesktop ? () => {
@@ -459,7 +457,6 @@ export function TaskThingsCard({
                     mode="deadline"
                     anchorRef={deadlineButtonRef}
                     value={draft.dueDate}
-                    language={language}
                     t={t}
                     onSelectDate={selectDeadline}
                     onClear={clearDeadline}

@@ -11,13 +11,11 @@ import {
     type EntityOpenKind,
     type ShortcutCapturePayload,
 } from './capture-deeplink';
-import { DROPBOX_CALLBACK_SETTINGS_PATH, isDropboxAuthCallbackUrl } from './dropbox-auth-callback';
 
 
 export type SystemPathRoute =
 
     | { kind: 'shareHandoff'; path: string }
-    | { kind: 'dropboxCallback'; path: string }
     | { kind: 'openFeature'; path: string }
 
     | { kind: 'entityOpen'; path: '/inbox' | '' }
@@ -40,7 +38,6 @@ export function resolveSystemPath(path: string, initial: boolean): SystemPathRou
         if (/^(mindwtr(?:-dev)?):\/\/dataUrl=\1ShareKey\/?(?:#(?:text|weburl|file|media))?$/.test(path)) {
             return { kind: 'shareHandoff', path: initial ? '/inbox' : '' };
         }
-        if (isDropboxAuthCallbackUrl(path)) return { kind: 'dropboxCallback', path: DROPBOX_CALLBACK_SETTINGS_PATH };
         if (isOpenFeatureUrl(path)) return { kind: 'openFeature', path: resolveOpenFeaturePath(parseOpenFeatureUrl(path)?.feature ?? null) };
         if (isEntityOpenUrl(path)) return { kind: 'entityOpen', path: !initial && parseEntityOpenUrl(path) ? '' : '/inbox' };
         if (isShortcutCaptureUrl(path)) return { kind: 'capture', path: '/inbox' };

@@ -14,8 +14,8 @@ type Props = {
 };
 
 export function ThingsListActions({ target, onClose, onCreated, onRename, children }: Props) {
-    const { language, t } = useLanguage();
-    const label = (id: string) => thingsLabel(id, language);
+    const { t } = useLanguage();
+    const label = (id: string) => thingsLabel(id);
     const areas = useTaskStore(s => s.areas);
     const project = 'title' in target ? target : null;
     const [mode, setMode] = useState<'actions' | 'rename' | 'create' | 'move' | 'archive'>('actions');

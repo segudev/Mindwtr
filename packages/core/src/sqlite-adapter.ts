@@ -10,7 +10,6 @@ export type CalendarSyncEntry = {
 };
 import { SEARCH_RESULT_LIMIT, StorageConflictError, type SearchProjectResult, type SearchResults, type SearchTaskResult, type TaskQueryOptions } from './storage';
 import { taskEditValuesEqual } from './json-value-equality';
-import { readSiriReminderReceipt, type SiriReminderReceipt } from './siri-reminder-receipts';
 import { buildTaskWhere } from './task-query';
 import { FTS_MAINTENANCE_TRIGGERS, SQLITE_BASE_SCHEMA, SQLITE_FTS_SCHEMA, SQLITE_INDEX_SCHEMA } from './sqlite-schema';
 import { normalizeTaskStatus } from './task-status';
@@ -1538,44 +1537,6 @@ export class SqliteAdapter {
 
     async saveDataIfUnchanged(data: AppData, expectedData: AppData): Promise<void> {
         return this.exclusive('saveDataIfUnchanged', () => this.saveDataIfUnchangedNow(data, expectedData));
-    }
-
-    async getSiriReminderReceipt(id: string): Promise<SiriReminderReceipt | null> {
-        return this.exclusive('getSiriReminderReceipt', async () => {
-            const table = await this.client.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'siri_reminder_receipts'");
-            if (!table) return null;
-            const row = await this.client.get<{ fingerprint: string; reply: string }>(
-                'SELECT fingerprint, reply FROM siri_reminder_receipts WHERE request_id = ?', [id]);
-            return row ? readSiriReminderReceipt(id, row.fingerprint, row.reply) : null;
-        });
-    }
-
-    async saveSiriReminder(data: AppData, expectedData: AppData, receipt: SiriReminderReceipt, canWrite: () => boolean,
-        claimedIds?: readonly string[]): Promise<void> {
-        return this.exclusive('saveSiriReminder', async () => {
-            if (!canWrite()) throw new StorageConflictError();
-            const reply = JSON.stringify(receipt.task);
-            readSiriReminderReceipt(receipt.id, receipt.fingerprint, reply);
-            await this.saveDataIfUnchangedNow(data, expectedData, async () => {
-                if (!canWrite()) throw new StorageConflictError();
-                await this.client.run(`CREATE TABLE IF NOT EXISTS siri_reminder_receipts (
-                    request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, reply TEXT NOT NULL, saved_at INTEGER NOT NULL
-                )`);
-                if (await this.client.get('SELECT 1 FROM siri_reminder_receipts WHERE request_id = ?', [receipt.id])) {
-                    throw new StorageConflictError();
-                }
-                const now = Date.now();
-                if (claimedIds) {
-                    const retained = [receipt.id, ...claimedIds];
-                    await this.client.run(
-                        `DELETE FROM siri_reminder_receipts WHERE saved_at < ? AND request_id NOT IN (${retained.map(() => '?').join(', ')})`,
-                        [now - 24 * 60 * 60 * 1000, ...retained]);
-                }
-                await this.client.run('INSERT INTO siri_reminder_receipts (request_id, fingerprint, reply, saved_at) VALUES (?, ?, ?, ?)',
-                    [receipt.id, receipt.fingerprint, reply, now]);
-                if (!canWrite()) throw new StorageConflictError();
-            });
-        });
     }
 
     private async saveDataIfUnchangedNow(data: AppData, expectedData: AppData, beforeCommit?: () => Promise<void>): Promise<void> {

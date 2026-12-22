@@ -1,24 +1,16 @@
-
-
-
 import { AREA_PRESET_COLORS, DEFAULT_AREA_COLOR } from './color-constants';
 import { countLiveProjectsByArea } from './area-project-usage';
 import { createBackupFileName, serializeBackupData } from './backup-transfer';
-import { bytesToBase64 } from './base64-bytes';
 import { serializeMindwtrCsv } from './mindwtr-csv-export';
-import { buildTaskNotesExportZip } from './tasknotes-export';
 import { getInMemoryAppDataSnapshot } from './sync-client-helpers';
-import { isSandboxMode, isWorkspaceTransitionActive } from './sandbox';
 import { canUseJalaliCalendar, createDateFormatter, getSystemWeekStart, normalizeClockTimeInput, type DateFormattingConfig } from './date';
 import { isArchiveRetentionDays } from './archive-retention';
 import {
-    buildArchiveRetentionCard,
     buildArchiveRetentionGuide,
     buildArchiveRetentionReview,
     buildDataSettingsModel,
     buildDataSettingsUpdate,
     isDataSettingStored,
-    type ArchiveRetentionCard,
     type DataSettingsGuide,
     type ArchiveRetentionReview,
     type DataSettingsEdit,
@@ -39,10 +31,8 @@ import {
     buildGeneralSettingsUpdate,
     getGeneralSettingsDeviceWrites,
     isGeneralSettingStored,
-    MOBILE_APP_LOCK_RELOCK_DELAY_OPTIONS,
     MOBILE_QUICK_ACCESS_VIEW_OPTIONS,
     resolveGeneralThemeMode,
-    SETTINGS_LANGUAGE_OPTIONS,
     type GeneralSettingsEdit,
     type GeneralSettingsModel,
     type SettingsDeviceWrite,
@@ -60,13 +50,12 @@ import {
     type GtdSettingsEdit,
     type GtdSettingsModel,
 } from './gtd-settings-model';
-import { formatLocalDate } from './import-source-reader';
+import { formatLocalDate } from './date';
 import { tFallback } from './i18n';
-import type { Language } from './i18n/i18n-types';
+import type { Language } from './i18n';
 import { logInfo } from './logger';
 import { mergeTagRules, setTagRule } from './tag-rules';
 import { getSavedTaxonomyTokens, normalizeTaxonomyToken } from './taxonomy-catalog';
-import { isSupportedLanguage } from './i18n/i18n-constants';
 import {
     buildManagePersonRow,
     getManageDeleteConfirm,
@@ -89,8 +78,6 @@ import {
     type ManageUntranslatedText,
 } from './manage-settings-model';
 import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult } from './native-host-contract';
-import { nativeAboutHeartbeat, type NativeAboutHost } from './native-host-contract-about';
-import { resetHeartbeatOptOutMarker, sendMobileAnalyticsOptOut } from './analytics-heartbeat';
 import { fail, firstWindow, isObjectRecord, isPaging, isText, page, type NativeWindow } from './native-host-contract-menu-views';
 import { createNativeRequestReceipts, isRevision, refuseStale, revisionOf, revisionsToken, runStoreWrite, settleWrite } from './native-request-receipts';
 import { getPersonNameKey, getPersonTaskCounts } from './people';
@@ -111,7 +98,6 @@ import type { Project, Task, TaskEditorFieldId } from './types';
 import { sortViewSectionDefinitions } from './view-sections';
 
 type Translate = (key: string) => string;
-
 
 export function buildNativeGeneralSettingsModel(settings: import('./types').AppSettings, deps: Pick<SettingsDeps,
     't' | 'language' | 'systemLocale' | 'dateFormatting'>, deviceTheme?: string | null,
@@ -137,16 +123,13 @@ export type SettingsDeps = {
     dataRevision: () => string;
     requestIdPattern: RegExp;
 
-    about?: () => NativeAboutHost | null;
 
     persistentCapture?: () => NativePersistentCaptureHost | null;
 };
 
-
 export type NativePersistentCaptureHost = { read(): boolean; write(enabled: boolean): void };
 
-
-export const NATIVE_SETTINGS_SCREENS: readonly string[] = ['general', 'gtd', 'manage', 'notifications', 'sync', 'data', 'advanced', 'ai', 'about', 'calendar'];
+export const NATIVE_SETTINGS_SCREENS: readonly string[] = ['general', 'gtd', 'manage', 'notifications', 'sync', 'data', 'advanced', 'calendar'];
 
 type NativeMenuRow<Id extends string = string> = SettingsMenuRow<Id> & { enabled: boolean };
 
@@ -170,14 +153,11 @@ export type NativeDataSettings = DataSettingsModel & { version: typeof NATIVE_HO
 
 export type NativeNotificationsSettings = NotificationsSettingsModel & { version: typeof NATIVE_HOST_CONTRACT_VERSION; revision: string };
 
-
 export type NativePersistentCaptureNotification = { post: NotificationsSettingsModel['persistentCaptureNotification'] | null };
 
 export type NativeNotificationsWriteResult = NativeSettingsWriteResult & { persistentCapture?: NativePersistentCaptureNotification };
 
-
 export type NativeSettingsWriteResult = { changed: boolean; deviceWrites: SettingsDeviceWrite[] };
-
 
 export type NativeManageEditorTarget =
     | { type: 'area'; id: string; revision: string }
@@ -188,12 +168,9 @@ export type NativeManageEditorTarget =
     | { type: 'person'; id: string; revision: string }
     | { type: 'context' | 'tag'; name: string; revision: string };
 
-
 export type NativeManageDeleteTarget = { type: 'area' | 'person'; id: string; revision: string } | { type: 'context' | 'tag'; name: string; revision: string };
 
-
 type ReadTarget = NativeManageEditorTarget | { type: 'area' | 'person'; id: string } | { type: 'context' | 'tag'; name: string };
-
 
 type NativeManageEdit = { target: NativeManageEditorTarget; draft: ManageEditorDraft };
 
@@ -217,7 +194,6 @@ export type NativeManageSettings = {
     title: string;
 
     sections: { key: ManageSectionKey; title: string; count: number; open: boolean; toggle: SettingsDeviceWrite }[];
-
 
     openSectionsRestore: SettingsDeviceWrite | null;
     areas: {
@@ -249,9 +225,7 @@ const WEEK_STARTS = new Set(['system', 'sunday', 'monday', 'saturday']);
 const DATE_FORMATS = new Set(['system', 'dmy', 'mdy', 'ymd']);
 const TIME_FORMATS = new Set(['system', '12h', '24h']);
 const CALENDAR_SYSTEMS = new Set(['gregorian', 'jalali']);
-const LANGUAGES = new Set<string>(SETTINGS_LANGUAGE_OPTIONS.map((lang) => lang.id));
 const SYNC_BADGES = new Set<string>(['hidden', 'syncing', 'healthy', 'attention']);
-
 
 function readGeneralEdit(value: unknown, calendarSystemShown: boolean): GeneralSettingsEdit | null {
     if (!isObjectRecord(value) || Object.keys(value).some((key) => key !== 'type' && key !== 'value')) return null;
@@ -260,15 +234,12 @@ function readGeneralEdit(value: unknown, calendarSystemShown: boolean): GeneralS
         switch (value.type) {
             case 'theme': return SETTINGS_THEME_VALUE_SET.has(v as never);
             case 'quickAccessView': return MOBILE_QUICK_ACCESS_VIEW_OPTIONS.includes(v as never);
-            case 'appLockRelockDelay': return MOBILE_APP_LOCK_RELOCK_DELAY_OPTIONS.includes(v as never);
-            case 'language': return LANGUAGES.has(v as string);
             case 'weekStart': return WEEK_STARTS.has(v as string);
             case 'dateFormat': return DATE_FORMATS.has(v as string);
             case 'timeFormat': return TIME_FORMATS.has(v as string);
 
             case 'calendarSystem': return calendarSystemShown && CALENDAR_SYSTEMS.has(v as string);
             case 'showTaskAge':
-            case 'appLock':
             case 'appSearch':
             case 'fetchLinkTitles':
                 return typeof v === 'boolean';
@@ -286,7 +257,6 @@ const GTD_BOOLEAN_EDITS = new Set<string>([
 ]);
 const OPENABLE_SECTIONS = new Set<string>(['scheduling', 'organization', 'details']);
 const isTaskEditorField = (value: unknown): value is TaskEditorFieldId => DEFAULT_TASK_EDITOR_ORDER.includes(value as TaskEditorFieldId);
-
 
 function readGtdEdit(value: unknown, liveAreaIds: Set<string>): GtdSettingsEdit | null {
     if (!isObjectRecord(value)) return null;
@@ -328,7 +298,6 @@ const isName = (value: unknown): value is string => isText(value, 500) && value.
 const NOTIFICATIONS_BOOLEANS = new Set<string>([...NOTIFICATIONS_BOOLEAN_SETTINGS, 'persistentCapture']);
 const NOTIFICATIONS_TIMES = new Set<string>(NOTIFICATIONS_TIME_SETTINGS);
 
-
 const readNotificationsEdit = (value: unknown): NotificationsSettingsEdit | null => {
     if (!isObjectRecord(value) || Object.keys(value).length !== 2 || typeof value.type !== 'string') return null;
     const v = value.value;
@@ -340,7 +309,6 @@ const readNotificationsEdit = (value: unknown): NotificationsSettingsEdit | null
     return ok ? { type: value.type, value: v } as NotificationsSettingsEdit : null;
 };
 
-
 const persistentCaptureOn = (capture: NativePersistentCaptureHost): boolean => {
     try {
         return capture.read();
@@ -349,15 +317,13 @@ const persistentCaptureOn = (capture: NativePersistentCaptureHost): boolean => {
     }
 };
 
-
-const readDataEdit = (value: unknown, analyticsAvailable: boolean): DataSettingsEdit | null => {
+const readDataEdit = (value: unknown): DataSettingsEdit | null => {
     if (!isObjectRecord(value) || Object.keys(value).length !== 2) return null;
     if (value.type === 'archiveRetentionDays') return isArchiveRetentionDays(value.value) ? { type: value.type, value: value.value } : null;
-    return typeof value.value === 'boolean' && (value.type === 'debugLogging' || (value.type === 'analyticsOptOut' && analyticsAvailable))
+    return typeof value.value === 'boolean' && value.type === 'debugLogging'
         ? { type: value.type, value: value.value }
         : null;
 };
-
 
 export type NativeArchiveRetentionRun = {
     outcome: 'purged' | 'unchanged' | 'skipped' | 'failed';
@@ -378,12 +344,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
     };
     const receipts = createNativeRequestReceipts({ save: durableSave });
 
-    const heartbeat = () => {
-        const host = deps.about?.() ?? null;
-        const bound = host ? nativeAboutHeartbeat(host) : null;
-        return bound?.available ? bound : null;
-    };
-
     const manageRevision = () => `${deps.dataRevision()}:${deps.language()}`;
 
     const systemLocale = () => deps.systemLocale() ?? '';
@@ -397,7 +357,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
         const state = useTaskStore.getState();
         return buildNativeGeneralSettingsModel(state.settings, deps, input.deviceTheme, input.appSearch, input.fetchLinkTitlesRow === true);
     };
-
 
     const contextCarried = (name: string, except?: string) => {
         const key = normalizeTaxonomyToken('context', name).toLowerCase();
@@ -414,7 +373,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
         return _allTasks.some((task) => (task.tags ?? []).some(match)) || _allProjects.some((project) => (project.tagIds ?? []).some(match))
             || getSavedTaxonomyTokens(settings, 'tag').some(match);
     };
-
 
     const carriersRevisions = (type: 'context' | 'tag') => {
         const { _allTasks, _allProjects, settings } = useTaskStore.getState();
@@ -437,7 +395,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
         };
     };
 
-
     const refuseStaleTarget = (target: NativeManageEditorTarget | NativeManageDeleteTarget): NativeHostResult<never> | null => {
         if (!('revision' in target)) return null;
         const state = useTaskStore.getState();
@@ -455,7 +412,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
         return [state._allTasks, state._allProjects, state._allAreas, state._allPeople, state.settings];
     };
 
-
     const pendingWrites = (writes: ManageEditorWrite[]): ManageEditorWrite[] => {
         const state = useTaskStore.getState();
         return writes.filter((write) => {
@@ -468,7 +424,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
                 case 'updateSettings':
                     return state.settings.appearance?.unassignedAreaColor !== write.updates.appearance?.unassignedAreaColor;
 
-
                 case 'addArea':
                     return !isManageAreaNameTaken('newArea', write.name, state.areas);
                 case 'renameContext':
@@ -480,7 +435,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             }
         });
     };
-
 
     const runEditorWrite = async (write: ManageEditorWrite, newId: string) => {
         const state = useTaskStore.getState();
@@ -512,7 +466,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
         }
     };
 
-
     const resolveTarget = (target: ReadTarget): ManageEditorTarget | null => {
         const state = useTaskStore.getState();
         switch (target.type) {
@@ -533,7 +486,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
                 return target;
         }
     };
-
 
     const readEditorTarget = (value: unknown): ReadTarget | null => {
         if (!isObjectRecord(value)) return null;
@@ -565,7 +517,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             ? target as NativeManageEditorTarget
             : null;
     };
-
 
     const manageUntranslated = (t: Translate): ManageUntranslatedText => {
         const tf = (key: string, fallback: string) => tFallback(t, key, fallback);
@@ -638,7 +589,7 @@ export function createSettingsMethods(deps: SettingsDeps) {
         const changeColor = t('projects.changeColor');
         const view: Omit<NativeManageSettings, 'version' | 'revision'> = {
             tagRules: mergeTagRules(state.settings.tagRules),
-            parentLabel: state.settings.language === 'fr' ? 'Mot-clé parent' : 'Parent tag',
+            parentLabel: 'Parent tag',
             title: text.title,
             sections: MANAGE_SECTION_ORDER.map((key) => ({
                 key,
@@ -701,7 +652,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
 
     return {
 
-
         getSettingsMenu(input: { query?: string; syncBadge?: SettingsSyncBadgeState; updateAvailable?: boolean } = {}): NativeHostResult<NativeSettingsMenu> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -733,7 +683,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             };
         },
 
-
         getGeneralSettings(input: { deviceTheme?: string | null; appSearch?: { supported: boolean; enabled: boolean }; fetchLinkTitlesRow?: boolean } = {}): NativeHostResult<NativeGeneralSettings> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -754,7 +703,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             };
         },
 
-
         async setGeneralSetting(input: { requestId: string; edit: GeneralSettingsEdit }): Promise<NativeHostResult<NativeSettingsWriteResult>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -772,7 +720,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
                 return settleWrite(written, { changed: true, deviceWrites });
             });
         },
-
 
         getGtdSettings(input: { taskOpenMode?: string | null; captureIntent?: { enabled: boolean | null } } = {}): NativeHostResult<NativeGtdSettings> {
             const ready = deps.readiness();
@@ -794,7 +741,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             return { ok: true, value: { version: NATIVE_HOST_CONTRACT_VERSION, revision: manageRevision(), ...model } };
         },
 
-
         async setGtdSetting(input: { requestId: string; edit: GtdSettingsEdit }): Promise<NativeHostResult<NativeSettingsWriteResult>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -813,7 +759,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             });
         },
 
-
         getManageSettings(input: { openSections?: string | null } = {}): NativeHostResult<NativeManageSettings> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -822,7 +767,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             const { view } = buildManage(openSections);
             return { ok: true, value: { version: NATIVE_HOST_CONTRACT_VERSION, revision: manageRevision(), ...view } };
         },
-
 
         getManageSettingsList(input: { list: ManageListName; offset: number; limit: number; revision: string }): NativeHostResult<{
             version: typeof NATIVE_HOST_CONTRACT_VERSION;
@@ -845,7 +789,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
                 value: { version: NATIVE_HOST_CONTRACT_VERSION, revision, list: input.list as ManageListName, total: items.length, items: page(items, input) },
             };
         },
-
 
         checkManageEditor(input: { target: NativeManageEditorTarget; name: string }): NativeHostResult<{
             nameTaken: boolean;
@@ -871,7 +814,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
                 },
             };
         },
-
 
         async saveManageEditor(input: {
             tagRule?: { rev: number; tags: string[] };
@@ -923,7 +865,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             }
             return receipts.run<{ changed: boolean }>(requestId, JSON.stringify(['manageEditor', target, fields]), async () => {
 
-
                 const newId = requestId.toLowerCase();
                 const { _allAreas, _allPeople } = useTaskStore.getState();
                 if ((target.type === 'newArea' && _allAreas.some((area) => area.id === newId))
@@ -956,7 +897,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
                 return settleWrite(written, { changed: storeData().some((data, index) => data !== before[index]) });
             });
         },
-
 
         async deleteManageItem(input: { requestId: string; target: NativeManageDeleteTarget; ifUnused?: true }): Promise<NativeHostResult<{ changed: boolean }>> {
             const ready = deps.readiness();
@@ -992,7 +932,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             });
         },
 
-
         getNotificationsSettings(): NativeHostResult<NativeNotificationsSettings> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -1000,7 +939,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             const model = notificationsModel(capture ? { enabled: persistentCaptureOn(capture) } : null);
             return { ok: true, value: { version: NATIVE_HOST_CONTRACT_VERSION, revision: manageRevision(), ...model } };
         },
-
 
         async setNotificationsSetting(input: { requestId: string; edit: NotificationsSettingsEdit }): Promise<NativeHostResult<NativeNotificationsWriteResult>> {
             const ready = deps.readiness();
@@ -1032,7 +970,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             });
         },
 
-
         getPersistentCaptureNotification(): NativeHostResult<NativePersistentCaptureNotification> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -1047,7 +984,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
             return { ok: true, value: { post: on ? notificationsModel(null).persistentCaptureNotification : null } };
         },
 
-
         getDataSettings(input: { archiveRetentionGuide?: true } = {}): NativeHostResult<NativeDataSettings & { archiveRetentionGuide?: DataSettingsGuide }> {
             if (!isObjectRecord(input) || Object.keys(input).some((key) => key !== 'archiveRetentionGuide')
                 || (input.archiveRetentionGuide !== undefined && input.archiveRetentionGuide !== true)) {
@@ -1055,17 +991,11 @@ export function createSettingsMethods(deps: SettingsDeps) {
             }
             const ready = deps.readiness();
             if (!ready.ok) return ready;
-            const model = buildDataSettingsModel(useTaskStore.getState().settings, deps.t(), heartbeat() !== null, deps.language());
-            const guide = input.archiveRetentionGuide ? { archiveRetentionGuide: buildArchiveRetentionGuide(deps.t(), deps.language()) } : {};
+            const model = buildDataSettingsModel(useTaskStore.getState().settings, deps.t());
+            const guide = input.archiveRetentionGuide ? { archiveRetentionGuide: buildArchiveRetentionGuide(deps.t()) } : {};
             return { ok: true, value: { version: NATIVE_HOST_CONTRACT_VERSION, revision: manageRevision(), ...model, ...guide } };
         },
 
-        getArchiveRetentionOptions(): NativeHostResult<{ revision: string; card: ArchiveRetentionCard }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return { ok: true, value: { revision: manageRevision(),
-                card: buildArchiveRetentionCard(useTaskStore.getState().settings, deps.t()) } };
-        },
 
         getArchiveRetentionReview(input: { days: number }): NativeHostResult<{ review: ArchiveRetentionReview | null; edit: DataSettingsEdit }> {
             const ready = deps.readiness();
@@ -1106,26 +1036,17 @@ export function createSettingsMethods(deps: SettingsDeps) {
             return { ok: true, value: run };
         },
 
-        getDataBackup(format: 'json' | 'csv' | 'tasknotes' = 'json'): NativeHostResult<{ fileName: string; content: string; encoding: 'utf8' | 'base64' }> {
-            if (format !== 'json' && format !== 'csv' && format !== 'tasknotes') return fail('INVALID_INPUT', 'Unsupported export format');
+        getDataBackup(format: 'json' | 'csv' = 'json'): NativeHostResult<{ fileName: string; content: string; encoding: 'utf8' }> {
+            if (format !== 'json' && format !== 'csv') return fail('INVALID_INPUT', 'Unsupported export format');
             const ready = deps.readiness();
             if (!ready.ok) return ready;
-            if (isSandboxMode() || isWorkspaceTransitionActive()) {
-                return fail('NOT_READY', 'Backup export requires a stable personal workspace');
-            }
+            
             const persistence = getPersistenceStatus();
             if (persistence.queued || persistence.inFlight || persistence.immediate || persistence.retrying || persistence.failed) {
                 return fail('NOT_READY', 'Backup export is unavailable while saving is pending');
             }
             try {
                 const snapshot = getInMemoryAppDataSnapshot();
-                if (format === 'tasknotes') {
-                    return { ok: true, value: {
-                        fileName: createBackupFileName().replace(/\.json$/u, '-tasknotes.zip'),
-                        content: bytesToBase64(buildTaskNotesExportZip(snapshot).zip),
-                        encoding: 'base64',
-                    } };
-                }
                 return { ok: true, value: {
                     fileName: createBackupFileName().replace(/\.json$/u, format === 'csv' ? '.csv' : '.json'),
                     content: format === 'csv'
@@ -1139,50 +1060,11 @@ export function createSettingsMethods(deps: SettingsDeps) {
             }
         },
 
-        probeGettingStartedOutcome(input: { requestId: string; language: string }): NativeHostResult<{ projectId: string | null } | null> {
-            if (!isObjectRecord(input) || typeof input.requestId !== 'string' || !deps.requestIdPattern.test(input.requestId)
-                || typeof input.language !== 'string' || !isSupportedLanguage(input.language)) {
-                return fail('INVALID_INPUT', 'A request UUID and a supported language are required');
-            }
-            return receipts.saved<{ projectId: string | null }>(input.requestId, JSON.stringify(['gettingStarted', input.language]))
-                ?? { ok: true, value: null };
-        },
-
-        async seedGettingStarted(input: { requestId: string; language: string }): Promise<NativeHostResult<{ projectId: string | null }>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || typeof input.requestId !== 'string' || !deps.requestIdPattern.test(input.requestId)
-                || typeof input.language !== 'string' || !isSupportedLanguage(input.language)) {
-                return fail('INVALID_INPUT', 'A request UUID and a supported language are required');
-            }
-            const { language } = input;
-            let outcome: 'created' | 'repaired' | 'unchanged' | null = null;
-            const result = await receipts.run<{ projectId: string | null }>(input.requestId, JSON.stringify(['gettingStarted', language]), async () => {
-                const before = useTaskStore.getState();
-                const known = new Set(before._allProjects.map((project) => project.id));
-                let projectId: string | null = null;
-                const written = await runStoreWrite(async () => {
-                    const seeded = await useTaskStore.getState().seedGettingStarted({ language, awaitSave: false });
-                    projectId = seeded.id ?? null;
-                    return seeded;
-                });
-                const after = useTaskStore.getState();
-                outcome = projectId !== null && !known.has(projectId) ? 'created'
-                    : after._allTasks !== before._allTasks || after._allProjects !== before._allProjects ? 'repaired' : 'unchanged';
-                return settleWrite(written, { projectId });
-            });
-
-            if (result.ok && outcome) {
-                logInfo('Native Getting Started seeded', { scope: 'onboarding', context: { releaseCheck: 'v1.3.7/native-getting-started', outcome } });
-            }
-            return result;
-        },
-
 
         async setDataSetting(input: { requestId: string; edit: DataSettingsEdit }): Promise<NativeHostResult<NativeSettingsWriteResult>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
-            const edit = isObjectRecord(input) ? readDataEdit(input.edit, heartbeat() !== null) : null;
+            const edit = isObjectRecord(input) ? readDataEdit(input.edit) : null;
             if (!edit || typeof input.requestId !== 'string' || !deps.requestIdPattern.test(input.requestId)) {
                 return fail('INVALID_INPUT', 'A request UUID and a Data switch\'s edit are required');
             }
@@ -1196,15 +1078,6 @@ export function createSettingsMethods(deps: SettingsDeps) {
                 const written = await runStoreWrite(() => useTaskStore.getState().updateSettings(buildDataSettingsUpdate(settings, edit)));
                 if (written.ok && edit.type === 'debugLogging' && edit.value) logInfo('Debug logging enabled', { scope: 'diagnostics', force: true });
 
-
-                const bound = edit.type === 'analyticsOptOut' && written.ok ? heartbeat() : null;
-                if (bound) {
-                    if (bound.device.platform !== 'ios') {
-                        const follow = edit.value ? sendMobileAnalyticsOptOut(bound.config, bound.device) : resetHeartbeatOptOutMarker(bound.device.storage);
-                        void follow.catch(() => undefined);
-                    }
-                    logInfo('Native analytics opt-out changed', { scope: 'analytics', context: { releaseCheck: 'v1.3.5/native-analytics-opt-out', optedOut: String(edit.value) } });
-                }
                 return settleWrite(written, { changed: true, deviceWrites: [] });
             });
         },

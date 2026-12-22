@@ -11,76 +11,30 @@ import type {
 
 export type SettingsSyncLabels = {
     cancel: string;
-    sandboxWorkspace: string;
-    sandboxLabel: string;
-    sandboxDescription: string;
-    sandboxSwitching: string;
-    sandboxSwitchFailed: string;
-    sandboxConfirmTitle: string;
-    sandboxConfirmDescription: string;
-    sandboxEnter: string;
     backup: string;
     backupDesc: string;
-    importData: string;
-    importDataDesc: string;
-    gettingStartedContentAction: string;
-    gettingStartedContentDesc: string;
-    gettingStartedContentConfirmTitle: string;
-    gettingStartedContentConfirmDesc: string;
-    gettingStartedContentConfirm: string;
-    gettingStartedContentContinueTitle: string;
-    gettingStartedContentContinueDesc: string;
     syncSetupGuideTitle: string;
-    syncSetupGuideDesc: string;
     syncEncryptionGuideTitle: string;
-    importSetupGuideTitle: string;
-    importSetupGuideDesc: string;
     exportBackup: string;
     exportBackupDesc: string;
     exportCsv: string;
     exportCsvDesc: string;
-    exportTaskNotes: string;
-    exportTaskNotesDesc: string;
     restoreBackup: string;
     restoreBackupDesc: string;
     mergeBackup: string;
     mergeBackupDesc: string;
-    importTodoist: string;
-    importTodoistDesc: string;
-    importTickTick: string;
-    importTickTickDesc: string;
-    importDgt: string;
-    importDgtDesc: string;
-    importOmniFocus: string;
-    importOmniFocusDesc: string;
-    importMicrosoftTodo: string;
-    importMicrosoftTodoDesc: string;
-    importMindwtrCsv: string;
-    importMindwtrCsvDesc: string;
     diagnostics: string;
     diagnosticsDesc: string;
-    analyticsHeartbeat: string;
-    analyticsHeartbeatDesc: string;
-    analyticsHeartbeatDisableTitle: string;
-    analyticsHeartbeatDisableDesc: string;
-    analyticsHeartbeatDisableConfirm: string;
-    analyticsHeartbeatKeepEnabled: string;
     debugLogging: string;
     debugLoggingDesc: string;
     logFile: string;
     clearLog: string;
     saveLog: string;
     sync: string;
-    syncDescription: string;
     syncBackend: string;
     syncBackendOff: string;
     syncBackendFile: string;
-    syncBackendWebdav: string;
-    syncBackendCloud: string;
-    syncBackendCloudkit: string;
     syncBackendChoiceHint: string;
-    syncBackendGroupCloud: string;
-    syncBackendGroupCloudDesc: string;
     syncBackendGroupFile: string;
     syncBackendGroupFileDesc: string;
     syncBackendGroupAdvanced: string;
@@ -88,12 +42,9 @@ export type SettingsSyncLabels = {
     syncPreferences: string;
     syncPreferencesDesc: string;
     syncPreferenceAppearance: string;
-    syncPreferenceLanguage: string;
     syncPreferenceGtd: string;
     syncPreferenceSavedFilters: string;
     syncPreferenceExternalCalendars: string;
-    syncPreferenceAi: string;
-    syncPreferenceAiHint: string;
     backgroundSync: string;
     backgroundSyncDesc: string;
     syncFolderLocation: string;
@@ -102,20 +53,11 @@ export type SettingsSyncLabels = {
     testFolder: string;
     testingFolder: string;
     folderTestSucceeded: string;
-    portalPathNote: string;
     pathHint: string;
-    webdavUrl: string;
-    webdavHint: string;
-    webdavUsername: string;
-    webdavPassword: string;
-    webdavSave: string;
     testConnection: string;
     cloudTestHint: string;
-    webdavTestHint: string;
-    webdavTestAccessibility: string;
     allowInsecureHttp: string;
     allowInsecureHttpHint: string;
-    cleartextSyncWarningWebdav: string;
     cleartextSyncWarningCloud: string;
     invalidUrlHttp: string;
     cloudUrl: string;
@@ -125,12 +67,7 @@ export type SettingsSyncLabels = {
     cloudRememberToken: string;
     cloudRememberTokenHint: string;
     cloudSave: string;
-    cloudProvider: string;
     cloudProviderSelfHosted: string;
-    cloudProviderDropbox: string;
-    cloudProviderCloudkit: string;
-    cloudkitDesc: string;
-    workspacesICloudDefaultOnly: string;
     calendarFeed: string;
     calendarFeedDesc: string;
     calendarFeedWarning: string;
@@ -139,17 +76,8 @@ export type SettingsSyncLabels = {
     calendarFeedGenerate: string;
     calendarFeedRegenerate: string;
     calendarFeedRevoke: string;
-    dropboxAppKey: string;
-    dropboxAppKeyHint: string;
-    dropboxRedirectUri: string;
-    dropboxStatus: string;
-    dropboxConnected: string;
-    dropboxNotConnected: string;
-    dropboxConnect: string;
-    dropboxDisconnect: string;
-    dropboxTest: string;
-    dropboxTestReachable: string;
-    dropboxTestFailed: string;
+    cloudTestReachable: string;
+    cloudTestFailed: string;
     syncNow: string;
     syncing: string;
     syncQueued: string;
@@ -267,8 +195,6 @@ export type SettingsSyncLabels = {
     syncEncryptionCancel: string;
 };
 
-export type CloudProvider = 'selfhosted' | 'dropbox';
-
 
 export type SyncEncryptionErrorKind =
     | 'wrong-passphrase'
@@ -311,13 +237,11 @@ export type SyncEncryptionController = {
     unlock: (passphrase: string) => Promise<boolean>;
     decline: () => Promise<void>;
 };
-export type DropboxTestState = 'idle' | 'success' | 'error';
 export type SyncPreferences = SettingsSyncPreferences;
 
 
 export type SyncConfigurationProps = {
     isTauri: boolean;
-    isMacOS: boolean;
     syncBackend: SyncBackend;
     onSetSyncBackend: (backend: SyncBackend) => void;
     syncPath: string;
@@ -326,40 +250,17 @@ export type SyncConfigurationProps = {
     onBrowseSyncPath: () => void;
     isTestingSyncPath: boolean;
     onTestSyncPath: () => Promise<void> | void;
-    webdavUrl: string;
-    webdavUsername: string;
-    webdavPassword: string;
-    webdavHasPassword: boolean;
-    webdavAllowInsecureHttp: boolean;
-    webdavUrlError: boolean;
-    isSavingWebDav: boolean;
-    isTestingWebDav: boolean;
-    webdavTestState: 'idle' | 'success' | 'error';
     isTestingCloud: boolean;
     cloudTestState: 'idle' | 'success' | 'error';
-    onWebdavUrlChange: (value: string) => void;
-    onWebdavUsernameChange: (value: string) => void;
-    onWebdavPasswordChange: (value: string) => void;
-    onWebdavAllowInsecureHttpChange: (value: boolean) => void;
-    onSaveWebDav: () => Promise<void> | void;
-    onTestWebDavConnection: () => Promise<void> | void;
     cloudUrl: string;
     cloudUrlError: boolean;
     cloudToken: string;
     cloudRememberToken: boolean;
     cloudAllowInsecureHttp: boolean;
-    cloudProvider: CloudProvider;
-    dropboxConfigured: boolean;
-    dropboxConnected: boolean;
-    dropboxBusy: boolean;
-    dropboxAuthInProgress: boolean;
-    dropboxRedirectUri: string;
-    dropboxTestState: DropboxTestState;
     onCloudUrlChange: (value: string) => void;
     onCloudTokenChange: (value: string) => void;
     onCloudRememberTokenChange: (value: boolean) => void;
     onCloudAllowInsecureHttpChange: (value: boolean) => void;
-    onCloudProviderChange: (provider: CloudProvider) => void;
     onSaveCloud: () => Promise<void> | void;
 
     calendarFeedUrl: string | null;
@@ -367,9 +268,6 @@ export type SyncConfigurationProps = {
     onCopyCalendarFeedUrl: () => Promise<void> | void;
     onGenerateCalendarFeed: () => Promise<void> | void;
     onRevokeCalendarFeed: () => Promise<void> | void;
-    onConnectDropbox: () => Promise<void> | void;
-    onDisconnectDropbox: () => Promise<void> | void;
-    onTestDropboxConnection: () => Promise<void> | void;
     onTestCloudConnection: () => Promise<void> | void;
 };
 
@@ -397,11 +295,8 @@ export type SyncStatusProps = {
 
 export type SettingsDiagnosticsProps = {
     loggingEnabled: boolean;
-    analyticsHeartbeatAvailable: boolean;
-    analyticsHeartbeatEnabled: boolean;
     logPath: string;
     onToggleLogging: () => void;
-    onAnalyticsHeartbeatChange: (enabled: boolean) => Promise<void> | void;
     onClearLog: () => void;
     onSaveLog: () => void;
 };
@@ -410,29 +305,15 @@ export type TransferAction =
     | null
     | 'export'
     | 'export:csv'
-    | 'export:tasknotes'
     | 'restore'
-    | 'merge'
-    | 'import:todoist'
-    | 'import:ticktick'
-    | 'import:dgt'
-    | 'import:omnifocus'
-    | 'import:microsoft-todo'
-    | 'import:mindwtr-csv';
+    | 'merge';
 
 export type SettingsDataTransferProps = {
     transferAction: TransferAction;
     onExportBackup: () => Promise<void> | void;
     onExportCsv: () => Promise<void> | void;
-    onExportTaskNotes: () => Promise<void> | void;
     onRestoreBackup: () => Promise<void> | void;
     onMergeBackup: () => Promise<void> | void;
-    onImportTodoist: () => Promise<void> | void;
-    onImportTickTick: () => Promise<void> | void;
-    onImportDgt: () => Promise<void> | void;
-    onImportOmniFocus: () => Promise<void> | void;
-    onImportMicrosoftTodo: () => Promise<void> | void;
-    onImportMindwtrCsv: () => Promise<void> | void;
 };
 
 export type SettingsAttachmentsProps = {
@@ -450,5 +331,4 @@ export type SettingsSyncPageProps = { t: SettingsSyncLabels; encryption: SyncEnc
 export type SettingsDataPageProps = { t: SettingsSyncLabels; isTauri: boolean }
     & SettingsDiagnosticsProps
     & SettingsDataTransferProps
-    & SettingsAttachmentsProps
-    & { onAddGettingStartedContent: () => Promise<void> | void };
+    & SettingsAttachmentsProps;

@@ -2,7 +2,6 @@ import { useId } from 'react';
 import { QUICK_ADD_STATUS_COMMANDS, resolveFeatureFlags, useTaskStore } from '@mindwtr/core';
 import { KeybindingStyle } from '../contexts/keybinding-context';
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from './ui/Dialog';
-import { useAppLockStore } from '../lib/app-lock';
 import {
     type GlobalQuickAddShortcutSetting,
     formatGlobalQuickAddShortcutForDisplay,
@@ -32,15 +31,13 @@ export function KeybindingHelpModal({
     const titleId = useId();
     const prioritiesEnabled = useTaskStore((state) => resolveFeatureFlags(state.settings).priorities);
     const timelineEnabled = useTaskStore((state) => resolveFeatureFlags(state.settings).timeline);
-    const appLockEnabled = useAppLockStore((state) => state.enabled);
-    const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
-    const primary = isMac ? 'Cmd' : 'Ctrl';
-    const alt = isMac ? 'Option' : 'Alt';
-    const quickAddShortcutDisplay = formatGlobalQuickAddShortcutForDisplay(quickAddShortcut, isMac, t);
+    const primary = 'Cmd';
+    const alt = 'Option';
+    const quickAddShortcutDisplay = formatGlobalQuickAddShortcutForDisplay(quickAddShortcut, t);
     const sharedGlobal: HelpItem[] = [
         { keys: quickAddShortcutDisplay, labelKey: 'keybindings.globalQuickAdd', fallbackLabel: 'Global quick add' },
         { keys: 'a', labelKey: 'keybindings.inAppQuickAdd', fallbackLabel: 'In-app quick add' },
-        { keys: isMac ? 'Cmd+Option+S' : 'Ctrl+Alt+S', labelKey: 'settings.syncNow', fallbackLabel: 'Sync now' },
+        { keys: 'Cmd+Option+S', labelKey: 'settings.syncNow', fallbackLabel: 'Sync now' },
         { keys: `${primary}+,`, labelKey: 'keybindings.openSettings' },
         { keys: `${alt}+←`, labelKey: 'common.back' },
         { keys: `${alt}+→`, labelKey: 'keybindings.goForward', fallbackLabel: 'Forward' },
@@ -50,7 +47,6 @@ export function KeybindingHelpModal({
         { keys: `${primary}+Shift+C`, labelKey: 'keybindings.list.toggleDensity' },
         { keys: `${primary}+Z`, labelKey: 'keybindings.undo', fallbackLabel: 'Undo last complete/delete' },
         { keys: 'F11', labelKey: 'keybindings.toggleFullscreen' },
-        ...(appLockEnabled ? [{ keys: `${primary}+Shift+L`, labelKey: 'appLock.lockNow' }] : []),
     ];
     const vimGlobal: HelpItem[] = [
         ...sharedGlobal,
@@ -147,7 +143,6 @@ export function KeybindingHelpModal({
         { keys: 'Insert', labelKey: 'keybindings.list.newTask', fallbackLabel: 'Focus add-task input' },
     ];
 
-
     const quickAddSyntax: HelpItem[] = [
         { keys: '/start:<when>', labelKey: 'taskEdit.startDateLabel' },
         { keys: '/due:<when>', labelKey: 'taskEdit.dueDateLabel' },
@@ -155,7 +150,6 @@ export function KeybindingHelpModal({
         { keys: '/note:<text>', labelKey: 'taskEdit.descriptionLabel' },
         { keys: '/link:<url>', labelKey: 'attachments.addLink' },
         { keys: '/energy:<level>', labelKey: 'taskEdit.energyLevel' },
-
 
         ...(prioritiesEnabled
             ? [{ keys: '/priority:<level>', labelKey: 'taskEdit.priorityLabel' }]

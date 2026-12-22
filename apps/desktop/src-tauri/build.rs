@@ -10,10 +10,6 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("mindwtr_macos_sandbox_bridge");
         cc::Build::new()
-            .file("src/macos_cloudkit_bridge.m")
-            .flag("-fobjc-arc")
-            .compile("mindwtr_macos_cloudkit_bridge");
-        cc::Build::new()
             .file("src/macos_quick_add_focus_bridge.m")
             .flag("-fobjc-arc")
             .compile("mindwtr_macos_quick_add_focus_bridge");
@@ -33,26 +29,18 @@ fn main() {
             .file("src/macos_notification_bridge.m")
             .flag("-fobjc-arc")
             .compile("mindwtr_macos_notification_bridge");
-        cc::Build::new()
-            .file("src/macos_app_lock_bridge.m")
-            .flag("-fobjc-arc")
-            .compile("mindwtr_macos_app_lock_bridge");
         println!("cargo:rustc-link-lib=framework=Foundation");
         println!("cargo:rustc-link-lib=framework=UserNotifications");
         println!("cargo:rustc-link-lib=framework=AppKit");
         println!("cargo:rustc-link-lib=framework=EventKit");
-        println!("cargo:rustc-link-lib=framework=CloudKit");
         println!("cargo:rustc-link-lib=framework=WebKit");
-        println!("cargo:rustc-link-lib=framework=LocalAuthentication");
         println!("cargo:rerun-if-changed=src/macos_eventkit_bridge.m");
         println!("cargo:rerun-if-changed=src/macos_sandbox_bridge.m");
-        println!("cargo:rerun-if-changed=src/macos_cloudkit_bridge.m");
         println!("cargo:rerun-if-changed=src/macos_quick_add_focus_bridge.m");
         println!("cargo:rerun-if-changed=src/macos_window_chrome_bridge.m");
         println!("cargo:rerun-if-changed=src/macos_renderer_recovery_bridge.m");
         println!("cargo:rerun-if-changed=src/macos_widget_bridge.m");
         println!("cargo:rerun-if-changed=src/macos_notification_bridge.m");
-        println!("cargo:rerun-if-changed=src/macos_app_lock_bridge.m");
 
         let team_id = std::env::var("APPLE_TEAM_ID").unwrap_or_default();
         let app_group = if team_id.trim().is_empty() {

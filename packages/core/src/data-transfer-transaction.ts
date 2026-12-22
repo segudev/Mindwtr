@@ -4,7 +4,6 @@ import { ensureFreshLocalSyncSnapshot } from './sync-client-helpers';
 import { cloneAppData } from './sync-runtime-utils';
 import { createSerializedAsyncQueue } from './async-queue';
 import { markNextLoadAsDocumentReplacement } from './store-settings';
-import { isWorkspaceTransitionActive } from './sandbox';
 import type { AppData } from './types';
 
 const syncDocumentOperationQueue = createSerializedAsyncQueue();
@@ -13,21 +12,16 @@ const writeAdmissionBrand = Symbol('sync-document-write-admission');
 export type SyncDocumentWriteAdmission = { readonly [writeAdmissionBrand]: true };
 const writeAdmissions = new WeakSet<SyncDocumentWriteAdmission>();
 
-
 export const createSyncDocumentWriteAdmission = (): SyncDocumentWriteAdmission => {
-    if (isWorkspaceTransitionActive()) {
-        throw new Error('Cannot write data while switching workspaces.');
-    }
+    
     const admission: SyncDocumentWriteAdmission = { [writeAdmissionBrand]: true };
     writeAdmissions.add(admission);
     return admission;
 };
 
-
 export const runSerializedSyncDocumentOperation = <T>(
     operation: () => Promise<T> | T
 ): Promise<T> => syncDocumentOperationQueue.run(operation);
-
 
 export const waitForSyncDocumentOperationsIdle = (): Promise<void> =>
     syncDocumentOperationQueue.run(() => undefined);
@@ -38,7 +32,6 @@ export const runAfterStoreWriteLock = <T>(operation: () => Promise<T>): Promise<
 };
 
 const runWithStoreWriteLock = <T>(operation: () => Promise<T>): Promise<T> => {
-
 
     let result: Promise<T>;
     try {
@@ -57,15 +50,12 @@ const runWithStoreWriteLock = <T>(operation: () => Promise<T>): Promise<T> => {
     return result;
 };
 
-
 export const runSerializedSyncDocumentWriteOperation = <T>(
     operation: () => Promise<T>,
     admission?: SyncDocumentWriteAdmission,
 ): Promise<T> => {
 
-
     try {
-
 
         const ticket = admission ?? createSyncDocumentWriteAdmission();
         if (!writeAdmissions.delete(ticket)) {
@@ -159,7 +149,6 @@ export async function runDataTransferTransaction<TResult, TSnapshot>(
 
         if (snapshot !== null) holdRestoreUndoAttachments(findLiveAttachmentResourceReferences(recoveryData));
         try {
-
 
             markNextLoadAsDocumentReplacement();
             await options.refreshData();

@@ -1,16 +1,12 @@
-import { isWindowsRuntime } from '../../../lib/runtime';
 import { thingsLabel } from '../../things/ThingsGlyph';
 import { thingsDesktop } from '../../../lib/things-desktop';
 import { Select } from '../../ui/Select';
-import type { Language } from '../../../contexts/language-context';
 import {
     type GlobalQuickAddShortcutSetting,
-    GLOBAL_QUICK_ADD_SHORTCUT_DISABLED,
     formatGlobalQuickAddShortcutForDisplay,
     getGlobalQuickAddShortcutOptions,
     isPresetGlobalQuickAddShortcut,
     recordGlobalQuickAddShortcut,
-    type ShortcutRecorderPlatform,
     type ShortcutRecorderProblem,
 } from '../../../lib/global-quick-add-shortcut';
 import { formatI18nTemplate, normalizeWeekStartSetting, resolveFeatureFlags, useTaskStore, type TranslateFn } from '@mindwtr/core';
@@ -25,16 +21,12 @@ import { HIDEABLE_SIDEBAR_VIEW_IDS, type HideableSidebarViewId } from '../../../
 import { canListInstalledFonts, loadInstalledFontFamilies } from '../../../lib/font-family';
 import { AutocompleteTextInput } from '../../ui/AutocompleteTextInput';
 import { systemShortDateExample } from '../../../lib/system-locale';
-import { isWaylandRuntime } from '../../../lib/runtime';
-
-const FLATPAK_QUICK_ADD_COMMAND = 'flatpak run tech.dongdongbh.mindwtr --quick-add';
 
 type ThemeMode = DesktopThemeMode;
 type DensityMode = 'comfortable' | 'compact' | 'condensed';
 type TextSizeMode = 'small' | 'default' | 'large' | 'extra-large';
 type WeekStart = 'system' | 'sunday' | 'monday' | 'saturday';
 type DateFormatSetting = 'system' | 'dmy' | 'mdy' | 'ymd';
-type CalendarSystemSetting = 'gregorian' | 'jalali';
 type TimeFormatSetting = 'system' | '12h' | '24h';
 
 type Labels = {
@@ -86,8 +78,6 @@ type Labels = {
     gruvboxDark: string;
     sepia: string;
     oled: string;
-    language: string;
-    languagePartlyTranslated: string;
     weekStart: string;
     weekStartSunday: string;
     weekStartMonday: string;
@@ -98,9 +88,6 @@ type Labels = {
     dateFormatDmy: string;
     dateFormatMdy: string;
     dateFormatYmd: string;
-    calendarSystem: string;
-    calendarSystemGregorian: string;
-    calendarSystemJalali: string;
     timeFormat: string;
     timeFormatSystem: string;
     timeFormat12h: string;
@@ -111,9 +98,6 @@ type Labels = {
     undoNotificationsDesc: string;
     globalQuickAddShortcut: string;
     globalQuickAddShortcutDesc: string;
-    globalQuickAddFlatpakDesc: string;
-    globalQuickAddFlatpakCommand: string;
-    globalQuickAddFlatpakCommandDesc: string;
     keybindingStandard: string;
     keybindingVim: string;
     keybindingEmacs: string;
@@ -131,8 +115,6 @@ type Labels = {
     showTrayDesc: string;
 };
 
-type LanguageOption = { id: Language; native: string };
-
 export type SettingsMainPageProps = Pick<SettingsKeyboardWindowProps, 'showCloseBehavior' | 'closeBehavior' | 'onCloseBehaviorChange'> & {
     t: Labels;
     translate: TranslateFn;
@@ -147,32 +129,24 @@ export type SettingsMainPageProps = Pick<SettingsKeyboardWindowProps, 'showClose
     onFontFamilyChange: (value: string) => void;
     showTaskAge: boolean;
     onShowTaskAgeChange: (enabled: boolean) => void;
-    language: Language;
-    onLanguageChange: (lang: Language) => void;
     weekStart: WeekStart;
     onWeekStartChange: (weekStart: WeekStart) => void;
     dateFormat: DateFormatSetting;
     onDateFormatChange: (format: DateFormatSetting) => void;
-    calendarSystem: CalendarSystemSetting;
-    showCalendarSystem: boolean;
-    onCalendarSystemChange: (calendarSystem: CalendarSystemSetting) => void;
     timeFormat: TimeFormatSetting;
     onTimeFormatChange: (format: TimeFormatSetting) => void;
     globalQuickAddShortcut: GlobalQuickAddShortcutSetting;
     onGlobalQuickAddShortcutChange: (shortcut: GlobalQuickAddShortcutSetting) => void;
-    isFlatpak?: boolean;
     undoNotificationsEnabled: boolean;
     onUndoNotificationsChange: (enabled: boolean) => void;
-    languages: LanguageOption[];
 };
 
 export type SettingsKeyboardWindowProps = {
     onOpenHelp: () => void;
     keybindingStyle: 'vim' | 'emacs' | 'standard';
     onKeybindingStyleChange: (style: 'vim' | 'emacs' | 'standard') => void;
-    showWindowDecorations?: boolean;
-    windowDecorationsEnabled?: boolean;
-    onWindowDecorationsChange?: (enabled: boolean) => void;
+    windowDecorationsEnabled: boolean;
+    onWindowDecorationsChange: (enabled: boolean) => void;
     showCloseBehavior?: boolean;
     closeBehavior?: 'ask' | 'tray' | 'quit';
     onCloseBehaviorChange?: (behavior: 'ask' | 'tray' | 'quit') => void;
@@ -201,38 +175,22 @@ export function SettingsMainPage({
     onFontFamilyChange,
     showTaskAge,
     onShowTaskAgeChange,
-    language,
-    onLanguageChange,
     weekStart,
     onWeekStartChange,
     dateFormat,
     onDateFormatChange,
-    calendarSystem,
-    showCalendarSystem,
-    onCalendarSystemChange,
     timeFormat,
     onTimeFormatChange,
     globalQuickAddShortcut,
     onGlobalQuickAddShortcutChange,
-    isFlatpak = false,
     undoNotificationsEnabled,
     onUndoNotificationsChange,
-    languages,
     showCloseBehavior,
     closeBehavior,
     onCloseBehaviorChange,
 }: SettingsMainPageProps) {
-    const closeLabel = (key: string, fallback: string) =>
-        language === 'fr' || language === 'en' ? thingsLabel(key, language) : fallback;
-    const languageLabel = (code: string) => languages.find((l) => l.id === code)?.native ?? code;
-    const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
-    const isWindows = isWindowsRuntime();
-    const globalQuickAddOptions = getGlobalQuickAddShortcutOptions(translate, {
-        isFlatpak,
-        isMac,
-        isWindows,
-    });
-    const quickAddShortcutValue = isFlatpak ? GLOBAL_QUICK_ADD_SHORTCUT_DISABLED : globalQuickAddShortcut;
+    const globalQuickAddOptions = getGlobalQuickAddShortcutOptions(translate);
+    const quickAddShortcutValue = globalQuickAddShortcut;
     const weekStartDescription = weekStart === 'monday'
         ? t.weekStartMonday
         : weekStart === 'saturday'
@@ -263,7 +221,6 @@ export function SettingsMainPage({
         trash: t.navTrash,
     };
 
-
     const hideableSidebarViewOptions = HIDEABLE_SIDEBAR_VIEW_IDS
         .filter((id) => (id !== 'timeline' || timelineEnabled) && id !== 'archived')
         .map((id) => {
@@ -285,7 +242,6 @@ export function SettingsMainPage({
 
     return (
         <div className="space-y-5">
-            {                 }
             <SettingsSectionHeader>{t.lookAndFeel}</SettingsSectionHeader>
             <SettingsCard>
                 <SettingRow padded
@@ -316,16 +272,16 @@ export function SettingsMainPage({
                     </Select>
                 </SettingRow>
                 {thingsDesktop && showCloseBehavior && onCloseBehaviorChange && (
-                    <SettingRow padded settingsKey="closeBehavior" title={closeLabel('closeWindow', t.closeBehavior)}>
+                    <SettingRow padded settingsKey="closeBehavior" title={thingsLabel('closeWindow')}>
                         <Select
-                            aria-label={closeLabel('closeWindow', t.closeBehavior)}
+                            aria-label={thingsLabel('closeWindow')}
                             value={closeBehavior}
                             onChange={(event) => onCloseBehaviorChange(event.target.value as 'ask' | 'tray' | 'quit')}
                             className={selectCls}
                         >
-                            <option value="ask">{closeLabel('ask', t.closeBehaviorAsk)}</option>
-                            <option value="tray">{closeLabel('hide', t.closeBehaviorTray)}</option>
-                            <option value="quit">{closeLabel('quit', t.closeBehaviorQuit)}</option>
+                            <option value="ask">{thingsLabel('ask')}</option>
+                            <option value="tray">{thingsLabel('hide')}</option>
+                            <option value="quit">{thingsLabel('quit')}</option>
                         </Select>
                     </SettingRow>
                 )}
@@ -411,28 +367,7 @@ export function SettingsMainPage({
                 </>}
             </SettingsCard>
 
-            {                  }
             <SettingsSectionHeader>{t.localization}</SettingsSectionHeader>
-            <SettingsCard>
-                <SettingRow padded
-                    settingsKey="language"
-                    title={t.language}
-                    description={languageLabel(language)}
-                >
-                    <Select
-                        aria-label={t.language}
-                        value={language}
-                        onChange={(e) => onLanguageChange(e.target.value as Language)}
-                        className={selectCls}
-                    >
-                        {languages.map((lang) => (
-                            <option key={lang.id} value={lang.id}>
-                                {languageLabel(lang.id)}
-                            </option>
-                        ))}
-                    </Select>
-                </SettingRow>
-            </SettingsCard>
             <SettingsDisclosureCard
                 sectionKey="regionalFormats"
                 settingsKey={null}
@@ -489,27 +424,6 @@ export function SettingsMainPage({
                         <option value="ymd">{t.dateFormatYmd}</option>
                     </Select>
                 </SettingRow>
-                {showCalendarSystem && (
-                    <SettingRow padded
-                        settingsKey="calendarSystem"
-                        title={t.calendarSystem}
-                        description={
-                            calendarSystem === 'jalali'
-                                ? t.calendarSystemJalali
-                                : t.calendarSystemGregorian
-                        }
-                    >
-                        <Select
-                            aria-label={t.calendarSystem}
-                            value={calendarSystem}
-                            onChange={(e) => onCalendarSystemChange(e.target.value as CalendarSystemSetting)}
-                            className={selectCls}
-                        >
-                            <option value="gregorian">{t.calendarSystemGregorian}</option>
-                            <option value="jalali">{t.calendarSystemJalali}</option>
-                        </Select>
-                    </SettingRow>
-                )}
                 <SettingRow padded
                     settingsKey="timeFormat"
                     title={t.timeFormat}
@@ -534,37 +448,21 @@ export function SettingsMainPage({
                 </SettingRow>
             </SettingsDisclosureCard>
 
-            {           }
             <SettingsSectionHeader>{t.input}</SettingsSectionHeader>
             <SettingsCard>
                 <SettingRow padded
                     settingsKey="globalQuickAddShortcut"
                     title={t.globalQuickAddShortcut}
-                    description={isFlatpak
-                        ? t.globalQuickAddFlatpakDesc
-                        : isWaylandRuntime()
-                            ? translate('settings.globalQuickAddShortcutWaylandDesc')
-                            : t.globalQuickAddShortcutDesc}
+                    description={t.globalQuickAddShortcutDesc}
                 >
                     <GlobalQuickAddShortcutControl
                         ariaLabel={t.globalQuickAddShortcut}
-                        disabled={isFlatpak}
-                        platform={isMac ? 'mac' : isWindows ? 'windows' : 'linux'}
                         options={globalQuickAddOptions}
                         translate={translate}
                         value={quickAddShortcutValue}
                         onChange={onGlobalQuickAddShortcutChange}
                     />
                 </SettingRow>
-                {isFlatpak && (
-                    <div className="px-4 py-3">
-                        <div className="text-[13px] font-medium">{t.globalQuickAddFlatpakCommand}</div>
-                        <div className="text-xs text-muted-foreground mt-0.5">{t.globalQuickAddFlatpakCommandDesc}</div>
-                        <code className="mt-2 block break-all rounded-md border border-border bg-muted/50 px-2.5 py-2 text-xs text-foreground select-all">
-                            {FLATPAK_QUICK_ADD_COMMAND}
-                        </code>
-                    </div>
-                )}
                 <SettingRow padded settingsKey="undoNotifications" title={t.undoNotifications} description={t.undoNotificationsDesc}>
                     <Switch
                         checked={undoNotificationsEnabled}
@@ -576,7 +474,6 @@ export function SettingsMainPage({
         </div>
     );
 }
-
 
 function FontFamilyControl({
     t,
@@ -681,22 +578,14 @@ const RECORDER_PROBLEM_KEYS: Record<ShortcutRecorderProblem, string> = {
     systemShortcut: 'settings.globalQuickAddShortcutSystemShortcut',
 };
 
-type KeyboardLayoutNavigator = Navigator & {
-    keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> };
-};
-
 function GlobalQuickAddShortcutControl({
     ariaLabel,
-    disabled,
-    platform,
     options,
     translate,
     value,
     onChange,
 }: {
     ariaLabel: string;
-    disabled: boolean;
-    platform: ShortcutRecorderPlatform;
     options: Array<{ value: GlobalQuickAddShortcutSetting; label: string }>;
     translate: TranslateFn;
     value: GlobalQuickAddShortcutSetting;
@@ -704,15 +593,13 @@ function GlobalQuickAddShortcutControl({
 }) {
     const [recording, setRecording] = useState(false);
     const [problem, setProblem] = useState<ShortcutRecorderProblem | null>(null);
-    const layoutRef = useRef<ReadonlyMap<string, string> | null>(null);
-    const isMac = platform === 'mac';
-    const hasCustomValue = !disabled && !isPresetGlobalQuickAddShortcut(value);
+    const hasCustomValue = !isPresetGlobalQuickAddShortcut(value);
     const customLabel = hasCustomValue
         ? formatI18nTemplate(translate('settings.globalQuickAddShortcutCustom'), {
-            shortcut: formatGlobalQuickAddShortcutForDisplay(value, isMac, translate),
+            shortcut: formatGlobalQuickAddShortcutForDisplay(value, translate),
         })
         : null;
-    const hint = problem === 'needsModifier' && isMac
+    const hint = (problem === 'needsModifier')
         ? translate('settings.globalQuickAddShortcutNeedsModifierMac')
         : problem
             ? translate(RECORDER_PROBLEM_KEYS[problem])
@@ -720,13 +607,6 @@ function GlobalQuickAddShortcutControl({
 
     useEffect(() => {
         if (!recording) return;
-        let active = true;
-        (navigator as KeyboardLayoutNavigator).keyboard?.getLayoutMap?.()
-            .then((layout) => {
-                if (active) layoutRef.current = layout;
-            })
-            .catch(() => undefined);
-
         const handleKeyDown = (event: KeyboardEvent) => {
             event.preventDefault();
             event.stopPropagation();
@@ -737,7 +617,7 @@ function GlobalQuickAddShortcutControl({
                 return;
             }
 
-            const recorded = recordGlobalQuickAddShortcut(event, platform, layoutRef.current);
+            const recorded = recordGlobalQuickAddShortcut(event);
             if (!recorded) return;
             if ('problem' in recorded) {
                 setProblem(recorded.problem);
@@ -757,25 +637,23 @@ function GlobalQuickAddShortcutControl({
         window.addEventListener('keydown', handleKeyDown, true);
         window.addEventListener('blur', handleBlur);
         return () => {
-            active = false;
             window.removeEventListener('keydown', handleKeyDown, true);
             window.removeEventListener('blur', handleBlur);
         };
-    }, [platform, onChange, recording]);
+    }, [onChange, recording]);
 
     return (
         <div className="flex flex-col items-end gap-1">
             <div className="flex items-center gap-2">
                 <Select
                     aria-label={ariaLabel}
-                    disabled={disabled}
                     value={value}
                     onChange={(e) => {
                         setRecording(false);
                         setProblem(null);
                         onChange(e.target.value as GlobalQuickAddShortcutSetting);
                     }}
-                    className={`${selectCls} ${disabled ? 'cursor-not-allowed opacity-70' : ''}`}
+                    className={selectCls}
                 >
                     {customLabel && (
                         <option value={value}>
@@ -788,7 +666,6 @@ function GlobalQuickAddShortcutControl({
                         </option>
                     ))}
                 </Select>
-                {!disabled && (
                     <button
                         type="button"
                         onClick={() => {
@@ -807,7 +684,6 @@ function GlobalQuickAddShortcutControl({
                             ? translate('settings.globalQuickAddShortcutRecording')
                             : translate('settings.globalQuickAddShortcutRecord')}
                     </button>
-                )}
             </div>
             {hint && (
                 <span role="status" className="text-xs text-muted-foreground">{hint}</span>

@@ -4,13 +4,13 @@ import { logError } from '../lib/app-log';
 import { SyncService } from '../lib/sync-service';
 import { useUiStore } from '../store/ui-store';
 
-export function useArchiveRetentionRunner(hydrated: boolean, disabled: boolean) {
+export function useArchiveRetentionRunner(hydrated: boolean) {
     const days = useTaskStore((state) => {
         const value = state.settings.gtd?.archiveRetentionDays;
         return isArchiveRetentionDays(value) ? value : 0;
     });
     useEffect(() => {
-        if (disabled || !hydrated || days <= 0) return;
+        if (!hydrated || days <= 0) return;
         let running = false;
         const run = () => {
             const state = useTaskStore.getState();
@@ -37,5 +37,5 @@ export function useArchiveRetentionRunner(hydrated: boolean, disabled: boolean) 
             document.removeEventListener('visibilitychange', run);
             window.clearInterval(timer);
         };
-    }, [days, disabled, hydrated]);
+    }, [days, hydrated]);
 }

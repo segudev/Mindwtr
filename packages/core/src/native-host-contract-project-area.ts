@@ -159,12 +159,6 @@ export function createProjectAreaMethods(deps: {
                 ? { ok: true, value } : fail('INVALID_INPUT', 'Project Area options exceed the bounded native response');
         },
 
-        probeProjectAreaOutcome(input: NativeProjectAreaRequest): NativeHostResult<NativeProjectAreaResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project Area outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded Project Area request is required');
-        },
 
         prepareProjectArea(input: NativeProjectAreaRequest): NativeHostResult<NativeProjectAreaPreparation> {
             const ready = deps.readiness();
@@ -198,12 +192,6 @@ export function createProjectAreaMethods(deps: {
                 : fail('INVALID_INPUT', 'Project Area edit exceeds the bounded journal');
         },
 
-        validatePreparedProjectArea(input: { request: NativeProjectAreaRequest;
-            prepared: NativePreparedProjectArea }): NativeHostResult<NativeProjectAreaResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project Area request or journal does not match');
-        },
 
         async commitPreparedProjectArea(input: { request: NativeProjectAreaRequest;
             prepared: NativePreparedProjectArea }): Promise<NativeHostResult<NativeProjectAreaResult>> {

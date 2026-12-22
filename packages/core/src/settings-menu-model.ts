@@ -1,6 +1,3 @@
-
-
-
 import {
     getSettingsSearchEntries,
     resolveSettingsSearchI18nKey,
@@ -15,7 +12,6 @@ import type { ThemeStatusPreset } from './theme-scheme';
 
 type Translate = (key: string) => string;
 
-
 export type SettingsMenuRowId =
     | 'general'
     | 'gtd'
@@ -26,9 +22,7 @@ export type SettingsMenuRowId =
     | 'advanced'
     | 'about';
 
-
-export type SettingsAdvancedMenuRowId = 'ai' | 'calendar';
-
+export type SettingsAdvancedMenuRowId = 'calendar';
 
 const DESKTOP_PAGES_FOR_ROW: Record<SettingsMenuRowId, readonly SettingsSearchPageId[]> = {
     general: ['main'],
@@ -37,19 +31,14 @@ const DESKTOP_PAGES_FOR_ROW: Record<SettingsMenuRowId, readonly SettingsSearchPa
     notifications: ['notifications'],
     sync: ['sync'],
     data: ['data'],
-    advanced: ['ai', 'advanced'],
+    advanced: ['advanced'],
     about: ['about'],
 };
-
 
 const MOBILE_SEARCH_KEY_OVERRIDES: Partial<Record<string, string>> = {
     showTaskAge: 'settings.mobile.showTaskAge',
     defaultScheduleTime: 'settings.gtdMobile.defaultScheduleTime',
     restoreBackup: 'settings.syncMobile.restoreBackup',
-    importTodoist: 'settings.syncMobile.importFromTodoist',
-    importTickTick: 'settings.syncMobile.importFromTicktick',
-    importDgt: 'settings.syncMobile.importFromDgtGtd',
-    importOmniFocus: 'settings.syncMobile.importFromOmnifocus',
 };
 
 function mobileI18nKey(key: string): string {
@@ -79,11 +68,9 @@ function derivedRowKeys(row: SettingsMenuRowId): string[] {
         .map(mobileI18nKey);
 }
 
-
 const MOBILE_ROW_EXTRA_KEYS: Record<SettingsMenuRowId, readonly string[]> = {
     general: ['settings.theme', 'settings.mobile.appLock', 'settings.privacy', 'settings.appSearchLabel'],
     gtd: ['settings.gtdMobile.pomodoroSettings', 'settings.dailyReviewConfig', 'settings.gmailCapture', 'settings.gmailCaptureLabel'],
-
 
     manage: ['areas.manage', 'contexts.title', 'tags.title', 'settings.unassignedAreaColor'],
     notifications: [
@@ -92,18 +79,15 @@ const MOBILE_ROW_EXTRA_KEYS: Record<SettingsMenuRowId, readonly string[]> = {
     ],
 
     sync: [
-        'settings.syncBackend', 'settings.syncBackendWebdav',
-        'settings.cloudProviderDropbox', 'settings.syncHistory', 'settings.recoverySnapshots',
+        'settings.syncBackend', 
+         'settings.syncHistory', 'settings.recoverySnapshots',
     ],
 
-
     data: ['settings.data', 'settings.backup', 'settings.exportBackup', 'settings.diagnostics', 'settings.debugLogging'],
-
 
     advanced: [
         'settings.aiProvider', 'settings.aiModel', 'settings.aiApiKey',
         'settings.aiProviderOpenAI', 'settings.aiProviderAnthropic', 'settings.aiProviderGemini',
-
 
         'settings.calendar', 'settings.calendarMobile.icsSubscriptions', 'settings.externalCalendars',
     ],
@@ -121,7 +105,6 @@ export const SETTINGS_MENU_KEYWORD_KEYS: Record<SettingsMenuRowId, readonly stri
     about: [...derivedRowKeys('about'), ...MOBILE_ROW_EXTRA_KEYS.about],
 };
 
-
 export function buildSettingsMenuSearchText(
     id: SettingsMenuRowId,
     title: string,
@@ -135,7 +118,6 @@ export function buildSettingsMenuSearchText(
         .map(({ value }) => value);
     return [title, description ?? '', ...keywordLabels].join(' ').toLowerCase();
 }
-
 
 export type SettingsMenuMatch = { title: string; path: string };
 
@@ -176,12 +158,10 @@ export function settingsMenuMatchesQuery(searchText: string, query: string): boo
     return searchText.includes(trimmed);
 }
 
-
 export type SettingsMenuIcon =
     | 'Monitor' | 'ListChecks' | 'Layers' | 'Bell' | 'RefreshCw' | 'Database' | 'Settings2' | 'Info' | 'Sparkles' | 'CalendarDays';
 
 type RowDefinition<Id extends string> = { id: Id; titleKey: string; descriptionKey: string; icon: SettingsMenuIcon };
-
 
 export const SETTINGS_MENU_GROUPS: readonly (readonly RowDefinition<SettingsMenuRowId>[])[] = [
     [
@@ -200,22 +180,17 @@ export const SETTINGS_MENU_GROUPS: readonly (readonly RowDefinition<SettingsMenu
     ],
 ];
 
-
 export const SETTINGS_ADVANCED_MENU_ROWS: readonly RowDefinition<SettingsAdvancedMenuRowId>[] = [
-    { id: 'ai', titleKey: 'settings.ai', descriptionKey: 'settings.menuDesc.ai', icon: 'Sparkles' },
     { id: 'calendar', titleKey: 'settings.calendar', descriptionKey: 'settings.menuDesc.calendar', icon: 'CalendarDays' },
 ];
 
-
 export type SettingsSyncBadgeState = 'hidden' | 'syncing' | 'healthy' | 'attention';
-
 
 export const SETTINGS_SYNC_BADGE_COLORS: Record<Exclude<SettingsSyncBadgeState, 'hidden'>, string> = {
     syncing: '#F59E0B',
     healthy: '#22C55E',
     attention: '#EF4444',
 };
-
 
 export type SettingsSyncBadgeIcon = 'refresh' | 'check' | 'warning';
 
@@ -232,7 +207,6 @@ export function getSettingsSyncBadge(state: SettingsSyncBadgeState, t: Translate
     return { color, accessibilityLabel: t(key),
         ...(themePreset === 'eink' ? { icon } : {}) };
 }
-
 
 export function getSettingsMenuItemAccessibilityLabel(title: string, description?: string, indicatorAccessibilityLabel?: string): string {
     return [title, description, indicatorAccessibilityLabel].filter(Boolean).join('. ');
@@ -266,7 +240,6 @@ const withLabel = <Id extends string>(row: Omit<SettingsMenuRow<Id>, 'accessibil
     accessibilityLabel: getSettingsMenuItemAccessibilityLabel(row.title, row.description, row.indicatorAccessibilityLabel),
 });
 
-
 export function buildSettingsMenu(input: {
     t: Translate;
     query: string;
@@ -284,7 +257,6 @@ export function buildSettingsMenu(input: {
             .map((row) => ({ id: row.id, title: t(row.titleKey), description: t(row.descriptionKey), icon: row.icon, ...indicators[row.id] }))
             .filter((row) => settingsMenuMatchesQuery(buildSettingsMenuSearchText(row.id, row.title, row.description, t), query))
 
-
             .map((row) => {
                 const match = findSettingsMenuMatch(row.id, row.title, t, query);
                 return withLabel(match ? { ...row, description: `${match.title} · ${match.path}` } : row);
@@ -297,7 +269,6 @@ export function buildSettingsMenu(input: {
         noMatches: groups.length === 0 ? t('common.noMatches') : null,
     };
 }
-
 
 export function buildSettingsAdvancedMenu(t: Translate): { title: string; rows: SettingsMenuRow<SettingsAdvancedMenuRowId>[] } {
     return {

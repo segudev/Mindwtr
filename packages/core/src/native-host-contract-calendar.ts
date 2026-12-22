@@ -1,6 +1,3 @@
-
-
-
 import { isTaskVisibleInArea, resolveAreaFilterSelection } from './area-filter';
 import { getDefaultTaskAreaMode } from './area-utils';
 import { filterCalendarEventsForAreas } from './external-calendar-ingestion';
@@ -117,8 +114,7 @@ import {
 } from './calendar-view-model';
 import { createDateFormatter, getCalendarDayOfMonth, getWeekStartsOnIndex, safeParseDate, startOfCalendarMonth, type DateFormatter, type DateFormattingConfig } from './date';
 import type { ExternalCalendarEvent, ExternalCalendarSubscription } from './ics';
-import { formatLocalDate } from './import-source-reader';
-import { logInfo } from './logger';
+import { formatLocalDate } from './date';
 import {
     NATIVE_HOST_CONTRACT_VERSION,
     NATIVE_HOST_MAX_WINDOW,
@@ -134,15 +130,11 @@ import { useTaskStore } from './store';
 import { TASK_SQLITE_COLUMNS, taskFromSqliteRow, taskToSqliteRow } from './task-sync-schema';
 import { isTaskDateCoherent } from './task-date-coherence';
 import { prepareTaskUpdatesForStore } from './store-tasks';
-import { applyTaskUpdates, ensureDeviceId, findTaskProjectReactivationTarget, getNextProjectOrder, nextRevision } from './store-helpers';
+import { applyTaskUpdates, findTaskProjectReactivationTarget, nextRevision } from './store-helpers';
 import { buildNewTask } from './task-creation';
-import { getTaskReminderDefault } from './task-reminder-policy';
 import { buildNewProject } from './store-projects/project-actions';
 import { findSelectableProjectByTitleAndArea } from './project-utils';
-import { normalizeFocusTaskLimit } from './focus-utils';
 import { projectToSqliteRow } from './project-sync-schema';
-import { generateUUID } from './uuid';
-import { countFocusedTasksBeforeBoundary } from './task-utils';
 import { isStatusListTaskReadOnly } from './menu-views-model';
 import { themeDescriptor } from './theme-scheme';
 import type { Area, Project, Section, Task } from './types';
@@ -165,12 +157,10 @@ export type CalendarViewDeps = {
     rows: (tasks: readonly Task[], now: Date) => NativeTaskRow[];
 };
 
-
 export type NativeCalendarFeed =
     | { status: 'loading'; calendars?: ExternalCalendarSubscription[]; events?: ExternalCalendarEvent[] }
     | { status: 'error'; message: string; calendars?: ExternalCalendarSubscription[] }
     | { status: 'ready'; calendars: ExternalCalendarSubscription[]; events: ExternalCalendarEvent[]; warning?: string; warningScope?: 'device' };
-
 
 export type NativeCalendarState = { viewMode: CalendarViewMode; selectedDate: string | null; visibleMonth: string };
 
@@ -194,7 +184,6 @@ export type NativeCalendarItem = {
     tones: { fill: CalendarTone | null; accent: CalendarTone | null; text: CalendarTone | null; dashed: boolean; struck: boolean; faded: boolean };
 
     sourceColor: string | null;
-
 
     timed: { startMinutes: number; endMinutes: number; durationMinutes: number; column: CalendarTimedLayout | null } | null;
 
@@ -280,7 +269,6 @@ export type NativeCalendarView = {
             mode: 'day';
             dayKey: string;
 
-
             allDayLimit: number;
             allDayMore: string | null;
             hourLabels: string[];
@@ -298,7 +286,6 @@ export type NativeCalendarView = {
 };
 
 export type NativeCalendarToasts = Omit<ReturnType<typeof getCalendarToasts>, 'saveFailed'> & { saveFailed: CalendarToast };
-
 
 export type NativeCalendarComposer = {
     date: string;
@@ -349,7 +336,6 @@ export type NativeCalendarAction =
 
     | { type: 'saveComposer'; composer: NativeCalendarComposer }
 
-
     | { type: 'moveTask'; taskId: string; day: string; startMinutes: number; durationMinutes: number; taskRevision: string }
     | { type: 'unscheduleTask'; taskId: string; taskRevision: string }
     | { type: 'completeTask'; taskId: string; taskRevision: string }
@@ -374,7 +360,6 @@ export type NativeCalendarActionResult = {
     taskId: string | null;
 };
 
-
 export type NativeCalendarPreferences = {
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
     values: { viewMode: CalendarViewMode; showCompleted: boolean; weekVisibleDays: number };
@@ -394,11 +379,6 @@ const isObjectRecord = (value: unknown): value is Record<string, unknown> => (
     typeof value === 'object' && value !== null && !Array.isArray(value)
 );
 const isText = (value: unknown, max = 500): value is string => typeof value === 'string' && value.length <= max;
-const isPreferenceValue = (field: unknown, value: unknown): boolean => (
-    field === 'viewMode' ? CALENDAR_VIEW_MODES.includes(value as CalendarViewMode)
-        : field === 'showCompleted' ? typeof value === 'boolean'
-            : field === 'weekVisibleDays' && CALENDAR_WEEK_DENSITY_VALUES.includes(value as number)
-);
 const isPaging = (input: Record<string, unknown>) => (
     Number.isSafeInteger(input.offset) && (input.offset as number) >= 0
     && Number.isSafeInteger(input.limit) && (input.limit as number) >= 1 && (input.limit as number) <= NATIVE_HOST_MAX_WINDOW
@@ -421,7 +401,6 @@ const ENTERED_LIMIT = 200;
 const MAX_EVENTS = 2000;
 const MAX_CALENDARS = 200;
 const ISO_INSTANT_LIMIT = 64;
-
 
 const parseDayKey = (value: unknown): Date | null => {
     if (typeof value !== 'string' || !DAY_KEY_PATTERN.test(value)) return null;
@@ -472,7 +451,6 @@ const readFeed = (value: unknown): Feed | null => {
     }
     return null;
 };
-
 
 type ComposerState = CalendarViewComposerState & { taskRevision: string | null };
 
@@ -610,7 +588,6 @@ export type NativePreparedCalendarCreate = {
 export type NativeCalendarCreatePreparation = { kind: 'prepared'; prepared: NativePreparedCalendarCreate }
     | { kind: 'refused'; result: NativeCalendarActionResult };
 
-
 export type NativeCalendarEventTaskTemplate = {
     event: { title: string; start: string; end: string; allDay: boolean; description?: string; location?: string };
     calendarName: string | null;
@@ -669,18 +646,10 @@ const storedCalendarDateValid = (value: unknown): value is string => instantVali
         && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
         && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value);
 
-
 const PREPARED_COMPOSER_KEYS = ['date', 'startTimeValue', 'startAt', 'endTimeValue', 'durationMinutes', 'mode', 'title', 'query', 'selectedTaskId', 'error'] as const;
 const preparedComposerKeysValid = (composer: Record<string, unknown>) => calendarKeys(composer, PREPARED_COMPOSER_KEYS)
     || (calendarKeys(composer, [...PREPARED_COMPOSER_KEYS, 'taskRevision']) && (composer.taskRevision === null || isRevision(composer.taskRevision)));
 const calendarUpdates = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value).map(([key, item]) => [key, item === undefined ? null : item]));
-const projectProjection = (project: Project | undefined): ResolverProject | null => project ? {
-    id: project.id, status: project.status, deletedAt: project.deletedAt ?? null, purgedAt: project.purgedAt ?? null,
-} : null;
-const sectionProjection = (section: Section | undefined): ResolverSection | null => section ? {
-    id: section.id, projectId: section.projectId, deletedAt: section.deletedAt ?? null,
-} : null;
-const areaProjection = (area: Area | undefined): ResolverArea | null => area ? { id: area.id, deletedAt: area.deletedAt ?? null } : null;
 const resolverLists = (container: CalendarSchedulePolicy['container']) => ({
     projects: container.project ? [{ ...container.project, deletedAt: container.project.deletedAt ?? undefined,
         purgedAt: container.project.purgedAt ?? undefined }] as Project[] : [],
@@ -724,7 +693,6 @@ const createIntentValid = (intent: CalendarCreateIntent, request: NativeCalendar
         && (project.areaId === null || typeof project.areaId === 'string'));
 };
 
-
 const calendarCreatedRows = (prepared: Pick<NativePreparedCalendarCreate, 'creation' | 'intent' | 'project' | 'preparedAt' | 'deviceIdBefore' | 'deviceIdToInitialize' | 'task'>
     & { request: { requestId: string } },
     taskReminderDefault: 'send' | 'skip' = prepared.task.suppressMindwtrReminders === true ? 'skip' : 'send'): { task: Task; project: Project | null } | null => {
@@ -764,7 +732,6 @@ const calendarCreatedRows = (prepared: Pick<NativePreparedCalendarCreate, 'creat
     });
     return built.ok ? { task: built.task, project: createdProject } : null;
 };
-
 
 export const validatePreparedCalendarCreate = (input: unknown): NativeHostResult<NativeCalendarActionResult> => {
     try {
@@ -892,9 +859,6 @@ const eventCopyTemplateValid = (value: unknown, withRequestId: boolean): value i
         && (event.description === undefined || typeof event.description === 'string' && event.description.length <= 20_000)
         && (event.location === undefined || typeof event.location === 'string' && event.location.length <= 2000);
 };
-const eventCopyPlan = (request: NativeCalendarEventTaskTemplate) => planCalendarEventTask({
-    ...request.event, id: 'calendar-copy', sourceId: 'calendar-copy',
-}, { calendarName: request.calendarName ?? undefined, t: () => request.fallbackTitle });
 const eventDefaultAreaId = (creation: CalendarCreationWitness): string | null => {
     const settings = { gtd: { defaultAreaMode: creation.defaultAreaMode, defaultAreaId: creation.defaultAreaId } } as unknown as ReturnType<typeof useTaskStore.getState>['settings'];
     return getDefaultTaskAreaMode(settings) === 'fixed' ? creation.defaultAreaId?.trim() || null : null;
@@ -912,7 +876,6 @@ const eventCopyResult = (request: NativeCalendarEventTaskCreateRequest, localDay
     scrollToMinutes: null, taskId: request.requestId,
 });
 
-
 export const validatePreparedCalendarEventTaskCreate = (input: unknown): NativeHostResult<NativeCalendarActionResult> => {
     try {
         if (!calendarRecord(input) || !calendarKeys(input, ['request', 'prepared'])
@@ -921,7 +884,6 @@ export const validatePreparedCalendarEventTaskCreate = (input: unknown): NativeH
         const request = input.request;
         const prepared = input.prepared as NativePreparedCalendarEventTaskCreate;
         const { creation, projection, intent, defaultAreaWitness } = prepared;
-
 
         const plan = buildCalendarEventTaskDraft({ ...request.event, id: 'calendar-copy', sourceId: 'calendar-copy',
             start: request.event.allDay ? `${request.event.start.slice(0, 10)}T00:00:00.000Z` : request.event.start },
@@ -976,7 +938,6 @@ export const validatePreparedCalendarEventTaskCreate = (input: unknown): NativeH
         return { ok: true, value: expected };
     } catch { return fail('INVALID_INPUT', 'Malformed prepared Calendar event task'); }
 };
-
 
 export const validatePreparedCalendarSchedule = (input: unknown): NativeHostResult<NativeCalendarActionResult> => {
     try {
@@ -1065,7 +1026,6 @@ const unscheduleResult = (taskId: string, changed: boolean): NativeCalendarActio
     taskId, changed, toast: null, next: null, scrollToMinutes: null, composer: null,
 });
 
-
 export const validatePreparedCalendarUnschedule = (input: unknown): NativeHostResult<NativeCalendarActionResult> => {
     const malformed = () => fail('INVALID_INPUT', 'Malformed prepared Calendar unschedule');
     try {
@@ -1142,23 +1102,11 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         },
     });
 
-
     let projectedAt = { day: '', iso: '' };
 
     let cachedView: { key: string; value: BuiltView } | null = null;
 
-
     const entered = new Map<string, string>();
-
-    const preferences = (): NativeCalendarPreferences['values'] => {
-        const calendar = useTaskStore.getState().settings.calendar;
-        return {
-            viewMode: coerceCalendarViewMode(calendar?.viewMode),
-            showCompleted: calendar?.showCompleted === true,
-            weekVisibleDays: coerceCalendarWeekVisibleDays(calendar?.weekVisibleDays),
-        };
-    };
-
 
     let visible: { key: string; value: ReturnType<typeof buildVisible> } | null = null;
     const buildVisible = () => {
@@ -1174,7 +1122,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         if (visible?.key !== dataRevision) visible = { key: dataRevision, value: buildVisible() };
         return visible.value;
     };
-
 
     const context = (now: Date) => {
         const store = useTaskStore.getState();
@@ -1211,7 +1158,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         if (projectedAt.day !== today) projectedAt = { day: today, iso: now.toISOString() };
     };
 
-
     const readState = (value: unknown, ctx: Pick<Context, 'settings' | 'now'>): CalendarPeriodState | null => {
         const today = parseDayKey(dayKey(ctx.now))!;
         if (value === undefined) {
@@ -1224,7 +1170,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         if (!visibleMonthDate || (value.selectedDate !== null && !selectedDate)) return null;
         return selectCalendarViewMode({ viewMode: 'month', selectedDate, visibleMonthDate }, value.viewMode as CalendarViewMode, today);
     };
-
 
     const indexCache: { key: string; value: ReturnType<typeof buildIndex> }[] = [];
     const buildIndex = (ctx: Context, range: { rangeStart: Date; rangeEnd: Date }, feed: Feed) => {
@@ -1603,7 +1548,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         return { version: NATIVE_HOST_CONTRACT_VERSION, revision, ...view, total: entries.length, items };
     };
 
-
     const composerDeps = (ctx: Context, events: (date: Date) => readonly ExternalCalendarEvent[]): CalendarComposerDeps => ({
         findFreeSlot: (day, durationMinutes, excludeTaskId) => findCalendarFreeSlot(day, durationMinutes, slotOptions(ctx, events(day), excludeTaskId)),
         timeEstimateToMinutes: ctx.estimateMinutes,
@@ -1639,7 +1583,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         isSlotFree: (start, durationMinutes, excludeTaskId) => isCalendarSlotFree(start, start, durationMinutes, slotOptions(ctx, events(start), excludeTaskId ?? excludeCreatedId)),
     });
 
-
     type Outcome = NativeHostResult<NativeCalendarActionResult> | NativeUnsavedWrite<NativeCalendarActionResult>;
     const result = (fields: Partial<NativeCalendarActionResult> = {}): NativeCalendarActionResult => ({
         changed: false, toast: null, next: null, scrollToMinutes: null, composer: null, taskId: null, ...fields,
@@ -1662,7 +1605,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         return (date: Date): readonly ExternalCalendarEvent[] => byDay.get(calendarDateKey(date)) ?? [];
     };
 
-
     const matchesPlan = (task: Task, title: string, props: Partial<Task>): boolean => (
         !task.deletedAt && !task.purgedAt && task.title === title
         && Object.entries(props).every(([field, planned]) => (
@@ -1679,9 +1621,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         isSlotFree: (day, start, durationMinutes, excludeTaskId) => isCalendarSlotFree(day, start, durationMinutes, slotOptions(ctx, eventsByDay(feed)(day), excludeTaskId)),
     });
 
-
     const stale = (task: Task, taskRevision: string | null): Outcome | null => refuseStale([task], [taskRevision ?? undefined]);
-
 
     const perform = async (requestId: string, action: NativeCalendarAction, ctx: Context, feed: Feed, state: CalendarPeriodState): Promise<Outcome> => {
         const store = useTaskStore.getState();
@@ -1692,14 +1632,12 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
                 const createdId = requestId.toLowerCase();
                 const base = saveContext(ctx, events, createdId);
 
-
                 const ownId = (name: string) => requestRowId(requestId, `project:${name.trim().toLowerCase()}`);
                 const bare = prepareComposerSave(composer, { ...base, projects: [] });
                 const ownName = bare.kind === 'create' ? bare.projectToCreate?.name : undefined;
                 const projects = ownName ? withRequestProject(base.projects ?? [], ownId(ownName), ownName) : base.projects;
 
                 if (!projects) return fail('STALE_REVISION', 'The project this request created is gone');
-
 
                 const intent = prepareComposerSave(composer, { ...base, projects });
                 if (intent.kind === 'error') return fail('ACTION_FAILED', getCalendarComposerErrorText(intent.error, ctx.t));
@@ -1729,7 +1667,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
                     }
                     return useTaskStore.getState().addTask(draft.title, draft.props, { captureId: requestId });
                 });
-
 
                 if (!taskById(createdId)) return fail('ACTION_FAILED', landed.ok ? 'Task creation failed' : landed.error.message);
                 return settleWrite(landed, result({ ...answer, changed: true }));
@@ -1802,7 +1739,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
         }
     };
 
-
     const check = (requestId: string, action: NativeCalendarAction, ctx: Context, feed: Feed): Outcome | null => {
         switch (action.type) {
             case 'saveComposer': {
@@ -1845,43 +1781,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
     };
 
     return {
-        getCalendarPreferences(): NativeHostResult<NativeCalendarPreferences> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return { ok: true, value: { version: NATIVE_HOST_CONTRACT_VERSION, values: preferences() } };
-        },
-
-
-        async setCalendarPreference(input: NativeCalendarPreferenceRequest): Promise<NativeHostResult<NativeCalendarActionResult>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || Object.keys(input).length !== 4
-                || !Object.keys(input).every((key) => ['requestId', 'field', 'before', 'value'].includes(key))
-                || !isPreferenceValue(input.field, input.before) || !isPreferenceValue(input.field, input.value)) {
-                return fail('INVALID_INPUT', 'A request UUID, preference field, and canonical before/value are required');
-            }
-            const { requestId, field, before, value } = input;
-            const outcome = await receipts.run(requestId, JSON.stringify(['calendarPreference', field, before, value]), async () => {
-
-
-                const current = preferences()[field];
-                if (current === value) return unchanged();
-                if (current !== before) return fail('STALE_REVISION', 'Calendar preference changed while editing');
-                const store = useTaskStore.getState();
-                return written(() => store.updateSettings({ calendar: { ...store.settings.calendar, [field]: value } }));
-            });
-            if (outcome.ok) {
-                try {
-                    logInfo('Native Calendar preference result', {
-                        scope: 'native-host', category: 'storage', context: {
-                            releaseCheck: 'v1.3.3/native-calendar-preference', outcome: outcome.value.changed ? 'applied' : 'replayed',
-                        },
-                    });
-                } catch {                                                               }
-            }
-            return outcome;
-        },
-
 
         getCalendarView(input: {
             state?: NativeCalendarState;
@@ -1910,7 +1809,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             if (cachedView?.key !== revision) cachedView = { key: revision, value: build(context(now), period, feed, query) };
             return { ok: true, value: finish(cachedView.value, revision, input as { offset: number; limit: number }, now) };
         },
-
 
         getCalendarItemSheet(input:
             | { taskId: string; state?: NativeCalendarState; calendar?: NativeCalendarFeed }
@@ -1952,7 +1850,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             const stored = ctx.store._tasksById.get(task.id) ?? task;
             return { ok: true, value: { ...sheet, kind: 'task', taskId: task.id, taskRevision: taskRevisionOf(stored) } };
         },
-
 
         openCalendarComposer(input: {
             at?: string;
@@ -1998,7 +1895,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             return fail('INVALID_INPUT', 'An instant, a day or a task to schedule is required');
         },
 
-
         editCalendarComposer(input: { composer: NativeCalendarComposer; edit: NativeCalendarComposerEdit; calendar?: NativeCalendarFeed }): NativeHostResult<NativeCalendarComposerView> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
@@ -2043,350 +1939,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             return { ok: true, value: composerView(ctx, next) };
         },
 
-
-        async prepareCalendarComposerSave(input: { requestId: string; composer: NativeCalendarComposer; calendar?: NativeCalendarFeed }): Promise<NativeHostResult<NativeCalendarSchedulePreparation>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!calendarRecord(input) || !Object.keys(input).every((key) => ['requestId', 'composer', 'calendar'].includes(key))
-                || !Object.prototype.hasOwnProperty.call(input, 'composer') || !Object.prototype.hasOwnProperty.call(input, 'requestId')
-                || typeof input.requestId !== 'string' || !CALENDAR_UUID.test(input.requestId)) {
-                return fail('INVALID_INPUT', 'An existing composer and request UUID are required');
-            }
-            const now = new Date();
-            const ctx = context(now);
-            const composer = readComposer(input.composer, ctx.formatDate);
-            const feed = readFeed(input.calendar);
-            if (!composer || !feed || composer.mode !== 'existing' || !composer.selectedTaskId
-                || !ctx.schedulableTasks.some((task) => task.id === composer.selectedTaskId)) {
-                return fail('INVALID_INPUT', 'An offered existing task and composer are required');
-            }
-            if (feed.status !== 'ready') return fail('ACTION_FAILED', ctx.t('settings.calendarMobile.failedToLoadEvents'));
-            const request: NativeCalendarScheduleRequest = { requestId: input.requestId, composer: input.composer };
-            const intent = prepareComposerSave(composer, saveContext(ctx, eventsByDay(feed)));
-            if (intent.kind === 'error') return { ok: true, value: { kind: 'refused', result: result({ composer: composerView(ctx, { ...composer, error: intent.error }) }) } };
-            if (intent.kind !== 'update' || intent.taskId !== composer.selectedTaskId
-                || typeof intent.updates.startTime !== 'string' || typeof intent.updates.timeEstimate !== 'string') {
-                return fail('INVALID_INPUT', 'Calendar composer did not produce an existing task schedule');
-            }
-            const store = useTaskStore.getState();
-            const task = store._tasksById.get(intent.taskId);
-            if (!task || task.deletedAt || task.purgedAt || task.status === 'reference'
-                || isStatusListTaskReadOnly(task, store._allProjects)) return fail('TASK_NOT_FOUND', 'Task is not schedulable');
-            const navigation = { ...dayView(composer.startAt!), taskId: task.id };
-            if (task.startTime === intent.updates.startTime && task.timeEstimate === intent.updates.timeEstimate) {
-                if (store.persistenceFailure) {
-                    try { await store.retryPersistence(); }
-                    catch { return fail('SAVE_FAILED', 'Pending Calendar changes are not saved'); }
-                }
-                const saved = await deps.save();
-                if (!saved.ok) return saved;
-                return { ok: true, value: { kind: 'noop', result: result(navigation) } };
-            }
-            const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-            const start = composer.startAt!;
-            const policy: CalendarSchedulePolicy = {
-                preparedAt: now.toISOString(), preparedOffsetMinutes: -now.getTimezoneOffset(),
-                preparedLocalDay: dayKey(now), endOfLocalTodayUTC: end.toISOString(), endOffsetMinutes: -end.getTimezoneOffset(),
-                container: {
-                    project: projectProjection(store._allProjects.find((item) => item.id === task.projectId)),
-                    section: sectionProjection(store._allSections.find((item) => item.id === task.sectionId)),
-                    area: areaProjection(store._allAreas.find((item) => item.id === task.areaId)),
-                }, normalizedUpdates: {},
-            };
-            const lists = resolverLists(policy.container);
-            const planned = prepareTaskUpdatesForStore({ task, updates: intent.updates,
-                allProjects: lists.projects, allSections: lists.sections, allAreas: lists.areas,
-                futureBoundary: policy.endOfLocalTodayUTC });
-            if (!planned.ok || findTaskProjectReactivationTarget(task, planned.updates, store._allProjects)) {
-                return fail('INVALID_INPUT', 'This task needs a wider Calendar update');
-            }
-            policy.normalizedUpdates = calendarUpdates(planned.updates);
-            const device = ensureDeviceId(store.settings);
-            const applied = applyTaskUpdates(task, { ...planned.updates, rev: nextRevision(task.rev), revBy: device.deviceId }, policy.preparedAt);
-            if (applied.nextRecurringTask) return fail('INVALID_INPUT', 'Recurring follow-up is outside this Calendar save');
-            const prepared: NativePreparedCalendarSchedule = {
-                version: 1, request, kind: 'existing', before: JSON.parse(JSON.stringify(task)) as Task,
-                after: JSON.parse(JSON.stringify(applied.updatedTask)) as Task,
-                requested: { startTime: intent.updates.startTime, timeEstimate: intent.updates.timeEstimate as NonNullable<Task['timeEstimate']> }, policy,
-                deviceIdBefore: store.settings.deviceId ?? null, deviceIdToInitialize: device.updated ? device.deviceId : null,
-                projection: { offsetMinutes: -start.getTimezoneOffset(), localDay: dayKey(start), localMinute: start.getHours() * 60 + start.getMinutes() },
-                result: result({ ...navigation, changed: true }),
-            };
-            const decoded = validatePreparedCalendarSchedule({ request, prepared });
-            return decoded.ok ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', 'Calendar schedule could not produce a valid prepared journal');
-        },
-
-
-        validatePreparedCalendarComposerSave: validatePreparedCalendarSchedule,
-
-        async commitPreparedCalendarComposerSave(input: { request: NativeCalendarScheduleRequest; prepared: NativePreparedCalendarSchedule }): Promise<NativeHostResult<NativeCalendarActionResult>> {
-            const authority = validatePreparedCalendarSchedule(input);
-            if (!authority.ok) return authority;
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const prepared = input.prepared;
-            const applied = await useTaskStore.getState().commitPreparedCalendarTask(prepared);
-            if (!applied.success) return fail(applied.reason === 'missing' ? 'TASK_NOT_FOUND' : 'STALE_REVISION', applied.error ?? 'Prepared Calendar schedule conflicts with current data');
-            if (useTaskStore.getState().persistenceFailure) {
-                try { await useTaskStore.getState().retryPersistence(); }
-                catch { return fail('SAVE_FAILED', 'Pending Calendar schedule is not saved'); }
-            }
-            const saved = await deps.save();
-            if (!saved.ok) return saved;
-            try { logInfo('Native iOS Calendar schedule saved', { scope: 'native-host', category: 'storage',
-                context: { releaseCheck: 'v1.3.3/native-ios-calendar-schedule', outcome: applied.outcome } }); }
-            catch {                                                               }
-            return authority;
-        },
-
-
-        async prepareCalendarUnschedule(input: NativeCalendarUnscheduleRequest): Promise<NativeHostResult<NativeCalendarUnschedulePreparation>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!calendarRecord(input) || !calendarKeys(input, ['requestId', 'taskId', 'taskRevision'])
-                || typeof input.requestId !== 'string' || !CALENDAR_UUID.test(input.requestId)
-                || typeof input.taskId !== 'string' || !input.taskId || input.taskId.length > 200
-                || typeof input.taskRevision !== 'string' || !input.taskRevision || input.taskRevision.length > 200) {
-                return fail('INVALID_INPUT', 'An Unschedule task and view revision are required');
-            }
-            const store = useTaskStore.getState();
-            const task = store._tasksById.get(input.taskId);
-            if (!task || task.deletedAt || task.purgedAt || task.status === 'reference'
-                || isProjectedRecurringTaskId(input.taskId) || isStatusListTaskReadOnly(task, store._allProjects)) {
-                return fail('TASK_NOT_FOUND', 'Task is not schedulable');
-            }
-            if (taskRevisionOf(task) !== input.taskRevision) return fail('STALE_REVISION', 'Task changed since the Calendar view');
-            if (!task.startTime) return { ok: true, value: { kind: 'noop', result: unscheduleResult(task.id, false) } };
-            const now = new Date();
-            const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-            const policy: CalendarSchedulePolicy = {
-                preparedAt: now.toISOString(), preparedOffsetMinutes: -now.getTimezoneOffset(),
-                preparedLocalDay: dayKey(now), endOfLocalTodayUTC: end.toISOString(), endOffsetMinutes: -end.getTimezoneOffset(),
-                container: {
-                    project: projectProjection(store._allProjects.find((item) => item.id === task.projectId)),
-                    section: sectionProjection(store._allSections.find((item) => item.id === task.sectionId)),
-                    area: areaProjection(store._allAreas.find((item) => item.id === task.areaId)),
-                }, normalizedUpdates: {},
-            };
-            const lists = resolverLists(policy.container);
-            const planned = prepareTaskUpdatesForStore({ task, updates: { ...CALENDAR_UNSCHEDULE_UPDATES },
-                allProjects: lists.projects, allSections: lists.sections, allAreas: lists.areas,
-                futureBoundary: policy.endOfLocalTodayUTC });
-            if (!planned.ok || findTaskProjectReactivationTarget(task, planned.updates, store._allProjects)) {
-                return fail('INVALID_INPUT', 'This task needs a wider Calendar update');
-            }
-            policy.normalizedUpdates = calendarUpdates(planned.updates);
-            const device = ensureDeviceId(store.settings);
-            const applied = applyTaskUpdates(task, { ...planned.updates, rev: nextRevision(task.rev), revBy: device.deviceId }, policy.preparedAt);
-            if (applied.nextRecurringTask) return fail('INVALID_INPUT', 'Recurring follow-up is outside this Calendar save');
-            const prepared: NativePreparedCalendarUnschedule = {
-                version: 1, kind: 'unschedule', request: input,
-                before: JSON.parse(JSON.stringify(task)) as Task,
-                after: JSON.parse(JSON.stringify(applied.updatedTask)) as Task,
-                policy, deviceIdBefore: store.settings.deviceId ?? null,
-                deviceIdToInitialize: device.updated ? device.deviceId : null,
-                result: unscheduleResult(task.id, true),
-            };
-            const decoded = validatePreparedCalendarUnschedule({ request: input, prepared });
-            return decoded.ok ? { ok: true, value: { kind: 'prepared', prepared } }
-                : fail('INVALID_INPUT', 'Calendar Unschedule could not produce a valid prepared journal');
-        },
-
-        validatePreparedCalendarUnschedule,
-
-        async commitPreparedCalendarUnschedule(input: { request: NativeCalendarUnscheduleRequest; prepared: NativePreparedCalendarUnschedule }): Promise<NativeHostResult<NativeCalendarActionResult>> {
-            const authority = validatePreparedCalendarUnschedule(input);
-            if (!authority.ok) return authority;
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const applied = await useTaskStore.getState().commitPreparedCalendarTask(input.prepared);
-            if (!applied.success) return fail(applied.reason === 'missing' ? 'TASK_NOT_FOUND' : 'STALE_REVISION', applied.error ?? 'Prepared Calendar Unschedule conflicts with current data');
-            if (useTaskStore.getState().persistenceFailure) {
-                try { await useTaskStore.getState().retryPersistence(); }
-                catch { return fail('SAVE_FAILED', 'Pending Calendar Unschedule is not saved'); }
-            }
-            const saved = await deps.save();
-            if (!saved.ok) return saved;
-            try { logInfo('Native iOS Calendar unschedule saved', { scope: 'native-host', category: 'storage',
-                context: { releaseCheck: 'v1.3.4/ios-calendar-unschedule', outcome: applied.outcome } }); }
-            catch {                                                               }
-            return authority;
-        },
-
-
-        async prepareCalendarEventTaskCreate(input: NativeCalendarEventTaskCreateRequest): Promise<NativeHostResult<NativeCalendarEventTaskCreatePreparation>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            try {
-                if (!eventCopyTemplateValid(input, true) || !calendarUtf8Within(JSON.stringify(input), 2_000_000)) {
-                    return fail('INVALID_INPUT', 'A bounded Calendar event copy and request UUID are required');
-                }
-                const request = JSON.parse(JSON.stringify(input)) as NativeCalendarEventTaskCreateRequest;
-                const store = useTaskStore.getState();
-
-                if (store._tasksById.has(request.requestId)) return fail('INVALID_INPUT', 'Request ID already belongs to a task');
-                const now = new Date();
-                const plan = eventCopyPlan(request);
-                if (!plan.showDate || (plan.initialProps.description?.length ?? 0) > 22_012) return fail('INVALID_INPUT', 'Calendar event cannot be copied');
-                const device = ensureDeviceId(store.settings);
-                const creation: CalendarCreationWitness = {
-                    selectedProject: null, areas: [], projectOrderMax: null, taskOrderMax: null,
-                    defaultAreaMode: store.settings.gtd?.defaultAreaMode ?? null, defaultAreaId: store.settings.gtd?.defaultAreaId ?? null,
-                    defaultProjectFlowMode: null, focusCount: 0, focusLimit: 1, focusRequested: false, sequentialEmpty: false,
-                    focusEndOfTodayIso: null, focusEndOffsetMinutes: null, preparedOffsetMinutes: -now.getTimezoneOffset(), preparedLocalDay: dayKey(now),
-                };
-                const defaultId = eventDefaultAreaId(creation);
-                const area = defaultId === null ? undefined : store._allAreas.find((item) => item.id === defaultId);
-                creation.areas = area ? JSON.parse(JSON.stringify([area])) as Area[] : [];
-                const localDay = request.event.allDay ? plan.initialProps.dueDate! : dayKey(plan.showDate);
-                const prepared: NativePreparedCalendarEventTaskCreate = {
-                    version: 1, kind: 'event', request, intent: { sourceTitle: request.event.title, title: plan.title,
-                        props: JSON.parse(JSON.stringify(plan.initialProps)) as Partial<Task>, projectToCreate: null },
-                    task: {} as Task, project: null, preparedAt: now.toISOString(), deviceIdBefore: store.settings.deviceId ?? null,
-                    deviceIdToInitialize: device.updated ? device.deviceId : null, creation,
-                    defaultAreaWitness: defaultId === null ? null : { id: defaultId, before: area ? { deletedAt: area.deletedAt ?? null } : null },
-                    projection: { offsetMinutes: -plan.showDate.getTimezoneOffset(), localDay,
-                        localMinute: request.event.allDay ? 0 : plan.showDate.getHours() * 60 + plan.showDate.getMinutes() },
-                    result: eventCopyResult(request, localDay),
-                };
-                const rows = calendarCreatedRows(prepared, getTaskReminderDefault(store.settings));
-                if (!rows) return fail('INVALID_INPUT', 'Calendar event cannot resolve its task container');
-                prepared.task = rows.task;
-                const authority = validatePreparedCalendarEventTaskCreate({ request, prepared });
-                if (!authority.ok) return authority;
-                return { ok: true, value: { kind: 'prepared', prepared } };
-            } catch { return fail('INVALID_INPUT', 'A bounded Calendar event copy and request UUID are required'); }
-        },
-
-        validatePreparedCalendarEventTaskCreate,
-
-        async commitCalendarEventTaskCreate(input: { request: NativeCalendarEventTaskCreateRequest; prepared: NativePreparedCalendarEventTaskCreate }): Promise<NativeHostResult<NativeCalendarActionResult>> {
-            const authority = validatePreparedCalendarEventTaskCreate(input);
-            if (!authority.ok) return authority;
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const applied = await useTaskStore.getState().commitPreparedCalendarCreate(input.prepared);
-            if (!applied.success) return fail('STALE_REVISION', applied.error ?? 'Prepared Calendar event task conflicts with current data');
-            if (useTaskStore.getState().persistenceFailure) {
-                try { await useTaskStore.getState().retryPersistence(); }
-                catch { return fail('SAVE_FAILED', 'Pending Calendar event task is not saved'); }
-            }
-            const saved = await deps.save();
-            return saved.ok ? authority : saved;
-        },
-
-        async prepareCalendarComposerCreate(input: { requestId: string; composer: NativeCalendarComposer; calendar?: NativeCalendarFeed }): Promise<NativeHostResult<NativeCalendarCreatePreparation>> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!calendarRecord(input) || !Object.keys(input).every((key) => ['requestId', 'composer', 'calendar'].includes(key))
-                || !Object.prototype.hasOwnProperty.call(input, 'requestId') || !Object.prototype.hasOwnProperty.call(input, 'composer')
-                || typeof input.requestId !== 'string' || !CALENDAR_UUID.test(input.requestId)
-                || input.requestId !== input.requestId.toLowerCase()) return fail('INVALID_INPUT', 'A New composer and request UUID are required');
-            const now = new Date();
-            const ctx = context(now);
-            const composer = readComposer(input.composer, ctx.formatDate);
-            const feed = readFeed(input.calendar);
-            if (!composer || composer.mode !== 'new' || !feed) return fail('INVALID_INPUT', 'A valid New composer and calendar are required');
-            if (feed.status !== 'ready') return fail('ACTION_FAILED', ctx.t('settings.calendarMobile.failedToLoadEvents'));
-            const resolved = prepareComposerSave(composer, saveContext(ctx, eventsByDay(feed)));
-            if (resolved.kind === 'error') return { ok: true, value: { kind: 'refused', result: result({ composer: composerView(ctx, { ...composer, error: resolved.error }) }) } };
-            if (resolved.kind !== 'create' || !composer.startAt) return fail('INVALID_INPUT', 'Calendar composer did not produce a new task');
-            const store = useTaskStore.getState();
-            const projectChoice = resolved.projectToCreate;
-            const areaId = projectChoice?.initialProps?.areaId;
-            const selectedProject = projectChoice
-                ? findSelectableProjectByTitleAndArea(store._allProjects, projectChoice.name, areaId)
-                : resolved.draft.props.projectId
-                    ? store._allProjects.find((item) => item.id === resolved.draft.props.projectId)
-                    : undefined;
-            const projectId = selectedProject?.id ?? (projectChoice ? generateUUID() : resolved.draft.props.projectId);
-            const usesDefaultArea = !projectChoice && !resolved.draft.props.projectId
-                && !Object.prototype.hasOwnProperty.call(resolved.draft.props, 'areaId');
-            const areaIds = new Set([areaId, resolved.draft.props.areaId, selectedProject?.areaId,
-                usesDefaultArea ? store.settings.gtd?.defaultAreaId : undefined]
-                .filter((id): id is string => typeof id === 'string' && Boolean(id)));
-            const areas = store._allAreas.filter((area) => areaIds.has(area.id));
-            if (areas.length > 2) return fail('INVALID_INPUT', 'Calendar creation needs too many area inputs');
-            const sequentialEmpty = resolved.draft.props.isFocusedToday === true && selectedProject?.isSequential === true
-                && !store._allTasks.some((task) => task.projectId === selectedProject.id);
-            if (resolved.draft.props.isFocusedToday === true && selectedProject?.isSequential && !sequentialEmpty) {
-                return fail('INVALID_INPUT', 'Cannot add this task to Today’s Focus in a sequential project');
-            }
-            const focusEnd = resolved.draft.props.isFocusedToday === true
-                ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999) : null;
-            const focusedCount = focusEnd ? countFocusedTasksBeforeBoundary(store.tasks, focusEnd.toISOString()) : 0;
-            if (focusEnd && focusedCount !== store.getFocusedCount()) {
-                return fail('INVALID_INPUT', 'Calendar Focus count changed; reopen the composer');
-            }
-            const projectOrderMax = projectChoice && !selectedProject
-                ? store._allProjects.filter((item) => (item.areaId ?? null) === (areaId ?? null))
-                    .reduce((max, item) => Math.max(max, Number.isFinite(item.order) ? item.order : -1), -1)
-                : null;
-            const taskOrderMax = projectId ? (getNextProjectOrder(projectId, store._allTasks) ?? 0) - 1 : null;
-            const device = ensureDeviceId(store.settings);
-            const request: NativeCalendarCreateRequest = { requestId: input.requestId, composer: input.composer };
-            const start = composer.startAt;
-            const prepared: NativePreparedCalendarCreate = {
-                version: 1, kind: 'new', request,
-                intent: {
-                    sourceTitle: input.composer.title, title: resolved.draft.title,
-                    props: JSON.parse(JSON.stringify(resolved.draft.props)) as Partial<Task>,
-                    projectToCreate: projectChoice ? { name: projectChoice.name, color: projectChoice.color, areaId: areaId ?? null } : null,
-                }, task: {} as Task, project: projectChoice && !selectedProject ? { id: projectId } as Project : null,
-                generatedLinkIds: (resolved.draft.props.attachments ?? []).map((attachment) => attachment.id),
-                preparedAt: now.toISOString(), deviceIdBefore: store.settings.deviceId ?? null,
-                deviceIdToInitialize: device.updated ? device.deviceId : null,
-                creation: {
-                    selectedProject: selectedProject ?? null, areas, projectOrderMax, taskOrderMax,
-                    defaultAreaMode: store.settings.gtd?.defaultAreaMode ?? null,
-                    defaultAreaId: store.settings.gtd?.defaultAreaId ?? null,
-                    defaultProjectFlowMode: store.settings.gtd?.defaultProjectFlowMode ?? null,
-                    focusCount: focusedCount, focusLimit: normalizeFocusTaskLimit(store.settings.gtd?.focusTaskLimit),
-                    focusRequested: resolved.draft.props.isFocusedToday === true,
-                    sequentialEmpty: Boolean(sequentialEmpty),
-                    focusEndOfTodayIso: focusEnd?.toISOString() ?? null,
-                    focusEndOffsetMinutes: focusEnd ? -focusEnd.getTimezoneOffset() : null,
-                    preparedOffsetMinutes: -now.getTimezoneOffset(), preparedLocalDay: dayKey(now),
-                },
-                projection: { offsetMinutes: -start.getTimezoneOffset(), localDay: dayKey(start), localMinute: start.getHours() * 60 + start.getMinutes() },
-                result: result({ ...dayView(start), changed: true, taskId: input.requestId }),
-            };
-            const rows = calendarCreatedRows(prepared, getTaskReminderDefault(store.settings));
-            if (!rows) return fail('INVALID_INPUT', 'Calendar creation cannot resolve its container');
-            if (prepared.creation.focusRequested && rows.project?.isSequential === true) prepared.creation.sequentialEmpty = true;
-            if (prepared.creation.focusRequested && (rows.project ?? prepared.creation.selectedProject)?.isSequential === true
-                && !prepared.creation.sequentialEmpty) {
-                return fail('INVALID_INPUT', 'Cannot add this task to Today’s Focus in a sequential project');
-            }
-            prepared.task = rows.task;
-            prepared.project = rows.project;
-            if (!validatePreparedCalendarCreate({ request, prepared }).ok) return fail('INVALID_INPUT', 'Calendar creation could not produce a valid prepared journal');
-            return { ok: true, value: { kind: 'prepared', prepared } };
-        },
-
-        validatePreparedCalendarComposerCreate: validatePreparedCalendarCreate,
-
-        async commitPreparedCalendarComposerCreate(input: { request: NativeCalendarCreateRequest; prepared: NativePreparedCalendarCreate }): Promise<NativeHostResult<NativeCalendarActionResult>> {
-            const authority = validatePreparedCalendarCreate(input);
-            if (!authority.ok) return authority;
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            const applied = await useTaskStore.getState().commitPreparedCalendarCreate(input.prepared);
-            if (!applied.success) return fail('STALE_REVISION', applied.error ?? 'Prepared Calendar creation conflicts with current data');
-            if (useTaskStore.getState().persistenceFailure) {
-                try { await useTaskStore.getState().retryPersistence(); }
-                catch { return fail('SAVE_FAILED', 'Pending Calendar creation is not saved'); }
-            }
-            const saved = await deps.save();
-            if (!saved.ok) return saved;
-            try { logInfo('Native iOS Calendar task created', { scope: 'native-host', category: 'storage',
-                context: { releaseCheck: 'v1.3.3/native-ios-calendar-create', outcome: applied.outcome } }); }
-            catch {                                                               }
-            return authority;
-        },
-
-
         async runCalendarAction(input: {
             requestId: string;
             action: NativeCalendarAction;
@@ -2405,7 +1957,6 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             const action = input.action as NativeCalendarAction;
             const requestId = input.requestId;
             const payload = JSON.stringify(['calendar', action]);
-
 
             const known = entered.get(requestId);
             if (known === undefined) {

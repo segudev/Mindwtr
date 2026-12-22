@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { consoleLogger, setLogger, type LogPayload } from './logger';
 import { createNativeRequestReceipts, loadNativeRequestReceipts, NativeReceiptSqliteAdapter, resetNativeRequestReceipts } from './native-request-receipts';
-import { openScratchSqlite } from './screen-parity.replay';
+import { openScratchSqlite } from './scratch-sqlite';
 import { SqliteAdapter, type SqliteClient, type SqliteReadToken } from './sqlite-adapter';
 import { runStoreCommand, runSyncStoreSave } from './store-write-gate';
 import type { AppData, Task } from './types';

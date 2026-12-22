@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link as LinkIcon, Plus } from 'lucide-react';
-import { formatI18nTemplate, getAttachmentDisplayTitle, isSandboxMode, parseAttachmentLinkBatch, type Attachment } from '@mindwtr/core';
+import { formatI18nTemplate, getAttachmentDisplayTitle, parseAttachmentLinkBatch, type Attachment } from '@mindwtr/core';
 import { openAttachmentTarget } from '../lib/open-attachment-target';
 import { PromptModal } from './PromptModal';
 
@@ -16,10 +16,7 @@ export function InboxProcessingLinks({ t, attachments, onAddLinks }: InboxProces
     const links = attachments.filter((attachment) => attachment.kind === 'link' && !attachment.deletedAt);
     const openLink = async (attachment: Attachment) => {
         setOpenError('');
-        if (isSandboxMode()) {
-            setOpenError(t('sandbox.unavailable'));
-            return;
-        }
+        
         try {
             await openAttachmentTarget(attachment.uri, attachment.id);
         } catch {

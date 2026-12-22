@@ -1,6 +1,5 @@
 import { invokeNative } from './tauri-invoke';
 
-
 export const exists = (path: string): Promise<boolean> => invokeNative('sync_fs_exists', { path });
 
 export const mkdir = (path: string): Promise<void> => invokeNative('sync_fs_create_dir', { path });
@@ -9,7 +8,6 @@ export const remove = (path: string): Promise<void> => invokeNative('sync_fs_rem
 
 export const rename = (from: string, to: string): Promise<void> =>
     invokeNative('sync_fs_rename', { from, to });
-
 
 export type AttachmentGenerationPublication =
     | { status: 'published' }
@@ -48,13 +46,6 @@ export const abandonAttachmentGeneration = (
     operationId,
 });
 
-
 export const stat = (path: string): Promise<{ mtimeMs: number; size: number }> =>
     invokeNative('sync_fs_stat', { path });
 
-
-export const acquireFileSyncLease = (path?: string): Promise<string> =>
-    invokeNative('acquire_file_sync_lease', path ? { path } : undefined);
-
-export const releaseFileSyncLease = (token: string): Promise<void> =>
-    invokeNative('release_file_sync_lease', { token });

@@ -1,7 +1,7 @@
 import type { CalendarViewMode } from '@mindwtr/core';
 import { format } from 'date-fns';
 
-import { getWorkspaceCache } from './workspace-cache';
+import { getLocalStorage } from './local-storage';
 
 
 export const CALENDAR_VIEW_PARAM = 'calendarView';
@@ -11,7 +11,7 @@ export const CALENDAR_VIEW_MODE_STORAGE_KEY = 'mindwtr.calendar.viewMode';
 
 export function readStoredCalendarViewMode(): CalendarViewMode | null {
     try {
-        const stored = getWorkspaceCache()?.getItem(CALENDAR_VIEW_MODE_STORAGE_KEY);
+        const stored = getLocalStorage()?.getItem(CALENDAR_VIEW_MODE_STORAGE_KEY);
         if (stored === 'month' || stored === 'day' || stored === 'week' || stored === 'schedule') {
             return stored;
         }
@@ -23,7 +23,7 @@ export function readStoredCalendarViewMode(): CalendarViewMode | null {
 
 export function writeStoredCalendarViewMode(viewMode: CalendarViewMode): void {
     try {
-        getWorkspaceCache()?.setItem(CALENDAR_VIEW_MODE_STORAGE_KEY, viewMode);
+        getLocalStorage()?.setItem(CALENDAR_VIEW_MODE_STORAGE_KEY, viewMode);
     } catch {
         return;
     }

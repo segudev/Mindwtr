@@ -1,7 +1,3 @@
-
-
-
-import type { ReviewSnapshotItem, ReviewSuggestion } from './ai/types';
 import { resolveAreaFilterSelection } from './area-filter';
 import { buildBulkOrganizeTaskUpdates, type BulkOrganizeTaskUpdateInput } from './bulk-organize';
 import { buildBulkTaskTokenUpdates, collectBulkTaskTokens } from './bulk-task-tokens';
@@ -63,9 +59,7 @@ import {
     WEEKLY_REVIEW_PREVIEW,
     WEEKLY_REVIEW_SESSION_STORAGE_KEY,
     buildReviewShareText,
-    buildReviewSuggestionUpdates,
     decorateReviewOverviewGroups,
-    filterReviewSuggestions,
     formatDailyReviewStepLabel,
     getDailyReviewCalendarDay,
     getDailyReviewFollowUp,
@@ -87,7 +81,6 @@ import {
     getWeeklyReviewScheduledList,
     getWeeklyReviewSettings,
     getWeeklyReviewStale,
-    isActionableReviewSuggestion,
     planDailyReviewFollowUp,
     planReviewProjectTask,
     restoreReviewSession,
@@ -156,7 +149,6 @@ export type NativeReviewAction =
     | { type: 'addProjectTask'; projectId: string; title: string }
 
 
-    | { type: 'applySuggestions'; suggestions: ReviewSuggestion[]; taskRevisions: NativeTaskRevisions }
 
     | { type: 'followUpToday'; taskId: string; taskRevision: string };
 
@@ -249,7 +241,7 @@ export type NativeReviewOverview = {
 
 export type NativeReviewWindow<T> = { total: number; items: T[] };
 export type NativeStaleProject = { id: string; title: string; daysLabel: string };
-export type NativeWeeklyReviewList = 'staleProjects' | 'aiItems' | 'dayEvents' | 'contextTasks';
+export type NativeWeeklyReviewList = 'staleProjects' | 'dayEvents' | 'contextTasks';
 
 type NativeWeeklyReviewDeferredProject = { id: string; title: string; scheduled: boolean; projectRevision: string; areaName: string | null; color: string | null };
 
@@ -298,7 +290,7 @@ export type NativeWeeklyReview = {
         | { step: 'inbox'; countLabel: string | null; empty: string | null }
 
 
-        | { step: 'stale'; projects: NativeReviewWindow<NativeStaleProject>; ai: { enabled: boolean; items: NativeReviewWindow<ReviewSnapshotItem> } }
+        | { step: 'stale'; projects: NativeReviewWindow<NativeStaleProject> }
         | {
             step: 'calendar';
 
@@ -387,7 +379,6 @@ const paramsKey = (params: unknown): string => {
 
 const TASK_STATUSES: readonly TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'reference', 'done', 'archived'];
 const ORGANIZE_STATUSES: readonly TaskStatus[] = ['next', 'waiting', 'someday', 'reference', 'done'];
-const SUGGESTION_ACTIONS = new Set(['someday', 'archive', 'breakdown', 'keep']);
 const MAX_EVENTS = 2000;
 
 const isEvent = (value: unknown): value is ExternalCalendarEvent => (
@@ -437,9 +428,6 @@ const isPicker = (value: unknown) => (
     isObjectRecord(value) && ['project', 'area', 'removeTag'].includes(value.kind as string)
     && (value.query === undefined || isText(value.query))
     && isPaging({ offset: value.offset ?? 0, limit: value.limit ?? NATIVE_HOST_MAX_WINDOW, revision: value.revision })
-);
-const isSuggestion = (value: unknown): value is ReviewSuggestion => (
-    isObjectRecord(value) && isText(value.id) && SUGGESTION_ACTIONS.has(value.action as string) && isText(value.reason, 2000)
 );
 
 export function createReviewViewMethods(deps: ReviewViewDeps) {
@@ -703,7 +691,7 @@ export function createReviewViewMethods(deps: ReviewViewDeps) {
             const t = deps.t();
             const formatDate = deps.formatDate();
             const labels = getWeeklyReviewLabels(t);
-            const { aiEnabled, includeContextStep, weekStart } = getWeeklyReviewSettings(state.settings);
+            const { includeContextStep, weekStart } = getWeeklyReviewSettings(state.settings);
             const buckets = getWeeklyReviewBuckets(state.tasks, state.projects, { now, weekStart, sections: state.sections, somedaySections: state.settings.gtd?.viewSections?.someday, areas: state.areas });
             const days = getExternalCalendarDaySummaries(calendar.events, 7, now);
             const flags = buildReviewSteps(buckets, {
@@ -778,7 +766,6 @@ export function createReviewViewMethods(deps: ReviewViewDeps) {
                 content = {
                     step,
                     projects: nested('staleProjects', unmatched),
-                    ai: { enabled: aiEnabled, items: nested('aiItems', aiEnabled ? buckets.staleItems : []) },
                 };
             } else if (step === 'calendar') {
                 const view = getWeeklyReviewCalendar(days, buckets.calendarItems, labels, formatDate);
@@ -1043,7 +1030,7 @@ export function createReviewViewMethods(deps: ReviewViewDeps) {
     };
 
 
-    const perform = async (requestId: string, action: NativeReviewAction, sequence: 'current' | 'confirmed' = 'current'): Promise<Outcome> => {
+    const perform = async (requestId: string, action: NativeReviewAction): Promise<Outcome> => {
         const t = deps.t();
         const store = useTaskStore.getState();
         const tasksById = Object.fromEntries(store.tasks.map((task) => [task.id, task]));
@@ -1192,24 +1179,6 @@ export function createReviewViewMethods(deps: ReviewViewDeps) {
                     return result.success && result.id !== id ? { success: false, error: 'Task creation failed' } : result;
                 }, null, id);
             }
-            case 'applySuggestions': {
-                if (!Array.isArray(action.suggestions) || action.suggestions.length > NATIVE_HOST_MAX_WINDOW || !action.suggestions.every(isSuggestion)
-                    || !isRevisions(action.taskRevisions, Array.from(new Set(action.suggestions.filter(isActionableReviewSuggestion).map((entry) => entry.id))))) {
-                    return fail('INVALID_INPUT', 'Suggestions with an id, action and reason, and the revision of each actionable suggestion\'s task, are required');
-                }
-
-
-                const { weekStart } = getWeeklyReviewSettings(store.settings);
-                const { staleItems } = getWeeklyReviewBuckets(store.tasks, store.projects,
-                    sequence === 'current' ? { weekStart, sections: store.sections } : { weekStart });
-                const suggestions = filterReviewSuggestions(action.suggestions, staleItems).filter((suggestion) => (
-                    isActionableReviewSuggestion(suggestion)
-                    && liveTask(suggestion.id)?.status !== (suggestion.action === 'someday' ? 'someday' : 'archived')
-                ));
-                const updates = buildReviewSuggestionUpdates(suggestions, new Set(suggestions.map((entry) => entry.id)), new Date());
-                if (updates.length === 0) return unchanged();
-                return refuseStaleTasks(updates.map((update) => update.id), action.taskRevisions) ?? written(() => store.batchUpdateTasks(updates));
-            }
             case 'followUpToday': {
                 if (!isRevision(action.taskRevision)) return fail('INVALID_INPUT', 'The task revision the row showed is required');
                 const task = liveTask(action.taskId);
@@ -1304,7 +1273,7 @@ export function createReviewViewMethods(deps: ReviewViewDeps) {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
             const valid = isObjectRecord(input) && typeof input.revision === 'string' && isPaging(input)
-                && ['staleProjects', 'aiItems', 'dayEvents', 'contextTasks'].includes(input.list as string)
+                && ['staleProjects', 'dayEvents', 'contextTasks'].includes(input.list as string)
                 && (input.key === undefined || isText(input.key));
             const read = valid ? readWeekly(input) : null;
             if (!read) return fail('INVALID_INPUT', 'The view\'s inputs, one of its lists, a valid window and its revision are required');
@@ -1340,21 +1309,15 @@ export function createReviewViewMethods(deps: ReviewViewDeps) {
         },
 
 
-        async runReviewAction(input: { requestId: string; action: NativeReviewAction },
-            sequence: 'current' | 'confirmed' = 'current'): Promise<NativeHostResult<NativeReviewActionResult>> {
+        async runReviewAction(input: { requestId: string; action: NativeReviewAction }): Promise<NativeHostResult<NativeReviewActionResult>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
             if (!isObjectRecord(input) || !isObjectRecord(input.action)) return fail('INVALID_INPUT', 'A request UUID and an action are required');
             const action = input.action as NativeReviewAction;
-            return receipts.run(input.requestId, JSON.stringify(['review', action]), () => perform(input.requestId, action, sequence));
+            return receipts.run(input.requestId, JSON.stringify(['review', action]), () => perform(input.requestId, action));
         },
 
 
-        async runConfirmedReviewSuggestions(input: { requestId: string; action: Extract<NativeReviewAction, { type: 'applySuggestions' }> }): Promise<NativeHostResult<NativeReviewActionResult>> {
-            if (!isObjectRecord(input) || !isObjectRecord(input.action) || input.action.type !== 'applySuggestions')
-                return fail('INVALID_INPUT', 'A request UUID and the confirmed suggestions are required');
-            return methods.runReviewAction(input, 'confirmed');
-        },
     };
     return methods;
 }

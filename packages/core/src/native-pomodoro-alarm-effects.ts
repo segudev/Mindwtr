@@ -25,7 +25,6 @@ const same = (a: Identity | null, b: Identity) => a !== null && a.sessionID === 
     && isPomodoroAlarmUnchanged(a, b.fireAtMs, b.phase);
 const encoded = (state: State) => JSON.stringify(state);
 
-
 function readState(raw: string | null): State {
     if (raw === null) return { version: 1, libraries: [] };
     if (typeof raw !== 'string' || new TextEncoder().encode(raw).byteLength > 1024 * 1024) return invalid();
@@ -58,9 +57,7 @@ function observations(value: unknown): NativePomodoroAlarmObservation[] {
     return value as NativePomodoroAlarmObservation[];
 }
 
-
 export type NativePomodoroAlarmLedger = { deliveryLedger: true; lateLimitMs: number };
-
 
 export function planNativePomodoroAlarmEffects(input: {
     intent: Intent; granted: boolean; raw: string | null; scope: string;
@@ -136,19 +133,3 @@ export function planNativePomodoroAlarmEffects(input: {
     return { writeAhead, published, after, schedule, cancelPending, cancelDelivered, outcome };
 }
 
-
-export function prepareNativePomodoroAlarmDispatch(input: {
-    intent: Intent; attempt: unknown; raw: string | null; scope: string;
-}) {
-    const state = readState(input.raw), { intent, attempt } = input;
-    if (!scopeValid(input.scope) || !record(attempt) || !identityValid(attempt)
-        || intent.kind !== 'schedule' || !same(attempt as Identity, intent)) return invalid();
-    const library = state.libraries.find((entry) => entry.scope === input.scope), receipt = library?.alarm;
-    if (!library || !receipt || receipt.status !== 'attempted' || !same(receipt, intent)
-        || receipt.immediate && !intent.immediate) return invalid();
-
-    library.alarm = { ...receipt, immediate: intent.immediate };
-    const writeAhead = receipt.immediate === intent.immediate && input.raw !== null ? input.raw : encoded(state);
-    library.alarm = { ...library.alarm, status: 'confirmed' };
-    return { schedule: intent, writeAhead, published: encoded(state) };
-}

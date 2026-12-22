@@ -1,5 +1,4 @@
-import type { NativeHostResult } from './native-host-contract';
-import { createTasksMoveMethods, readTasksMoveEnvelope, referenceTasksMoveAuthorityMatches,
+import {  readTasksMoveEnvelope, referenceTasksMoveAuthorityMatches,
     type NativeReferenceTasksMovePrepared } from './native-host-contract-reference-bulk-status';
 import type { ListFilterState } from './list-filter-state';
 import type { TaskGroupBy } from './task-group-sections';
@@ -30,15 +29,6 @@ export type NativeInboxTasksMovePrepared = Omit<NativeReferenceTasksMovePrepared
 export type NativeInboxTasksMoveEnvelope = { request: NativeInboxTasksMoveRequest; prepared: NativeInboxTasksMovePrepared };
 export type NativeInboxTasksMovePreparation = { kind: 'prepared'; prepared: NativeInboxTasksMovePrepared };
 
-export function createInboxTasksMoveMethods(deps: Parameters<typeof createTasksMoveMethods>[0]) {
-    const methods = createTasksMoveMethods(deps, 'inbox');
-    return {
-        prepareInboxTasksMove: (input: NativeInboxTasksMoveRequest) => methods.prepareTasksMove(input) as Promise<NativeHostResult<NativeInboxTasksMovePreparation>>,
-        validatePreparedInboxTasksMove: (input: NativeInboxTasksMoveEnvelope) => methods.validatePreparedTasksMove(input) as NativeHostResult<NativeInboxTasksMoveResult>,
-        inboxTasksMoveOutcome: (input: NativeInboxTasksMoveEnvelope) => methods.tasksMoveOutcome(input) as NativeHostResult<NativeInboxTasksMoveResult | null>,
-        commitPreparedInboxTasksMove: (input: NativeInboxTasksMoveEnvelope) => methods.commitPreparedTasksMove(input) as Promise<NativeHostResult<NativeInboxTasksMoveResult>>,
-    };
-}
 
 referenceBatchModules.inboxMove = (input) => {
     const prepared = input as NativeInboxTasksMovePrepared;

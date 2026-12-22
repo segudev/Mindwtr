@@ -1,8 +1,6 @@
-import { getTranslator, resolveI18nText, translateWithFallback, useTaskStore, type TranslateFn } from '@mindwtr/core';
+import { translate, resolveI18nText, translateWithFallback, useTaskStore, type TranslateFn } from '@mindwtr/core';
 
-import { getCurrentUiLanguage } from '../contexts/language-context';
 import { useUiStore } from '../store/ui-store';
-
 
 let lastUndoableAction: (() => void) | null = null;
 
@@ -21,17 +19,11 @@ export function takeUndoableAction(): (() => void) | null {
     return action;
 }
 
-export function clearUndoableAction(): void {
-    lastUndoableAction = null;
-}
-
-
 const resolveUndoText = (key: string, fallback: string): string => resolveI18nText(
-    getTranslator(useTaskStore.getState().settings?.language || getCurrentUiLanguage()),
+    translate,
     key,
     { fallback },
 );
-
 
 export function showUndoToast(message: string, undo: () => void, t?: TranslateFn): void {
     const action = registerUndoableAction(undo);

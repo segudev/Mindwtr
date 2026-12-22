@@ -7,7 +7,6 @@ import { taskEditValuesEqual } from './json-value-equality';
 import { validateAttachmentForUpload } from './attachment-validation';
 import type { Attachment } from './types';
 
-
 export type NativeAttachmentDraftDependencies = {
     assertEditable(taskID: string): void;
     t(key: string): string;
@@ -19,7 +18,7 @@ export type NativeAttachmentDraftFile = Readonly<{
     id: string; kind: 'file'; title: string; uri: string; mimeType?: string; size: number;
     createdAt: string; updatedAt: string; localStatus: 'available';
 }>;
-export type NativeAttachmentDraftBeginInput = { taskID: string; payloadJSON: string };
+
 export type NativeAttachmentDraftBegin = Readonly<{ version: 1; taskID: string; payloadJSON: string }>;
 export type NativeAttachmentDraftPrepared = Readonly<{
     version: 1; kind: 'prepared'; taskID: string; requestId: string;
@@ -33,12 +32,9 @@ export type NativeAttachmentDraftLineageInput = {
 };
 
 export type NativeAttachmentDraftLineage = NativeAttachmentDraftBegin;
-export type NativeAttachmentDraftPrepareInput = NativeAttachmentDraftLineageInput & {
-    requestId: string;
-    picked: NativeAttachmentDraftPicked; measuredSize: number;
-};
+
 export type NativeAttachmentDraftLineageInputV2 = Omit<NativeAttachmentDraftLineageInput, 'version'> & { version: 2 };
-export type NativeAttachmentDraftPrepareInputV2 = Omit<NativeAttachmentDraftPrepareInput, 'version'> & { version: 2 };
+
 export type NativeAttachmentDraftLineageV2 = Omit<NativeAttachmentDraftLineage, 'version'> & { version: 2 };
 export type NativeAttachmentDraftRemovePrepared = Readonly<{
     version: 1; kind: 'prepared-file-remove'; taskID: string; requestId: string; attachmentId: string;
@@ -60,12 +56,7 @@ export type NativeAttachmentDraftLineageInputV3 = {
     version: 3; taskID: string; initialPayloadJSON: string; beforePayloadJSON: string;
     priorOperations: readonly NativeAttachmentDraftOperationV3[]; managedDirectoryURI: string;
 };
-export type NativeAttachmentDraftPrepareInputV3 = NativeAttachmentDraftLineageInputV3 & {
-    requestId: string; picked: NativeAttachmentDraftPicked; measuredSize: number;
-};
-export type NativeAttachmentDraftRemoveInputV3 = NativeAttachmentDraftLineageInputV3 & {
-    requestId: string; attachmentId: string;
-};
+
 export type NativeAttachmentDraftLineageV3 = Omit<NativeAttachmentDraftLineage, 'version'> & { version: 3 };
 export type NativeAttachmentDraftHashedFile = NativeAttachmentDraftFile & Readonly<{ fileHash: string }>;
 export type NativeAttachmentDraftPreparedV2 = Omit<NativeAttachmentDraftPrepared, 'version' | 'prepared' | 'attachment'> & Readonly<{
@@ -93,7 +84,7 @@ export type NativeAttachmentDraftAddedV2 = Omit<NativeAttachmentDraftAdded, 'ver
 type MixedLineage = NativeAttachmentDraftLineageInputV3 | NativeAttachmentDraftLineageInputV4;
 type FrozenAdd = NativeAttachmentDraftPrepared | NativeAttachmentDraftPreparedV2;
 export type NativeAttachmentDraftRefusal = { kind: 'refused'; message: string };
-export type NativeAttachmentDraftCompleteInput = { prepared: NativeAttachmentDraftPrepared };
+
 export type NativeAttachmentDraftAdded = Readonly<{
     version: 1; kind: 'added'; taskID: string; requestId: string;
     afterPayloadJSON: string; attachment: NativeAttachmentDraftFile;
@@ -120,7 +111,6 @@ const exact = (value: unknown, fields: readonly string[], optional: readonly str
         return Boolean(descriptor?.enumerable && own(descriptor, 'value'));
     })
 );
-
 
 const utf8Bytes = (text: string, limit = Number.MAX_SAFE_INTEGER): number => {
     let bytes = 0;
@@ -211,7 +201,6 @@ const payload = (encoded: unknown, taskID: string): { object: Record<string, unk
     try {
         value = JSON.parse(bounded, (_field, entry: unknown) => {
 
-
             if (typeof entry === 'number' && !Number.isFinite(entry)) invalid();
             return entry;
         });
@@ -227,7 +216,6 @@ const initialPayload = (encoded: unknown, taskID: string): void => {
     const before = payload(encoded, taskID);
     if (!readNativeTaskLinkHalf({ base: before.object.attachmentsBase, value: before.attachments }, false)) invalid();
 };
-
 
 const frozenShape = (value: unknown, version: 1 | 2 = 1): FrozenAdd => {
     if (!exact(value, version === 2 ? [...PREPARED_FIELDS, 'sourceSha256'] : PREPARED_FIELDS)) invalid();
@@ -259,7 +247,6 @@ const validateFrozen = (value: FrozenAdd): void => {
         || !same(after.object, { ...before.object, attachments: [...before.attachments, value.attachment] })) invalid();
 };
 
-
 export function readNativeAttachmentDraftFrozen(input: unknown): NativeAttachmentDraftPrepared {
     const captured = frozenShape(input) as NativeAttachmentDraftPrepared;
     validateFrozen(captured);
@@ -271,7 +258,6 @@ export function readNativeAttachmentDraftFrozenV2(input: unknown): NativeAttachm
     validateFrozen(captured);
     return captured;
 }
-
 
 export function readNativeAttachmentDraftPayload(input: unknown, taskID: string): {
     baselineAttachments: Attachment[]; attachments: Attachment[];
@@ -290,7 +276,6 @@ const captureLineage = (object: Record<string, unknown>, additionalFields: objec
         initialPayloadJSON: text(object.initialPayloadJSON, PAYLOAD_BYTES, true),
         beforePayloadJSON: text(object.beforePayloadJSON, PAYLOAD_BYTES, true), priorAdditions: [] as NativeAttachmentDraftPrepared[],
         managedDirectoryURI: fileURI(object.managedDirectoryURI, true) };
-
 
     let encodedBytes = jsonBytes({ ...captured, ...additionalFields }, PREPARE_BYTES);
     for (let index = 0; index < additions.length; index++) {
@@ -317,7 +302,6 @@ const validateLineage = (captured: CapturedLineage): Set<string> => {
     return ids;
 };
 
-
 const validateLineageV2 = (captured: CapturedLineage): Set<string> => {
     initialPayload(captured.initialPayloadJSON, captured.taskID);
     const initial = payload(captured.initialPayloadJSON, captured.taskID);
@@ -337,7 +321,6 @@ const validateLineageV2 = (captured: CapturedLineage): Set<string> => {
     if (!same(latest.object.attachmentsBase, initial.object.attachmentsBase) || !same(latest.attachments, previous)) invalid();
     return ids;
 };
-
 
 export function validateNativeAttachmentDraftLineage(input: unknown): NativeAttachmentDraftLineage {
     if (!exact(input, ['version', 'taskID', 'initialPayloadJSON', 'beforePayloadJSON', 'priorAdditions', 'managedDirectoryURI'])) invalid();
@@ -404,7 +387,6 @@ Promise<NativeAttachmentDraftPrepared | NativeAttachmentDraftRefusal> {
     return prepareCapturedAdd(captured, deps) as Promise<NativeAttachmentDraftPrepared | NativeAttachmentDraftRefusal>;
 }
 
-
 async function prepareCapturedAdd(captured: { taskID: string; beforePayloadJSON: string; requestId: string;
     picked: NativeAttachmentDraftPicked; measuredSize: number; managedDirectoryURI: string; sourceSha256?: string },
     deps: NativeAttachmentDraftDependencies): Promise<FrozenAdd | NativeAttachmentDraftRefusal> {
@@ -439,7 +421,6 @@ async function prepareCapturedAdd(captured: { taskID: string; beforePayloadJSON:
     return frozen;
 }
 
-
 export async function completeNativeAttachmentDraftAdd(input: unknown, deps: NativeAttachmentDraftDependencies):
 Promise<NativeAttachmentDraftAdded | NativeAttachmentDraftRefusal> {
     return completeDraftAdd(input, deps, 1) as Promise<NativeAttachmentDraftAdded | NativeAttachmentDraftRefusal>;
@@ -458,7 +439,6 @@ Promise<NativeAttachmentDraftAdded | NativeAttachmentDraftAddedV2 | NativeAttach
     const { assertEditable, t } = deps;
     assertEditable(frozen.taskID);
 
-
     const validation = await validateAttachmentForUpload(frozen.prepared.attachment, frozen.measuredSize);
     assertEditable(frozen.taskID);
     if (!validation.valid) invalid();
@@ -469,7 +449,6 @@ Promise<NativeAttachmentDraftAdded | NativeAttachmentDraftAddedV2 | NativeAttach
     return Object.freeze({ version, kind: 'added', taskID: frozen.taskID, requestId: frozen.requestId,
         afterPayloadJSON: frozen.afterPayloadJSON, attachment: frozen.attachment }) as NativeAttachmentDraftAdded | NativeAttachmentDraftAddedV2;
 }
-
 
 const requestIDV3 = (value: unknown): string => {
     if (typeof value !== 'string' || value.length !== 36) invalid();
@@ -484,7 +463,6 @@ const REMOVE_FIELDS = ['version', 'kind', 'taskID', 'requestId', 'attachmentId',
     'beforePayloadJSON', 'afterPayloadJSON'];
 const LINEAGE_V3_FIELDS = ['version', 'taskID', 'initialPayloadJSON', 'beforePayloadJSON',
     'priorOperations', 'managedDirectoryURI'];
-
 
 const payloadV3 = (encoded: unknown, taskID: string): ReturnType<typeof payload> => {
     const value = payload(encoded, taskID);
@@ -528,7 +506,6 @@ const validateRemoveFrozen = (value: NativeAttachmentDraftRemovePrepared): void 
         || !same(after.object, { ...before.object,
             attachments: softDeleteAttachment(before.attachments, value.attachmentId, value.removedAt) })) invalid();
 };
-
 
 export function readNativeAttachmentDraftRemoveFrozen(input: unknown): NativeAttachmentDraftRemovePrepared {
     const captured = removeShape(input);
@@ -625,7 +602,6 @@ function prepareCapturedRemove(captured: MixedLineage & { requestId: string; att
     return frozen;
 }
 
-
 export function validateNativeAttachmentDraftBeginV4(input: unknown, deps: NativeAttachmentDraftDependencies): NativeAttachmentDraftLineageV4 {
     const begin = validateNativeAttachmentDraftBeginV3(input, deps);
     return Object.freeze({ ...begin, version: 4 });
@@ -699,7 +675,6 @@ const availabilityAfterPayload = (captured: NativeAttachmentDraftAvailabilityInp
     return text(after, PAYLOAD_BYTES, true);
 };
 
-
 export function prepareNativeAttachmentDraftAvailability(input: unknown): NativeAttachmentDraftAvailabilityPrepared {
     const captured = availabilityShape(input, false);
     const result = Object.freeze({ ...captured, kind: 'prepared-file-availability' as const,
@@ -707,7 +682,6 @@ export function prepareNativeAttachmentDraftAvailability(input: unknown): Native
     jsonBytes(result, PREPARED_BYTES);
     return result;
 }
-
 
 export function readNativeAttachmentDraftAvailabilityFrozen(input: unknown): NativeAttachmentDraftAvailabilityPrepared {
     const captured = availabilityShape(input, true);
@@ -717,7 +691,6 @@ export function readNativeAttachmentDraftAvailabilityFrozen(input: unknown): Nat
     if (afterPayloadJSON !== availabilityAfterPayload(captured)) invalid();
     return result;
 }
-
 
 const captureLineageV5 = (value: unknown): NativeAttachmentDraftLineageInputV5 => {
     if (!exact(value, LINEAGE_V3_FIELDS)) invalid();
@@ -748,7 +721,6 @@ export function validateNativeAttachmentDraftBeginV5(input: unknown, deps: Nativ
     const begin = validateNativeAttachmentDraftBeginV3(input, deps);
     return Object.freeze({ ...begin, version: 5 });
 }
-
 
 export function validateNativeAttachmentDraftLineageV5(input: unknown): NativeAttachmentDraftLineageV5 {
     const captured = captureLineageV5(input), initial = payloadV3(captured.initialPayloadJSON, captured.taskID);

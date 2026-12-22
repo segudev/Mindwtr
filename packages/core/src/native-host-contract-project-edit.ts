@@ -142,6 +142,28 @@ const moved = (order: string[], sectionId: string, direction: 'up' | 'down'): st
 const same = (a: string[], b: string[] | null) => b !== null && a.length === b.length && a.every((value, index) => value === b[index]);
 
 
+/** The contract methods each edit prepares and commits through, spelled out so a search for a method finds this use. */
+const COMMANDS = {
+    ProjectArea: { prepare: 'prepareProjectArea', commit: 'commitPreparedProjectArea' },
+    ProjectDate: { prepare: 'prepareProjectDate', commit: 'commitPreparedProjectDate' },
+    ProjectDelete: { prepare: 'prepareProjectDelete', commit: 'commitPreparedProjectDelete' },
+    ProjectDeleteUndo: { prepare: 'prepareProjectDeleteUndo', commit: 'commitPreparedProjectDeleteUndo' },
+    ProjectDuplicate: { prepare: 'prepareProjectDuplicate', commit: 'commitPreparedProjectDuplicate' },
+    ProjectFlow: { prepare: 'prepareProjectFlow', commit: 'commitPreparedProjectFlow' },
+    ProjectLifecycle: { prepare: 'prepareProjectLifecycle', commit: 'commitPreparedProjectLifecycle' },
+    ProjectNotesWrite: { prepare: 'prepareProjectNotesWrite', commit: 'commitPreparedProjectNotesWrite' },
+    ProjectRename: { prepare: 'prepareProjectRename', commit: 'commitPreparedProjectRename' },
+    ProjectSectionCreate: { prepare: 'prepareProjectSectionCreate', commit: 'commitPreparedProjectSectionCreate' },
+    ProjectSectionDelete: { prepare: 'prepareProjectSectionDelete', commit: 'commitPreparedProjectSectionDelete' },
+    ProjectSectionOrder: { prepare: 'prepareProjectSectionOrder', commit: 'commitPreparedProjectSectionOrder' },
+    ProjectSectionRename: { prepare: 'prepareProjectSectionRename', commit: 'commitPreparedProjectSectionRename' },
+    ProjectStatus: { prepare: 'prepareProjectStatus', commit: 'commitPreparedProjectStatus' },
+    ProjectTagsWrite: { prepare: 'prepareProjectTagsWrite', commit: 'commitPreparedProjectTagsWrite' },
+    ProjectTaskOrder: { prepare: 'prepareProjectTaskOrder', commit: 'commitPreparedProjectTaskOrder' },
+    ProjectTaskSort: { prepare: 'prepareProjectTaskSort', commit: 'commitPreparedProjectTaskSort' },
+} as const;
+type Command = keyof typeof COMMANDS;
+
 export function createProjectEditMethods(deps: {
     readiness: () => NativeHostResult<null>;
     save: () => Promise<NativeHostResult<null>>;
@@ -157,7 +179,7 @@ export function createProjectEditMethods(deps: {
         const { id: _id, ...expected } = options.project as Json;
         return expected;
     };
-    type Plan = { outcome: 'unchanged' | 'blocked'; reply?: Json } | { command: string; request: Json } | { conflict: string }
+    type Plan = { outcome: 'unchanged' | 'blocked'; reply?: Json } | { command: Command; request: Json } | { conflict: string }
 
         | { run: () => Promise<NativeHostResult<Json>> };
 
@@ -180,7 +202,7 @@ export function createProjectEditMethods(deps: {
     };
 
 
-    const preparedBy = new Map<string, { command: string; request: Json; prepared: Json }>();
+    const preparedBy = new Map<string, { command: Command; request: Json; prepared: Json }>();
 
     const convertPlans = new Map<string, Parameters<ReturnType<typeof useTaskStore.getState>['convertProjectToSection']>[0]>();
 
@@ -658,8 +680,8 @@ export function createProjectEditMethods(deps: {
             let stale = 'Project changed; the edit could not be applied';
             const replied = (outcome: NativeProjectEditResult['outcome'], reply: unknown) =>
                 (['duplicate', 'delete'].includes(input.kind) && reply !== undefined ? { ...answer(outcome), reply } : answer(outcome));
-            const commit = async (entry: { command: string; request: Json; prepared: Json }): Promise<Reply> => {
-                const committed = await call(`commitPrepared${entry.command}`, { request: entry.request, prepared: entry.prepared });
+            const commit = async (entry: { command: Command; request: Json; prepared: Json }): Promise<Reply> => {
+                const committed = await call(COMMANDS[entry.command].commit, { request: entry.request, prepared: entry.prepared });
                 if (committed.ok || committed.error.code === 'SAVE_FAILED') {
                     if (entry.command === 'ProjectDelete') remember(deletes, input.requestId, { request: entry.request, prepared: entry.prepared });
                 }
@@ -691,7 +713,7 @@ export function createProjectEditMethods(deps: {
                     const saved = await deps.save();
                     return saved.ok ? { ok: true, value: step.reply ? { ...answer(step.outcome), reply: step.reply } : answer(step.outcome) } : saved;
                 }
-                const prepared = await call(`prepare${step.command}`, step.command === 'ProjectDeleteUndo'
+                const prepared = await call(COMMANDS[step.command].prepare, step.command === 'ProjectDeleteUndo'
                     ? { request: step.request, delete: deletes.get(step.request.deleteRequestId as string) } : step.request) as NativeHostResult<Json>;
                 if (!prepared.ok) {
                     if (prepared.error.code !== 'STALE_REVISION') return prepared;

@@ -1,6 +1,5 @@
 import { safeParseDate } from './date';
 import { DEFAULT_PROJECT_COLOR } from './color-constants';
-import { migrateOpenAICompatibleSettings } from './ai-openai-compatible-migration';
 import { logInfo, logWarn } from './logger';
 import { markCoreStartupPhase } from './startup-profiler';
 import { dedupeLiveAreasByName } from './area-utils';
@@ -778,13 +777,6 @@ const purgeExpiredTombstonesMigration: LoadMigration = {
 };
 
 
-const openAICompatibleSplitMigration: LoadMigration = {
-    name: 'ai-openai-compatible-split',
-    run: (data) => {
-        const settings = migrateOpenAICompatibleSettings(data.settings);
-        return settings ? { ...data, settings } : null;
-    },
-};
 
 // Contexts are regular tags in this fork: every @home becomes #home, everywhere, on every load.
 const contextsToTagsMigration: LoadMigration = {
@@ -849,7 +841,6 @@ const LOAD_MIGRATIONS: LoadMigration[] = [
     freshInstallNotificationsDefaultMigration,
     taskEditorDefaultsMigration,
     focusGroupByDefaultsMigration,
-    openAICompatibleSplitMigration,
     clearDeletedTaskProjectArchiveMetadataMigration,
 
     recoverLegacyProjectReferencesMigration,

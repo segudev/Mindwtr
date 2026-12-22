@@ -1,6 +1,3 @@
-
-
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import {
@@ -23,7 +20,6 @@ export function useCalendarScheduleFeedback() {
     const [scheduleError, setScheduleError] = useState<string | null>(null);
     const [editingTimeTaskId, setEditingTimeTaskId] = useState<string | null>(null);
     const [editingTimeValue, setEditingTimeValue] = useState<string>('');
-
 
     const updateScheduleQuery = useCallback((query: string) => {
         setScheduleQuery(query);
@@ -236,4 +232,3 @@ export function useCalendarSelectedDay({
     };
 }
 
-export type CalendarSelectedDay = ReturnType<typeof useCalendarSelectedDay>;

@@ -11,7 +11,6 @@ import {
 } from '@mindwtr/core';
 import { Ban, ExternalLink } from 'lucide-react';
 import { getDocsGuideUrl } from '@mindwtr/core';
-import { useDocumentationLanguage } from '../../../contexts/language-context';
 
 import { cn } from '../../../lib/utils';
 import { Switch } from '../../ui/Switch';
@@ -109,7 +108,6 @@ export function SettingsCalendarPage({
     onRefreshCalendarPushTargets,
     maskCalendarUrl,
 }: SettingsCalendarPageProps) {
-    const language = useDocumentationLanguage();
     const areas = useTaskStore((state) => state.areas).filter((area) => !area.deletedAt);
     const [systemOpen, setSystemOpen] = useState(false);
     const [externalOpen, setExternalOpen] = useState(false);
@@ -227,7 +225,7 @@ export function SettingsCalendarPage({
                     className="p-4 space-y-4"
                 >
                     <a
-                        href={getDocsGuideUrl('use/calendar-integration', language)}
+                        href={getDocsGuideUrl('use/calendar-integration')}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"

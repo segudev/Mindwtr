@@ -1,6 +1,3 @@
-
-
-
 import { decodeUriSafe } from './async-utils';
 import { resolveI18nText, translateWithFallback, type I18nTemplateValues } from './i18n';
 import { sanitizeLogMessage } from './log-sanitize';
@@ -13,12 +10,10 @@ import type { AppSettings } from './types';
 type Translate = (key: string) => string;
 export type SyncSettingsTranslator = (key: string, values?: I18nTemplateValues) => string;
 
-export type SyncSettingsBackend = 'file' | 'webdav' | 'cloud' | 'cloudkit' | 'off';
-export type SyncSettingsCloudProvider = 'selfhosted' | 'dropbox' | 'cloudkit';
+export type SyncSettingsBackend = 'file' | 'cloud' | 'off';
+export type SyncSettingsCloudProvider = 'selfhosted';
 
-export type SyncSettingsBackendOption = 'off' | 'file' | 'dropbox' | 'webdav' | 'selfhosted' | 'cloudkit';
-export type CloudKitAccountStatus = 'available' | 'noAccount' | 'restricted' | 'temporarilyUnavailable' | 'unknown';
-
+export type SyncSettingsBackendOption = 'off' | 'file' | 'selfhosted';
 
 export const createSyncSettingsTranslator = (t: Translate): SyncSettingsTranslator => (
     (key, values) => resolveI18nText(t, key, { values })
@@ -29,7 +24,6 @@ export const isValidSyncHttpUrl = (value: string): boolean => {
     try {
         const url = new URL(value);
 
-
         return (url.protocol === 'http:' || url.protocol === 'https:') && /^[^\s]+$/.test(url.hostname);
     } catch {
         return false;
@@ -39,7 +33,6 @@ export const isValidSyncHttpUrl = (value: string): boolean => {
 const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]*@/gi;
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 
 export const redactSyncText = (text: string, secrets: readonly (string | null | undefined)[] = []): string => {
     let result = sanitizeLogMessage(text).replace(URL_USERINFO_PATTERN, '$1');
@@ -66,16 +59,7 @@ export const formatSyncClockSkew = (ms: number): string => {
 
 export type SyncBackendGroup = { title: string; description: string; options: SyncSettingsBackendOption[] };
 
-
-export const getSyncBackendGroups = (input: { t: Translate; isFossBuild: boolean; supportsCloudKit: boolean }): SyncBackendGroup[] => [
-    {
-        title: input.t('settings.syncBackendGroupCloud'),
-        description: input.t('settings.syncBackendGroupCloudDesc'),
-        options: [
-            ...(!input.isFossBuild ? (['dropbox'] as const) : []),
-            ...(input.supportsCloudKit ? (['cloudkit'] as const) : []),
-        ],
-    },
+export const getSyncBackendGroups = (input: { t: Translate }): SyncBackendGroup[] => [
     {
         title: input.t('settings.syncBackendGroupFile'),
         description: input.t('settings.syncBackendGroupFileDesc'),
@@ -84,10 +68,9 @@ export const getSyncBackendGroups = (input: { t: Translate; isFossBuild: boolean
     {
         title: input.t('settings.syncBackendGroupAdvanced'),
         description: input.t('settings.syncBackendGroupAdvancedDesc'),
-        options: ['webdav', 'selfhosted'],
+        options: ['selfhosted'],
     },
 ];
-
 
 export const getSyncBackendOptions = (groups: readonly SyncBackendGroup[]): SyncSettingsBackendOption[] => [
     'off',
@@ -96,24 +79,15 @@ export const getSyncBackendOptions = (groups: readonly SyncBackendGroup[]): Sync
 
 export type SyncBackendSelectionInput = {
     syncBackend: SyncSettingsBackend;
-    cloudProvider: SyncSettingsCloudProvider;
-    isFossBuild: boolean;
-    supportsCloudKit: boolean;
 };
 
-
 export const resolveSyncBackendSelection = (input: SyncBackendSelectionInput) => {
-    const { syncBackend, cloudProvider, isFossBuild, supportsCloudKit } = input;
+    const { syncBackend } = input;
     return {
-        isCloudSyncSelected: syncBackend === 'cloud' || syncBackend === 'cloudkit',
-        isSelfHostedSyncSelected: syncBackend === 'cloud' && (cloudProvider === 'selfhosted' || isFossBuild),
-        isDropboxSyncSelected: syncBackend === 'cloud' && cloudProvider === 'dropbox' && !isFossBuild,
-        isCloudKitSyncSelected: syncBackend === 'cloudkit' && cloudProvider === 'cloudkit' && supportsCloudKit,
+        isCloudSyncSelected: syncBackend === 'cloud',
+        isSelfHostedSyncSelected: syncBackend === 'cloud',
 
-
-        isEncryptionCapableBackend: syncBackend === 'file'
-            || syncBackend === 'webdav'
-            || (syncBackend === 'cloud' && cloudProvider === 'dropbox' && !isFossBuild),
+        isEncryptionCapableBackend: syncBackend === 'file',
     };
 };
 export type SyncBackendSelection = ReturnType<typeof resolveSyncBackendSelection>;
@@ -126,14 +100,9 @@ export const isSyncBackendOptionSelected = (
     switch (option) {
         case 'off':
         case 'file':
-        case 'webdav':
             return syncBackend === option;
-        case 'dropbox':
-            return selection.isDropboxSyncSelected;
         case 'selfhosted':
             return selection.isSelfHostedSyncSelected;
-        case 'cloudkit':
-            return selection.isCloudKitSyncSelected;
     }
 };
 
@@ -143,32 +112,19 @@ export const getSyncBackendOptionLabel = (option: SyncSettingsBackendOption, t: 
             return t('settings.syncBackendOff');
         case 'file':
             return t('settings.syncBackendFile');
-        case 'dropbox':
-            return t('settings.cloudProviderDropbox');
-        case 'webdav':
-            return t('settings.syncBackendWebdav');
+
         case 'selfhosted':
             return t('settings.cloudProviderSelfHosted');
-        case 'cloudkit':
-            return 'iCloud';
     }
 };
 
-
-export const getSyncBackendCurrentLabel = (syncBackend: SyncSettingsBackend, selection: SyncBackendSelection, t: Translate): string => (
+export const getSyncBackendCurrentLabel = (syncBackend: SyncSettingsBackend, t: Translate): string => (
     syncBackend === 'off'
         ? t('settings.syncBackendOff')
         : syncBackend === 'file'
             ? t('settings.syncBackendFile')
-            : syncBackend === 'webdav'
-                ? t('settings.syncBackendWebdav')
-                : selection.isCloudKitSyncSelected
-                    ? 'iCloud (CloudKit)'
-                    : selection.isDropboxSyncSelected
-                        ? t('settings.cloudProviderDropbox')
-                        : t('settings.cloudProviderSelfHosted')
+            : t('settings.cloudProviderSelfHosted')
 );
-
 
 const PLAINTEXT_LOCATION_ERROR = /SyncEncryptionRemotePlaintextError|no longer encrypted|This sync location is not encrypted\./;
 
@@ -196,7 +152,6 @@ export const getSyncFailureMessage = (error: unknown, t: Translate): string => {
             return t('settings.syncFileGenerationCorrupt');
         default: {
 
-
             const raw = (error instanceof Error ? error.message : String(error ?? '')).trim();
 
             const detail = /SAF_DOCUMENTS?_[A-Z_]+/.test(raw) ? '' : redactSyncText(raw);
@@ -205,12 +160,10 @@ export const getSyncFailureMessage = (error: unknown, t: Translate): string => {
     }
 };
 
-
 export const formatSyncErrorForDisplay = (message: string, redact: Redact = (text) => text): string => redact(message
     .replace(/\s*\(log: [^)]*\)?\s*$/, '')
     .replace(/^(?:[A-Z][A-Za-z0-9]*)?Error: /, '')
     .trim());
-
 
 export const getSyncLastErrorText = (lastSyncError: string | undefined, t: Translate, redact: Redact = redactUrlText): string | undefined => (
     classifySyncFailure(lastSyncError) === 'fileLockUnavailable'
@@ -222,44 +175,6 @@ export const getSyncLastErrorText = (lastSyncError: string | undefined, t: Trans
                     : formatSyncErrorForDisplay(lastSyncError, redact)
 );
 
-export type CloudKitStatusDetails = { label: string; helpText: string; syncEnabled: boolean };
-
-export const getCloudKitStatusDetails = (status: CloudKitAccountStatus, tr: SyncSettingsTranslator): CloudKitStatusDetails => {
-    switch (status) {
-        case 'available':
-            return {
-                label: tr('settings.syncMobile.signedInToIcloud'),
-                helpText: tr('settings.syncMobile.syncsYourTasksProjectsAndAreasAcrossAppleDevicesUsing'),
-                syncEnabled: true,
-            };
-        case 'noAccount':
-            return {
-                label: tr('settings.syncMobile.icloudSignInRequired'),
-                helpText: tr('settings.syncMobile.thisDeviceIsNotSignedIntoIcloudOpenIosSettings'),
-                syncEnabled: false,
-            };
-        case 'restricted':
-            return {
-                label: tr('settings.syncMobile.icloudRestricted'),
-                helpText: tr('settings.syncMobile.cloudkitIsRestrictedOnThisDeviceCheckScreenTimeMdm'),
-                syncEnabled: false,
-            };
-        case 'temporarilyUnavailable':
-            return {
-                label: tr('settings.syncMobile.icloudTemporarilyUnavailable'),
-                helpText: tr('settings.syncMobile.icloudIsTemporarilyUnavailableWaitAMomentThenTapSync'),
-                syncEnabled: false,
-            };
-        case 'unknown':
-        default:
-            return {
-                label: tr('settings.syncMobile.icloudStatusUnavailable'),
-                helpText: tr('settings.syncMobile.syncsYourTasksProjectsAndAreasAcrossAppleDevicesUsing2'),
-                syncEnabled: true,
-            };
-    }
-};
-
 type NamedEntity = { id: string; title?: string; name?: string };
 export type SyncConflictEntities = {
     tasks: readonly NamedEntity[];
@@ -268,7 +183,6 @@ export type SyncConflictEntities = {
     areas: readonly NamedEntity[];
     people: readonly NamedEntity[];
 };
-
 
 const findConflictTitle = (sample: EntityConflictSample, entities: SyncConflictEntities): string => {
     const { id } = sample;
@@ -285,7 +199,6 @@ const findConflictTitle = (sample: EntityConflictSample, entities: SyncConflictE
     if (!entity) return id;
     return ('title' in entity ? entity.title : entity.name) || id;
 };
-
 
 export const buildSyncConflictLines = (stats: MergeStats | null | undefined, entities: SyncConflictEntities, t: Translate): string[] => {
     const samples = listMergeConflictSamples(stats).slice(0, 6);
@@ -312,7 +225,6 @@ export const buildSyncConflictLines = (stats: MergeStats | null | undefined, ent
     return lines;
 };
 
-
 export const getSyncLastStatusSummary = (settings: Pick<AppSettings, 'lastSyncStats' | 'lastSyncStatus'>) => {
     const lastSyncStats = settings.lastSyncStats ?? null;
     const summary = summarizeMergeStats(lastSyncStats);
@@ -326,7 +238,6 @@ export const getSyncLastStatusSummary = (settings: Pick<AppSettings, 'lastSyncSt
     };
 };
 
-
 export const getSyncLastStatusLine = (
     settings: Pick<AppSettings, 'lastSyncAt' | 'lastSyncStatus'>,
     t: Translate,
@@ -336,7 +247,6 @@ export const getSyncLastStatusLine = (
     settings.lastSyncStatus === 'error' ? t('settings.syncStatusFailedSuffix') : '',
     settings.lastSyncStatus === 'conflict' ? t('settings.syncStatusConflictsSuffix') : '',
 ].join('');
-
 
 export const buildSyncHistoryLines = (
     history: readonly SyncHistoryEntry[] | undefined,
@@ -362,9 +272,8 @@ export const buildSyncHistoryLines = (
         + (entry.status === 'error' && entry.error ? ` • ${formatSyncErrorForDisplay(entry.error, redact)}` : '');
 });
 
-export const SYNC_PREFERENCE_KEYS = ['appearance', 'language', 'gtd', 'savedFilters', 'externalCalendars', 'ai'] as const;
+export const SYNC_PREFERENCE_KEYS = ['appearance', 'language', 'gtd', 'savedFilters', 'externalCalendars', ] as const;
 export type SyncPreferenceKey = (typeof SYNC_PREFERENCE_KEYS)[number];
-
 
 export const getSyncPreferenceValues = (syncPreferences: AppSettings['syncPreferences']): Record<SyncPreferenceKey, boolean> => {
     const preferences = syncPreferences ?? {};
@@ -374,16 +283,13 @@ export const getSyncPreferenceValues = (syncPreferences: AppSettings['syncPrefer
         gtd: isSettingsSyncGroupEnabled(preferences, 'gtd'),
         savedFilters: preferences.savedFilters === true,
         externalCalendars: preferences.externalCalendars === true,
-        ai: preferences.ai === true,
     };
 };
-
 
 export const buildSyncPreferencesUpdate = (
     syncPreferences: AppSettings['syncPreferences'],
     partial: Partial<Record<SyncPreferenceKey, boolean>>,
 ): Pick<AppSettings, 'syncPreferences'> => ({ syncPreferences: { ...(syncPreferences ?? {}), ...partial } });
-
 
 export const buildSyncPreferenceRows = (syncPreferences: AppSettings['syncPreferences'], t: Translate) => {
     const values = getSyncPreferenceValues(syncPreferences);
@@ -393,22 +299,13 @@ export const buildSyncPreferenceRows = (syncPreferences: AppSettings['syncPrefer
         gtd: t('settings.syncPreferenceGtd'),
         savedFilters: translateWithFallback(t, 'settings.syncPreferenceSavedFilters', 'Saved filters'),
         externalCalendars: t('settings.syncPreferenceExternalCalendars'),
-        ai: t('settings.syncPreferenceAi'),
     };
     return SYNC_PREFERENCE_KEYS.map((key) => ({
         key,
         label: label[key],
-        hint: key === 'ai' ? t('settings.syncPreferenceAiHint') : null,
         value: values[key],
     }));
 };
-
-
-export const getSyncWebDavFormState = (url: string) => {
-    const urlError = url.trim() ? !isValidSyncHttpUrl(url.trim()) : false;
-    return { urlError, canUseActions: url.trim().length > 0 && !urlError };
-};
-
 
 export const getSyncSelfHostedFormState = (url: string, token: string, isValidToken: (token: string) => boolean) => {
     const urlError = url.trim() ? !isValidSyncHttpUrl(url.trim()) : false;
@@ -416,14 +313,12 @@ export const getSyncSelfHostedFormState = (url: string, token: string, isValidTo
     return { urlError, tokenError, canUseActions: url.trim().length > 0 && !urlError && !tokenError };
 };
 
-
 export const getSyncFolderLabel = (syncPath: string | null, t: Translate): string | undefined => {
     if (!syncPath) return t('common.notSet');
     const leaf = syncPath.split('/').pop() ?? '';
     const name = decodeUriSafe(leaf).split('/').pop() ?? leaf;
     return (syncPath.startsWith('content://') ? name.slice(name.lastIndexOf(':') + 1) : name) || leaf;
 };
-
 
 export type SyncBadgeState = 'hidden' | 'syncing' | 'healthy' | 'attention';
 

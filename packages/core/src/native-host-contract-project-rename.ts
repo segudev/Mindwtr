@@ -98,12 +98,6 @@ export function createProjectRenameMethods(deps: {
                 : fail('INVALID_INPUT', 'Project rename options exceed the bounded native response');
         },
 
-        probeProjectRenameOutcome(input: NativeProjectRenameRequest): NativeHostResult<NativeProjectRenameResult> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            return readRequest(input) ? fail('STALE_REVISION', 'Project rename outcome is unknown; refresh before trying again')
-                : fail('INVALID_INPUT', 'A bounded Project rename request is required');
-        },
 
         prepareProjectRename(input: NativeProjectRenameRequest): NativeHostResult<NativeProjectRenamePreparation> {
             const ready = deps.readiness();
@@ -132,12 +126,6 @@ export function createProjectRenameMethods(deps: {
                 : fail('INVALID_INPUT', 'Project rename exceeds the bounded journal');
         },
 
-        validatePreparedProjectRename(input: { request: NativeProjectRenameRequest;
-            prepared: NativePreparedProjectRename }): NativeHostResult<NativeProjectRenameResult> {
-            const prepared = readPrepared(input);
-            return prepared ? { ok: true, value: prepared.result }
-                : fail('INVALID_INPUT', 'Prepared Project rename request or journal does not match');
-        },
 
         async commitPreparedProjectRename(input: { request: NativeProjectRenameRequest;
             prepared: NativePreparedProjectRename }): Promise<NativeHostResult<NativeProjectRenameResult>> {

@@ -1,6 +1,5 @@
 import { addDays, format } from 'date-fns';
 
-import type { ReviewSnapshotItem } from './ai/types';
 import type { ExternalCalendarEvent } from './ics';
 import type { AppSettings, Area, Project, Section, Task, TaskSortBy, ViewSectionDefinition } from './types';
 import { getWeekStartsOnIndex, hasTimeComponent, isDueForReview, safeParseDate, safeParseDueDate } from './date';
@@ -17,6 +16,16 @@ import { isTaskActionable, isTaskCompleted } from './task-status';
 import { normalizeTimeSpentMinutes } from './time-spent';
 import { foldContextsIntoTags } from './tag-rules';
 import { groupProjectsByViewSection, groupTasksByViewSection, sortViewSectionDefinitions } from './view-sections';
+
+export interface ReviewSnapshotItem {
+    id: string;
+    title: string;
+    daysStale: number;
+    status: 'next' | 'waiting' | 'project';
+    startTime?: string;
+    dueDate?: string;
+    reviewAt?: string;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

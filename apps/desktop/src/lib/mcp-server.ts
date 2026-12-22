@@ -1,4 +1,3 @@
-import { isSandboxMode } from '@mindwtr/core';
 import { isTauriRuntime } from './runtime';
 import { invokeNative } from './tauri-invoke';
 
@@ -25,7 +24,7 @@ export type McpServerConfig = {
 };
 
 export function isMcpServerAvailable(): boolean {
-    return isTauriRuntime() && !isSandboxMode();
+    return isTauriRuntime();
 }
 
 function assertAvailable(): void {
@@ -52,7 +51,6 @@ export async function setMcpServerConfig(config: McpServerConfig): Promise<McpSe
     assertAvailable();
     return normalizeStatus(await invokeNative<McpServerStatus>('set_mcp_server_config', { ...config }));
 }
-
 
 export function getMcpConnectionDetails(status: McpServerStatus, format: 'json' | 'codex' = 'json'): string | null {
     if (!status.enabled || !status.running || status.error || !status.token

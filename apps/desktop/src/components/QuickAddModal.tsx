@@ -10,12 +10,10 @@ import {
     canStarNewCapture,
     shallow,
     useTaskStore,
-    buildTaskUpdatesFromSpeechResult,
     flushPendingSave,
     getBareHttpUrl,
     runStoreCommand,
     saveTaskDraftOntoLatest,
-    isSandboxMode,
     getQuickAddProjectInitialProps,
     buildQuickAddParseOptions,
     buildQuickAddPreviewEntries,
@@ -26,7 +24,6 @@ import {
     getDefaultTaskAreaMode,
     resolveDefaultNewTaskAreaId,
     resolveCaptureDestination,
-    isCaptureDestinationAvailable,
     type CaptureDestination,
     AREA_FILTER_ALL,
     AREA_FILTER_NONE,
@@ -45,7 +42,6 @@ import {
     type Project,
     type QuickAddResult,
     type Task,
-    updateTaskFromLatest,
 } from '@mindwtr/core';
 import { mkdir, remove, writeFile } from '@tauri-apps/plugin-fs';
 import { join } from '@tauri-apps/api/path';
@@ -53,15 +49,12 @@ import { getManagedPath } from '../lib/managed-paths';
 import { isImeComposing } from '../lib/ime';
 import { useLanguage } from '../contexts/language-context';
 import { cn } from '../lib/utils';
-import { isMacRuntime, isTauriRuntime } from '../lib/runtime';
+import { isTauriRuntime } from '../lib/runtime';
 import { reportError } from '../lib/report-error';
 import { logWarn } from '../lib/app-log';
 import { getClipboardImageFiles, getImageExtension, isEmptyPasteEvent, readAsyncClipboardImageFiles } from '../lib/clipboard-images';
 import { createWebAttachmentDraft, getWebAttachmentUploadTarget, webAttachmentUploadMessage } from '../lib/web-attachment-upload';
 import { createDesktopRecoverySnapshot } from '../lib/data-transfer';
-import { MAX_AUDIO_RECORDING_SECONDS } from '../lib/audio-capture-buffer';
-import { AudioCaptureError, startAudioCapture, type AudioCaptureSession } from '../lib/audio-capture';
-import { processAudioCapture, resolveSpeechCapture, type SpeechToTextResult } from '../lib/speech-to-text';
 import { dispatchNavigateEvent } from '../lib/navigation-events';
 import { followCreatedTaskAfterEdit, resolveViewForTask } from '../lib/created-task-follow';
 import { Dialog, DialogBody } from './ui/Dialog';
@@ -80,8 +73,6 @@ import { DestinationSelector } from './ui/DestinationSelector';
 import { QuickAddSyntaxHint } from './ui/QuickAddSyntaxHint';
 import { QuickAddPreview } from './QuickAddPreview';
 import { FocusStarIcon } from './FocusStarIcon';
-import { isAppLocked, logLockGuard } from '../lib/app-lock';
-
 
 const QUICK_ADD_IMAGE_CAPTURE_DIR = 'quick-add-images';
 
@@ -94,18 +85,9 @@ type QuickAddModalProps = {
     standaloneWindow?: boolean;
 };
 
-let recordingDeviceQueue: Promise<void> = Promise.resolve();
-
-const queueRecordingDeviceOperation = <T,>(operation: () => Promise<T>): Promise<T> => {
-    const result = recordingDeviceQueue.catch(() => undefined).then(operation);
-    recordingDeviceQueue = result.then(() => undefined, () => undefined);
-    return result;
-};
-
 type QuickAddOpenDetail = {
     initialProps?: Partial<Task>;
     initialValue?: string;
-    captureMode?: 'text' | 'audio';
 };
 
 type ParsedQuickAddTask = {
@@ -140,7 +122,6 @@ async function readTextFile(file: File): Promise<string> {
         reader.readAsText(file);
     });
 }
-
 
 const EMPTY_QUICK_ADD_DERIVED: Pick<DerivedState, 'allContexts' | 'allTags' | 'focusedCount'> = Object.freeze({
     allContexts: [],
@@ -188,14 +169,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     const [destinationOverride, setDestinationOverride] = useState<CaptureDestination>();
     const [initialProps, setInitialProps] = useState<Partial<Task> | null>(null);
     const [focusNewTask, setFocusNewTask] = useState(false);
-    const [forcedCaptureMode, setForcedCaptureMode] = useState<'text' | 'audio' | null>(null);
-    const [captureMode, setCaptureMode] = useState<'text' | 'audio'>(
-        settings?.gtd?.defaultCaptureMethod === 'audio' ? 'audio' : 'text'
-    );
-    const [isRecording, setIsRecording] = useState(false);
-    const [recordingBusy, setRecordingBusy] = useState(false);
-    const [recordingError, setRecordingError] = useState<string | null>(null);
-    const [audioRecoveryPending, setAudioRecoveryPending] = useState(false);
     const [pastedImageAttachments, setPastedImageAttachments] = useState<PastedImageAttachment[]>([]);
 
     const [canPasteImages, setCanPasteImages] = useState(isTauriRuntime);
@@ -215,24 +188,14 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     const lastActiveElementRef = useRef<HTMLElement | null>(null);
     const modalRef = useRef<HTMLDivElement | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
-    const captureSessionRef = useRef<AudioCaptureSession | null>(null);
     const submissionCoordinatorRef = useRef(new CaptureSessionCoordinator());
     const activeSubmissionSessionRef = useRef<CaptureSessionId | null>(null);
-    const recordingStartOwnerRef = useRef<{ id: number; session: CaptureSessionId } | null>(null);
-    const recordingStartSequenceRef = useRef(0);
     const isOpenRef = useRef(false);
     const openRequestInFlightRef = useRef(false);
     const standaloneDataRefreshRef = useRef<Promise<void> | null>(null);
     const pastedImageAttachmentsRef = useRef<PastedImageAttachment[]>([]);
 
     useEffect(() => () => {
-        recordingStartOwnerRef.current = null;
-        const audioSession = captureSessionRef.current;
-        captureSessionRef.current = null;
-        if (audioSession) {
-            void queueRecordingDeviceOperation(() => audioSession.cancel())
-                .catch((error) => reportError('Failed to cancel audio recording during teardown', error));
-        }
         const session = activeSubmissionSessionRef.current;
         if (session !== null) submissionCoordinatorRef.current.invalidateSession(session);
         activeSubmissionSessionRef.current = null;
@@ -293,7 +256,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     }, [pastedImageAttachments]);
 
     const cleanupPastedImageAttachments = useCallback((attachments: PastedImageAttachment[]) => {
-        if (isSandboxMode()) return;
+        
         attachments.forEach(({ path, attachment }) => {
             if (!path) { webDraftRef.current.remove(attachment.id); return; }
             remove(path).catch((error) => {
@@ -346,27 +309,19 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
 
     const openQuickAdd = useCallback(async (detail?: QuickAddOpenDetail) => {
         if (isOpenRef.current || openRequestInFlightRef.current) return false;
-        if (isAppLocked()) {
-            logLockGuard('App lock refused Quick Add', 'quick-add');
-            return false;
-        }
+        
         openRequestInFlightRef.current = true;
         try {
             activeSubmissionSessionRef.current = submissionCoordinatorRef.current.beginSession();
-            recordingStartOwnerRef.current = null;
             setIsSubmitting(false);
-            setRecordingBusy(false);
-            setIsRecording(false);
             setInitialProps(detail?.initialProps ?? null);
             setSelectedAreaId(detail?.initialProps?.areaId ?? (detail?.initialProps?.projectId ? '' : defaultAreaId));
             setDestinationOverride(undefined);
-            setAudioRecoveryPending(false);
             setFocusNewTask(Boolean(detail?.initialProps?.isFocusedToday));
             setPickerTags('');
             setPickerContexts('');
             setShowTags(false);
             setValue(detail?.initialValue ?? '');
-            setForcedCaptureMode(detail?.captureMode ?? null);
             setBulkQuickAddLines(null);
             setBulkQuickAddError(null);
             resetPastedImageAttachments(true);
@@ -386,7 +341,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     }, [defaultAreaId, refreshStandaloneData]);
 
     useEffect(() => {
-        if (isSandboxMode() || !isTauriRuntime()) return;
+        if (!isTauriRuntime()) return;
 
         let unlisten: (() => void) | undefined;
         const nativeTarget = standaloneWindow ? QUICK_ADD_NATIVE_TARGET_WINDOW : QUICK_ADD_NATIVE_TARGET_MAIN;
@@ -435,32 +390,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
         if (!value) setValue('');
     }, [isOpen, value]);
 
-    useEffect(() => {
-        if (!isOpen) return;
-        const nextMode = isSandboxMode() ? 'text' : forcedCaptureMode ?? (settings?.gtd?.defaultCaptureMethod === 'audio' ? 'audio' : 'text');
-        setCaptureMode(nextMode);
-        setRecordingError(null);
-    }, [forcedCaptureMode, isOpen, settings?.gtd?.defaultCaptureMethod]);
-
-
-    const applySpeechResult = useCallback(async (taskId: string, result: SpeechToTextResult): Promise<boolean> => {
-        const {
-            tasks: currentTasks,
-            updateTask: updateTaskNow,
-            settings: currentSettings,
-        } = useTaskStore.getState();
-        const existing = currentTasks.find((task) => task.id === taskId);
-        if (!existing) return false;
-
-        const { updates } = buildTaskUpdatesFromSpeechResult(existing, result, currentSettings);
-        delete updates.projectId;
-        delete updates.areaId;
-        delete updates.sectionId;
-        if (!Object.keys(updates).length) return false;
-        const applied = await updateTaskNow(taskId, updates);
-        return applied?.success !== false;
-    }, []);
-
     const hideStandaloneWindow = useCallback(() => {
         if (!standaloneWindow || !isTauriRuntime()) return;
         hideQuickAddWindow()
@@ -481,13 +410,10 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     }, [standaloneWindow]);
 
     const close = useCallback((options?: { keepPastedImages?: boolean }) => {
-        recordingStartOwnerRef.current = null;
         const session = activeSubmissionSessionRef.current;
         if (session !== null) submissionCoordinatorRef.current.invalidateSession(session);
         activeSubmissionSessionRef.current = null;
         setIsSubmitting(false);
-        setRecordingBusy(false);
-        setIsRecording(false);
         isOpenRef.current = false;
         openRequestInFlightRef.current = false;
         setIsOpen(false);
@@ -499,8 +425,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
         setShowTags(false);
         setSelectedAreaId('');
         setDestinationOverride(undefined);
-        setAudioRecoveryPending(false);
-        setForcedCaptureMode(null);
         setBulkQuickAddLines(null);
         setBulkQuickAddError(null);
         resetPastedImageAttachments(!options?.keepPastedImages);
@@ -509,7 +433,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     }, [hideStandaloneWindow, resetPastedImageAttachments]);
 
     const createPastedImageAttachment = useCallback(async (file: File): Promise<PastedImageAttachment> => {
-        if (isSandboxMode()) throw new Error(t('sandbox.unavailable'));
+        
         const now = new Date();
         const nowIso = now.toISOString();
         const displayTitle = `${tFallback(t, 'quickAdd.pastedImageTitle', 'Screenshot')} ${safeFormatDate(now, 'Pp')}`;
@@ -538,10 +462,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     }, [t]);
 
     const attachPastedImageFiles = useCallback((imageFiles: File[]) => {
-        if (isSandboxMode()) {
-            setPastedImageError(t('sandbox.unavailable'));
-            return;
-        }
+        
         setPastedImageError(null);
         const session = activeSubmissionSessionRef.current;
         imageFiles.forEach((file) => {
@@ -572,9 +493,8 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
         });
     }, [cleanupPastedImageAttachments, createPastedImageAttachment, t]);
 
-
     const attachImagesFromAsyncClipboard = useCallback(async () => {
-        if (isSandboxMode()) return;
+        
         const session = activeSubmissionSessionRef.current;
         const clipboardFiles = await readAsyncClipboardImageFiles();
         if (clipboardFiles.length > 0 && isOpenRef.current && activeSubmissionSessionRef.current === session) {
@@ -634,7 +554,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     }, [t]);
 
     const handleTextFileImport = useCallback(async (event: ChangeEvent<HTMLInputElement>) => {
-        if (isSandboxMode()) return;
+        
         const file = event.target.files?.[0];
         event.target.value = '';
         if (!file) return;
@@ -645,9 +565,8 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
         }
     }, [applyImportedText, reportTextFileImportError]);
 
-
     const importTextFileNative = useCallback(async () => {
-        if (isSandboxMode()) return;
+        
         try {
             const { open } = await import('../lib/native-dialog');
             const selected = await open({
@@ -662,317 +581,14 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
         }
     }, [applyImportedText, reportTextFileImportError]);
 
-    const startRecording = useCallback((): Promise<void> => {
-        if (isSandboxMode()) return Promise.resolve();
-        if (recordingBusy || isRecording || recordingStartOwnerRef.current !== null) return Promise.resolve();
-        const session = activeSubmissionSessionRef.current;
-        if (session === null || !submissionCoordinatorRef.current.isCurrent(session)) return Promise.resolve();
-        const owner = { id: recordingStartSequenceRef.current + 1, session };
-        recordingStartSequenceRef.current = owner.id;
-        recordingStartOwnerRef.current = owner;
-        setRecordingBusy(true);
-        setRecordingError(null);
-        const isStartCurrent = () => (
-            recordingStartOwnerRef.current === owner
-            && activeSubmissionSessionRef.current === session
-            && submissionCoordinatorRef.current.isCurrent(session)
-        );
-        const runStart = async () => {
-            try {
-
-
-                const { ready: speechConfigured } = await resolveSpeechCapture(settings.ai);
-                if (!isStartCurrent()) return;
-                if (!speechConfigured) {
-                    showToast(
-                        tFallback(t, 'quickAdd.speechNotConfigured', 'Enable a speech-to-text model in Settings to use voice input.'),
-                        'info',
-                        5000,
-                    );
-                    return;
-                }
-                const audioSession = await queueRecordingDeviceOperation(async () => {
-                    if (!isStartCurrent()) return null;
-                    const acquired = await startAudioCapture({
-                        isCurrent: isStartCurrent,
-                    });
-                    if (!isStartCurrent()) {
-                        await acquired.cancel();
-                        return null;
-                    }
-                    return acquired;
-                });
-                if (!audioSession) return;
-                if (!isStartCurrent()) {
-                    await queueRecordingDeviceOperation(() => audioSession.cancel());
-                    return;
-                }
-                captureSessionRef.current = audioSession;
-                setIsRecording(true);
-            } catch (error) {
-                if (!isStartCurrent()) return;
-                if (error instanceof AudioCaptureError && error.reason === 'unsupported') {
-                    setRecordingError(t('quickAdd.audioErrorBody'));
-                    return;
-                }
-                if (error instanceof AudioCaptureError && error.reason === 'no-microphone') {
-                    setRecordingError(`${t('quickAdd.audioErrorBody')} (${error.message})`);
-                    return;
-                }
-                reportError('Audio recording failed', error);
-                const message = error instanceof Error ? error.message : String(error);
-                setRecordingError(`${t('quickAdd.audioErrorBody')} (${message})`);
-            } finally {
-                if (recordingStartOwnerRef.current === owner) {
-                    const ownsCurrentSurface = activeSubmissionSessionRef.current === session
-                        && submissionCoordinatorRef.current.isCurrent(session);
-                    recordingStartOwnerRef.current = null;
-                    if (ownsCurrentSurface) setRecordingBusy(false);
-                }
-            }
-        };
-        return runStart();
-    }, [isRecording, recordingBusy, settings.ai, showToast, t]);
-
-    const stopRecording = useCallback(async ({ saveTask }: { saveTask: boolean }) => {
-        if (recordingBusy) return;
-        if (!isRecording) return;
-        if (saveTask && !resolvedDestination.available) {
-            setRecordingError(tFallback(t, 'quickAdd.destinationUnavailable', 'Destination unavailable. Choose another destination.'));
-            return;
-        }
-        const admittedDestination = effectiveDestination;
-        let recoveryDestination = resolvedDestination.projectToCreate ? destinationOverride : admittedDestination;
-        const captureSurfaceSession = activeSubmissionSessionRef.current;
-        const submissionSession = saveTask ? captureSurfaceSession : null;
-        if (saveTask) {
-            if (submissionSession === null || !submissionCoordinatorRef.current.tryBeginSubmission(submissionSession)) return;
-            setIsSubmitting(true);
-        }
-        const isSubmissionCurrent = () => (
-            captureSurfaceSession === null || submissionCoordinatorRef.current.isCurrent(captureSurfaceSession)
-        );
-        let stoppedCapturePath: string | null = null;
-        let stoppedCaptureAdopted = false;
-        let retainAudioOnFailure: (() => void) | undefined;
-        setRecordingBusy(true);
-        setIsRecording(false);
-        const audioSession = captureSessionRef.current;
-        captureSessionRef.current = null;
-        try {
-            if (!audioSession) return;
-            const now = new Date();
-            if (!saveTask) {
-                await queueRecordingDeviceOperation(() => audioSession.cancel());
-                return;
-            }
-
-            const capture = await queueRecordingDeviceOperation(() => audioSession.stop());
-            stoppedCapturePath = capture.path;
-            if (!isSubmissionCurrent()) return;
-            const fileName = capture.name;
-            const absolutePath = capture.path;
-            const audioByteSize = capture.size;
-
-            const nowIso = now.toISOString();
-            const displayTitle = `${t('quickAdd.audioNoteTitle')} ${safeFormatDate(now, 'Pp')}`;
-            const audioAttachment: Attachment = {
-                id: generateUUID(),
-                kind: 'file',
-                title: displayTitle,
-                uri: absolutePath,
-                mimeType: 'audio/wav',
-                size: audioByteSize,
-                createdAt: nowIso,
-                updatedAt: nowIso,
-            };
-
-            const retainAudio = () => {
-                stoppedCaptureAdopted = true;
-                setDestinationOverride(recoveryDestination);
-                setInitialProps((current) => ({ ...current, attachments: [...(current?.attachments ?? []), audioAttachment] }));
-                setValue((current) => current.trim() ? current : displayTitle);
-                setAudioRecoveryPending(true);
-                setCaptureMode('text');
-            };
-            retainAudioOnFailure = retainAudio;
-            const { ready: speechReady, config: speechConfig } = await resolveSpeechCapture(settings.ai);
-            if (!isSubmissionCurrent()) return;
-            const saveAudioAttachments = settings.gtd?.saveAudioAttachments !== false || !speechReady;
-
-            const attachments = [...(initialProps?.attachments ?? [])];
-            if (saveAudioAttachments) attachments.push(audioAttachment);
-            if (standaloneWindow) {
-                await refreshStandaloneData().catch((error) => reportError('Failed to refresh quick add data', error));
-            }
-            if (!isSubmissionCurrent()) return;
-            const current = useTaskStore.getState();
-            const prepared = await prepareCaptureTask({
-                parsed: { ...parsedInput, title: displayTitle }, rawInput: value, projects: current.projects,
-                areas: current.areas, sections: current.sections, initialProps: initialProps ?? undefined,
-                extraProps: { attachments }, selectedAreaId,
-                destination: resolvedDestination.projectToCreate && isCaptureDestinationAvailable(admittedDestination, current)
-                    ? undefined : admittedDestination,
-            }, { addProject });
-            if (!prepared.success) {
-                retainAudio();
-                showToast(tFallback(t, 'task.addFailed', 'Failed to add task'), 'error');
-                return;
-            }
-            recoveryDestination = prepared.props.projectId
-                ? { kind: 'project', id: prepared.props.projectId, ...(prepared.props.sectionId ? { sectionId: prepared.props.sectionId } : {}) }
-                : prepared.props.areaId ? { kind: 'area', id: prepared.props.areaId } : { kind: 'none' };
-            const addTaskResult = await addTask(prepared.title, prepared.props);
-            if (addTaskResult.success && addTaskResult.id) stoppedCaptureAdopted = true;
-            if (!isSubmissionCurrent()) return;
-            if (!addTaskResult.success) {
-                retainAudio();
-                showToast(tFallback(t, 'task.addFailed', 'Failed to add task'), 'error');
-                return;
-            }
-            if (standaloneWindow) {
-                await flushPendingSave().catch((error) => reportError('Failed to save quick add task', error));
-                if (!isSubmissionCurrent()) return;
-                await notifyStandaloneTaskSaved();
-                if (!isSubmissionCurrent()) return;
-            }
-            close();
-
-            if (!addTaskResult.id) return;
-            const taskId = addTaskResult.id;
-
-            const discardCapture = () => {
-                if (saveAudioAttachments) return;
-                remove(absolutePath).catch((error) => {
-                    void logWarn('Audio cleanup failed', {
-                        scope: 'audio',
-                        extra: { error: error instanceof Error ? error.message : String(error) },
-                    });
-                });
-            };
-
-
-            const keepCaptureAsAttachment = async () => {
-                if (saveAudioAttachments) return;
-
-                await updateTaskFromLatest(taskId, (existing) => (existing.attachments?.some((item) => item.id === audioAttachment.id)
-                    ? null
-                    : { attachments: [...(existing.attachments ?? []), audioAttachment] }));
-            };
-
-            const keepCaptureAfterFailure = (message: string, error?: unknown) => {
-                void logWarn(message, {
-                    scope: 'audio',
-                    extra: error === undefined
-                        ? {}
-                        : { error: error instanceof Error ? error.message : String(error) },
-                });
-                keepCaptureAsAttachment().catch((attachError) => {
-                    void logWarn('Failed to keep the audio capture', {
-                        scope: 'audio',
-                        extra: { error: attachError instanceof Error ? attachError.message : String(attachError) },
-                    });
-                });
-            };
-
-            const runSpeech = async (bytes: Uint8Array) => {
-                const timeZone = typeof Intl === 'object' && typeof Intl.DateTimeFormat === 'function'
-                    ? Intl.DateTimeFormat().resolvedOptions().timeZone
-                    : undefined;
-                void processAudioCapture(
-                    { bytes, mimeType: 'audio/wav', name: fileName, path: absolutePath },
-                    {
-                        ...speechConfig,
-                        now: new Date(),
-                        timeZone,
-                    }
-                )
-                    .then(async (result) => {
-                        if (await applySpeechResult(taskId, result)) {
-                            discardCapture();
-                            return;
-                        }
-
-
-                        keepCaptureAfterFailure('Speech-to-text saved nothing to the task');
-                    })
-                    .catch((error) => keepCaptureAfterFailure('Speech-to-text failed', error));
-            };
-
-            if (speechReady) {
-                void capture.bytes()
-                    .then((bytes) => runSpeech(bytes))
-                    .catch((error) => keepCaptureAfterFailure('Failed to load audio for transcription', error));
-            } else if (!saveAudioAttachments) {
-                remove(absolutePath).catch((error) => {
-                    void logWarn('Audio cleanup failed', {
-                        scope: 'audio',
-                        extra: { error: error instanceof Error ? error.message : String(error) },
-                    });
-                });
-            }
-        } catch (error) {
-            if (!stoppedCaptureAdopted && isSubmissionCurrent()) retainAudioOnFailure?.();
-            if (!isSubmissionCurrent()) return;
-            reportError('Failed to save recording', error);
-            const message = error instanceof Error ? error.message : String(error);
-            setRecordingError(`${t('quickAdd.audioErrorBody')} (${message})`);
-        } finally {
-            if (stoppedCapturePath && !stoppedCaptureAdopted && !isSubmissionCurrent()) {
-                await remove(stoppedCapturePath).catch((error) => {
-                    void logWarn('Stale audio cleanup failed', {
-                        scope: 'audio',
-                        extra: { error: error instanceof Error ? error.message : String(error) },
-                    });
-                });
-            }
-            if (submissionSession === null) {
-                if (captureSurfaceSession === null || submissionCoordinatorRef.current.isCurrent(captureSurfaceSession)) {
-                    setRecordingBusy(false);
-                }
-            } else if (submissionCoordinatorRef.current.finishSubmission(submissionSession)) {
-                setRecordingBusy(false);
-                setIsSubmitting(false);
-            }
-        }
-    }, [
-        addTask,
-        addProject,
-        parsedInput,
-        selectedAreaId,
-        resolvedDestination.projectToCreate,
-        destinationOverride,
-        value,
-        applySpeechResult,
-        close,
-        effectiveDestination,
-        resolvedDestination.available,
-        initialProps,
-        isRecording,
-        recordingBusy,
-        refreshStandaloneData,
-        notifyStandaloneTaskSaved,
-        showToast,
-        standaloneWindow,
-        settings.ai,
-        settings.gtd?.saveAudioAttachments,
-        t,
-    ]);
-
     useEffect(() => {
-        if (!isRecording) return undefined;
-        const timeout = window.setTimeout(() => {
-            void stopRecording({ saveTask: true });
-        }, MAX_AUDIO_RECORDING_SECONDS * 1000);
-        return () => window.clearTimeout(timeout);
-    }, [isRecording, stopRecording]);
+        return undefined;
+    }, [ ]);
 
     const handleClose = () => {
         const session = activeSubmissionSessionRef.current;
         if (session !== null && submissionCoordinatorRef.current.isSubmitting(session)) return;
-        if (isRecording && !recordingBusy) {
-            void stopRecording({ saveTask: false });
-        }
+        
         close();
     };
 
@@ -985,7 +601,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                 setProjectView({ selectedProjectId: props.projectId });
             }
             dispatchNavigateEvent(view);
-
 
             followCreatedTaskAfterEdit(taskId, view);
         });
@@ -1099,7 +714,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
             const priorAdmission = admittedTaskRef.current;
             if (standaloneWindow && !priorAdmission) {
 
-
                 await refreshStandaloneData().catch((error) => reportError('Failed to refresh quick add data', error));
                 if (!submissionCoordinatorRef.current.isCurrent(session)) return;
                 const currentState = useTaskStore.getState();
@@ -1201,7 +815,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                 !preparedAttachments.some((saved) => saved.id === item.attachment.id))) return;
             if (addAnother) {
 
-
                 setValue('');
                 setPickerContexts('');
                 setPickerTags('');
@@ -1215,7 +828,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
             if (openAfterSave && result.createdTaskId && result.props && !standaloneWindow) {
                 openCreatedTaskForEditing(result.createdTaskId, result.props);
             } else if (initialProps?.projectId && result.createdTaskId) {
-
 
                 setHighlightTask(result.createdTaskId);
             }
@@ -1235,7 +847,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
         setIsSubmitting(true);
         try {
             try {
-                if (!isSandboxMode()) await createDesktopRecoverySnapshot();
+                await createDesktopRecoverySnapshot();
             } catch (error) {
                 reportError('Failed to create a recovery snapshot before bulk quick add', error);
                 setBulkQuickAddError(tFallback(t, 'quickAdd.bulkCreateError', 'Could not create all tasks.'));
@@ -1262,7 +874,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                 );
                 return;
             }
-
 
             const bulkFailed = (detail?: string) => {
                 const message = tFallback(t, 'quickAdd.bulkCreateError', 'Could not create all tasks.');
@@ -1315,22 +926,10 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
     const scheduledLabel = initialProps?.startTime
         ? safeFormatDate(initialProps.startTime, 'Pp')
         : null;
-    const loadingLabel = tFallback(t, 'common.loading', 'Loading...');
-    const audioButtonLabel = recordingBusy
-        ? loadingLabel
-        : isRecording
-            ? t('quickAdd.audioStop')
-            : t('quickAdd.audioRecord');
-    const audioStatusLabel = recordingBusy
-        ? tFallback(t, 'quickAdd.audioProcessing', 'Processing audio capture...')
-        : isRecording
-            ? t('quickAdd.audioRecording')
-            : t('quickAdd.audioCaptureLabel');
     const pastedImageLabel = pastedImageAttachments.length === 1
         ? tFallback(t, 'quickAdd.pastedImageAttached', '1 image attached')
         : tFallback(t, 'quickAdd.pastedImagesAttached', '{{count}} images attached').replace('{{count}}', String(pastedImageAttachments.length));
     const saveDisabled = isSubmitting || isPastingImage || (!value.trim() && pastedImageAttachments.length === 0);
-    const captureModeLocked = isRecording || recordingBusy || isSubmitting;
     const bulkTaskCount = bulkQuickAddLines?.length ?? 0;
     const bulkConfirmTitle = tFallback(t, 'quickAdd.bulkConfirmTitle', 'Create {{count}} tasks?')
         .replace('{{count}}', String(bulkTaskCount));
@@ -1345,11 +944,9 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
             onClose={handleClose}
             labelledBy={titleId}
 
-
             closeOnEscape={false}
             placement="top"
             overlayClassName={cn(standaloneWindow ? 'bg-popover' : 'pt-[20vh]')}
-
 
             panelClassName={cn(
                 'overflow-visible max-h-[none]',
@@ -1373,7 +970,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                 <div className="px-4 pt-3 space-y-1" data-quick-destination>
                     <span className="text-xs text-muted-foreground">{t('task.destination')}</span>
                     <DestinationSelector projects={projects} areas={areas} value={effectiveDestination}
-                        onChange={setDestinationOverride} disabled={isSubmitting || recordingBusy}
+                        onChange={setDestinationOverride} disabled={isSubmitting}
                         destinationLabel={t('task.destination')} projectsLabel={t('nav.projects')}
                         areasLabel={t('taskEdit.areaLabel')} deferredLabel={t('projects.deferredSection')}
                         noneLabel={t('common.none')} searchPlaceholder={t('common.search')}
@@ -1382,41 +979,12 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                     {selectedSection ? <p className="text-xs text-muted-foreground">{selectedSection.title}</p> : null}
                     {!resolvedDestination.available ? <p role="alert" className="text-xs text-destructive">{tFallback(t, 'quickAdd.destinationUnavailable', 'Destination unavailable. Choose another destination.')}</p> : null}
                 </div>
-                <div className="px-4 pt-4" data-quick-mode>
-                    <div className="inline-flex rounded-lg border border-border bg-muted/40 p-1">
-                        <button
-                            type="button"
-                            onClick={() => setCaptureMode('text')}
-                            disabled={captureModeLocked}
-                            className={cn(
-                                'px-3 py-1 text-xs rounded-md transition-colors',
-                                captureMode === 'text' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
-                                captureModeLocked && 'cursor-not-allowed opacity-50',
-                            )}
-                        >
-                            {t('settings.captureDefaultText')}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setCaptureMode('audio')}
-                            disabled={isSandboxMode() || captureModeLocked}
-                            title={isSandboxMode() ? t('sandbox.unavailable') : undefined}
-                            className={cn(
-                                'px-3 py-1 text-xs rounded-md transition-colors',
-                                captureMode === 'audio' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
-                                captureModeLocked && 'cursor-not-allowed opacity-50',
-                            )}
-                        >
-                            {t('settings.captureDefaultAudio')}
-                        </button>
-                    </div>
-                </div>
-                {captureMode === 'text' ? (
+                {(
                     <form onSubmit={handleSubmit} className="p-4 space-y-2" aria-busy={isSubmitting}>
                         <div className="relative">
                             <TaskInput
                                 value={value}
-                                autoFocus={captureMode === 'text'}
+                                autoFocus={true}
                                 projects={projects}
                                 contexts={suggestionTokens}
                                 contextHistory={contextHistory}
@@ -1469,7 +1037,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                             />
                             {
 
-
                                                                                           }
                             <button
                                 type="button"
@@ -1498,14 +1065,12 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                             projectId={effectiveDestination.kind === 'project' ? effectiveDestination.id : ''}
                             areaId={effectiveDestination.kind === 'area' ? effectiveDestination.id : ''}
                             label={t('taskEdit.tagsLabel')} removeLabel={t('common.remove')}
-                            newTagLabel={settings.language === 'fr' ? 'Nouveau mot-clé' : 'New tag'} autoFocus />
+                            newTagLabel={'New tag'} autoFocus />
                             : <button type="button" className="text-sm text-muted-foreground" onClick={() => setShowTags(true)}>
                                 + {t('taskEdit.tagsLabel')}
                             </button>)}
                         <QuickAddPreview entries={previewEntries} />
-                        {audioRecoveryPending ? <p role="status" className="text-xs text-muted-foreground">
-                            {t('quickAdd.audioReady')}
-                        </p> : null}
+                        {null}
                         {isPastingImage ? (
                             <p className="text-xs text-muted-foreground">
                                 {tFallback(t, 'quickAdd.pastedImageSaving', 'Attaching image...')}
@@ -1545,7 +1110,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                             </p>
                             {canPasteImages && (
                                 <p className="mt-1 leading-5">
-                                    {t('quickAdd.pasteImagesHint').replace('{{shortcut}}', isMacRuntime() ? '⌘V' : 'Ctrl+V')}
+                                    {t('quickAdd.pasteImagesHint').replace('{{shortcut}}', '⌘V')}
                                 </p>
                             )}
                         </details>
@@ -1561,7 +1126,7 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                                 className="sr-only"
                                 tabIndex={-1}
                                 type="file"
-                                disabled={isSandboxMode()}
+                                disabled={false}
                                 accept=".txt,text/plain"
                                 onChange={(event) => {
                                     void handleTextFileImport(event);
@@ -1573,8 +1138,8 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                                     if (isTauriRuntime()) void importTextFileNative();
                                     else fileInputRef.current?.click();
                                 }}
-                                disabled={isSandboxMode() || isSubmitting}
-                                title={isSandboxMode() ? t('sandbox.unavailable') : undefined}
+                                disabled={isSubmitting}
+                                title={undefined}
                                 className="px-3 py-1.5 rounded-md text-sm border border-border bg-background hover:bg-muted/60"
                             >
                                 {tFallback(t, 'quickAdd.bulkImportTextFile', 'Import .txt')}
@@ -1621,59 +1186,6 @@ export function QuickAddModal({ standaloneWindow = false }: QuickAddModalProps) 
                             </button>
                         </div>
                     </form>
-                ) : (
-                    <div className="p-4 space-y-4">
-                        <div className="flex flex-col items-center justify-center gap-3">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (recordingBusy) return;
-                                    if (isRecording) {
-                                        void stopRecording({ saveTask: true });
-                                    } else {
-                                        void startRecording();
-                                    }
-                                }}
-                                className={cn(
-                                    'h-16 w-16 rounded-full flex items-center justify-center text-sm font-medium transition-colors',
-                                    isRecording ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground',
-                                    recordingBusy ? 'opacity-70 cursor-not-allowed' : 'hover:opacity-90'
-                                )}
-                                aria-label={audioButtonLabel}
-                                autoFocus
-
-
-                                aria-disabled={recordingBusy}
-                            >
-                                {audioButtonLabel}
-                            </button>
-                            <div className="text-xs text-muted-foreground" aria-live="polite">
-                                {audioStatusLabel}
-                            </div>
-                            {recordingBusy ? (
-                                <div className="text-xs text-muted-foreground text-center" aria-live="polite">
-                                    {tFallback(t, 'quickAdd.audioSavingSpeechToText', 'Saving the recording and applying speech-to-text.')}
-                                </div>
-                            ) : null}
-                            {recordingError ? (
-                                <div className="text-xs text-destructive text-center">{recordingError}</div>
-                            ) : null}
-                        </div>
-                        <div className="flex justify-end gap-2 pt-1">
-                            <button
-                                type="button"
-                                onClick={handleClose}
-                                disabled={recordingBusy || isSubmitting}
-                                aria-busy={recordingBusy || isSubmitting}
-                                className={cn(
-                                    'px-3 py-1.5 rounded-md text-sm bg-muted hover:bg-muted/80',
-                                    (recordingBusy || isSubmitting) && 'opacity-50 cursor-not-allowed',
-                                )}
-                            >
-                                {t('common.cancel')}
-                            </button>
-                        </div>
-                    </div>
                 )}
         </Dialog>
         {bulkQuickAddLines ? (

@@ -4,7 +4,7 @@ import { hmac } from '@noble/hashes/hmac.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
     defaultSyncCryptoPrimitives, decryptSyncArtifact, deriveSyncKeyMaterial,
-    encryptSyncArtifact, decryptLegacySyncArtifactForUpgrade,
+    decryptLegacySyncArtifactForUpgrade,
 } from './sync-crypto';
 import {
     isLegacySyncPreservationName,
@@ -90,7 +90,6 @@ async function fixture(source: AppData = local, plaintextAttachment = false) {
         interruptWrite: (value: number | null) => { failWrite = value; },
         interruptState: (value: boolean) => { failStateCommit = value; } };
 }
-
 
 describe('explicit trusted-local encryption upgrade', () => {
     it('retains every old generation, binds attachment identity and publishes trusted local data last', async () => {
