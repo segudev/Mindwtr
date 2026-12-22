@@ -53,6 +53,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const projects = useTaskStore((s) => s._allProjects);
     const areas = useTaskStore((s) => s.areas);
     const selectedProjectId = useUiStore((s) => s.projectView.selectedProjectId);
+    const scrollToHeading = useUiStore(s => s.projectView.scrollToHeading);
     const highlight = useTaskStore((s) => s.highlightTaskId);
     const project =
         view === 'projects' ? projects.find((p) => p.id === selectedProjectId && !p.deletedAt) : undefined;
@@ -117,6 +118,15 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const dateButton = useRef<HTMLButtonElement>(null);
     const root = useRef<HTMLDivElement>(null);
     const menu = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (!project || !scrollToHeading) return;
+        const heading = root.current?.querySelector<HTMLElement>('[data-heading-id="' + CSS.escape(scrollToHeading) + '"]');
+        if (heading) {
+            setTag('');
+            heading.scrollIntoView({ block: 'start' });
+        }
+        useUiStore.getState().setProjectView({ scrollToHeading: undefined });
+    }, [project, scrollToHeading]);
     useLayoutEffect(() => fadeOnRemove(menu.current), [popover]);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
     useLocalDayKey();

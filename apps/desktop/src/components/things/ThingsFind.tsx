@@ -15,16 +15,17 @@ export function ThingsFind({ onNavigate }: Props) {
     const input = useRef<HTMLInputElement>(null);
     const tasks = useTaskStore((s) => s._allTasks);
     const projects = useTaskStore((s) => s._allProjects);
+    const sections = useTaskStore(s => s.sections);
     const areas = useTaskStore((s) => s.areas);
     const settings = useTaskStore(s => s.settings);
     const searching = Boolean(query);
     const progress = useMemo(() => searching ? thingsProjectProgress(tasks) : {}, [searching, tasks]);
     const results = useMemo(() => {
         if (query === null) return [];
-        const entries = thingsQuickFind({ query, tasks, areas, projects, settings }, new Date());
+        const entries = thingsQuickFind({ query, tasks, areas, projects, sections, settings }, new Date());
         if (!query.trim()) entries.push({ kind: 'search', id: '', title: thingsLabel('fullSearch'), subtitle: '' });
         return entries;
-    }, [query, tasks, projects, areas, settings]);
+    }, [query, tasks, projects, sections, areas, settings]);
     const active = Math.min(index, results.length - 1);
     const open = (value: string) => {
         setIndex(0);
@@ -68,6 +69,12 @@ export function ThingsFind({ onNavigate }: Props) {
                 return;
             }
             if (r.kind === 'area') return onNavigate('area:' + r.id);
+            if (r.kind === 'heading') {
+                const heading = sections.find(section => section.id === r.id);
+                if (!heading) return;
+                useUiStore.getState().setProjectView({ selectedProjectId: heading.projectId, scrollToHeading: r.id });
+                return onNavigate('projects', heading.projectId);
+            }
             if (r.kind === 'task') {
                 const task = tasks.find(item => item.id === r.id);
                 if (!task) return;

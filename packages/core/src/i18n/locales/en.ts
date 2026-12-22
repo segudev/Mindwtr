@@ -739,6 +739,7 @@ export const en: Record<string, string> = {
         'things.moveDown': 'Move Down',
         'things.moveArea': 'Move to Area…',
         'things.newArea': 'New Area',
+        'things.heading': 'Heading',
         'things.newHeading': 'New Heading',
         'things.duplicateProject': 'A project with this name already exists in this area. Rename the heading first.',
         'things.headingFailed': 'Could not update this heading. Check the project and try again.',
