@@ -155,7 +155,7 @@ private fun ScheduleAction(label: String, enabled: Boolean, modifier: Modifier =
 }
 
 @Composable
-private fun MonthGrid(day: String?, today: String, enabled: Boolean, weekStart: Int = 1, pick: (String) -> Unit) {
+internal fun MonthGrid(day: String?, today: String, enabled: Boolean, weekStart: Int = 1, pick: (String) -> Unit) {
     val c = LocalTheme.current.colors
     val locale = Locale.ENGLISH
     val (year, month) = pickerStart(day ?: today) ?: return

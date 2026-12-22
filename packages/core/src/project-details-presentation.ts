@@ -4,13 +4,12 @@ import { getProjectFlowMode } from './task-utils';
 import type { Project, Section } from './types';
 
 export type ProjectDetailsMetadata = {
-    summary: string;
     statusLabel: string;
     typeLabel: string;
     sequentialScopeLabel: string | null;
     sections: Array<Pick<Section, 'id' | 'title'>>;
     areaLabel: string;
-    tagsLabel: string;
+    tagsLabel: string | null;
     hasStartDate: boolean;
     hasDueDate: boolean;
     hasReviewDate: boolean;
@@ -57,14 +56,7 @@ export function getProjectDetailsPresentation(
     const noAreaLabel = tFallback(t, 'projects.noArea', 'No Area');
     const areaLabel = input.areaName || noAreaLabel;
     const sections = input.sections.map(({ id, title }) => ({ id, title }));
-    const summary = [
-        statusLabel,
-        typeLabel,
-        areaLabel !== noAreaLabel ? areaLabel : '',
-        sections.length > 0 ? `${sections.length} ${tFallback(t, 'projects.sectionsLabel', 'Sections')}` : '',
-    ].filter(Boolean).join(' · ');
     return {
-        summary,
         statusLabel,
         typeLabel,
         sequentialScopeLabel: project.isSequential
@@ -74,7 +66,7 @@ export function getProjectDetailsPresentation(
             : null,
         sections,
         areaLabel,
-        tagsLabel: project.tagIds?.length ? project.tagIds.join(', ') : t('common.none'),
+        tagsLabel: project.tagIds?.length ? project.tagIds.join(', ') : null,
         hasStartDate: Boolean(project.startDate),
         hasDueDate: Boolean(project.dueDate),
         hasReviewDate: Boolean(project.reviewAt),

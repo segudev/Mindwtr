@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,20 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.ExperimentalFoundationApi
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.role
@@ -82,9 +72,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -97,14 +85,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,7 +108,7 @@ val PROJECT_DETAIL_MENU_KINDS = setOf("projectEdit")
 val PROJECT_DETAIL_KINDS = PROJECT_DETAIL_MENU_KINDS + setOf("projectCalendarReferenceCommit")
 
 
-private val PROJECT_STATUSES = listOf("active" to "status.active", "waiting" to "status.waiting", "someday" to "status.someday")
+internal val PROJECT_STATUSES = listOf("active" to "status.active", "waiting" to "status.waiting", "someday" to "status.someday")
 
 
 data class SectionDraft(val sectionId: String?, val title: String)
@@ -132,12 +117,9 @@ data class SectionDraft(val sectionId: String?, val title: String)
 class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
     var projectId by mutableStateOf<String?>(null); private set
-    var open by mutableStateOf(false)
-    var statusMenu by mutableStateOf(false)
+    var picker by mutableStateOf<String?>(null)
 
     var raw by mutableStateOf<JSONObject?>(null); private set
-    var notesExpanded by mutableStateOf(false)
-    var notesPreview by mutableStateOf(false)
     var notesFullscreen by mutableStateOf(false)
 
     var notesDraft by mutableStateOf<String?>(null)
@@ -151,13 +133,13 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
     var notesView by mutableStateOf<JSONObject?>(null); private set
     var areaPicker by mutableStateOf<JSONObject?>(null); private set
+    var colorPicker by mutableStateOf<JSONObject?>(null)
     var colorStored by mutableStateOf<JSONObject?>(null); private set
     var tagPicker by mutableStateOf<JSONObject?>(null); private set
     var tagDraft by mutableStateOf("")
 
     var datePicker by mutableStateOf<Pair<String, JSONObject>?>(null); private set
     var repeatDraft by mutableStateOf<Pair<String, String>?>(null)
-    var repeatMenu by mutableStateOf(false)
     var repeatError by mutableStateOf<String?>(null)
     var calendarStored by mutableStateOf<JSONObject?>(null); private set
     var calendarOptions by mutableStateOf<JSONObject?>(null); private set
@@ -170,12 +152,15 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     var sections by mutableStateOf<JSONObject?>(null); private set
     var sectionDraft by mutableStateOf<SectionDraft?>(null)
     var sectionDelete by mutableStateOf<JSONObject?>(null)
+    var sectionArchive by mutableStateOf<Pair<JSONObject, String>?>(null)
+    var headingMenu by mutableStateOf<Pair<String, JSONObject>?>(null)
     var sectionMove by mutableStateOf<JSONObject?>(null); private set
     var sectionMoveId by mutableStateOf<String?>(null); private set
     var sectionMoveDestination by mutableStateOf<String?>(null); private set
 
     var actionsOpen by mutableStateOf(false)
     var actionConfirm by mutableStateOf<String?>(null)
+    var completion by mutableStateOf<JSONObject?>(null)
 
 
     var listFilterState by mutableStateOf(JSONObject()); private set
@@ -203,7 +188,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
 
     fun openFilters() {
-        viewOptionsOpen = false
+        actionsOpen = false
         listFilterSheet = JSONObject().put("kind", "filters")
         shell.refreshProjects()
     }
@@ -273,7 +258,8 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
     private fun tokenRead(query: String): JSONObject? {
         val id = projectId ?: return null
-        return input(id).put("showCompleted", shell.projectShowCompleted).put("completedCollapsed", shell.projectCompletedCollapsed)
+        return input(id).put("showCompleted", shell.projectShowCompleted).put("showLater", shell.projectShowLater)
+            .put("collapsedSectionIds", shell.project?.controls?.getJSONArray("collapsedSectionIds"))
             .put("filters", listFilterState).put("picker", "tokens").put("query", query)
     }
 
@@ -302,7 +288,8 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
 
     fun toggleReorder() {
-        viewOptionsOpen = false
+        storeTyped()
+        actionsOpen = false
         reorderMode = !reorderMode
         if (!reorderMode) { orderView = null; shell.refreshProjects() }
     }
@@ -344,7 +331,6 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    var viewOptionsOpen by mutableStateOf(false)
     var sortOpen by mutableStateOf(false)
     var sort by mutableStateOf<JSONObject?>(null); private set
 
@@ -364,33 +350,24 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
     private val refusals = java.util.Collections.synchronizedMap(HashMap<String, (String) -> Unit>())
 
-    var help by mutableStateOf<Pair<String, String>?>(null)
-
-
     fun follow(id: String?) {
         if (id == projectId) return
 
-        projectId?.let { old ->
-
-            for ((kind, text) in editsOnLeave(titleDraft, titleBase(sentTitle, openedTitle, shell.projects?.title(old)), notesDraft,
-                sentNotes ?: raw?.let { storedNotes() })) {
-                if (kind == "projectRename") rename(text, old) else writeNotes(text, old)
-            }
-        }
+        storeTyped()
         titleDraft = null
         sentTitle = null
         openedTitle = id?.let { shell.projects?.title(it) }
         sentNotes = null
         replies.close()
         projectId = id
-        open = false; statusMenu = false; raw = null; notesExpanded = false; notesPreview = false; notesFullscreen = false
-        notesDraft = null; notesView = null; areaPicker = null; colorStored = null; tagPicker = null; tagDraft = ""; datePicker = null
-        repeatDraft = null; repeatMenu = false; repeatError = null
+        raw = null; notesFullscreen = false
+        notesDraft = null; notesView = null; areaPicker = null; colorPicker = null; colorStored = null; tagPicker = null; tagDraft = ""; datePicker = null
+        repeatDraft = null; repeatError = null
         calendarStored = null; calendarOptions = null; calendarLoading = false; calendarSaveFailed = false
         calendarPicker = false; calendarQuery = ""; calendarLoadedFor = null
-        sections = null; sectionDraft = null; sectionDelete = null; sectionMove = null; sectionMoveId = null; sectionMoveDestination = null; help = null; actionsOpen = false; actionConfirm = null
+        sections = null; sectionDraft = null; sectionDelete = null; sectionMove = null; sectionMoveId = null; sectionMoveDestination = null
         convertRow = null; convert = null; convertConfirm = false
-        viewOptionsOpen = false; sortOpen = false; sort = null
+        closeSheets(); sortOpen = false; sort = null
         resetFilters()
         reorderMode = false; orderView = null
     }
@@ -434,15 +411,14 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         val (shownCount, shownUnit) = shownRepeat(stored)
         repeatError = null
         repeatDraft = (count ?: shownCount) to (unit ?: shownUnit)
-        if (unit != null) repeatMenu = false
     }
 
     fun saveRepeat() {
         val stored = repeat() ?: return
         val (count, unit) = shownRepeat(stored)
         val fields = projectRepeatEdit(count, unit, stored.getInt("maxCount")) ?: run { repeatError = "projects.repeatInvalidInterval"; return }
-        repeatError = null; repeatMenu = false
-        edit(projectId, "repeat", answer = { read() }, refused = { message ->
+        repeatError = null
+        edit(projectId, "repeat", answer = { picker = null; read() }, refused = { message ->
             repeatError = if (message == "PROJECT_REPEAT_TASK_RECURRENCE") "projects.repeatTaskConflict" else "projects.repeatSaveFailed"
         }) { put("count", fields.get("count")).put("unit", fields.get("unit")) }
     }
@@ -459,6 +435,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
 
     fun openAreas() = choices("projectAreaOptions", JSONObject()) { areaPicker = it }
+
     fun readColor() {
         val id = projectId ?: return
         val ticket = replies.ticket("color")
@@ -467,6 +444,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         }
     }
     fun closeAreas() { areaPicker = null }
+    fun openColors() = choices("projectAreaOptions", JSONObject()) { colorPicker = it }
 
 
     fun openTags() { tagDraft = ""; choices("projectTagsOptions", JSONObject()) { tagPicker = it } }
@@ -568,23 +546,28 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         val ticket = replies.ticket("sections")
         shell.background(emptyList(), { it.menuRead("projectSectionOrderOptions", input(id).toString()) }) { reply, _ -> if (replies.current(ticket) && sections != null) sections = reply }
     }
-    fun closeSections() { sections = null; sectionDraft = null; sectionDelete = null }
+    fun closeSections() { sections = null; sectionDraft = null; sectionDelete = null; sectionArchive = null; headingMenu = null }
+
+    fun openHeading(sectionId: String) = choices("projectSectionOrderOptions", JSONObject()) { headingMenu = sectionId to it }
 
 
     fun closeOverlays() {
         replies.close()
-        statusMenu = false; areaPicker = null; tagPicker = null; datePicker = null; repeatMenu = false; calendarPicker = false; help = null; notesFullscreen = false; closeSectionMove(); closeSections()
+        areaPicker = null; colorPicker = null; tagPicker = null; datePicker = null; calendarPicker = false; notesFullscreen = false; closeSectionMove(); closeSheets()
     }
+
+    private fun closeSheets() { actionsOpen = false; actionConfirm = null; completion = null; picker = null; closeSections() }
 
 
     private fun choices(read: String, extra: JSONObject, show: (JSONObject) -> Unit) {
         val id = projectId ?: return
-        statusMenu = false
-
+        storeTyped()
+        actionsOpen = false
         val ticket = replies.ticket("picker")
-        shell.perform { runtime ->
-            val options = runtime.menuRead(read, JSONObject(extra.toString()).put("projectId", id).toString())
-            shell.ui { if (replies.current(ticket)) show(options) }
+        shell.menu.whenIdle {
+            shell.background(emptyList(), { it.menuRead(read, JSONObject(extra.toString()).put("projectId", id).toString()) }) { options, _ ->
+                if (replies.current(ticket)) show(options)
+            }
         }
     }
 
@@ -605,17 +588,34 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
 
     fun lifecycle(action: String) {
-        actionsOpen = false; actionConfirm = null
-
+        storeTyped()
+        actionsOpen = false; actionConfirm = null; completion = null
         edit(projectId, "lifecycle", refused = { message -> shell.showToast(t("common.error"), if (action == "cancel") t("projects.cancelFailed") else message, "error") }) {
             put("action", action)
         }
     }
 
 
-    fun askCompleteFromReview(projectId: String) {
+    fun complete() {
+        storeTyped()
+        actionsOpen = false
+        val id = projectId ?: return
+        val ticket = replies.ticket("completion")
+        shell.menu.whenIdle {
+            readCompletion(id) { reply ->
+                if (!replies.current(ticket)) return@readCompletion
+                if (reply.isNull("confirm")) lifecycle("complete") else completion = reply
+            }
+        }
+    }
+
+    private fun readCompletion(projectId: String, done: (JSONObject) -> Unit) =
         shell.background(emptyList(), { runtime -> runtime.menuRead("weeklyProjectCompletion", JSONObject().put("projectId", projectId).toString()) }) { reply, _ ->
-            val completion = reply.optJSONObject("completion") ?: return@background
+            reply.optJSONObject("completion")?.let(done)
+        }
+
+    fun askCompleteFromReview(projectId: String) {
+        readCompletion(projectId) { completion ->
             if (completion.isNull("confirm")) completeFromReview(projectId)
             else shell.menu.keepDialog(JSONObject(completion.toString()).put("kind", WEEKLY_COMPLETE_DIALOG))
         }
@@ -645,9 +645,10 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
 
     fun startConvert() {
+        storeTyped()
         actionsOpen = false
         convertDestination = null; convertConfirm = false
-        convertTitle = shell.projects?.title(projectId.orEmpty()).orEmpty()
+        convertTitle = titleDraft?.trim()?.ifEmpty { null } ?: shell.projects?.title(projectId.orEmpty()).orEmpty()
         readConvert("convert", null, convertTitle) { convert = it }
     }
 
@@ -670,9 +671,10 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    private fun storeTyped() {
+    internal fun storeTyped() {
         val id = projectId ?: return
-        for ((kind, text) in editsOnLeave(titleDraft, sentTitle ?: shell.projects?.title(id), notesDraft, sentNotes ?: raw?.let { storedNotes() })) {
+        for ((kind, text) in editsOnLeave(titleDraft, titleBase(sentTitle, openedTitle, shell.projects?.title(id)), notesDraft,
+            sentNotes ?: raw?.let { storedNotes() })) {
             if (kind == "projectRename") rename(text, id) else writeNotes(text, id)
         }
     }
@@ -706,19 +708,15 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         }
     }
 
-    fun openViewOptions() {
-        viewOptionsOpen = true
-        readSort()
-    }
-
-
     fun chooseSort(sortBy: String) {
+        storeTyped()
         sortOpen = false
         edit(projectId, "sort", answer = { readSort() }) { put("sortBy", sortBy) }
     }
 
 
     fun duplicate() {
+        storeTyped()
         actionsOpen = false
         edit(projectId, "duplicate", refused = { shell.showToast(t("common.notice"), t("projects.duplicateFailed"), "error") }, answer = { reply ->
             reply.optJSONObject("reply")?.let { copy -> shell.openProject(copy.getString("id")); shell.showToast(t("common.done"), copy.getString("message"), "success") }
@@ -740,12 +738,13 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
     fun setStatus(status: String) {
-        statusMenu = false
+        picker = null
         edit(projectId, "status") { put("status", status) }
     }
 
 
     fun setFlowMode(mode: String) {
+        picker = null
         val fields = flowModeEdit(flowMode(), mode) ?: return
         edit(projectId, "flowMode") { for (name in fields.keys()) put(name, fields.get(name)) }
     }
@@ -754,7 +753,10 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     fun setSectionFlow(sectionId: String, shownSequential: Boolean) =
         edit(projectId, "sectionFlow") { put("sectionId", sectionId).put("sequential", !shownSequential) }
 
-    fun setScope(scope: String) = edit(projectId, "scope") { put("scope", scope) }
+    fun setScope(scope: String) {
+        picker = null
+        edit(projectId, "scope") { put("scope", scope) }
+    }
 
 
     fun move(projectId: String, direction: String, order: List<String>) =
@@ -775,7 +777,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
     fun setColor(color: String?) {
-        areaPicker = null
+        colorPicker = null
         edit(projectId, "color") { put("colorOverride", color ?: JSONObject.NULL) }
     }
 
@@ -818,6 +820,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
     fun archiveHeading(sectionId: String, revision: String) {
+        sectionArchive = null
         edit(projectId, "sectionArchive") { put("sectionId", sectionId).put("revision", revision) }
     }
 
@@ -827,8 +830,8 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun moveSection(sectionId: String, direction: String) {
-        val order = JSONArray().apply { sections?.menuObjects("sections")?.forEach { put(it.getString("id")) } }
+    fun moveSection(sectionId: String, direction: String, options: JSONObject) {
+        val order = JSONArray(options.menuObjects("sections").map { it.getString("id") })
         edit(projectId, "sectionMove") { put("sectionId", sectionId).put("direction", direction).put("order", order) }
     }
 
@@ -955,324 +958,13 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 }
 
 
-@Composable
-private fun statusPalette(status: String?): Triple<Color, Color, Color> {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    return when (status) {
-        "active" -> Triple(c.tint, c.tint.copy(alpha = 0x22 / 255f), c.tint)
-        "waiting" -> Triple(theme.projectWaiting, theme.projectWaiting.copy(alpha = 0x22 / 255f), theme.projectWaiting)
-        "someday" -> Triple(theme.projectSomeday, theme.projectSomeday.copy(alpha = 0x22 / 255f), theme.projectSomeday)
-        else -> Triple(c.secondaryText, c.filterBg, c.border)
-    }
-}
-
-
-@Composable
-private fun DetailsBlock(vertical: Int = 12, tag: String? = null, content: @Composable () -> Unit) {
-    val c = LocalTheme.current.colors
-    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).then(if (tag != null) Modifier.testTag(tag) else Modifier)
-        .padding(horizontal = 16.dp, vertical = vertical.dp)) { content() }
-}
-
-@Composable
-private fun DetailsLabel(text: String, modifier: Modifier = Modifier) =
-    Text(text, style = rnText(14, 600), color = LocalTheme.current.colors.text, modifier = modifier)
-
-
-@Composable
-internal fun SmallButton(label: String, enabled: Boolean, tag: String? = null, color: Color = LocalTheme.current.colors.tint,
-                         modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val shape = Corners.controlShape
-    Text(label, style = rnText(12, 700), color = color, modifier = modifier.fade(if (enabled) 1f else 0.5f).clip(shape).background(c.cardBg)
-        .rnBorder(1.dp, c.border, shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .then(if (tag != null) Modifier.testTag(tag) else Modifier).padding(horizontal = 10.dp, vertical = 6.dp))
-}
-
-
-@Composable
-private fun HelpButton(label: String, onClick: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val shape = Corners.controlShape
-    Box(Modifier.size(30.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape).clickable(role = Role.Button, onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Icon(Ionicons.HelpCircleOutline, null, tint = c.secondaryText, modifier = Modifier.size(17.dp))
-    }
-}
-
-
 internal fun projectColorValue(options: JSONObject?, projectId: String, useAreaColor: String): String? =
     options?.takeIf { it.getJSONObject("project").getString("id") == projectId }
         ?.let { if (it.isNull("colorOverride")) useAreaColor else it.getString("colorOverride") }
 
 
 @Composable
-private fun MetadataRow(label: String, value: String, enabled: Boolean, tag: String, divider: Boolean, clear: (() -> Unit)? = null, swatch: Color? = null,
-                        glyph: String? = null, onClick: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val shape = Corners.controlShape
-    BoxWithConstraints(Modifier.fillMaxWidth().then(if (divider) Modifier.padding(top = 8.dp).hairline(c.border, top = true).padding(top = 8.dp) else Modifier)) {
-
-    val most = maxWidth * 0.68f
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-        DetailsLabel(label, Modifier.padding(end = 12.dp))
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.widthIn(max = most).fade(if (enabled) 1f else 0.5f).heightIn(min = 34.dp).clip(shape)
-                .background(c.inputBg).rnBorder(1.dp, c.border, shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = "$label: $value" }.testTag(tag).padding(horizontal = 10.dp, vertical = 6.dp),
-                contentAlignment = Alignment.CenterStart) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (swatch != null) Box(Modifier.padding(end = 6.dp).size(12.dp).clip(CircleShape).background(swatch).rnBorder(1.dp, c.border, CircleShape))
-                    if (glyph != null) ItemIcon(glyph, c.text, 18.dp, Modifier.padding(end = if (value.isEmpty()) 0.dp else 6.dp))
-                    if (value.isNotEmpty() || glyph == null) Text(value, style = rnText(13, 600), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (clear != null) {
-                val clearLabel = "${t("common.clear")} $label"
-                Box(Modifier.padding(start = 4.dp).size(32.dp).fade(if (enabled) 1f else 0.5f).clickable(enabled = enabled, role = Role.Button, onClick = clear)
-                    .semantics { contentDescription = clearLabel }, contentAlignment = Alignment.Center) {
-                    Icon(Ionicons.CloseCircleOutline, null, tint = c.secondaryText, modifier = Modifier.size(19.dp))
-                }
-            }
-        }
-    }
-    }
-}
-
-
-fun LazyListScope.projectDetailsItems(model: InboxViewModel, projectId: String, detail: ProjectDetail?) {
-    val metadata = detail?.metadata?.takeIf { detail.projectId == projectId } ?: return
-
-    item(key = "details") { DetailsToggle(model, detail, metadata) }
-    if (!model.projectDetails.open) return
-    item(key = "details-calendar-reference") { ProjectCalendarReference(model, projectId, detail.readOnly) }
-    item(key = "details-status") { DetailsStatus(model, detail, metadata) }
-    if (metadata.menuText("sequentialScopeLabel") != null) item(key = "details-scope") { DetailsScope(model, detail, metadata) }
-    item(key = "details-sections") { DetailsSections(model, detail, metadata) }
-    item(key = "details-area") { DetailsArea(model, detail, metadata) }
-    item(key = "details-notes") { ProjectNotes(model, projectId, detail.readOnly) }
-    item(key = "details-attachments") { ProjectAttachments(model, projectId) }
-    item(key = "details-dates") { DetailsDates(model, detail, metadata) }
-}
-
-
-@Composable
-private fun DetailsToggle(model: InboxViewModel, detail: ProjectDetail, metadata: JSONObject) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val archived = detail.readOnly
-    val enabled = !archived && !model.busy && model.failedAction == null
-    LaunchedEffect(detail.projectId, detail, model.busy) { if (!model.busy) read() }
-    val toggleShape = Corners.controlShape
-    val detailsLabel = t("taskEdit.details")
-    Row(Modifier.padding(top = 6.dp, bottom = 8.dp).fillMaxWidth().clip(toggleShape).background(c.cardBg).rnBorder(1.dp, c.border, toggleShape)
-        .clickable(role = Role.Button) { open = !open }
-        .semantics { contentDescription = detailsLabel; stateDescription = t(if (open) "markdown.collapse" else "markdown.expand") }
-        .testTag("project-details-toggle").padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (open) SettingsIonicons.ChevronDown else SettingsIonicons.ChevronForward, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
-        Text(detailsLabel, style = rnText(14, 600), color = c.text, modifier = Modifier.padding(start = 6.dp, end = 12.dp))
-        if (!open) Text(metadata.getString("summary"), style = rnText(12, 400, 16), color = c.secondaryText, textAlign = TextAlign.End, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).testTag("project-details-summary"))
-    }
-}
-
-
-@Composable
-private fun DetailsStatus(model: InboxViewModel, detail: ProjectDetail, metadata: JSONObject) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val archived = detail.readOnly
-    val enabled = !archived && !model.busy && model.failedAction == null
-    DetailsBlock(tag = "project-details-status") {
-        val status = if (archived) "archived" else status()
-        val (text, bg, border) = statusPalette(status)
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            DetailsLabel(t("projects.statusLabel"), Modifier.weight(1f))
-            val shape = Corners.controlShape
-            val label = metadata.getString("statusLabel")
-            Row(Modifier.clip(shape).background(bg).rnBorder(1.dp, border, shape).clickable(enabled = enabled && status != null, role = Role.Button) { statusMenu = !statusMenu }
-                .semantics { contentDescription = "${t("projects.statusLabel")}: $label"; if (archived) disabled() }
-                .testTag("project-status-picker").padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = rnText(12, 600), color = text)
-                Text("▾", style = rnText(12, 600), color = text, modifier = Modifier.padding(start = 6.dp))
-            }
-        }
-        if (statusMenu && !archived) {
-            val shape = Corners.controlShape
-            Column(Modifier.padding(top = 2.dp).fillMaxWidth().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)) {
-                for ((value, key) in PROJECT_STATUSES) {
-                    val (itemText, _, itemBorder) = statusPalette(value)
-                    Row(Modifier.fillMaxWidth().background(if (status == value) c.filterBg else Color.Transparent)
-                        .clickable(enabled = enabled, role = Role.Button) { setStatus(value) }.semantics { selected = status == value }
-                        .testTag("project-status-menu-item-$value").padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(itemBorder))
-                        Text(t(key), style = rnText(12, 600), color = itemText, modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            DetailsLabel(t("projects.projectTypeLabel"), Modifier.weight(1f))
-            HelpButton(t("projects.projectTypeHelpLabel")) {
-                help = t("projects.projectTypeHelpLabel") to "${t("projects.projectTypeHelpText")}\n\n${t("projects.perSectionTooltip")}"
-            }
-        }
-
-        Choices(PROJECT_FLOW_MODES, flowMode(), archived, enabled && flowMode() != null, "project-flow-mode-", ::setFlowMode)
-    }
-}
-
-
-@Composable
-private fun Choices(choices: List<Pair<String, String>>, current: String?, archived: Boolean, enabled: Boolean, tagPrefix: String, onPick: (String) -> Unit) {
-    val c = LocalTheme.current.colors
-    Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((value, key) in choices) {
-            val on = current == value
-            val shape = Corners.controlShape
-            Box(Modifier.weight(1f).fade(if (archived) 0.5f else 1f).heightIn(min = 36.dp).clip(shape).background(if (on) c.tint else c.inputBg)
-                .rnBorder(1.dp, if (on) c.tint else c.border, shape).clickable(enabled = enabled, role = Role.Button) { onPick(value) }
-                .semantics { selected = on }.testTag("$tagPrefix$value").padding(8.dp), contentAlignment = Alignment.Center) {
-                Text(t(key), style = rnText(12, 700), color = if (on) c.onTint else c.text, textAlign = TextAlign.Center)
-            }
-        }
-    }
-}
-
-
-@Composable
-private fun DetailsScope(model: InboxViewModel, detail: ProjectDetail, metadata: JSONObject) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val archived = detail.readOnly
-    val enabled = !archived && !model.busy && model.failedAction == null
-    DetailsBlock(tag = "project-details-scope") {
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            DetailsLabel(t("projects.sequentialScope"), Modifier.weight(1f))
-            HelpButton(t("projects.sequentialScopeHelpLabel")) { help = t("projects.sequentialScopeHelpLabel") to t("projects.sequentialScopeHelpText") }
-        }
-        val current = if (flow()?.menuText("sequentialScope") == "section") "section" else "project"
-        Choices(listOf("project" to "projects.sequentialAcrossSections", "section" to "projects.sequentialWithinSections"), current, archived,
-            enabled && flow() != null, "project-scope-") { setScope(it) }
-    }
-}
-
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DetailsSections(model: InboxViewModel, detail: ProjectDetail, metadata: JSONObject) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val archived = detail.readOnly
-    val enabled = !archived && !model.busy && model.failedAction == null
-    DetailsBlock(tag = "project-details-sections") {
-        val shown = metadata.menuObjects("sections")
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            DetailsLabel(t("projects.sectionsLabel"), Modifier.weight(1f))
-            if (!archived || shown.isNotEmpty()) {
-                SmallButton(t(if (shown.isNotEmpty()) "settings.manage" else "projects.addSection"), !model.busy && model.failedAction == null, "project-sections-button") { openSections() }
-            }
-        }
-        if (shown.isNotEmpty()) FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (section in shown) Text(section.getString("title"), style = rnText(12, 700), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clip(Corners.controlShape).background(c.inputBg).rnBorder(1.dp, c.border, Corners.controlShape).padding(horizontal = 10.dp, vertical = 6.dp))
-        }
-    }
-}
-
-
-@Composable
-private fun DetailsArea(model: InboxViewModel, detail: ProjectDetail, metadata: JSONObject) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val archived = detail.readOnly
-    val enabled = !archived && !model.busy && model.failedAction == null
-    LaunchedEffect(detail.projectId, detail.revision, model.busy) { if (!model.busy) readColor() }
-    val override = colorStored?.takeIf { !it.isNull("colorOverride") }?.getString("colorOverride")
-    DetailsBlock(tag = "project-details-area") {
-        MetadataRow(t("projects.color"), projectColorValue(colorStored, detail.projectId, t("projects.useAreaColor")) ?: "", enabled, "project-color-picker",
-            divider = false, swatch = override?.let(::coreColorOrNull)) { openAreas() }
-        val icon = model.projects?.row(detail.projectId)?.first?.icon
-        var picking by remember { mutableStateOf(false) }
-        MetadataRow(t("projects.icon"), "", enabled, "project-icon-picker", divider = true, glyph = icon ?: "folder") { picking = true }
-        if (picking) IconPickerSheet(t("projects.iconPickerTitle"), icon, { picking = false }) { model.setItemIcon("project", detail.projectId, it) }
-        MetadataRow(t("projects.areaLabel"), metadata.getString("areaLabel"), enabled, "project-area-picker", divider = true) { openAreas() }
-        MetadataRow(t("taskEdit.tagsLabel"), metadata.getString("tagsLabel"), enabled, "project-tag-picker", divider = true) { openTags() }
-    }
-}
-
-
-@Composable
-private fun DetailsDates(model: InboxViewModel, detail: ProjectDetail, metadata: JSONObject) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val archived = detail.readOnly
-    val enabled = !archived && !model.busy && model.failedAction == null
-    DetailsBlock(tag = "project-details-dates") {
-        for ((index, field) in PROJECT_DATE_FIELDS.withIndex()) {
-            if (field.first == "reviewAt") repeat()?.let { RepeatRow(model, it, enabled) }
-            val set = metadata.getBoolean("has${field.third}Date")
-            MetadataRow(t(field.second), metadata.getString("${field.third.replaceFirstChar { it.lowercase() }}DateLabel"), enabled,
-                "project-${field.third.lowercase()}-date-picker", divider = index > 0, clear = if (set) ({ setDate(field.first, null) }) else null) { openDate(field.first) }
-        }
-    }
-}
-
-
-@Composable
-private fun RepeatRow(model: InboxViewModel, stored: JSONObject, enabled: Boolean) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val shape = Corners.controlShape
-    val focus = LocalFocusManager.current
-    val editable = enabled && stored.getBoolean("canEdit")
-    val (count, unit) = shownRepeat(stored)
-    val label = t("recurrence.afterCompletion")
-    val unitLabel = t("recurrence.${unit}Unit")
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).hairline(c.border, top = true).padding(top = 8.dp).heightIn(min = 40.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        DetailsLabel(label, Modifier.padding(end = 12.dp))
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(count, { typeRepeat(count = it) }, enabled = editable, singleLine = true,
-                textStyle = rnText(13, 600).copy(color = c.text), cursorBrush = SolidColor(c.tint),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                modifier = Modifier.width(64.dp).fade(if (editable) 1f else 0.5f).heightIn(min = 34.dp).clip(shape).background(c.inputBg)
-                    .rnBorder(1.dp, c.border, shape).semantics { contentDescription = label }.testTag("project-repeat-after-count")
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                decorationBox = { field -> Box { if (count.isEmpty()) Text(t("settings.off"), style = rnText(13, 600), color = c.secondaryText); field() } })
-            Row(Modifier.weight(1f, fill = false).heightIn(min = 44.dp).fade(if (editable) 1f else 0.5f).clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)
-                .clickable(enabled = editable, role = Role.Button) { repeatMenu = !repeatMenu }
-                .semantics { contentDescription = t("recurrence.repeatEvery"); stateDescription = unitLabel }
-                .testTag("project-repeat-after-unit").padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(unitLabel, style = rnText(12, 600), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Icon(SettingsIonicons.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(14.dp))
-            }
-        }
-    }
-    if (repeatMenu && editable) {
-        Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape)) {
-            for (value in stored.getJSONArray("units").let { list -> List(list.length()) { list.getString(it) } }) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).background(if (value == unit) c.filterBg else Color.Transparent)
-                    .selectable(value == unit, role = Role.RadioButton) { typeRepeat(unit = value) }
-                    .testTag("project-repeat-after-unit-$value").padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(t("recurrence.${value}Unit"), style = rnText(12, 600), color = c.text)
-                }
-            }
-        }
-    }
-    if (stored.getBoolean("canEdit") && (repeatError != null || projectRepeatDirty(count, unit, savedRepeat(stored)))) {
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.CenterEnd) {
-            Box(Modifier.heightIn(min = 44.dp).fade(if (enabled) 1f else 0.5f).clip(shape).background(c.tint).rnBorder(1.dp, c.tint, shape)
-                .clickable(enabled = enabled, role = Role.Button) { focus.clearFocus(); saveRepeat() }.testTag("project-repeat-after-save")
-                .padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                Text(t("common.save"), style = rnText(13, 600), color = c.onTint)
-            }
-        }
-    }
-    repeatError?.let { key ->
-        Text(t(key), style = rnText(14, 400), color = c.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("project-repeat-error"))
-    }
-}
-
-
-@Composable
-private fun ProjectCalendarReference(model: InboxViewModel, projectId: String, archived: Boolean) = with(model.projectDetails) {
+internal fun ProjectCalendarReference(model: InboxViewModel, projectId: String, archived: Boolean) = with(model.projectDetails) {
     val c = LocalTheme.current.colors
     LaunchedEffect(projectId, model.project?.revision, model.busy) { if (!model.busy) readCalendarReference() }
     val ours = { options: JSONObject? -> options?.takeIf { it.getJSONObject("project").getString("id") == projectId } }
@@ -1282,15 +974,10 @@ private fun ProjectCalendarReference(model: InboxViewModel, projectId: String, a
     val refreshed = loaded?.takeIf { reference != null && storedCalendarReference(it) == storedCalendarReference(stored) }
     val enabled = idle && !archived
     val shape = Corners.controlShape
-    Column(Modifier.padding(vertical = 8.dp).fillMaxWidth().flatCard()
-        .testTag("project-calendar-reference").padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("project-calendar-reference").padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (stored != null && reference != null) {
             val shown = refreshed ?: stored
             val details = shown.getJSONObject("current")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Ionicons.CalendarOutline, null, tint = c.icon, modifier = Modifier.size(18.dp))
-                Text(t("projects.calendarTitle"), style = rnText(14, 600), color = c.text, modifier = Modifier.semantics { heading() })
-            }
             Text(t("projects.calendarScheduled"), style = rnText(12, 400), color = c.secondaryText)
             Text(details.getString("title"), style = rnText(14, 400), color = c.text, modifier = Modifier.testTag("project-calendar-title"))
             Text("${shown.getString("currentDateLabel")} · ${reference.getString("sourceName")}", style = rnText(12, 400), color = c.secondaryText,
@@ -1353,86 +1040,9 @@ private fun CalendarButton(label: String, enabled: Boolean, color: Color, tag: S
         .rnBorder(1.dp, LocalTheme.current.colors.border, shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag).padding(10.dp))
 }
 
-@Composable
-private fun ProjectNotes(model: InboxViewModel, projectId: String, archived: Boolean) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val context = LocalContext.current
-    val preview = notesPreview || archived
-    LaunchedEffect(projectId, model.project, notesExpanded, preview, notesDraft, model.busy) { if (notesExpanded && preview && !model.busy) readNotes() }
-    val link = { target: JSONObject ->
-        when (target.getString("kind")) {
-            "external" -> openExternalLink(context, target.getString("href")) { outcome -> model.anyTime({ it.logLinkHandoff(outcome, "markdown") }, {}) }
-            "task" -> model.openEditor(target.getString("id"), "view")
-            "project" -> model.openProject(target.getString("id"))
-            else -> Unit
-        }
-        Unit
-    }
-    DetailsBlock(vertical = 8, tag = "project-details-notes") {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${if (notesExpanded) "▾" else "▸"} ${t("project.notes")}", style = rnText(14, 600), color = c.text,
-                modifier = Modifier.weight(1f).clickable(role = Role.Button) { if (notesExpanded) notesPreview = false; notesExpanded = !notesExpanded }
-                    .testTag("project-notes-toggle").padding(vertical = 8.dp))
-            if (notesExpanded) {
-
-                SmallButton(t(if (notesPreview) "markdown.edit" else "markdown.preview"), !archived, "project-notes-mode") { notesPreview = !notesPreview }
-                val expand = t("markdown.expand")
-                Box(Modifier.padding(start = 8.dp).size(30.dp).fade(if (archived) 0.5f else 1f).clickable(enabled = !archived, role = Role.Button) { notesFullscreen = true }
-                    .semantics { contentDescription = expand }, contentAlignment = Alignment.Center) {
-                    Icon(Ionicons.ExpandOutline, null, tint = c.tint, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-        if (!notesExpanded) return@DetailsBlock
-        val shape = Corners.controlShape
-        if (preview) Box(Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape).padding(12.dp)
-            .testTag("project-notes-preview")) {
-            notesView?.takeIf { it.getString("projectId") == projectId }?.let { MarkdownBlocks(it.menuObjects("blocks"), it.getJSONObject("markdownLabels"), link) }
-        } else NotesField(model, Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 100.dp), Corners.controlShape, 14, 10) { !notesPreview }
-    }
-    if (notesFullscreen && !archived) NotesFullscreen(model, model.projects?.title(projectId).orEmpty(), link)
-}
-
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable
-private fun NotesField(model: InboxViewModel, modifier: Modifier, shape: RoundedCornerShape, size: Int, inner: Int, storeOnBlur: () -> Boolean) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val placeholder = t("projects.notesPlaceholder")
-    var focused by remember { mutableStateOf(false) }
-    val value = notesDraft ?: storedNotes()
-
-    val reveal = remember { BringIntoViewRequester() }
-    val keyboard = WindowInsets.isImeVisible
-    LaunchedEffect(focused, keyboard, value.length) { if (focused) { delay(150); reveal.bringIntoView() } }
-    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
-    val assist = rememberMarkdownAssist(model, pairs = false, null)
-    val rewrite = { next: TextFieldValue -> field = next; notesDraft = next.text }
-    MarkdownReferenceList(assist, field, focused, rewrite)
-    BasicTextField(field, { typed ->
-        val before = field
-        field = typed
-        if (typed.text != value) notesDraft = typed.text
-        assist.changed(before, typed, { field }, rewrite)
-    }, enabled = raw != null && !model.busy && model.failedAction == null,
-        textStyle = rnText(size, 400, if (size == 16) 24 else null).copy(color = c.text), cursorBrush = SolidColor(c.tint), onTextLayout = assist.textLayout,
-        modifier = modifier.bringIntoViewRequester(reveal).semantics { contentDescription = t("project.notes") }.testTag("project-notes-input").onFocusChanged { state ->
-
-            if (focused && !state.isFocused && storeOnBlur()) commitNotes()
-            focused = state.isFocused
-        },
-        decorationBox = { field ->
-            Box(Modifier.clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).padding(inner.dp)) {
-                if (value.isEmpty()) Text(placeholder, style = rnText(size, 400), color = c.secondaryText)
-                Box(assist.textBox) { field() }
-            }
-        })
-}
-
 
 @Composable
-private fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSONObject) -> Unit) = with(model.projectDetails) {
+internal fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSONObject) -> Unit) = with(model.projectDetails) {
     val c = LocalTheme.current.colors
     var editing by remember { mutableStateOf(true) }
     val close = { commitNotes(); notesFullscreen = false }
@@ -1457,7 +1067,7 @@ private fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSONO
             if (editing) {
                 val shape = Corners.controlShape
 
-                MarkdownInput(draft, store, raw != null && !model.busy && model.failedAction == null, t("projects.notesPlaceholder"), t("project.notes"),
+                MarkdownInput(draft, store, raw != null && model.failedAction == null, t("projects.notesPlaceholder"), t("project.notes"),
                     rnText(16, 400, 24).copy(color = c.text), Modifier.padding(16.dp).fillMaxWidth().weight(1f).testTag("project-notes-input"),
                     { field -> Box(Modifier.fillMaxSize().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).padding(16.dp)) { field() } },
                     onBlur = { if (editing && notesFullscreen) commitNotes() }, assist = rememberMarkdownAssist(model, pairs = true, null))
@@ -1474,6 +1084,17 @@ private fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSONO
             }
         }
     }
+}
+
+
+@Composable
+internal fun SmallButton(label: String, enabled: Boolean, tag: String? = null, color: Color = LocalTheme.current.colors.tint,
+                         modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = LocalTheme.current.colors
+    val shape = Corners.controlShape
+    Text(label, style = rnText(12, 700), color = color, modifier = modifier.fade(if (enabled) 1f else 0.5f).clip(shape).background(c.cardBg)
+        .rnBorder(1.dp, c.border, shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .then(if (tag != null) Modifier.testTag(tag) else Modifier).padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
 
@@ -1508,12 +1129,17 @@ internal fun PickerCard(title: String, dismiss: () -> Unit, tag: String, content
 fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
     val c = LocalTheme.current.colors
     LaunchedEffect(model.project, model.busy) { if (!model.busy) { readTags(); readSections() } }
-    help?.let { (title, text) ->
-        ThemedAlert(title, text) { help = null }
-    }
     areaPicker?.let { options ->
         PickerCard(t("projects.areaLabel"), ::closeAreas, "project-area-sheet") {
-            Text(t("projects.color"), style = rnText(14, 600), color = c.secondaryText)
+            projectId?.let { id -> AreaRow(t("areas.new"), null, muted = true, tag = "project-area-new") { closeAreas(); model.openNewArea(id) } }
+            AreaRow(options.getString("noAreaLabel"), null) { setArea(null) }
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                for (area in options.menuObjects("areas")) AreaRow(area.getString("label"), area) { setArea(area) }
+            }
+        }
+    }
+    colorPicker?.let { options ->
+        PickerCard(t("projects.color"), { colorPicker = null }, "project-color-sheet") {
             TextButton(onClick = { setColor(null) }, enabled = !model.busy,
                 modifier = Modifier.semantics { selected = options.isNull("colorOverride") }.testTag("project-color-area")) {
                 Text(t("projects.useAreaColor"))
@@ -1531,11 +1157,6 @@ fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
                         if (chosen) Text("✓", color = c.text, style = rnText(16, 600))
                     }
                 }
-            }
-            projectId?.let { id -> AreaRow(t("areas.new"), null, muted = true, tag = "project-area-new") { closeAreas(); model.openNewArea(id) } }
-            AreaRow(options.getString("noAreaLabel"), null) { setArea(null) }
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                for (area in options.menuObjects("areas")) AreaRow(area.getString("label"), area) { setArea(area) }
             }
         }
     }
@@ -1568,14 +1189,39 @@ fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
             }
         }
     }
-    if (calendarPicker) BackHandler { closeCalendarReference() }
     datePicker?.let { (field, options) ->
         val picker = options.getJSONObject("picker")
-        DayPickerDialog(picker.getString("date"), ::closeDate) { day -> setDate(field, day, if (field == "reviewAt") picker.getString("instant") else null) }
+        val (_, label, suffix) = PROJECT_DATE_FIELDS.first { it.first == field }
+        val set = model.project?.metadata?.optBoolean("has${suffix}Date") == true
+        PickerSheet(t(label), ::closeDate, clear = { setDate(field, null) }, canClear = set) {
+            MonthGrid(if (set) picker.getString("date") else null, options.getString("today"), idle, options.getInt("weekStart")) { day ->
+                setDate(field, day, if (field == "reviewAt") picker.getString("instant") else null)
+            }
+        }
     }
     sections?.let { options -> SectionManager(model, options) }
-    if (actionsOpen) ProjectActionsSheet(model)
-    if (viewOptionsOpen) ViewOptionsSheet(model)
+    if (actionsOpen) ProjectMenuSheet(model)
+    projectId?.let { ProjectMenuPickers(model, it) }
+    headingMenu?.let { (sectionId, options) -> ProjectHeadingSheet(model, sectionId, options) }
+    sectionDraft?.let { ProjectSectionEditor(model, it) }
+    sectionArchive?.let { (section, revision) ->
+        ThemedAlert(section.getString("title"), t("things.archiveHeadingConfirm"), listOf(
+            AlertButton(t("common.cancel"), "cancel") { sectionArchive = null },
+            AlertButton(t("things.archiveHeading"), "destructive") { archiveHeading(section.getString("id"), revision) },
+        )) { sectionArchive = null }
+    }
+    sectionDelete?.let { section ->
+        ThemedAlert(section.getString("title"), t("projects.deleteSectionConfirm"), listOf(
+            AlertButton(t("common.cancel"), "cancel") { sectionDelete = null },
+            AlertButton(t("common.delete"), "destructive") { deleteSection(section.getString("id")) },
+        )) { sectionDelete = null }
+    }
+    completion?.let { asked ->
+        ThemedAlert(asked.getString("title"), asked.getString("confirm"), listOf(
+            AlertButton(t("common.cancel"), "cancel") { completion = null },
+            AlertButton(t("projects.complete"), "default") { lifecycle("complete") },
+        )) { completion = null }
+    }
 
     listFilterSheet?.let { open ->
         model.project?.listFilters?.let { view ->
@@ -1599,43 +1245,6 @@ fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
             AlertButton(t("common.cancel"), "cancel") { actionConfirm = null },
             AlertButton(confirm, "destructive") { if (cancel) lifecycle("cancel") else delete() },
         )) { actionConfirm = null }
-    }
-}
-
-
-@Composable
-private fun ProjectActionsSheet(model: InboxViewModel) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val archived = model.project?.readOnly == true
-    val idle = !model.busy && model.failedAction == null
-    Overlay({ actionsOpen = false }, outsideCloses = false) {
-        val shape = Corners.floatingShape
-        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
-            .pointerInput(Unit) { detectTapGestures { } }.padding(14.dp).testTag("project-actions-sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t("projects.actionsLabel"), style = rnText(17, 800), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
-                val close = t("common.close")
-                Box(Modifier.size(34.dp).clickable(role = Role.Button) { actionsOpen = false }.semantics { contentDescription = close },
-                    contentAlignment = Alignment.Center) { Icon(Ionicons.Close, null, tint = c.secondaryText, modifier = Modifier.size(20.dp)) }
-            }
-            val listShape = Corners.controlShape
-            Column(Modifier.fillMaxWidth().clip(listShape).rnBorder(1.dp, c.border, listShape)) {
-                ProjectOptionRow(SettingsIonicons.CopyOutline, t("projects.duplicate"), "project-duplicate-button", idle) { duplicate() }
-
-                convertRow?.let { row ->
-                    ProjectOptionRow(Ionicons.FolderOpenOutline, row.getString("label"), "project-convert-to-section-button",
-                        idle && row.getBoolean("eligible"), row.menuText("blocked")) { startConvert() }
-                }
-                if (archived) ProjectOptionRow(SettingsIonicons.RefreshOutline, t("projects.reactivate"), "project-reactivate-button", idle) { lifecycle("reactivate") }
-                else ProjectOptionRow(Ionicons.ArchiveOutline, t("projects.complete"), "project-archive-button", idle, t("projects.archiveHelp")) { lifecycle("complete") }
-                if (!archived) ProjectOptionRow(Ionicons.CloseCircleOutline, t("projects.cancel"), "project-cancel-button", idle, danger = true) {
-                    actionsOpen = false; actionConfirm = "cancel"
-                }
-                ProjectOptionRow(SettingsIonicons.TrashOutline, t("common.delete"), "project-delete-button", idle, danger = true) {
-                    actionsOpen = false; actionConfirm = "delete"
-                }
-            }
-        }
     }
 }
 
@@ -1734,52 +1343,6 @@ private fun SectionMoveSheet(model: InboxViewModel, options: JSONObject) = with(
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                 ConvertButton(words.getString("cancel"), idle) { closeSectionMove() }
                 ConvertButton(words.getString("move"), idle && preview != null, "project-section-move-confirm") { moveSectionToProjectNow() }
-            }
-        }
-    }
-}
-
-
-@Composable
-private fun ViewOptionsSheet(model: InboxViewModel) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-    val archived = model.project?.readOnly == true
-    val idle = !model.busy && model.failedAction == null
-    Overlay({ viewOptionsOpen = false }, outsideCloses = false) {
-        val shape = Corners.floatingShape
-        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
-            .pointerInput(Unit) { detectTapGestures { } }.padding(14.dp).testTag("project-view-options-sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t("taskEdit.moreOptions"), style = rnText(17, 800), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
-                val close = t("common.close")
-                Box(Modifier.size(34.dp).clickable(role = Role.Button) { viewOptionsOpen = false }.semantics { contentDescription = close },
-                    contentAlignment = Alignment.Center) { Icon(Ionicons.Close, null, tint = c.secondaryText, modifier = Modifier.size(20.dp)) }
-            }
-            val listShape = Corners.controlShape
-            Column(Modifier.fillMaxWidth().clip(listShape).rnBorder(1.dp, c.border, listShape)) {
-
-                model.project?.listFilters?.getJSONObject("filters")?.let { filters ->
-                    val active = filters.optInt("activeCount")
-                    ProjectOptionRow(Ionicons.FilterOutline, t("filters.label"), "project-view-filter-option", idle,
-                        value = active.takeIf { it > 0 }?.toString(), selected = active > 0) { openFilters() }
-                }
-                sort?.let { options ->
-                    val current = options.menuObjects("choices").firstOrNull { it.getBoolean("selected") }?.getString("label")
-                    ProjectOptionRow(Ionicons.SwapVerticalOutline, options.getString("label"), "project-view-sort-option", idle && !archived,
-                        if (archived) t("projects.reactivate") else null, value = current, selected = customSort) { viewOptionsOpen = false; sortOpen = true }
-                }
-                model.project?.controls?.takeIf { !archived }?.let { controls ->
-                    val on = controls.getBoolean("showCompleted")
-                    ProjectOptionRow(if (on) SettingsIonicons.EyeOutline else SettingsIonicons.EyeOffOutline, controls.getString("label"), "project-view-completed-option",
-                        idle, selected = on) { viewOptionsOpen = false; model.showProjectCompleted(!on) }
-
-                    if (controls.optBoolean("hasReorderTargets") || reorderMode) {
-                        val off = customSort && !reorderMode
-                        ProjectOptionRow(if (reorderMode) Ionicons.CheckmarkCircleOutline else Ionicons.ListOutline,
-                            t(if (reorderMode) "common.done" else "projects.reorderTasks"), "project-view-reorder-option", idle && !off,
-                            if (off) t("projects.reorderNeedsDefaultSort") else null, selected = reorderMode) { toggleReorder() }
-                    }
-                }
             }
         }
     }
@@ -1997,33 +1560,11 @@ private fun dropTarget(info: LazyListLayoutInfo, from: Int, top: Float, size: Fl
 
 
 @Composable
-private fun ProjectOptionRow(icon: ImageVector, label: String, tag: String, enabled: Boolean, description: String? = null, danger: Boolean = false,
-                             value: String? = null, selected: Boolean = false, onClick: () -> Unit) {
-    val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).fade(if (enabled) 1f else 0.45f).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .semantics { this.selected = selected }.hairline(c.border, top = false).padding(horizontal = 12.dp, vertical = 9.dp).testTag(tag),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(32.dp).clip(Corners.controlShape).background(if (selected) c.tint.copy(alpha = 0x20 / 255f) else c.filterBg),
-            contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (danger) c.danger else if (selected) c.tint else c.secondaryText, modifier = Modifier.size(19.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = rnText(14, 700), color = if (danger) c.danger else c.text)
-            description?.let { Text(it, style = rnText(11, 400, 15), color = c.secondaryText) }
-        }
-        value?.let { Text(it, style = rnText(12, 600), color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) }
-        if (selected) Icon(SettingsIonicons.Checkmark, null, tint = c.tint, modifier = Modifier.size(18.dp))
-    }
-}
-
-
-@Composable
 private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(model.projectDetails) {
     val theme = LocalTheme.current
     val c = theme.colors
     val canManage = options.getJSONObject("project").getString("status") != "archived"
     val idle = !model.busy && model.failedAction == null
-    var archive by remember(options) { mutableStateOf<JSONObject?>(null) }
     val title = t("projects.sectionsLabel")
     Overlay(::closeSections, outsideCloses = false) {
         val shape = Corners.floatingShape
@@ -2045,32 +1586,6 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
                 }
             }
             val rows = options.menuObjects("sections")
-            sectionDraft?.takeIf { canManage }?.let { draft ->
-                val editorShape = Corners.controlShape
-                Column(Modifier.fillMaxWidth().clip(editorShape).background(c.filterBg).rnBorder(1.dp, c.border, editorShape).padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text((if (draft.sectionId != null) title else t("projects.addSection")).uppercase(), style = rnText(12, 700), color = c.secondaryText)
-                    val inputShape = Corners.controlShape
-                    val placeholder = t("projects.sectionPlaceholder")
-                    BasicTextField(draft.title, { sectionDraft = draft.copy(title = it) }, singleLine = true, textStyle = rnText(16, 400).copy(color = c.text),
-                        cursorBrush = SolidColor(c.tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { saveSection() }),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }.testTag("project-section-title-input"),
-                        decorationBox = { field ->
-                            Box(Modifier.clip(inputShape).background(c.inputBg).rnBorder(1.dp, c.border, inputShape).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                if (draft.title.isEmpty()) Text(placeholder, style = rnText(16, 400), color = c.secondaryText)
-                                field()
-                            }
-                        })
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        SmallButton(t("common.cancel"), true, color = c.secondaryText) { sectionDraft = null }
-                        val save = draft.title.isNotBlank() && idle
-                        val saveShape = Corners.controlShape
-                        Text(t("common.save"), style = rnText(14, 700), color = theme.filledText, modifier = Modifier.fade(if (save) 1f else 0.5f).clip(saveShape)
-                            .background(theme.filledBg).clickable(enabled = save, role = Role.Button) { saveSection() }.testTag("project-section-save-button")
-                            .padding(horizontal = 10.dp, vertical = 8.dp))
-                    }
-                }
-            }
             if (rows.isEmpty()) {
                 val emptyShape = Corners.controlShape
                 Text(t("common.none"), style = rnText(13, 400), color = c.secondaryText, modifier = Modifier.fillMaxWidth().clip(emptyShape).background(c.filterBg)
@@ -2092,7 +1607,7 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
                                         val label = "${t(key)}: $name"
                                         val iconShape = Corners.controlShape
                                         Box(Modifier.padding(end = 4.dp).size(30.dp).fade(if (can) 1f else 0.4f).clip(iconShape).background(c.cardBg).rnBorder(1.dp, c.border, iconShape)
-                                            .clickable(enabled = can, role = Role.Button) { moveSection(id, direction) }.semantics { contentDescription = label }
+                                            .clickable(enabled = can, role = Role.Button) { moveSection(id, direction, options) }.semantics { contentDescription = label }
                                             .testTag("project-section-move-$direction-$id"), contentAlignment = Alignment.Center) {
                                             Icon(icon, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
                                         }
@@ -2111,7 +1626,7 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
                                     SmallButton(t("common.edit"), idle, "project-section-edit-$id") { sectionDraft = SectionDraft(id, name) }
                                     SmallButton(t("projects.moveSectionToProject"), idle, "project-section-move-project-$id") { startSectionMove(id) }
                                     SmallButton(t("projects.convertSectionToProject"), idle, "project-section-convert-project-$id") { convertSectionToProject(id) }
-                                    SmallButton(t("things.archiveHeading"), idle, "project-section-archive-$id") { archive = section }
+                                    SmallButton(t("things.archiveHeading"), idle, "project-section-archive-$id") { sectionArchive = section to options.getString("revision") }
                                     SmallButton(t("common.delete"), idle, "project-section-delete-$id", color = c.danger) { sectionDelete = section }
                                 }
                             }
@@ -2121,40 +1636,6 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
             }
         }
     }
-    archive?.let { section ->
-        ThemedAlert(section.getString("title"), t("things.archiveHeadingConfirm"), listOf(
-            AlertButton(t("common.cancel"), "cancel") { archive = null },
-            AlertButton(t("things.archiveHeading"), "destructive") {
-                archive = null
-                archiveHeading(section.getString("id"), options.getString("revision"))
-            },
-        )) { archive = null }
-    }
-    sectionDelete?.let { section ->
-        ThemedAlert(title, t("projects.deleteSectionConfirm"), listOf(
-            AlertButton(t("common.cancel"), "cancel") { sectionDelete = null },
-            AlertButton(t("common.delete"), "destructive") { deleteSection(section.getString("id")) },
-        )) { sectionDelete = null }
-    }
-}
-
-
-@Composable
-fun ProjectTitleField(model: InboxViewModel, stored: String, archived: Boolean, modifier: Modifier) = with(model.projectDetails) {
-    val c = LocalTheme.current.colors
-
-    LaunchedEffect(stored, titleDraft) { if (titleDraft == stored) titleDraft = null }
-    LaunchedEffect(projectId) { sawTitle(stored) }
-    val text = titleDraft ?: stored
-    var focused by remember { mutableStateOf(false) }
-    val commit = { commitTitle(stored) }
-    BasicTextField(text, { titleDraft = it }, singleLine = true, enabled = !archived && !model.busy && model.failedAction == null,
-        textStyle = rnText(18, 700).copy(color = c.text), cursorBrush = SolidColor(c.tint),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { commit() }),
-        modifier = modifier.semantics { heading() }.testTag("project-title-input").onFocusChanged { state ->
-            if (focused && !state.isFocused) commit()
-            focused = state.isFocused
-        })
 }
 
 
