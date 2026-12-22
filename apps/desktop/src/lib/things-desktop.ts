@@ -28,6 +28,8 @@ export const desktopDestinations: Record<string, string> = {
 const listShortcuts: Record<string, string> = {
     newTask: 'Cmd+N',
     newHeading: 'Cmd+Shift+N',
+    headingSelection: 'Cmd+Alt+Shift+N',
+    toggleLater: 'Cmd+Shift+E',
     selectAll: 'Cmd+A',
     duplicate: 'Cmd+D',
     when: 'Cmd+S',
@@ -55,6 +57,8 @@ export const desktopShortcuts: Record<string, string> = {
     find: 'Cmd+F',
     fullSearch: 'Cmd+Shift+F',
     tags: 'Cmd+Shift+T',
+    repeat: 'Cmd+Shift+R',
+    checklist: 'Cmd+Shift+C',
     ...listShortcuts,
 };
 
@@ -65,6 +69,8 @@ const menuLabels: Record<string, string> = {
     somedayTask: 'desktop.someday',
     tags: 'nav.contexts',
     delete: 'common.delete',
+    restore: 'trash.restore',
+    reactivate: 'projects.reactivate',
     shortcuts: 'keybindings.helpTitle',
     sidebar: 'keybindings.toggleSidebar',
 };

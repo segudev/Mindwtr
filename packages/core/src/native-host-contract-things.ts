@@ -45,7 +45,7 @@ type FindRow = ThingsFindEntry & {
 };
 
 const kindLabels = {
-    list: en['taskEdit.tab.list'], area: en['things.area'], project: en['search.resultProject'],
+    heading: en['things.heading'], list: en['taskEdit.tab.list'], area: en['things.area'], project: en['search.resultProject'],
     task: en['search.resultTask'], tag: en['things.tag'], search: en['search.title'],
 };
 

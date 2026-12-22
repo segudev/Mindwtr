@@ -1,3 +1,4 @@
+import { cancelListTask } from './things/things-lists';
 import { dispatchThingsCommand, listenThingsCommands } from '../lib/things-desktop';
 import { isEditableManualSyncShortcutTarget } from '../lib/manual-sync-shortcut';
 import { ThingsRow } from './things/ThingsRow';
@@ -892,7 +893,7 @@ export const TaskItem = memo(function TaskItem({
             return;
         }
         return listenThingsCommands(command => {
-            if (!['tags', 'repeat', 'convert'].includes(command) || editingTaskId
+            if (!['tags', 'repeat', 'checklist', 'convert'].includes(command) || editingTaskId
                 || isEditableManualSyncShortcutTarget(document.activeElement)
                 || document.querySelector('[aria-modal="true"],[role="menu"],.things-find,.things-composer')
                 || taskRootRef.current?.closest('[data-things-list="history"]')) return;
@@ -973,10 +974,11 @@ export const TaskItem = memo(function TaskItem({
         deleteTaskWithUndo(task.id, { t, onBeforeDelete: closeQuickEditSession });
     }, [closeQuickEditSession, t, task.id]);
     const handleTaskCompleted = useCallback((previousStatus: TaskStatus, wasFocusedToday: boolean) => {
+        const completed = useTaskStore.getState()._tasksById.get(task.id);
         const undo = registerUndoableAction(() => {
             const status = useTaskStore.getState()._allTasks.find(({ id }) => id === task.id)?.status;
             if (thingsRow && status !== 'done' && status !== 'archived') return;
-            void undoTaskCompletion(task.id, previousStatus, wasFocusedToday)
+            void undoTaskCompletion(task.id, previousStatus, wasFocusedToday, { expected: completed })
                 .catch((error) => reportError('Failed to undo task completion', error));
         });
         if (undoNotificationsEnabled) {
@@ -1690,7 +1692,7 @@ export const TaskItem = memo(function TaskItem({
                                 onComplete={cancel => {
                                     if (onThingsUncheck) onThingsUncheck();
                                     else if (task.status === 'done' || task.status === 'archived') displayActions.onStatusChange('next');
-                                    else if (cancel) void useTaskStore.getState().cancelTask(task.id);
+                                    else if (cancel) void cancelListTask(task.id, t);
                                     else displayActions.onStatusChange('done');
                                 }}
                                 onEdit={startEditing} onToggleSelect={onToggleSelect}

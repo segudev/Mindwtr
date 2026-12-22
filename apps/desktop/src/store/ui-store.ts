@@ -251,6 +251,7 @@ interface UiState {
     };
     setBoardFilters: (partial: Partial<UiState['boardFilters']>) => void;
     projectView: {
+        scrollToHeading?: string;
         selectedProjectId: string | null;
     };
     setProjectView: (partial: Partial<UiState['projectView']>) => void;

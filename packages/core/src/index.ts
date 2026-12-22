@@ -185,6 +185,7 @@ export * from './things-progress';
 export * from './things-reorder';
 export { getThingsGroupDefaults, type ThingsInsertion } from './things-insertion';
 export * from './things-find';
+export * from './things-project-undo';
 export * from './area-filter';
 export * from './area-utils';
 export { areaOrderIdsForIntent, sortAreasForOrderDisplay, type AreaOrderIntent } from './area-ordering';

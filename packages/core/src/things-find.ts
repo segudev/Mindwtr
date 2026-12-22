@@ -6,10 +6,10 @@ import { foldLatinDiacritics } from './task-similarity';
 import { normalizeTaxonomyToken } from './taxonomy-catalog';
 import { createThingsListContext, isTaskInThingsList, type ThingsList, type ThingsListContext } from './things-lists';
 import { isTaskFinished } from './task-status';
-import type { AppSettings, Area, Project, Task } from './types';
+import type { AppSettings, Area, Project, Section, Task } from './types';
 
 export type ThingsFindEntry = {
-    kind: 'list' | 'area' | 'project' | 'tag' | 'task' | 'search';
+    kind: 'list' | 'area' | 'project' | 'heading' | 'tag' | 'task' | 'search';
     id: string;
     title: string;
     subtitle: string;
@@ -20,6 +20,7 @@ export type ThingsFindInput = {
     tasks: readonly Task[];
     areas: readonly Area[];
     projects: readonly Project[];
+    sections?: readonly Section[];
     settings?: AppSettings;
     limit?: number;
 };
@@ -77,6 +78,11 @@ export function thingsQuickFind(input: ThingsFindInput, now: Date): ThingsFindEn
         if (!matched) continue;
         const area = project.areaId && areaNames.get(project.areaId);
         add('project', project.id, project.title, area || en['taskEdit.projectLabel']);
+    }
+
+    for (const section of input.sections ?? []) {
+        const project = byId.get(section.projectId);
+        if (project && !section.deletedAt) add('heading', section.id, section.title, project.title);
     }
 
     const deletedProjectIds = new Set(input.projects.filter(project => project.deletedAt || project.purgedAt).map(project => project.id));

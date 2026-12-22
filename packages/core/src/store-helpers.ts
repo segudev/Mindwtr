@@ -33,6 +33,11 @@ import { mapPass, runToEnd, type CooperativePass } from './cooperative';
 
 const hasOwnField = (value: object, field: PropertyKey): boolean => Object.prototype.hasOwnProperty.call(value, field);
 
+type Revision = { rev?: number; revBy?: string; updatedAt: string };
+
+export const sameRevision = (row: Revision | undefined, expected: Revision): boolean =>
+    row?.rev === expected.rev && row?.revBy === expected.revBy && row?.updatedAt === expected.updatedAt;
+
 export { MAX_SYNC_REVISION, normalizeRevision, nextRevision } from './sync-revision';
 
 type EntityWithId = { id: string };

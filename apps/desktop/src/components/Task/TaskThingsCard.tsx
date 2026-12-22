@@ -96,7 +96,7 @@ export function TaskThingsCard({
     const taskReminderDefault = useTaskStore(s => s.settings.taskReminderDefault);
     const titleRef = useRef<HTMLInputElement | null>(null);
     const notesRef = useRef<HTMLTextAreaElement | null>(null);
-    const [showRepeat, setShowRepeat] = useState(false);
+    const [showRepeat, setShowRepeat] = useState(creating && !!draft.recurrence);
     const [opening, setOpening] = useState(true);
     const [requestedField, setRequestedField] = useState<CardFieldId>();
     const [openedFields, setOpenedFields] = useState<Set<CardFieldId>>(() => {
@@ -149,18 +149,24 @@ export function TaskThingsCard({
         return listenThingsCommands(command => {
             if (document.querySelector('[aria-modal="true"],.things-find,[role="menu"]')) return;
             if (command === 'when' || command === 'deadline') setDatePopover(command);
-            if (command === 'repeat' && !creating) setShowRepeat(true);
+            if (command === 'repeat') setShowRepeat(true);
+            if (command === 'checklist') openField('checklist');
             if (command === 'tags') {
                 openField('tags');
                 titleRef.current?.closest('[data-task-things-card]')?.querySelector<HTMLInputElement>('[data-task-card-field="tags"] input')?.focus();
             }
         });
-    }, [creating]);
+    }, []);
 
     const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (isImeComposing(event) || event.defaultPrevented) return;
         if (thingsDesktop && event.metaKey && !event.altKey && !event.ctrlKey) {
             const key = event.code;
+            if (event.shiftKey && key === 'KeyR') {
+                event.preventDefault();
+                setShowRepeat(true);
+                return;
+            }
             const field = event.shiftKey && key === 'KeyC' ? 'checklist' : event.shiftKey && key === 'KeyT' ? 'tags' : null;
             if (field) {
                 event.preventDefault();

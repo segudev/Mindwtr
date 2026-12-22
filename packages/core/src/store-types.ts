@@ -685,7 +685,7 @@ export interface TaskStore {
         | { success: false; reason: 'conflict' | 'save-failed' | 'invalid'; error: string }>;
 
     addSection: (projectId: string, title: string, initialProps?: Partial<Section>,
-        split?: { sectionId?: string; taskIds: string[] }) => Promise<Section | null>;
+        split?: { sectionId?: string; taskIds: string[]; selection?: Task[] }) => Promise<Section | null>;
 
     updateSection: (id: string, updates: Partial<Section>) => Promise<StoreActionResult>;
 

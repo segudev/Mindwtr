@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { undoTaskCompletion, type Task } from '@mindwtr/core';
+import { createTaskCancellationUndo, undoTaskCompletion, type Task } from '@mindwtr/core';
 import { reportError } from '../../lib/report-error';
 import { getTaskCompletionLingerMs } from '../../lib/task-completion-linger';
 
@@ -124,7 +124,12 @@ export function useLingeringTasks(tasks: Task[], listKey: string) {
         live: (task: Task) => before.get(task.id) === task ? tasks.find(({ id }) => id === task.id) ?? task : task,
         undo: (id: string) => {
             const task = before.get(id);
-            return task && (() => void undoTaskCompletion(id, task.status, task.isFocusedToday === true)
+            const expected = task && tasks.find(item => item.id === id);
+            if (task && expected?.cancelledAt) {
+                const restore = createTaskCancellationUndo(task, expected.cancelledAt);
+                return () => void restore().catch(error => reportError('Failed to undo cancellation', error));
+            }
+            return task && (() => void undoTaskCompletion(id, task.status, task.isFocusedToday === true, { expected })
                 .catch(error => reportError('Failed to undo task completion', error)));
         },
     };
@@ -149,14 +154,14 @@ function resize(element: HTMLElement, from: Keyframe, to: Keyframe, options: Key
 }
 
 export function useListMotion(rootRef: RefObject<HTMLElement | null>, listKey: string) {
-    const seen = useRef<{ listKey: string; items: { element: HTMLElement; parent: HTMLElement; id: string }[] }>(undefined);
+    const seen = useRef<{ listKey: string; items: { element: HTMLElement; parent: HTMLElement; id: string; top: number }[] }>(undefined);
 
     useLayoutEffect(() => {
         const root = rootRef.current;
         if (!root) return;
         const before = seen.current;
         const items = [...root.querySelectorAll<HTMLElement>(LIST_ITEMS)]
-            .map(element => ({ element, parent: element.parentElement!, id: itemId(element) }));
+            .map(element => ({ element, parent: element.parentElement!, id: itemId(element), top: element.offsetTop }));
         seen.current = { listKey, items };
         const sameList = before?.listKey === listKey;
         if (!sameList) root.querySelectorAll('[data-things-ghost-id]').forEach(ghost => ghost.remove());
@@ -169,6 +174,16 @@ export function useListMotion(rootRef: RefObject<HTMLElement | null>, listKey: s
             !known.has(element) && (known.has(parent) || !parent.matches('.things-group')));
         if (removed.length + added.length > MAX_LIST_CHANGES) return;
 
+        if (!removed.length && !added.length) {
+            if (items.every(({ element }, index) => element === before.items[index]?.element)) return;
+            const positions = new Map(before.items.map(item => [item.element, item]));
+            for (const { element, parent, top } of items) {
+                const previous = positions.get(element);
+                if (previous?.parent !== parent || !element.dataset.taskId || previous.top === top) continue;
+                element.animate([{ transform: 'translateY(' + (previous.top - top) + 'px)' }, { transform: 'none' }], options);
+            }
+            return;
+        }
         for (const { element, parent, id } of removed) {
             const siblings = before.items.filter(item => item.parent === parent).map(item => item.element);
             const at = siblings.indexOf(element);

@@ -3,6 +3,7 @@ import { formatI18nTemplate, translateWithFallback } from './i18n';
 import { logInfo } from './logger';
 import { useTaskStore } from './store';
 import { logStaleWriteRefused } from './store-latest-updates';
+import { sameRevision } from './store-helpers';
 import { runStoreCommand } from './store-write-gate';
 import type { Task, TaskStatus } from './types';
 
@@ -44,7 +45,7 @@ export function undoTaskCompletion(
     taskId: string,
     previousStatus: TaskStatus,
     wasFocusedToday: boolean,
-    options: { restoreUpdates?: Partial<Task> } = {},
+    options: { restoreUpdates?: Partial<Task>; expected?: Task } = {},
 ): Promise<void> {
     return runStoreCommand(() => undoTaskCompletionNow(taskId, previousStatus, wasFocusedToday, options));
 }
@@ -53,11 +54,12 @@ async function undoTaskCompletionNow(
     taskId: string,
     previousStatus: TaskStatus,
     wasFocusedToday: boolean,
-    options: { restoreUpdates?: Partial<Task> },
+    options: { restoreUpdates?: Partial<Task>; expected?: Task },
 ): Promise<void> {
     if (options.restoreUpdates && changedElsewhere(taskId)) throw new Error(STALE_RESTORE);
     const state = useTaskStore.getState();
     const completedTask = state._allTasks.find((task) => task.id === taskId);
+    if (options.expected && !sameRevision(completedTask, options.expected)) throw new Error(STALE_RESTORE);
     const recurrence = completedTask?.recurrence;
     const seriesId = recurrence && typeof recurrence === 'object'
         ? recurrence.seriesId?.trim() || taskId
@@ -76,7 +78,8 @@ async function undoTaskCompletionNow(
         : undefined;
 
 
-    const editedOccurrence = Boolean(generatedOccurrence && generatedOccurrence.updatedAt !== generatedOccurrence.createdAt);
+    const editedOccurrence = Boolean(generatedOccurrence && ((generatedOccurrence.rev ?? 1) > 1
+        || generatedOccurrence.updatedAt !== generatedOccurrence.createdAt));
     if (editedOccurrence) {
         logInfo('Completion Undo kept an edited next occurrence', {
             scope: 'undo', force: true, context: { releaseCheck: 'v1.3.8/undo-keeps-edited-occurrence' },
@@ -95,6 +98,10 @@ async function undoTaskCompletionNow(
         focusOrder: previousFocusOrder,
         ...restoreUpdates
     } = options.restoreUpdates ?? {};
+    if (options.expected && !sameRevision(useTaskStore.getState()._tasksById.get(taskId), options.expected)) {
+        if (generatedOccurrence && !editedOccurrence) await useTaskStore.getState().restoreTask(generatedOccurrence.id);
+        throw new Error(STALE_RESTORE);
+    }
     const moveResult = options.restoreUpdates
         ? await Promise.resolve(state.updateTask(taskId, {
             ...restoreUpdates,

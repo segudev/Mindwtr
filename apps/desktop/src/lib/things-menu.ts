@@ -3,7 +3,8 @@ import { desktopDestinations, desktopShortcuts, dispatchThingsCommand, menuLabel
 import { isEditableManualSyncShortcutTarget } from './manual-sync-shortcut';
 import { reportError } from './report-error';
 
-const itemCommands = ['when', 'today', 'evening', 'somedayTask', 'clear', 'move', 'tags', 'deadline', 'complete', 'cancel', 'repeat', 'convert'];
+const itemCommands = ['when', 'today', 'evening', 'somedayTask', 'clear', 'move', 'tags', 'deadline', 'complete', 'cancel', 'repeat', 'convert', 'copyLink', 'restore', 'checklist', 'advanced'];
+const listCommands = ['listActions', 'headingActions', 'reactivate', 'toggleLater', 'toggleCompleted'];
 
 async function buildMenu(t: (key: string) => string) {
     const menu = await Menu.default();
@@ -24,14 +25,14 @@ async function buildMenu(t: (key: string) => string) {
         { id: 'app_settings', text: t('desktop.settings'), accelerator: 'Cmd+,' },
         await make('emptyTrash'), separator,
     ], 2);
-    await file.insert([...await items(['newTask', 'newHeading', 'newProject', 'newArea']), separator], 0);
+    await file.insert([...await items(['newTask', 'newRepeating', 'newHeading', 'headingSelection', 'newProject', 'newArea']), separator], 0);
     await edit.append([separator, ...await items(['delete', 'duplicate', 'find', 'fullSearch'])]);
     const destinations = await items(Object.keys(desktopDestinations));
     const goTo = await Submenu.new({ text: t('desktop.goTo'), items: destinations });
     await view.insert([...await items(['sidebar', 'toolbar']), separator, goTo, separator], 0);
     const actions = await items(itemCommands);
     const tasks = await Submenu.new({ text: t('desktop.items'), items: [
-        ...actions.slice(0, 5), separator, ...actions.slice(5, 8), separator, ...actions.slice(8),
+        ...actions.slice(0, 5), separator, ...actions.slice(5, 8), separator, ...actions.slice(8), separator, ...await items(listCommands),
     ] });
     await menu.insert(tasks, 4);
     await help.append([
@@ -61,7 +62,7 @@ async function buildMenu(t: (key: string) => string) {
         const card = list?.querySelector('[data-task-things-card]');
         const active = document.hasFocus() && !document.querySelector('[role="dialog"],.things-find,[role="menu"]');
         const inList = active && !!list && !typing && !card && !list.hasAttribute('data-readonly');
-        const editingTasks = inList && !window.getSelection()?.toString();
+        const editingTasks = active && !!list && !typing && !card && !window.getSelection()?.toString();
         if (editingTasks !== listEditing) {
             await edit.remove(listEditing ? taskUndo : nativeUndo);
             await edit.insert(editingTasks ? taskUndo : nativeUndo, 0);
@@ -72,13 +73,18 @@ async function buildMenu(t: (key: string) => string) {
         await Promise.all([
             show('timeline', timeline),
             show('newTask', active && !card?.hasAttribute('data-creating')),
+            show('newRepeating', inList && !logged && !list.hasAttribute('data-no-repeat')),
+            show('headingSelection', inList && list.hasAttribute('data-heading-selection')),
+            ...listCommands.map(id => show(id, editingTasks && !!list.querySelector('[data-list-command="' + id + '"]:not(:disabled)'))),
             show('newHeading', inList && list.hasAttribute('data-project')),
             show('delete', inList && selected > 0),
             show('duplicate', inList && selected === 1),
             ...itemCommands.map(command => {
-                if (active && card && ['when', 'deadline', 'tags'].includes(command)) return show(command, true);
-                if (active && card && !card.hasAttribute('data-creating') && command === 'repeat') return show(command, true);
-                const single = ['cancel', 'tags', 'repeat', 'convert'].includes(command);
+                if (command === 'restore') return show(command, inList && logged && selected > 0);
+                if (command === 'copyLink') return show(command, selected === 1 && (inList || (active && !!card && !card.hasAttribute('data-creating'))));
+                if (command === 'repeat' && list?.hasAttribute('data-no-repeat')) return show(command, false);
+                if (active && card && ['when', 'deadline', 'tags', 'checklist', 'repeat'].includes(command)) return show(command, true);
+                const single = ['cancel', 'tags', 'repeat', 'convert', 'checklist', 'advanced'].includes(command);
                 return show(command, inList && !logged && (single ? selected === 1 : selected > 0));
             }),
         ]);
@@ -102,7 +108,7 @@ async function buildMenu(t: (key: string) => string) {
             const observer = new MutationObserver(schedule);
             observer.observe(document.body, {
                 childList: true, subtree: true, attributes: true,
-                attributeFilter: ['data-things-selected', 'data-project', 'data-readonly'],
+                attributeFilter: ['data-things-selected', 'data-project', 'data-readonly', 'data-heading-selection', 'data-no-repeat', 'data-list-command', 'disabled'],
             });
             const events = ['focusin', 'focusout', 'selectionchange'];
             window.addEventListener('focus', schedule);

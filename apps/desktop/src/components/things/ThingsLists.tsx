@@ -15,7 +15,7 @@ import { getDraggedTaskIds, hasCalendarTaskDragData } from '../../lib/calendar-t
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Repeat, ArrowRight, CalendarDays, ChevronDown, Plus, Search, Trash2, MoreHorizontal } from 'lucide-react';
 import {
-    buildThingsListContent, createDateFormatter, createThingsListContext, getDateFormattingConfig,
+    buildThingsListContent, createThingsHeading, createDateFormatter, createThingsListContext, getDateFormattingConfig,
     getThingsCreateDefaults, getThingsGroupDefaults, getThingsDay, getThingsWhenPatch, getThingsGroupTitle, getThingsListTitle, getThingsUpcomingDay,
     isProjectedRecurringTask, isTaskCancelled, isTaskInThingsList, isTaskLaterInProject, planThingsReorder,
     safeParseDate, thingsProjectProgress, useTaskStore, type ThingsGroup, type ThingsInsertion, type ThingsWhen,
@@ -32,7 +32,7 @@ import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 import { ThingsComposer } from './ThingsComposer';
 import { ThingsMove } from './ThingsMove';
 import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
-import { createProjectAndMove, desktopList, headingDragType, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
+import { cancelListTask, completeListSelection, moveHeading, createProjectAndMove, desktopList, headingDragType, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
 import { fadeOnRemove, useLingeringTasks, useListMotion } from './things-motion';
 import { useThingsEvents } from './useThingsEvents';
 import { useTaskListScope } from '../views/list/task-list-scope';
@@ -53,6 +53,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const projects = useTaskStore((s) => s._allProjects);
     const areas = useTaskStore((s) => s.areas);
     const selectedProjectId = useUiStore((s) => s.projectView.selectedProjectId);
+    const scrollToHeading = useUiStore(s => s.projectView.scrollToHeading);
     const highlight = useTaskStore((s) => s.highlightTaskId);
     const project =
         view === 'projects' ? projects.find((p) => p.id === selectedProjectId && !p.deletedAt) : undefined;
@@ -79,6 +80,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const [composerPosition, setComposerPosition] = useState<{
         group: string; after?: string; insertion?: ThingsInsertion;
     }>();
+    const [headingSelection, setHeadingSelection] = useState<Task[]>();
     const [split, setSplit] = useState<{ sectionId?: string; taskIds: string[] }>();
     const [composer, setComposer] = useState<Partial<Task> | null>(null);
     const [popover, setPopover] = useState<'when' | 'deadline' | 'move' | 'project' | 'actions' | 'more' | null>(null);
@@ -117,6 +119,15 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const dateButton = useRef<HTMLButtonElement>(null);
     const root = useRef<HTMLDivElement>(null);
     const menu = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (!project || !scrollToHeading) return;
+        const heading = root.current?.querySelector<HTMLElement>('[data-heading-id="' + CSS.escape(scrollToHeading) + '"]');
+        if (heading) {
+            setTag('');
+            heading.scrollIntoView({ block: 'start' });
+        }
+        useUiStore.getState().setProjectView({ scrollToHeading: undefined });
+    }, [project, scrollToHeading]);
     useLayoutEffect(() => fadeOnRemove(menu.current), [popover]);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
     useLocalDayKey();
@@ -164,6 +175,11 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const ordered = useMemo(() => groups.flatMap(g => g.tasks).filter(task => !isProjectedRecurringTask(task)), [groups]);
     const selected = ordered.find((task) => task.id === selectedId);
     const selection = ordered.filter((task) => task.id === selectedId || extraIds.has(task.id));
+    const selectionProject = projectMap.get(selection[0]?.projectId ?? '');
+    const canGroup = !!selectionProject && !selectionProject.deletedAt && selectionProject.status !== 'archived' &&
+        selection.every(task => task.projectId === selectionProject.id && task.status !== 'done' &&
+            task.status !== 'archived' && lingering.live(task) === task);
+    const noRepeat = !!(project ?? selectionProject)?.repeatAfterCount;
     const selectedIds = selection.map(task => task.id);
     const selectOne = (id: string) => {
         setSelected(id);
@@ -199,7 +215,16 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             useUiStore.getState().setProjectView({ selectedProjectId: id });
             onNavigate('projects');
         });
-    function beginNew(group?: ThingsGroup, at = 0, heading = false, before = false) {
+    function beginHeadingSelection() {
+        const first = selection[0];
+        const group = groups.find(item => item.tasks.includes(first));
+        if (!canGroup || !group) return;
+        const previous = group.tasks[group.tasks.indexOf(first) - 1];
+        setComposerPosition({ group: group.id, after: previous?.id });
+        setHeadingSelection(selection);
+        setPrompt('newHeading');
+    }
+    function beginNew(group?: ThingsGroup, at = 0, kind: 'heading' | 'repeat' | 'task' = 'task', before = false) {
         if (logged || archivedProject) return;
         const previous = group?.tasks[at - 1];
         const anchor = before || !previous ? group?.tasks[at] : previous;
@@ -207,7 +232,8 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             ? { list, id: anchor.id, edge: anchor === previous ? 'after' : 'before' } : undefined;
         runAfterTaskEditExit(() => {
             setComposerPosition(group ? { group: group.id, after: previous?.id, insertion } : undefined);
-            if (heading) {
+            if (kind === 'heading') {
+                setHeadingSelection(undefined);
                 setSplit(group ? { sectionId: group.key || undefined, taskIds: group.tasks.slice(at).map(task => task.id) } : undefined);
                 setPrompt('newHeading');
                 return;
@@ -215,12 +241,12 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             const now = new Date();
             const defaults = list && group ? getThingsGroupDefaults(list, group, anchor, now, tag)
                 : getThingsCreateDefaults(list ?? 'anytime', now, { tag });
-            setComposer(defaults ?? null);
+            setComposer(kind === 'repeat' ? { ...defaults, recurrence: 'daily' } : defaults ?? null);
         });
     }
-    function beginBelowSelection(heading = false) {
+    function beginBelowSelection(kind: 'heading' | 'repeat' | 'task' = 'task') {
         const group = selected && groups.find(item => item.tasks.includes(selected));
-        beginNew(group, group && selected ? group.tasks.indexOf(selected) + 1 : 0, heading);
+        beginNew(group, group && selected ? group.tasks.indexOf(selected) + 1 : 0, kind);
     }
     function handlePlus(event: DragEvent<HTMLElement>) {
         if (!event.dataTransfer.types.includes(plusDragType) || logged || archivedProject) return;
@@ -233,7 +259,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         event.dataTransfer.dropEffect = 'copy';
         if (event.type === 'drop') {
             setPlusLine(undefined);
-            beginNew(target.group, target.at, target.heading, target.before);
+            beginNew(target.group, target.at, target.heading ? 'heading' : 'task', target.before);
         } else {
             setPlusLine(line => line?.top === target.top && line.heading === target.heading ? line : target);
         }
@@ -368,6 +394,10 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             window.removeEventListener('keydown', escape);
         };
     }, [popover, anchor]);
+    function listAction(command: string) {
+        const button = root.current?.querySelector<HTMLButtonElement>('[data-list-command="' + CSS.escape(command) + '"]');
+        button?.click();
+    }
     useEffect(() => {
         const key = (e: KeyboardEvent) => {
             if (
@@ -395,14 +425,21 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                 !(e.target instanceof Element && e.target.closest('button,a'))
             )
                 act = () => beginBelowSelection();
+            else if (e.metaKey && !e.ctrlKey && e.altKey && e.shiftKey && key === 'n' && canGroup)
+                act = beginHeadingSelection;
+            else if (cmd && e.shiftKey && key === 'e' && laterCount) act = () => listAction('toggleLater');
+            else if (cmd && e.shiftKey && key === 'r' && selection.length === 1 && !logged && !noRepeat)
+                act = () => dispatchThingsCommand('repeat');
+            else if (cmd && e.shiftKey && key === 'c' && selection.length === 1 && !logged)
+                act = () => dispatchThingsCommand('checklist');
             else if (cmd && e.shiftKey && key === 'd' && selected && !logged)
                 act = () => setPopover('deadline');
             else if (cmd && !e.shiftKey && key === 'd' && selected)
                 act = () => void duplicateTaskAndReveal(selected, { t });
             else if (e.metaKey && e.altKey && !e.shiftKey && key === 'k' && selected && !logged)
-                act = () => void useTaskStore.getState().cancelTask(selected.id);
+                act = () => void cancelListTask(selected.id, t);
             else if (cmd && key === 'n' && !e.shiftKey && !logged) act = () => beginBelowSelection();
-            else if (cmd && e.shiftKey && key === 'n' && project) act = () => beginBelowSelection(true);
+            else if (cmd && e.shiftKey && key === 'n' && project) act = () => beginBelowSelection('heading');
             else if (cmd && !e.shiftKey && key === 's' && selected && !logged) act = () => setPopover('when');
             else if (cmd && key === 'm' && e.shiftKey && selected && !logged) act = () => setPopover('move');
             else if (cmd && key === 'a' && ordered.length)
@@ -411,12 +448,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                     setExtraIds(new Set(ordered.map((task) => task.id)));
                 };
             else if (cmd && key === 'k' && selection.length > 1 && !logged)
-                act = () => {
-                    void useTaskStore.getState().batchMoveTasks(
-                        selection.map((task) => task.id),
-                        'done',
-                    );
-                };
+                act = () => void completeListSelection(selection, t('bulk.moveFailed'));
             else if (cmd && ['arrowup', 'arrowdown'].includes(key) && selected && !logged)
                 act = () => {
                     const group = groups.find((g) => g.tasks.includes(selected));
@@ -482,8 +514,18 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         const stop = listenThingsCommands(command => {
             if (command === 'newTask' && !archivedProject && !logged && !composer && !document.querySelector('[aria-modal="true"]'))
                 return beginBelowSelection();
-            if (archivedProject || composer || editingId || isEditableManualSyncShortcutTarget(document.activeElement)
+            if (command === 'copyLink' && selected && selection.length === 1 && !composer)
+                return void copyTaskReference(selected.id, 'link', t);
+            if (composer || editingId || isEditableManualSyncShortcutTarget(document.activeElement)
                 || document.querySelector('[role="dialog"],[role="menu"],.things-find')) return;
+            if (['reactivate', 'listActions', 'headingActions', 'toggleCompleted'].includes(command)) return listAction(command);
+            if (archivedProject) return;
+            if (command === 'newRepeating' && !logged && !noRepeat) return beginBelowSelection('repeat');
+            if (command === 'restore' && logged && selection.length) return void useTaskStore.getState().batchMoveTasks(selectedIds, 'next');
+            if (command === 'advanced' && selected && selection.length === 1 && !logged) {
+                setAdvancedId(selected.id);
+                return editSelected();
+            }
             if (command === 'delete' && selection.length) return void deleteSelection();
             if ((command === 'duplicate' || command === 'cancel') && selection.length !== 1) return;
             if (command === 'complete' && logged) return;
@@ -502,6 +544,16 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         setBusy(true);
         const store = useTaskStore.getState();
         try {
+            if (prompt === 'newHeading' && headingSelection) {
+                const result = await createThingsHeading(headingSelection, value);
+                if (!result.success || !result.undo) return useUiStore.getState().showToast(label('headingFailed'), 'error');
+                const undo = result.undo;
+                registerUndoableAction(() => void saveListChange(undo, label('headingFailed')));
+                setPrompt(null);
+                useUiStore.getState().setProjectView({ selectedProjectId: headingSelection[0].projectId!, scrollToHeading: result.id });
+                onNavigate('projects');
+                return;
+            }
             const success =
                 prompt === 'newHeading' && project
                     ? Boolean(await store.addSection(project.id, value, undefined, split))
@@ -530,11 +582,13 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         saving.current = true;
         setBusy(true);
         try {
+            if (action === 'move') {
+                if (await moveHeading(project.id, id, destination ?? '', label('headingFailed'))) setHeadingMenu(undefined);
+                return;
+            }
             const saved = await saveListChange(async () => {
                 if (action === 'delete') return store.deleteSection(id);
-                const result = await store.transferSection(project.id, id, action === 'move'
-                    ? { kind: 'move', destination: destination ?? '' }
-                    : { kind: action });
+                const result = await store.transferSection(project.id, id, { kind: action });
                 if (result.success) return result;
                 if (result.reason === 'duplicate') return { success: false, error: label('duplicateProject') };
                 if (result.reason === 'save-failed') return { success: false, error: t('persistence.failureMessage') };
@@ -580,7 +634,8 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             />
         );
     return (
-        <div ref={root} className="things-page" data-things-list={view} data-project={project?.id} data-readonly={archivedProject || undefined} tabIndex={-1}>
+        <div ref={root} className="things-page" data-things-list={view} data-project={project?.id} data-readonly={archivedProject || undefined}
+            data-no-repeat={noRepeat || undefined} data-heading-selection={canGroup || undefined} tabIndex={-1}>
             <div className="things-scroll">
                 <div className="things-sheet" onDragOver={handlePlus} onDrop={handlePlus}
                     onDragLeave={event => {
@@ -606,7 +661,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 )}
                             </h1>
                             {archivedProject ? (
-                                <button className="things-reactivate" disabled={busy} onClick={async () => {
+                                <button className="things-reactivate" data-list-command="reactivate" disabled={busy} onClick={async () => {
                                     setBusy(true);
                                     try {
                                         const result = await useTaskStore.getState().updateProject(project.id, { status: 'active' });
@@ -619,7 +674,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 </button>
                             ) : (project || area || (!quickTagFilters && tags.length > 0)) && (
                                 <button
-                                    className="things-header-menu"
+                                    className="things-header-menu" data-list-command="listActions"
                                     data-menu-trigger
                                     aria-label={t('taskEdit.moreOptions')}
                                     aria-expanded={popover === 'project'}
@@ -649,7 +704,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                     key={id}
                                                     onClick={() => {
                                                         closeMenu();
-                                                        if (id === 'newHeading') beginBelowSelection(true);
+                                                        if (id === 'newHeading') beginBelowSelection('heading');
                                                         else setPrompt(id);
                                                     }}
                                                 >
@@ -723,7 +778,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                         )
                     )}
                     {laterCount > 0 && (
-                        <button className="things-project-disclosure" aria-expanded={showFuture}
+                        <button className="things-project-disclosure" data-list-command="toggleLater" aria-expanded={showFuture}
                             onClick={() => runAfterTaskEditExit(() => {
                                 if (showFuture) {
                                     if (selectedId && future.has(selectedId)) setSelected(undefined);
@@ -836,6 +891,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                 <button
                                                     type="button"
                                                     className="things-heading-grip"
+                                                    data-list-command={selected?.sectionId === g.id ? 'headingActions' : undefined}
                                                     aria-expanded={headingMenu?.id === g.id}
                                                     title={t('taskEdit.moreOptions')}
                                                     onClick={() =>
@@ -1045,7 +1101,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                     </Fragment>
                     {completedCount > 0 && (
                         <section className="things-completed">
-                            <button className="things-project-disclosure" aria-expanded={showCompleted}
+                            <button className="things-project-disclosure" data-list-command="toggleCompleted" aria-expanded={showCompleted}
                                 onClick={() => setShowCompleted(!showCompleted)}>
                                 <ChevronDown />{label('completed')}<small>{completedCount}</small>
                             </button>
@@ -1127,7 +1183,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             <button
                                 aria-label={label('newHeading')}
                                 title={label('newHeading') + ' (⇧⌘N)'}
-                                onClick={() => beginBelowSelection(true)}
+                                onClick={() => beginBelowSelection('heading')}
                             >
                                 <ListPlus />
                             </button>

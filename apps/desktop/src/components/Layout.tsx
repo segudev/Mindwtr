@@ -397,7 +397,7 @@ export function Layout({
             label: tFallback(t, 'nav.inbox', 'Inbox'),
             hideHeader: true,
             items: [
-                { id: 'inbox', labelKey: 'nav.inbox', icon: TASK_STATUS_ICONS.inbox, count: inboxCount, tone: 'primary', iconClassName: 'text-[#1b8cf5]' },
+                { id: 'inbox', labelKey: 'nav.inbox', icon: TASK_STATUS_ICONS.inbox, count: inboxCount, tone: 'primary', iconClassName: 'text-primary' },
             ],
         },
         {
@@ -405,12 +405,12 @@ export function Layout({
             label: tFallback(t, 'nav.sectionFocus', 'Focus'),
             hideHeader: true,
             items: [
-                { id: 'agenda', labelKey: 'nav.agenda', icon: Star, tone: 'primary', iconClassName: 'text-[#f5c518]', iconFilled: true },
-                { id: 'calendar', labelKey: 'nav.calendar', icon: CalendarDays, tone: 'primary', iconClassName: 'text-[#e8384f]' },
+                { id: 'agenda', labelKey: 'nav.agenda', icon: Star, tone: 'primary', iconClassName: 'text-warning', iconFilled: true },
+                { id: 'calendar', labelKey: 'nav.calendar', icon: CalendarDays, tone: 'primary', iconClassName: 'text-destructive' },
                 { id: 'next', labelKey: 'nav.next', icon: TASK_STATUS_ICONS.next },
-                { id: 'projects', labelKey: 'nav.projects', icon: Layers, tone: 'primary', iconClassName: 'text-[#3aa59a]' },
-                { id: 'someday', labelKey: 'nav.someday', icon: ArchiveBoxIcon, tone: 'primary', iconClassName: 'text-[#c8a96a]' },
-                { id: 'waiting', labelKey: 'nav.waiting', icon: TASK_STATUS_ICONS.waiting, tone: 'primary', iconClassName: 'text-[#9b7ede]' },
+                { id: 'projects', labelKey: 'nav.projects', icon: Layers, tone: 'primary', iconClassName: 'text-primary' },
+                { id: 'someday', labelKey: 'nav.someday', icon: ArchiveBoxIcon, tone: 'primary', iconClassName: 'text-warning' },
+                { id: 'waiting', labelKey: 'nav.waiting', icon: TASK_STATUS_ICONS.waiting, tone: 'primary', iconClassName: 'text-muted-foreground' },
             ],
         },
         {
@@ -438,9 +438,9 @@ export function Layout({
                     icon: BookCheck,
                     tone: 'primary',
                     activeIds: ['done', 'archived'],
-                    iconClassName: 'text-[#3fae5a]',
+                    iconClassName: 'text-success',
                 },
-                { id: 'trash', labelKey: 'nav.trash', icon: Trash2, tone: 'primary', iconClassName: 'text-[#9aa0a6]' },
+                { id: 'trash', labelKey: 'nav.trash', icon: Trash2, tone: 'primary', iconClassName: 'text-muted-foreground' },
             ],
         },
     ] satisfies NavSection[])

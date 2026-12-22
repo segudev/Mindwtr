@@ -176,7 +176,6 @@ export function KeybindingHelpModal({
         { keys: `${primary}+C`, labelKey: 'keybindings.list.copyTitle' },
         { keys: `${primary}+Click / Shift+Click`, labelKey: 'keybindings.list.select' },
         ...(thingsDesktop ? [
-            { keys: 'Cmd+Shift+C', labelKey: 'taskEdit.checklist' },
             { keys: 'Cmd+Enter', labelKey: 'keybindings.list.saveEdit' },
             { keys: 'Esc', labelKey: 'keybindings.list.cancelEdit' },
         ] : style === 'emacs' ? emacsList : style === 'standard' ? standardList : vimList),
