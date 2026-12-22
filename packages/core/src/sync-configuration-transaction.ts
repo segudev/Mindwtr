@@ -6,7 +6,6 @@ export type SyncConfigurationCandidate = {
     backend: SyncBackend;
     syncPath?: string;
 
-    syncPathBookmark?: string | null;
     cloudProvider?: CloudProvider;
     cloud?: CandidateCloudConfiguration;
 
@@ -40,13 +39,11 @@ export type PersistedSyncConfiguration = {
     backend: SyncBackend;
     syncPath: string;
 
-    syncPathBookmark?: string | null;
     cloudProvider: CloudProvider;
     cloud: PersistedCloudConfiguration;
 };
 
 export type SyncConfigurationPort = {
-    beforeActivation?: (backend: SyncConfigurationCandidate['backend']) => Promise<void>;
     readConfiguration: (
         requirements?: SyncConfigurationSecretRequirements,
     ) => Promise<PersistedSyncConfiguration>;
@@ -120,7 +117,6 @@ const markChangedTransportFields = (
 ): void => {
     if (
         actual.syncPath !== expected.syncPath
-        || (actual.syncPathBookmark ?? null) !== (expected.syncPathBookmark ?? null)
     ) {
         touched.syncPath = true;
     }
@@ -141,7 +137,6 @@ const configurationMatches = (
 ): boolean => (
     actual.backend === expected.backend
     && actual.syncPath === expected.syncPath
-    && (actual.syncPathBookmark ?? null) === (expected.syncPathBookmark ?? null)
     && actual.cloudProvider === expected.cloudProvider
     && actual.cloud.url === expected.cloud.url
     && cloudSecretMatches(actual.cloud, expected.cloud)
@@ -190,7 +185,7 @@ const restoreLastProvenConfiguration = async (
     if (options.touched.syncPath) {
         if (previous.syncPath) {
             await attempt('restore file path', async () => {
-                const result = await dependencies.writeSyncPath(previous.syncPath, previous.syncPathBookmark);
+                const result = await dependencies.writeSyncPath(previous.syncPath);
                 if (!result.success) {
                     throw new Error(result.error || 'Failed to restore sync path');
                 }
@@ -264,12 +259,11 @@ const writeCandidateTransport = async (
 ): Promise<PersistedSyncConfiguration> => {
     if (candidate.backend === 'file') {
         touched.syncPath = true;
-        const bookmark = candidate.syncPathBookmark ?? null;
-        const result = await dependencies.writeSyncPath(candidate.syncPath ?? '', bookmark);
+        const result = await dependencies.writeSyncPath(candidate.syncPath ?? '');
         if (!result.success) {
             throw new Error(result.error || 'Failed to save sync path');
         }
-        return { ...previous, backend: 'off', syncPath: result.path, syncPathBookmark: bookmark };
+        return { ...previous, backend: 'off', syncPath: result.path };
     }
 
     if (candidate.backend === 'cloud') {
@@ -336,7 +330,6 @@ export async function commitProvenSyncConfiguration(
             throw new Error('Persisted sync settings did not match the proven candidate');
         }
 
-        await dependencies.beforeActivation?.(candidate.backend);
         await dependencies.writeBackend(candidate.backend);
         noteSyncBackendActivated(candidate.backend);
         const expectedActive = { ...expectedDisabled, backend: candidate.backend };

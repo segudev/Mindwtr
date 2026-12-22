@@ -24,7 +24,6 @@ import {  CLOUD_PROVIDER_SELF_HOSTED, applySyncedDataToStore, captureInMemoryApp
 import { buildSyncPayloadSurfaceTraceExtra, buildSyncPayloadTraceExtra, isSyncPayloadTraceEnabled, SYNC_TRACE_EVENT_MESSAGES } from './sync-payload-trace';
 import { isDeviceOfflineSyncError, isLikelyOfflineSyncError, isRemoteSyncBackend, SYNC_FILE_NAME, SyncFileLockUnavailableError, type SyncBackend } from './sync-service-utils';
 import { summarizeTaskLifecycleCounts } from './task-utils';
-import { decodeUriSafe } from './async-utils';
 import { flushPendingSave, lastStoreLoadWasRecovery, sameStoreData, storeDataOf, useTaskStore } from './store';
 import { getStoreListenerCount } from './store-notify-profiler';
 import { createSlicer, runSliced, type CooperativePass } from './cooperative';
@@ -38,7 +37,6 @@ import {
   CLOUD_URL_KEY,
   FAST_SYNC_STATE_KEY,
   SYNC_BACKEND_KEY,
-  SYNC_PATH_BOOKMARK_KEY,
   SYNC_PATH_KEY,
   type SyncKeyValueStoragePort,
 } from './sync-storage-keys';
@@ -47,7 +45,6 @@ import {
   formatMobileSyncErrorMessage as formatSyncErrorMessage,
   getMobileCloudRequestOptions,
   isLikelyFilePath,
-  normalizeFileSyncPath,
   resolveBackend,
 } from './mobile-sync-utils';
 
@@ -66,8 +63,6 @@ const LOCAL_SYNC_STATUS_KEY = '@mindwtr_local_sync_status_v1';
 
 type LocalSyncStatus = Pick<AppData['settings'], 'lastSyncAt' | 'lastSyncStatus' | 'lastSyncError' | 'lastSyncStats' | 'lastSyncHistory'>;
 
-const IOS_TEMP_INBOX_PATH_PATTERN = /\/tmp\/[^/]*-Inbox\//i;
-
 // eslint-disable-next-line no-control-regex
 const INVALID_CONFIG_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
 type MobileSyncActivityState = 'idle' | 'syncing';
@@ -79,7 +74,6 @@ export type MobileCloudSyncConfig = { url: string; token: string; allowInsecureH
 export type MobileSyncConfigOverride = {
   backend: SyncBackend;
   syncPath?: string;
-  syncPathBookmark?: string | null;
   cloudProvider?: CloudProvider;
   cloud?: MobileCloudSyncConfig;
 };
@@ -90,15 +84,6 @@ const sanitizeConfigValue = (value: unknown): string | null => {
   if (INVALID_CONFIG_CHAR_PATTERN.test(value)) return null;
   return value;
 };
-
-const getPathLeaf = (path: string): string => {
-  const stripped = path.split('?')[0]?.split('#')[0]?.replace(/\/+$/, '') ?? '';
-  const lastSlash = Math.max(stripped.lastIndexOf('/'), stripped.lastIndexOf('\\'));
-  return lastSlash >= 0 ? stripped.slice(lastSlash + 1) : stripped;
-};
-
-const SYNC_BOOKMARK_EXPIRED_MESSAGE =
-  'Sync location access expired. Please re-select the sync folder or file in Settings -> Data & Sync.';
 
 const getAttachmentsArray = (attachments: Attachment[] | undefined): Attachment[] => (
   Array.isArray(attachments) ? attachments : []
@@ -224,7 +209,6 @@ export type MobileSyncLogPort = {
 };
 
 export type MobileSyncFileAccessOptions = {
-  bookmark?: string | null;
   locationScope?: string | null;
   expectedFingerprint?: string;
   material?: SyncKeyMaterial | null;
@@ -236,8 +220,6 @@ export type MobileSyncFileSyncPort<Lease> = {
 
   resolveUri(uri: string, options: { createIfMissing: boolean }): Promise<string>;
 
-  isBookmarksAvailable(): boolean;
-  resolveBookmark(bookmark: string): Promise<{ uri: string; refreshedBookmark: string | null } | null>;
   acquireLease(path: string): Promise<Lease>;
   revalidateLease(lease: Lease): Promise<void>;
   releaseLease(lease: Lease): Promise<void>;
@@ -324,13 +306,6 @@ export type MobileSyncServiceHost<Lease> = {
   storage: SyncKeyValueStoragePort;
 
   getSecureConfigValue(key: string): Promise<string | null>;
-  platform: {
-
-    os(): string;
-
-    isFossBuild: boolean;
-
-  };
   network: MobileSyncNetworkPort;
 
   localData: {
@@ -441,7 +416,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     extra: Record<string, string> = {},
   ): void => {
     try {
-      
       const requestClass = request.activationProbe ? 'probe' : request.manual ? 'manual' : 'auto';
       const receipt = `${reason}:${requestClass}:${extra.comparison ?? ''}`;
       if (followUpReceipts.has(receipt)) return;
@@ -581,7 +555,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
   const waitForMobileSyncIdle = async (): Promise<void> => {
     if (fatalCleanupError) throw fatalCleanupError;
-    
     const isDrained = () => {
       const state = mobileSyncOrchestrator.getState();
       return !state.inFlight && !state.queued;
@@ -634,55 +607,11 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     return readConfigValue(key, true);
   };
 
-  const resolveBookmarkedFileSyncPath = async (
-    syncPath: string | null
-  ): Promise<{ path: string | null; bookmark: string | null }> => {
-    if (host.platform.os() !== 'ios') return { path: syncPath, bookmark: null };
-
-    const bookmark = (await getCachedConfigValue(SYNC_PATH_BOOKMARK_KEY))?.trim() ?? null;
-    if (!bookmark) return { path: syncPath, bookmark: null };
-
-    const resolved = await host.fileSync.resolveBookmark(bookmark);
-    if (!resolved?.uri) {
-      if (host.fileSync.isBookmarksAvailable()) {
-        throw new Error(SYNC_BOOKMARK_EXPIRED_MESSAGE);
-      }
-      return { path: syncPath, bookmark };
-    }
-
-    let activeBookmark = bookmark;
-    if (resolved.refreshedBookmark && resolved.refreshedBookmark !== bookmark) {
-      await host.storage.setItem(SYNC_PATH_BOOKMARK_KEY, resolved.refreshedBookmark);
-      syncConfigCache.set(SYNC_PATH_BOOKMARK_KEY, { value: resolved.refreshedBookmark, readAt: Date.now() });
-      activeBookmark = resolved.refreshedBookmark;
-      logSyncInfo('Refreshed stale iOS sync-path bookmark');
-    }
-
-    const bookmarkUri = resolved.uri;
-    let resolvedPath = bookmarkUri;
-    if (syncPath && isLikelyFilePath(syncPath) && !isLikelyFilePath(bookmarkUri)) {
-      const leafName = getPathLeaf(syncPath) || SYNC_FILE_NAME;
-      resolvedPath = `${bookmarkUri.replace(/\/+$/, '')}/${leafName}`;
-    }
-
-    if (!syncPath || resolvedPath !== syncPath) {
-      await host.storage.setItem(SYNC_PATH_KEY, resolvedPath);
-      syncConfigCache.set(SYNC_PATH_KEY, { value: resolvedPath, readAt: Date.now() });
-      logSyncInfo('Resolved iOS sync-folder bookmark', {
-        bookmarkPath: bookmarkUri,
-        filePath: resolvedPath,
-      });
-    }
-
-    return { path: resolvedPath, bookmark: activeBookmark };
-  };
-
   const getSupportedBackend = (rawBackend: string | null): SyncBackend =>
     resolveBackend(rawBackend);
 
   async function getMobileSelectedSyncBackend(): Promise<SyncBackend> {
     if (fatalCleanupError) throw fatalCleanupError;
-    
     const raw = (await readConfigValue(SYNC_BACKEND_KEY, false))?.trim() ?? null;
     const backend = resolveBackend(raw);
 
@@ -692,7 +621,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
   async function getMobileSyncConfigurationStatus(): Promise<{ backend: SyncBackend; configured: boolean; cloudProvider?: CloudProvider }> {
     if (fatalCleanupError) throw fatalCleanupError;
-    
     const rawBackend = (await readConfigValue(SYNC_BACKEND_KEY, false))?.trim() ?? null;
     const backend: SyncBackend = getSupportedBackend(rawBackend);
 
@@ -782,7 +710,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     private cloudConfig: MobileCloudSyncConfig | null = null;
     private cloudProvider: CloudProvider = CLOUD_PROVIDER_SELF_HOSTED;
     private fileSyncPath: string | null = null;
-    private fileSyncBookmark: string | null = null;
     private fileSyncLease: Lease | null = null;
     private activationProof: MobileSyncResult['activationProof'];
 
@@ -998,30 +925,11 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     private async resolveFileBackendConfig(): Promise<boolean> {
       const configuredSyncPath = (await getCachedConfigValue(SYNC_PATH_KEY))?.trim() ?? null;
       let fileSyncPath = this.configOverride?.syncPath || this.syncPathOverride || configuredSyncPath;
-      if (this.configOverride?.syncPath) {
-        this.fileSyncBookmark = this.configOverride.syncPathBookmark ?? null;
-      } else {
-        const bookmarkResolution = await resolveBookmarkedFileSyncPath(fileSyncPath);
-        fileSyncPath = bookmarkResolution.path;
-        this.fileSyncBookmark = bookmarkResolution.bookmark;
-      }
       if (!fileSyncPath) {
         return false;
       }
 
       this.fileSyncLease = await host.fileSync.acquireLease(fileSyncPath);
-      const normalizedPath = normalizeFileSyncPath(fileSyncPath, host.platform.os());
-      if (normalizedPath && normalizedPath !== fileSyncPath) {
-        fileSyncPath = normalizedPath;
-        if (!this.configOverride?.syncPath) {
-          await host.storage.setItem(SYNC_PATH_KEY, normalizedPath);
-          syncConfigCache.set(SYNC_PATH_KEY, { value: normalizedPath, readAt: Date.now() });
-        }
-        logSyncInfo('Normalized file sync path to iOS file URI');
-      }
-      if (fileSyncPath.startsWith('file://') && IOS_TEMP_INBOX_PATH_PATTERN.test(decodeUriSafe(fileSyncPath))) {
-        throw new Error('Selected iOS sync file is in a temporary Inbox location and is read-only. Re-select a folder in Settings -> Sync.');
-      }
       if (fileSyncPath.startsWith('content://')) {
         try {
           const resolvedPath = await host.fileSync.resolveUri(fileSyncPath, { createIfMissing: true });
@@ -1047,7 +955,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     private async resolveCloudBackendConfig(): Promise<void> {
       const overrideProvider = this.configOverride?.cloudProvider;
       if (overrideProvider) {
-        
         this.cloudProvider = overrideProvider;
 
         const override = this.configOverride?.cloud;
@@ -1063,7 +970,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         return;
       }
       this.cloudProvider = normalizeCoreCloudProvider();
-      
       {
         const url = (await getCachedConfigValue(CLOUD_URL_KEY))?.trim() ?? null;
         if (!url) throw new Error('Self-hosted URL not configured');
@@ -1293,7 +1199,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
           if (backend === 'file' && !(await this.resolveFileBackendConfig())) {
             return { kind: 'disabled' };
           }
-          
           if (backend === 'cloud') {
             await this.resolveCloudBackendConfig();
           }
@@ -1671,7 +1576,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
 
           try {
             const result = await host.fileSync.readVersioned(fileSyncPath, {
-              bookmark: this.fileSyncBookmark,
               locationScope: this.locationScope,
               ...(this.encryptionMaterial ? { material: this.encryptionMaterial } : {}),
             });
@@ -1691,7 +1595,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
           await this.assertFileSyncLeaseHeld();
           try {
             await host.fileSync.write(fileSyncPath, sanitized, {
-              bookmark: this.fileSyncBookmark,
               expectedFingerprint,
               ...(this.encryptionMaterial ? { material: this.encryptionMaterial } : {}),
             });
@@ -1859,7 +1762,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
     }
   ): Promise<MobileSyncResult> {
     if (fatalCleanupError) throw fatalCleanupError;
-    
     const wasInFlight = mobileSyncOrchestrator.getState().inFlight;
     if (wasInFlight) {
       logFollowUpDecision('busy-request', activeFollowUpContext?.backend ?? 'unknown',

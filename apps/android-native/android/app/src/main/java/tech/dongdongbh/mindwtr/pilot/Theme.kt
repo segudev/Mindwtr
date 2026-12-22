@@ -83,22 +83,16 @@ private val STRONG_LINE_DARK = rgb("#2E2E2E")
 
 object ThemeChoice {
     class Reply(val mode: String, val preset: String, val material: Boolean, val scheme: String?,
-                val statusLight: Map<String, StatusColors>, val statusDark: Map<String, StatusColors>, val priority: Map<String, Color>)
+                val priority: Map<String, Color>)
 
 
     var current by mutableStateOf<Reply?>(null)
         private set
 
-    private fun palette(json: JSONObject): Map<String, StatusColors> = json.keys().asSequence().associateWith { status ->
-        json.getJSONObject(status).let { StatusColors(coreColor(it.getString("bg")), coreColor(it.getString("text")), coreColor(it.getString("border"))) }
-    }
-
     fun load(json: JSONObject) {
-        val status = json.getJSONObject("status")
         val priority = json.getJSONObject("priority")
         current = Reply(
             json.getString("mode"), json.getString("preset"), json.getBoolean("material"), if (json.isNull("scheme")) null else json.getString("scheme"),
-            palette(status.getJSONObject("light")), palette(status.getJSONObject("dark")),
             priority.keys().asSequence().associateWith { rgb(priority.getString(it)) },
         )
     }
@@ -107,7 +101,6 @@ object ThemeChoice {
 
 @Immutable
 data class StatusColors(val bg: Color, val text: Color, val border: Color)
-
 
 fun coreColorOrNull(hex: String?): Color? {
     val digits = hex?.takeIf { it.startsWith("#") }?.substring(1) ?: return null
@@ -119,9 +112,6 @@ fun coreColorOrNull(hex: String?): Color? {
         else -> null
     }
 }
-
-private fun coreColor(hex: String): Color = requireNotNull(coreColorOrNull(hex)) { "Unsupported color $hex" }
-
 
 private const val THUMB_IMAGE = 250f / 255f
 
@@ -182,11 +172,7 @@ class MindwtrTheme(val colors: ThemeColors, val isDark: Boolean, val isMaterial:
     val filledBg = colors.tint
     val filledText = colors.onTint
 
-    val processWash = colors.tint.copy(alpha = 0.08f)
-
-    val starWash = star.copy(alpha = 0x22 / 255f)
     val dangerWash = colors.danger.copy(alpha = 0x1A / 255f)
-    val tintTrack = colors.tint.copy(alpha = 0.30f)
 
 
     private val inkSwitch = RnSwitchProps(strongLine, colors.tint, if (isDark) rgb("#A3A3A3") else rgb("#FFFFFF"), colors.onTint)
@@ -209,10 +195,8 @@ class MindwtrTheme(val colors: ThemeColors, val isDark: Boolean, val isMaterial:
         Color(red = color.red * THUMB_IMAGE, green = color.green * THUMB_IMAGE, blue = color.blue * THUMB_IMAGE, alpha = color.alpha)
 
     val focusRowBg = if (isEink) colors.taskItemBg else colors.tint.copy(alpha = focusTintAlpha).compositeOver(colors.taskItemBg)
-    val focusRowBorderWidth = if (isEink) 2.dp else 1.dp
 
     val availableBg = wash(colors.tint, 0.04f, 0.06f)
-    val availableBorder = colors.border
 
     val sheetScrim = rgba(0, 0, 0, 0.36f)
     val overflowScrim = rgba(0, 0, 0, 0.28f)
@@ -251,11 +235,6 @@ class MindwtrTheme(val colors: ThemeColors, val isDark: Boolean, val isMaterial:
 
     val exportAction = colors.text
 
-    val feedbackScrim = rgba(0, 0, 0, 0.42f)
-
-    val analyticsSwitch = inkSwitch
-
-    val feedbackSwitch = inkSwitch
     val settingsCheck = colors.text
 
     val captureSave = colors.tint
@@ -264,10 +243,6 @@ class MindwtrTheme(val colors: ThemeColors, val isDark: Boolean, val isMaterial:
     val composerScrim = rgba(0, 0, 0, 0.55f)
 
     val alertScrim = rgba(0, 0, 0, 0.58f)
-
-    val announcementScrim = rgba(0, 0, 0, 0.42f)
-
-    val onboardingScrim = rgba(0, 0, 0, 0.68f)
 
     fun calendarTone(value: String?, source: Color? = null): Color? = when (value) {
         "tint" -> colors.tint; "danger" -> colors.danger; "secondary" -> colors.secondaryText; "text" -> colors.text; "input" -> colors.inputBg

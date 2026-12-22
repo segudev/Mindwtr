@@ -17,7 +17,6 @@ class HostAppSearch(private val context: Context, private val scheme: String) {
             "upsert" -> MindwtrAppSearchIndex.upsert(context, docs(request.getJSONArray("docs")), done)
             "remove" -> request.getJSONArray("ids").let { ids -> MindwtrAppSearchIndex.remove(context, List(ids.length()) { ids.getString(it) }, done) }
             "wipe" -> MindwtrAppSearchIndex.wipeAll(context, done)
-            "ids" -> MindwtrAppSearchIndex.ids(context) { result -> reply(result.map { JSONArray(it) }) }
             else -> reply(Result.failure(IllegalArgumentException("Unknown AppSearch call $op")))
         }
     }

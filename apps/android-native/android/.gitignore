@@ -8,5 +8,4 @@ app/build/
 app/src/main/assets/*.tmp
 .cxx/
 
-app/src/main/assets/mindwtr-locales/
 .kotlin/

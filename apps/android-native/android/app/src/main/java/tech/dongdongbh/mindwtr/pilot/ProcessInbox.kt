@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,7 +52,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -196,7 +193,6 @@ fun ProcessInboxScreen(model: InboxViewModel, flow: InboxProcessing) = with(mode
         }
     }
 
-    AIOverlays(model)
     pickDate?.let { field ->
         val row = dateRows(view).firstOrNull { it.getString("field") == field }
 
@@ -339,24 +335,11 @@ private fun InboxViewModel.CaptureCard(flow: InboxProcessing, locked: Boolean, s
         if (!notesOpen && preview.isNotEmpty()) Text(preview, style = rnText(13, 400, 18), color = c.secondaryText, maxLines = 2)
         val noteLabel = capture.getString("descriptionLabel")
 
-        val focus = LocalFocusManager.current
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.heightIn(min = 32.dp).clickable(role = Role.Button) { notesOpen = !notesOpen }
                 .semantics { contentDescription = noteLabel }, verticalAlignment = Alignment.CenterVertically) {
                 Text(noteLabel, style = rnText(12, 600), color = c.tint)
                 Icon(if (notesOpen) Lucide.ChevronUp else Lucide.ChevronDown, null, tint = c.tint, modifier = Modifier.padding(start = 4.dp).size(14.dp))
-            }
-            flow.view.child("aiClarify")?.let { clarify ->
-                val running = ai.working == "inbox"
-                val label = if (running) clarify.getString("working") else clarify.getString("label")
-                val enabled = !locked && ai.working == null
-                Row(Modifier.heightIn(min = 32.dp).clickable(enabled = enabled, role = Role.Button) { focus.clearFocus(); ai.inboxClarify(flow) }
-                    .semantics { contentDescription = label }.testTag("process-ai-clarify"),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (running) CircularProgressIndicator(Modifier.size(20.dp), color = c.tint, strokeWidth = 2.dp)
-                    else Icon(Lucide.Sparkles, null, tint = c.tint, modifier = Modifier.size(14.dp))
-                    Text(label, style = rnText(12, 600), color = c.tint)
-                }
             }
         }
         if (notesOpen) {

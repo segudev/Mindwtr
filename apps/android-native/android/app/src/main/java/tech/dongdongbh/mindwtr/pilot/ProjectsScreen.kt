@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -149,7 +148,7 @@ data class DetailTask(val row: TaskRow, val sequenceCue: String?) : DetailItem
 
 
 data class ProjectDetail(val revision: String, val projectId: String, val readOnly: Boolean, val total: Int, val items: List<DetailItem>,
-                         val metadata: JSONObject? = null, val gettingStarted: JSONObject? = null, val controls: JSONObject? = null,
+                         val metadata: JSONObject? = null, val controls: JSONObject? = null,
 
                          val listFilters: JSONObject? = null) {
 
@@ -164,7 +163,7 @@ data class ProjectDetail(val revision: String, val projectId: String, val readOn
             check(json.getInt("version") == 1) { "Unsupported core contract" }
             val items = json.getJSONArray("items")
             return ProjectDetail(json.getString("revision"), json.getString("projectId"), json.getBoolean("readOnly"),
-                json.getInt("total"), metadata = json.optJSONObject("metadata"), gettingStarted = json.optJSONObject("gettingStarted"),
+                json.getInt("total"), metadata = json.optJSONObject("metadata"),
                 controls = json.optJSONObject("controls"),
                 listFilters = json.optJSONObject("filters")?.let { filters -> JSONObject().put("filters", filters).put("chips", json.optJSONArray("chips") ?: JSONArray())
                     .put("filterButtonLabel", json.optString("filterButtonLabel")).put("empty", json.opt("empty") ?: JSONObject.NULL) },
@@ -644,8 +643,6 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
 
 
         val listState = remember(openProjectId) { LazyListState() }
-        val gettingStarted = detail?.gettingStarted != null
-        LaunchedEffect(openProjectId, gettingStarted) { if (gettingStarted && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0) }
 
         var scrolledTo by remember(openProjectId) { mutableStateOf<String?>(null) }
         LaunchedEffect(highlightTaskId, detail) {

@@ -52,7 +52,7 @@ class WidgetConfigureActivity : AppCompatActivity() {
       finish()
       return
     }
-    kind = kindFor(packageName, info.provider.className)
+    kind = kindFor(info.provider.className)
     if (kind == WidgetKind.QUICK_CAPTURE) {
       finish()
       return
@@ -322,8 +322,8 @@ class WidgetConfigureActivity : AppCompatActivity() {
     const val EXTRA_DROPDOWN = "tech.dongdongbh.mindwtr.androidwidget.dropdown"
 
 
-    internal fun kindFor(applicationPackage: String, providerClassName: String): WidgetKind =
-      WidgetProviderRegistry.identities(applicationPackage).firstOrNull { it.className == providerClassName }?.kind ?: WidgetKind.TASKS
+    internal fun kindFor(providerClassName: String): WidgetKind =
+      WidgetProviderRegistry.identities().firstOrNull { it.className == providerClassName }?.kind ?: WidgetKind.TASKS
 
     internal fun chooserGroups(payload: WidgetPayload): List<Pair<String?, List<Pair<String, String>>>> = listOf(
       null to fixedOptions(payload.listTitles),

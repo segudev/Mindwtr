@@ -26,7 +26,6 @@ import type { NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord, isText } from './native-host-contract-menu-views';
 import { createNativeRequestReceipts, runStoreWrite, settleWrite } from './native-request-receipts';
 import { useTaskStore } from './store';
-import { getDigestSchedule } from './schedule-utils';
 import { isTaskReminderSelectionCurrent, shouldSendTaskReminders } from './task-reminder-policy';
 import type { NotificationSettings, Project, Task } from './types';
 
@@ -38,7 +37,6 @@ export type NativeReminderAlarm = {
 
     repeat: 'once' | 'daily' | 'weekly';
 
-    calendar?: { hour: number; minute: number; weekday?: number };
 
     details: Record<string, unknown>;
 
@@ -69,7 +67,6 @@ type ReminderDeps = {
     save: () => Promise<NativeHostResult<null>>;
     language: () => Language;
     requestIdPattern: RegExp;
-    reminderPlatform: 'android' | 'ios';
 };
 
 const ID_SPAN = 2 ** 30 - 1;
@@ -216,20 +213,14 @@ export function createReminderMethods(deps: ReminderDeps) {
 
             const translations = getTranslations();
             const state = useTaskStore.getState();
-            const digest = deps.reminderPlatform === 'ios' ? getDigestSchedule(state.settings) : null;
             const storedState = readNativeReminderState(input.storedState);
-
-            const snoozeSlots = deps.reminderPlatform === 'ios' ? [...storedState.values()].filter((entry) =>
-                entry.kind === 'snooze' && (entry.fireAtMs > Date.now() || !entry.armed)).length : 0;
-            if (snoozeSlots > 0) logInfo('Native iOS reminder one-shot cap reduced for Snoozes', { scope: 'notifications',
-                context: { releaseCheck: 'v1.3.7/ios-reminder-snooze-capacity', count: snoozeSlots } });
             const plan = planReminderAlarms({
                 settings: state.settings,
                 tasks: state.tasks,
                 projects: state.projects,
                 now: new Date(),
                 translations,
-                maxOneShotReminders: Math.max(0, MAX_PENDING_ONE_SHOT_REMINDER_ALARMS[deps.reminderPlatform] - snoozeSlots),
+                maxOneShotReminders: MAX_PENDING_ONE_SHOT_REMINDER_ALARMS,
                 alarms: held,
                 permissionGranted: input.permissionGranted,
             });
@@ -292,16 +283,11 @@ export function createReminderMethods(deps: ReminderDeps) {
                 taken.add(id);
                 const fireAt = new Date(request.config.fireAt);
                 fireAt.setMilliseconds(0);
-                const slot = digest && (key === 'digest:morning' ? digest.morning
-                    : key === 'digest:evening' ? digest.evening : key === 'digest:weekly-review' ? digest.weekly : null);
-                const calendar = digest && slot ? { hour: slot.hour, minute: slot.minute,
-                    ...(key === 'digest:weekly-review' ? { weekday: digest.weekly.day } : {}) } : null;
                 schedule.push({
                     key,
                     id,
                     fireAtMs: fireAt.getTime(),
                     repeat: request.config.repeatInterval ?? 'once',
-                    ...(calendar ? { calendar } : {}),
                     details: buildReminderAlarmDetails(key, request.config),
                     replacing: heldEntry ? getReminderAlarmCancelReason(plan, key) : null,
                 });
@@ -322,9 +308,6 @@ export function createReminderMethods(deps: ReminderDeps) {
                 logInfo('Task reminder policy planned', { scope: 'notifications',
                     context: { releaseCheck: 'v1.3.7/task-reminder-policy', outcome: 'planned' } });
             }
-            const advanceScheduled = schedule.filter((alarm) => /^task:.+:s?a\d+:-?\d+$/.test(alarm.key)).length;
-            if (deps.reminderPlatform === 'ios' && advanceScheduled > 0) logInfo('Native iOS advance reminders scheduled', { scope: 'notifications',
-                context: { releaseCheck: 'v1.3.9/ios-advance-reminders', outcome: 'scheduled', count: advanceScheduled } });
             return {
                 ok: true,
                 value: {

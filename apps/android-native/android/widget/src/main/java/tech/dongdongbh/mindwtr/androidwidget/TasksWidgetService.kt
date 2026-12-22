@@ -207,9 +207,6 @@ class TasksWidgetFactory(
     }
 
 
-    fun buildRows(list: WidgetPayload.ListPayload, compact: Boolean = false): List<Row> =
-      buildBaseRows(list, compact)
-
     fun takeTaskRows(rows: List<Row>, taskLimit: Int): List<Row> {
       if (taskLimit <= 0) return emptyList()
       val result = ArrayList<Row>()

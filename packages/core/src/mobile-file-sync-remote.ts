@@ -1,6 +1,3 @@
-
-
-
 import { computeSha256Hex } from './attachment-hash';
 import { ATTACHMENTS_DIR_NAME } from './attachment-paths';
 import { inspectSyncArtifact } from './sync-crypto';
@@ -17,22 +14,6 @@ import { LEGACY_SYNC_FILE_NAME, SYNC_FILE_NAME } from './sync-service-utils';
 
 export const SYNC_FILE_TRANSITION_CAS_UNAVAILABLE = 'SYNC_FILE_TRANSITION_CAS_UNAVAILABLE';
 
-export class FileSyncPathOwnerTerminatedError extends Error {
-    readonly code = 'FILE_SYNC_PATH_OWNER_TERMINATED';
-    constructor() {
-        super('FILE_SYNC_PATH_OWNER_TERMINATED: the selected path owner session cannot continue');
-        this.name = 'FileSyncPathOwnerTerminatedError';
-    }
-}
-
-export const fileSyncOwnerCall = async <T>(operation: () => T | Promise<T>): Promise<T> => {
-    try {
-        return await operation();
-    } catch (error) {
-        throw error instanceof FileSyncPathOwnerTerminatedError ? error : new FileSyncPathOwnerTerminatedError();
-    }
-};
-
 export const fileSyncErrorCode = (error: unknown): string => {
     const message = error instanceof Error ? error.message : String(error);
     const code = /^([A-Z][A-Z0-9_]{2,}):/.exec(message)?.[1];
@@ -41,7 +22,6 @@ export const fileSyncErrorCode = (error: unknown): string => {
     return /^[A-Za-z][A-Za-z0-9_]*$/.test(error.name) ? error.name : 'Error';
 };
 
-
 export type MobileFileSyncSafEntry = {
     uri: string;
     name: string | null;
@@ -49,7 +29,6 @@ export type MobileFileSyncSafEntry = {
     size: number | null;
     lastModified?: number | null;
 };
-
 
 export type MobileFileSyncSafPort = {
 
@@ -72,7 +51,6 @@ export type MobileFileSyncSafPort = {
     rename(uri: string, displayName: string): Promise<{ uri: string; name: string }>;
 };
 
-
 export type MobileFileSyncPathPort = {
     exists(uri: string): boolean | Promise<boolean>;
     info(uri: string): Promise<{ exists?: boolean; size?: number }>;
@@ -89,12 +67,6 @@ export type MobileFileSyncPathPort = {
     writeCreated(uri: string, bytes: Uint8Array): void | Promise<void>;
     delete(uri: string): Promise<void>;
     rename(uri: string, name: string): string | Promise<string>;
-    observedPublication?: MobileFileSyncObservedPublication;
-};
-
-export type MobileFileSyncObservedPublication = Required<Pick<MobileFileSyncPathPort, 'createExclusive' | 'writeCreated'>> & {
-    renameObserved(uri: string, name: string, expectedBytes: Uint8Array): Promise<string>;
-    deleteOwned(uri: string, expectedBytes: Uint8Array): Promise<void>;
 };
 
 export type MobileFileSyncLog = {
@@ -102,7 +74,6 @@ export type MobileFileSyncLog = {
     warn(message: string, context?: { scope?: string; extra?: Record<string, unknown> }): void;
     error(error: unknown, context?: { scope?: string; extra?: Record<string, unknown> }): void;
 };
-
 
 export type MobileFileSyncHost = {
 
@@ -129,34 +100,11 @@ export type FileSyncTransitionTestHooks = {
 
 export type FileSyncRemotePort = SyncEncryptionRemotePort & {
 
-
     rotateBackup(name: string, bytes: Uint8Array): Promise<void>;
 };
 
-
 export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
-    const publication = host.path?.observedPublication;
-    if (publication !== undefined && (publication === null || typeof publication !== 'object'
-        || typeof publication.createExclusive !== 'function' || typeof publication.writeCreated !== 'function'
-        || typeof publication.renameObserved !== 'function' || typeof publication.deleteOwned !== 'function')) {
-        throw new Error(`${SYNC_FILE_TRANSITION_CAS_UNAVAILABLE}: a complete observed publication capability is required`);
-    }
-    const createPathExclusive = (uri: string) => publication
-        ? fileSyncOwnerCall(() => publication.createExclusive(uri)) : host.path.createExclusive(uri);
-    const writePathCreated = (uri: string, bytes: Uint8Array) => publication
-        ? fileSyncOwnerCall(() => publication.writeCreated(uri, new Uint8Array(bytes))) : host.path.writeCreated(uri, bytes);
-    const pathInfo = (uri: string) => publication
-        ? fileSyncOwnerCall(async () => {
-            const info = await host.path.info(uri);
-            if (typeof info.exists !== 'boolean') throw new FileSyncPathOwnerTerminatedError();
-            return info;
-        }) : host.path.info(uri);
-    const pathList = (uri: string) => publication
-        ? fileSyncOwnerCall(() => host.path.list(uri)) : host.path.list(uri);
-    const legacyMissingInfo = (error: unknown): { exists: false } => {
-        if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
-        return { exists: false };
-    };
+    const legacyMissingInfo = (): { exists: false } => ({ exists: false });
     const saf = (): MobileFileSyncSafPort => {
         if (!host.saf) throw new Error('This Android build does not support Storage Access Framework (SAF).');
         return host.saf;
@@ -172,7 +120,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
 
     const DEFAULT_ARTIFACT_MIME = 'application/octet-stream';
 
-
     const PAD_BYTE = 0x20;
 
     const isSaf = (uri: string): boolean => uri.startsWith('content://');
@@ -183,10 +130,8 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         return lastSeparator >= 0 ? stripped.slice(lastSeparator + 1) : stripped;
     };
 
-
     const unverifiedLengthReads = new WeakSet<Uint8Array>();
     const isUnverifiedLengthRead = (bytes: Uint8Array): boolean => unverifiedLengthReads.has(bytes);
-
 
     const readSyncArtifactBytes = async (uri: string): Promise<Uint8Array | null> => {
         if (isSaf(uri)) {
@@ -196,16 +141,12 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                 return read.bytes;
             } catch (error) {
 
-
                 if (!(await saf().stat(uri))) return null;
                 throw error;
             }
         }
-        if (!publication) return host.path.readBytes(uri);
-        const bytes = await fileSyncOwnerCall(() => host.path.readBytes(uri));
-        return bytes === null ? null : new Uint8Array(bytes);
+        return host.path.readBytes(uri);
     };
-
 
     const padBytesForNonTruncatingOverwrite = (bytes: Uint8Array, previousLength: number): Uint8Array => {
         if (previousLength <= bytes.length) return bytes;
@@ -214,7 +155,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         padded.fill(PAD_BYTE, bytes.length);
         return padded;
     };
-
 
     const writeArtifactPayload = async (uri: string, payload: Uint8Array): Promise<void> => {
         if (isSaf(uri) && host.saf) {
@@ -231,22 +171,19 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
     ): Promise<void> => {
         if (options.createOnly) {
             if (isSaf(uri)) throw new Error('SAF create-only writes must create through the directory handle');
-            if (await createPathExclusive(uri) === 'exists') {
+            if (await host.path.createExclusive(uri) === 'exists') {
                 throw new SyncEncryptionRemoteConflictError(`${uri} was created by another writer`);
             }
-            await writePathCreated(uri, bytes);
+            await host.path.writeCreated(uri, bytes);
             return;
         }
-        if (!isSaf(uri) && publication) throw new FileSyncPathOwnerTerminatedError();
         const isSealed = inspectSyncArtifact(bytes).kind === 'encrypted';
         if (isSealed) {
-
 
             const previous = await readSyncArtifactBytes(uri).catch(() => null);
             const payload = padBytesForNonTruncatingOverwrite(bytes, previous?.length ?? 0);
             return writeArtifactPayload(uri, payload);
         }
-
 
         if (!isSaf(uri)) {
             const previous = await readSyncArtifactBytes(uri).catch(() => null);
@@ -258,22 +195,13 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
     };
 
     const writeFreshArtifact = async (uri: string, bytes: Uint8Array): Promise<void> => {
-        if (!isSaf(uri) && publication) {
-            await writePathCreated(uri, bytes);
-            return;
-        }
         await writeArtifactPayload(uri, bytes);
     };
 
-    const deleteSyncArtifact = async (uri: string, expectedBytes?: Uint8Array): Promise<void> => {
+    const deleteSyncArtifact = async (uri: string): Promise<void> => {
         if (isSaf(uri)) {
             if (!host.saf) return;
             await host.saf.delete(uri);
-            return;
-        }
-        if (publication) {
-            if (expectedBytes === undefined) throw new FileSyncPathOwnerTerminatedError();
-            await fileSyncOwnerCall(() => publication.deleteOwned(uri, new Uint8Array(expectedBytes)));
             return;
         }
         await host.path.delete(uri);
@@ -292,7 +220,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
 
     const openSafDirectory = async (dirUri: string): Promise<DirectoryHandle> => {
         const entries = new Map<string, string>();
-
 
         const listNamed = async (): Promise<{ uri: string; name: string }[]> => (await saf().listChildren(dirUri))
             .map((entry) => ({ uri: entry.uri, name: entry.name || getLeafName(entry.uri) }));
@@ -335,7 +262,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                 );
                 if (!created) return null;
 
-
                 const createdName = await nameOf(created);
                 if (createdName !== name) {
                     host.log.warn('SAF provider renamed a sync artifact on create', {
@@ -363,7 +289,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                     throw new SyncEncryptionRemoteConflictError(`${name} could not be created under its own name`);
                 }
                 if (created && createdName !== name) {
-
 
                     if ((await listExact(name)).length > 0) {
                         await deleteSyncArtifact(created).catch(() => undefined);
@@ -406,7 +331,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                 try {
                     renamed = await renameSafDocument(uri, name);
                 } catch (error) {
-                    if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
                     if ((await listExact(name)).length > 0) {
                         throw new SyncEncryptionRemoteConflictError(`${name} was created by another writer`);
                     }
@@ -424,7 +348,7 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         const entries = new Map<string, string>();
         const refresh = async (): Promise<void> => {
             const next = new Map<string, string>();
-            for (const name of await pathList(normalized)) {
+            for (const name of await host.path.list(normalized)) {
                 next.set(name, `${normalized}${name}`);
             }
             entries.clear();
@@ -433,7 +357,7 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         await refresh();
         const listExact = async (name: string): Promise<string[]> => {
             const candidate = `${normalized}${name}`;
-            const info = await pathInfo(candidate).catch(legacyMissingInfo);
+            const info = await host.path.info(candidate).catch(legacyMissingInfo);
             if (info.exists) {
                 entries.set(name, candidate);
                 return [candidate];
@@ -448,7 +372,7 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                 let existing = entries.get(name);
                 if (!existing) {
                     const candidate = `${normalized}${name}`;
-                    const info = await pathInfo(candidate).catch(legacyMissingInfo);
+                    const info = await host.path.info(candidate).catch(legacyMissingInfo);
                     if (info.exists) {
                         existing = candidate;
                         entries.set(name, candidate);
@@ -463,24 +387,18 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
             listExact,
             createNew: async (name) => {
                 const uri = `${normalized}${name}`;
-                if (await createPathExclusive(uri) === 'exists') {
+                if (await host.path.createExclusive(uri) === 'exists') {
                     throw new SyncEncryptionRemoteConflictError(`${name} was created by another writer`);
                 }
                 entries.set(name, uri);
                 return uri;
             },
-            rename: async (uri, name, expectedBytes) => {
+            rename: async (uri, name) => {
                 const previousName = getLeafName(uri);
                 let renamedUri: string;
                 try {
-                    if (publication) {
-                        if (expectedBytes === undefined) throw new FileSyncPathOwnerTerminatedError();
-                        renamedUri = await fileSyncOwnerCall(() => publication.renameObserved(uri, name, new Uint8Array(expectedBytes)));
-                    } else {
-                        renamedUri = await host.path.rename(uri, name);
-                    }
+                    renamedUri = await host.path.rename(uri, name);
                 } catch (error) {
-                    if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
                     if ((await listExact(name)).length > 0) {
                         throw new SyncEncryptionRemoteConflictError(`${name} was created by another writer`);
                     }
@@ -500,13 +418,11 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
     const openDirectory = (dirUri: string): Promise<DirectoryHandle> =>
         isSaf(dirUri) ? openSafDirectory(dirUri) : openPathDirectory(dirUri);
 
-
     const isSeedBackupDocumentName = (name: string): boolean => {
         const lower = name.toLowerCase();
         return (lower.startsWith('mindwtr-backup-') || lower.startsWith('data-backup-'))
             && (lower.endsWith('.json') || lower.endsWith('.json.enc'));
     };
-
 
     const isSyncDocumentName = (name: string): boolean => {
         const base = name.replace(/\.enc(\.bak|\.tmp|\.previous)?$/, '').replace(/\.(bak|tmp|previous)$/, '');
@@ -520,11 +436,9 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         `${LEGACY_SYNC_FILE_NAME}.enc`,
     ]);
 
-
     const isRetainedGenerationName = (name: string): boolean => {
         if (isTransitionScratchName(name)) return true;
         if (CANONICAL_SYNC_DOCUMENT_NAMES.has(name) || isSeedBackupDocumentName(name)) return false;
-
 
         let base = name;
         let stripped = false;
@@ -535,7 +449,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         return stripped && (base === SYNC_FILE_NAME || base === LEGACY_SYNC_FILE_NAME);
     };
     const RETAINED_SUFFIX = /\.(?:enc|bak|tmp|previous)$/;
-
 
     const listBlockingRetainedGenerations = async (syncFileUri: string): Promise<string[]> => {
         const target = await resolveFileSyncEncryptionTarget(syncFileUri);
@@ -548,9 +461,9 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         }
         const normalized = target.dirUri.endsWith('/') ? target.dirUri : `${target.dirUri}/`;
         const blocking: string[] = [];
-        for (const name of await pathList(normalized)) {
+        for (const name of await host.path.list(normalized)) {
             if (!isRetainedGenerationName(name)) continue;
-            const info = await pathInfo(`${normalized}${name}`);
+            const info = await host.path.info(`${normalized}${name}`);
             if (info.exists === false) continue;
             if (typeof info.size === 'number' && info.size === 0) continue;
             blocking.push(name);
@@ -571,14 +484,12 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         `${LEGACY_SYNC_FILE_NAME}.enc`,
     ] as const;
 
-
     const resolveFileSyncEncryptionTarget = async (syncFileUri: string): Promise<FileSyncEncryptionTarget | null> => {
         if (!syncFileUri) return null;
         if (isSaf(syncFileUri)) {
             const prefixMatch = syncFileUri.match(/^(content:\/\/[^/]+)/);
             const treeMatch = syncFileUri.match(/\/tree\/([^/?#]+)/);
             if (!prefixMatch || !treeMatch) return null;
-
 
             const dirUri = `${prefixMatch[1]}/tree/${treeMatch[1]}/document/${treeMatch[1]}`;
             const attachmentsDirUri = await (await openSafDirectory(dirUri)).resolve(ATTACHMENTS_DIR_NAME, {
@@ -596,7 +507,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         const hasAttachments = (await openPathDirectory(dirUri)).entries.has(ATTACHMENTS_DIR_NAME);
         return { dirUri, attachmentsDirUri: hasAttachments ? attachmentsDirUri : null };
     };
-
 
     const resolveSyncArtifactSiblingUri = async (
         syncFileUri: string,
@@ -617,14 +527,11 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
     const DESKTOP_TRANSITION_QUARANTINE_DIR_PREFIX = '.mindwtr-encryption-quarantine-';
     const DESKTOP_RECOVERY_ENTRY_PREFIX = '.mindwtr-desktop-recovery-entry-';
 
-
     const TRANSITION_SCRATCH_MARKER = '.mindwtr-et-';
     const ATTACHMENT_INSTALLER_LOCK_NAME = '.mindwtr-attachment-installer.lock';
 
-
     const ATTACHMENT_INSTALLER_RECOVERY_ARTIFACT = /^\.mindwtr-install-[a-f0-9]{32}\.(?:journal|candidate|quarantine)$/;
     let transitionScratchCounter = 0;
-
 
     const transitionScratchName = (kind: 'stage' | 'quarantine' | 'backup' | 'probe'): string => {
         transitionScratchCounter += 1;
@@ -661,14 +568,12 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
 
     type ArtifactLocation = { directory: DirectoryHandle; leaf: string; mimeType: string; originalName?: string };
 
-
     const createFileSyncEncryptionRemotePort = async (
         syncFileUri: string,
         testHooks: FileSyncTransitionTestHooks = {},
     ): Promise<FileSyncRemotePort | null> => {
         const openedAt = Date.now();
         let writes = 0;
-
 
         let stageListed = false;
         const target = await resolveFileSyncEncryptionTarget(syncFileUri);
@@ -677,7 +582,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         const documents = await openDirectory(target.dirUri);
         const attachments = target.attachmentsDirUri ? await openDirectory(target.attachmentsDirUri) : null;
         const desktopRecoveryLocations = new Map<string, ArtifactLocation>();
-
 
         let attachmentNamesUnique: Promise<boolean> | null = null;
 
@@ -748,10 +652,8 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
             if (recovery) return recovery.directory.resolve(recovery.leaf, { createIfMissing: false });
             if (name.startsWith(ATTACHMENT_PREFIX)) {
 
-
                 return attachments ? attachments.resolve(name.slice(ATTACHMENT_PREFIX.length), { createIfMissing: false }) : null;
             }
-
 
             if (isSaf(target.dirUri)) return documents.entries.get(name) ?? null;
             return documents.resolve(name, { createIfMissing: false });
@@ -849,7 +751,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                         continue;
                     }
 
-
                     if (isNameProbeName(name)) {
                         leftoverNameProbes.set(name, uri);
                         continue;
@@ -869,7 +770,7 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
             }
             if (attachments && leftoverSealedStages.length > 0) {
                 for (const stage of leftoverSealedStages) {
-                    await deleteSyncArtifact(stage.uri, stage.bytes);
+                    await deleteSyncArtifact(stage.uri);
                     attachments.entries.delete(stage.name);
                 }
                 host.log.info('File Sync transition removed left-over sealed staging copies', {
@@ -893,7 +794,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         };
 
         const captureInventory = async (): Promise<SyncEncryptionRemoteInventory> => {
-
 
             await documents.refresh();
             const initialDocuments = documentEntries();
@@ -930,7 +830,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
             displaced: Uint8Array,
         ): Promise<void> => {
 
-
             try {
                 const restoredUri = await location.directory.createNew(location.leaf, location.mimeType);
                 await writeFreshArtifact(restoredUri, displaced);
@@ -945,7 +844,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                     return;
                 }
             } catch (error) {
-                if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
             }
         };
 
@@ -957,15 +855,9 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
             let displacedName: string | null = null;
             let displacedBytes: Uint8Array | undefined;
             if (existing.length === 1) {
-                if (publication && !isSaf(existing[0])) {
-                    const observed = await readSyncArtifactBytes(existing[0]);
-                    if (observed === null) throw new SyncEncryptionRemoteConflictError(`${name} disappeared before backup rotation`);
-                    displacedBytes = observed;
-                }
                 displacedName = transitionScratchName('quarantine');
                 displacedUri = await documents.rename(existing[0], displacedName, displacedBytes);
             }
-
 
             const installedUri = await documents.createNew(name, mimeType, { repairDecoratedName: false });
             await writeFreshArtifact(installedUri, bytes);
@@ -980,7 +872,7 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                 throw new SyncEncryptionRemoteConflictError(`${name} could not be verified after backup rotation`);
             }
             if (displacedUri && displacedName) {
-                await deleteSyncArtifact(displacedUri, displacedBytes);
+                await deleteSyncArtifact(displacedUri);
                 documents.entries.delete(displacedName);
             }
         };
@@ -991,7 +883,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
             list: async (): Promise<SyncEncryptionRemoteEntry[]> => {
                 await documents.refresh();
                 const listed = [...documentEntries(), ...await nonDocumentEntries('listing')];
-
 
                 if (writes > 0) {
                     host.log.info('File Sync transition final check listed names only', {
@@ -1035,7 +926,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                     let currentUri: string;
                     if (uniqueNames) {
 
-
                         const listed = location.directory.entries.get(location.leaf);
                         if (!listed || (await saf().stat(listed))?.name !== location.leaf) {
                             throw new SyncEncryptionRemoteConflictError(`${name} changed during sync encryption transition`);
@@ -1071,18 +961,16 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                 if (!written || writtenVersion !== await versionFor(bytes)) {
                     throw new SyncEncryptionRemoteConflictError(`${name} could not be verified after transition write`);
                 }
-                let quarantineBytes: Uint8Array | undefined;
                 if (quarantineUri) {
                     const retained = await readSyncArtifactBytes(quarantineUri);
                     if (!retained || await versionFor(retained) !== expectedVersion) {
                         throw new SyncEncryptionRemoteConflictError(`${name} quarantine changed during sync encryption transition`);
                     }
-                    quarantineBytes = retained;
                 }
-                await deleteSyncArtifact(stageUri, stagedBytes);
+                await deleteSyncArtifact(stageUri);
                 location.directory.entries.delete(stageName);
                 if (quarantineUri && quarantineName) {
-                    await deleteSyncArtifact(quarantineUri, quarantineBytes);
+                    await deleteSyncArtifact(quarantineUri);
                     location.directory.entries.delete(quarantineName);
                 }
                 writes += 1;
@@ -1114,7 +1002,7 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
                 if (!retained || await versionFor(retained) !== expectedVersion) {
                     throw new SyncEncryptionRemoteConflictError(`${name} quarantine changed during sync encryption transition`);
                 }
-                await deleteSyncArtifact(quarantineUri, retained);
+                await deleteSyncArtifact(quarantineUri);
                 location.directory.entries.delete(quarantineName);
                 location.directory.entries.delete(location.leaf);
             },

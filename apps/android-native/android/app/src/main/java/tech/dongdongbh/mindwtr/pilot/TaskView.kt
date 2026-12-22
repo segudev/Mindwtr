@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -85,7 +84,6 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
@@ -128,7 +126,7 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
                         else Text(row.getString("value"), style = rnText(14, 600, 20), color = c.text)
                     }
                     row.menuText("completeLabel")?.let { label ->
-                        val enabled = !locked && writable && editor.previewCompletionSeq == null && !editor.checklistStructurePending && ai.working != "editor"
+                        val enabled = !locked && writable && editor.previewCompletionSeq == null && !editor.checklistStructurePending
                         val shape = Corners.controlShape
                         Box(Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp).clip(shape).rnBorder(1.dp, c.tint, shape)
                             .testTag("task-preview-mark-done").combinedClickable(enabled = enabled, role = Role.Button,

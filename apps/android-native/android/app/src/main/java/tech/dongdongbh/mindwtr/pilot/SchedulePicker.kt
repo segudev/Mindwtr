@@ -8,7 +8,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,7 +93,7 @@ internal fun SchedulePicker(day: String?, clock: String?, enabled: Boolean, pick
 @Composable
 private fun MonthGrid(day: String?, today: String, enabled: Boolean, pick: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val locale = Labels.language?.let { Locale.forLanguageTag(it) } ?: Locale.getDefault()
+    val locale = Locale.getDefault()
     val (year, month) = pickerStart(day ?: today) ?: return
     var offset by rememberSaveable(day) { mutableIntStateOf(0) }
     val first = remember(year, month, offset) { GregorianCalendar(year, month + offset, 1, 12, 0) }

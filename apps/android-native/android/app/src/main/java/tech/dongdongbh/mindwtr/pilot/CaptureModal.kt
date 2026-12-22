@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -92,8 +91,6 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
 
     LaunchedEffect(model.busy, owed) { if (!model.busy && !owed) pump() }
 
-    val copilotRequest = view.getJSONObject("copilot").optJSONObject("request")
-    LaunchedEffect(modal.session, copilotRequest?.toString()) { model.ai.captureCopilot(modal.session, copilotRequest) }
     BackHandler {
         if (model.busy) return@BackHandler
         when {
@@ -176,7 +173,6 @@ fun CaptureModalScreen(model: InboxViewModel, modal: CaptureModal) = with(model.
                             }
                         }
 
-                        CaptureCopilot(model, view.getJSONObject("copilot"), !locked)
                         view.getJSONObject("help").text("text")?.let { Text(it, style = rnText(12, 400), color = c.secondaryText) }
 
                         if (modal.failed) Text(t("task.addFailed"), style = rnText(13, 400, 18), color = c.danger,

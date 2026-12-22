@@ -29,8 +29,6 @@ export type SyncFailureKind =
 
 const FILE_EXTENSION_PATTERN = /\.[A-Za-z0-9]{1,16}$/;
 const READONLY_ERROR_PATTERN = /isn't writable|not writable|read-only|read only|permission denied|EACCES/i;
-const IOS_TEMP_INBOX_PATTERN = /\/tmp\/[^/\s]*-Inbox\//i;
-const IOS_ABSOLUTE_PATH_PATTERN = /^\/(private\/)?var\/mobile\//i;
 const AUTH_ERROR_PATTERN = /\b401\b|unauthori[sz]ed|forbidden|\b403\b|reauth|re-auth|app password|credentials?/i;
 const RATE_LIMIT_ERROR_PATTERN = /\b429\b|rate limit|too many requests|retry after/i;
 const MISCONFIGURED_SYNC_PATTERN = /not configured|missing .*config|save .*settings first|finish setup/i;
@@ -43,13 +41,6 @@ const ENCRYPTION_ERROR_PATTERN =
   /SyncEncryptionNoKeyError|SyncEncryptionPartlyEncryptedError|SYNC_ENCRYPTION_PARTLY_ENCRYPTED|SyncEncryptionTerminalError|SyncEncryptionKeyMissingError|SyncEncryptionRemotePlaintextError|SyncEncryptionTransitionIncompleteError|SYNC_ENCRYPTION_TRANSITION_INCOMPLETE|sync passphrase|wrong passphrase or corrupted data|MWENC1|no longer encrypted/i;
 
 export const formatMobileSyncErrorMessage = (error: unknown, backend: SyncBackend): string => {
-
-  const raw = String(error);
-  if (backend === 'file') {
-    if (IOS_TEMP_INBOX_PATTERN.test(raw) && READONLY_ERROR_PATTERN.test(raw)) {
-      return 'Selected iOS sync file is a temporary Files copy. Re-select it in Settings → Sync so Mindwtr can store durable access.';
-    }
-  }
   return formatCoreSyncErrorMessage(error, backend);
 };
 
@@ -64,7 +55,7 @@ export const classifySyncFailure = (errorOrMessage: unknown): SyncFailureKind =>
   if (isCoreLikelyOfflineSyncError(message)) return 'offline';
   if (RATE_LIMIT_ERROR_PATTERN.test(message)) return 'rateLimited';
   if (AUTH_ERROR_PATTERN.test(message)) return 'auth';
-  if (READONLY_ERROR_PATTERN.test(message) || IOS_TEMP_INBOX_PATTERN.test(message) || /cannot access the selected sync file/i.test(message)
+  if (READONLY_ERROR_PATTERN.test(message) || /cannot access the selected sync file/i.test(message)
 
     || SAF_UNAVAILABLE_ERROR_PATTERN.test(message)) {
     return 'permission';
@@ -72,18 +63,6 @@ export const classifySyncFailure = (errorOrMessage: unknown): SyncFailureKind =>
   if (MISCONFIGURED_SYNC_PATTERN.test(message)) return 'misconfigured';
   if (CONFLICT_ERROR_PATTERN.test(message)) return 'conflict';
   return 'unknown';
-};
-
-export const normalizeFileSyncPath = (path: string, platformOs: string): string => {
-  const trimmed = path.trim();
-  if (!trimmed) return trimmed;
-  if (platformOs !== 'ios') return trimmed;
-  if (trimmed.startsWith('content://')) return trimmed;
-  if (trimmed.startsWith('file://')) return trimmed;
-  if (IOS_ABSOLUTE_PATH_PATTERN.test(trimmed)) {
-    return `file://${trimmed}`;
-  }
-  return trimmed;
 };
 
 export const isMobileSyncFilePath = (path: string) => isCoreSyncFilePath(path, SYNC_FILE_NAME, LEGACY_SYNC_FILE_NAME);

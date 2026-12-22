@@ -17,8 +17,6 @@ import {
     getTaskPriorityColors,
     consoleLogger,
     createDiagnosticsLog,
-    createFeedbackDiagnosticsBuffer,
-    feedbackDiagnosticEntry,
     buildImmediateNotificationDetails,
     buildNativeBackupDocumentFailure,
     buildNativeBackupDocumentResult,
@@ -37,25 +35,19 @@ import {
     getPersistenceStatus,
     runSerializedSyncDocumentWriteOperation,
     setStorageTimeoutMs,
-    getStorageTimeoutMs,
     getStorageAdapter,
     isDiagnosticsLoggingEnabled,
     buildLastRouteSnapshot,
     LAST_ROUTE_STORAGE_KEY,
     parseRestorableLastRoute,
-    legacyImportMismatch,
-    assertNativeLegacyBackupSafe,
-    countSqliteCopyRepairs,
     loadNativeRequestReceipts,
     logInfo,
     logWarn,
-    planLegacyJsonImport,
     pruneNativeRequestReceipts,
     setNativeReplayTokens,
     setLogger,
     setStorageAdapter,
     splitSqlStatements,
-    sqliteHasAnyData,
     themeDescriptor,
     resolveThemeStatusPreset,
     type AppTheme,
@@ -66,7 +58,7 @@ import {
     flushPendingSave,
     type Task,
 } from '@mindwtr/core';
-import { syncPassphraseBytes } from '../../../packages/core/src/sync-crypto';
+
 import { readShareCard } from './host-share-card';
 import { createNativeAppSearch, type AppSearchCall } from './host-app-search';
 import { readMarkdownReferences } from './host-markdown-references';
@@ -80,7 +72,7 @@ import { stripSensitiveSettings } from '../../../packages/core/src/store-helpers
 import { nativePomodoroOwedTaskIds, drainNativePomodoroLegacyCredits, prepareNativePomodoroTransition, validatePreparedNativePomodoroTransition, MAX_NATIVE_POMODORO_PLAN_BYTES, type NativePomodoroRequest } from '../../../packages/core/src/native-pomodoro-session';
 import { NativePomodoroTransitionRefusal } from '../../../packages/core/src/native-request-receipts';
 import { applyPomodoroCredit } from '../../../packages/core/src/pomodoro-credit';
-import { buildNativePomodoroAlarmIntent, buildNativePomodoroLegacyAlert, NATIVE_POMODORO_LATE_LIMIT_MS } from '../../../packages/core/src/native-pomodoro-alarm';
+import { buildNativePomodoroAlarmIntent, NATIVE_POMODORO_LATE_LIMIT_MS } from '../../../packages/core/src/native-pomodoro-alarm';
 import { planNativePomodoroAlarmEffects } from '../../../packages/core/src/native-pomodoro-alarm-effects';
 import { createNativeReminders } from './host-reminders';
 import { createNativeSync, type NativeSync, type NativeSyncBindings } from './host-sync';
@@ -95,7 +87,6 @@ type NativeBridge = {
     nowMs(): number;
     randomBytes(length: number): string;
     log(line: string): void;
-    rnStateCommit(change: string): string | null;
 
     logFile(operation: string, text: string): string;
     fileList(path: string): string;
@@ -115,7 +106,6 @@ type NativeBridge = {
 
     alarmApply?(planJson: string): number | string | null;
     notificationsAllowed?(): boolean | string;
-    rnAlarmCleanup?(): number | string;
     reminderReceiverCounts?(): string;
     reminderLedger?(): string;
 
@@ -131,9 +121,6 @@ type NativeBridge = {
 
     appSearchInfo?(): string;
 
-    debugProp?(name: string): string;
-
-    memProbe?(label: string): string | null;
 };
 
 declare const globalThis: Record<string, unknown> & { MindwtrHost?: unknown; fetch: typeof fetch };
@@ -177,37 +164,9 @@ const channelWrite = (handle: string, text: string): void => {
     for (const piece of channelPieces(text)) checked(bridge.dataWrite!(handle, piece));
 };
 
-const base64Pieces = function* (text: string): Generator<string> {
-    for (let start = 0; start < text.length; start += 4 * 256 * 1024) yield text.slice(start, start + 4 * 256 * 1024);
-};
-const channelWriteBase64 = (handle: string, text: string): void => {
-    const bridge = native();
-    for (const piece of base64Pieces(text)) checked(bridge.dataWrite!(handle, piece));
-};
-
-const debugProp = (name: string): string => {
-    const read = (globalThis.__mindwtrNative as NativeBridge | undefined)?.debugProp;
-    return read ? String(checked(read(name)) ?? '') : '';
-};
-const debugControl = (name: string): boolean => debugProp('d1c_control') === name || debugProp('d1c_control') === 'pre-d1c' && name === 'no-storage-budget';
-const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-
-let fullReads = 0;
-
-const channelWriteFile = async (handle: string, text: string, base64: boolean): Promise<void> => {
-    const delay = Number(debugProp('channel_write_delay_ms'));
-    if (!(delay > 0)) { if (base64) channelWriteBase64(handle, text); else channelWrite(handle, text); return; }
-    const bridge = native();
-    let first = true;
-    for (const piece of base64 ? base64Pieces(text) : channelPieces(text)) {
-        checked(bridge.dataWrite!(handle, piece));
-        if (first) { first = false; await pause(delay); }
-    }
-};
-
 let storageBudget: { baseMs: number; msPerMiB: number } | null = null;
 const sizeStorageTimeout = async (adapter: { libraryBytes(): Promise<number> }): Promise<void> => {
-    if (!storageBudget || debugControl('no-storage-budget')) return;
+    if (!storageBudget) return;
     setStorageTimeoutMs(storageBudget.baseMs + Math.ceil(await adapter.libraryBytes() / (1024 * 1024)) * storageBudget.msPerMiB);
 };
 
@@ -236,12 +195,6 @@ const readSqlRows = <T,>(sql: string, params?: unknown[]): T[] => {
 const sqlite: SqliteClient = {
     run: async (sql, params) => { checked(native().sqlRun(sql, JSON.stringify(params ?? []))); },
     all: async <T,>(sql: string, params?: unknown[]): Promise<T[]> => {
-
-        if (sql.startsWith('SELECT rowid as _rowid, * FROM tasks WHERE rowid > ?') && params?.[0] === 0) {
-            fullReads += 1;
-            const delay = Number(debugProp('sql_read_delay_ms'));
-            if (delay > 0 && fullReads > (Number(debugProp('sql_read_delay_skip')) || 0)) await pause(delay);
-        }
         return readSqlRows<T>(sql, params);
     },
     get: async <T,>(sql: string, params?: unknown[]): Promise<T | undefined> =>
@@ -277,7 +230,6 @@ const diagnosticsFileLog = createDiagnosticsLog({
     isEnabled: () => isDiagnosticsLoggingEnabled(useTaskStore.getState().settings),
     files: [nativeLogFile],
 });
-const feedbackDiagnosticsBuffer = createFeedbackDiagnosticsBuffer();
 
 const REPEATED_RECEIPTS = new Set(['v1.3.7/task-reminder-policy']);
 const REPEATED_RECEIPT_INTERVAL_MS = 60_000;
@@ -299,14 +251,10 @@ const diagnosticsLog = {
         try {
             if (repeatedReceipt(args[0])) return diagnosticsFileLog.path();
         } catch {                                                                 }
-        try {
-            const entry = feedbackDiagnosticEntry(args[0]);
-            if (entry) feedbackDiagnosticsBuffer.record(entry);
-        } catch {                                                                 }
         return diagnosticsFileLog.append(...args);
     },
-    clear: () => { receiptWrittenAt.clear(); feedbackDiagnosticsBuffer.clear(); return diagnosticsFileLog.clear(); },
-    clearChecked: () => { receiptWrittenAt.clear(); feedbackDiagnosticsBuffer.clear(); return diagnosticsFileLog.clearChecked(); },
+    clear: () => { receiptWrittenAt.clear(); return diagnosticsFileLog.clear(); },
+    clearChecked: () => { receiptWrittenAt.clear(); return diagnosticsFileLog.clearChecked(); },
 };
 
 setLogger((payload) => {
@@ -480,9 +428,9 @@ const nativeCalendar = nativeSync && typeof globalThis.__mindwtrCalendarCall ===
     : null;
 const CALENDAR_BACKGROUND_PUSH_MS = 20_000;
 const contract = createNativeHostContract({
-    reminderPlatform: 'android', get syncSettings() { return nativeSync?.settingsHost; },
+    get syncSettings() { return nativeSync?.settingsHost; },
     calendar: nativeCalendar ?? undefined,
-    attachments: attachmentsHost,
+    attachments: attachmentsHost ?? undefined,
     projectPickerGroups: true,
     compactTaskEditor: true,
     repeatingProjectCompletion: true,
@@ -510,7 +458,6 @@ const reminders = typeof (globalThis.__mindwtrNative as { alarmApply?: unknown }
         readStored: async () => ({ alarms: await keyValue.get(REMINDER_ALARM_MAP_STORAGE_KEY), state: await keyValue.get(NATIVE_REMINDER_STATE_STORAGE_KEY) }),
         permissionGranted: () => checked(native().notificationsAllowed!()) === true,
         apply: (planJson) => Number(checked(native().alarmApply!(planJson)) ?? 0),
-        cleanupRn: () => Number(checked(native().rnAlarmCleanup!())),
         receiverCounts: () => JSON.parse(String(checked(native().reminderReceiverCounts!()))) as { dropped: number; notQueued: number },
         ledger: () => JSON.parse(String(checked(native().reminderLedger!()))) as { fired: number[]; shown: number[] },
     })
@@ -559,60 +506,6 @@ const taskResult = <T>(operation: Command, result: Parameters<typeof unwrap<T>>[
     return unwrap(result);
 };
 
-type LegacyState = { jsonAhead: boolean; reconciled: boolean; backupVersion: string | null; backupPresent: boolean };
-
-const importLegacyJson = async (adapter: ValidatedSqliteAdapter, loaded: LoadedData, state: LegacyState, backup: string): Promise<void> => {
-    const plan = planLegacyJsonImport({
-        jsonAhead: state.jsonAhead,
-        reconciled: state.reconciled,
-        backupVersion: state.backupVersion,
-        backupJson: state.backupPresent ? backup : null,
-    }, loaded, await adapter.withConnection(() => sqliteHasAnyData(sqlite)));
-
-    if (plan.repairs && countSqliteCopyRepairs(plan.repairs) > 0) logLegacyCopyRepair(plan);
-    if (plan.merged && legacyImportMismatch(plan.merged, loaded)) {
-        await adapter.saveData(plan.merged);
-        const mismatch = legacyImportMismatch(plan.merged, await adapter.getData());
-        if (mismatch) throw new Error(`Legacy import not confirmed: ${mismatch}`);
-    }
-    let rnState = 'unchanged';
-    let rnFailure = '';
-    if (plan.clearJsonAhead || plan.setReconciled) {
-        try {
-            checked(native().rnStateCommit(JSON.stringify({ clearJsonAhead: plan.clearJsonAhead, setReconciled: plan.setReconciled })));
-            rnState = 'updated';
-        } catch (error) {
-            rnState = 'failed';
-            rnFailure = error instanceof Error ? error.message : String(error);
-        }
-    }
-    if (plan.outcome !== 'none') logLegacyImport(plan, rnState);
-    if (rnState === 'failed') throw new Error(`Cannot update the previous app version's saved state: ${rnFailure}`);
-};
-
-const logLegacyCopyRepair = (plan: ReturnType<typeof planLegacyJsonImport>): void => {
-    const context: Record<string, string> = { releaseCheck: 'v1.3.8/native-legacy-copy-repair', path: plan.path ?? '' };
-    for (const [name, count] of Object.entries(plan.repairs ?? {})) context[name] = String(count);
-    try {
-        logWarn('Native Android legacy JSON copy repaired', {
-            scope: 'native-android', category: 'storage', force: true, context,
-        });
-    } catch {                                                }
-};
-
-const logLegacyImport = (plan: ReturnType<typeof planLegacyJsonImport>, rnState: string): void => {
-    const extra: Record<string, string> = {
-        releaseCheck: 'v1.3.3/native-android-legacy-json-import', outcome: plan.outcome, path: plan.path ?? '', rnState,
-    };
-    if (plan.reason) extra.reason = plan.reason;
-    for (const [name, count] of Object.entries(plan.counts ?? {})) extra[name] = String(count);
-    const meta = { scope: 'native-android', category: 'storage' as const, context: extra };
-    try {
-        const message = 'Native Android legacy JSON import';
-        if (rnState === 'failed') logWarn(message, meta);
-        else logInfo(message, meta);
-    } catch {                                                }
-};
 const requireSaved = () => {
     const failure = useTaskStore.getState().persistenceFailure;
     if (failure) throw new Error('SAVE_FAILED: Previous changes could not be saved; retry before continuing');
@@ -623,48 +516,6 @@ type HostSecrets = {
     setSecret(key: string, value: string, accessibility?: 'after-first-unlock' | 'when-unlocked'): Promise<void>;
     deleteSecret(key: string): Promise<void>;
 };
-
-const INTL_CHECK_OPTIONS = [{ year: 'numeric', month: 'long' }, { month: 'short', day: 'numeric' }, { weekday: 'short', month: 'long', day: 'numeric' },
-    { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }, { weekday: 'short', month: 'short', day: 'numeric' },
-    { weekday: 'long', month: 'long', day: 'numeric' }, { weekday: 'long' }, { weekday: 'short' }, { weekday: 'narrow' },
-    { timeZone: 'America/New_York', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' },
-    { timeZone: 'asia/tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }, undefined, {}, { hour: 'numeric', minute: '2-digit' },
-    { hour: 'numeric', hour12: true }, { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }, { dateStyle: 'medium', timeStyle: 'short' },
-    { dateStyle: 'full' }, { timeStyle: 'long', timeZone: 'UTC' }, { era: 'short', year: 'numeric', timeZoneName: 'short' }];
-const runIntlCheck = () => {
-    const times = [Date.UTC(2026, 8, 6, 8, 5, 9), Date.UTC(2026, 0, 1, 0, 30, 0)];
-    const cases: { locale?: string; options?: Intl.DateTimeFormatOptions; time: number }[] = [];
-    for (const locale of ['en-US', 'de-DE', 'zh-CN', 'ja-JP', undefined]) {
-        for (const options of INTL_CHECK_OPTIONS as (Intl.DateTimeFormatOptions | undefined)[]) {
-            for (const time of times) cases.push({ locale, options, time });
-        }
-    }
-    const attempt = (work: () => unknown) => {
-        try { return work(); } catch (error) { return { error: error instanceof Error ? error.name : String(error) }; }
-    };
-    cases.forEach(({ locale, options, time }, index) => {
-        const date = new Date(time);
-        const made = attempt(() => new Intl.DateTimeFormat(locale, options));
-        const dtf = made instanceof Intl.DateTimeFormat ? made : null;
-        const result = {
-            locale, options, time,
-            resolved: dtf ? dtf.resolvedOptions() : made,
-            format: dtf ? attempt(() => dtf.format(date)) : made,
-            parts: dtf ? attempt(() => dtf.formatToParts(date)) : made,
-            toLocaleString: attempt(() => date.toLocaleString(locale, options)),
-            toLocaleDateString: attempt(() => date.toLocaleDateString(locale, options)),
-            toLocaleTimeString: attempt(() => date.toLocaleTimeString(locale, options)),
-        };
-        native().log(`Native Android intl check ${index + 1}/${cases.length} ${JSON.stringify(result)}`);
-    });
-
-    PASSPHRASE_CHECK_CASES.forEach((passphrase, index) => {
-        const bytes = attempt(() => Array.from(syncPassphraseBytes(passphrase), (byte) => byte.toString(16).padStart(2, '0')).join(''));
-        native().log(`Native Android passphrase check ${index + 1}/${PASSPHRASE_CHECK_CASES.length} ${JSON.stringify({ index, bytes })}`);
-    });
-};
-
-const PASSPHRASE_CHECK_CASES = ['cafe\u0301 \u00e9t\u00e9', '\u1112\u1161\u11ab\uae00', 'A\u030a \u212b \u00c5 \u212a', 'pass \ud83d\ude00 \u0130 \u1e9b\u0323', '\u00f1\u006e\u0303\ufb01'];
 
 type Reply = { ok: true; value: unknown } | { ok: false; error: { code: string; message: string } };
 
@@ -779,15 +630,8 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     completedAtPicker: (input) => contract.getCompletedAtPicker(input),
     pickedCompletedAtLabel: (input) => contract.getPickedCompletedAtLabel(input),
 
-    aboutInstallerSource: (input) => contract.getAboutInstallerSource(input),
-    aboutSettings: (input) => contract.getAboutSettings(input),
-    aboutFeedbackCheck: (input) => contract.checkAboutFeedback(input),
-
     notificationsSettings: () => contract.getNotificationsSettings(),
     persistentCaptureNotification: () => contract.getPersistentCaptureNotification(),
-
-    dataBackup: () => contract.getDataBackup(),
-    dataCsvExport: () => contract.getDataBackup('csv'),
 
     syncSettings: (input) => contract.getSyncSettings(input),
 
@@ -1013,8 +857,8 @@ const activateAndVerify = async (adapter: ValidatedSqliteAdapter, recoveryLoad =
     traceStep('');
 return {};
 };
-const boot = (legacyState: string, legacyBackup: string, recoveryLoad = false, journaled = false, budgetJSON = ''): string => submit(async () => {
-    if (budgetJSON && !debugControl('no-storage-budget')) {
+const boot = (recoveryLoad = false, journaled = false, budgetJSON = ''): string => submit(async () => {
+    if (budgetJSON) {
         const budget = JSON.parse(budgetJSON) as { baseMs: number; msPerMiB: number; storageTimeoutMs: number };
         storageBudget = { baseMs: budget.baseMs, msPerMiB: budget.msPerMiB };
         setStorageTimeoutMs(budget.storageTimeoutMs);
@@ -1027,14 +871,11 @@ const boot = (legacyState: string, legacyBackup: string, recoveryLoad = false, j
 
     traceStep('js:receipts');
     if (journaled) await adapter.withConnection(() => loadNativeRequestReceipts(sqlite), { write: true });
-    else await adapter.withConnection(() => loadNativeRequestReceipts(sqlite, { durableCommands: [...([]), 'appLock', 'notificationSetting', 'aiRequestTimeout', 'aiReasoningEffort', 'aiGeminiThinkingBudget', 'deviceCalendarSetting', 'calendarSubscriptionSetting', 'calendarSubscriptionAdd', 'reminderComplete', 'reminderSnooze', 'taskCompletion', 'taskCompletionUndo', 'boardTaskCompletion', 'boardTaskCompletionUndo', 'boardTaskReactivate', 'boardTaskOrder', 'archivedTaskRestore', 'archivedTasksRestore', 'trashItemsRestore', 'trashItemsPurge', 'doneTasksMove', 'doneTasksAddTag', 'doneTasksRemoveTag', 'archivedTasksDelete', 'archivedTasksDeleteUndo', 'doneTasksDelete', 'doneTasksDeleteUndo', 'referenceTasksDelete', 'referenceTasksDeleteUndo', 'inboxTasksDelete', 'inboxTasksDeleteUndo', 'referenceTasksMove', 'inboxTasksMove', 'inboxTasksAddTag', 'inboxTasksRemoveTag', 'inboxTasksOrganize', 'inboxOrganizeDestinationCreate', 'inboxPreparedCommit', 'inboxUndo', 'referenceTasksAddTag', 'referenceTasksRemoveTag', 'preparedProjectLifecycle', 'preparedTaskDelete', 'preparedProjectDelete', 'preparedTaskDeleteUndo', 'doneTaskStatus', 'referenceTaskNext', 'referenceTaskStatus', 'referenceTaskCompletion', 'referenceTaskCompletionUndo', 'referenceTaskBackdate', 'referenceTaskDestination', 'referenceProjectNextAction', 'doneTaskCompletedAt', 'archiveTaskCompletedAt', 'data', 'backupDocument', 'pomodoroTransition', 'appleReminderImportItem'] }), { write: true });
+    else await adapter.withConnection(() => loadNativeRequestReceipts(sqlite, { durableCommands: ['notificationSetting', 'deviceCalendarSetting', 'calendarSubscriptionSetting', 'calendarSubscriptionAdd', 'reminderComplete', 'reminderSnooze', 'taskCompletion', 'taskCompletionUndo', 'boardTaskCompletion', 'boardTaskCompletionUndo', 'boardTaskReactivate', 'boardTaskOrder', 'archivedTaskRestore', 'archivedTasksRestore', 'trashItemsRestore', 'trashItemsPurge', 'doneTasksMove', 'doneTasksAddTag', 'doneTasksRemoveTag', 'archivedTasksDelete', 'archivedTasksDeleteUndo', 'doneTasksDelete', 'doneTasksDeleteUndo', 'referenceTasksDelete', 'referenceTasksDeleteUndo', 'inboxTasksDelete', 'inboxTasksDeleteUndo', 'referenceTasksMove', 'inboxTasksMove', 'inboxTasksAddTag', 'inboxTasksRemoveTag', 'inboxTasksOrganize', 'inboxOrganizeDestinationCreate', 'inboxPreparedCommit', 'inboxUndo', 'referenceTasksAddTag', 'referenceTasksRemoveTag', 'preparedProjectLifecycle', 'preparedTaskDelete', 'preparedProjectDelete', 'preparedTaskDeleteUndo', 'doneTaskStatus', 'referenceTaskNext', 'referenceTaskStatus', 'referenceTaskCompletion', 'referenceTaskCompletionUndo', 'referenceTaskBackdate', 'referenceTaskDestination', 'referenceProjectNextAction', 'doneTaskCompletedAt', 'archiveTaskCompletedAt', 'data', 'backupDocument', 'pomodoroTransition'] }), { write: true });
     traceStep('js:schema');
 
-    let loaded: LoadedData | null = legacyState ? await adapter.getData() : null;
-    if (!legacyState) await adapter.ensureSchema();
+    await adapter.ensureSchema();
     traceStep('');
-    if (loaded) await importLegacyJson(adapter, loaded, JSON.parse(legacyState) as LegacyState, legacyBackup);
-    loaded = null;
     const result = await activateAndVerify(adapter, recoveryLoad);
     bootAdapter = adapter;
     return result;
@@ -1058,7 +899,7 @@ const inspectBackup = (read: () => string, metadataJSON: string, format: string)
     if (pending.queued || pending.inFlight || pending.immediate || pending.retrying || pending.failed) {
         throw new Error('NOT_READY: Backup inspection is unavailable while saving is pending');
     }
-    if (format !== 'json' && format !== 'json-restore' && format !== 'csv' && format !== 'todoist' && format !== 'ticktick' && format !== 'dgt' && format !== 'omnifocus') throw new Error('INVALID_INPUT: Invalid backup document input');
+    if (format !== 'json' && format !== 'json-restore') throw new Error('INVALID_INPUT: Invalid backup document input');
     return inspectNativeBackupDocument(read(), backupJson(metadataJSON) as Parameters<typeof inspectNativeBackupDocument>[1], backupTranslate, format);
 };
 
@@ -1201,13 +1042,6 @@ const backupTranslate = (key: string, values?: Record<string, number | string>):
 
 globalThis.MindwtrHost = {
 
-    legacyCheck(legacyState: string, legacyBackup: string): string {
-        return submit(async () => {
-            const state = JSON.parse(legacyState) as LegacyState;
-            assertNativeLegacyBackupSafe({ jsonAhead: state.jsonAhead, backupJson: state.backupPresent ? legacyBackup : null });
-            return null;
-        });
-    },
     poll(idText: string): string | null {
         const id = Number(idText);
         const slot = pending.get(id);
@@ -1218,26 +1052,20 @@ globalThis.MindwtrHost = {
             : { ok: false, error: slot.error });
     },
 
-    boot(legacyState: string, legacyBackup: string, writeJournal = '', budgetJSON = ''): string {
-        return boot(legacyState, legacyBackup, false, writeJournal === 'journaled', budgetJSON);
+    boot(writeJournal = '', budgetJSON = ''): string {
+        return boot(false, writeJournal === 'journaled', budgetJSON);
     },
 
-    bootRecovery(legacyState: string, legacyBackup: string, writeJournal = '', budgetJSON = ''): string {
-        return boot(legacyState, legacyBackup, true, writeJournal === 'journaled', budgetJSON);
+    bootRecovery(writeJournal = '', budgetJSON = ''): string {
+        return boot(true, writeJournal === 'journaled', budgetJSON);
     },
 
     resumeActivation(): string {
         return submit(async () => {
             if (!bootAdapter) throw new Error('Native recovery adapter unavailable');
 
-            if (!debugControl('no-activation-storage')) await sizeStorageTimeout(bootAdapter);
+            await sizeStorageTimeout(bootAdapter);
             return activateAndVerify(bootAdapter);
-        });
-    },
-    window(offset: number, limit: number, revision: string): string {
-        return submit(async () => {
-            requireSaved();
-            return unwrap(contract.getInboxWindow({ offset, limit, revision: revision || undefined }));
         });
     },
 
@@ -1515,18 +1343,6 @@ globalThis.MindwtrHost = {
         });
     },
 
-    pomodoroLegacyAlert(raw: string | null, upgradedAtMs: number): string {
-
-        raw ??= null;
-        return submit(async () => {
-            pomodoroAdapter();
-            if ((raw !== null && typeof raw !== 'string') || !Number.isSafeInteger(upgradedAtMs) || upgradedAtMs <= 0)
-                throw new Error('INVALID_INPUT: Invalid RN Pomodoro record');
-            const alert = buildNativePomodoroLegacyAlert({ raw, settings: useTaskStore.getState().settings, nowMs: Date.now(), upgradedAtMs,
-                t: (key) => unwrap(contract.getStrings({ keys: [key] })).strings[key] ?? key });
-            return alert.kind === 'show' ? { ...alert, details: { ...alert.details, channelName: REMINDER_NOTIFICATION_CHANNEL_NAME } } : alert;
-        });
-    },
     pomodoroTransitionPrepare(requestJSON: string): string {
         return submit(() => preparePomodoroRequest(requestJSON));
     },
@@ -1556,7 +1372,7 @@ globalThis.MindwtrHost = {
             const snapshot = unwrap(await contract.createQuickCaptureSnapshot());
             if (!snapshot) return { snapshot: null };
             try {
-                await channelWriteFile(handle, snapshot.contents, false);
+                channelWrite(handle, snapshot.contents);
                 return { snapshot: { fileName: snapshot.fileName, ...channelClose(handle) } };
             } catch (error) {
                 if (channelCode(error)) throw new Error('SAVE_FAILED: The recovery snapshot could not be written');
@@ -1567,7 +1383,7 @@ globalThis.MindwtrHost = {
 
     dataExportFile(format: string, handle: string, maxBytes: number): string {
         return submit(async () => runSerializedSyncDocumentWriteOperation(async () => {
-            if (format !== 'json' && format !== 'csv' && format !== 'tasknotes') throw new Error('INVALID_INPUT: Unsupported export format');
+            if (format !== 'json' && format !== 'csv') throw new Error('INVALID_INPUT: Unsupported export format');
             const settled = () => {
                 const pending = getPersistenceStatus();
                 return !(pending.queued || pending.inFlight || pending.immediate || pending.retrying || pending.failed);
@@ -1578,22 +1394,13 @@ globalThis.MindwtrHost = {
             if (!settled() || useTaskStore.getState().lastDataChangeAt !== stamp) throw new Error('NOT_READY: The library changed while the export was checked');
             const file = unwrap(contract.getDataBackup(format));
             try {
-                await channelWriteFile(handle, file.content, file.encoding === 'base64');
+                channelWrite(handle, file.content);
                 return { fileName: file.fileName, bytes: channelClose(handle).bytes };
             } catch (error) {
                 if (channelCode(error)) throw new Error('SAVE_FAILED: The export file could not be written');
                 throw error;
             }
         }));
-    },
-
-    dataChannelRoundTrip(readHandle: string, writeHandle: string): string {
-        return submit(async () => {
-            const text = channelRead(readHandle);
-            channelClose(readHandle);
-            channelWrite(writeHandle, text);
-            return channelClose(writeHandle);
-        });
     },
 
     captureLines(json: string): string {
@@ -1734,7 +1541,6 @@ globalThis.MindwtrHost = {
                 if (channelCode(error)) throw new Error('SAVE_FAILED: The selected file could not be read');
                 throw error;
             }
-            native().memProbe?.('prepare:read');
             if (input && typeof input === 'object' && input.admission && input.admission.sourceBytes !== sourceBytes) {
                 throw new Error('INVALID_INPUT: Invalid backup document input');
             }
@@ -1755,7 +1561,6 @@ globalThis.MindwtrHost = {
                 }),
                 plan: (part) => written(() => channelWrite(planHandle, part)),
             });
-            native().memProbe?.('prepare:done');
             let plan: { bytes: number; sha256: string } | undefined;
             let recovery: { bytes: number; sha256: string } | null = null;
             written(() => {
@@ -1770,13 +1575,11 @@ globalThis.MindwtrHost = {
     backupDocumentCommit(referenceJSON: string, planJSON: string, snapshotName: string, budgetMs?: number): string {
         return submit(async () => {
 
-            const before = getStorageTimeoutMs();
-            if (typeof budgetMs === 'number' && budgetMs > 0 && !debugControl('no-commit-storage') && !debugControl('no-storage-budget')) setStorageTimeoutMs(budgetMs);
+            if (typeof budgetMs === 'number' && budgetMs > 0) setStorageTimeoutMs(budgetMs);
             const source = { take: () => {
                 try {
                     const text = channelRead(planJSON);
                     channelClose(planJSON);
-                    native().memProbe?.('commit:read');
                     return text;
                 } catch (error) {
                     if (channelCode(error) === 'DATA_MISMATCH') throw new Error('INVALID_INPUT: Backup operation files do not match');
@@ -1789,9 +1592,7 @@ globalThis.MindwtrHost = {
                 return await commitNativeBackupDocument(backupAdapter(), backupJson(referenceJSON) as Parameters<typeof commitNativeBackupDocument>[1], source, snapshotName,
                     presence ? { getLocalAttachmentPresence: (uri) => presence(uri) } : {});
             } finally {
-                native().memProbe?.('commit:done');
-                if (debugControl('no-activation-storage')) setStorageTimeoutMs(before);
-                else if (typeof budgetMs === 'number' && budgetMs > 0) await sizeStorageTimeout(backupAdapter()).catch(() => undefined);
+                if (typeof budgetMs === 'number' && budgetMs > 0) await sizeStorageTimeout(backupAdapter()).catch(() => undefined);
             }
         });
     },
@@ -1814,11 +1615,10 @@ globalThis.MindwtrHost = {
         return submit(async () => ({ route: parseRestorableLastRoute(await keyValue.get(LAST_ROUTE_STORAGE_KEY), Date.now()) }));
     },
 
-    sessionRestoreWrite(pathname: string, paramsJSON: string, ageMs = 0): string {
+    sessionRestoreWrite(pathname: string, paramsJSON: string): string {
         return submit(async () => {
-            
             const params = JSON.parse(paramsJSON || '{}') as Record<string, unknown>;
-            const text = buildLastRouteSnapshot(pathname, params, null, Date.now() - Math.max(0, Number(ageMs) || 0));
+            const text = buildLastRouteSnapshot(pathname, params, null, Date.now());
             if (text !== null) await keyValue.set(LAST_ROUTE_STORAGE_KEY, text);
             return { stored: text !== null };
         });
@@ -1919,11 +1719,10 @@ globalThis.MindwtrHost = {
         return submit(async () => requireSync().state());
     },
 
-    backgroundSync(trigger: string, stored: number, deadlineMs: number): string {
+    backgroundSync(trigger: string, stored: number): string {
         return submit(async () => {
             if (trigger !== 'scheduled' && trigger !== 'capture') throw new Error(`INVALID_INPUT: no background sync trigger ${trigger}`);
-            const count = (value: number) => (Number.isInteger(value) && value > 0 ? value : 0);
-            return requireSync().backgroundSync(trigger, count(stored), count(deadlineMs));
+            return requireSync().backgroundSync(trigger, Number.isInteger(stored) && stored > 0 ? stored : 0);
         });
     },
 
@@ -1954,10 +1753,6 @@ globalThis.MindwtrHost = {
 
     appSearchApply(): string {
         return submit(async () => { await nativeAppSearch?.apply(); return { applied: Boolean(nativeAppSearch) }; });
-    },
-
-    appSearchIds(): string {
-        return submit(async () => ({ ids: nativeAppSearch ? await nativeAppSearch.ids() : [] }));
     },
 
     remindersCycle(mode: string, key: string): string {
@@ -2036,9 +1831,5 @@ globalThis.MindwtrHost = {
         });
     },
 };
-
-if (globalThis.__mindwtrIntlCheck === true) {
-    try { runIntlCheck(); } catch (error) { native().log(`Native Android intl check failed: ${error instanceof Error ? error.message : String(error)}`); }
-}
 
 native().trace?.('');

@@ -94,16 +94,3 @@ class EntryThreads(private val post: (Long, () -> Unit) -> Unit, private val can
 }
 
 
-class EntryLockHold {
-    private var reported: String? = null
-
-
-    fun holds(locked: Boolean, head: EntryQueue.Entry?, report: (EntryQueue.Entry) -> Unit): Boolean {
-        if (!locked) return false
-        if (head != null && head.id != reported) {
-            reported = head.id
-            report(head)
-        }
-        return true
-    }
-}

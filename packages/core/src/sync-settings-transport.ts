@@ -1,7 +1,6 @@
 import { CLOCK_SKEW_THRESHOLD_MS as CORE_CLOCK_SKEW_THRESHOLD_MS, type MergeStats } from './sync-types';
 import { runSerializedSyncDocumentOperation } from './data-transfer-transaction';
 import { cloudGetJson, isValidCloudSyncToken } from './cloud';
-import type { SyncConfigurationPort } from './sync-configuration-transaction';
 import type { I18nTemplateValues } from './i18n';
 import {
     commitProvenMobileSyncConfiguration,
@@ -30,7 +29,6 @@ import {
     CLOUD_TOKEN_KEY,
     CLOUD_URL_KEY,
     SYNC_BACKEND_KEY,
-    SYNC_PATH_BOOKMARK_KEY,
     SYNC_PATH_KEY,
 } from './sync-storage-keys';
 import type { AppSettings } from './types';
@@ -47,7 +45,6 @@ export type SyncSettingsActionOptions = {
     cloudProvider?: SyncSettingsCloudProvider;
 
     syncPath?: string | null;
-    syncPathBookmark?: string | null;
 };
 
 export type SyncSettingsToastTone = 'warning' | 'error' | 'success' | 'info';
@@ -123,7 +120,6 @@ const CORE_FUNCTIONS: SyncSettingsTransportCoreFunctions = {
 };
 
 export type SyncSettingsTransportHost = {
-    beforeActivation?: SyncConfigurationPort['beforeActivation'];
     params(): SyncSettingsTransportParams;
 
     storage: {
@@ -138,7 +134,6 @@ export type SyncSettingsTransportHost = {
         set(key: string, value: string): Promise<void>;
         delete(key: string): Promise<void>;
     };
-    platform: { os(): string };
     logInfo(message: string, context: { scope: string; force?: boolean; extra: Record<string, string> }): unknown;
     logSettingsError(error: unknown): void;
     performSync(syncPathOverride: string | undefined, options: {
@@ -169,7 +164,6 @@ export type SyncSettingsTransportState = {
     isTestingConnection: boolean;
     syncBackend: SyncSettingsBackend;
     syncPath: string | null;
-    syncPathBookmark: string | null;
 };
 
 const INITIAL_STATE: SyncSettingsTransportState = {
@@ -181,7 +175,6 @@ const INITIAL_STATE: SyncSettingsTransportState = {
     isTestingConnection: false,
     syncBackend: 'off',
     syncPath: null,
-    syncPathBookmark: null,
 };
 
 export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
@@ -305,7 +298,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         const done = Promise.all([
             host.storage.multiGet([
                 SYNC_PATH_KEY,
-                SYNC_PATH_BOOKMARK_KEY,
                 SYNC_BACKEND_KEY,
                 CLOUD_URL_KEY,
                 CLOUD_ALLOW_INSECURE_HTTP_KEY,
@@ -317,7 +309,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
 
             const entryMap = new Map(entries);
             const path = entryMap.get(SYNC_PATH_KEY);
-            const pathBookmark = entryMap.get(SYNC_PATH_BOOKMARK_KEY);
             const storedBackend = entryMap.get(SYNC_BACKEND_KEY);
             const storedCloudUrl = entryMap.get(CLOUD_URL_KEY);
             const storedCloudAllowInsecureHttp = entryMap.get(CLOUD_ALLOW_INSECURE_HTTP_KEY);
@@ -335,7 +326,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
 
             set({
                 syncPath: path || null,
-                syncPathBookmark: pathBookmark || null,
                 cloudUrl: storedCloudUrl || '',
                 cloudToken: storedCloudToken || '',
                 cloudAllowInsecureHttp: storedCloudAllowInsecureHttp === 'true',
@@ -355,7 +345,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         if (backend === 'off') return false;
 
         if (backend === 'file') return Boolean(state.syncPath);
-        
         return state.cloudUrl.trim().length > 0 && state.cloudToken.trim().length > 0;
     };
 
@@ -467,17 +456,15 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             const result = await host.pickSyncFolder();
             if (!result) return;
             const fileUri = (result as { __fileUri: string }).__fileUri;
-            const fileBookmark = (result as { __fileBookmark?: string }).__fileBookmark?.trim() ?? null;
             if (!fileUri) return;
 
             hasPendingSyncConfiguration = true;
             core.addBreadcrumb('settings:syncBackend:file');
-            set({ syncPath: fileUri, syncPathBookmark: fileBookmark, syncBackend: 'file' });
+            set({ syncPath: fileUri, syncBackend: 'file' });
 
             await handleSync({
                 backend: 'file',
                 syncPath: fileUri,
-                syncPathBookmark: fileBookmark,
             });
         } catch (error) {
             const message = String(error);
@@ -489,20 +476,10 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
                 );
                 return;
             }
-            if (/temporary Inbox location|re-select a folder in Settings -> (?:Data & Sync|Sync)/i.test(message)) {
-                p.showSettingsWarning(
-                    p.tr('settings.syncMobile.unsupportedCloudProviderOnIos'),
-                    p.tr('settings.syncMobile.theSelectedFileCameFromATemporaryIosFilesCopy'),
-                    5600
-                );
-                return;
-            }
             if (/read-only|read only|not writable|isn't writable|permission denied|EACCES/i.test(message)) {
                 p.showSettingsWarning(
                     p.tr('settings.syncMobile.syncFolderIsReadOnly'),
-                    host.platform.os() === 'ios'
-                        ? p.tr('settings.syncMobile.theSelectedFolderIsReadOnlyChooseAWritableLocation')
-                        : p.tr('settings.syncMobile.theSelectedFolderIsReadOnlyPleaseChooseAWritable'),
+                    p.tr('settings.syncMobile.theSelectedFolderIsReadOnlyPleaseChooseAWritable'),
                     5600
                 );
                 return;
@@ -551,7 +528,6 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
     const commitProvenSyncConfiguration = async (p: SyncSettingsTransportParams, config: MobileSyncConfigOverride) => {
         try {
             const dependencies: MobileSyncConfigurationTransactionDependencies = {
-                ...(host.beforeActivation ? { beforeActivation: host.beforeActivation } : {}),
                 clearConfigCache: () => host.clearSyncConfigCache(),
                 deleteSecret: (key) => host.secrets.delete(key),
                 getIncompleteSyncEncryptionTransition: () => host.encryption.getIncompleteTransition(),
@@ -581,16 +557,11 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         if (config.backend === 'cloud') {
             provenCloudProvider = config.cloudProvider ?? 'selfhosted';
         }
-        
         hasPendingSyncConfiguration = false;
         reconcileBackgroundSyncRegistration();
     };
 
     const handleSync = (options?: SyncSettingsActionOptions): Promise<void> => runSync(host.params(), options);
-
-    const handleContinueWithoutFiles = (acceptMissingAttachmentIds: readonly string[]): Promise<void> => (
-        runSync(host.params(), undefined, { insecureWarned: true, acceptMissingAttachmentIds })
-    );
 
     const discardSupersededActivationProof = (sequence: number): boolean => {
         if (sequence === backendWrites) return false;
@@ -613,8 +584,7 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
         remember(options?.cloud?.token);
         rememberUrl(options?.cloud?.url);
         const {
-            syncBackend, cloudAllowInsecureHttp, cloudToken, cloudUrl, cloudProvider, syncPath, syncPathBookmark,
-               
+            syncBackend, cloudAllowInsecureHttp, cloudToken, cloudUrl, cloudProvider, syncPath,
         } = state;
         core.addBreadcrumb('sync:manual');
         set({ isSyncing: true });
@@ -649,28 +619,27 @@ export function createSyncSettingsTransport(host: SyncSettingsTransportHost) {
             };
             const effectiveCloudProvider = options?.cloudProvider ?? cloudProvider;
             const effectiveSyncPath = options?.syncPath ?? syncPath;
-            const effectiveSyncPathBookmark = options?.syncPathBookmark ?? syncPathBookmark;
 
             if (effectiveBackend === 'off') return;
             if (effectiveBackend === 'cloud') {
                 const trimmedCloudUrl = effectiveCloud.url.trim();
-if (!trimmedCloudUrl) {
+                if (!trimmedCloudUrl) {
                         showSettingsWarning(tr('common.notice'), tr('settings.syncMobile.pleaseSetASelfHostedUrlFirst'));
                         return;
                     }
-if (!validateSyncHttpUrl(p, trimmedCloudUrl, effectiveCloud.allowInsecureHttp, !flags.insecureWarned)) {
+                if (!validateSyncHttpUrl(p, trimmedCloudUrl, effectiveCloud.allowInsecureHttp, !flags.insecureWarned)) {
                         return;
                     }
-if (!validateCloudToken(p, effectiveCloud.token.trim())) {
+                if (!validateCloudToken(p, effectiveCloud.token.trim())) {
                         return;
                     }
-configOverride.cloudProvider = 'selfhosted';
-configOverride.cloud = {
+                configOverride.cloudProvider = 'selfhosted';
+                configOverride.cloud = {
                         allowInsecureHttp: effectiveCloud.allowInsecureHttp,
                         token: effectiveCloud.token,
                         url: trimmedCloudUrl,
                     };
-set({
+                set({
                         cloudUrl: trimmedCloudUrl,
                         cloudToken: effectiveCloud.token,
                         cloudAllowInsecureHttp: effectiveCloud.allowInsecureHttp,
@@ -683,18 +652,14 @@ set({
                     return;
                 }
                 configOverride.syncPath = effectiveSyncPath;
-                configOverride.syncPathBookmark = effectiveSyncPathBookmark;
-                set({ syncPath: effectiveSyncPath, syncPathBookmark: effectiveSyncPathBookmark, syncBackend: 'file' });
+                set({ syncPath: effectiveSyncPath, syncBackend: 'file' });
             }
 
             const formChanged = configOverride.cloud
                     ? configOverride.cloud.url !== cloudUrl
                         || configOverride.cloud.token !== cloudToken
                         || configOverride.cloud.allowInsecureHttp !== cloudAllowInsecureHttp
-                    : configOverride.syncPath !== undefined && (
-                        configOverride.syncPath !== syncPath
-                        || (configOverride.syncPathBookmark ?? null) !== syncPathBookmark
-                    );
+                    : configOverride.syncPath !== undefined && configOverride.syncPath !== syncPath;
             if (formChanged) {
                 hasPendingSyncConfiguration = true;
             }
@@ -714,7 +679,6 @@ set({
                         cloudProvider: effectiveCloudProvider,
                     },
                 });
-                
                 const probeSyncPath = effectiveBackend === 'file' ? effectiveSyncPath || undefined : undefined;
                 let probeResult = await host.performSync(
                     probeSyncPath,
@@ -946,16 +910,6 @@ set({
                 cleanupUnconfirmed = true;
                 throw error;
             }
-            const message = String(error);
-            if (/temporary Inbox location|re-select a folder in Settings -> (?:Data & Sync|Sync)|Cannot access the selected sync file/i.test(message)) {
-                showSettingsWarning(
-                    tr('settings.syncMobile.unsupportedCloudProviderOnIos'),
-                    tr('settings.syncMobile.theSelectedFileCameFromATemporaryIosFilesCopy2'),
-                    5600
-                );
-                return;
-            }
-            
             showSettingsErrorToast(
                 tr('settings.syncMobile.error'),
                 core.isSyncEncryptionRemoteVersionUnavailableError(error)
@@ -1019,7 +973,6 @@ set({
         handleSelectSyncBackend,
         handleSetSyncPath,
         handleSync,
-        handleContinueWithoutFiles,
         handleTestConnection,
 
         redactText: (text: string): string => redact(text),

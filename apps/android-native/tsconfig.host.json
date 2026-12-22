@@ -10,8 +10,7 @@
     },
     "include": [
         "bundle/**/*.ts",
-        "../ios-native/bundle/**/*.ts",
         "../../packages/core/src/**/*.d.ts"
     ],
-    "exclude": ["bundle/**/*.test.ts", "../ios-native/bundle/**/*.test.ts"]
+    "exclude": ["bundle/**/*.test.ts"]
 }

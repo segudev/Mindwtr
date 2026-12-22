@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -91,7 +90,7 @@ class PomodoroModel(private val shell: InboxViewModel) {
     private var feedback: JSONObject? = null
 
     private val app: Application get() = shell.getApplication()
-    private val prefs get() = app.getSharedPreferences(if (Workspace.sandbox) "$PREFS-sandbox" else PREFS, Context.MODE_PRIVATE)
+    private val prefs get() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     val collapsed: Boolean get() = prefs.getBoolean(COLLAPSED, false)
 
@@ -99,7 +98,6 @@ class PomodoroModel(private val shell: InboxViewModel) {
 
 
     fun refresh(planAlarms: Boolean = false) {
-        if (Workspace.sandbox) return
         if (!planAlarms) return read()
         planGate.request()
         shell.menu.whenIdle(::read)
@@ -152,7 +150,7 @@ class PomodoroModel(private val shell: InboxViewModel) {
 
         val owed = owed(before)
         val action = (if (owed == "adoptLegacy") owed else requested ?: owed) ?: return before.also { plan(runtime) }
-        val legacy = if (action == "adoptLegacy") adoptionInput(runtime) else null
+        val legacy = if (action == "adoptLegacy") adoptionInput() else null
         val request = JSONObject().put("action", action).put("requestId", UUID.randomUUID().toString())
             .put("observedAtMs", before.getJSONObject("observation").getLong("nowMs"))
             .put("localDayKey", before.getJSONObject("observation").getString("localDayKey"))
@@ -168,7 +166,6 @@ class PomodoroModel(private val shell: InboxViewModel) {
             feedback = if (action in FEEDBACK_ACTIONS && event in EVENTS && result.getLong("generation") == before.optLong("generation") + 1) {
                 JSONObject().put("sessionID", result.getString("sessionID")).put("generation", result.getLong("generation")).put("value", event)
             } else null
-            if (legacy != null) prefs.edit().putBoolean(COLLAPSED, legacy.optString("collapsedRaw") == "true").apply()
         }
         val after = runtime.pomodoroPanelRead(presentation())
 
@@ -177,22 +174,15 @@ class PomodoroModel(private val shell: InboxViewModel) {
     }
 
 
-    private fun adoptionInput(runtime: CoreHost): JSONObject {
-        val alarms = PomodoroAlarms(app)
-        runCatching { alarms.rememberUpgrade() }.onFailure { Log.w(CoreHost.TAG, "Native Android Pomodoro upgrade time not kept", it) }
-        runCatching { alarms.showLegacy(runtime, runtime.rnValue(RN_ALARM_KEY)) }
-            .onFailure { Log.w(CoreHost.TAG, "Native Android RN Pomodoro alert not shown", it) }
-        return JSONObject().put("version", 1).put("namespace", app.packageName)
-            .put("sessionRaw", runtime.rnValue(RN_SESSION_KEY) ?: JSONObject.NULL)
-            .put("collapsedRaw", runtime.rnValue(RN_COLLAPSED_KEY) ?: JSONObject.NULL)
-    }
+    private fun adoptionInput() = JSONObject().put("version", 1).put("namespace", app.packageName)
+        .put("sessionRaw", JSONObject.NULL).put("collapsedRaw", JSONObject.NULL)
 
     private fun plan(runtime: CoreHost) {
         runCatching { PomodoroAlarms(app).plan(runtime) }.onFailure { Log.w(CoreHost.TAG, "Native Android Pomodoro alarms not planned", it) }
     }
 
 
-    fun planInBackground() = if (Workspace.sandbox) Unit else shell.menu.whenIdle { shell.background(listOf(Part.Pomodoro), { runtime -> plan(runtime) }) { _, _ -> } }
+    fun planInBackground() = shell.menu.whenIdle { shell.background(listOf(Part.Pomodoro), { runtime -> plan(runtime) }) { _, _ -> } }
 
 
     fun taskDone(id: String, taskRevision: String) {
@@ -240,9 +230,6 @@ class PomodoroModel(private val shell: InboxViewModel) {
         private const val COLLAPSED = "collapsed"
         private const val WINDOW = 100
 
-        const val RN_SESSION_KEY = "@mindwtr_pomodoro_state"
-        const val RN_COLLAPSED_KEY = "@mindwtr_pomodoro_collapsed"
-        const val RN_ALARM_KEY = "mindwtr:local:pomodoro-alarm:v1"
         private val FEEDBACK_ACTIONS = setOf("reconcile", "toggle", "selectTask")
         private val EVENTS = setOf("focus-finished", "break-finished")
     }

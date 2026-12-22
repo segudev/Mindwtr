@@ -24,9 +24,7 @@ class WriteJournal(
             "createProject" to listOf("id", "text", "id"), "setAreaFilter" to listOf("{included[],excluded[]}"), "saveSearch" to listOf("{requestId}"),
             "inboxCommit" to listOf("{sessionId,taskId,requestId}"), "inboxDecisionUndo" to listOf("{taskId,kind}"), "inboxSkip" to listOf("{sessionId,taskId,requestId}"), "menuCommand" to listOf("menu", "{menu}"),
             "ingest" to listOf("id"), "reminderDone" to listOf("id", "id"), "reminderSnooze" to listOf("{requestId}"),
-
-
-            "backupDocumentCommit" to listOf("{id,sha256}", "id"),
+        "backupDocumentCommit" to listOf("{id,sha256}", "id"),
 
             "pomodoroTransitionCommit" to listOf("text", "bool"),
             "projectCalendarReferenceCommit" to listOf("{request{},prepared{}}"),
@@ -38,12 +36,9 @@ class WriteJournal(
             "somedayReorder" to "{ids[]}", "somedayDelete" to "{id}",
 
             "openSyncSettings" to "{}", "closeSyncSettings" to "{}", "selectSyncBackend" to "{requestId}", "saveSyncBackend" to "{requestId,revision}",
-            "syncNow" to "{requestId}", "testSyncConnection" to "{}", "pickSyncFolder" to "{requestId}", "connectDropbox" to "{requestId}",
-            "disconnectDropbox" to "{requestId}", "runSyncEncryptionAction" to "{}", "answerSyncMissingFiles" to "{questionId}",
-
-            "setAIKey" to "{requestId}", "setAIEndpoint" to "{requestId}",
-
-            "calendarFeedAdd" to "{requestId}",
+            "syncNow" to "{requestId}", "testSyncConnection" to "{}", "pickSyncFolder" to "{requestId}",
+            "runSyncEncryptionAction" to "{}", "answerSyncMissingFiles" to "{questionId}",
+        "calendarFeedAdd" to "{requestId}",
 
             "attachmentAddFile" to "{requestId}", "attachmentLinks" to "{requestId}", "attachmentRemove" to "{requestId,attachmentId}",
 
@@ -56,21 +51,16 @@ class WriteJournal(
             "areaRename" to "{requestId,areaId}",
 
             "itemIcon" to "{requestId,id}",
-
-            "gettingStarted" to "{requestId,language}",
-
-            "supportPromptShown" to "{requestId,shownAt}",
-
-            "taskEditorAction" to "{requestId,taskId,kind}",
+        "taskEditorAction" to "{requestId,taskId,kind}",
         ) + listOf("archiveAction", "contextsAction", "trashAction", "reviewAction", "reviewTask", "calendarAction", "calendarCreate", "boardAction",
             "boardCreate", "bulkAction", "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder", "bulkCreate", "mindSweepAdd", "projectNextAction", "taskCompletedAt",
             "savedSearchDelete", "savedSearchSort", "generalSetting", "gtdSetting", "dataSetting", "notificationsSetting", "manageEditor", "manageDelete", "syncPreference",
-            "setAISetting", "openAISettings", "calendarSetting").associateWith { "{requestId}" }
+            "calendarSetting").associateWith { "{requestId}" }
         val WRITES = SHAPES.keys
 
 
         val UNJOURNALED = setOf("openSyncSettings", "closeSyncSettings", "selectSyncBackend", "saveSyncBackend", "syncNow", "testSyncConnection",
-            "pickSyncFolder", "connectDropbox", "disconnectDropbox", "runSyncEncryptionAction", "answerSyncMissingFiles", "setAIKey", "setAIEndpoint",
+            "pickSyncFolder", "runSyncEncryptionAction", "answerSyncMissingFiles",
             "calendarFeedAdd")
 
 

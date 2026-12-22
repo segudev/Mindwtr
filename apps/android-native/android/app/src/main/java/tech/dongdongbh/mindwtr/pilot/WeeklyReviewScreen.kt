@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -157,10 +155,8 @@ fun WeeklyReview(model: InboxViewModel) = with(model.menu) {
                     Text(finish.getString("shareLabel"), style = rnText(15, 600), color = c.text, textAlign = TextAlign.Center, maxLines = 2)
                 }
 
-                val activity = androidx.activity.compose.LocalActivity.current
                 PrimaryButton(finish.getString("label"), Modifier.weight(1f), model.failedAction == null) {
                     finishReview()
-                    requestStoreReviewAfterWeeklyReview(model, activity)
                 }
             } else {
                 val back = view.getJSONObject("back")
@@ -216,52 +212,6 @@ private fun StepRail(view: JSONObject) {
         }
     }
     Rule()
-}
-
-
-@Composable
-private fun ReviewAnalysisCard(model: InboxViewModel, labels: JSONObject) {
-    val c = LocalTheme.current.colors
-    val ai = model.ai
-    val analysis = ai.review
-    val running = ai.working == "review"
-    Column(Modifier.padding(top = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Lucide.Sparkles, null, tint = c.text, modifier = Modifier.size(18.dp))
-            Text(labels.getString("aiDesc"), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.weight(1f))
-        }
-
-        PrimaryButton(labels.getString(if (running) "aiRunning" else "aiRun"), Modifier.padding(top = 12.dp).fillMaxWidth().testTag("review-ai-run"), !running) { ai.runAnalysis() }
-        analysis.error?.let { Text(it, style = rnText(14, 400), color = c.danger, modifier = Modifier.padding(top = 12.dp, bottom = 16.dp).testTag("review-ai-error")) }
-        if (analysis.ran && !running && analysis.suggestions.isEmpty() && analysis.error == null) {
-            Text(labels.getString("aiEmpty"), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(top = 12.dp, bottom = 16.dp))
-        }
-        for (suggestion in analysis.suggestions) {
-            val id = suggestion.getString("id")
-            val actionable = suggestion.getBoolean("actionable")
-            val selected = id in analysis.selected
-            val title = suggestion.getString("title")
-            val shape = Corners.controlShape
-            Row(Modifier.fillMaxWidth().rnBorderBottom(c.border)
-                .clickable(enabled = actionable, role = Role.Checkbox) { ai.toggleSuggestion(id) }
-                .semantics { contentDescription = title; this.selected = selected }.testTag("review-ai-suggestion").padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val box = Corners.controlShape
-                Box(Modifier.padding(top = 2.dp).size(18.dp).clip(box).then(if (selected) Modifier.background(c.tint) else Modifier).rnBorder(1.dp, c.border, box),
-                    contentAlignment = Alignment.Center) {
-                    if (selected) Icon(Lucide.CheckBold, null, tint = c.onTint, modifier = Modifier.size(12.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = rnText(15, 600), color = c.text)
-                    Text(suggestion.getString("meta"), style = rnText(12, 400), color = c.secondaryText, modifier = Modifier.padding(top = 4.dp))
-                }
-            }
-        }
-        if (analysis.suggestions.isNotEmpty()) {
-            PrimaryButton("${labels.getString("aiApply")} (${analysis.selected.size})", Modifier.padding(top = 12.dp).fillMaxWidth().testTag("review-ai-apply"),
-                reviewAIApplyEnabled(model.menu.idle, analysis.selected, analysis.suggestions)) { ai.applySuggestions() }
-        }
-    }
 }
 
 
@@ -331,7 +281,6 @@ private fun LazyListScope.weeklyContent(model: InboxViewModel, shown: MenuPage, 
             val projects = shown.collection("staleProjects")
             items(projects, key = { "stale:${it.getString("id")}" }) { project -> InfoCard(project.getString("title"), project.getString("daysLabel")) }
             if (projects.size < shown.collectionTotal("staleProjects")) item(key = "stale-more") { MoreChip(menu.idle) { menu.loadCollection("staleProjects") } }
-            if (content.getJSONObject("ai").getBoolean("enabled")) item(key = "ai") { ReviewAnalysisCard(model, labels) }
         }
         "calendar" -> {
             stepHeading(Lucide.Calendar, labels.getString("calendar"), null)

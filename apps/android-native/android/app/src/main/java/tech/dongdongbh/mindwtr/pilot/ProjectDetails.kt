@@ -1,6 +1,5 @@
 package tech.dongdongbh.mindwtr.pilot
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -107,12 +105,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.net.toUri
 import org.json.JSONObject
 import java.util.UUID
 import android.util.Log
@@ -179,7 +175,6 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
     var actionsOpen by mutableStateOf(false)
     var actionConfirm by mutableStateOf<String?>(null)
-
 
 
     var listFilterState by mutableStateOf(JSONObject()); private set
@@ -1044,7 +1039,6 @@ private fun MetadataRow(label: String, value: String, enabled: Boolean, tag: Str
 fun LazyListScope.projectDetailsItems(model: InboxViewModel, projectId: String, detail: ProjectDetail?) {
     val metadata = detail?.metadata?.takeIf { detail.projectId == projectId } ?: return
 
-    detail.gettingStarted?.let { actions -> item(key = "getting-started") { GettingStartedActions(model, actions) } }
     item(key = "details") { DetailsToggle(model, detail, metadata) }
     if (!model.projectDetails.open) return
     item(key = "details-calendar-reference") { ProjectCalendarReference(model, projectId, detail.readOnly) }
@@ -2233,47 +2227,7 @@ internal fun projectEdit(requestId: String, projectId: String, kind: String, fie
     }
 
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GettingStartedActions(model: InboxViewModel, view: JSONObject) {
-    val c = LocalTheme.current.colors
-    val context = LocalContext.current
-    val actions = view.getJSONArray("actions")
-    Column(Modifier.fillMaxWidth().padding(12.dp).testTag("getting-started-actions"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(view.getString("text"), style = rnText(14, 400, 21), color = c.secondaryText)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (index in 0 until actions.length()) {
-                val action = actions.getJSONObject(index)
-                val id = action.getString("id")
-                val shape = Corners.controlShape
-                Row(Modifier.heightIn(min = 44.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
-                    .clickable(role = Role.Button) {
-                        model.closeProject()
-                        when (id) {
-                            "capture" -> model.openCapture()
-                            "inbox" -> { model.menu.toTabs(); model.show(Screen.Inbox) }
-                            "focus" -> { model.menu.toTabs(); model.show(Screen.Focus) }
-                        }
-                    }.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(when (id) { "capture" -> GettingStartedPlus; "inbox" -> Lucide.Inbox; else -> Lucide.Star }, null, tint = c.text, modifier = Modifier.size(16.dp))
-                    Text(action.getString("label"), style = rnText(14, 500), color = c.text)
-                }
-            }
-        }
-        val guide = view.getJSONObject("guide")
-        val openGuide = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, guide.getString("url").toUri())) }; Unit }
-        Row(Modifier.heightIn(min = 44.dp).clickable(onClick = openGuide), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(guideLink(guide.getString("label"), c.tint, openGuide), style = rnText(14, 500).copy(textDecoration = TextDecoration.Underline), color = c.tint)
-            Icon(GuideExternalLink, null, tint = c.tint, modifier = Modifier.size(14.dp))
-        }
-    }
-}
-
-
 internal fun guideLink(label: String, tint: Color, open: () -> Unit) =
     buildAnnotatedString { withLink(LinkAnnotation.Clickable("guide", TextLinkStyles(SpanStyle(color = tint))) { open() }) { append(label) } }
 
 
-private val GettingStartedPlus = lucide("Plus", "M5 12h14", "M12 5v14")
-private val GuideExternalLink = lucide("ExternalLink", "M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6")

@@ -1,12 +1,9 @@
 package tech.dongdongbh.mindwtr.androidwidget
 
-import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
@@ -17,23 +14,15 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import org.json.JSONObject
 import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.Executors
-
 
 class QuickCaptureActivity : AppCompatActivity() {
   private lateinit var input: QuickCaptureInput
@@ -42,15 +31,13 @@ class QuickCaptureActivity : AppCompatActivity() {
   private lateinit var description: EditText
   private lateinit var save: Button
   private lateinit var cancel: Button
-  private lateinit var audio: ImageButton
-  private lateinit var audioStatus: TextView
   private lateinit var statusButton: Button
   private lateinit var destinationButton: Button
   private var payloadPreferences: SharedPreferences? = null
   private val payloadListener = SharedPreferences.OnSharedPreferenceChangeListener { _, name ->
-    if (name == WidgetPayloadStore.KEY_PAYLOAD && ::audioSession.isInitialized) {
+    if (name == WidgetPayloadStore.KEY_PAYLOAD && ::session.isInitialized) {
       capturePayload = WidgetPayloadStore.read(this)
-      audioSession.updateDestinationCatalog(capturePayload.captureDestinations)
+      session.updateDestinationCatalog(capturePayload.captureDestinations)
       showAutocomplete()
     }
   }
@@ -61,72 +48,47 @@ class QuickCaptureActivity : AppCompatActivity() {
   private var contextOptions: List<WidgetPayload.SavedFilterOption> = emptyList()
   private var palette: WidgetPayload.Palette? = null
   private lateinit var labels: WidgetPayload.QuickCaptureLabels
-  private lateinit var audioSession: QuickCaptureAudioSession
+  private lateinit var session: QuickCaptureSession
   private var observerToken: Any? = null
-  private var visible = false
   private var rendering = false
-  private val microphonePermissionOwner = QuickCapturePermissionOwner()
-
-  private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    onMicrophonePermissionResult(granted)
-  }
-
-  internal fun onMicrophonePermissionResult(granted: Boolean) {
-    val requestId = microphonePermissionOwner.consumeResult() ?: return
-    if (audioSession.snapshot.state != QuickCaptureAudioSession.State.PERMISSION || isFinishing || isDestroyed) {
-      return
-    }
-    if (granted && visible) {
-      hideKeyboard()
-      audioSession.permissionGranted(requestId)
-    } else {
-      audioSession.permissionDenied(requestId)
-    }
-  }
-
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     setContentView(R.layout.mindwtr_quick_capture)
     val payload = WidgetPayloadStore.read(this)
     capturePayload = payload
     labels = payload.quickCapture
-    audioSession = obtainAudioSession(savedInstanceState)
-
-
-    microphonePermissionOwner.restore(audioSession.permissionRequestId)
+    session = obtainSession(savedInstanceState)
 
     val title = findViewById<TextView>(R.id.mindwtr_quick_capture_title)
     title.text = labels.title
     input = findViewById(R.id.mindwtr_quick_capture_input)
     autocompleteMatches = findViewById(R.id.mindwtr_quick_capture_autocomplete)
     input.hint = labels.placeholder
-    input.setText(audioSession.snapshot.title)
+    input.setText(session.title)
     input.setSelection(input.text?.length ?: 0)
     description = findViewById(R.id.mindwtr_quick_capture_description)
     description.hint = labels.descriptionPlaceholder
-    description.setText(audioSession.snapshot.note)
+    description.setText(session.note)
     description.doAfterTextChanged { text ->
-      if (!rendering) audioSession.updateNote(text?.toString().orEmpty())
+      if (!rendering) session.updateNote(text?.toString().orEmpty())
     }
     cancel = findViewById<Button>(R.id.mindwtr_quick_capture_cancel).apply {
       text = labels.cancel
-      setOnClickListener { audioSession.cancelAudioOrClose() }
+      setOnClickListener { session.close() }
     }
     save = findViewById<Button>(R.id.mindwtr_quick_capture_save).apply {
       text = labels.save
       setOnClickListener { save() }
     }
-    audio = findViewById(R.id.mindwtr_quick_capture_audio)
-    audioStatus = findViewById(R.id.mindwtr_quick_capture_audio_status)
     statusButton = findViewById<Button>(R.id.mindwtr_quick_capture_status).apply {
       setOnClickListener {
         val statuses = PendingCaptureWriter.CREATION_STATUSES
         AlertDialog.Builder(this@QuickCaptureActivity)
           .setTitle(labels.statusLabel)
           .setSingleChoiceItems(statuses.map { labels.statusLabels.getValue(it) }.toTypedArray(),
-            statuses.indexOf(audioSession.captureStatus ?: audioSession.defaultStatus)) { dialog, position ->
+            statuses.indexOf(session.captureStatus ?: session.defaultStatus)) { dialog, position ->
 
-            audioSession.selectCaptureStatus(statuses[position])
+            session.selectCaptureStatus(statuses[position])
             dialog.dismiss()
           }
           .setNegativeButton(labels.cancel, null)
@@ -155,17 +117,8 @@ class QuickCaptureActivity : AppCompatActivity() {
       visibility = if (contextChoices(contextOptions, "", "").isEmpty()) View.GONE else View.VISIBLE
       setOnClickListener { if (contextPanel.visibility == View.VISIBLE) closeContextPanel() else openContextPanel() }
     }
-    findViewById<View>(R.id.mindwtr_quick_capture_audio_row).visibility =
-      if (labels.audioEnabled) View.VISIBLE else View.GONE
-    audio.setOnClickListener {
-      when (audioSession.snapshot.state) {
-        QuickCaptureAudioSession.State.IDLE -> requestRecording()
-        QuickCaptureAudioSession.State.RECORDING -> audioSession.stopRecording()
-        else -> Unit
-      }
-    }
     input.doAfterTextChanged { text ->
-      if (!rendering) audioSession.updateTitle(text?.toString().orEmpty())
+      if (!rendering) session.updateTitle(text?.toString().orEmpty())
       input.post { showAutocomplete() }
     }
     input.onSelectionChange = { if (::contextPanel.isInitialized) showAutocomplete() }
@@ -183,40 +136,24 @@ class QuickCaptureActivity : AppCompatActivity() {
     palette?.let { applyPalette(it, title, cancel) }
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
-
-        if (contextPanel.visibility == View.VISIBLE) closeContextPanel() else audioSession.cancelAudioOrClose()
+        if (contextPanel.visibility == View.VISIBLE) closeContextPanel() else session.close()
       }
     })
-    observerToken = audioSession.attach(::render)
+    observerToken = session.attach(::render)
     payloadPreferences = getSharedPreferences(WidgetPayloadStore.PREFS_NAME, Context.MODE_PRIVATE)
     payloadPreferences?.registerOnSharedPreferenceChangeListener(payloadListener)
     CaptureSyncHeadlessService.startWidgetRefresh(this)
-    val cleanupFilesDir = filesDir
-    val activeIds = QuickCaptureAudioSessionStore.activeIds()
-    CAPTURE_IO.execute { QuickCaptureAudioCleanup.sweep(cleanupFilesDir, activeIds) }
     input.requestFocus()
-  }
-
-  override fun onStart() {
-
-
-    visible = true
-    microphonePermissionOwner.onStarting()
-    super.onStart()
   }
 
   override fun onNewIntent(nextIntent: Intent) {
     super.onNewIntent(nextIntent)
     if (captureOwner(nextIntent) == captureOwner(intent)) return
 
-
-    visible = false
-    microphonePermissionOwner.onStopped()
-    observerToken?.let(audioSession::detach)
+    observerToken?.let(session::detach)
     observerToken = null
-    audioSession.updateTitle(input.text?.toString().orEmpty())
-    audioSession.updateNote(description.text?.toString().orEmpty())
-    audioSession.onHostStopped()
+    session.updateTitle(input.text?.toString().orEmpty())
+    session.updateNote(description.text?.toString().orEmpty())
     val origin = widgetOrigin(nextIntent)
     val launch = origin?.let { (kind, id) -> WidgetRenderer.captureIntent(this, id, kind) }
       ?: Intent(this, QuickCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -235,159 +172,68 @@ class QuickCaptureActivity : AppCompatActivity() {
     widgetOrigin(launch)?.let { (kind, id) -> "${kind.name}/$id" } ?: "standalone"
 
   override fun onStop() {
-    visible = false
-    microphonePermissionOwner.onStopped()
-    audioSession.updateTitle(input.text?.toString().orEmpty())
-    audioSession.updateNote(description.text?.toString().orEmpty())
-    audioSession.onHostStopped()
+    session.updateTitle(input.text?.toString().orEmpty())
+    session.updateNote(description.text?.toString().orEmpty())
     super.onStop()
   }
 
   override fun onDestroy() {
     payloadPreferences?.unregisterOnSharedPreferenceChangeListener(payloadListener)
     payloadPreferences = null
-    observerToken?.let(audioSession::detach)
+    observerToken?.let(session::detach)
     observerToken = null
     super.onDestroy()
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
-    outState.putString(STATE_DEFAULT_STATUS, audioSession.defaultStatus)
-    outState.putString(STATE_CAPTURE_STATUS, audioSession.captureStatus)
-    outState.putString(STATE_DEFAULT_DESTINATION, audioSession.defaultDestination?.toJson()?.toString())
-    outState.putString(STATE_SELECTED_DESTINATION, audioSession.selectedDestination?.toJson()?.toString())
+    outState.putString(STATE_DEFAULT_STATUS, session.defaultStatus)
+    outState.putString(STATE_CAPTURE_STATUS, session.captureStatus)
+    outState.putString(STATE_DEFAULT_DESTINATION, session.defaultDestination?.toJson()?.toString())
+    outState.putString(STATE_SELECTED_DESTINATION, session.selectedDestination?.toJson()?.toString())
     super.onSaveInstanceState(outState)
   }
 
-  private fun obtainAudioSession(savedInstanceState: Bundle?): QuickCaptureAudioSession {
-    val appContext = applicationContext
-    val captureFilesDir = filesDir
-    val mainExecutor = ContextCompat.getMainExecutor(appContext)
-    val model = ViewModelProvider(this, object : ViewModelProvider.Factory {
-      @Suppress("UNCHECKED_CAST")
-      override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        require(modelClass.isAssignableFrom(AudioSessionModel::class.java))
-        val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val kind = intent.getStringExtra(WidgetRenderer.EXTRA_KIND)
-        val widgetList = if (widgetId >= 0 && kind == WidgetKind.TASKS.name) WidgetListStore.baseListId(WidgetListStore.read(appContext, widgetId)) else null
-        val session = QuickCaptureAudioSessionStore.acquire(captureOwner(intent)) {
-          lateinit var retainedSession: QuickCaptureAudioSession
-          retainedSession = QuickCaptureAudioSession(
-            startRecorder = { callback ->
-              val id = UUID.randomUUID().toString()
-              val recorder = QuickCaptureAudioRecorder(
-                filesDir = captureFilesDir,
-                idFactory = { id },
-                callbackExecutor = mainExecutor,
-              )
-              recorder.start { outcome ->
-                if (outcome is QuickCaptureAudioRecorder.Outcome.Failed) {
-                  Log.w(TAG, "Native quick capture recording failed")
-                }
-                callback(outcome)
-              }
-              object : QuickCaptureAudioSession.RecordingControl {
-                override val id: String = id
-                override fun stop() = recorder.stop()
-                override fun cancel() = recorder.cancel()
-              }
-            },
-            publishAudio = { draft, typedTitle, typedNote, complete ->
-              val destination = retainedSession.resolveDestination(typedTitle)
-              CAPTURE_IO.execute {
-                val saved = try {
-                  if (destination == null) throw IOException("Capture destination unavailable")
-                  PendingCaptureWriter.publishAudio(captureFilesDir, draft, typedTitle, typedNote,
-                    retainedSession.defaultStatus, retainedSession.captureStatus, destination)
-                  Log.i(TAG, "Audio capture destination queued releaseCheck=v1.3.9/android-capture-destination")
-                  true
-                } catch (_: Exception) {
-                  Log.w(TAG, "Native quick capture audio queue write failed")
-                  false
-                }
-                mainExecutor.execute { complete(saved) }
-              }
-            },
-            discardAudio = { draft ->
-              CAPTURE_IO.execute { PendingCaptureWriter.discardAudioDraft(captureFilesDir, draft) }
-            },
-            onTerminal = { QuickCaptureAudioSessionStore.release(retainedSession) },
-            defaultStatus = if (savedInstanceState != null) {
-              PendingCaptureWriter.creationStatus(savedInstanceState.getString(STATE_DEFAULT_STATUS)) ?: "inbox"
-            } else {
-              PendingCaptureWriter.creationStatus(widgetList) ?: "inbox"
-            },
-            initialCaptureStatus = savedInstanceState?.getString(STATE_CAPTURE_STATUS),
-            initialDestination = savedDestination(savedInstanceState, STATE_DEFAULT_DESTINATION),
-            initialSelectedDestination = savedDestination(savedInstanceState, STATE_SELECTED_DESTINATION),
-            initialCatalog = capturePayload.captureDestinations,
-
-            initialTitle = if (savedInstanceState == null) widgetList?.let(WidgetListStore::captureText).orEmpty() else "",
-          )
-          retainedSession
-        }
-        return AudioSessionModel(session) as T
-      }
-    })[AudioSessionModel::class.java]
-    return model.session
-  }
-
-  private fun requestRecording() {
-    if (!labels.audioEnabled || !visible || audioSession.snapshot.state != QuickCaptureAudioSession.State.IDLE) return
-    if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-      hideKeyboard()
-      audioSession.beginRecording()
-    } else {
-      val requestId = audioSession.awaitPermission() ?: return
-      microphonePermissionOwner.launched(requestId)
-      microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+  private fun obtainSession(savedInstanceState: Bundle?): QuickCaptureSession =
+    QuickCaptureSessionStore.acquire(captureOwner(intent)) {
+      val widgetList = widgetOrigin(intent)?.takeIf { (kind) -> kind == WidgetKind.TASKS }
+        ?.let { (_, id) -> WidgetListStore.baseListId(WidgetListStore.read(applicationContext, id)) }
+      QuickCaptureSession(
+        onClosed = QuickCaptureSessionStore::release,
+        defaultStatus = PendingCaptureWriter.creationStatus(
+          if (savedInstanceState != null) savedInstanceState.getString(STATE_DEFAULT_STATUS) else widgetList,
+        ) ?: "inbox",
+        initialCaptureStatus = savedInstanceState?.getString(STATE_CAPTURE_STATUS),
+        initialDestination = savedDestination(savedInstanceState, STATE_DEFAULT_DESTINATION),
+        initialSelectedDestination = savedDestination(savedInstanceState, STATE_SELECTED_DESTINATION),
+        initialCatalog = capturePayload.captureDestinations,
+        initialTitle = if (savedInstanceState == null) widgetList?.let(WidgetListStore::captureText).orEmpty() else "",
+      )
     }
-  }
 
   private fun hideKeyboard() {
     (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
       ?.hideSoftInputFromWindow(input.windowToken, 0)
   }
 
-  private fun render(snapshot: QuickCaptureAudioSession.Snapshot) {
-    if (input.text?.toString().orEmpty() != snapshot.title) {
+  private fun render() {
+    if (session.closed) {
+      finish()
+      return
+    }
+    if (input.text?.toString().orEmpty() != session.title) {
       rendering = true
-      input.setText(snapshot.title)
+      input.setText(session.title)
       input.setSelection(input.text?.length ?: 0)
       rendering = false
     }
-    if (description.text?.toString().orEmpty() != snapshot.note) {
+    if (description.text?.toString().orEmpty() != session.note) {
       rendering = true
-      description.setText(snapshot.note)
+      description.setText(session.note)
       description.setSelection(description.text?.length ?: 0)
       rendering = false
     }
-    audioStatus.text = when (snapshot.status) {
-      QuickCaptureAudioSession.Status.RECORD -> labels.audioRecord
-      QuickCaptureAudioSession.Status.RECORDING -> labels.audioRecording
-      QuickCaptureAudioSession.Status.READY -> labels.audioReady
-      QuickCaptureAudioSession.Status.ERROR -> labels.audioError
-      QuickCaptureAudioSession.Status.PERMISSION_DENIED -> labels.audioPermissionDenied
-    }
-
-    val recording = snapshot.state == QuickCaptureAudioSession.State.RECORDING
-    val editable = snapshot.state == QuickCaptureAudioSession.State.IDLE ||
-      snapshot.state == QuickCaptureAudioSession.State.READY
-    save.isEnabled = snapshot.canSaveText || snapshot.canSaveAudio
-    cancel.isEnabled = snapshot.state != QuickCaptureAudioSession.State.SAVING &&
-      snapshot.state != QuickCaptureAudioSession.State.SAVED &&
-      snapshot.state != QuickCaptureAudioSession.State.CLOSED
-    audio.isEnabled = snapshot.state == QuickCaptureAudioSession.State.IDLE || recording
-    audio.alpha = if (audio.isEnabled) 1f else 0.5f
-    audio.setImageResource(if (recording) R.drawable.mindwtr_capture_stop else R.drawable.mindwtr_capture_mic)
-    audio.contentDescription = if (recording) labels.audioStop else labels.audioRecord
-    input.isEnabled = editable || recording || snapshot.state == QuickCaptureAudioSession.State.STOPPING
-    description.isEnabled = input.isEnabled
-    statusButton.isEnabled = input.isEnabled
-    contextsButton.isEnabled = input.isEnabled
-    destinationButton.isEnabled = input.isEnabled
-    val catalog = audioSession.destinationCatalog
-    val destination = audioSession.resolveDestination()
+    val catalog = session.destinationCatalog
+    val destination = session.resolveDestination()
     val destinationLabels = catalog?.labels
     val destinationName = destination?.projectToCreate ?: when (destination?.destination?.kind) {
       "none" -> destinationLabels?.none ?: "None"
@@ -395,23 +241,13 @@ class QuickCaptureActivity : AppCompatActivity() {
       "project" -> catalog?.projects?.firstOrNull { it.id == destination.destination.id }?.title
       else -> null
     }
-    val needsSelection = audioSession.selectedDestination == null && QuickCaptureDestination.requiresExplicitDestination(snapshot.title)
+    val needsSelection = session.selectedDestination == null && QuickCaptureDestination.requiresExplicitDestination(session.title)
     destinationButton.text = if (needsSelection) destinationLabels?.needsSelection ?: "Choose a destination to save."
       else "${destinationLabels?.destination ?: "Destination"}: ${destinationName ?: destinationLabels?.unavailable ?: "Unavailable"}"
-    save.isEnabled = save.isEnabled && destination != null
+    save.isEnabled = session.canSave && destination != null
     save.alpha = if (save.isEnabled) 1f else 0.5f
-    if (!input.isEnabled && contextPanel.visibility == View.VISIBLE) contextPanel.visibility = View.GONE
-    val captureStatus = audioSession.captureStatus ?: audioSession.defaultStatus
+    val captureStatus = session.captureStatus ?: session.defaultStatus
     statusButton.text = "${labels.statusLabel}: ${labels.statusLabels.getValue(captureStatus)}"
-
-    if (snapshot.state == QuickCaptureAudioSession.State.SAVED) {
-      if (audioSession.consumeSaved()) {
-        Toast.makeText(applicationContext, labels.audioSaved, Toast.LENGTH_LONG).show()
-      }
-      finish()
-    } else if (snapshot.state == QuickCaptureAudioSession.State.CLOSED) {
-      finish()
-    }
   }
 
   private fun applyPalette(palette: WidgetPayload.Palette, title: TextView, cancel: Button) {
@@ -426,8 +262,6 @@ class QuickCaptureActivity : AppCompatActivity() {
     cancel.setTextColor(palette.accent)
     tint(save, palette.accent)
     save.setTextColor(palette.onAccent)
-    audio.imageTintList = ColorStateList.valueOf(palette.accent)
-    audioStatus.setTextColor(palette.mutedText)
     statusButton.setTextColor(palette.accent)
     contextsButton.setTextColor(palette.accent)
     destinationButton.setTextColor(palette.accent)
@@ -437,7 +271,7 @@ class QuickCaptureActivity : AppCompatActivity() {
   }
 
   private fun openDestinationPicker() {
-    val catalog = audioSession.destinationCatalog
+    val catalog = session.destinationCatalog
     val destinationLabels = catalog?.labels
     val rows = mutableListOf((destinationLabels?.none ?: "None") to WidgetPayload.CaptureDestination("none"))
     catalog?.areas?.forEach { rows.add("${destinationLabels?.areas}: ${it.name}" to WidgetPayload.CaptureDestination("area", it.id)) }
@@ -458,7 +292,7 @@ class QuickCaptureActivity : AppCompatActivity() {
     val dialog = AlertDialog.Builder(this).setTitle(destinationLabels?.destination ?: "Destination")
       .setView(container).setNegativeButton(labels.cancel, null).create()
     list.setOnItemClickListener { _, _, position, _ ->
-      audioSession.selectDestination(matches[position].second)
+      session.selectDestination(matches[position].second)
       dialog.dismiss()
     }
     filter.doAfterTextChanged { updateRows(it?.toString().orEmpty()) }
@@ -502,7 +336,7 @@ class QuickCaptureActivity : AppCompatActivity() {
           val current = input.text?.toString().orEmpty()
           val active = QuickCaptureAutocomplete.tokenAt(current, input.selectionStart) ?: return@setOnClickListener
           val (next, caret) = QuickCaptureAutocomplete.replace(current, active, choice)
-          choice.destination?.let { audioSession.selectDestination(it) }
+          choice.destination?.let { session.selectDestination(it) }
           input.setText(next)
           input.setSelection(caret.coerceAtMost(next.length))
           input.requestFocus()
@@ -575,19 +409,12 @@ class QuickCaptureActivity : AppCompatActivity() {
   }
 
   private fun save() {
-    when (audioSession.snapshot.state) {
-      QuickCaptureAudioSession.State.READY -> {
-        audioSession.saveAudio()
-        return
-      }
-      QuickCaptureAudioSession.State.IDLE -> Unit
-      else -> return
-    }
+    if (session.closed) return
     val title = input.text?.toString().orEmpty()
-    val destination = audioSession.resolveDestination(title) ?: return
+    val destination = session.resolveDestination(title) ?: return
     val written = try {
       PendingCaptureWriter.write(filesDir, title, note = description.text?.toString().orEmpty(),
-        defaultStatus = audioSession.defaultStatus, status = audioSession.captureStatus, destination = destination)
+        defaultStatus = session.defaultStatus, status = session.captureStatus, destination = destination)
     } catch (error: IOException) {
       Log.w(TAG, "quick capture write failed: ${error.message}")
       Toast.makeText(this, error.message ?: "Could not save", Toast.LENGTH_SHORT).show()
@@ -597,22 +424,15 @@ class QuickCaptureActivity : AppCompatActivity() {
       input.requestFocus()
       return
     }
-    audioSession.completeTextCapture()
+    session.close()
     Log.i(TAG, "Text capture destination queued releaseCheck=v1.3.9/android-capture-destination")
     Toast.makeText(this, labels.queued, Toast.LENGTH_SHORT).show()
     CaptureSyncHeadlessService.start(this)
   }
 
-  private class AudioSessionModel(val session: QuickCaptureAudioSession) : ViewModel() {
-    override fun onCleared() {
-      session.onOwnerCleared()
-    }
-  }
-
   companion object {
     private const val TAG = "Mindwtr"
     private const val MAX_CONTEXT_MATCHES = 8
-
 
     internal fun contextChoices(options: List<WidgetPayload.SavedFilterOption>, text: String, query: String): List<Pair<String, String>> {
       val needle = query.trim().removePrefix("@").lowercase()
@@ -631,7 +451,6 @@ class QuickCaptureActivity : AppCompatActivity() {
         .map { (name, token) -> name to token }
     }
 
-
     internal fun insertToken(text: String, start: Int, end: Int, token: String): Pair<String, Int> {
       val from = minOf(start, end).coerceIn(0, text.length)
       val to = maxOf(start, end).coerceIn(0, text.length)
@@ -646,6 +465,5 @@ class QuickCaptureActivity : AppCompatActivity() {
     private const val STATE_SELECTED_DESTINATION = "captureSelectedDestination"
     private const val STATE_DEFAULT_STATUS = "captureDefaultStatus"
     private const val STATE_CAPTURE_STATUS = "captureStatus"
-    private val CAPTURE_IO = Executors.newSingleThreadExecutor { work -> Thread(work, "MindwtrCaptureSave") }
   }
 }

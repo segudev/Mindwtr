@@ -1821,7 +1821,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
                 if (!isEvent(input.event) || typeof input.canOpen !== 'boolean') return fail('INVALID_INPUT', 'An event and whether the host can open it are required');
                 if (input.state !== undefined) {
                     if (!calendarKeys(input, ['event', 'canOpen', 'state', 'calendarName'])
-                        || (input.canOpen && !canOpenExternalCalendarEvent(input.event, 'ios'))
+                        || (input.canOpen && !canOpenExternalCalendarEvent(input.event))
                         || !eventCopyStateValid(input.state)
                         || Object.keys(input.event).some((key) => !['id', 'sourceId', 'title', 'start', 'end', 'allDay', 'nativeEventId', 'description', 'location', 'uid', 'calendarSourceId', 'recurrenceId'].includes(key))) {
                         return fail('INVALID_INPUT', 'An owned event state and calendar name are required');

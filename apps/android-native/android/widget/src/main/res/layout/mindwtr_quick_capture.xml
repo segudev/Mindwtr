@@ -140,35 +140,6 @@
                     android:orientation="vertical" />
             </LinearLayout>
 
-            <LinearLayout
-                android:id="@+id/mindwtr_quick_capture_audio_row"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:visibility="gone">
-
-                <ImageButton
-                    android:id="@+id/mindwtr_quick_capture_audio"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:padding="12dp"
-                    android:src="@drawable/mindwtr_capture_mic"
-                    android:tint="@color/mindwtr_widget_accent" />
-
-                <TextView
-                    android:id="@+id/mindwtr_quick_capture_audio_status"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="8dp"
-                    android:accessibilityLiveRegion="polite"
-                    android:textColor="@color/mindwtr_widget_muted_text"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
         </LinearLayout>
     </ScrollView>
 

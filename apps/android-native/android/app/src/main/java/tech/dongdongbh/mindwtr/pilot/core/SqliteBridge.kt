@@ -71,22 +71,12 @@ class SqliteBridge(databaseFile: File) {
         }
 
 
-    @Volatile var failCommits = false
-
-
-    @Volatile var stopAfterCommit = false
-
     fun run(sql: String, paramsJson: String) {
 
-        if (failCommits && sql == "COMMIT") throw IllegalStateException("Injected commit failure")
         val statement = statementFor(sql)
         bind(statement, JSONArray(paramsJson))
 
         while (statement.step()) {                                                    }
-        if (stopAfterCommit && sql == "COMMIT") {
-            android.util.Log.i(CoreHost.TAG, "Native Android commit stop at=after-commit")
-            android.os.Process.killProcess(android.os.Process.myPid())
-        }
     }
 
     fun exec(sql: String) {

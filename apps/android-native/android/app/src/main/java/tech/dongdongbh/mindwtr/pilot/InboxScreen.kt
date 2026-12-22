@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.PlainTooltip
@@ -83,7 +82,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
 
                             if (action.has("inboxAreaId")) selectInboxArea("")
                             else action.optJSONObject("filterEdit")?.let(::filterEdit)
-                                ?: model.openCapture(if (action.optJSONObject("capture")?.optBoolean("autoRecord") == true) AutoRecord.ON else AutoRecord.OFF)
+                                ?: model.openCapture()
                         }
                     }
                 }

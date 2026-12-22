@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
-import org.json.JSONArray
 import org.json.JSONObject
 import tech.dongdongbh.mindwtr.contextautomation.queueTrigger
 import tech.dongdongbh.mindwtr.pilot.core.CoreHost
@@ -29,20 +28,16 @@ private const val NOTE_TEXT = "com.google.android.gms.actions.extra.TEXT"
 private val TILE_ROUTES = setOf("review", "calendar", "contexts", "board", "trash", "history", "settings")
 
 
-private val SETTINGS_SCREENS = setOf("general", "notifications", "ai", "calendar", "advanced", "gtd", "gtd-archive", "gtd-capture", "gtd-inbox",
+private val SETTINGS_SCREENS = setOf("general", "notifications", "calendar", "advanced", "gtd", "gtd-archive", "gtd-capture", "gtd-inbox",
     "gtd-pomodoro", "gtd-review", "gtd-task-editor", "manage", "sync", "data", "about")
 
 
-data class SettingsLink(val screen: String, val onboardingHandoff: Boolean)
-
-
-internal fun settingsLinkOf(url: String?): SettingsLink? {
+internal fun settingsScreenOf(url: String?): String? {
     val query = url?.let { runCatching { java.net.URI(it).rawQuery }.getOrNull() } ?: return null
     val params = query.split('&').mapNotNull { part ->
         part.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to java.net.URLDecoder.decode(it[1], "UTF-8") }
     }.toMap()
-    val screen = params["settingsScreen"]?.let { if (it == "gtd-time-estimates") "gtd" else it }?.takeIf { it in SETTINGS_SCREENS } ?: return null
-    return SettingsLink(screen, params["onboardingHandoff"] == "1")
+    return params["settingsScreen"]?.let { if (it == "gtd-time-estimates") "gtd" else it }?.takeIf { it in SETTINGS_SCREENS }
 }
 
 
@@ -103,8 +98,6 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
 
     private val lifecycle = EntryLifecycle(queue) { SystemClock.uptimeMillis() }
 
-    private val hold = EntryLockHold()
-
     var head by mutableStateOf(lifecycle.head); private set
 
 
@@ -147,10 +140,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
     private val ready: Boolean get() = with(shell) { writable && !busy && failedAction == null }
 
 
-    private val locked: Boolean get() = shell.lock.enabled && shell.lock.locked
-
-
-    val blocked: Boolean get() = !ready || locked || workOpen
+    val blocked: Boolean get() = !ready || workOpen
 
 
     val workOpen: Boolean get() = with(shell) {
@@ -166,8 +156,6 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
 
 
     fun pump(): Unit = with(shell) {
-        if (Workspace.sandbox) return
-        if (hold.holds(locked, queue.head(), ::held)) return
         val entry = lifecycle.next(!ready, workOpen) ?: return
         if (workOpen) return peek(entry)
         val input = JSONObject(entry.input)
@@ -205,17 +193,6 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
     }
 
 
-    private fun held(entry: EntryQueue.Entry) {
-        val kind = runCatching { JSONObject(entry.input).optString("kind") }.getOrDefault("")
-        val context = JSONObject().put("kind", kind)
-
-        threads.background {
-            shell.coreHost()?.logLine("Native entry held until unlock", context)
-                ?: Log.i(CoreHost.TAG, "Native entry held until unlock $context")
-        }
-    }
-
-
     private fun failed(entry: EntryQueue.Entry, message: String?) {
         when (val outcome = lifecycle.failed(entry, message)) {
             is EntryLifecycle.Failure.Retry -> threads.later(outcome.delayMs) { pump() }
@@ -243,7 +220,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
 
     private fun opened(entry: EntryQueue.Entry, reply: JSONObject, view: JSONObject?) {
 
-        if (!ready || locked || (workOpen && reply.optJSONObject("contextAutomation") == null)) {
+        if (!ready || (workOpen && reply.optJSONObject("contextAutomation") == null)) {
             lifecycle.deferred(entry)
             return
         }
@@ -280,7 +257,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
         closeSearch()
         menu.toTabs()
 
-        view?.let { openedCapture(it, capture.getString("text"), AutoRecord.forCaptureLink(url)) }
+        view?.let { openedCapture(it, capture.getString("text")) }
     }
 
 
@@ -323,7 +300,7 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
             name.endsWith("-tab") && name.removeSuffix("-tab") in TILE_ROUTES -> name.removeSuffix("-tab").let { view ->
                 if (menu.quickView == view) { menu.toTabs(); show(Screen.Projects) } else menu.openTile(view)
             }
-            name == "settings" && settingsLinkOf(url) != null -> settingsLinkOf(url)!!.let { link -> menu.openSettingsScreen(link.screen, link.onboardingHandoff) }
+            name == "settings" && settingsScreenOf(url) != null -> menu.openSettingsScreen(settingsScreenOf(url)!!)
             name in TILE_ROUTES -> menu.openTile(name)
 
             route.startsWith("/widget-list/") -> menu.openWidgetList(Uri.decode(route.removePrefix("/widget-list/")))

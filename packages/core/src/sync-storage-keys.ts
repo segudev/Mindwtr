@@ -1,5 +1,4 @@
 export const SYNC_PATH_KEY = '@mindwtr_sync_path';
-export const SYNC_PATH_BOOKMARK_KEY = '@mindwtr_sync_path_bookmark';
 export const SYNC_BACKEND_KEY = '@mindwtr_sync_backend';
 export const CLOUD_URL_KEY = '@mindwtr_cloud_url';
 export const CLOUD_TOKEN_KEY = '@mindwtr_cloud_token';

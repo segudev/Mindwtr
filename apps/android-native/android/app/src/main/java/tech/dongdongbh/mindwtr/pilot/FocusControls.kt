@@ -125,20 +125,6 @@ internal fun ToolCapsule(content: @Composable RowScope.() -> Unit) {
 }
 
 @Composable
-fun FocusHeaderButtons(model: InboxViewModel, controls: JSONObject) {
-    val header = controls.getJSONObject("header")
-    val viewOptions = header.getJSONObject("viewOptions")
-    val filters = header.getJSONObject("filters")
-    val enabled = model.writable && model.failedAction == null
-    HeaderButton(Lucide.Settings2, viewOptions.getString("label"), viewOptions.getBoolean("active") || model.focusView.showDetails, null, enabled) {
-        model.menu.focusControls.open("view")
-    }
-    HeaderButton(Lucide.SlidersHorizontal, filters.getString("label"), filters.getBoolean("active"), filters.menuText("badge"), enabled) {
-        model.menu.focusControls.open("filters")
-    }
-}
-
-@Composable
 internal fun HeaderButton(icon: ImageVector, label: String, tinted: Boolean, badge: String?, enabled: Boolean, action: () -> Unit) = LongPressHint(label) { hint ->
     val c = LocalTheme.current.colors
     Box(Modifier.size(40.dp).clip(CircleShape)

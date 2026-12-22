@@ -19,7 +19,6 @@ import tech.dongdongbh.mindwtr.pilot.core.BackupOperations
 import tech.dongdongbh.mindwtr.pilot.core.CoreHost
 import tech.dongdongbh.mindwtr.pilot.core.DataChannel
 import tech.dongdongbh.mindwtr.pilot.core.RecoverySnapshots
-import tech.dongdongbh.mindwtr.pilot.core.debugProperty
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -32,30 +31,19 @@ import java.util.concurrent.CompletableFuture
 object DataTransferLimits {
 
 
-    internal const val LIMIT_BYTES = 15L * 1024 * 1024
-
     const val MAX_BACKUP_SOURCE_BYTES = 128L * 1024 * 1024
 
-    const val MAX_IMPORT_SOURCE_BYTES = 16L * 1024 * 1024
+    const val MAX_DATA_TRANSFER_BYTES = 15L * 1024 * 1024
 
 
-    const val MAX_TASKNOTES_EXPORT_BYTES = 12L * 1024 * 1024
-
-
-    val MAX_DATA_TRANSFER_BYTES: Long get() = debugProperty("transfer_limit_mb").toLongOrNull()?.takeIf { it > 0 }?.let { it * 1024 * 1024 } ?: LIMIT_BYTES
-
-
-    val MAX_PLAN_BYTES: Long get() = 2 * MAX_DATA_TRANSFER_BYTES + 1024 * 1024
+    const val MAX_PLAN_BYTES = 2 * MAX_DATA_TRANSFER_BYTES + 1024 * 1024
 }
 
 
 internal fun dataRowsBusy(action: String?, syncing: Boolean): Boolean = action != null || syncing
 
 
-internal val DATA_COMMANDS = setOf("gettingStarted")
-
-
-private const val BACKUP_MIME = "application/json"
+internal const val BACKUP_MIME = "application/json"
 
 class DataTransferModel(private val menu: MenuModel, private val saved: SavedStateHandle) {
     private val shell get() = menu.shell
@@ -65,7 +53,6 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
     private val staging get() = File(app.noBackupFilesDir, "backup-import")
     private val exportPending get() = File(app.noBackupFilesDir, "export-pending.json")
 
-    private val rnExportPending get() = File(app.filesDir, "export-pending.json")
     private fun deleteDocument(uri: String): Boolean = try {
         DocumentsContract.deleteDocument(resolver, Uri.parse(uri))
     } catch (_: java.io.FileNotFoundException) { true }
@@ -83,7 +70,6 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
 
     var launch by mutableStateOf<String?>(null); private set
 
-    var pickTypes: Array<String> = arrayOf(BACKUP_MIME); private set
 
     var share by mutableStateOf<Pair<File, String>?>(null); private set
 
@@ -98,20 +84,14 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
     private fun view() = menu.settings.page?.takeIf { it.screen == "data" }?.view
     private fun words() = view()?.optJSONObject("backup")
 
-    private fun importRow(key: String): JSONObject? = view()?.optJSONObject("importData")?.optJSONArray("rows")?.let { rows ->
-        (0 until rows.length()).map(rows::getJSONObject).firstOrNull { it.getString("key") == key }
-    }
-
-
     fun export(format: String) {
         if (busy) return
         val words = words() ?: return
-        val failed = words.getString(when (format) { "csv" -> "csvFailed"; "tasknotes" -> "tasknotesFailed"; else -> "failed" })
+        val failed = words.getString(if (format == "csv") "csvFailed" else "failed")
         val running = if (format == "json") "export" else "export:$format"
         action = running
         shell.anyTime({ runtime ->
-
-            val limit = exportLimit(format)
+            val limit = DataTransferLimits.MAX_DATA_TRANSFER_BYTES
             if (runtime.databaseBytes() > limit) throw TransferTooLarge()
             val dir = File(app.cacheDir, "exports").apply { mkdirs() }
             dir.listFiles().orEmpty().forEach { it.delete() }
@@ -138,7 +118,7 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
         shell.anyTime({ runtime ->
             val file = File(made.getString("path"))
             check(file.isFile) { "The export file is gone" }
-            val mime = when (made.getString("format")) { "csv" -> "text/csv"; "tasknotes" -> "application/zip"; else -> "application/json" }
+            val mime = if (made.getString("format") == "csv") "text/csv" else BACKUP_MIME
             val written = tree?.let { runCatching { writeToFolder(it, file.name, mime, file) }.onFailure { Log.w(CoreHost.TAG, "Export folder write failed ${failureForLog(it)}") }.isSuccess } ?: false
             if (written) {
                 file.delete()
@@ -162,13 +142,6 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
         writeExportDocument(exportPending,
             create = { (DocumentsContract.createDocument(resolver, parent, mime, name) ?: throw IOException("The folder refused the new file")).toString() },
             write = { uri ->
-                if (debugProperty("backup_stop") == "mid-export") {
-                    resolver.openOutputStream(Uri.parse(uri), "w")?.use { out -> file.inputStream().use { input ->
-                        val half = ByteArray((file.length() / 2).toInt()); input.read(half); out.write(half)
-                    } }
-                    Log.i(CoreHost.TAG, "Native Android backup stop at=mid-export")
-                    android.os.Process.killProcess(android.os.Process.myPid())
-                }
                 (resolver.openOutputStream(Uri.parse(uri), "w") ?: throw IOException("The new file cannot be opened")).use { out -> file.inputStream().use { it.copyTo(out, 64 * 1024) } }
             },
             delete = ::deleteDocument, exists = ::documentExists)
@@ -192,49 +165,33 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
         }
     }
 
-    private fun formatOf(name: String) = when { name.endsWith(".csv") -> "csv"; name.endsWith(".zip") -> "tasknotes"; else -> "json" }
+    private fun formatOf(name: String) = if (name.endsWith(".csv")) "csv" else "json"
 
 
     fun pickBackup(mode: String) {
         if (busy) return
         action = mode
         saved["dataPick"] = mode
-        saved.remove<String>("dataPickMode")
-        pickTypes = arrayOf(BACKUP_MIME)
-        launch = "json"
-    }
-
-
-    fun pickImport(key: String) {
-        if (busy) return
-        val row = importRow(key) ?: return
-        action = "import:$key"
-        saved["dataPick"] = "import:$key"
-
-        saved["dataPickMode"] = row.getString("mode")
-        pickTypes = row.getJSONArray("mimeTypes").let { types -> Array(types.length()) { types.getString(it) } }
         launch = "json"
     }
 
 
     fun backupPicked(uri: Uri?) {
         val mode = saved.get<String>("dataPick")
-        val importMode = saved.get<String>("dataPickMode")?.takeIf { mode?.startsWith("import:") == true }
         saved.remove<String>("dataPick")
-        saved.remove<String>("dataPickMode")
-        if (uri == null || mode == null || mode.startsWith("import:") && importMode == null) { action = null; return }
+        if (uri == null || mode == null) { action = null; return }
         action = mode
 
-        val operation = importMode ?: if (mode == "merge") "merge" else "replace"
+        val operation = if (mode == "merge") "merge" else "replace"
         whenHosted { runtime ->
-            val stage = try { stage(uri, import = importMode != null) } catch (failure: Throwable) {
+            val stage = try { stage(uri) } catch (failure: Throwable) {
                 Log.w(CoreHost.TAG, "Backup stage failed ${failureForLog(failure)}")
                 fail(runtime, operation, failure)
                 return@whenHosted
             }
-            val kind = importMode ?: if (mode == "restore") "json-restore" else "json"
+            val kind = if (mode == "restore") "json-restore" else "json"
             val preview = try {
-                previewStaged(stage.file, runtime.databaseBytes()) { runtime.backupInspect(it, importMode != null, stage.metadata.toString(), kind) }
+                previewStaged(stage.file, runtime.databaseBytes()) { runtime.backupInspect(it, stage.metadata.toString(), kind) }
             } catch (failure: Throwable) {
                 Log.w(CoreHost.TAG, "Backup preview failed ${failureForLog(failure)}")
                 fail(runtime, operation, failure)
@@ -247,7 +204,7 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
                     shell.showToast(preview.getString("errorTitle"), preview.getString("errorMessage"), "warning", durationMs = 4_200)
                 } else {
                     question = JSONObject().put("kind", "confirm").put("model", preview).put("mode", mode)
-                        .put("stage", stage.file.name).put("metadata", stage.metadata).apply { importMode?.let { put("importMode", it) } }
+                        .put("stage", stage.file.name).put("metadata", stage.metadata)
                 }
             }
         }
@@ -270,15 +227,14 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
             "noUndo" -> noUndoAnswer?.complete(true)
             "confirm" -> {
                 val file = File(staging, open.getString("stage"))
-                val importMode = open.optString("importMode").takeIf { it.isNotEmpty() }
-                val mode = importMode ?: if (open.getString("mode") == "restore") "replace" else "merge"
-                run(open.getString("mode"), mode, null, open.getJSONObject("metadata"), file, base64 = importMode != null, staged = file)
+                val mode = if (open.getString("mode") == "restore") "replace" else "merge"
+                run(open.getString("mode"), mode, null, open.getJSONObject("metadata"), file, staged = file)
             }
             "snapshot" -> {
                 val name = open.getString("name")
                 action = "snapshot:$name"
                 run("snapshot:$name", "restore", name, JSONObject().put("fileName", name).put("lastModified", 0).put("appVersion", BuildConfig.VERSION_NAME),
-                    File(snapshots, name), base64 = false)
+                    File(snapshots, name))
             }
         }
     }
@@ -293,7 +249,7 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
     }
 
 
-    private fun run(running: String, mode: String, snapshot: String?, metadata: JSONObject, source: File, base64: Boolean, staged: File? = null) {
+    private fun run(running: String, mode: String, snapshot: String?, metadata: JSONObject, source: File, staged: File? = null) {
         action = running
         whenHosted { runtime ->
             val ops = operations
@@ -304,7 +260,7 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
             var sourceMiB = 0L
             var libraryMiB = 0L
             try {
-                val sourceBytes = admitBackupSource(source, base64)
+                val sourceBytes = admitBackupSource(source)
                 val libraryBytes = runtime.databaseBytes()
                 sourceMiB = sourceBytes / MIB; libraryMiB = libraryBytes / MIB
                 admitTransfer(sourceBytes, libraryBytes)
@@ -315,7 +271,7 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
 
 
                 val prepared = try {
-                    runtime.backupPrepare(source, base64, JSONObject().put("requestId", requestId).put("mode", mode).put("snapshotName", name)
+                    runtime.backupPrepare(source, JSONObject().put("requestId", requestId).put("mode", mode).put("snapshotName", name)
                         .put("metadata", metadata)
                         .put("admission", JSONObject().put("sourceBytes", sourceBytes).put("maxTransferBytes", DataTransferLimits.MAX_DATA_TRANSFER_BYTES)).toString(),
                         recoveryFile, ops.pendingPlan(requestId), DataTransferLimits.MAX_PLAN_BYTES)
@@ -332,10 +288,9 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
                 }
                 val recovery = prepared.optJSONObject("recovery")?.let(::closed)
                 if (recovery != null) RecoverySnapshots.publish(snapshots, recoveryFile!!, name, recovery.bytes, recovery.sha256)
-                stop("after-snapshot")
                 val plan = closed(prepared.getJSONObject("plan"))
 
-                val reference = ops.publish(requestId, mode, plan, name, recovery, budgetMs = runtime.budgetMs(sourceBytes + libraryBytes + plan.bytes)) { stop("mid-plan") }
+                val reference = ops.publish(requestId, mode, plan, name, recovery, budgetMs = runtime.budgetMs(sourceBytes + libraryBytes + plan.bytes))
                 journaled = true
                 val reply = runtime.backupCommit(reference, name)
                 val result = runtime.backupResultModel(reply.toString())
@@ -382,7 +337,6 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
 
 
     fun leftover() = whenHosted { runtime ->
-        if (BuildConfig.DEBUG && debugProperty("channel_roundtrip") == "1") channelRoundTrip(runtime)
         runCatching { cleanupInterruptedExport(runtime) }.onFailure { Log.w(CoreHost.TAG, "Interrupted export cleanup failed ${failureForLog(it)}") }
         runCatching { StagedCopies.sweep(staging) }.onFailure { Log.w(CoreHost.TAG, "Staged copy sweep failed ${failureForLog(it)}") }
         var found = "none"
@@ -417,37 +371,7 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
     }
 
 
-    private fun channelRoundTrip(runtime: CoreHost) {
-        val dir = File(app.cacheDir, "channel-check").apply { mkdirs() }
-        val source = File(dir, "source.txt")
-        val copy = File(dir, "copy.txt")
-        val head = "a".repeat(512 * 1024 - 1) + "\uD83E\uDD89"
-        val pad = "b".repeat(DataChannel.CHUNK_BYTES - head.toByteArray().size)
-        source.writeText(head + pad + "!MindwtrNativeError:tail")
-        val ok = runCatching { runtime.dataChannelRoundTrip(source, copy); copy.readBytes().contentEquals(source.readBytes()) }.getOrDefault(false)
-        Log.i(CoreHost.TAG, "Native Android channel roundtrip ok=$ok")
-        dir.deleteRecursively()
-    }
-
-
-    private fun inspectRnExport(uri: String): RnExportFile? {
-        val document = Uri.parse(uri)
-        val row = try {
-            resolver.query(document, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { row ->
-                if (!row.moveToFirst()) null
-                else (row.getString(0) ?: "") to row.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !row.isNull(it) }?.let(row::getLong)
-            }
-        } catch (_: java.io.FileNotFoundException) { return RnExportFile.GONE }
-
-        if (row == null) return try { resolver.openInputStream(document)?.close(); null } catch (_: java.io.FileNotFoundException) { RnExportFile.GONE }
-        return inspectRnExportStream(row.first, row.second) { resolver.openInputStream(document) ?: throw IOException("The backup cannot be read") }
-    }
-
-
     private fun cleanupInterruptedExport(runtime: CoreHost) {
-        for (outcome in cleanupRnExportRecord(rnExportPending, ::deleteDocument, ::documentExists, ::inspectRnExport)) {
-            runtime.logLine("Native Android stale React Native export record handled releaseCheck=v1.3.8/android-rn-export-cleanup", JSONObject().put("releaseCheck", "v1.3.8/android-rn-export-cleanup").put("outcome", outcome))
-        }
         val outcome = cleanupExportRecord(exportPending, ::deleteDocument, ::documentExists) ?: return
         runtime.logLine("Native Android interrupted export removed releaseCheck=v1.3.5/android-export-cleanup", JSONObject().put("releaseCheck", "v1.3.5/android-export-cleanup").put("outcome", outcome))
     }
@@ -456,11 +380,11 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
     private class Stage(val file: File, val metadata: JSONObject)
 
 
-    private fun stage(uri: Uri, import: Boolean): Stage {
+    private fun stage(uri: Uri): Stage {
         val (name, modified) = details(uri)
         val file = StagedCopies.create(staging)
         try {
-            (resolver.openInputStream(uri) ?: throw IOException("The selected file cannot be read")).use { input -> copyBounded(input, file, stageLimit(import)) }
+            (resolver.openInputStream(uri) ?: throw IOException("The selected file cannot be read")).use { input -> copyBounded(input, file, DataTransferLimits.MAX_DATA_TRANSFER_BYTES) }
         } catch (failure: Throwable) {
             StagedCopies.release(file)
             throw failure
@@ -496,12 +420,6 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
         model.getString("title") to model.getString("message")
     }.getOrElse { (words()?.optString("restoreFailed") ?: "") to error.substringAfter(": ") }
 
-    private fun stop(at: String) {
-        if (debugProperty("backup_stop") != at) return
-        Log.i(CoreHost.TAG, "Native Android backup stop at=$at")
-        android.os.Process.killProcess(android.os.Process.myPid())
-    }
-
     private fun finish() { action = null }
 
 
@@ -514,30 +432,6 @@ class DataTransferModel(private val menu: MenuModel, private val saved: SavedSta
     }
 
 
-    fun gettingStarted(openProject: Boolean = false) {
-        if (busy) return
-
-        val row = words()?.optJSONObject("gettingStarted")
-            ?: menu.settings.page?.takeIf { it.screen == "sync" }?.view?.optJSONObject("gettingStarted") ?: return
-        action = "gettingStarted"
-        val input = JSONObject().put("requestId", UUID.randomUUID().toString()).put("language", row.getString("language")).toString()
-        whenHosted { runtime ->
-            val projectId = try {
-                runtime.menuCommand("gettingStarted", input).optString("projectId").takeIf { it.isNotEmpty() && it != "null" }
-            } catch (failure: Exception) {
-                Log.w(CoreHost.TAG, "Getting Started failed ${failureForLog(failure)}")
-                shell.ui { finish(); shell.showToast(null, row.getString("failed"), "error") }
-                return@whenHosted
-            }
-            shell.ui {
-                finish()
-                if (projectId == null) shell.showToast(null, row.getString("notCreated"), "info")
-
-                else if (openProject) { menu.whenIdle { menu.openProjects(projectId) }; shell.showToast(null, row.getString("ready"), "success") }
-                else shell.showToast(null, row.getString("ready"), "success", row.getString("open")) { menu.whenIdle { menu.openProjects(projectId) } }
-            }
-        }
-    }
 }
 
 
@@ -614,160 +508,9 @@ internal fun cleanupExportRecord(record: File, delete: (String) -> Boolean, exis
 }
 
 
-internal enum class RnExportFile { GONE, TRUNCATED, COMPLETE, UNCHECKED }
-
-
-private val RN_EXPORT_NAME = Regex("""^mindwtr-backup-.*\.(json|csv|zip)$""", RegexOption.IGNORE_CASE)
-
-
-internal const val RN_EXPORT_CHECK_BYTES = 64L * 1024 * 1024
-
-
-internal fun inspectRnExportStream(name: String, size: Long?, limit: Long = RN_EXPORT_CHECK_BYTES, open: () -> InputStream): RnExportFile? {
-    val kind = RN_EXPORT_NAME.find(name)?.groupValues?.get(1)?.lowercase() ?: return RnExportFile.UNCHECKED
-    if (size == null) return null
-    if (size > limit) return RnExportFile.UNCHECKED
-    return try {
-        open().use { input ->
-            val counted = CountingInput(input)
-            val whole = if (kind == "zip") zipEnds(counted) else textEnds(counted, csv = kind == "csv")
-
-            counted.skipRest()
-            if (counted.count != size) null else if (whole) RnExportFile.COMPLETE else RnExportFile.TRUNCATED
-        }
-    } catch (_: IOException) { null }
-}
-
-
-private class CountingInput(private val input: InputStream) {
-    var count = 0L; private set
-    private val buffer = ByteArray(64 * 1024)
-    fun read(into: ByteArray): Int = input.read(into).also { if (it > 0) count += it }
-    fun skipRest() { while (read(buffer) >= 0) Unit }
-    fun stream(): InputStream = object : InputStream() {
-        override fun read(): Int = input.read().also { if (it >= 0) count += 1 }
-        override fun read(b: ByteArray, off: Int, len: Int): Int = input.read(b, off, len).also { if (it > 0) count += it }
-    }
-}
-
-
-private fun textEnds(input: CountingInput, csv: Boolean): Boolean {
-    val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-    val reader = java.io.InputStreamReader(input.stream(), decoder).buffered(64 * 1024)
-    var first = true
-    var quoted = false
-    var escaped = false
-    var depth = 0
-    var closed = false
-    var columns = -1
-    var fields = 1
-    var rowEmpty = true
-    try {
-        while (true) {
-            val code = reader.read()
-            if (code < 0) break
-            val char = code.toChar()
-            if (first) { first = false; if (char == '\uFEFF') continue }
-            if (!csv) {
-                when {
-
-                    closed -> if (!char.isWhitespace() && char != '\u0000') return false
-                    quoted -> if (escaped) escaped = false else if (char == '\\') escaped = true else if (char == '"') quoted = false
-                    char == '"' -> quoted = true
-                    char == '{' || char == '[' -> depth += 1
-                    char == '}' || char == ']' -> { depth -= 1; if (depth == 0) closed = true; if (depth < 0) return false }
-                    depth == 0 && !char.isWhitespace() -> return false
-                }
-                continue
-            }
-            if (quoted) { if (char == '"') quoted = false; continue }
-            when (char) {
-                '"' -> quoted = true
-                ',' -> fields += 1
-                '\n' -> { if (columns < 0) columns = fields else if (fields != columns) return false; fields = 1; rowEmpty = true; continue }
-            }
-            if (char != '\r') rowEmpty = false
-        }
-    } catch (_: java.nio.charset.CharacterCodingException) { return false }
-
-    if (!csv) return closed
-    if (quoted) return false
-    if (rowEmpty) return columns > 1
-    return (if (columns < 0) fields else columns) > 1 && (columns < 0 || fields == columns)
-}
-
-
-private fun zipEnds(input: CountingInput): Boolean {
-    val keep = 22 + 0xffff
-    val tail = ByteArray(keep)
-    var filled = 0
-    val chunk = ByteArray(64 * 1024)
-    while (true) {
-        val read = input.read(chunk)
-        if (read < 0) break
-        val shift = maxOf(0, filled + read - keep)
-        if (shift > 0) { System.arraycopy(tail, shift, tail, 0, filled - shift); filled -= shift }
-        System.arraycopy(chunk, 0, tail, filled, read)
-        filled += read
-    }
-    val base = input.count - filled
-    fun u16(at: Int) = (tail[at].toInt() and 0xff) or ((tail[at + 1].toInt() and 0xff) shl 8)
-    fun u32(at: Int) = u16(at).toLong() or (u16(at + 2).toLong() shl 16)
-    for (at in filled - 22 downTo 0) {
-        if (u32(at) != 0x06054b50L || at + 22 + u16(at + 20) != filled) continue
-        val size = u32(at + 12)
-        val offset = u32(at + 16)
-
-
-        if (offset == 0xffffffffL || size == 0xffffffffL || (at >= 20 && u32(at - 20) == 0x07064b50L)) return true
-        if (offset + size != base + at) continue
-        val local = offset - base
-
-        if (size == 0L || local < 0 || u32(local.toInt()) == 0x02014b50L) return true
-    }
-    return false
-}
-
-
-internal fun cleanupRnExportRecord(record: File, delete: (String) -> Boolean, exists: (String) -> Boolean?,
-                                   inspect: (String) -> RnExportFile?): List<String> {
-    val pending = File(record.parentFile, record.name + ".pending")
-    if (!record.isFile && !pending.isFile) return emptyList()
-    val listed = (exportEntriesOrNull(pending) ?: exportEntriesOrNull(record) ?: emptyList()).filter { it.uri.startsWith("content://") }
-    val left = mutableListOf<ExportEntry>()
-    val outcomes = listed.map { entry ->
-        val (settled, outcome) = when (runCatching { inspect(entry.uri) }.getOrNull()) {
-            RnExportFile.GONE -> true to "deleted"
-            RnExportFile.TRUNCATED -> documentGone(entry.uri, delete, exists).let { gone -> gone to if (gone) "deleted" else "kept" }
-            RnExportFile.COMPLETE -> true to "kept-complete"
-            RnExportFile.UNCHECKED -> true to "kept-unchecked"
-            null -> false to "kept"
-        }
-        if (!settled) left += entry
-        outcome
-    }
-    if (left.isEmpty()) {
-        pending.delete()
-        record.delete()
-    } else if (left != exportEntriesOrNull(record) || pending.isFile) {
-        runCatching { updateExportRecord(record) { left } }
-    }
-    return outcomes
-}
-
-
 internal fun admitTransfer(sourceBytes: Long, libraryBytes: Long) {
     if (sourceBytes + libraryBytes > DataTransferLimits.MAX_DATA_TRANSFER_BYTES) throw TransferTooLarge()
 }
-
-
-internal fun exportLimit(format: String, transferLimit: Long = DataTransferLimits.MAX_DATA_TRANSFER_BYTES): Long =
-    if (format == "tasknotes") minOf(transferLimit, DataTransferLimits.MAX_TASKNOTES_EXPORT_BYTES) else transferLimit
-
-
-internal fun stageLimit(import: Boolean = false, transferLimit: Long = DataTransferLimits.MAX_DATA_TRANSFER_BYTES): Long =
-    minOf(transferLimit, if (import) DataTransferLimits.MAX_IMPORT_SOURCE_BYTES else DataTransferLimits.MAX_BACKUP_SOURCE_BYTES)
 
 
 internal object StagedCopies {
@@ -857,10 +600,10 @@ internal class HeapPeak {
 internal class TransferTooLarge : IOException("The selected file is too large")
 
 
-internal fun admitBackupSource(source: File, base64: Boolean): Long {
+internal fun admitBackupSource(source: File): Long {
     check(source.isFile) { "Snapshot file not found." }
     val length = source.length()
-    if (!base64 && length > DataTransferLimits.MAX_BACKUP_SOURCE_BYTES) throw TransferTooLarge()
+    if (length > DataTransferLimits.MAX_BACKUP_SOURCE_BYTES) throw TransferTooLarge()
     return length
 }
 

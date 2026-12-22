@@ -70,7 +70,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -125,14 +124,6 @@ fun TaskRowItem(
     val theme = LocalTheme.current
     val c = theme.colors
     val meta = task.meta
-    if (BuildConfig.BUILD_TYPE == "benchmark") {
-        // Count committed row work only. No task identifiers or snapshot writes.
-        val seen = remember { booleanArrayOf(false) }
-        SideEffect {
-            if (seen[0]) model.rowRecompositions++ else model.rowCompositions++
-            seen[0] = true
-        }
-    }
 
     val canComplete = writable && !busy &&
         (failedAction == null || failedAction == completeAction(task.id, task.taskRevision))
@@ -685,8 +676,6 @@ internal fun releaseTray(start: Float, dragged: Float, velocity: Float, dragOffs
     if (abs(dragged) < dragOffset) start else settleTray(start, trayDragOffset(start, dragged, dragOffset, left, right), velocity, threshold, left, right)
 
 private fun Tray?.buttonIds() = this?.let { listOf(it.swipeRight.map(TrayAction::id), it.swipeLeft.map(TrayAction::id)) }
-
-internal fun trayOffsetAfterChange(offset: Float, before: Tray?, after: Tray?): Float = if (before.buttonIds() == after.buttonIds()) offset else 0f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

@@ -6,12 +6,7 @@ import androidx.compose.ui.unit.max
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import tech.dongdongbh.mindwtr.pilot.core.debugProperty
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -39,7 +34,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -84,7 +78,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
@@ -213,9 +206,8 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
     val copy = view.getJSONObject("text")
     val failed = failedAction != null
 
-    val voiceBusy = voice.state.busy
-    val locked = busy || failed || voiceBusy
-    val canSave = view.getBoolean("canSave") && writable && !busy && !voiceBusy && (failedAction == null || failedAction == draft.pending && draft.pending?.kind == "capture")
+    val locked = busy || failed
+    val canSave = view.getBoolean("canSave") && writable && !busy && (failedAction == null || failedAction == draft.pending && draft.pending?.kind == "capture")
     val keyboard = LocalSoftwareKeyboardController.current
     val titleFocus = remember { FocusRequester() }
     val lineFocus = remember { FocusRequester() }
@@ -238,19 +230,14 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
     }
 
 
-    val clipboard = LocalClipboardManager.current
-    LaunchedEffect(draft.session) {
-        withContext(Dispatchers.IO) { debugProperty("clipboard") }.takeIf { it.isNotEmpty() }?.let { clipboard.setText(AnnotatedString(it.replace("\\n", "\n"))) }
-    }
-
     LaunchedEffect(busy, failed) { if (!busy && !failed) pumpCapture() }
-    val closable = !busy && !failed && !voiceBusy
+    val closable = !busy && !failed
 
     fun finish() {
         val current = model.capture
         if (current != null && closable) {
             when {
-                current.text.isNotBlank() || voice.state.held -> saveCapture(openAfterSave = false)
+                current.text.isNotBlank() -> saveCapture(openAfterSave = false)
                 current.canvas != CaptureCanvas() || current.options.optString("note").isNotBlank() || current.requests.isNotEmpty() -> titleFocus.requestFocus()
                 else -> closeCapture()
             }
@@ -258,7 +245,7 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
     }
 
     BackHandler(enabled = !failed) {
-        if (busy || voiceBusy) return@BackHandler
+        if (busy) return@BackHandler
         when {
             draft.confirm != null -> cancelCaptureLines()
             draft.picker != null -> closeCapturePicker()
@@ -311,7 +298,6 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                 // The Date chip already shows typed dates, so their Due and Start pills would repeat it.
                 val preview = view.items("preview").filter { it.optString("id") != "due" && it.optString("id") != "start" }
                 if (preview.isNotEmpty()) PreviewStrip(preview, Modifier.padding(bottom = 8.dp))
-                RecordingRows(voice.state)
                 if (draft.expanded) {
                     view.child("recentDestination")?.let { recent ->
                         Row(Modifier.heightIn(min = 44.dp).clip(Corners.controlShape)
@@ -351,7 +337,6 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
 
             // Keep Add within reach while the keyboard is open.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                MicButton(voice.state) { voice.toggle(draft.text, draft.submissionOptions()) }
                 CaptureAction(Lucide.AlignLeft, copy.getString("noteLabel"), !locked, notes) {
                     notes = !notes
                     if (notes) scope.launch { withFrameNanos { }; noteFocus.requestFocus(); keyboard?.show() }
@@ -378,10 +363,6 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
         draft.confirm?.let { LinesConfirm(model, it, locked) }
     }
 
-    voiceAlert?.let { (title, message) ->
-        ThemedAlert(title, message, okTag = "voice-alert-ok", onDismiss = ::dismissVoiceAlert)
-    }
-
     when (badge) {
         "schedule" -> CaptureSchedule(model, draft, !locked) { badge = null }
         "status" -> PickerDialog(t("taskEdit.statusLabel"), { badge = null },
@@ -406,33 +387,6 @@ fun CapturePopup(model: InboxViewModel, draft: CaptureDraft) = with(model) {
                 }
             }
         }
-    }
-}
-
-
-@Composable
-private fun MicButton(state: VoiceUi, toggle: () -> Unit) {
-    val c = LocalTheme.current.colors
-    val label = t(if (state.recording) "quickAdd.audioStop" else "quickAdd.audioRecord")
-    // At rest it matches Notes and More; only a live recording earns the filled red.
-    Box(Modifier.fade(if (state.busy) 0.6f else 1f).size(48.dp).clip(CircleShape).background(if (state.recording) c.danger else Color.Transparent)
-        .clickable(enabled = !state.busy, role = Role.Button) { toggle() }
-        .semantics { contentDescription = label }.testTag("capture-mic"), contentAlignment = Alignment.Center) {
-        Icon(if (state.recording) Lucide.Square else Lucide.Mic, null, tint = if (state.recording) c.onTint else c.secondaryText, modifier = Modifier.size(if (state.recording) 16.dp else 20.dp))
-    }
-}
-
-
-@Composable
-private fun RecordingRows(state: VoiceUi) {
-    val c = LocalTheme.current.colors
-    if (state.recording) Row(Modifier.padding(top = 8.dp).testTag("capture-recording"), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(c.danger))
-        Text(t("quickAdd.audioRecording"), style = rnText(12, 600), color = c.danger, maxLines = 1)
-    }
-    if (state.busy) Row(Modifier.padding(top = 8.dp).testTag("capture-processing").semantics { liveRegion = LiveRegionMode.Polite }) {
-        Text(t("quickAdd.audioProcessing"), style = rnText(12, 600), color = c.secondaryText, maxLines = 2)
     }
 }
 

@@ -16,7 +16,6 @@ enum class WidgetKind(val layoutRes: Int, val providerClass: Class<out MindwtrWi
 data class WidgetProviderIdentity(
   val kind: WidgetKind,
   val className: String,
-  val isLegacy: Boolean,
 )
 
 data class PlacedWidgetProvider(
@@ -26,22 +25,11 @@ data class PlacedWidgetProvider(
 
 
 object WidgetProviderRegistry {
-  fun identities(applicationPackage: String): List<WidgetProviderIdentity> = WidgetKind.entries.flatMap { kind ->
-    val current = WidgetProviderIdentity(kind, kind.providerClass.name, isLegacy = false)
-    if (kind == WidgetKind.TASKS) {
-      listOf(
-        current,
-        WidgetProviderIdentity(kind, "$applicationPackage.widget.TasksWidget", isLegacy = true),
-      )
-    } else {
-      listOf(current)
-    }
-  }
+  fun identities(): List<WidgetProviderIdentity> = WidgetKind.entries.map { WidgetProviderIdentity(it, it.providerClass.name) }
 
   fun placed(
-    applicationPackage: String,
     idsForProvider: (String) -> IntArray,
-  ): List<PlacedWidgetProvider> = identities(applicationPackage).mapNotNull { identity ->
+  ): List<PlacedWidgetProvider> = identities().mapNotNull { identity ->
     val ids = idsForProvider(identity.className)
     if (ids.isEmpty()) null else PlacedWidgetProvider(identity, ids)
   }

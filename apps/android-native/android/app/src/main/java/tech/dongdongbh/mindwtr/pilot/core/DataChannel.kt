@@ -142,13 +142,9 @@ class DataChannel(private val chunkBytes: Int = CHUNK_BYTES, private val recover
     fun read(handle: String): String {
         val reader = open[handle] as? Reader ?: throw Failure(HANDLE)
         return try {
-            if (failNextRead) { failNextRead = false; throw Failure(IO) }
             reader.next()?.let { "D$it" } ?: "E"
         } catch (failure: Failure) { drop(handle); throw failure }
     }
-
-
-    @Volatile var failNextRead = false
 
 
     fun write(handle: String, chunk: String) {

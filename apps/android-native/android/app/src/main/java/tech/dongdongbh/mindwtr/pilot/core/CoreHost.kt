@@ -17,7 +17,6 @@ import java.io.File
 import java.security.SecureRandom
 import android.os.SystemClock
 import java.util.concurrent.Callable
-import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Future
@@ -33,7 +32,6 @@ internal fun libraryFileBytes(database: File): Long = database.length() + File(d
 
 class CoreHost(
     private val databaseFile: File,
-    private val rnDataDir: File? = null,
     private val io: HostIo,
     private val journalDir: File,
 
@@ -51,7 +49,6 @@ class CoreHost(
 
     private val scheduleBackgroundSync: ((Boolean) -> Unit)? = null,
 
-    private val appInfo: String? = null,
 
     private val backups: BackupOperations? = null,
 
@@ -63,14 +60,6 @@ class CoreHost(
 
     private val syncLock: HostSyncLock? = null,
 
-    private val gmail: ((String, (Result<Any?>) -> Unit) -> Unit)? = null,
-
-    private val gmailReceipts: HostGmailReceipts? = null,
-
-    private val voice: ((String, (Result<Any?>) -> Unit) -> Unit)? = null,
-
-    private val localeAsset: (String) -> String,
-    private val dropbox: DropboxAuthorization? = null,
 ) {
 
 
@@ -79,8 +68,6 @@ class CoreHost(
 
         fun apply(plan: String): Int
         fun permissionGranted(): Boolean
-
-        fun cleanupRn(): Int
 
         fun receiverCounts(): String
 
@@ -178,7 +165,7 @@ class CoreHost(
     }
 
 
-    fun start(bundle: CoreBundle, legacyState: String = "", legacyBackup: String = "", preflight: Boolean = false, sandboxRequest: String? = null): JSONObject {
+    fun start(bundle: CoreBundle): JSONObject {
         val opened = FutureTask {
             val database = traced("core:sqliteOpen") { SqliteBridge(databaseFile) }
             try {
@@ -211,20 +198,6 @@ class CoreHost(
                 load(engine, database, bundle)
             })
         }
-        if (preflight) {
-            try {
-                onEngine {
-                    loading.get()
-
-                    val checked = answer("legacyCheck", arrayOf(legacyState, legacyBackup), OPERATION_DEADLINE_MS)
-                    check(checked.getBoolean("ok")) { checked.getString("error") }
-                }
-            } catch (failure: Throwable) {
-
-                onEngine { closeOnEngine() }
-                throw (failure as? ExecutionException)?.cause ?: failure
-            }
-        }
         opened.run()
 
         return onEngine {
@@ -232,15 +205,11 @@ class CoreHost(
                 loading.get()
                 sqlite = database()
 
-                if (BuildConfig.DEBUG) data.failNextRead = debugFault("channel_fail") == "read-once"
-
 
                 activationOwed = pendingBackupIds().isNotEmpty()
 
-                val bootDeadline = sized(OPERATION_DEADLINE_MS, libraryFileBytes())
-                if (sandboxRequest != null) return@onEngine callAsync("bootSandbox", sandboxRequest, deadlineMs = bootDeadline)
-                (if (activationOwed) callAsync("bootRecovery", legacyState, legacyBackup, "journaled", storageBudget(), deadlineMs = bootDeadline)
-                else callAsync("boot", legacyState, legacyBackup, "journaled", storageBudget(), deadlineMs = bootDeadline)).also { netCheck() }
+                val bootDeadline = sized(libraryFileBytes())
+                callAsync(if (activationOwed) "bootRecovery" else "boot", "journaled", storageBudget(), deadlineMs = bootDeadline)
             } catch (failure: Throwable) {
                 if (sqlite == null) runCatching { database().close() }
                 closeOnEngine()
@@ -297,15 +266,10 @@ class CoreHost(
         ops.writeResult(JSONObject().put("requestId", id).put("operation", operation).put("outcome", outcome)
             .put("reply", reply ?: JSONObject.NULL).put("undoSnapshot", if (error == null && operation != "restore") args[1] as String else "")
             .put("error", error ?: ""))
-        val stop = debugFault("backup_stop")
-        val settled = if (stop == "settle-fail") false else settle(entry, result, replay)
+        val settled = settle(entry, result, replay)
         if (settled) ops.discard(id)
         if (replay) this.logLine("Native Android backup replay settled releaseCheck=v1.3.5/android-backup-replay", JSONObject().put("releaseCheck", "v1.3.5/android-backup-replay")
             .put("operation", operation).put("outcome", outcome))
-        if (stop == "after-settle") {
-            Log.i(TAG, "Native Android backup stop at=after-settle")
-            android.os.Process.killProcess(android.os.Process.myPid())
-        }
         return settled
     }
 
@@ -391,7 +355,6 @@ class CoreHost(
 
     private fun install(engine: QuickJSContext, database: () -> SqliteBridge) {
         val bridge = engine.createNewJSObject()
-        bridge.setProperty("localeAsset", guarded { args -> localeAsset(args[0] as String) })
         bridge.setProperty("sqlRun", guarded { args -> traced("sql:run") { database().run(args[0] as String, args[1] as String) }; null })
         bridge.setProperty("sqlAll", guarded { args -> traced("sql:all") { database().all(args[0] as String, args[1] as String) } })
         bridge.setProperty("sqlAllArrays", guarded { args -> traced("sql:all") { database().allArrays(args[0] as String, args[1] as String) } })
@@ -409,14 +372,6 @@ class CoreHost(
                 ByteArray(length).also(random::nextBytes).forEach { out.put(it.toInt() and 0xff) }
             }.toString()
         })
-
-        bridge.setProperty("rnStateCommit", guarded { args ->
-            val change = JSONObject(args[0] as String)
-            LegacyRnStoreGuard.commitRnState(checkNotNull(rnDataDir) { "No React Native state in this build" },
-                change.getBoolean("clearJsonAhead"), change.getBoolean("setReconciled"))
-            null
-        })
-
 
         bridge.setProperty("collationKey", guarded { args ->
             val options = args[1] as String
@@ -438,8 +393,6 @@ class CoreHost(
         val dates = IcuDateTimeFormat()
         bridge.setProperty("dateTimeFormat", guarded { args -> dates.reply(args[0] as String, args[1] as String, (args[2] as Number).toDouble()) })
 
-        if (debugFault("intl_check") == "1") engine.globalObject.setProperty("__mindwtrIntlCheck", true)
-
         bridge.setProperty("log", guarded { args -> runCatching { Log.i(TAG, args.getOrNull(0).toString()) }; null })
 
 
@@ -456,33 +409,22 @@ class CoreHost(
 
 
         bridge.setProperty("kvGet", guarded { args -> JSONArray().put(keyValue.get(args[0] as String) ?: JSONObject.NULL).toString() })
-        bridge.setProperty("kvSet", guarded { args -> kvFault(); keyValue.set(args[0] as String, args[1] as String); null })
+        bridge.setProperty("kvSet", guarded { args -> keyValue.set(args[0] as String, args[1] as String); null })
         bridge.setProperty("kvRemove", guarded { args -> keyValue.remove(args[0] as String); null })
         bridge.setProperty("kvMultiGet", guarded { args -> keyValuePairs(keyValue.multiGet(stringList(args[0] as String))) })
         bridge.setProperty("kvMultiSet", guarded { args -> keyValue.multiSet(JSONArray(args[0] as String).let { pairs ->
             List(pairs.length()) { pairs.getJSONArray(it).let { pair -> pair.getString(0) to pair.getString(1) } } }); null })
         bridge.setProperty("kvMultiRemove", guarded { args -> keyValue.multiRemove(stringList(args[0] as String)); null })
 
-        if (debugFault("ai_consent_reset") == "1") keyValue.remove("mindwtr-ai-provider-consent-v1")
-
-
-        if (debugFault("about_reset") == "1") keyValue.multiRemove(listOf("mindwtr-analytics-last-heartbeat-day", "mindwtr-update-last-check",
-            "mindwtr-update-available", "mindwtr-update-latest"))
-
         bridge.setProperty("hostEvent", guarded { args -> runCatching { onEvent?.invoke(args[0] as String) }; null })
 
         bridge.setProperty("fileList", guarded { args -> files.list(args[0] as String) })
         bridge.setProperty("fileRead", guarded { args -> files.readText(args[0] as String) })
-        bridge.setProperty("fileDelete", guarded { args -> queueStop(); files.delete(args[0] as String); null })
+        bridge.setProperty("fileDelete", guarded { args -> files.delete(args[0] as String); null })
 
         bridge.setProperty("dataRead", guarded { args -> data.read(args[0] as String) })
         bridge.setProperty("dataWrite", guarded { args -> data.write(args[0] as String, args[1] as String); null })
         bridge.setProperty("dataClose", guarded { args -> data.close(args[0] as String).let { JSONObject().put("bytes", it.bytes).put("sha256", it.sha256).toString() } })
-
-
-        if (BuildConfig.DEBUG) bridge.setProperty("debugProp", guarded { args -> debugFault(args[0] as String) })
-
-        if (BuildConfig.DEBUG) bridge.setProperty("memProbe", guarded { args -> Log.i(TAG, "Native Android memory probe at=${args[0]} quickjsMiB=${engine.memoryUsedSize / (1024 * 1024)}"); null })
 
 
         bridge.setProperty("fileCall", guarded { args -> io.file(args[0] as String, files::call) })
@@ -513,7 +455,6 @@ class CoreHost(
         reminders?.let { alarms ->
             bridge.setProperty("alarmApply", guarded { args -> alarms.apply(args[0] as String) })
             bridge.setProperty("notificationsAllowed", guarded { _ -> alarms.permissionGranted() })
-            bridge.setProperty("rnAlarmCleanup", guarded { _ -> alarms.cleanupRn() })
             bridge.setProperty("reminderReceiverCounts", guarded { _ -> alarms.receiverCounts() })
             bridge.setProperty("reminderLedger", guarded { _ -> alarms.ledger() })
         }
@@ -526,20 +467,8 @@ class CoreHost(
         scheduleBackgroundSync?.let { schedule -> bridge.setProperty("bgSyncSchedule", guarded { args -> schedule(args[0] as Boolean); null }) }
 
 
-        gmail?.let { authorization -> bridge.setProperty("gmailCall", guarded { args -> io.gmail(args[0] as String, authorization) }) }
-        gmailReceipts?.let { receipts ->
-            bridge.setProperty("gmailFile", guarded { args -> receipts.file(args[0] as String, args[1] as String, args[2] as String) })
-            bridge.setProperty("gmailSql", guarded { args -> receipts.sql(args[0] as String, args[1] as String, args[2] as String) })
-        }
-
-        voice?.let { call -> bridge.setProperty("voiceCall", guarded { args -> io.voice(args[0] as String, call) }) }
-        dropbox?.let { auth -> bridge.setProperty("dropboxCall", guarded { args -> io.dropbox(args[0] as String, auth::call) }) }
         engine.globalObject.setProperty("__mindwtrNative", bridge)
-        dropbox?.let { engine.globalObject.setProperty("__mindwtrDropboxConfig", it.configuration()) }
 
-        engine.globalObject.setProperty("__mindwtrFossBuild", BuildConfig.FOSS)
-
-        appInfo?.let { engine.globalObject.setProperty("__mindwtrAppInfo", it) }
     }
 
 
@@ -571,24 +500,16 @@ class CoreHost(
         val written = File(snapshots, ".capture-${java.util.UUID.randomUUID()}.pending")
         val handle = data.openRecoveryWrite(written)
         try {
-            val snapshot = callAsync("captureSnapshotFile", handle, deadlineMs = sized(OPERATION_DEADLINE_MS, libraryFileBytes())).optJSONObject("snapshot") ?: return null.also { written.delete() }
+            val snapshot = callAsync("captureSnapshotFile", handle, deadlineMs = sized(libraryFileBytes())).optJSONObject("snapshot") ?: return null.also { written.delete() }
             return RecoverySnapshots.publishCapture(snapshots, written, snapshot.getString("fileName"), protect)
         } finally { data.drop(handle) }
     }
 
 
     fun dataExport(format: String, file: File, maxBytes: Long): JSONObject {
-        val handle = data.openWrite(file, base64 = format == "tasknotes")
-        try { return callAsync("dataExportFile", format, handle, maxBytes, deadlineMs = sized(OPERATION_DEADLINE_MS, libraryFileBytes())) }
+        val handle = data.openWrite(file)
+        try { return callAsync("dataExportFile", format, handle, maxBytes, deadlineMs = sized(libraryFileBytes())) }
         finally { data.drop(handle) }
-    }
-
-
-    fun dataChannelRoundTrip(source: File, copy: File): JSONObject {
-        val read = data.openRead(source)
-        val write = data.openWrite(copy)
-        try { return callAsync("dataChannelRoundTrip", read, write, deadlineMs = BACKUP_DEADLINE_MS) }
-        finally { data.drop(read); data.drop(write) }
     }
 
 
@@ -714,20 +635,11 @@ class CoreHost(
     fun ingestPendingCaptures(requestId: String): JSONObject = callAsync("ingest", requestId)
 
 
-    fun ingestPendingAudio(): JSONObject = callLong("ingestAudio")
-
-
     fun archiveRetention(editorOpen: Boolean): JSONObject = callAsync("archiveRetention", editorOpen)
 
 
     fun logLinkHandoff(outcome: String, surface: String) {
         runCatching { callAsync("logLinkHandoff", outcome, surface) }
-    }
-
-    fun benchmarkMemoryProbe() {
-        val quickjsUsedBytes = onEngine { checkNotNull(context).run { runGC(); memoryUsedSize } }
-        Runtime.getRuntime().gc()
-        Log.i(TAG, "Native Android benchmark memory probe quickjsUsedBytes=$quickjsUsedBytes")
     }
 
     fun logLine(message: String, context: JSONObject) {
@@ -745,9 +657,6 @@ class CoreHost(
 
 
     fun appSearchApply(): JSONObject = callAsync("appSearchApply")
-
-
-    fun appSearchIds(): JSONObject = callAsync("appSearchIds")
 
 
     fun remindersCycle(mode: String, key: String = ""): JSONObject = callAsync("remindersCycle", mode, key)
@@ -770,9 +679,6 @@ class CoreHost(
 
 
     fun pomodoroTransitionCommit(planJSON: String): JSONObject = callAsync("pomodoroTransitionCommit", planJSON, false)
-
-
-    fun pomodoroLegacyAlert(raw: String?, upgradedAtMs: Long): JSONObject = callAsync("pomodoroLegacyAlert", raw, upgradedAtMs)
 
 
     fun reminderDone(requestId: String, taskId: String): JSONObject = callAsync("reminderDone", requestId, taskId)
@@ -820,8 +726,7 @@ class CoreHost(
     fun pruneReceipts(): JSONObject = callAsync("pruneReceipts")
 
 
-    fun language(stored: String, system: String): JSONObject =
-        callAsync("language", debugFault("language").ifEmpty { stored }, system)
+    fun setLocale(system: String): JSONObject = callAsync("setLocale", system)
 
 
     fun strings(keys: List<String>): JSONObject = callAsync("strings", JSONArray(keys).toString())
@@ -830,22 +735,6 @@ class CoreHost(
     fun swipeTrays(): JSONObject = callAsync("swipeTrays")
 
     fun theme(stored: String): JSONObject = callAsync("theme", stored)
-
-
-    fun sandboxRequest(display: JSONObject): String {
-        check(checkNotNull(journal).pending().isEmpty()) { "SAVE_FAILED: Personal data has unsaved changes" }
-        return callAsync("sandboxRequest", display.toString()).getString("request")
-    }
-
-
-    fun sandboxRelease() { runCatching { callAsync("sandboxRelease") }.onFailure { Log.w(TAG, "Native Android sandbox switch not released ${it.javaClass.simpleName}") } }
-
-
-    fun languageSaved(stored: String, system: String): JSONObject =
-        debugFault("language").takeIf { it.isNotEmpty() }?.let { callAsync("language", it, system) } ?: callAsync("languageSaved", stored, system)
-
-
-    fun appLock(): JSONObject = callAsync("appLock")
 
 
     fun logShare(): JSONObject = callAsync("logShare")
@@ -860,11 +749,10 @@ class CoreHost(
     val data = DataChannel()
 
 
-    private val budget: BackupBudget get() = debugFault("budget_ms_per_mib").toLongOrNull()?.takeIf { it > 0 }
-        ?.let { BackupBudget.DEFAULT.copy(msPerMiB = it) } ?: BackupBudget.DEFAULT
+    private val budget: BackupBudget = BackupBudget.DEFAULT
 
 
-    private fun sized(old: Long, bytes: Long): Long = if (debugFault("d1c_control") in setOf("pre-d1c", "fixed-deadlines")) old else budget.ms(bytes)
+    private fun sized(bytes: Long): Long = budget.ms(bytes)
 
 
     fun budgetMs(bytes: Long): Long = budget.ms(bytes)
@@ -877,28 +765,27 @@ class CoreHost(
 
 
     private fun frozenBudget(reference: String): Long =
-        if (debugFault("d1c_control") in setOf("pre-d1c", "fixed-deadlines")) BACKUP_DEADLINE_MS
-        else backups?.budgetMs(reference, budget) ?: BACKUP_DEADLINE_MS
+        backups?.budgetMs(reference, budget) ?: BACKUP_DEADLINE_MS
 
 
     private fun storageBudget(): String = JSONObject().put("baseMs", budget.baseMs).put("msPerMiB", budget.msPerMiB)
         .put("storageTimeoutMs", budget.ms(libraryFileBytes())).toString()
 
 
-    fun backupInspect(file: File, base64: Boolean, metadataJson: String, format: String): JSONObject {
-        val handle = data.openRead(file, base64)
-        try { return callAsync("backupDocumentInspectFile", handle, metadataJson, format, deadlineMs = sized(BACKUP_DEADLINE_MS, file.length() + libraryFileBytes())) }
+    fun backupInspect(file: File, metadataJson: String, format: String): JSONObject {
+        val handle = data.openRead(file)
+        try { return callAsync("backupDocumentInspectFile", handle, metadataJson, format, deadlineMs = sized(file.length() + libraryFileBytes())) }
         finally { data.drop(handle) }
     }
 
 
-    fun backupPrepare(source: File, base64: Boolean, inputJson: String, recovery: File?, plan: File, maxPlanBytes: Long): JSONObject {
+    fun backupPrepare(source: File, inputJson: String, recovery: File?, plan: File, maxPlanBytes: Long): JSONObject {
         val handles = ArrayList<String>()
         try {
-            val sourceHandle = data.openRead(source, base64).also(handles::add)
+            val sourceHandle = data.openRead(source).also(handles::add)
             val recoveryHandle = recovery?.let(data::openRecoveryWrite)?.also(handles::add) ?: ""
             val planHandle = data.openWrite(plan, capBytes = maxPlanBytes).also(handles::add)
-            return callAsync("backupDocumentPrepareFile", sourceHandle, inputJson, recoveryHandle, planHandle, deadlineMs = sized(BACKUP_DEADLINE_MS, source.length() + libraryFileBytes()))
+            return callAsync("backupDocumentPrepareFile", sourceHandle, inputJson, recoveryHandle, planHandle, deadlineMs = sized(source.length() + libraryFileBytes()))
         } finally { handles.forEach(data::drop) }
     }
 
@@ -912,13 +799,13 @@ class CoreHost(
     fun sessionRestoreRead(): JSONObject = callAsync("sessionRestoreRead")
 
 
-    fun sessionRestoreWrite(pathname: String, paramsJson: String, ageMs: Long): JSONObject = callAsync("sessionRestoreWrite", pathname, paramsJson, ageMs)
+    fun sessionRestoreWrite(pathname: String, paramsJson: String): JSONObject = callAsync("sessionRestoreWrite", pathname, paramsJson)
 
 
     fun backupUndoHold(snapshot: File): JSONObject {
         val handle = data.openRead(snapshot, false)
         try {
-            return callAsync("backupUndoHold", handle, snapshot.name, deadlineMs = sized(BACKUP_DEADLINE_MS, snapshot.length()))
+            return callAsync("backupUndoHold", handle, snapshot.name, deadlineMs = sized(snapshot.length()))
         } finally { data.drop(handle) }
     }
 
@@ -948,7 +835,7 @@ class CoreHost(
 
 
     fun backgroundSync(trigger: String, stored: Int): JSONObject =
-        callLong("backgroundSync", trigger, stored, debugFault("bgsync_deadline_ms").toIntOrNull() ?: 0)
+        callLong("backgroundSync", trigger, stored)
 
 
     fun pullSync(): JSONObject = callLong("pullSync")
@@ -957,47 +844,10 @@ class CoreHost(
     fun syncCommand(name: String, json: String): JSONObject = callLong("menuCommand", name, json)
 
 
-    fun aiRequest(name: String, json: String, handle: LongCall = LongCall()): JSONObject = callLong("aiRequest", name, json, handle = handle)
-
-
-    fun aboutRequest(name: String, json: String): JSONObject = callLong("aboutRequest", name, json)
-
-
-    fun rnValue(key: String): String? = onEngine { keyValue.get(key) }
-
-
     fun attachmentRequest(name: String, json: String): JSONObject = callLong("attachmentRequest", name, json)
 
 
     fun calendarRequest(name: String, json: String): JSONObject = callLong("calendarRequest", name, json)
-
-
-    fun gmailRequest(name: String, json: String): JSONObject = callLong("gmailRequest", name, json)
-
-
-    fun voiceRequest(name: String, json: String): JSONObject = callLong("voiceRequest", name, json)
-
-
-    class LongCall {
-        @Volatile internal var id: String? = null
-        @Volatile internal var done: CompletableFuture<String>? = null
-        @Volatile internal var cancelled = false
-    }
-
-
-    fun cancel(handle: LongCall) {
-        handle.cancelled = true
-        handle.done?.completeExceptionally(CancellationException("The AI request was cancelled"))
-        runCatching { synchronized(lifecycleLock) { if (shutdown == null) executor.execute { abortLong(handle) } } }
-    }
-
-
-    private fun abortLong(handle: LongCall) {
-        val id = handle.id ?: return
-        if (context == null || stopped != null) return
-        runCatching { call("abort", id) }
-        handle.done?.completeExceptionally(CancellationException("The AI request was cancelled"))
-    }
 
 
     fun projects(tagFilter: String): JSONObject = callAsync("projectList", tagFilter)
@@ -1007,31 +857,10 @@ class CoreHost(
         callAsync("projectDetail", id, offset, limit, revision)
 
 
-    private fun debugFault(name: String): String = debugProperty(name)
-
-
-    private fun netCheck() {
-        val port = debugFault("net_check").ifEmpty { return }
-        runCatching { callAsync("netCheck", port, deadlineMs = NETWORK_DEADLINE_MS) }
-            .onSuccess { Log.i(TAG, "Native Android net check $it") }
-            .onFailure { Log.w(TAG, "Native Android net check failed", it) }
-
-        for (mode in listOf("drain", "stuck")) {
-            runCatching { callAsync("netDeadline", port, mode, deadlineMs = 1_500L) }
-                .onFailure { Log.i(TAG, "Native Android net deadline $mode: ${it.message}") }
-        }
-    }
-
     private fun stringList(json: String): List<String> = JSONArray(json).let { keys -> List(keys.length()) { keys.getString(it) } }
 
     private fun keyValuePairs(values: Map<String, String?>): String =
         JSONArray().also { out -> values.forEach { (key, value) -> out.put(JSONArray().put(key).put(value ?: JSONObject.NULL)) } }.toString()
-
-    private fun debugDelay(name: String) {
-        val ms = debugFault(name).toLongOrNull() ?: return
-        if (ms > 0) Thread.sleep(minOf(ms, 60_000L))
-    }
-
 
     private fun callAsync(method: String, vararg args: Any?, deadlineMs: Long = deadline(method, args.toList())): JSONObject {
         if (method != "widgetsRefresh" && method != "saveWarm") lastCallAt = SystemClock.uptimeMillis()
@@ -1056,7 +885,7 @@ class CoreHost(
     }
 
 
-    private class Call(val method: String, val args: Array<out Any?>, val deadlineMs: Long, val entry: WriteJournal.Entry?, val stop: String,
+    private class Call(val method: String, val args: Array<out Any?>, val deadlineMs: Long, val entry: WriteJournal.Entry?,
                        val done: CompletableFuture<JSONObject>) {
         var id = ""
         var deadlineAt = 0L
@@ -1090,24 +919,12 @@ class CoreHost(
 
     private fun begin(method: String, args: Array<out Any?>, deadlineMs: Long, done: CompletableFuture<JSONObject>): Call {
         val entry = if (method in WriteJournal.WRITES) checkNotNull(journal).append(method, args.toList()) else null
-        val stop = if (entry != null) debugFault("journal_stop") else ""
-        if (entry != null) {
-            checkNotNull(sqlite).failCommits = debugFault("fail_commit") == "1"
-
-            sqlite?.stopAfterCommit = debugFault("commit_stop") == WriteJournal.key(method, args.toList())
-            debugDelay("delay_before_ms")
-            journalStop(stop, "before", entry)
-        }
-        return Call(method, args, deadlineMs, entry, stop, done)
+        return Call(method, args, deadlineMs, entry, done)
     }
 
 
     private fun finish(call: Call, result: JSONObject) {
         call.deadlineCheck?.cancel(false)
-        if (call.entry != null) {
-            debugDelay("delay_after_ms")
-            journalStop(call.stop, "after", call.entry)
-        }
         try {
             if (call.method == BackupOperations.METHOD) backupFinish(call.entry, call.args.toList(), result, replay = false)
             else if (call.method in WriteJournal.WRITES) settle(call.entry, result, replay = false)
@@ -1206,18 +1023,14 @@ class CoreHost(
     }
 
 
-    private fun callLong(method: String, vararg args: Any?, handle: LongCall = LongCall()): JSONObject {
+    private fun callLong(method: String, vararg args: Any?): JSONObject {
         require(method !in WriteJournal.WRITES || WriteJournal.unjournaled(method, args.toList())) { "$method is a journaled write" }
         check(Thread.currentThread() !== engineThread) { "A long operation is waited for off the engine thread" }
         val done = CompletableFuture<String>()
-        handle.done = done
         onEngine {
             stopped?.let { throw IllegalStateException(it) }
             (call(method, *args) as String).also {
                 watched[it] = done
-                handle.id = it
-
-                if (handle.cancelled) abortLong(handle)
                 idlePump()
             }
         }
@@ -1225,7 +1038,6 @@ class CoreHost(
             done.get(SYNC_WAIT_MS, TimeUnit.MILLISECONDS)
         } catch (_: TimeoutException) {
 
-            onEngine { abortLong(handle) }
             throw IllegalStateException("Core $method timed out")
         } catch (failure: ExecutionException) {
             throw failure.cause ?: failure
@@ -1313,7 +1125,7 @@ class CoreHost(
 
     private fun resumeActivation() {
 
-        val result = answer("resumeActivation", emptyArray(), sized(OPERATION_DEADLINE_MS, libraryFileBytes()))
+        val result = answer("resumeActivation", emptyArray(), sized(libraryFileBytes()))
         if (!result.getBoolean("ok")) throw IllegalStateException(result.getString("error"))
         activationOwed = false
         Log.i(TAG, "Native Android recovery boot activation resumed")
@@ -1345,7 +1157,6 @@ class CoreHost(
         val lastBackup = entries.indexOfLast { it.method == BackupOperations.METHOD }
         for ((index, entry) in entries.withIndex()) {
             sent += 1
-            checkNotNull(sqlite).failCommits = debugFault("fail_commit") == "1"
             val error = try {
                 answerChecked(entry.method, entry.args.toTypedArray(), deadline(entry.method, entry.args)).also {
                     val left = if (entry.method == BackupOperations.METHOD) backupFinish(entry, entry.args, it, replay = true) else settle(entry, it, replay = true)
@@ -1366,23 +1177,6 @@ class CoreHost(
         Replay(sent, dropped, journal.pending().size, owed).also {
             Log.i(TAG, "Native Android journal replay sent=${it.sent} dropped=${it.dropped} left=${it.left} owed=${owed?.substringBefore(':') ?: "none"}")
         }
-    }
-
-
-    private fun journalStop(stop: String, at: String, entry: WriteJournal.Entry) {
-        val op = if (entry.method == "menuCommand") entry.args[0] else entry.method
-        if (stop != "$at:$op") return
-        Log.i(TAG, "Native Android journal stop at=$at op=$op entry=${entry.file.name}")
-        android.os.Process.killProcess(android.os.Process.myPid())
-    }
-
-
-    private fun kvFault() = check(debugFault("fail_kv_set") != "1") { "Injected RKStorage write failure" }
-
-    private fun queueStop() {
-        if (debugFault("queue_stop") != "delete") return
-        Log.i(TAG, "Native Android queue stop at=delete")
-        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
 
@@ -1415,7 +1209,6 @@ class CoreHost(
         io.close()
 
         runCatching { syncLock?.close() }
-        runCatching { gmailReceipts?.close() }
         try {
             sqlite?.close()
         } finally {
@@ -1435,15 +1228,6 @@ class CoreHost(
         }
         task.get()
     }
-}
-
-
-fun debugProperty(name: String): String {
-    if (!BuildConfig.DEBUG) return ""
-    return runCatching {
-        val process = ProcessBuilder("getprop", "debug.mindwtr.native.$name").start()
-        process.inputStream.bufferedReader().use { it.readText().trim() }.also { process.waitFor() }
-    }.getOrDefault("")
 }
 
 

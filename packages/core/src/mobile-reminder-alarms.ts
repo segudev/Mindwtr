@@ -1,6 +1,3 @@
-
-
-
 import {
     buildReminderSchedule,
     getProjectReviewReminderIntent,
@@ -23,13 +20,12 @@ const REMINDER_SMALL_ICON = 'ic_launcher';
 export const MAX_DUPLICATE_ALARM_RETRIES = 59;
 const DUPLICATE_ALARM_RETRY_INTERVAL_MS = 60_000;
 
-export const MAX_PENDING_ONE_SHOT_REMINDER_ALARMS = { android: 200, ios: 60 } as const;
+export const MAX_PENDING_ONE_SHOT_REMINDER_ALARMS = 200;
 const ALARM_SCHEDULE_BATCH_SIZE = 10;
 const ONE_SHOT_TOP_UP_DELAY_MS = 5_000;
 const MAX_TIMER_DELAY_MS = 24 * 60 * 60 * 1000;
 
 export const REMINDER_NOTIFICATION_EVENT_RESCHEDULE_DELAY_MS = 250;
-
 
 export const REMINDER_STORE_RESCHEDULE_DELAY_MS = 2_500;
 export const TASK_REMINDER_SNOOZE_MINUTES = 10;
@@ -46,18 +42,11 @@ export type ReminderAlarmConfig = {
     data?: Record<string, string>;
 };
 
-
 export type ReminderAlarmEntry = { id: number; signature?: string; pending?: true; fireAtMs?: number };
 
 export type ReminderAlarmRequest = { key: string; config: ReminderAlarmConfig; signature: string };
 
-
 export type ReminderAlarmCancelReason = 'withdrawn' | 'expired';
-
-export const getMaxPendingOneShotReminderAlarms = (platform: string): number => (
-    platform === 'ios' ? MAX_PENDING_ONE_SHOT_REMINDER_ALARMS.ios : MAX_PENDING_ONE_SHOT_REMINDER_ALARMS.android
-);
-
 
 export function readReminderAlarmMap(raw: string | null): Map<string, ReminderAlarmEntry> {
     const map = new Map<string, ReminderAlarmEntry>();
@@ -85,7 +74,6 @@ export function writeReminderAlarmMap(map: ReadonlyMap<string, ReminderAlarmEntr
     return JSON.stringify(result);
 }
 
-
 function getDeviceTimeZone(): string {
     try {
         return Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
@@ -93,7 +81,6 @@ function getDeviceTimeZone(): string {
         return '';
     }
 }
-
 
 export function buildReminderAlarmSignature(config: ReminderAlarmConfig, timeZone: string = getDeviceTimeZone()): string {
     const repeatSchedule = (() => {
@@ -127,7 +114,6 @@ export function normalizeNotificationMessage(title: string, message?: string): s
     return String(title || '').trim();
 }
 
-
 export function buildReminderAlarmDetails(key: string, config: ReminderAlarmConfig): Record<string, unknown> {
     return {
         title: config.title,
@@ -146,7 +132,6 @@ export function buildReminderAlarmDetails(key: string, config: ReminderAlarmConf
         use_big_text: true,
         vibrate: false,
 
-
         tag: getReminderNotificationTag(key),
         data: {
             ...(config.data ?? {}),
@@ -157,7 +142,6 @@ export function buildReminderAlarmDetails(key: string, config: ReminderAlarmConf
     };
 }
 
-
 export function getDuplicateAlarmRetryFireAt(baseFireAt: Date, retry: number): Date {
     const normalizedRetry = Math.max(0, Math.floor(retry));
     return new Date(baseFireAt.getTime() + normalizedRetry * DUPLICATE_ALARM_RETRY_INTERVAL_MS);
@@ -167,7 +151,6 @@ export function isDuplicateReminderAlarmError(error: unknown): boolean {
     const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
     return message.includes('duplicate alarm set at date');
 }
-
 
 export function getOneShotTopUpDelayMs(sortedFireAtMs: number[], nowMs: number): number | null {
     if (sortedFireAtMs.length === 0) return null;
@@ -199,7 +182,6 @@ export type ReminderAlarmPlan = {
 
     keep: string[];
 
-
     shifted: string[];
 
     schedule: string[];
@@ -227,7 +209,6 @@ const toReminderAlarmRequest = (request: ReminderScheduleRequest): ReminderAlarm
     return { key: request.key, config, signature: buildReminderAlarmSignature(config) };
 };
 
-
 export function getSignedFireAtMs(entry: Pick<ReminderAlarmEntry, 'signature'>): number | null {
     if (!entry.signature) return null;
     try {
@@ -238,7 +219,6 @@ export function getSignedFireAtMs(entry: Pick<ReminderAlarmEntry, 'signature'>):
         return null;
     }
 }
-
 
 export function getActiveCancelReason(
     key: string,
@@ -274,7 +254,6 @@ export function getActiveCancelReason(
     }
     return 'withdrawn';
 }
-
 
 export function planReminderAlarms(input: ReminderAlarmPlanInput): ReminderAlarmPlan {
     const held = Array.from(input.alarms.keys());
@@ -358,18 +337,15 @@ export function planReminderAlarms(input: ReminderAlarmPlanInput): ReminderAlarm
     };
 }
 
-
 export const getReminderAlarmCancelReason = (plan: ReminderAlarmPlan, key: string): ReminderAlarmCancelReason => (
     plan.reasons[key] ?? (plan.mode === 'active' ? 'expired' : 'withdrawn')
 );
-
 
 export function countReminderAlarmCancelReasons(plan: ReminderAlarmPlan): Record<ReminderAlarmCancelReason, number> {
     const counts = { withdrawn: 0, expired: 0 };
     for (const reason of Object.values(plan.reasons)) counts[reason] += 1;
     return counts;
 }
-
 
 export type ReminderAlarmPort = {
     parseDate(date: Date): string;
@@ -386,7 +362,6 @@ const toAlarmFireDate = (port: ReminderAlarmPort, date: Date): string => {
     next.setMilliseconds(0);
     return port.parseDate(next);
 };
-
 
 export async function cancelReminderAlarm(
     alarms: Map<string, ReminderAlarmEntry>,
@@ -417,7 +392,6 @@ export async function cancelReminderAlarm(
     port.logInfo('Alarm canceled', { alarmKey: key, alarmId: entry.id });
     return true;
 }
-
 
 async function scheduleReminderAlarm(
     alarms: Map<string, ReminderAlarmEntry>,
@@ -471,7 +445,6 @@ async function scheduleReminderAlarm(
     return false;
 }
 
-
 export async function scheduleReminderAlarms(
     plan: ReminderAlarmPlan,
     alarms: Map<string, ReminderAlarmEntry>,
@@ -493,7 +466,6 @@ export async function scheduleReminderAlarms(
     return refused;
 }
 
-
 export async function cancelUnrequestedReminderAlarms(
     plan: ReminderAlarmPlan,
     alarms: Map<string, ReminderAlarmEntry>,
@@ -505,7 +477,6 @@ export async function cancelUnrequestedReminderAlarms(
         await cancelReminderAlarm(alarms, key, port, getReminderAlarmCancelReason(plan, key));
     }
 }
-
 
 export function buildReminderSnooze(
     details: Record<string, unknown>,
@@ -530,7 +501,6 @@ type ReminderStoreSnapshot = {
     settings: NotificationSettings & { language?: AppLanguage };
 };
 
-
 function getReminderSettingsSignature(settings: ReminderStoreSnapshot['settings']): string {
     return JSON.stringify([
         settings.notificationsEnabled,
@@ -551,14 +521,12 @@ function getReminderSettingsSignature(settings: ReminderStoreSnapshot['settings'
     ]);
 }
 
-
 export function shouldRescheduleReminderAlarms(state: ReminderStoreSnapshot, previous: ReminderStoreSnapshot): boolean {
     const tasksOrProjectsChanged = state.tasks !== previous.tasks || state.projects !== previous.projects;
     const settingsRelevantChanged = state.settings !== previous.settings
         && getReminderSettingsSignature(state.settings) !== getReminderSettingsSignature(previous.settings);
     return tasksOrProjectsChanged || settingsRelevantChanged;
 }
-
 
 export function readNativeAlarmData(value: unknown): Record<string, string> {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -573,14 +541,12 @@ export function readNativeAlarmData(value: unknown): Record<string, string> {
     return data;
 }
 
-
 export function isReminderOwnerGone(key: string, tasks: ReadonlyMap<string, Task>, projects: ReadonlyMap<string, Project>): boolean {
     const task = key.startsWith('task:') ? tasks.get(key.slice('task:'.length).replace(/:(?:r\d+|s?a\d+:-?\d+)$/, '')) : undefined;
     const project = key.startsWith('project:') ? projects.get(key.slice('project:'.length)) : undefined;
     return (key.startsWith('task:') && (!task || Boolean(task.deletedAt) || !isTaskActionable(task)))
         || (key.startsWith('project:') && (!project || Boolean(project.deletedAt) || project.status === 'archived'));
 }
-
 
 export function findStaleNativeReminderAlarms(input: {
     rows: unknown;
@@ -611,7 +577,6 @@ export function findStaleNativeReminderAlarms(input: {
         ).getTime();
         if (ownerGone || remindersSkipped) stale.push({ id, reason: 'withdrawn' });
 
-
         else if (row.scheduleType === 'repeat' || fireAtMs < input.now.getTime() - 24 * 60 * 60 * 1000) {
             stale.push({ id, reason: 'expired' });
         }
@@ -619,14 +584,12 @@ export function findStaleNativeReminderAlarms(input: {
     return stale;
 }
 
-
 export type PomodoroAlarmEntry = {
     id?: number;
     fireAtMs?: number;
     phase?: string;
     notifiedImmediately?: boolean;
 };
-
 
 export function readPomodoroAlarmEntry(raw: string | null): PomodoroAlarmEntry | null {
     if (!raw) return null;
@@ -643,14 +606,11 @@ export function readPomodoroAlarmEntry(raw: string | null): PomodoroAlarmEntry |
     return entry;
 }
 
-
 export const isExplicitPomodoroAlarmCancellation = (reason: string): boolean => reason !== 'timer-not-running';
-
 
 export const isPomodoroAlarmDue = (entry: PomodoroAlarmEntry | null | undefined, atMs: number): boolean => (
     entry?.fireAtMs !== undefined && entry.fireAtMs <= atMs
 );
-
 
 export function shouldRemoveFiredPomodoroAlarm(options: {
     removeFired?: boolean;
@@ -666,7 +626,6 @@ export function shouldRemoveFiredPomodoroAlarm(options: {
 
 export type PomodoroAlarmCancellation = { order: number; requestedAtMs: number; reason: string };
 
-
 export function isPomodoroAlarmScheduleSuperseded(
     cancellation: PomodoroAlarmCancellation | null,
     scheduleOrder: number,
@@ -677,17 +636,14 @@ export function isPomodoroAlarmScheduleSuperseded(
         || cancellation.requestedAtMs < fireAtMs;
 }
 
-
 export function isPomodoroAlarmUnchanged(previous: PomodoroAlarmEntry | null, fireAtMs: number, phase: string): boolean {
     const samePhase = !previous?.phase || !phase || previous.phase === phase;
     return previous?.fireAtMs === fireAtMs && samePhase;
 }
 
-
 export const isPomodoroAlarmImmediate = (fireAtMs: number, nowMs: number): boolean => fireAtMs <= nowMs + POMODORO_IMMEDIATE_WINDOW_MS;
 
 const pomodoroData = (data?: Record<string, string>) => ({ kind: 'pomodoro', ...(data ?? {}) });
-
 
 export function buildImmediateNotificationDetails(title: string, message?: string, data?: Record<string, string>): Record<string, unknown> {
     return {
@@ -706,7 +662,6 @@ export function buildImmediateNotificationDetails(title: string, message?: strin
     };
 }
 
-
 export function buildPomodoroAlarmDetails(title: string, message: string, data?: Record<string, string>): Record<string, unknown> {
     return {
         title,
@@ -717,7 +672,6 @@ export function buildPomodoroAlarmDetails(title: string, message: string, data?:
         color: REMINDER_NOTIFICATION_COLOR,
         has_button: false,
 
-
         has_complete_action: false,
         loop_sound: false,
         play_sound: true,
@@ -727,7 +681,6 @@ export function buildPomodoroAlarmDetails(title: string, message: string, data?:
         data: pomodoroData(data),
     };
 }
-
 
 export function isPomodoroNativeAlarm(value: unknown): boolean {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
