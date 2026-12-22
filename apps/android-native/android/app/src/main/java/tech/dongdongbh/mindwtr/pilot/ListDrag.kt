@@ -184,7 +184,7 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     }
 
     fun follow(item: Lift<T>) {
-        val place = place(item.point.y, item.row.list) ?: return
+        val place = leadingPlace(visible(), item.y, item.height, topOf(item.entry.key), item.row.list) ?: return
         if (place.key in item.moving) return
         put(item, place.takeIf { allowed(item.row, item.moving, it) })
     }
@@ -437,9 +437,7 @@ internal fun <T> DragList(
                 Column(rowMotion()) {
                     if (gap?.key == entry.key && !gap.after) DropGap()
                     if (item != null && entry.key == item.entry.key) {
-                        Box(Modifier.fillMaxWidth().height(with(density) { item.height.toDp() }), contentAlignment = Alignment.Center) {
-                            if (item.moved && !item.released) DropGap()
-                        }
+                        Spacer(Modifier.fillMaxWidth().height(with(density) { item.height.toDp() }))
                     } else {
                         val actions = remember(source?.version, source?.bulk, source?.manual, source?.cross, entries, entry) { if (source?.movable == true) drag.moves(model, entry) else emptyList() }
                         val picked by remember(slide, row?.id) { derivedStateOf { slide?.let { (row?.id in it.current) != it.source.except } } }

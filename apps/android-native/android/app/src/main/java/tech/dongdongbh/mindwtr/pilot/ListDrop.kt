@@ -24,6 +24,12 @@ internal fun insertionAt(rows: List<RowBounds>, y: Float, list: String): Inserti
     return placeAt(hit.row, list, y >= hit.top + hit.height / 2f)
 }
 
+internal fun leadingPlace(rows: List<RowBounds>, top: Float, height: Int, slot: Int?, list: String): InsertionPlace? {
+    if (rows.isEmpty()) return null
+    val edge = if (slot == null || top > slot) top + height else top
+    return insertionAt(rows, edge.coerceIn(rows.first().top.toFloat(), rows.last().run { this.top + this.height - 1f }), list)
+}
+
 internal fun neighbourPlace(rows: List<DropRow>, row: DropRow, moving: Set<String>, down: Boolean, manual: Boolean): InsertionPlace? {
     val ahead = if (down) rows else rows.asReversed()
     for (target in ahead.drop(ahead.indexOf(row) + 1)) {

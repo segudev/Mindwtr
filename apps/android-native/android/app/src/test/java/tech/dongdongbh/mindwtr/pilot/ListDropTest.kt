@@ -20,6 +20,18 @@ class ListDropTest {
         assertNull(insertionAt(visible, 180f, "projects"))
     }
 
+    @Test fun aNeighbourGivesWayHalfARowAheadAndTheEndOfTheListIsReachable() {
+        val a = DropRow("a", "today", "main", "a")
+        val b = DropRow("b", "today", "main", "b")
+        val before = listOf(RowBounds(a, 0, 50), RowBounds(b, 50, 50))
+        val after = listOf(RowBounds(b, 0, 50), RowBounds(a, 50, 50))
+        val end = InsertionPlace("today", "main", "b", true, "b")
+        assertEquals(InsertionPlace("today", "main", "b", false, "b"), leadingPlace(before, 24f, 50, 0, "today"))
+        assertEquals(end, leadingPlace(before, 25f, 50, 0, "today"))
+        assertEquals(end, leadingPlace(after, 25f, 50, 50, "today"))
+        assertEquals(end, leadingPlace(before, 900f, 50, 0, "today"))
+    }
+
     @Test fun headingCarriesChildrenAndLandsAfterTheOtherGroup() {
         val next = placedRows(listOf(work, project, home, second), setOf(work.key), insertionAt(visible, 160f, "areas")!!) { it }
         assertEquals(listOf(home, second, work, project), next)
