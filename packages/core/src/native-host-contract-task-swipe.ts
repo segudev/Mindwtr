@@ -1,21 +1,17 @@
 import { getFocusStarBlockedText } from './focus-star';
 import { normalizeFocusTaskLimit } from './focus-utils';
 import type { DateFormatter } from './date';
-import { isDueForReview, normalizeClockTimeInput, safeParseDate } from './date';
+import { isDueForReview, safeParseDate } from './date';
 import { isTodayScheduleCandidate } from './focus-sections';
 import { tFallback } from './i18n';
 import type { NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord } from './native-host-contract-menu-views';
 import { createNativeRequestReceipts, runStoreWrite, settleWrite, taskRevisionOf } from './native-request-receipts';
 import { useTaskStore } from './store';
-import { getTaskEditorDateIssueLabel, isTaskDateCoherent } from './task-date-coherence';
+import type { createThingsWhenMethods, NativeScheduleSave } from './native-host-contract-things-when';
+import { isTaskDateCoherent } from './task-date-coherence';
 import { createTaskDraft, setTaskDraftField, taskDraftToChangedUpdatePatch, type TaskDraft, type TaskDraftField } from './task-draft';
-import {
-    formatTaskEditorDate,
-    getTaskDraftDateEdit,
-    getTaskEditorQuickDates,
-    setTaskDraftDate,
-} from './task-editor-schedule';
+import { getTaskDraftDateEdit } from './task-editor-schedule';
 import { buildTaskRowSwipeActions, type TaskRowSwipeActions } from './task-row-swipe-actions';
 import type { Task, TaskStatus } from './types';
 
@@ -48,24 +44,6 @@ export type NativeTaskReviewMenu = {
     title: string;
     cancel: string;
     options: Array<{ label: string; action: { type: 'markTaskReviewed'; taskId: string; advance: boolean; taskRevision: string } }>;
-};
-
-export type NativeTaskDatesSheet = {
-    taskId: string;
-    taskRevision: string;
-    title: string;
-    cancel: string;
-    save: string;
-    base: NativeTaskDates;
-    draft: NativeTaskDates;
-    fields: Array<{
-        field: DateField;
-        label: string;
-        value: string;
-        pickerStart: string;
-        quickDates: Array<{ label: string; selected: boolean; value: string }>;
-    }>;
-    issue: string;
 };
 
 const id = (value: unknown): value is string => typeof value === 'string' && Boolean(value.trim()) && value.length <= 500;
@@ -110,6 +88,7 @@ export function createTaskSwipeMethods(deps: {
     save: () => Promise<NativeHostResult<null>>;
     t: () => Translate;
     formatDate: () => DateFormatter;
+    saveSchedule: ReturnType<typeof createThingsWhenMethods>['saveSchedule'];
     requestIdPattern: RegExp;
 }) {
     const receipts = createNativeRequestReceipts({
@@ -128,11 +107,6 @@ export function createTaskSwipeMethods(deps: {
         const task = useTaskStore.getState()._tasksById.get(taskId);
         return task && !task.deletedAt ? task : null;
     };
-    const scheduleOptions = () => ({
-        t: deps.t(), now: new Date(), formatDate: deps.formatDate(),
-        defaultScheduleTime: normalizeClockTimeInput(useTaskStore.getState().settings?.gtd?.defaultScheduleTime) || undefined,
-    });
-
     return {
         getTaskRowSwipeTrays(): NativeHostResult<{ trays: Record<string, TaskRowSwipeActions> }> {
             const t = deps.t();
@@ -142,51 +116,6 @@ export function createTaskSwipeMethods(deps: {
                 trays[`${status}:focused`] = buildTaskRowSwipeActions({ task: { status, isFocusedToday: true }, t });
             }
             return { ok: true, value: { trays } };
-        },
-
-        getTaskDatesSheet(input: { taskId: string; base?: NativeTaskDates; draft?: NativeTaskDates; pick?: { field: DateField; day: string } }):
-            NativeHostResult<{ sheet: NativeTaskDatesSheet }> {
-            const ready = deps.readiness();
-            if (!ready.ok) return ready;
-            if (!isObjectRecord(input) || !id(input.taskId)) return fail('INVALID_INPUT', 'A task is required');
-            const task = liveTask(input.taskId);
-            if (!task) return fail('TASK_NOT_FOUND', 'Task not found');
-            const opened = datesOf(createTaskDraft(task));
-            const base = input.base === undefined ? opened : readDates(input.base);
-            let dates = input.draft === undefined ? base : readDraftDates(input.draft);
-            if (!base || !dates || (input.base === undefined) !== (input.draft === undefined)) {
-                return fail('INVALID_INPUT', 'base and draft must both hold startTime and dueDate');
-            }
-            const options = scheduleOptions();
-            if (input.pick !== undefined) {
-                const pick = input.pick;
-                const day = isObjectRecord(pick) ? localDay(pick.day) : null;
-                if (!day || !(DATE_FIELDS as readonly unknown[]).includes(pick.field)) return fail('INVALID_INPUT', 'A date field and a local day are required');
-                dates = { ...dates, [pick.field]: setTaskDraftDate(pick.field, dates[pick.field] || undefined, day, options) };
-            }
-            const t = options.t;
-            const notSet = tFallback(t, 'common.notSet', 'Not set');
-            const draft = editedDraft(task, base, dates);
-            return { ok: true, value: { sheet: {
-                taskId: task.id,
-                taskRevision: taskRevisionOf(task),
-                title: tFallback(t, 'filters.taskDates', 'Task dates'),
-                cancel: tFallback(t, 'common.cancel', 'Cancel'),
-                save: tFallback(t, 'common.save', 'Save'),
-                base,
-                draft: dates,
-                fields: DATE_FIELDS.map((field) => ({
-                    field,
-                    label: field === 'startTime'
-                        ? tFallback(t, 'taskEdit.startDateLabel', 'Start Date')
-                        : tFallback(t, 'taskEdit.dueDateLabel', 'Due Date'),
-                    value: formatTaskEditorDate(dates[field], options.formatDate, notSet, { due: field === 'dueDate' }),
-                    pickerStart: options.formatDate(safeParseDate(dates[field]) ?? options.now, 'yyyy-MM-dd'),
-                    quickDates: getTaskEditorQuickDates(field, dates[field] || undefined, options)
-                        .map(({ label, selected, value }) => ({ label, selected, value })),
-                })),
-                issue: getTaskEditorDateIssueLabel(draft, t),
-            } } };
         },
 
         getFocusRowMenus(input: { deferIds: string[]; reviewIds: string[]; day?: string }): NativeHostResult<{
@@ -265,10 +194,11 @@ export function createTaskSwipeMethods(deps: {
                 : { option: null, issue: tFallback(t, 'task.dateIssue.startAfterDue', 'Starts after due date') } } };
         },
 
-        async saveTaskDates(input: { requestId: string; taskId: string; base: NativeTaskDates; draft: NativeTaskDates; defer?: { refocus: boolean } }):
+        async saveTaskDates(input: NativeScheduleSave | { requestId: string; taskId: string; base: NativeTaskDates; draft: NativeTaskDates; defer?: { refocus: boolean } }):
             Promise<NativeHostResult<{ id: string; changed: boolean }>> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
+            if (isObjectRecord(input) && ('schedule' in input || 'undo' in input)) return deps.saveSchedule(input);
             const base = isObjectRecord(input) ? readDates(input.base) : null;
             const dates = isObjectRecord(input) ? readDraftDates(input.draft) : null;
             const defer = isObjectRecord(input) ? input.defer : undefined;

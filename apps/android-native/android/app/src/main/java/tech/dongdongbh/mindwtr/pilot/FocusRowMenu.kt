@@ -69,8 +69,8 @@ internal fun InboxViewModel.deferFocusTask(taskId: String, deferMenu: JSONObject
     val draft = option.getJSONObject("draft")
     menu.command("taskDatesSave", datesSave(taskId, base, draft, refocus = false))
     menu.whenIdle {
-        background(emptyList(), { runtime -> runtime.menuRead("taskDates", JSONObject().put("taskId", taskId).toString()).getJSONObject("sheet") }) { sheet, _ ->
-            if (sheet.getJSONObject("base").toString() != draft.toString()) return@background
+        background(emptyList(), { runtime -> runtime.menuRead("taskDates", JSONObject().put("taskId", taskId).toString()) }) { sheet, _ ->
+            if (listOf("startTime", "dueDate").any { sheet.getString(it) != draft.getString(it) }) return@background
             val toast = option.getJSONObject("toast")
             showToast(toast.getString("title"), toast.getString("message"), "info", t("common.undo"), 5_200) {
                 menu.whenIdle { menu.command("taskDatesSave", datesSave(taskId, draft, base, option.getBoolean("refocus"))) }

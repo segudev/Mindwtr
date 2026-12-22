@@ -152,6 +152,7 @@ export function getTaskEditorQuickDates(
 }
 
 export type TaskEditorDatePart = {
+    evening?: boolean;
     display?: TaskScheduleDisplay;
 
     value: string;

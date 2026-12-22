@@ -492,6 +492,13 @@ export function createBulkActionMethods(deps: BulkActionDeps) {
     return {
 
 
+        resolveScheduleSelection(list: unknown, selectAll: unknown): NativeHostResult<string[]> {
+            if (!BULK_LISTS.includes(list as NativeBulkList)) return fail('INVALID_INPUT', 'Select all requires a task list');
+            const target = resolveTarget(list as NativeBulkList, { selectAll });
+            if ('ok' in target) return target;
+            return target.current ? { ok: true, value: target.taskIds } : fail('STALE_REVISION', 'The selection changed');
+        },
+
         getBulkActions(input: {
             list: NativeBulkReadList;
             params?: Record<string, unknown>;

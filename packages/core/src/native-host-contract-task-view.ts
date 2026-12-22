@@ -23,6 +23,7 @@ import {
 } from './task-checklist-model';
 import { getTaskEditorFieldLayout, getTaskEditorProjectSections } from './task-editor-model';
 import { formatTaskEditorDate } from './task-editor-schedule';
+import { isThingsEveningPlaceholder } from './things-evening';
 import { buildTaskViewModel, type TaskViewRow } from './task-view-model';
 import type { Attachment, ChecklistItem, Task } from './types';
 import { readNativeAttachments, readNativeSavedAttachmentsForView } from './native-host-contract-attachments';
@@ -302,6 +303,9 @@ export function createTaskViewMethods(deps: TaskViewDeps) {
                     readOnlyHint: readOnly ? tFallback(t, 'projects.archivedReadOnlyHint', 'Archived project. Reactivate it to edit this task.') : null,
                     rows: rows.map((row): NativeTaskViewRow => {
                         switch (row.type) {
+                            case 'field':
+                                return row.field === 'startTime' && isThingsEveningPlaceholder(shown)
+                                    ? { ...row, value: t('things.evening') } : row;
                             case 'description':
                                 return { type: 'description', label: row.label, blocks: resolveMarkdownBlocks(row.markdown, lookup) };
                             case 'checklist':

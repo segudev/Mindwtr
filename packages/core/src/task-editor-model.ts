@@ -10,6 +10,7 @@ import { filterProjectsBySelectedArea, getProjectChoiceState, groupProjectsForPi
 import { formatRecurrenceLabel, parseRRuleString } from './recurrence';
 import { REFERENCE_HIDDEN_TASK_FIELDS } from './reference';
 import { resolveFeatureFlags } from './resolve-feature-flags';
+import { isThingsEveningPlaceholder } from './things-evening';
 import { getTaskEditorDateIssueLabel } from './task-date-coherence';
 import { buildTaskMovePatch, type TaskMoveDestination } from './task-container-rules';
 import {
@@ -372,7 +373,8 @@ const DRAFT_APPLY_ORDER: TaskDraftField[] = [
 
 
 export function applyTaskDraftPatch(draft: TaskDraft, patch: Partial<TaskDraft>): TaskDraft {
-    let next = draft;
+    let next = 'relativeStartOffset' in patch && !patch.relativeStartOffset
+        ? setTaskDraftField(draft, 'relativeStartOffset', undefined) : draft;
     for (const field of DRAFT_APPLY_ORDER) {
         if (Object.prototype.hasOwnProperty.call(patch, field)) {
             next = setTaskDraftField(next, field, patch[field] as TaskDraft[typeof field]);
@@ -740,7 +742,7 @@ export function getTaskEditorDisplayValues(input: {
         status: filled(t(`status.${draft.status}`)),
         destination: choice(draft.projectId || draft.areaId ? getTaskDraftDestinationText(draft, input.projects, input.areas, t) : undefined),
         section: choice(getTaskDraftSectionTitle(draft, input.sections), t('taskEdit.noSectionOption')),
-        startTime: date('startTime'),
+        startTime: isThingsEveningPlaceholder(draft) ? filled(t('things.evening')) : date('startTime'),
         dueDate: date('dueDate'),
         reviewAt: date('reviewAt'),
         recurrence: choice(recurrence),
@@ -863,6 +865,12 @@ export function buildTaskEditorModel(input: TaskEditorModelInput): TaskEditorMod
         scheduleFormatting: input.androidScheduleFormatting,
         defaultScheduleTime: normalizeClockTimeInput(input.settings.gtd?.defaultScheduleTime) || '',
     };
+    const startTime = getTaskEditorDatePart('startTime', draft.startTime, dateOptions);
+    if (isThingsEveningPlaceholder(draft)) {
+        const label = t('things.evening');
+        startTime.display = { label, exactLabel: label };
+        startTime.evening = true;
+    }
     return {
         layout: {
             sections: TASK_EDITOR_SECTION_ORDER.filter((id) => sections[id].length > 0).map((id) => {
@@ -912,7 +920,7 @@ export function buildTaskEditorModel(input: TaskEditorModelInput): TaskEditorMod
             })),
         },
         fields: {
-            startTime: getTaskEditorDatePart('startTime', draft.startTime, dateOptions),
+            startTime,
             dueDate: getTaskEditorDatePart('dueDate', draft.dueDate, dateOptions),
             reviewAt: getTaskEditorDatePart('reviewAt', draft.reviewAt, dateOptions),
             dateIssue: getTaskEditorDateIssueLabel(draft, t),

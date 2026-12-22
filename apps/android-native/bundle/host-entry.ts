@@ -571,7 +571,8 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     moveDialog: (input) => contract.getSomedayMoveDialog(input),
 
     taskDestination: (input) => contract.getTaskDestinationPicker(input),
-    taskDates: (input) => contract.getTaskDatesSheet(input),
+    taskDates: (input) => contract.getThingsDates(input),
+    thingsWhen: (input) => contract.getThingsWhen(input),
     taskRowChecklist: (input) => contract.getTaskRowChecklist(input),
     checklistTargets: (input) => contract.getChecklistMoveTargets(input),
     history: (input) => contract.getHistoryView(input),
@@ -807,7 +808,7 @@ const MENU_COMMANDS: Record<MenuCommand, (input: never) => Reply | Promise<Reply
     attachmentLinks: (input) => contract.submitAttachmentLinks(input),
     attachmentRemove: (input) => contract.removeAttachment(input),
 
-    projectEdit: (input) => input.kind === 'sectionArchive' ? contract.archiveThingsHeading(input) : contract.runProjectEdit(input),
+    projectEdit: (input) => (input as { kind?: string })?.kind === 'sectionArchive' ? contract.archiveThingsHeading(input) : contract.runProjectEdit(input),
 
     areaOrder: (input) => contract.runAreaOrder(input),
 
