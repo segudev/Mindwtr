@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,6 +70,9 @@ internal class ListDropTargets {
 
 internal data class DragActions(val moves: List<CustomAccessibilityAction>, val picked: Boolean?)
 internal val LocalDragActions = compositionLocalOf<DragActions?> { null }
+
+// The row in the hand: the lifted card behind it paints its background.
+internal val LocalLifted = compositionLocalOf { false }
 
 @Composable
 internal fun Modifier.dragActions(): Modifier {
@@ -216,7 +220,8 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     private fun keepInPlace(item: Lift<T>) {
         if (item.row.childList == null) return
         val at = shown().indexOfFirst { it.key == item.entry.key }
-        if (at >= 0) scroll.requestScrollToItem(item.ahead + at, -(item.y + scroll.layoutInfo.viewportStartOffset).toInt())
+        val top = topOf(item.entry.key) ?: item.y.toInt()
+        if (at >= 0) scroll.requestScrollToItem(item.ahead + at, -(top + scroll.layoutInfo.viewportStartOffset))
     }
 
     fun drop(item: Lift<T>, place: InsertionPlace) {
@@ -464,8 +469,13 @@ internal fun <T> DragList(
             val offset = Offset(4.dp.toPx(), 4.dp.toPx() * (1f - item.settled))
             drawRoundRect(colors.cardBg, offset, Size(size.width - 2 * offset.x, size.height), corner)
             drawRoundRect(colors.border, offset, Size(size.width - 2 * offset.x, size.height), corner, Stroke(1.dp.toPx()))
-        }.background(colors.bg, Corners.controlShape).then(if (theme.isEink) Modifier.rnBorder(1.dp, colors.border, Corners.controlShape) else Modifier).clearAndSetSemantics { }) {
-            content(item.entry.value)
+        }.drawBehind {
+            val lifted = item.raised * (1f - item.settled)
+            val corner = CornerRadius(Corners.control.toPx())
+            drawRoundRect(lerp(colors.bg, if (theme.isDark) colors.filterBg else colors.cardBg, lifted), cornerRadius = corner)
+            drawRoundRect(colors.border, cornerRadius = corner, style = Stroke(1.dp.toPx()), alpha = lifted)
+        }.clearAndSetSemantics { }) {
+            CompositionLocalProvider(LocalLifted provides true) { content(item.entry.value) }
             if (item.count > 1) Text(item.count.toString(), style = sectionLabelStyle, color = colors.onTint,
                 modifier = Modifier.align(Alignment.TopEnd).background(colors.tint, Corners.controlShape).padding(horizontal = 8.dp, vertical = 4.dp))
         }

@@ -191,7 +191,7 @@ fun TaskRowItem(
     val faded = rememberProgress(done && !theme.isEink)
     SwipeTray(tray, enabled = trayActions.isNotEmpty(), isEnabled = trayEnabled, run = runTray, onLongDone = onLongDone) {
         Row(
-            Modifier.fillMaxWidth().background(c.bg)
+            Modifier.fillMaxWidth().then(if (LocalLifted.current) Modifier else Modifier.background(c.bg))
                 .then(if (fill != null) Modifier.background(fill, Corners.controlShape) else Modifier)
                 .then(if (theme.isEink && (picked || highlighted)) Modifier.rnBorder(1.dp, c.text, Corners.controlShape) else Modifier)
                 .pointerInput(canEdit, selecting, longPress != null) {
