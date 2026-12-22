@@ -21,7 +21,7 @@ const COMPACT_SCRIPT_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Ka
 const OPERATOR_SENSITIVE_TITLE = /[\p{L}\p{N}][+&#|*=<>^~%]/u;
 
 
-const foldLatinDiacritics = (title: string): string => {
+export const foldLatinDiacritics = (title: string): string => {
     let folded = '';
     let followsLatinCharacter = false;
     for (const character of title.normalize('NFKD')) {

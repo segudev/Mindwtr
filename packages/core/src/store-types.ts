@@ -843,6 +843,8 @@ export interface TaskStore {
 
     reorderFocusedTasks: (orderedIds: string[]) => Promise<StoreActionResult>;
 
+    reorderThingsToday: (orderedIds: string[]) => Promise<StoreActionResult>;
+
     queryTasks: (options: TaskQueryOptions) => Promise<Task[]>;
 
 
