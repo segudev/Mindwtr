@@ -1,0 +1,12 @@
+{
+  "identifier": "desktop-drag",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:window:allow-start-dragging"
+  ],
+  "platforms": [
+    "macOS"
+  ]
+}

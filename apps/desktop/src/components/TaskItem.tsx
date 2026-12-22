@@ -1,3 +1,5 @@
+import { dispatchThingsCommand, listenThingsCommands } from '../lib/things-desktop';
+import { isEditableManualSyncShortcutTarget } from '../lib/manual-sync-shortcut';
 import { ThingsRow } from './things/ThingsRow';
 import { useUiStore } from '../store/ui-store';
 import { taskDraftToUpdatePatch } from '@mindwtr/core/task-draft';
@@ -509,11 +511,13 @@ export const TaskItem = memo(function TaskItem({
     }, [resetLocalEditState, setShowCustomRecurrence]);
 
     const editSessionOwnerRef = useRef<object>({});
-    const startEditing = useCallback(() => {
+    const pendingCardCommand = useRef<string | null>(null);
+    const startEditingWithCommand = useCallback((command?: string) => {
         if (effectiveReadOnly || isEditing) return;
         runAfterTaskEditExit(() => {
             if (!taskRootRef.current?.isConnected) return;
             if (!tryClaimTaskEditSession(task.id, editSessionOwnerRef.current)) return;
+            pendingCardCommand.current = command ?? null;
             resetEditState();
             setTaskExpanded(task.id, false);
             setAutoFocusTitle(true);
@@ -521,6 +525,8 @@ export const TaskItem = memo(function TaskItem({
             setEditingTaskId(task.id);
         });
     }, [effectiveReadOnly, isEditing, resetEditState, setEditingTaskId, setTaskExpanded, task.id]);
+
+    const startEditing = useCallback(() => startEditingWithCommand(), [startEditingWithCommand]);
 
     const handleCreateProject = useCallback(async (title: string) => {
         const trimmed = title.trim();
@@ -872,6 +878,24 @@ export const TaskItem = memo(function TaskItem({
         if (task.checklist?.length) { setProjectConversionOpen(true); }
         else void confirmProjectConversion();
     }, [confirmProjectConversion, task.checklist?.length, effectiveReadOnly]);
+    useEffect(() => {
+        if (!thingsRow || !isSelected || dragSelectionIds?.length !== 1 || effectiveReadOnly) return;
+        if (isEditing) {
+            const command = pendingCardCommand.current;
+            pendingCardCommand.current = null;
+            if (command === 'convert') handlePromoteTaskToProject();
+            else if (command) dispatchThingsCommand(command);
+            return;
+        }
+        return listenThingsCommands(command => {
+            if (!['tags', 'repeat', 'convert'].includes(command) || editingTaskId
+                || isEditableManualSyncShortcutTarget(document.activeElement)
+                || document.querySelector('[aria-modal="true"],[role="menu"],.things-find,.things-composer')
+                || taskRootRef.current?.closest('[data-things-list="history"]')) return;
+            startEditingWithCommand(command);
+        });
+    }, [thingsRow, isSelected, dragSelectionIds?.length, effectiveReadOnly, isEditing, editingTaskId, handlePromoteTaskToProject, startEditingWithCommand]);
+
     const handleConvertTaskToSection = useCallback(async () => {
         if (effectiveReadOnly) return;
         try {

@@ -27,7 +27,7 @@ import { createTaskListScope } from './list/task-list-scope';
 import { LIST_END_GAP, VIEW_FILTER_INPUT } from './list/list-toolbar';
 import { useAreaVisibility } from '../../hooks/useVisibleTaskContext';
 
-export function TrashView() {
+export function TrashView({ onReadyToEmpty }: { onReadyToEmpty?: () => boolean } = {}) {
     const perf = usePerformanceMonitor('TrashView');
     const {
         _allTasks,
@@ -221,6 +221,10 @@ export function TrashView() {
             ...scope.projectIds.map((projectId) => purgeProject(projectId)),
         ]);
     };
+
+    useEffect(() => {
+        if (onReadyToEmpty?.()) void handleClearTrash();
+    });
 
     const handlePurgeTask = async (taskId: string) => {
         const task = _allTasks.find((item) => item.id === taskId);

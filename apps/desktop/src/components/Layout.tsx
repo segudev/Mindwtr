@@ -1,6 +1,8 @@
+import { useKeybindings } from '../contexts/keybinding-context';
+import { isEditableManualSyncShortcutTarget } from '../lib/manual-sync-shortcut';
 import { isTauriRuntime } from '../lib/runtime';
 import { runAfterTaskEditExit } from './Task/task-edit-session';
-import { thingsDesktop } from '../lib/things-desktop';
+import { desktopDestinations, dispatchThingsCommand, listenThingsCommands, thingsDesktop, watchSidebarSwipe } from '../lib/things-desktop';
 import { ThingsSidebar } from './things/ThingsSidebar';
 import { mainLists } from './things/ThingsGlyph';
 import './things/things.css';
@@ -30,7 +32,7 @@ import {
 import { cn } from '../lib/utils';
 import { shallow, useTaskStore, resolveFeatureFlags, safeFormatDate, tFallback, formatTaskMovedMessage, isSyncFileLockUnavailableError } from '@mindwtr/core';
 import type { StoreActionResult, TaskStatus } from '@mindwtr/core';
-import { showUndoToast } from '../lib/undo-registry';
+import { showUndoToast, takeUndoableAction } from '../lib/undo-registry';
 import { undoTaskCompletion } from '../lib/undo-task-completion';
 import { useLanguage } from '../contexts/language-context';
 import { useUiStore } from '../store/ui-store';
@@ -754,48 +756,94 @@ export function Layout({
             .catch((error) => reportError('Failed to update area filter', error));
     };
 
-    const [qaToolbarHidden, setQaToolbarHidden] = useState(false);
-    const [qaSidebarHidden, setQaSidebarHidden] = useState(false);
+    const gtdViews = navSections.flatMap(section => section.items).flatMap(({ id }) => {
+        if (id === 'inbox') return ['processInbox'];
+        if (id === 'agenda') return ['focus'];
+        if (id === 'calendar') return ['calendarGrid'];
+        if (id === 'next') return ['nextActions'];
+        if (id === 'history') return ['done', 'archived'];
+        if (id === 'projects') return ['projects', 'projectWorkspace'];
+        return ['someday', 'trash'].includes(id) ? [] : [id];
+    });
+    const goTo = useCallback((view: string) => {
+        runAfterTaskEditExit(() => {
+            if (view === 'projects') useUiStore.getState().setProjectView({ selectedProjectId: null });
+            onViewChange(view);
+        });
+    }, [onViewChange]);
+
+    const { openHelp } = useKeybindings();
+    const [toolbarHidden, setToolbarHidden] = useState(false);
+    const [sidebarHidden, setSidebarHidden] = useState(() => {
+        try {
+            return thingsDesktop && getLocalStorage()?.getItem('mindwtr.sidebarHidden') === 'true';
+        } catch {
+            return false;
+        }
+    });
     useEffect(() => {
         if (!thingsDesktop) return;
-        const execute = (command: string) => {
-            if (document.querySelector('[aria-modal="true"]')) return;
-            if (command === 'toolbar') setQaToolbarHidden(hidden => !hidden);
-            else if (command === 'sidebar') setQaSidebarHidden(hidden => !hidden);
-            else if (mainLists.some(view => view === command)) runAfterTaskEditExit(() => onViewChange(command));
+        try {
+            getLocalStorage()?.setItem('mindwtr.sidebarHidden', String(sidebarHidden));
+        } catch {
+            return;
+        }
+    }, [sidebarHidden]);
+
+    useEffect(() => {
+        if (!thingsDesktop || !isTauriRuntime()) return;
+        let disposed = false;
+        let stop: (() => void) | undefined;
+        void import('../lib/things-menu')
+            .then(({ getDesktopMenu }) => getDesktopMenu(t))
+            .then(menu => {
+                if (!disposed) stop = menu.update(sidebarHidden, toolbarHidden, isTimelineEnabled);
+            })
+            .catch(error => reportError('Setting up Mac menus', error));
+        return () => {
+            disposed = true;
+            stop?.();
         };
+    }, [sidebarHidden, toolbarHidden, isTimelineEnabled, t]);
+
+    useEffect(() => {
+        if (!thingsDesktop) return;
+        const stopSwipe = watchSidebarSwipe(setSidebarHidden);
+        const stopCommands = listenThingsCommands(command => {
+            if (document.querySelector('[aria-modal="true"]')) return;
+            if (command === 'toolbar') setToolbarHidden(hidden => !hidden);
+            else if (command === 'sidebar') setSidebarHidden(hidden => !hidden);
+            else if (Object.prototype.hasOwnProperty.call(desktopDestinations, command)) goTo(command);
+            else if (command === 'shortcuts') openHelp();
+            else if (command === 'find') runAfterTaskEditExit(() => window.dispatchEvent(new Event('mindwtr:open-search')));
+            else if (command === 'undo' && !isEditableManualSyncShortcutTarget(document.activeElement)) takeUndoableAction()?.();
+            else if (command === 'newTask' && !document.querySelector('[data-things-list]:not([data-readonly]):not([data-things-list="history"])'))
+                window.dispatchEvent(new Event('mindwtr:quick-add'));
+            else if (command === 'newProject' || command === 'newArea') setSidebarHidden(false);
+        });
         const key = (event: KeyboardEvent) => {
             if (!event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented) return;
             const digit = /^Digit([1-7])$/.exec(event.code);
-            const command = event.altKey ? (event.code === 'KeyT' ? 'toolbar' : null)
-                : event.key === '/' ? 'sidebar' : digit ? mainLists[Number(digit[1]) - 1] : null;
+            const sidebar = event.key === '/' || (['KeyB', 'Backslash'].includes(event.code) && !isEditableManualSyncShortcutTarget(event.target));
+            const command = event.altKey ? (event.code === 'KeyT' ? 'toolbar' : event.code === 'KeyN' ? 'newProject' : null)
+                : sidebar ? 'sidebar' : digit ? mainLists[Number(digit[1]) - 1] : null;
             if (!command || document.querySelector('[aria-modal="true"]')) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            execute(command);
+            dispatchThingsCommand(command);
         };
         window.addEventListener('keydown', key, true);
-        let disposed = false;
-        let unlisten: (() => void) | undefined;
-        if (isTauriRuntime()) {
-            void import('@tauri-apps/api/event')
-                .then(({ listen }) => listen<string>('qa-navigation', event => {
-                    if (!disposed) execute(event.payload);
-                }, { target: 'main' }))
-                .then(stop => { if (disposed) stop(); else unlisten = stop; })
-                .catch(error => console.error('Could not register QA navigation', error));
-        }
         return () => {
-            disposed = true;
-            unlisten?.();
+            stopSwipe();
+            stopCommands();
             window.removeEventListener('keydown', key, true);
         };
-    }, [onViewChange]);
+    }, [goTo, openHelp]);
 
     return (
         <div className={cn(
             thingsDesktop && 'things-shell',
-            thingsDesktop && qaToolbarHidden && 'things-hide-toolbar',
+            thingsDesktop && toolbarHidden && 'things-hide-toolbar',
             "flex h-screen overflow-hidden bg-background text-foreground",
             false,
         )} onContextMenu={thingsDesktop ? (event) => {
@@ -810,7 +858,32 @@ export function Layout({
             >
                 {tFallback(t, 'accessibility.skipToContent', 'Skip to content')}
             </a>
-            {thingsDesktop && !qaSidebarHidden && <ThingsSidebar view={currentView} onNavigate={onViewChange} onOpenSync={onOpenSyncSettings ?? (() => onViewChange('settings'))}/>}
+            {thingsDesktop && (
+                <div className={sidebarHidden ? 'hidden' : 'contents'}>
+                    <ThingsSidebar view={currentView} onNavigate={onViewChange} onOpenSync={onOpenSyncSettings ?? (() => onViewChange('settings'))}>
+                        <details className="things-nav-group" open={gtdViews.includes(currentView) || currentView.startsWith('savedSearch:') || undefined}>
+                            <summary className="cursor-pointer px-2 text-sm">{t('desktop.gtd')}</summary>
+                            {gtdViews.map(view => (
+                                <button key={view} className="things-nav-row" data-sidebar-item data-view={view}
+                                    aria-current={currentView === view ? 'page' : undefined} onClick={() => goTo(view)}>
+                                    <span>{t(desktopDestinations[view])}</span>
+                                </button>
+                            ))}
+                            {savedSearches.map(search => (
+                                <button key={search.id} className="things-nav-row" data-sidebar-item
+                                    onClick={() => goTo('savedSearch:' + search.id)}>
+                                    <Search size={14} /><span>{search.name}</span>
+                                </button>
+                            ))}
+                        </details>
+                        {sortedAreas.length > 0 && <div className="things-nav-group">
+                            <SidebarAreaFilter areas={sortedAreas} selection={resolvedAreaFilter} onChange={handleAreaFilterChange}
+                                ariaLabel={t('projects.areaFilter')} allAreasLabel={t('projects.allAreas')}
+                                noAreaLabel={t('projects.noArea')} excludedLabel={t('filters.excluded')} collapsed={false} />
+                        </div>}
+                    </ThingsSidebar>
+                </div>
+            )}
             {!thingsDesktop && !isFocusMode && (
                 <aside className={cn(
                     "border-r border-border/70 bg-muted/40 flex flex-col",

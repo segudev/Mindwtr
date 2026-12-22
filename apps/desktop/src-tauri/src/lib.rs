@@ -125,6 +125,11 @@ pub(crate) use storage::{ensure_data_file, get_config_path, get_data_dir, get_se
 pub(crate) use sync::expand_tauri_fs_scope;
 use sync::resolve_sync_path_bookmark;
 
+#[cfg(feature = "qa-profile")]
+const DESKTOP_SCRIPT: &str = "window.__MINDWTR_THINGS_DESKTOP__ = true; window.__MINDWTR_QA_DESKTOP__ = true;";
+#[cfg(not(feature = "qa-profile"))]
+const DESKTOP_SCRIPT: &str = "window.__MINDWTR_THINGS_DESKTOP__ = true;";
+
 const APP_NAME: &str = if cfg!(feature = "qa-profile") {
     "mindwtr-qa"
 } else {
@@ -602,7 +607,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
-                .app_name("Mindwtr")
+                .app_name(if cfg!(feature = "qa-profile") { "Mindwtr QA" } else { "Mindwtr" })
                 .args([STARTUP_LAUNCH_CLI_FLAG])
                 .build(),
         )
@@ -614,30 +619,6 @@ pub fn run() {
                 let settings_item =
                     MenuItem::with_id(handle, MENU_SETTINGS_ID, "Settings…", true, Some("Cmd+,"))?;
                 app_submenu.insert(&settings_item, 2)?;
-            }
-            #[cfg(feature = "qa-profile")]
-            {
-                use tauri::menu::{PredefinedMenuItem, Submenu};
-                let go = Submenu::new(handle, "Go", true)?;
-                for (id, label, shortcut) in [
-                    ("qa:inbox", "Inbox", "Cmd+1"),
-                    ("qa:agenda", "Today", "Cmd+2"),
-                    ("qa:calendar", "Upcoming", "Cmd+3"),
-                    ("qa:next", "Anytime", "Cmd+4"),
-                    ("qa:someday", "Someday", "Cmd+5"),
-                    ("qa:history", "Logbook", "Cmd+6"),
-                    ("qa:trash", "Trash", "Cmd+7"),
-                ] {
-                    go.append(&MenuItem::with_id(handle, id, label, true, Some(shortcut))?)?;
-                }
-                go.append(&PredefinedMenuItem::separator(handle)?)?;
-                for (id, label, shortcut) in [
-                    ("qa:sidebar", "Toggle Sidebar", "Cmd+/"),
-                    ("qa:toolbar", "Toggle Toolbar", "Cmd+Alt+T"),
-                ] {
-                    go.append(&MenuItem::with_id(handle, id, label, true, Some(shortcut))?)?;
-                }
-                menu.insert(&go, 4)?;
             }
             if let Some(help_submenu) = menu
                 .get(HELP_SUBMENU_ID)
@@ -663,11 +644,6 @@ pub fn run() {
             Ok(menu)
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
-            #[cfg(feature = "qa-profile")]
-            id if id.starts_with("qa:") => {
-                show_main(app);
-                let _ = app.emit_to("main", "qa-navigation", &id[3..]);
-            }
             MENU_SETTINGS_ID => {
                 show_main(app);
                 let _ = app.emit_to("main", "open-settings", ());
@@ -833,17 +809,18 @@ pub fn run() {
                     .cloned()
                     .ok_or("main window config missing")?;
 
-                #[cfg_attr(not(feature = "qa-profile"), allow(unused_mut))]
+                #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
                 let mut main_window_builder =
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &main_window_config)?
                         .enable_clipboard_access();
-                #[cfg(all(target_os = "macos", feature = "qa-profile"))]
+                #[cfg(target_os = "macos")]
                 {
                     main_window_builder = main_window_builder
                         .title_bar_style(tauri::TitleBarStyle::Overlay)
                         .hidden_title(true)
                         .traffic_light_position(tauri::LogicalPosition::new(12.0, 17.0))
-                        .initialization_script("window.__MINDWTR_QA_DESKTOP__ = true;");
+                        .title(app.package_info().name.clone())
+                        .initialization_script(DESKTOP_SCRIPT);
                 }
                 let main_window = main_window_builder.visible(false).build()?;
                 install_renderer_recovery(&main_window);
@@ -873,7 +850,7 @@ pub fn run() {
             macos_widget::install_macos_widget_capture_listener(&handle);
             let tray_init_result: tauri::Result<()> = (|| {
                 let tray_menu =
-                    build_tray_menu(handle, "Quick Add", "Show Mindwtr", "Quit")?;
+                    build_tray_menu(handle, "Quick Add", &format!("Show {}", handle.package_info().name), "Quit")?;
 
                 let tray_icon = resolve_tray_icon(handle);
 

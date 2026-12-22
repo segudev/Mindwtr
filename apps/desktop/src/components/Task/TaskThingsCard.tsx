@@ -1,8 +1,8 @@
 import { ThingsTags } from '../things/ThingsTags';
-import { thingsDesktop } from '../../lib/things-desktop';
+import { listenThingsCommands, thingsDesktop } from '../../lib/things-desktop';
 import { thingsLabel } from '../things/ThingsGlyph';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Star, Tag, X } from 'lucide-react';
+import { Archive, CalendarDays, Flag, ListChecks, Maximize2, Star, Sun, Tag, X } from 'lucide-react';
 import {
     formatTaskRelativeDate,
     getDateFormattingConfig,
@@ -87,6 +87,7 @@ export function TaskThingsCard({
     const initialStatusRef = useRef<TaskStatus>(draft.status);
     const titleRef = useRef<HTMLInputElement | null>(null);
     const notesRef = useRef<HTMLTextAreaElement | null>(null);
+    const [showRepeat, setShowRepeat] = useState(false);
     const [opening, setOpening] = useState(true);
     const [requestedField, setRequestedField] = useState<CardFieldId>();
     const [openedFields, setOpenedFields] = useState<Set<CardFieldId>>(() => {
@@ -133,6 +134,19 @@ export function TaskThingsCard({
             return next;
         });
     };
+
+    useEffect(() => {
+        if (!thingsDesktop) return;
+        return listenThingsCommands(command => {
+            if (document.querySelector('[aria-modal="true"],.things-find,[role="menu"]')) return;
+            if (command === 'when' || command === 'deadline') setDatePopover(command);
+            if (command === 'repeat' && !creating) setShowRepeat(true);
+            if (command === 'tags') {
+                openField('tags');
+                titleRef.current?.closest('[data-task-things-card]')?.querySelector<HTMLInputElement>('[data-task-card-field="tags"] input')?.focus();
+            }
+        });
+    }, [creating]);
 
     const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (isImeComposing(event) || event.defaultPrevented) return;
@@ -324,6 +338,7 @@ export function TaskThingsCard({
                         className="mt-1 block min-h-[3.25rem] w-full resize-none overflow-hidden bg-transparent pl-8 text-sm leading-6 text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                     />
                     {!thingsDesktop && deadlineDetails}
+                    {showRepeat && <div data-task-card-field="recurrence">{renderField('recurrence')}</div>}
                     {visibleFields.length > 0 && (
                         <div className="mt-2 flex flex-col gap-3 pl-8 pr-1">
                             {visibleFields.map((field) => (
@@ -351,7 +366,7 @@ export function TaskThingsCard({
                                     {isSomeday
                                         ? <Archive className="h-3.5 w-3.5 text-[#c8a96a]" />
                                         : draft.startTime.slice(0, 10) === todayKey
-                                            ? <Star className="h-3.5 w-3.5 fill-[#f5c518] text-[#f5c518]" />
+                                            ? thingsDesktop ? <Sun className="things-today-mark h-3.5 w-3.5" /> : <Star className="h-3.5 w-3.5 fill-[#f5c518] text-[#f5c518]" />
                                             : <CalendarDays className="h-3.5 w-3.5 text-[#e8384f]" />}
                                     {whenLabel}
                                 </button>

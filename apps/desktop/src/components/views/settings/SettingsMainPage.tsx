@@ -251,15 +251,14 @@ export function SettingsMainPage({
                 >
                     <Select
                         aria-label={t.appearance}
-                        value={thingsDesktop && !['system', 'light', 'dark'].includes(themeMode) ? (themeMode === 'system-oled' ? 'system' : document.documentElement.classList.contains('dark') ? 'dark' : 'light') : themeMode}
+                        value={themeMode}
                         onChange={(e) => onThemeChange(e.target.value as ThemeMode)}
                         className={selectCls}
                     >
                         <option value="system">{t.system}</option>
                         <option value="light">{t.light}</option>
                         <option value="dark">{t.dark}</option>
-                        {!thingsDesktop && <>
-                            <option value="system-oled">{t.system} ({t.light} / OLED {t.dark})</option>
+                        <option value="system-oled">{t.system} ({t.light} / OLED {t.dark})</option>
                         <option value="eink">{t.eink}</option>
                         <option value="nord">{t.nord}</option>
                         <option value="catppuccin-macchiato">{t.catppuccinMacchiato}</option>
@@ -268,7 +267,6 @@ export function SettingsMainPage({
                         <option value="gruvbox-dark">{t.gruvboxDark}</option>
                         <option value="sepia">{t.sepia}</option>
                         <option value="oled">{t.oled}</option>
-                        </>}
                     </Select>
                 </SettingRow>
                 {thingsDesktop && showCloseBehavior && onCloseBehaviorChange && (
@@ -285,7 +283,6 @@ export function SettingsMainPage({
                         </Select>
                     </SettingRow>
                 )}
-                {!thingsDesktop && <>
                 <SettingRow padded settingsKey="density" title={t.density} description={t.densityDesc}>
                     <Select
                         aria-label={t.density}
@@ -321,9 +318,7 @@ export function SettingsMainPage({
                         onCheckedChange={() => onShowTaskAgeChange(!showTaskAge)}
                     />
                 </SettingRow>
-            {
-                                                                                          }
-            <div data-settings-key="sidebarViews" className="p-4 flex flex-col gap-3">
+                <div data-settings-key="sidebarViews" className="p-4 flex flex-col gap-3">
                     <button
                         type="button"
                         aria-expanded={sidebarViewsOpen}
@@ -364,7 +359,6 @@ export function SettingsMainPage({
                         </div>
                     )}
                 </div>
-                </>}
             </SettingsCard>
 
             <SettingsSectionHeader>{t.localization}</SettingsSectionHeader>

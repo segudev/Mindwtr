@@ -1,3 +1,4 @@
+import { desktopShortcuts, menuLabel, thingsDesktop } from '../lib/things-desktop';
 import { useId } from 'react';
 import { QUICK_ADD_STATUS_COMMANDS, resolveFeatureFlags, useTaskStore } from '@mindwtr/core';
 import { KeybindingStyle } from '../contexts/keybinding-context';
@@ -163,11 +164,22 @@ export function KeybindingHelpModal({
         { keys: '%Person or %"Full Name"', labelKey: 'taskEdit.assignedTo' },
     ];
 
-    const globalItems = style === 'emacs' ? emacsGlobal : vimGlobal;
+    const thingsShortcuts = Object.entries(desktopShortcuts).map(([command, shortcut]) => ({
+        keys: shortcut.replace('Alt', 'Option'),
+        labelKey: menuLabel(command),
+    }));
+    const globalItems = thingsDesktop ? [
+        ...thingsShortcuts,
+        ...sharedGlobal.filter(item => !['keybindings.inAppQuickAdd', 'keybindings.list.toggleDetails'].includes(item.labelKey)),
+    ] : style === 'emacs' ? emacsGlobal : vimGlobal;
     const listItems: HelpItem[] = [
         { keys: `${primary}+C`, labelKey: 'keybindings.list.copyTitle' },
         { keys: `${primary}+Click / Shift+Click`, labelKey: 'keybindings.list.select' },
-        ...(style === 'emacs' ? emacsList : style === 'standard' ? standardList : vimList),
+        ...(thingsDesktop ? [
+            { keys: 'Cmd+Shift+C', labelKey: 'taskEdit.checklist' },
+            { keys: 'Cmd+Enter', labelKey: 'keybindings.list.saveEdit' },
+            { keys: 'Esc', labelKey: 'keybindings.list.cancelEdit' },
+        ] : style === 'emacs' ? emacsList : style === 'standard' ? standardList : vimList),
     ];
     const resolveItemLabel = (item: HelpItem) => {
         const translated = t(item.labelKey);

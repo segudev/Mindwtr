@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLanguage } from '../../contexts/language-context';
-import { thingsLabel } from './ThingsGlyph';
+import { qaDesktop } from '../../lib/things-desktop';
 
-const widthKey = 'mindwtr.qa.sidebarWidth';
+const widthKey = qaDesktop ? 'mindwtr.qa.sidebarWidth' : 'mindwtr.sidebarWidth';
 const minWidth = 143;
 const maxWidth = 360;
 const viewportWidth = () => window.innerWidth;
@@ -11,11 +11,11 @@ function readWidth() {
     try {
         const value = Number(localStorage.getItem(widthKey));
         if (value >= minWidth && value <= maxWidth) return value;
-    } catch { /* Storage is optional. */ }
+    } catch { return undefined; }
 }
 
 export function ThingsSidebarFrame({ children }: { children: ReactNode }) {
-    useLanguage();
+    const { t } = useLanguage();
     const [preferred, setPreferred] = useState(readWidth);
     const [viewport, setViewport] = useState(viewportWidth);
     const drag = useRef<{ x: number; width: number } | null>(null);
@@ -33,13 +33,13 @@ export function ThingsSidebarFrame({ children }: { children: ReactNode }) {
         try {
             if (next === undefined) localStorage.removeItem(widthKey);
             else localStorage.setItem(widthKey, String(next));
-        } catch { /* Keep the width for this session. */ }
+        } catch { return; }
     };
     return (
         <aside className="things-sidebar" style={{ width }}>
             {children}
             <div className="things-sidebar-divider" role="separator" aria-orientation="vertical"
-                aria-label={thingsLabel('sidebar')} tabIndex={0}
+                aria-label={t('desktop.sidebarWidth')} tabIndex={0}
                 aria-valuemin={minWidth} aria-valuemax={limit} aria-valuenow={width}
                 onDoubleClick={() => save()}
                 onKeyDown={event => {
@@ -54,6 +54,8 @@ export function ThingsSidebarFrame({ children }: { children: ReactNode }) {
                 }}
                 onPointerDown={event => {
                     if (event.button !== 0 || !event.isPrimary) return;
+                    event.preventDefault();
+                    event.currentTarget.focus({ preventScroll: true });
                     event.currentTarget.setPointerCapture(event.pointerId);
                     drag.current = { x: event.clientX, width };
                 }}

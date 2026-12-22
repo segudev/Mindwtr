@@ -131,10 +131,8 @@ type SettingsViewProps = {
   initialPage?: SettingsPage;
 };
 
-const QA_SETTINGS_PAGES = new Set<SettingsPage>(["main", "notifications", "sync", "data"]);
 
 export function SettingsView({ initialPage }: SettingsViewProps = {}) {
-  if (thingsDesktop && initialPage && !QA_SETTINGS_PAGES.has(initialPage)) initialPage = "main";
   const perf = usePerformanceMonitor("SettingsView");
   const [page, setPage] = useState<SettingsPage>(initialPage ?? "main");
   const [isPagePending, startPageTransition] = useTransition();
@@ -502,7 +500,7 @@ export function SettingsView({ initialPage }: SettingsViewProps = {}) {
           <div className="settings-layout mx-auto flex h-full w-full max-w-[calc(12rem+920px+1.5rem)] flex-col gap-6 lg:flex-row">
             {thingsDesktop ? (
               <nav className="things-settings-nav" aria-label={t.title}>
-                {navItems.filter(item => QA_SETTINGS_PAGES.has(item.id)).map(item =>
+                {navItems.map(item =>
                   <button key={item.id} aria-current={page === item.id ? "page" : undefined} onClick={() => selectPage(item.id)}>
                     <item.icon className="h-4 w-4"/>{item.label}
                   </button>

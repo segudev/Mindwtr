@@ -475,16 +475,16 @@ pub(crate) fn create_quick_add_window(app: &tauri::AppHandle) -> Result<(), Stri
         return Ok(());
     }
 
-    #[cfg_attr(not(feature = "qa-profile"), allow(unused_mut))]
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut builder = tauri::WebviewWindowBuilder::new(
         app,
         QUICK_ADD_WINDOW_LABEL,
         tauri::WebviewUrl::App(QUICK_ADD_WINDOW_URL.into()),
     );
 
-    #[cfg(all(target_os = "macos", feature = "qa-profile"))]
+    #[cfg(target_os = "macos")]
     {
-        builder = builder.initialization_script("window.__MINDWTR_QA_DESKTOP__ = true;");
+        builder = builder.initialization_script(DESKTOP_SCRIPT);
     }
     builder
         .title("Quick Add")
