@@ -69,8 +69,8 @@ function derivedRowKeys(row: SettingsMenuRowId): string[] {
 }
 
 const MOBILE_ROW_EXTRA_KEYS: Record<SettingsMenuRowId, readonly string[]> = {
-    general: ['settings.theme', 'settings.mobile.appLock', 'settings.privacy', 'settings.appSearchLabel'],
-    gtd: ['settings.gtdMobile.pomodoroSettings', 'settings.dailyReviewConfig', 'settings.gmailCapture', 'settings.gmailCaptureLabel'],
+    general: ['settings.theme', 'settings.privacy', 'settings.appSearchLabel'],
+    gtd: ['settings.gtdMobile.pomodoroSettings', 'settings.dailyReviewConfig'],
 
     manage: ['areas.manage', 'contexts.title', 'tags.title', 'settings.unassignedAreaColor'],
     notifications: [
@@ -79,19 +79,15 @@ const MOBILE_ROW_EXTRA_KEYS: Record<SettingsMenuRowId, readonly string[]> = {
     ],
 
     sync: [
-        'settings.syncBackend', 
-         'settings.syncHistory', 'settings.recoverySnapshots',
+        'settings.syncBackend', 'settings.syncHistory', 'settings.recoverySnapshots',
     ],
 
     data: ['settings.data', 'settings.backup', 'settings.exportBackup', 'settings.diagnostics', 'settings.debugLogging'],
 
     advanced: [
-        'settings.aiProvider', 'settings.aiModel', 'settings.aiApiKey',
-        'settings.aiProviderOpenAI', 'settings.aiProviderAnthropic', 'settings.aiProviderGemini',
-
         'settings.calendar', 'settings.calendarMobile.icsSubscriptions', 'settings.externalCalendars',
     ],
-    about: ['settings.changelog', 'settings.checkForUpdates', 'settings.documentation', 'settings.officialWebsite'],
+    about: ['settings.changelog', 'settings.documentation', 'settings.officialWebsite'],
 };
 
 export const SETTINGS_MENU_KEYWORD_KEYS: Record<SettingsMenuRowId, readonly string[]> = {

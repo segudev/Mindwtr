@@ -34,7 +34,6 @@ type Labels = {
     localization: string;
     regionalFormats: string;
     input: string;
-    windowBehavior: string;
     appearance: string;
     density: string;
     densityDesc: string;

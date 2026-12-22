@@ -65,8 +65,6 @@ type Labels = {
     inboxProjectFirst: string;
     inboxContextStepEnabled: string;
     inboxScheduleEnabled: string;
-    inboxReferenceEnabled: string;
-    on: string;
     off: string;
     captureDefault: string;
     captureDefaultDesc: string;
@@ -93,9 +91,7 @@ type Labels = {
     taskEditorRightColumn: string;
     taskEditorLayoutReset: string;
     taskEditorSection: string;
-    taskEditorDefaultOpen: string;
     taskEditorOpenByDefault: string;
-    taskEditorDefaultOpenDesc: string;
     taskEditorFieldStatus: string;
     taskEditorFieldProject: string;
     taskEditorFieldSection: string;
@@ -118,10 +114,6 @@ type Labels = {
     taskEditorSectionScheduling: string;
     taskEditorSectionOrganization: string;
     taskEditorSectionDetails: string;
-    featurePriorities: string;
-    featurePrioritiesDesc: string;
-    featureTimeEstimates: string;
-    featureTimeEstimatesDesc: string;
     featurePomodoro: string;
     featurePomodoroDesc: string;
     featureTimeline: string;
