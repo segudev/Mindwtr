@@ -865,19 +865,22 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun pasteChecklist(edit: JSONObject) {
         val current = editor ?: return
         if (current.checklistStructurePending || current.previewCompletionSeq != null) return
-        if (edit.isNull("index")) keepEditor(current.copy(checklistAdd = ""))
-        editChecklist(edit, if (edit.isNull("index")) CHECKLIST_ADD else null)
+        val adding = edit.isNull("index")
+        val next = if (adding) current.copy(checklistAdd = "") else current
+        keepEditor(next.queued(JSONObject().put("checklist", edit).toString(), if (adding) CHECKLIST_ADD else null))
+        pumpEdits()
     }
 
     private fun offerPasteUndo(before: TaskEditor, after: TaskEditor, paste: JSONObject) {
+        val changed = listOf("status", "focusedToday", "completedAt").filter { before.value(it) != after.value(it) }
         showToast(null, t("things.checklistPasted"), "info", t("common.undo"), 5200) {
             val current = editor ?: return@showToast
             if (current.session != after.session || current.checklistNow != after.checklistNow ||
-                current.text("status") != after.text("status") || current.pending.isNotEmpty() ||
+                changed.any { current.value(it) != after.value(it) } || current.pending.isNotEmpty() ||
                 current.checklistAdd != after.checklistAdd || busy || failedAction != null) return@showToast
             val add = if (paste.isNull("index")) paste.getString("title") else current.checklistAdd
             keepEditor(current.copy(checklist = before.checklist, checklistFrom = before.checklistFrom, checklistAdd = add)
-                .edit(mapOf("status" to before.text("status"))).queued("", null))
+                .edit(changed.associateWith { before.value(it) }).queued("", null))
             pumpEdits()
         }
     }
