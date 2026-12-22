@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
 
 
                 Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f)) {
+                    ScreenStage(screenKey(), root = TABS, slides = true, ready = { screenReady() }, Modifier.weight(1f)) {
                         if (modal != null && writable) CaptureModalScreen(model, modal)
                         else if (open != null && writable) Box(Modifier.fillMaxSize()) {
                             open?.let { TaskEditorScreen(model, it) }
@@ -199,30 +199,30 @@ class MainActivity : ComponentActivity() {
                                 val adaptive = rememberAdaptiveWindow()
                                 val hazeState = rememberHazeState()
                                 val railed = adaptive.isExpanded
-                                BackHandler(enabled = screen != Screen.Home && failedAction == null) { show(Screen.Home) }
+                                BackHandler(enabled = screen != Screen.Home && failedAction == null) { show(Screen.Home, slides = true) }
                                 val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
                                 Box(Modifier.weight(1f)) {
                                     val quick = screen == Screen.Projects && menu.quickView != "projects"
                                     val projectOpen = screen == Screen.Projects && openProjectId != null && !quick
                                     Row(Modifier.fillMaxSize()) {
                                         if (railed && !projectOpen) TabRail(model, adaptive)
-                                        Column(Modifier.weight(1f)) {
-                                            // Inbox and Focus fold search into their own title rows, so they need no bar above them.
-                                            if (!projectOpen && screen != Screen.Inbox && screen != Screen.Focus) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
+                                        // The dock floats over the list: content runs underneath and shows through the frost glass.
+                                        val docked = !railed && !projectOpen
+                                        val dockInset = if (docked) tabBarHeight(navigation) else 0.dp
+                                        Box(Modifier.weight(1f)) {
+                                            ScreenStage(if (projectOpen) null else if (quick) menu.quickView else screen.name, root = Screen.Home.name, slides = tabSlides,
+                                                ready = { screenReady() }, Modifier.fillMaxSize().hazeSource(hazeState).clipToBounds()) {
+                                                Column(Modifier.fillMaxSize().background(if (projectOpen) c.cardBg else c.bg)) {
+                                                    // Inbox and Focus fold search into their own title rows, so they need no bar above them.
+                                                    if (!projectOpen && screen != Screen.Inbox && screen != Screen.Focus) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
 
-                                            error?.let { message ->
-                                                FailureBanner(message) {
-                                                    if (failedAction == null) RetryButton({ refresh() }, !busy, "read-retry")
-                                                    else OwedRetry(model)
-                                                }
-                                            }
-                                            Box(Modifier.weight(1f)) {
-                                                // The dock floats over the list: content runs underneath and shows through the frost glass.
-                                                val docked = !railed && !projectOpen
-                                                val dockInset = if (docked) tabBarHeight(navigation) else 0.dp
-                                                Box(Modifier.fillMaxSize()) {
-
-                                                    Box(Modifier.fillMaxSize().hazeSource(hazeState).background(c.bg)
+                                                    error?.let { message ->
+                                                        FailureBanner(message) {
+                                                            if (failedAction == null) RetryButton({ refresh() }, !busy, "read-retry")
+                                                            else OwedRetry(model)
+                                                        }
+                                                    }
+                                                    Box(Modifier.weight(1f).fillMaxWidth().background(c.bg)
                                                         .then(if (quick) Modifier.padding(bottom = dockInset).consumeWindowInsets(PaddingValues(bottom = dockInset)) else Modifier).then(if (tabContentNeedsNavigationBarPadding(railed, projectOpen)) Modifier.navigationBarsPadding() else Modifier).clipToBounds()) {
                                                         CompositionLocalProvider(LocalDockInset provides if (quick) 0.dp else dockInset) { TaskCardInsets {
                                                             when (screen) {
@@ -231,24 +231,24 @@ class MainActivity : ComponentActivity() {
                                                                 Screen.Inbox -> InboxList(model, Modifier.fillMaxSize())
                                                                 Screen.Focus -> FocusList(model, Modifier.fillMaxSize())
                                                                 Screen.Projects -> if (quick) QuickList(model, Modifier.fillMaxSize()) else ProjectsTab(model, Modifier.fillMaxSize())
-                                                            } }
-                                                        }
+                                                            }
+                                                        } }
                                                     }
-                                                    if (docked) Box(Modifier.align(Alignment.BottomStart).then(adaptive.foregroundFrame.takeIf { adaptive.activeFeature?.vertical == true }
-                                                        ?.let { pane -> Modifier.absolutePadding(left = (pane.x - adaptive.insets.left).dp).width(pane.width.dp) } ?: Modifier)) { TabBar(model, hazeState) }
                                                 }
+                                            }
+                                            if (docked) Box(Modifier.align(Alignment.BottomStart).then(adaptive.foregroundFrame.takeIf { adaptive.activeFeature?.vertical == true }
+                                                ?.let { pane -> Modifier.absolutePadding(left = (pane.x - adaptive.insets.left).dp).width(pane.width.dp) } ?: Modifier)) { TabBar(model, hazeState) }
 
-                                                Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                                            Box(Modifier.fillMaxSize().navigationBarsPadding()) {
 
-                                                    if (capture == null && !railed) ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(projectOpen)))
-                                                    capture?.let { CapturePopup(model, it) }
-                                                    if (areaSheet) AreaSheet(model)
+                                                if (capture == null && !railed) ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = tabToastBottomAboveNavigationBar(projectOpen)))
+                                                capture?.let { CapturePopup(model, it) }
+                                                if (areaSheet) AreaSheet(model)
 
-                                                    if (quick || screen == Screen.Inbox || screen == Screen.Today) MenuDialogs(model)
-                                                    if (screen == Screen.Focus) FocusDialogs(model)
-                                                    if (quick && menu.list == "calendar") CalendarSheets(model)
-                                                    StatusMenu(model)
-                                                }
+                                                if (quick || screen == Screen.Inbox || screen == Screen.Today) MenuDialogs(model)
+                                                if (screen == Screen.Focus) FocusDialogs(model)
+                                                if (quick && menu.list == "calendar") CalendarSheets(model)
+                                                StatusMenu(model)
                                             }
                                         }
                                     }
@@ -319,6 +319,26 @@ fun Modifier.bottomBorder(color: Color) = drawBehind {
     val width = 1.dp.toPx()
     drawRect(color, Offset(0f, size.height - width), Size(size.width, width))
 }
+
+
+private const val TABS = "tabs"
+
+private fun InboxViewModel.shownProject() = openProjectId.takeIf { menu.screen == MenuScreen.Projects || menu.screen == null && screen == Screen.Projects && menu.quickView == "projects" }
+
+private fun InboxViewModel.overlayKey(): String? = when {
+    captureModal.open != null -> "capture"
+    editor != null && taskCard.open == null -> "editor:${editor?.id}"
+    processing?.hidden == false -> "processing"
+    search != null -> "search"
+    else -> null
+}
+
+private fun InboxViewModel.screenKey(): String? = if (!writable) null else overlayKey()
+    ?: shownProject()?.let { "project:$it" }
+    ?: menu.screen?.let { if (it == MenuScreen.Area) "area:${menu.own("area").optString("id")}" else it.name }
+    ?: TABS
+
+private fun InboxViewModel.screenReady(): Boolean = error != null || overlayKey() != null || shownProject()?.let { project?.projectId == it } ?: firstContentReady()
 
 
 @Composable

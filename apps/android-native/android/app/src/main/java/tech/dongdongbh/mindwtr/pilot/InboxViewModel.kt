@@ -612,8 +612,11 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    fun show(target: Screen) {
+    var tabSlides = false; private set
+
+    fun show(target: Screen, slides: Boolean = false) {
         val switched = target != screen
+        tabSlides = slides
         if (switched) { keepProjectReturn(null); closeRowChecklists() }
         screen = target
         saved["screen"] = target.name
