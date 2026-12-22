@@ -1490,7 +1490,6 @@ describe('cloud server api', () => {
     test('a refusal that leaves the body unread tells the client to close the connection', async () => {
 
         const { hostname, port } = new URL(baseUrl);
-        const body = JSON.stringify({ title: 'Too big', description: 'x'.repeat(3_000_000) });
         const head = await new Promise<string>((resolve, reject) => {
             const socket = connect(Number(port), hostname);
             let received = '';
@@ -1502,8 +1501,7 @@ describe('cloud server api', () => {
             });
             socket.on('error', reject);
             socket.write(`POST /v1/tasks HTTP/1.1\r\nHost: ${hostname}\r\nAuthorization: ${authHeaders.Authorization}\r\n`
-                + `Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n`);
-            socket.write(body);
+                + `Content-Type: application/json\r\nContent-Length: 3000000\r\n\r\n`);
         });
         expect(head.split('\r\n')[0]).toBe('HTTP/1.1 413 Payload Too Large');
         expect(head.toLowerCase().split('\r\n')).toContain('connection: close');
