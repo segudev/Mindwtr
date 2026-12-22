@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -212,7 +213,7 @@ class MainActivity : ComponentActivity() {
                                         Box(Modifier.weight(1f)) {
                                             ScreenStage(if (projectOpen) null else if (quick) menu.quickView else screen.name, root = Screen.Home.name, slides = tabSlides,
                                                 ready = { screenReady() }, Modifier.fillMaxSize().hazeSource(hazeState).clipToBounds()) {
-                                                Column(Modifier.fillMaxSize().background(if (projectOpen) c.cardBg else c.bg)) {
+                                                key(if (quick) menu.quickView else screen.name) { Column(Modifier.fillMaxSize().background(if (projectOpen) c.cardBg else c.bg)) {
                                                     // Inbox and Focus fold search into their own title rows, so they need no bar above them.
                                                     if (!projectOpen && screen != Screen.Inbox && screen != Screen.Focus) TopBar(model, t(if (screen == Screen.Projects) menu.quickLabel else screen.label))
 
@@ -234,7 +235,7 @@ class MainActivity : ComponentActivity() {
                                                             }
                                                         } }
                                                     }
-                                                }
+                                                } }
                                             }
                                             if (docked) Box(Modifier.align(Alignment.BottomStart).then(adaptive.foregroundFrame.takeIf { adaptive.activeFeature?.vertical == true }
                                                 ?.let { pane -> Modifier.absolutePadding(left = (pane.x - adaptive.insets.left).dp).width(pane.width.dp) } ?: Modifier)) { TabBar(model, hazeState) }

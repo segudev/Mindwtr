@@ -62,7 +62,7 @@ Only one Opus task runs at a time, to stay inside the usage limit. Order: 1A and
 | Id | Task | Model | Owns |
 |---|---|---|---|
 | 2A | Android editing in lists: drag to reorder, swipe across circles to select, drag a selection, drag projects and headings | GPT-6.3 Astra | drag layer |
-| 2B | Android task opens in place as a card; list, project and editor transitions. The open card saves when the app goes to the background (today an unsaved draft survives a kill by Android, but not a swipe out of recents, a force stop or an update) | Opus 5.6 | TaskView, TaskEditor shell |
+| 2B (done) | Android task opens in place as a card; list, project and editor transitions. The open card saves when the app goes to the background (today an unsaved draft survives a kill by Android, but not a swipe out of recents, a force stop or an update) | Opus 5.6 | TaskView, TaskEditor shell |
 | 2C | Android Quick Find: pull down, visible button, lists, areas and tags as destinations | GPT-6.3 Astra | SearchScreen, Quick Find overlay |
 | 2D (done) | Desktop: drag projects, areas and headings; Quick Find tags and full search; new project in Move; repeat and convert in the task menu; checklist paste | GPT-6.3 Astra | `components/things` |
 | 2E (done) | Desktop: card and completion motion, glyphs in Ink | Opus 5.6 | `things.css`, TaskThingsCard |
@@ -72,7 +72,7 @@ Only one Opus task runs at a time, to stay inside the usage limit. Order: 1A and
 | Id | Task | Model | Owns |
 |---|---|---|---|
 | 3A | Android Magic Plus: drag into a list, under a heading, onto a day, to Inbox; heading from the left margin | Opus 5.6 | dock button, drop targets from 2A |
-| 3C | Android project page like Things: one toolbar, title with progress pie and notes at the top, then headings and tasks; status, color, icon, area, tags and attachments move into the project menu; Someday and later tasks come last, also on the area page. Starts once 2B is merged | Opus 5.6 | ProjectDetails, project part of ProjectsScreen |
+| 3C | Android project page like Things: one toolbar, title with progress pie and notes at the top, then headings and tasks; status, color, icon, area, tags and attachments move into the project menu; Someday and later tasks come last, also on the area page. Started | Opus 5.6 | ProjectDetails, project part of ProjectsScreen |
 | 3B | Desktop Magic Plus and multiple windows with drag between them | GPT-6.3 Astra | `components/things`, `src-tauri` |
 
 ### Wave 4 - review
