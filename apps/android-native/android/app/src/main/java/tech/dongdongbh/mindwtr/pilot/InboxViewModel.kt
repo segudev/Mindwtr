@@ -251,7 +251,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     var editor by mutableStateOf<TaskEditor?>(null); private set
-    internal val taskCard = TaskCardModel(this, saved)
+    internal val taskCard = TaskCardModel(cardShell(), saved)
     private val drafts = EditorDrafts(File(app.noBackupFilesDir, "editor"))
 
     private var editorKey: String? = saved.get<String>("editorKey")

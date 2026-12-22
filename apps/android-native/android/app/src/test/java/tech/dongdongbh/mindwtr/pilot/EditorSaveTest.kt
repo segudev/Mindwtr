@@ -7,29 +7,30 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class EditorSaveTest {
-    private fun model(revision: String, draft: Map<String, Any?>, checklist: String = "[]"): EditorModel {
-        val date = JSONObject("""{"value":"","label":"","hasTime":false,"dateOnly":"","picker":{"date":"","time":""},"quickDates":[]}""")
-        val model = JSONObject().put("version", 1).put("id", "t1").put("readOnly", false).put("focusStar", JSONObject())
-            .put("draft", JSONObject(draft.mapValues { it.value ?: JSONObject.NULL }))
-            .put("layout", JSONObject("""{"sections":[],"showSomedaySection":false,"recurrence":{"dailyInterval":1,"monthlyPattern":"date"}}"""))
-            .put("options", JSONObject(listOf("statuses", "priorities", "energyLevels", "recurrences", "timeEstimates", "projects", "sections", "areas", "somedaySections")
-                .associateWith { JSONArray() }))
-            .put("fields", JSONObject().put("startTime", date).put("dueDate", date).put("reviewAt", date).put("dateIssue", "")
-                .put("recurrence", JSONObject()).put("reminders", JSONObject()).put("timeEstimate", JSONObject()).put("timeSpent", JSONObject("""{"enabled":false}""")))
-        return EditorModel.of(model, JSONObject().put("checklistBase", JSONArray(checklist)).put("taskRevision", revision))
-    }
+internal fun editorModel(id: String = "t1", revision: String = "1", draft: Map<String, Any?> = mapOf("title" to "Call", "description" to ""),
+                         checklist: String = "[]"): EditorModel {
+    val date = JSONObject("""{"value":"","label":"","hasTime":false,"dateOnly":"","picker":{"date":"","time":""},"quickDates":[]}""")
+    val model = JSONObject().put("version", 1).put("id", id).put("readOnly", false).put("focusStar", JSONObject())
+        .put("draft", JSONObject(draft.mapValues { it.value ?: JSONObject.NULL }))
+        .put("layout", JSONObject("""{"sections":[],"showSomedaySection":false,"recurrence":{"dailyInterval":1,"monthlyPattern":"date"}}"""))
+        .put("options", JSONObject(listOf("statuses", "priorities", "energyLevels", "recurrences", "timeEstimates", "projects", "sections", "areas", "somedaySections")
+            .associateWith { JSONArray() }))
+        .put("fields", JSONObject().put("startTime", date).put("dueDate", date).put("reviewAt", date).put("dateIssue", "")
+            .put("recurrence", JSONObject()).put("reminders", JSONObject()).put("timeEstimate", JSONObject()).put("timeSpent", JSONObject("""{"enabled":false}""")))
+    return EditorModel.of(model, JSONObject().put("checklistBase", JSONArray(checklist)).put("taskRevision", revision))
+}
 
+class EditorSaveTest {
     private fun items(vararg titles: String) =
         JSONArray(titles.mapIndexed { index, title -> JSONObject().put("id", "c$index").put("title", title).put("isCompleted", false) }).toString()
 
     private fun save(editor: TaskEditor) = FailedAction("saveDraft", editor.id, editor.checklistSave, base = editor.base, patch = editor.patch,
         attachments = editor.attachmentsSave)
 
-    private fun open(checklist: String = "[]") = TaskEditor.open(model("1", mapOf("title" to "Call", "description" to ""), checklist), "card")
+    private fun open(checklist: String = "[]") = TaskEditor.open(editorModel(checklist = checklist), "card")
 
     private fun written(title: String, description: String, checklist: String = "[]") =
-        TaskEditor.open(model("2", mapOf("title" to title, "description" to description), checklist), "task")
+        TaskEditor.open(editorModel(revision = "2", draft = mapOf("title" to title, "description" to description), checklist = checklist), "task")
 
     @Test fun `an editor kept open after its save has nothing left to save`() {
         val typed = open().edit(mapOf("title" to "Call Ana", "description" to "Tomorrow")).withChecklist(items("Number"))
