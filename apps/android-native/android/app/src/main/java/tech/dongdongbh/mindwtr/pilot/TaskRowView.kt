@@ -265,7 +265,7 @@ private fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selectin
     val line = if (theme.isEink) c.text else c.secondaryText.copy(alpha = 0.78f)
     val ink = theme.onActionSurface(c.tint)
     val label = t("review.markDone") + ", " + title
-    val target = if (selecting) Modifier else Modifier.clickable(enabled = tick != null, role = Role.Checkbox) { tick?.invoke() }
+    val target = if (selecting) Modifier else Modifier.clip(CircleShape).clickable(enabled = tick != null, role = Role.Checkbox) { tick?.invoke() }
         .semantics {
             contentDescription = label
             if (cancelled != null) stateDescription = cancelled else toggleableState = ToggleableState(on)
@@ -407,7 +407,7 @@ private fun StarButton(model: InboxViewModel, task: TaskRow, blocked: String?, s
     val target = !task.isFocusedToday
     val enabled = !disabled && !settling && writable && !busy && (failedAction == null || failedAction == taskFocusAction(task.id, target, task.taskRevision))
     val label = blocked ?: t(if (task.isFocusedToday) "agenda.removeFromFocus" else "agenda.addToFocus")
-    FocusStar(task.isFocusedToday, disabled, 20, Modifier.size(ROW_HEIGHT)
+    FocusStar(task.isFocusedToday, disabled, 20, Modifier.size(ROW_HEIGHT).clip(CircleShape)
         .clickable(enabled = enabled, role = Role.Button) { setTaskFocus(task.id, target, task.taskRevision) }
         .semantics { contentDescription = label; if (disabled) disabled() })
 }
