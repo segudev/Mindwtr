@@ -127,6 +127,7 @@ internal fun ThingsMenuTools(model: InboxViewModel) = with(model.menu) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), model.failedAction == null) { closeScreen() }
         Spacer(Modifier.weight(1f))
+        QuickFindButton(model)
         if (screen == MenuScreen.Area) OverflowTrigger(plain = true, enabled = idle && page?.view?.isNull("area") == false) { openDialog("areaActions") }
         else AreaTrigger(model, compact = true)
         HeaderCircleButton(Lucide.Plus, t("nav.addTask"), idle && page?.bulk == null) { model.openCapture(projectId = null) }

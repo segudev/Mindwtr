@@ -47,7 +47,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import org.json.JSONObject
 
-private val HOME_ICONS = mapOf(
+internal val HOME_ICONS = mapOf(
     "inbox" to Lucide.Inbox, "today" to Lucide.Sun, "upcoming" to Lucide.CalendarDays, "anytime" to Lucide.Layers,
     "someday" to Lucide.CirclePause, "logbook" to Lucide.CheckCircle2, "focus" to Lucide.Target, "contexts" to Lucide.AtSign,
     "waiting" to Lucide.Clock, "review" to Lucide.ClipboardCheck, "reference" to Lucide.Book, "calendar" to Lucide.Calendar,

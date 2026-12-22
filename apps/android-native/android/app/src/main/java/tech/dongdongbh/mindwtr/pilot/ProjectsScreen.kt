@@ -587,6 +587,7 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
             }
             ProjectTitleField(model, projects?.title(openProjectId.orEmpty()).orEmpty(), detail?.readOnly != false, Modifier.weight(1f).padding(start = 8.dp))
 
+            QuickFindButton(model)
             val actionsLabel = t("projects.actionsLabel")
             val actionsShape = Corners.controlShape
             val actionsPress = remember { MutableInteractionSource() }

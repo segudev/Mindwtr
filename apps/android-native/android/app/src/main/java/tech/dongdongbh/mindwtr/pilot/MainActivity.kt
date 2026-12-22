@@ -257,6 +257,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                if (writable && modal == null && open == null && flow == null && searching == null) QuickFindOverlay(model)
+
                 FailureBannerHost(banners)
 
                 LinkCopyAlert()
@@ -330,7 +332,7 @@ private fun TopBar(model: InboxViewModel, title: String) {
         }
         // Inbox stays global and has its own area chips, so the area lens lives on the other tabs.
         if (model.screen != Screen.Inbox) AreaTrigger(model, compact = true)
-        ToolCapsule { HeaderButton(Lucide.Search, t("search.title"), false, null, model.failedAction == null) { model.openSearch() } }
+        ToolCapsule { QuickFindButton(model) }
     }
 }
 

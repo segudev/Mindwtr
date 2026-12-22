@@ -200,7 +200,7 @@ fun MenuHeader(title: String, enabled: Boolean, onBack: () -> Unit, area: InboxV
         HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), enabled, onBack)
         Text(title, style = rnText(21, 650, 27, -0.4f), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 6.dp, end = 4.dp).semantics { heading() })
-        area?.let { AreaTrigger(it) }
+        area?.let { QuickFindButton(it); AreaTrigger(it, compact = true) }
         right?.let { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { it() } }
     }
 }
