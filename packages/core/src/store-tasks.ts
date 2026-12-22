@@ -1012,16 +1012,17 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
             return actionFail('Failed to initialize task creation');
         }
 
-        if (insertion && newTasks.length === 1) {
-            const created = newTasks[0]!;
+        if (insertion) {
+            const created = new Set(newTasks);
             const updates = thingsInsertionUpdates({
                 list: insertion.list, now: new Date(now), tasks: nextAllTasks, projects: currentState._allProjects,
                 areas: currentState._allAreas, sections: currentState._allSections, includeLater: true,
-            }, created, insertion);
+                viewSections: currentState.settings.gtd?.viewSections?.someday,
+            }, newTasks, insertion);
             nextAllTasks.forEach((task, index) => {
                 const patch = updates.get(task.id);
                 if (!patch) return;
-                nextAllTasks[index] = task === created ? { ...task, ...patch } : {
+                nextAllTasks[index] = created.has(task) ? { ...task, ...patch } : {
                     ...task, ...patch, rev: nextRevision(task.rev), revBy: completedCreationContext.deviceState.deviceId, updatedAt: now,
                 };
             });

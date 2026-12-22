@@ -26,3 +26,26 @@ export const sparseOrderForMove = (
     if (midpoint <= previousOrder || midpoint >= nextOrder) return null;
     return midpoint;
 };
+
+type MovePlan = { orderedIds: readonly string[]; movedIds: readonly string[] };
+type ReadOrder = (id: string) => number | undefined;
+
+function blockOrders({ orderedIds, movedIds }: MovePlan, read: ReadOrder): number[] | null {
+    const at = orderedIds.indexOf(movedIds[0]);
+    const previousId = orderedIds[at - 1];
+    const nextId = orderedIds[at + movedIds.length];
+    const previous = previousId ? finiteOrder(read(previousId)) : undefined;
+    const next = nextId ? finiteOrder(read(nextId)) : undefined;
+    if (!previousId) return movedIds.map((_, i) => next === undefined ? i * ORDER_STEP : Math.floor(next) - (movedIds.length - i) * ORDER_STEP);
+    if (previous === undefined) return null;
+    const step = next === undefined ? ORDER_STEP : Math.floor((next - previous) / (movedIds.length + 1));
+    return step < 1 ? null : movedIds.map((_, i) => Math.floor(previous) + (i + 1) * step);
+}
+
+export function ordersForMove(plan: MovePlan, read: ReadOrder): Map<string, number> {
+    const block = blockOrders(plan, read);
+    const placed = block
+        ? plan.movedIds.map((id, i) => [id, block[i]] as const)
+        : plan.orderedIds.map((id, i) => [id, i * ORDER_STEP] as const);
+    return new Map(placed.filter(([id, order]) => read(id) !== order));
+}

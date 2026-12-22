@@ -7,7 +7,7 @@ import type { ProjectPageItem } from './project-page-model';
 import { groupProjectTasksBySection, sortProjectTasksByOrder } from './project-task-list-model';
 import { getProjectSectionsForView } from './project-utils';
 import { isProjectedRecurringTask } from './recurrence';
-import { ORDER_STEP, finiteOrder } from './sparse-order';
+import { ordersForMove } from './sparse-order';
 import { useTaskStore } from './store';
 import { sameRevision } from './store-helpers';
 import { projectAreaSelection } from './store-projects/project-actions';
@@ -15,7 +15,6 @@ import { getTaskReminderPolicy } from './task-reminder-policy';
 import { isTaskFinished } from './task-status';
 import { compareProjectsByOrder } from './task-utils';
 import { getThingsAreaId, getThingsDay, getThingsMovePatch, getThingsUpcomingDay, type ThingsList } from './things-lists';
-import type { ThingsInsertionEdge } from './things-insertion';
 import type { ThingsGroup } from './things-lists-model';
 import { planThingsReorder, type ThingsDropPosition, type ThingsReorderPlan } from './things-reorder';
 import { getThingsWhenPatch } from './things-when';
@@ -28,7 +27,7 @@ type Group = { shown: string[]; all: string[] };
 type TaskOrder = 'focusOrder' | 'boardOrder' | 'order';
 type Patch = (group: string, task: Task, now: Date) => Partial<Task> | undefined;
 type Scope = Pick<DragOptions, 'manual' | 'cross'> & { groups: Map<string, Group> } & (
-    | { kind: 'task'; order: TaskOrder; patch?: Patch }
+    | { kind: 'task'; order: TaskOrder; patch?: Patch; areaId?: string }
     | { kind: 'project' }
     | { kind: 'area' }
     | { kind: 'heading'; projectId: string }
@@ -44,33 +43,12 @@ type StatusItem = { type: 'task'; task: Task; groupId: string | null } | { type:
 type Position = Pick<Project, 'areaId' | 'order' | 'areaTitle' | 'color'>;
 type Reply = { undo?: string };
 
-function blockOrders(plan: ThingsReorderPlan, read: (id: string) => number | undefined): number[] | null {
-    const { orderedIds, movedIds } = plan;
-    const at = orderedIds.indexOf(movedIds[0]);
-    const previousId = orderedIds[at - 1];
-    const nextId = orderedIds[at + movedIds.length];
-    const previous = previousId ? finiteOrder(read(previousId)) : undefined;
-    const next = nextId ? finiteOrder(read(nextId)) : undefined;
-    if (!previousId) return movedIds.map((_, i) => next === undefined ? i * ORDER_STEP : Math.floor(next) - (movedIds.length - i) * ORDER_STEP);
-    if (previous === undefined) return null;
-    const step = next === undefined ? ORDER_STEP : Math.floor((next - previous) / (movedIds.length + 1));
-    return step < 1 ? null : movedIds.map((_, i) => Math.floor(previous) + (i + 1) * step);
-}
-
-function orders(plan: ThingsReorderPlan, read: (id: string) => number | undefined): Map<string, number> {
-    const block = blockOrders(plan, read);
-    const placed = block
-        ? plan.movedIds.map((id, i) => [id, block[i]] as const)
-        : plan.orderedIds.map((id, i) => [id, i * ORDER_STEP] as const);
-    return new Map(placed.filter(([id, order]) => read(id) !== order));
-}
-
 function projectChange(plan: ThingsReorderPlan, group: string): Change {
     const state = useTaskStore.getState();
     const before = new Map<string, Position>();
     const after = new Map<string, Position>();
     const areaId = group === 'main' ? undefined : group.slice('area:'.length);
-    const order = orders(plan, id => state._projectsById.get(id)?.order);
+    const order = ordersForMove(plan, id => state._projectsById.get(id)?.order);
     for (const id of new Set([...order.keys(), ...plan.movedIds])) {
         const project = state._projectsById.get(id)!;
         const old = { order: project.order, areaId: project.areaId, areaTitle: project.areaTitle, color: project.color };
@@ -132,7 +110,7 @@ function taskChange(plan: ThingsReorderPlan, scope: Extract<Scope, { kind: 'task
     }
     if (scope.manual) {
         const { order: field } = scope;
-        const placed = orders(plan, id => {
+        const placed = ordersForMove(plan, id => {
             const task = state._tasksById.get(id)!;
             return task[field] ?? (field === 'order' ? task.orderNum : undefined);
         });
@@ -195,7 +173,7 @@ function liveParents(rows: Row[]): Set<string> {
 }
 
 const strings = (input: unknown): input is string[] => Array.isArray(input) && input.every(id => typeof id === 'string');
-const isPosition = (input: unknown): input is ThingsDropPosition => input === 'start' || input === 'end'
+export const isPosition = (input: unknown): input is ThingsDropPosition => input === 'start' || input === 'end'
     || (isObjectRecord(input) && typeof input.id === 'string' && (input.edge === 'before' || input.edge === 'after'));
 
 function collect(entries: readonly (readonly [group: string, id?: string])[]): Map<string, string[]> {
@@ -228,7 +206,7 @@ export function createListDrops(deps: {
         const data = deps.revision();
         for (const [key, entry] of scopes) if (entry.data !== data) scopes.delete(key);
         scopes.set(scopeKey(list, revision), { data, scope });
-        return { manual: scope.manual, cross: scope.cross, 
+        return { manual: scope.manual, cross: scope.cross,
             create: creates ? [...new Set(['main', ...scope.groups.keys()])].filter(group => group !== 'later') : [] };
     }
 
@@ -241,17 +219,18 @@ export function createListDrops(deps: {
     };
 
     return {
-        status(list: 'inbox' | 'someday', revision: string, axis: string, sort: string, items: StatusItem[], readOnly?: (task: Task) => boolean) {
+        status(list: 'inbox' | 'someday', revision: string, axis: string, sort: string, items: StatusItem[],
+            options: { readOnly?: (task: Task) => boolean; areaId?: string } = {}) {
             const groups = pair(collect(items.flatMap((item): [string, string?][] => {
                 if (item.type === 'project') return [];
                 if (item.type !== 'task') return [[item.id]];
-                return readOnly?.(item.task) ? [] : [[item.groupId ?? 'main', item.task.id]];
+                return options.readOnly?.(item.task) ? [] : [[item.groupId ?? 'main', item.task.id]];
             })));
             const patch = list === 'someday' ? somedayPatches[axis as keyof typeof somedayPatches] : undefined;
-            const manual = sort === 'default' && axis !== 'tag' && axis !== 'context';
+            const creates = axis !== 'tag' && axis !== 'context';
+            const manual = sort === 'default' && creates;
             const cross = patch !== undefined && groups.size > 1;
-            return remember(list, revision, { kind: 'task', order: 'boardOrder', groups, patch, manual, cross },
-                (manual && axis === 'none') || (patch !== undefined && (manual || cross)));
+            return remember(list, revision, { kind: 'task', order: 'boardOrder', groups, patch, manual, cross, areaId: options.areaId }, creates);
         },
         things(list: ThingsList, revision: string, visible: ThingsGroup[], full: ThingsGroup[], today: string) {
             const ids = (groups: ThingsGroup[]) => collect([
@@ -284,7 +263,8 @@ export function createListDrops(deps: {
         },
         project(projectId: string, revision: string, items: ProjectPageItem[], manual: boolean) {
             const state = useTaskStore.getState();
-            const sections = getProjectSectionsForView(state._projectsById.get(projectId), state.sections);
+            const project = state._projectsById.get(projectId);
+            const sections = getProjectSectionsForView(project, state.sections);
             const unfinished = state._allTasks.filter(task => task.projectId === projectId && !task.deletedAt && !isTaskFinished(task));
             const all = new Map([...groupProjectTasksBySection(sortProjectTasksByOrder(unfinished), sections)]
                 .map(([id, tasks]) => [id === null ? 'main' : `section:${id}`, tasks.map(task => task.id)]));
@@ -305,22 +285,35 @@ export function createListDrops(deps: {
             remember(`later:${projectId}`, revision, { ...tasks, groups: pair(collect(later), all) });
             remember(`headings:${projectId}`, revision, { kind: 'heading', projectId, manual: true, cross: false,
                 groups: new Map([['main', { shown: headings, all: sections.map(section => section.id) }]]) });
-            return remember(`project:${projectId}`, revision, { ...tasks, groups: pair(collect(current), all) }, manual || tasks.cross);
+            return remember(`project:${projectId}`, revision, { ...tasks, groups: pair(collect(current), all) }, project?.status !== 'archived');
         },
-        neighbors({ list, revision, group, id, after }: ListPlace): ThingsInsertionEdge[] {
-            const given: ThingsInsertionEdge[] = id === null ? [] : [{ id, edge: after ? 'after' : 'before' }];
+        target({ list, revision, group, id, after }: ListPlace): { anchors: ThingsDropPosition[]; areaId?: string; folded?: boolean } {
+            const given: ThingsDropPosition[] = id === null ? [] : [{ id, edge: after ? 'after' : 'before' }];
             const scope = scopes.get(scopeKey(list, revision))?.scope;
-            if (!scope) return given;
-            if (!scope.manual) return [];
-            const shown = scope.groups.get(group)?.shown ?? [];
-            const at = id === null ? 0 : shown.indexOf(id);
-            if (at < 0) return given;
-            const other: ThingsInsertionEdge = after ? { id: shown[at + 1], edge: 'before' } : { id: shown[at - 1], edge: 'after' };
-            return [...(id === null ? [{ id: shown[0], edge: 'before' } as const] : given), other].filter(edge => edge.id !== undefined);
+            if (!scope) return { anchors: given };
+            const areaId = scope.kind === 'task' ? scope.areaId : undefined;
+            if (!scope.manual) return { anchors: [], areaId };
+            const { shown, all } = scope.groups.get(group) ?? { shown: [], all: [] };
+            if (id === null) return { anchors: ['start'], areaId, folded: !shown.length && all.length > 0 };
+            const at = shown.indexOf(id);
+            if (at < 0) return { anchors: given, areaId };
+            const next = shown[after ? at + 1 : at - 1];
+            const other = next ? { id: next, edge: after ? 'before' as const : 'after' as const } : after ? 'end' : 'start';
+            return { anchors: [...given, other], areaId };
         },
-        created(id: string): string {
-            undo = { id, kind: 'task', rows: readRows('task', [id]), before: [], parents: new Set(),
-                restore: () => useTaskStore.getState().deleteTask(id) };
+        created(ids: string[], before?: Task[]): string {
+            const [id] = ids;
+            if (!before && undo?.id === id) return id;
+            const previous = new Map(before?.map(task => [task.id, task]));
+            const moved = useTaskStore.getState()._allTasks.filter(task => previous.has(task.id) && !sameRevision(previous.get(task.id), task));
+            const restore = () => useTaskStore.getState().batchUpdateTasks([
+                ...ids.map(taskId => ({ id: taskId, updates: { deletedAt: new Date().toISOString() } })),
+                ...moved.map(task => {
+                    const { focusOrder, boardOrder, order, orderNum } = previous.get(task.id)!;
+                    return { id: task.id, updates: { focusOrder, boardOrder, order, orderNum } };
+                }),
+            ]);
+            undo = { id, kind: 'task', rows: [...readRows('task', ids), ...moved], before: [], parents: new Set(), restore };
             return id;
         },
         async dropListRows(input: Drop | { requestId: string; undo: string }): Promise<NativeHostResult<Reply>> {
