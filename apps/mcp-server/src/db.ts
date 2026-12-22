@@ -123,7 +123,6 @@ async function bootstrapMindwtrDbFromJson(dbPath: string, dataJsonPath: string):
 
   mkdirSync(dirname(dbPath), { recursive: true });
 
-
   const tempPath = `${dbPath}.bootstrap-${randomUUID()}.tmp`;
   const removeTemp = () => {
     rmSync(tempPath, { force: true });
@@ -142,7 +141,6 @@ async function bootstrapMindwtrDbFromJson(dbPath: string, dataJsonPath: string):
     await adapter.ensureSchema();
     await adapter.saveData(data);
 
-
     await client.exec('PRAGMA wal_checkpoint(TRUNCATE);');
     closeOnce();
     try {
@@ -157,7 +155,6 @@ async function bootstrapMindwtrDbFromJson(dbPath: string, dataJsonPath: string):
     removeTemp();
   }
 }
-
 
 function findSiblingLayoutDbPath(dbPath: string): string | null {
   const dir = dirname(dbPath);
@@ -182,7 +179,6 @@ export async function ensureMindwtrDbPath(options: DbOptions = {}): Promise<stri
 
   const dataJsonPath = resolveMindwtrDataJsonPath(options.dbPath);
   if (existsSync(dataJsonPath)) {
-
 
     const bootstrapPath = join(dirname(dataJsonPath), basename(path));
     try {
@@ -233,7 +229,6 @@ export async function openMindwtrDb(options: DbOptions = {}) {
     });
   }
 
-
   const runPragma = (sql: string) => {
     if (db.pragma) {
       db.pragma(sql);
@@ -256,11 +251,3 @@ export function closeDb(db: DbClient) {
   }
 }
 
-export function parseJson<T>(value: unknown, fallback: T): T {
-  if (typeof value !== 'string' || !value.trim()) return fallback;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return fallback;
-  }
-}

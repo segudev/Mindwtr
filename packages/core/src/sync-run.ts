@@ -26,14 +26,13 @@ import type {
 } from './sync-run-ports';
 import { SyncRemoteWriteConflict, type SyncFollowUpReason } from './sync-run-ports';
 import { parseUnreachableAttachments, pruneUnreachableAttachments, rememberUnreachableAttachments, type UnreachableAttachments } from './unreachable-attachments';
-import { LocalSyncAbort, captureInMemoryAppDataSnapshot, ensureFreshLocalSyncSnapshot, getInMemoryAppDataSnapshot, shouldRunAttachmentCleanup } from './sync-client-helpers';
+import { LocalSyncAbort, ensureFreshLocalSyncSnapshot, shouldRunAttachmentCleanup } from './sync-client-helpers';
 import { hasFreshAttachmentCleanupWork } from './attachment-cleanup';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
-import { createAttachmentTransferAdmission, isAttachmentUploadTooLargeError, isCloudHostUploadLimitError,  } from './attachment-transfer';
+import { createAttachmentTransferAdmission, isAttachmentUploadTooLargeError, isCloudHostUploadLimitError, } from './attachment-transfer';
 import { isSyncEncryptionPartlyEncryptedError } from './sync-encryption';
 import { isHostResponseTooLargeError } from './http-utils';
-import { flushPendingSave, useTaskStore } from './store';
-import { getStoreListenerCount } from './store-notify-profiler';
+
 import { markArchiveRetentionSyncCompleted } from './store-archive-retention';
 import { purgeExpiredTombstones } from './sync-tombstones';
 import {
@@ -331,9 +330,7 @@ const prepareActivationAttachmentSnapshot = (
 const prepareActivationFallbackRetry = (
     data: AppData,
     localFallbacks: ReadonlyMap<string, Attachment>,
-    consumedFallbackIds: Set<string> = new Set<string>(),
-
-    includeLiveMissing = false,
+    includeLiveMissing: boolean,
 ): { data: AppData; count: number } => {
     if (localFallbacks.size === 0) return { data, count: 0 };
     const retryData = cloneAppData(data);
@@ -346,12 +343,10 @@ const prepareActivationFallbackRetry = (
             const failed = Boolean(attachment.deletedAt)
                 || (includeLiveMissing && Boolean(attachment.cloudKey) && attachment.localStatus === 'missing');
             if (!failed) continue;
-            if (consumedFallbackIds.has(attachment.id)) continue;
             const fallback = localFallbacks.get(attachment.id);
             if (!fallback) continue;
 
             Object.assign(attachment, fallback);
-            consumedFallbackIds.add(attachment.id);
             count += 1;
         }
     }
@@ -461,34 +456,6 @@ const classifyActivationAttachmentProof = (
         && attachment.pendingContentUpload !== true
         ? 'proven'
         : 'unproven';
-};
-
-const countActivationAttachmentProofs = (
-    data: AppData,
-    expectedIds: ReadonlySet<string>,
-    metadataOnlyIds: ReadonlySet<string>,
-    noLocalBytesIds: ReadonlySet<string>,
-    backend: SyncBackend,
-): number => {
-    const proven = new Set<string>();
-    for (const owner of [...data.tasks, ...data.projects]) {
-        for (const attachment of owner.attachments ?? []) {
-            if (
-                attachment.kind === 'file'
-                && expectedIds.has(attachment.id)
-                && classifyActivationAttachmentProof(
-                    Boolean(owner.deletedAt),
-                    attachment,
-                    metadataOnlyIds,
-                    noLocalBytesIds,
-                    backend,
-                ) === 'proven'
-            ) {
-                proven.add(attachment.id);
-            }
-        }
-    }
-    return proven.size;
 };
 
 const assertActivationAttachmentsProven = (
@@ -750,7 +717,7 @@ class SharedSyncRunMachine {
         try {
             this.notifier.onDiagnostic?.({ event: 'follow-up-requested', followUpReason: reason,
                 data, previousData, extra: { step: this.state.step } });
-        } catch {                                                    }
+        } catch { }
     }
 
     private requestFollowUp(reason: SyncFollowUpReason, data?: AppData, previousData?: AppData | null): void {
@@ -759,17 +726,11 @@ class SharedSyncRunMachine {
         this.notifyFollowUp(reason, data, previousData);
     }
 
-    private attachmentHelpers(
-        phase: SyncRunAttachmentPhase,
-        onTransferBatchDeferred?: () => void,
-        activationContinuation = false,
-    ) {
+    private attachmentHelpers(phase: SyncRunAttachmentPhase) {
         return {
             ensureLocalSnapshotFresh: () => this.ensureLocalSnapshotFresh(),
 
             activationProbe: this.options.activationProbe === true,
-            ...(activationContinuation ? { activationContinuation: true } : {}),
-            onTransferBatchDeferred,
             phase,
             ...(this.options.activationProbe === true ? {} : { transferAdmission: this.transferAdmission }),
         };
@@ -998,7 +959,7 @@ class SharedSyncRunMachine {
 
     private rememberRemoteForCompare(data: AppData | null): void {
         this.state.remoteDataForCompare = data ? purgeExpiredTombstones(data, this.nowIso()).data : null;
-        
+
     }
 
     private async readRemoteForCycle(requireMutationFence = false): Promise<AppData | null> {
@@ -1027,11 +988,11 @@ class SharedSyncRunMachine {
                 throw new Error(`Invalid remote sync payload: ${parsed.errors.slice(0, 3).join('; ')}`);
             }
             const data = parsed?.data ?? null;
-            
+
             this.rememberRemoteForCompare(data);
             return data;
         } catch (error) {
-            
+
             throw error;
         }
     }
@@ -1108,7 +1069,7 @@ assertNoPendingAttachmentUploads(data);
             this.logWithheldSettingsStamps(data.settings, 'remote-write-skipped');
             return;
         }
-        
+
         let outcome: SyncRemoteWriteOutcome;
         try {
             outcome = await this.requireIo().writeRemote(remoteDocument);
@@ -1134,7 +1095,7 @@ assertNoPendingAttachmentUploads(data);
             state.remoteDataForCompare = remoteDocument;
         }
         state.remoteLegacyAttachmentsChanged = false;
-        
+
     }
 
     private async persistUnchangedSyncStatus(): Promise<void> {
@@ -1177,7 +1138,7 @@ assertNoPendingAttachmentUploads(data);
                 operation: 'attachment-cleanup',
                 outcome: 'required',
             });
-        } catch {                                                       }
+        } catch { }
         return true;
     }
 
@@ -1467,19 +1428,7 @@ assertNoPendingAttachmentUploads(data);
             let provenData = activationSnapshot.data;
             let result: AppData | boolean | null | undefined;
             let transferCalls = 0;
-            let usedBatchContinuation = false;
-            let fallbackRetries = 0;
-            const consumedFallbackIds = new Set<string>();
-            const countProofs = (candidate: AppData) => countActivationAttachmentProofs(
-                candidate,
-                activationSnapshot.expectedIds,
-                activationSnapshot.metadataOnlyIds,
-                activationSnapshot.noLocalBytesIds,
-                this.backend,
-            );
             const runTransferPass = async (candidate: AppData) => {
-                const activationContinuation = transferCalls > 0;
-
                 if (transferCalls > 0) {
                     await this.yieldToUi();
                     if (isRemoteSyncBackend(this.backend)) {
@@ -1488,52 +1437,22 @@ assertNoPendingAttachmentUploads(data);
 
                     this.ensureLocalSnapshotFresh();
                 }
-                let transferBatchDeferred = false;
-                result = await syncAttachments(
-                    candidate,
-                    this.attachmentHelpers('post-merge', () => {
-                        transferBatchDeferred = true;
-                    }, activationContinuation),
-                );
+                result = await syncAttachments(candidate, this.attachmentHelpers('post-merge'));
                 transferCalls += 1;
                 const nextData = result && typeof result === 'object'
                     ? result
                     : candidate;
                 this.ensureLocalSnapshotFresh();
-                return { data: nextData, deferred: transferBatchDeferred };
+                return nextData;
             };
 
-            for (let primaryRounds = 0; primaryRounds < activationSnapshot.count; primaryRounds += 1) {
-                const provenBeforeRound = countProofs(provenData);
-                const primary = await runTransferPass(provenData);
-                provenData = primary.data;
-
-                const fallbackRetry = prepareActivationFallbackRetry(
-                    provenData,
-                    activationSnapshot.localFallbacks,
-                    consumedFallbackIds,
-                    !primary.deferred && this.backend === 'file',
-                );
-                fallbackRetries += fallbackRetry.count;
-                if (fallbackRetry.count > 0) {
-                    provenData = fallbackRetry.data;
-                    let fallbackProven = countProofs(provenData);
-
-                    for (let fallbackBatches = 0; fallbackBatches < fallbackRetry.count; fallbackBatches += 1) {
-                        const fallback = await runTransferPass(provenData);
-                        provenData = fallback.data;
-                        const nextFallbackProven = countProofs(provenData);
-                        const madeFallbackProgress = nextFallbackProven > fallbackProven;
-                        fallbackProven = nextFallbackProven;
-                        if (!fallback.deferred || !madeFallbackProgress) break;
-                        usedBatchContinuation = true;
-                    }
-                }
-
-                const madeRoundProgress = countProofs(provenData) > provenBeforeRound;
-                if (!primary.deferred || !madeRoundProgress) break;
-                usedBatchContinuation = true;
-            }
+            provenData = await runTransferPass(provenData);
+            const fallbackRetry = prepareActivationFallbackRetry(
+                provenData,
+                activationSnapshot.localFallbacks,
+                this.backend === 'file',
+            );
+            if (fallbackRetry.count > 0) provenData = await runTransferPass(fallbackRetry.data);
             const unreachable = await this.readUnreachableAttachments();
             const { deferred: deferredIds, missing: missingIds } = assertActivationAttachmentsProven(
                 provenData,
@@ -1581,16 +1500,6 @@ assertNoPendingAttachmentUploads(data);
                 });
                 this.state.acceptedMissingAttachments = missingIds;
             }
-            if (usedBatchContinuation) {
-                this.notifier.logInfo(
-                    'Sync activation proved attachments across transfer batches',
-                    {
-                        backend: this.backend,
-                        total: String(activationSnapshot.count),
-                        batches: String(transferCalls),
-                    },
-                );
-            }
             if (deferredIds.length > 0) {
                 this.notifier.logWarningExtra(
                     'Sync folder activation accepted attachments the folder does not hold yet',
@@ -1608,7 +1517,7 @@ assertNoPendingAttachmentUploads(data);
                 data: provenData,
                 extra: {
                     mutated: String(result === true || Boolean(result && typeof result === 'object')),
-                    fallbackRetries: String(fallbackRetries),
+                    fallbackRetries: String(fallbackRetry.count),
                 },
             });
             return provenData;
@@ -2096,12 +2005,3 @@ export const runSharedSyncCycle = async (ports: SyncRunPorts): Promise<SyncRunRe
     return new SharedSyncRunMachine(ports).run();
 };
 
-export const createDefaultSyncRunStoreBridge = (): SyncRunStoreBridge => ({
-    getLastDataChangeAt: () => useTaskStore.getState().lastDataChangeAt,
-    getInMemorySnapshot: () => getInMemoryAppDataSnapshot(),
-    captureInMemorySnapshot: () => captureInMemoryAppDataSnapshot(),
-    listenerCount: () => getStoreListenerCount(),
-    flushPendingSave: () => flushPendingSave(),
-    setUiError: (message) => useTaskStore.getState().setError(message),
-    getSettings: () => useTaskStore.getState().settings,
-});

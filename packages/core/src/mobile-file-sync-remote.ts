@@ -64,7 +64,7 @@ export type MobileFileSyncPathPort = {
     writeBytes(uri: string, bytes: Uint8Array): Promise<void>;
 
     createExclusive(uri: string): Promise<'created' | 'exists'>;
-    writeCreated(uri: string, bytes: Uint8Array): void | Promise<void>;
+
     delete(uri: string): Promise<void>;
     rename(uri: string, name: string): string | Promise<string>;
 };
@@ -120,8 +120,6 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
 
     const DEFAULT_ARTIFACT_MIME = 'application/octet-stream';
 
-    const PAD_BYTE = 0x20;
-
     const isSaf = (uri: string): boolean => uri.startsWith('content://');
 
     const getLeafName = (uri: string): string => {
@@ -148,50 +146,12 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
         return host.path.readBytes(uri);
     };
 
-    const padBytesForNonTruncatingOverwrite = (bytes: Uint8Array, previousLength: number): Uint8Array => {
-        if (previousLength <= bytes.length) return bytes;
-        const padded = new Uint8Array(previousLength);
-        padded.set(bytes, 0);
-        padded.fill(PAD_BYTE, bytes.length);
-        return padded;
-    };
-
     const writeArtifactPayload = async (uri: string, payload: Uint8Array): Promise<void> => {
         if (isSaf(uri) && host.saf) {
             await host.saf.writeBytes(uri, payload);
             return;
         }
         await host.path.writeBytes(uri, payload);
-    };
-
-    const writeSyncArtifactBytes = async (
-        uri: string,
-        bytes: Uint8Array,
-        options: { createOnly?: boolean } = {},
-    ): Promise<void> => {
-        if (options.createOnly) {
-            if (isSaf(uri)) throw new Error('SAF create-only writes must create through the directory handle');
-            if (await host.path.createExclusive(uri) === 'exists') {
-                throw new SyncEncryptionRemoteConflictError(`${uri} was created by another writer`);
-            }
-            await host.path.writeCreated(uri, bytes);
-            return;
-        }
-        const isSealed = inspectSyncArtifact(bytes).kind === 'encrypted';
-        if (isSealed) {
-
-            const previous = await readSyncArtifactBytes(uri).catch(() => null);
-            const payload = padBytesForNonTruncatingOverwrite(bytes, previous?.length ?? 0);
-            return writeArtifactPayload(uri, payload);
-        }
-
-        if (!isSaf(uri)) {
-            const previous = await readSyncArtifactBytes(uri).catch(() => null);
-            if (previous && previous.length > bytes.length) {
-                await deleteSyncArtifact(uri).catch(() => undefined);
-            }
-        }
-        return writeArtifactPayload(uri, bytes);
     };
 
     const writeFreshArtifact = async (uri: string, bytes: Uint8Array): Promise<void> => {
@@ -1012,15 +972,11 @@ export const createMobileFileSyncRemote = (host: MobileFileSyncHost) => {
     return {
         isUnverifiedLengthRead,
         readSyncArtifactBytes,
-        padBytesForNonTruncatingOverwrite,
-        writeSyncArtifactBytes,
-        deleteSyncArtifact,
+
         listBlockingRetainedGenerations,
-        resolveFileSyncEncryptionTarget,
+
         resolveSyncArtifactSiblingUri,
         createFileSyncEncryptionRemotePort,
-        testUtils: { getLeafName, isSeedBackupDocumentName, isSyncDocumentName },
     };
 };
 
-export type MobileFileSyncRemote = ReturnType<typeof createMobileFileSyncRemote>;

@@ -63,7 +63,6 @@ export const ensureAnalyticsProfileId = (settings: AppData['settings']): { setti
     return { settings: { ...settings, analyticsProfileId: uuidv4() }, updated: true };
 };
 
-
 export const matchesDuplicateSource = (source: Task, copy: Task, asNextAction = false): boolean => {
     if (source.id === copy.id || source.deletedAt || copy.deletedAt || copy.purgedAt
         || copy.rev !== 1 || copy.createdAt !== copy.updatedAt
@@ -148,12 +147,10 @@ export function applyTaskUpdates(
     let finalUpdates: Partial<Task> = updatesToApply;
     let nextRecurringTask: Task | null = null;
 
-
     const explicitCompletedAt = typeof updates.completedAt === 'string' && safeParseDate(updates.completedAt)
         ? updates.completedAt
         : undefined;
     const explicitCancelledAt = normalizeCancellationTimestamp(updates.cancelledAt);
-
 
     const clearsFocusOrder = oldTask.focusOrder !== undefined && !hasOwnField(updates, 'focusOrder')
         ? { focusOrder: undefined }
@@ -170,7 +167,6 @@ export function applyTaskUpdates(
             isFocusedToday: false,
             ...clearsFocusOrder,
         };
-
 
         const recurrenceSource = buildTaskCompletionSource(oldTask, updatesToApply, completionSource);
         nextRecurringTask = isReturningFromArchive
@@ -218,7 +214,6 @@ export function applyTaskUpdates(
         };
     }
 
-
     if (incomingStatus === 'reference') {
         finalUpdates = {
             ...finalUpdates,
@@ -259,7 +254,6 @@ const isExistingRecurringFollowUp = (existing: Task, candidate: Task): boolean =
     return recurrenceKeyForDuplicateCheck(existing) === recurrenceKeyForDuplicateCheck(candidate);
 };
 
-
 export const findExistingRecurringFollowUp = (
     tasks: readonly Task[],
     candidate: Task | null,
@@ -268,7 +262,6 @@ export const findExistingRecurringFollowUp = (
     if (!candidate) return null;
     return tasks.find((task) => task.id !== excludeId && isExistingRecurringFollowUp(task, candidate)) ?? null;
 };
-
 
 export const stampNewRecurringFollowUp = (
     task: Task | null,
@@ -286,11 +279,9 @@ export const stampNewRecurringFollowUp = (
     };
 };
 
-
 export const normalizeTaskUpdate = (
     task: Task,
     updates: Partial<Task>,
-
 
     context?: { settings?: AppData['settings']; nowMs?: number; futureBoundary?: string;
         futureDates?: import('./task-utils').FocusDateLookup },
@@ -354,7 +345,6 @@ export const normalizeTaskUpdate = (
         adjustedUpdates = {
             ...adjustedUpdates,
 
-
             recurrence: recurrence
                 ? normalizeRecurrenceForLoad({
                     ...recurrence,
@@ -378,7 +368,6 @@ export const normalizeTaskUpdate = (
         || hasOwnField(updates, 'dueDate')
         || hasOwnField(updates, 'reviewAt')
         || hasOwnField(updates, 'recurrence');
-
 
     const startPromotingInbox = hasOwnField(updates, 'startTime')
         && !hasOwnField(updates, 'status')
@@ -405,7 +394,6 @@ export const normalizeTaskUpdate = (
         };
     }
 
-
     const scheduledTask = { ...task, ...adjustedUpdates };
     const futureStart = (candidate: Task) => context?.futureBoundary
         ? isTaskFutureStartBeforeBoundary(candidate, context.futureBoundary, context.futureDates) : isTaskFutureStart(candidate);
@@ -427,7 +415,6 @@ export const normalizeTaskUpdate = (
         };
     }
 
-
     const resolvedIsFocusedToday = hasOwnField(adjustedUpdates, 'isFocusedToday')
         ? adjustedUpdates.isFocusedToday
         : task.isFocusedToday;
@@ -442,7 +429,6 @@ export const normalizeTaskUpdate = (
         };
     }
 
-
     const archiveEditNowMs = context?.nowMs ?? Date.now();
     if (
         context?.settings
@@ -450,7 +436,6 @@ export const normalizeTaskUpdate = (
         && (!hasOwnField(updates, 'status') || updates.status === task.status)
         && task.status === 'done'
         && shouldAutoArchiveCompletedTask(
-
 
             { ...task, ...adjustedUpdates, updatedAt: new Date(archiveEditNowMs).toISOString() },
             context.settings,
@@ -474,7 +459,6 @@ export const normalizeTaskUpdate = (
         };
     }
 
-
     if (task.projectArchivedAt) {
         adjustedUpdates = {
             ...adjustedUpdates,
@@ -486,7 +470,6 @@ export const normalizeTaskUpdate = (
     }
     return adjustedUpdates;
 };
-
 
 export const resolveCaptureStatusForStart = (
     initialProps: Partial<Task>,
@@ -553,7 +536,6 @@ export const completeTaskForProjectArchive = (task: Task, archivedAt: string, de
     rev: nextRevision(task.rev),
     revBy: deviceId,
 });
-
 
 export const cancelTaskForProjectArchive = (
     task: Task,
@@ -689,7 +671,6 @@ export const archiveSectionForProjectArchive = (section: Section, archivedAt: st
     revBy: deviceId,
 });
 
-
 export const isTaskSectionProjectArchiveReference = (
     task: Task,
     section: Section | undefined,
@@ -708,7 +689,6 @@ export const isRestorableProjectArchiveSection = (section: Section): boolean => 
         Boolean(archivedAt) &&
         section.updatedAt === archivedAt &&
         section.deletedAt === archivedAt &&
-
 
         section.deletedAtBeforeProjectArchive == null
     );
@@ -802,7 +782,6 @@ const mapChanged = <T>(items: T[], mapper: (item: T) => T): T[] => {
     });
     return changed ? next : items;
 };
-
 
 export const applyProjectLifecycleTransition = (
     project: Project,
@@ -908,22 +887,11 @@ export const replaceEntitiesInArray = <T extends EntityWithId>(
     return patchedItems ?? items as T[];
 };
 
-export const replaceEntityInMap = <T extends EntityWithId>(
-    itemsById: Map<string, T>,
-    nextItem: T
-): Map<string, T> => {
-    if (itemsById.get(nextItem.id) === nextItem) return itemsById;
-    const nextItemsById = new Map(itemsById);
-    nextItemsById.set(nextItem.id, nextItem);
-    return nextItemsById;
-};
-
 export const reuseArrayIfShallowEqual = <T>(previous: T[], next: T[]): T[] => (
     previous.length === next.length && previous.every((item, index) => item === next[index])
         ? previous
         : next
 );
-
 
 const haveSameAttachments = (left?: Attachment[], right?: Attachment[]): boolean => {
     if (left === right) return true;
@@ -953,7 +921,6 @@ export const hasSameEntityIdentity = <T extends EntityWithRevision>(existing: T,
     )
 );
 
-
 const isAttachmentOnlyDivergence = <T extends EntityWithRevision>(existing: T, incoming: T): boolean => (
     withoutAttachmentEquality(existing, incoming)
     && !haveSameAttachments(
@@ -969,7 +936,6 @@ export const reconcileEntityCollection = <T extends EntityWithRevision>(
     previousById: Map<string, T>,
     incomingItems: readonly T[]
 ): ReconciledCollection<T> => runToEnd(reconcileEntityCollectionPass(previousItems, previousById, incomingItems));
-
 
 export function* reconcileEntityCollectionPass<T extends EntityWithRevision>(
     previousItems: readonly T[],
@@ -1012,7 +978,6 @@ export function* reconcileEntityCollectionPass<T extends EntityWithRevision>(
     };
 }
 
-
 const VOLATILE_SYNC_STATUS_SETTINGS_KEYS = [
     'lastSyncAt',
     'lastSyncStatus',
@@ -1028,7 +993,6 @@ const withoutVolatileSyncStatus = (settings: AppData['settings']): Record<string
     }
     return copy;
 };
-
 
 export const reuseSettingsIfEquivalent = (
     previous: AppData['settings'] | undefined,
@@ -1051,7 +1015,6 @@ const assertCollectionSnapshotIncludesExistingItems = <T extends EntityWithId>(
     previousItems: T[]
 ): void => {
     if (nextItems === previousItems) return;
-
 
     const nextIds = new Set(nextItems.map((item) => item.id));
     const missingIds = previousItems
@@ -1098,7 +1061,6 @@ export const buildSaveSnapshot = (state: SaveBaseState, overrides?: Partial<AppD
 type PersistSet = (partial: Partial<TaskStore> | ((state: TaskStore) => Partial<TaskStore> | TaskStore)) => void;
 type PersistDebouncedSave = (data: AppData, onError?: (msg: string) => void) => void;
 
-
 export const persist = (
     set: PersistSet,
     debouncedSave: PersistDebouncedSave,
@@ -1107,16 +1069,6 @@ export const persist = (
 ): void => {
     const snapshot = buildSaveSnapshot(state, overrides);
     debouncedSave(snapshot, (msg) => set({ error: msg }));
-};
-
-export const computeDerivedState = (tasks: Task[], projects: Project[], sections?: readonly Section[]): DerivedState => {
-    const projectDerived = computeProjectDerivedState(projects, undefined, sections);
-    const taskDerived = computeTaskDerivedState(tasks);
-
-    return {
-        ...projectDerived,
-        ...taskDerived,
-    };
 };
 
 export const computeProjectDerivedState = (
@@ -1149,7 +1101,6 @@ export const computeProjectDerivedState = (
     };
 };
 
-
 export const isTaskCountedAsFocused = (task: Task, now: Date): boolean => (
     !task.deletedAt
     && isTaskFocusedNow(task, now)
@@ -1157,7 +1108,6 @@ export const isTaskCountedAsFocused = (task: Task, now: Date): boolean => (
 );
 
 let focusedCountCache: { tasks: Task[]; day: string; count: number } | null = null;
-
 
 export const selectFocusedCount = (tasks: Task[]): number => {
     const now = new Date();
@@ -1186,7 +1136,6 @@ export const computeTaskDerivedState = (
     const focusedTasks: Task[] = [];
     const projectTaskSummaryById = new Map<string, ProjectTaskSummary>();
     const dateCoherenceIssuesByTaskId = new Map<string, ReturnType<typeof getTaskDateCoherenceIssues>>();
-
 
     const contextTokens = createTaskTokenUsageAccumulator({ prefix: '@' });
     const tagTokens = createTaskTokenUsageAccumulator({ prefix: '#' });
@@ -1291,7 +1240,6 @@ export const stripSensitiveSettings = (settings: AppData['settings']): AppData['
         },
     };
 };
-
 
 export const cloneSettings = (settings: AppData['settings']): AppData['settings'] => {
     try {

@@ -1,18 +1,9 @@
 import type { Attachment } from './types';
-import { getErrorStatus } from './sync-runtime-utils';
+
 import { markAttachmentUnrecoverable, preserveRefusedAttachmentContentUpload } from './attachment-validation';
 import { logInfo } from './logger';
 
 export const ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS = 3;
-
-const PERMANENT_UPLOAD_REFUSAL_STATUSES = new Set([403, 413, 415]);
-
-export class AttachmentUploadRefusedError extends Error {}
-
-export const isPermanentAttachmentUploadRefusal = (error: unknown): boolean => (
-    error instanceof AttachmentUploadRefusedError
-    || PERMANENT_UPLOAD_REFUSAL_STATUSES.has(getErrorStatus(error) ?? 0)
-);
 
 type NeverUploadedRefusal = { identity: string; attempts: number };
 
@@ -41,16 +32,6 @@ export const recordNeverUploadedAttachmentRefusal = (
     neverUploadedRefusals.set(attachment.id, { identity, attempts });
     return { attempts, reachedLimit: attempts === ATTACHMENT_UPLOAD_REFUSAL_MAX_ATTEMPTS };
 };
-
-export const countNeverUploadedRefusal = (
-    attachment: RefusalSubject,
-    error: unknown,
-    activationProbe: boolean | undefined,
-): boolean => (
-    activationProbe !== true
-    && isPermanentAttachmentUploadRefusal(error)
-    && recordNeverUploadedAttachmentRefusal(attachment).reachedLimit
-);
 
 export const isNeverUploadedAttachmentRefusedHere = (attachment: RefusalSubject): boolean => {
     if (neverUploadedRefusals.size === 0) return false;

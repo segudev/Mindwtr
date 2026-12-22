@@ -129,38 +129,10 @@ export const resolveAttachmentDownloadTargetPath = (
     : fallbackTargetPath
 );
 
-export class StreamedUploadCancellationUnconfirmedError extends Error {
-  readonly cancellationError: unknown;
-
-  constructor(cause: Error, cancellationError: unknown) {
-    super('Streamed upload cancellation could not be confirmed after the native upload terminated');
-    this.name = 'StreamedUploadCancellationUnconfirmedError';
-    this.cancellationError = cancellationError;
-    (this as Error & { cause?: unknown }).cause = cause;
-  }
-}
-
 export type BespokeAttachmentRemoteWinnerCheck =
   | { kind: 'none'; metadataChanged: boolean }
   | { kind: 'local-edit-race'; metadataChanged: false }
   | { kind: 'download'; metadataChanged: false; expectation: AttachmentDownloadExpectation };
-
-export type MobileAttachmentUploadProgressEvent = { totalBytesSent?: number; totalBytesExpectedToSend?: number };
-
-export type MobileAttachmentUploadTask = {
-  uploadAsync(): Promise<unknown>;
-  cancelAsync?(): Promise<unknown>;
-};
-
-export type MobileAttachmentUploadPort = {
-
-  createUploadTask(
-    url: string,
-    fileUri: string,
-    options: { httpMethod: 'PUT'; headers: Record<string, string> },
-    onProgress: (event: MobileAttachmentUploadProgressEvent) => void,
-  ): MobileAttachmentUploadTask | null | undefined;
-};
 
 export type MobileAttachmentCommonHost = {
   fs: MobileAttachmentFileSystemPort;
@@ -170,9 +142,6 @@ export type MobileAttachmentCommonHost = {
   installer: Pick<MobileAttachmentInstaller, 'installAttachmentFileGeneration'>;
 
   installerMayBeMissing(): boolean;
-
-  timersPaused(): boolean;
-  uploads: MobileAttachmentUploadPort;
 
   preparePlaintextDownload?: (
     input: PreparedPlaintextDownloadInput,
@@ -532,13 +501,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     }
   };
 
-  const createMobileAttachmentUploadSnapshot: NonNullable<
-    AttachmentTransferLifecycleOptions['createUploadSnapshot']
-  > = async (sourcePath, attachment) => createMobileAttachmentUploadSnapshotWithLimit(
-    sourcePath,
-    attachment,
-  );
-
   async function runMobileAttachmentLifecycle(
     options: Omit<
       AttachmentTransferLifecycleOptions,
@@ -610,24 +572,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     applyAttachmentContentStat(attachment, check.stat, check.hash);
     attachment.contentRev = bumpAttachmentContentRevision(attachment);
     attachment.pendingContentUpload = true;
-    return true;
-  };
-
-  const pendingBespokeAttachmentContentStillMatches = async (
-    attachment: Attachment,
-    localPath: string,
-  ): Promise<boolean> => {
-    const stat = await files.statAttachmentFile(localPath);
-    if (!stat) return false;
-    const check = await checkAttachmentContentChange(
-      attachment,
-      stat,
-      () => files.computeAttachmentFileHash(localPath),
-    );
-    if (check.changed) return false;
-    if (check.stat.mtimeMs !== attachment.contentMtimeMs || check.stat.size !== attachment.contentSize) {
-      applyAttachmentContentStat(attachment, check.stat, check.hash);
-    }
     return true;
   };
 
@@ -787,33 +731,6 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     return result.complete;
   };
 
-  const waitForAttachmentSyncDelay = async (ms: number, signal?: AbortSignal): Promise<void> => {
-    assertAttachmentSyncNotAborted(signal);
-    if (ms <= 0) return;
-
-    if (host.timersPaused()) return;
-    if (!signal) {
-      await new Promise((resolve) => setTimeout(resolve, ms));
-      return;
-    }
-    await new Promise<void>((resolve, reject) => {
-      let timeoutId: ReturnType<typeof setTimeout> | null = null;
-      const cleanup = () => {
-        if (timeoutId) clearTimeout(timeoutId);
-        signal.removeEventListener('abort', onAbort);
-      };
-      const onAbort = () => {
-        cleanup();
-        reject(createAttachmentAbortError('Attachment sync aborted', signal));
-      };
-      timeoutId = setTimeout(() => {
-        cleanup();
-        resolve();
-      }, ms);
-      signal.addEventListener('abort', onAbort, { once: true });
-    });
-  };
-
   return {
     assertEncryptionPosture,
     sealAttachmentBytesForUpload,
@@ -825,17 +742,15 @@ export const createMobileAttachmentCommon = (host: MobileAttachmentCommonHost) =
     installAttachmentDownloadBytes,
     ...(prepareAttachmentDownloadBytes ? { prepareAttachmentDownloadBytes } : {}),
 
-    createAttachmentDownloadStagePath: buildAttachmentDownloadStagePath,
-    createMobileAttachmentUploadSnapshot,
     createMobileAttachmentUploadSnapshotWithLimit,
     runMobileAttachmentLifecycle,
     prepareBespokeAttachmentContentCandidate,
-    pendingBespokeAttachmentContentStillMatches,
+
     checkBespokeAttachmentRemoteWinner,
     refreshBespokeAttachmentDownloadedContentStat,
     migrateAttachmentsLocallyBeforeSync,
     reconcileRemoteAttachmentPresence,
-    waitForAttachmentSyncDelay,
+
   };
 };
 

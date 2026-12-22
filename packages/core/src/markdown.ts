@@ -1,6 +1,3 @@
-
-
-
 import type { Project, Task } from './types';
 import { isSafeMarkdownExternalHref } from './markdown-links';
 
@@ -9,7 +6,7 @@ const INLINE_CODE_RE = /`([^`]+)`/g;
 const LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
 const INLINE_TOKEN_RE = /(\*\*([^*]+)\*\*|__([^_]+)__|~~([^~\n]+)~~|\*([^*\n]+)\*|_([^_\n]+)_|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|((?:https?:\/\/|mailto:|tel:|mid:)[^\s<>\]]+|www\.[a-z0-9][^\s<>\]]*))/gi;
 const INTERNAL_LINK_RE = /\[\[(task|project):([^\]|]+)\|([^\]]+)\]\]/g;
-const INTERNAL_LINK_TOKEN_RE = /^\[\[(task|project):([^\]|]+)\|([^\]]+)\]\]$/;
+
 const MARKDOWN_LIST_ITEM_RE = /^(\s*)(?:(?:[-+*])\s+(?:\[(?: |x|X)\]\s*)?|\d+[.)]\s+)(?:\S|$)/;
 const MARKDOWN_PREVIEW_PREFIX_RE = /^\s{0,3}(?:(?:[-*+]\s+)?\[(?: |x|X)\]\s+|>\s?|#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/;
 const MARKDOWN_PREVIEW_SKIP_LINE_RE = /^\s*(?:```.*|[-*_]{3,})\s*$/;
@@ -192,16 +189,6 @@ export function serializeMarkdownReference(reference: MarkdownReference): string
     return `[[${reference.entityType}:${reference.id}|${sanitizeMarkdownReferenceLabel(reference.label)}]]`;
 }
 
-export function parseMarkdownReferenceToken(token: string): MarkdownReference | null {
-    const match = INTERNAL_LINK_TOKEN_RE.exec(token.trim());
-    if (!match) return null;
-    const entityType = match[1] as MarkdownReferenceEntityType;
-    const id = match[2]?.trim();
-    const label = match[3]?.trim();
-    if (!id || !label) return null;
-    return { entityType, id, label };
-}
-
 export function parseMarkdownReferenceHref(href: string): MarkdownReferenceTarget | null {
     try {
         const url = new URL(href);
@@ -231,11 +218,9 @@ export function normalizeMarkdownInternalLinks(markdown: string): string {
     ));
 }
 
-
 export type MarkdownAssistOptions = {
     assist?: boolean;
 };
-
 
 export function isMarkdownEditorAssistEnabled(
     settings?: { markdownEditorAssist?: boolean } | null,
@@ -412,7 +397,6 @@ export function parseInlineMarkdown(text: string): InlineToken[] {
         } else if (rawHref) {
             const { href, trailing } = splitRawLinkToken(rawHref);
 
-
             const isBareWww = /^www\./i.test(href);
             const midWord = isBareWww && match.index > 0 && /[\w./@-]/.test(source[match.index - 1]);
             const safeHref = midWord ? null : sanitizeLinkHref(isBareWww ? `http://${href}` : href);
@@ -452,15 +436,11 @@ export function stripMarkdown(markdown: string): string {
 
     let text = normalizeMarkdownInternalLinks(markdown);
 
-
     text = text.replace(CODE_BLOCK_RE, (block) => block.replace(/```/g, ''));
-
 
     text = text.replace(INLINE_CODE_RE, '$1');
 
-
     text = text.replace(LINK_RE, '$1');
-
 
     text = text.replace(/^\s{0,3}(?:[-*+]\s+)?\[(?: |x|X)\]\s+/gm, '');
     text = text.replace(/^\s{0,3}>\s?/gm, '');
@@ -468,11 +448,9 @@ export function stripMarkdown(markdown: string): string {
     text = text.replace(/^\s{0,3}[-*+]\s+/gm, '');
     text = text.replace(/^\s{0,3}\d+\.\s+/gm, '');
 
-
     text = text.replace(/(\*\*|__)(.*?)\1/g, '$2');
     text = text.replace(/(\*|_)(.*?)\1/g, '$2');
     text = text.replace(/~~(.*?)~~/g, '$1');
-
 
     text = text.replace(/\r\n/g, '\n');
     text = text.replace(/\n{3,}/g, '\n\n');
@@ -482,7 +460,6 @@ export function stripMarkdown(markdown: string): string {
 }
 
 const PASTED_CHECKLIST_LINE_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[( |x|X)\]\s*)?/;
-
 
 export function parsePastedChecklistItems(text: string): MarkdownChecklistItem[] {
     if (!text) return [];
@@ -783,7 +760,6 @@ const detectSelectionReplacement = (
 
 const escapeMarkdownLinkLabel = (label: string): string => label.replace(/\\/g, '\\\\').replace(/\]/g, '\\]');
 
-
 const MARKDOWN_INSERTION_PAIRS: Map<string, string> = new Map([
     ['[', ']'],
     ['(', ')'],
@@ -794,7 +770,6 @@ const MARKDOWN_INSERTION_PAIRS: Map<string, string> = new Map([
     ['"', '"'],
     ['~', '~~'],
 ]);
-
 
 const MARKDOWN_AUTO_INSERTION_PAIRS: Map<string, string> = new Map([
     ['[', ']'],

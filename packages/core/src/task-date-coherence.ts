@@ -10,11 +10,6 @@ export type TaskDateCoherenceIssue = {
     relatedField: 'dueDate';
 };
 
-export type TaskDateCoherenceResult = {
-    coherent: boolean;
-    issues: TaskDateCoherenceIssue[];
-};
-
 type TaskDateCoherenceInput = Pick<Task, 'dueDate' | 'startTime'>;
 type TaskDateCoherenceContext = { startLocalDay?: string };
 
@@ -23,9 +18,7 @@ const compareStartAfterDue = (task: TaskDateCoherenceInput, context?: TaskDateCo
     const due = safeParseDueDate(task.dueDate);
     if (!start || !due) return false;
 
-
     if (!hasTimeComponent(task.dueDate)) {
-
 
         if (context?.startLocalDay) return context.startLocalDay > task.dueDate!;
         due.setHours(23, 59, 59, 999);
@@ -48,21 +41,9 @@ export const getTaskDateCoherenceIssues = (
     return issues;
 };
 
-export const getTaskDateCoherence = (
-    task: TaskDateCoherenceInput,
-    context?: TaskDateCoherenceContext,
-): TaskDateCoherenceResult => {
-    const issues = getTaskDateCoherenceIssues(task, context);
-    return {
-        coherent: issues.length === 0,
-        issues,
-    };
-};
-
 export const isTaskDateCoherent = (task: TaskDateCoherenceInput, context?: TaskDateCoherenceContext): boolean => (
     getTaskDateCoherenceIssues(task, context).length === 0
 );
-
 
 export const getTaskEditorDateIssueLabel = (
     task: TaskDateCoherenceInput,

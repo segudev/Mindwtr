@@ -49,7 +49,6 @@ export interface SqliteClient {
 
 const SQL_WORD_CHAR = /[A-Za-z0-9_]/;
 
-
 export const splitSqlStatements = (sql: string): string[] => {
     const statements: string[] = [];
     let current = '';
@@ -93,7 +92,6 @@ export const splitSqlStatements = (sql: string): string[] => {
             let j = i + 1;
             while (j < sql.length && SQL_WORD_CHAR.test(sql[j])) j += 1;
             const word = sql.slice(i, j).toUpperCase();
-
 
             if (word === 'CASE' || (word === 'BEGIN' && current.trim() !== '')) {
                 blockDepth += 1;
@@ -185,7 +183,6 @@ const buildSqliteSaveFailureContext = (data: AppData, step: string): Record<stri
     };
 };
 
-
 export { TASK_SQLITE_COLUMNS, TASK_SQLITE_MIGRATION_COLUMNS };
 
 export { PROJECT_SQLITE_COLUMNS, PROJECT_SQLITE_MIGRATION_COLUMNS };
@@ -195,7 +192,6 @@ export { AREA_SQLITE_COLUMNS, AREA_SQLITE_MIGRATION_COLUMNS };
 export { PERSON_SQLITE_COLUMNS, PERSON_SQLITE_MIGRATION_COLUMNS };
 
 const TASK_UPSERT_COLUMNS = TASK_SQLITE_COLUMNS;
-
 
 export const TASK_UPSERT_UPDATE_CLAUSE = `${TASK_SQLITE_COLUMNS
     .filter((column) => column !== 'id')
@@ -231,9 +227,7 @@ export const PERSON_UPSERT_UPDATE_CLAUSE = `${PERSON_SQLITE_COLUMNS
     .join(',\n')}
 WHERE people.rev IS NULL OR people.rev <= excluded.rev`;
 
-
 export { taskToSqliteRow };
-
 
 type TaskRowEntry = { row: unknown[]; fingerprint: string };
 const SAVED_FILTER_UPSERT_COLUMNS = ['id', 'name', 'icon', 'view', 'criteria', 'sortBy', 'sortOrder', 'groupBy', 'createdAt', 'updatedAt', 'deletedAt'];
@@ -248,13 +242,11 @@ const getTaskRowEntry = (task: Task): TaskRowEntry => {
     return entry;
 };
 
-
 export const warmTaskRowEntries = (tasks: readonly Task[], from: number, count: number): number => {
     const end = Math.min(tasks.length, Math.max(0, from) + Math.max(0, count));
     for (let index = Math.max(0, from); index < end; index += 1) getTaskRowEntry(tasks[index]);
     return end;
 };
-
 
 type SqliteSaveRows = Record<'areas' | 'projects' | 'people' | 'sections' | 'tasks', { rows: unknown[][]; fingerprints: string[] }>;
 
@@ -301,7 +293,6 @@ const SEARCH_PROJECT_SELECT = [
 
 let tempIdTableCounter = 0;
 
-
 const READ_ROW_COLUMNS: Record<string, readonly string[]> = {
     tasks: TASK_UPSERT_COLUMNS, projects: PROJECT_UPSERT_COLUMNS, sections: SECTION_UPSERT_COLUMNS,
     areas: AREA_UPSERT_COLUMNS, people: PERSON_UPSERT_COLUMNS, saved_filters: SAVED_FILTER_UPSERT_COLUMNS,
@@ -326,7 +317,6 @@ const TOMBSTONE_KIND_BY_TABLE: Record<SqliteTombstoneTable, EntityTombstoneKind>
     people: 'person',
 };
 
-
 const SQLITE_FOREIGN_KEY_CHILDREN: Partial<Record<SqliteEntityTable, ReadonlyArray<readonly [string, string]>>> =
     ENTITY_FOREIGN_KEY_CHILDREN;
 
@@ -339,7 +329,6 @@ const createTempIdTableName = (table: SqliteEntityTable): string => {
     return `temp_${table}_ids_${timestamp}_${tempIdTableCounter.toString(36)}_${random}`;
 };
 
-
 export function mapSqliteTaskRow(row: Record<string, unknown>): Task {
     const task = taskFromSqliteRow(row);
     task.status = normalizeTaskStatus(row.status);
@@ -347,7 +336,6 @@ export function mapSqliteTaskRow(row: Record<string, unknown>): Task {
     task.relativeStartOffset = normalizeRelativeStartOffset(task.relativeStartOffset);
     return task;
 }
-
 
 export type SqliteRewriteDiagnostic = {
     table: string;
@@ -382,22 +370,18 @@ export type SqliteSaveDataStats = {
     sqlCount: number;
 };
 
-
 export type SqliteReadToken = { readonly epoch: number; readonly generation: number };
 
 export type SqliteStaleOption = { onStale?: () => Error };
 
 export type SqliteReadTable = typeof SQLITE_ENTITY_TABLES[number];
 
-
 const LONG_LOCK_HOLD_MS = 1000;
 
 export type SqliteAdapterOptions = {
 
-
     rejectConcurrentWrites?: boolean;
 };
-
 
 const restoreOmittedSavedFilters = (
     list: readonly SavedFilter[],
@@ -432,32 +416,24 @@ export class SqliteAdapter {
     private rejectConcurrentWrites: boolean;
     private schemaReadyPromise: Promise<void> | null = null;
 
-
     private lastSavedFingerprints: { tables: Map<string, Map<string, string>>; settingsJson: string | null } | null = null;
-
 
     private lastKnownRowVersions: Map<SqliteEntityTable, Map<string, SqliteKnownRowVersion>> | null = null;
 
-
     private lastObservedExternalChangeEpoch: number | undefined;
-    private lastSaveDataStats: SqliteSaveDataStats | null = null;
 
     private writesStarted = 0;
-
 
     private lastReadRows: { tables: Map<string, Record<string, unknown>[]>; settingsJson: string | null; writesStarted: number } | null = null;
 
     private warmedRead: { read: NonNullable<SqliteAdapter['lastReadRows']>; tables: Map<string, Map<string, string>>; table: number; row: number; done: boolean } | null = null;
 
-
     private generation = 0;
-
 
     private rowBaseline: { epoch: number; generation: number; changes: number; rows: [Record<string, unknown>[][], Record<string, unknown> | undefined, Record<string, unknown>[]] } | null = null;
     private readonly readTokens = new WeakMap<object, SqliteReadToken>();
 
     private readonly preparedSaveRows = new WeakMap<AppData, { generation: number; rows: SqliteSaveRows }>();
-
 
     private lockHeld = false;
     private readonly lockWaiters: (() => void)[] = [];
@@ -468,9 +444,7 @@ export class SqliteAdapter {
         this.rejectConcurrentWrites = options.rejectConcurrentWrites === true;
     }
 
-
     get concurrentWritesGuarded(): boolean { return this.rejectConcurrentWrites; }
-
 
     private async acquireLock(): Promise<boolean> {
         if (!this.lockHeld) {
@@ -480,7 +454,6 @@ export class SqliteAdapter {
         await new Promise<void>((resolve) => { this.lockWaiters.push(resolve); });
         return true;
     }
-
 
     private releaseLock(): void {
         const next = this.lockWaiters.shift();
@@ -512,7 +485,6 @@ export class SqliteAdapter {
         }
     }
 
-
     private async outsideLock<T>(work: () => Promise<T>): Promise<T> {
         if (!this.rejectConcurrentWrites) return work();
         this.releaseLock();
@@ -523,13 +495,11 @@ export class SqliteAdapter {
         }
     }
 
-
     protected noteWrite(): void {
         this.generation += 1;
 
         this.rowBaseline = null;
     }
-
 
     async withConnection<T>(work: () => Promise<T>, options?: { write?: boolean }): Promise<T> {
         return this.exclusive('withConnection', async () => {
@@ -538,11 +508,9 @@ export class SqliteAdapter {
         });
     }
 
-
     readTokenOf(data: AppData): SqliteReadToken | undefined {
         return this.readTokens.get(data);
     }
-
 
     *prepareSaveRows(data: AppData): CooperativePass<void> {
         const generation = this.generation;
@@ -550,9 +518,7 @@ export class SqliteAdapter {
         this.preparedSaveRows.set(data, { generation, rows });
     }
 
-
     protected async afterReadNow(_loaded: (table: SqliteReadTable) => number, _settings: AppData['settings']): Promise<void> {}
-
 
     protected invalidateWriteBaselineAfterDirectSQL(): void {
         this.lastSavedFingerprints = null;
@@ -648,7 +614,6 @@ export class SqliteAdapter {
         }
         return expiredTombstones;
     }
-
 
     private async readTotalChanges(): Promise<number> {
         const row = await this.client.get<Record<string, unknown>>('SELECT total_changes() AS changes');
@@ -781,7 +746,6 @@ export class SqliteAdapter {
         const hasAssignedTo = columns.some((column) => column.name === 'assignedTo');
         if (hasChecklist && hasAssignedTo) return false;
 
-
         await this.client.run('DROP TRIGGER IF EXISTS tasks_ai');
         await this.client.run('DROP TRIGGER IF EXISTS tasks_ad');
         await this.client.run('DROP TRIGGER IF EXISTS tasks_au');
@@ -802,7 +766,6 @@ export class SqliteAdapter {
         return true;
     }
 
-
     private async getExistingFtsTriggerNames(): Promise<Set<string>> {
         const names = FTS_MAINTENANCE_TRIGGERS.map((trigger) => trigger.name);
         const placeholders = names.map(() => '?').join(', ');
@@ -821,7 +784,6 @@ export class SqliteAdapter {
             );
             if (hasCurrentTriggers?.applied === 1) {
 
-
                 const existingTriggers = await this.getExistingFtsTriggerNames();
                 const allTriggersPresent = FTS_MAINTENANCE_TRIGGERS.every(
                     (trigger) => existingTriggers.has(trigger.name)
@@ -832,7 +794,6 @@ export class SqliteAdapter {
         }
 
         try {
-
 
             await this.client.run('BEGIN IMMEDIATE');
             try {
@@ -1181,7 +1142,6 @@ export class SqliteAdapter {
         };
     }
 
-
     private mapSavedFilterRow(row: Record<string, unknown>): SavedFilter | null {
         const filter: Record<string, unknown> = { id: row.id };
         for (const column of ['name', 'icon', 'view', 'criteria', 'sortBy', 'sortOrder', 'groupBy', 'createdAt', 'updatedAt', 'deletedAt']) {
@@ -1194,7 +1154,6 @@ export class SqliteAdapter {
     async getData(options?: { rawTasks?: true } & SqliteStaleOption): Promise<AppData & { people: Person[] }> {
         return this.exclusive('getData', () => this.getDataNow(options));
     }
-
 
     protected async getDataNow(options?: { rawTasks?: true } & SqliteStaleOption, captureReadToken = false): Promise<AppData & { people: Person[] }> {
 
@@ -1243,14 +1202,12 @@ export class SqliteAdapter {
             if (!options?.rawTasks) return this.mapTaskRow(row);
             const task = taskFromSqliteRow(row);
 
-
             if (row.recurrence === null) task.recurrence = undefined;
             return task;
         }));
         const projects: Project[] = projectsRows.map((row) => projectFromSqliteRow(row));
         const sections: Section[] = sectionsRows.map((row) => sectionFromSqliteRow(row));
         const nowIso = new Date().toISOString();
-
 
         const areas: Area[] = areasRows.map((row) => areaFromSqliteRow(row, nowIso));
         const people: Person[] = peopleRows.map((row) => personFromSqliteRow(row, nowIso));
@@ -1259,7 +1216,6 @@ export class SqliteAdapter {
         const counts: Record<SqliteReadTable, number> = {
             tasks: tasks.length, projects: projects.length, sections: sections.length, areas: areas.length, people: people.length,
         };
-
 
         const checked = this.afterReadNow !== SqliteAdapter.prototype.afterReadNow;
         if (epoch === undefined || !checked) {
@@ -1277,7 +1233,6 @@ export class SqliteAdapter {
             this.lastObservedExternalChangeEpoch = epoch;
         }
         this.lastReadRows = lastReadRows;
-
 
         this.lastKnownRowVersions = new Map<SqliteEntityTable, Map<string, SqliteKnownRowVersion>>([
             ['tasks', this.knownRowVersionsFromRows(tasksRows)],
@@ -1318,7 +1273,6 @@ export class SqliteAdapter {
         return settings;
     }
 
-
     async readRowBaseline(): Promise<{ ids: Record<SqliteTombstoneTable, string[]>; settings: AppData['settings'] } | null> {
         return this.exclusive('readRowBaseline', () => this.readRowBaselineNow());
     }
@@ -1330,7 +1284,6 @@ export class SqliteAdapter {
         if (await this.readExternalChangeEpoch() !== accepted) return null;
 
         const changes = await this.readTotalChanges();
-
 
         const reused = this.rowBaseline;
         const reuse = reused !== null && reused.epoch === accepted && reused.generation === this.generation && changes === reused.changes;
@@ -1393,7 +1346,6 @@ export class SqliteAdapter {
             return { tasks: [], projects: [] };
         }
 
-
         const ftsQuery = tokens.map((token) => `"${token.replace(/"/g, '""')}"*`).join(' ');
         const runSearch = async (): Promise<SearchResults> => {
             const [taskRows, projectRows] = await Promise.all([
@@ -1420,7 +1372,6 @@ export class SqliteAdapter {
         } catch (error) {
             if (isFts5SyntaxError(error)) {
 
-
                 logWarn('Search failed', { scope: 'sqlite', category: 'fts', error });
                 return { tasks: [], projects: [] };
             }
@@ -1435,19 +1386,13 @@ export class SqliteAdapter {
         }
     }
 
-    getLastSaveDataStats(): SqliteSaveDataStats | null {
-        return this.lastSaveDataStats;
-    }
-
     protected async beforeDataWrite(_data: AppData): Promise<void> {}
 
     protected async beforeCommit(_write: { data: AppData } | { task: Task }): Promise<void> {}
 
-
     protected buildSaveFailureContext(data: AppData, step: string): Record<string, unknown> {
         return buildSqliteSaveFailureContext(data, step);
     }
-
 
     private fingerprintsFromLastRead(): { tables: Map<string, Map<string, string>>; settingsJson: string | null } | null {
         const read = this.lastReadRows;
@@ -1464,10 +1409,8 @@ export class SqliteAdapter {
         return { tables, settingsJson: read.settingsJson };
     }
 
-
     warmReadFingerprints(count: number): boolean {
         const read = this.lastReadRows;
-
 
         if (!read || read.writesStarted !== this.writesStarted || this.lastSavedFingerprints) { this.warmedRead = null; return true; }
         if (this.warmedRead?.read !== read) this.warmedRead = { read, tables: new Map(), table: 0, row: 0, done: false };
@@ -1530,7 +1473,6 @@ export class SqliteAdapter {
         }
     }
 
-
     async saveData(data: AppData, options?: { token?: SqliteReadToken } & SqliteStaleOption): Promise<void> {
         return this.exclusive('saveData', () => this.saveDataNow(data, options));
     }
@@ -1555,13 +1497,11 @@ export class SqliteAdapter {
             throw new Error('SQLite save refused: no read token');
         }
 
-
         const incomingEntityCount = (data.tasks?.length ?? 0)
             + (data.projects?.length ?? 0)
             + (data.sections?.length ?? 0)
             + (data.areas?.length ?? 0)
             + (data.people?.length ?? 0);
-
 
         let previousSave = null as { tables: Map<string, Map<string, string>>; settingsJson: string | null } | null;
 
@@ -1693,7 +1633,6 @@ export class SqliteAdapter {
                 stats.totalRows += rows.length;
                 stats.writtenRows += changedRows.length;
 
-
                 if (
                     changedRows.length >= REWRITE_DIAGNOSTIC_MIN_ROWS
                     && changedRows.length >= rows.length * REWRITE_DIAGNOSTIC_MIN_SHARE
@@ -1709,7 +1648,6 @@ export class SqliteAdapter {
                                 }
                             }
                         } catch {
-
                         }
                     }
                     const purgedIndex = columns.indexOf('purgedAt');
@@ -1748,7 +1686,6 @@ export class SqliteAdapter {
                 }
             };
 
-
             const syncIds = async (table: SqliteEntityTable, ids: string[]): Promise<Record<string, unknown>[]> => {
                 const knownRows = previousKnownRows?.get(table);
                 if (!knownRows) return [];
@@ -1786,7 +1723,6 @@ export class SqliteAdapter {
                          WHERE COALESCE(${table}.deletedAt, '') = '' AND ${observedUnchanged}`
                     ));
                     if (keptLive.length > 0) keptLiveRows.push({ table, count: keptLive.length });
-
 
                     const unreferenced = (SQLITE_FOREIGN_KEY_CHILDREN[table] ?? [])
                         .map(([child, column]) => ` AND NOT EXISTS (SELECT 1 FROM ${child} WHERE ${child}.${column} = ${table}.id)`)
@@ -1900,7 +1836,6 @@ export class SqliteAdapter {
 
             const rawSavedFilters = data.settings?.savedFilters;
 
-
             let storedFilterList: SavedFilter[] | null | undefined;
             const readStoredFilterList = async () => {
                 if (storedFilterList === undefined) {
@@ -1913,7 +1848,6 @@ export class SqliteAdapter {
 
             const filterList = Array.isArray(rawSavedFilters) ? rawSavedFilters : await readStoredFilterList();
             const savedFilters = keepSavedFilters(filterList);
-
 
             const suppliedFilters = new Map((Array.isArray(filterList) ? filterList : []).map((filter) => [filter.id, filter]));
             saveStep = 'saved-filters';
@@ -1936,7 +1870,6 @@ export class SqliteAdapter {
                 { updatedAt: 9 },
             );
             saveStep = 'sync-saved-filter-ids';
-
 
             const keptFilterRows = await syncIds('saved_filters', savedFilters.map((filter) => filter.id));
             const knownFilterVersions = nextKnownRows.get('saved_filters');
@@ -1982,7 +1915,6 @@ export class SqliteAdapter {
             stats.commitMs = Date.now() - commitStartedAt;
             this.lastSavedFingerprints = nextSave;
             this.lastKnownRowVersions = nextKnownRows;
-            this.lastSaveDataStats = stats;
             if (token) this.readTokens.set(data, { epoch: token.epoch, generation: this.generation });
         } catch (error) {
             await this.client.run('ROLLBACK').catch((rollbackError) => {
@@ -2024,7 +1956,6 @@ export class SqliteAdapter {
             });
         }
     }
-
 
     async getCalendarSyncEntry(taskId: string, platform: string): Promise<CalendarSyncEntry | null> {
         return this.exclusive('getCalendarSyncEntry', () => this.getCalendarSyncEntryNow(taskId, platform));

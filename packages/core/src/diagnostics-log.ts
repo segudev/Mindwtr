@@ -1,13 +1,7 @@
-
-
-
 import { getBreadcrumbs } from './log-breadcrumbs';
 import { sanitizeForLog, sanitizeLogContext, sanitizeUrl } from './log-sanitize';
 import type { LogPayload } from './logger';
 import type { AppData } from './types';
-
-
-export const DIAGNOSTICS_LOG_RELATIVE_PATH = 'logs/mindwtr.log';
 
 export const MAX_LOG_FILE_BYTES = 500_000;
 export const ROTATED_LOG_RETAIN_CHARS = 250_000;
@@ -15,7 +9,6 @@ export const ROTATED_LOG_RETAIN_CHARS = 250_000;
 export const LOG_ROTATION_CHECK_INTERVAL = 50;
 
 export type DiagnosticsLogLevel = 'info' | 'warn' | 'error';
-
 
 export type DiagnosticsLogEntry = {
     ts: string;
@@ -26,9 +19,7 @@ export type DiagnosticsLogEntry = {
     context?: Record<string, string>;
 };
 
-
 export type DiagnosticsLogOptions = { force?: boolean };
-
 
 export type DiagnosticsLogClearResult = {
     outcome: 'cleared' | 'alreadyAbsent' | 'unavailable' | 'unconfirmed';
@@ -38,7 +29,6 @@ export const isDiagnosticsLoggingEnabled = (settings: AppData['settings'] | unde
     settings?.diagnostics?.loggingEnabled === true;
 
 export const formatDiagnosticsLogLine = (entry: DiagnosticsLogEntry): string => `${JSON.stringify(entry)}\n`;
-
 
 export function buildDiagnosticsLogEntry(
     level: 'info' | 'warn',
@@ -54,7 +44,6 @@ export function buildDiagnosticsLogEntry(
         context: sanitizeLogContext(context?.extra),
     };
 }
-
 
 export function buildDiagnosticsErrorEntry(
     error: unknown,
@@ -85,7 +74,6 @@ export function buildDiagnosticsErrorEntry(
     };
 }
 
-
 export function buildCoreLogExtra(payload: Pick<LogPayload, 'category' | 'context' | 'error'>): Record<string, unknown> | undefined {
     const extra: Record<string, unknown> = {
         ...(payload.context ?? {}),
@@ -105,7 +93,6 @@ export function buildCoreLogExtra(payload: Pick<LogPayload, 'category' | 'contex
     return Object.keys(extra).length > 0 ? extra : undefined;
 }
 
-
 export function diagnosticsEntryFromLogPayload(payload: LogPayload): DiagnosticsLogEntry {
     const scope = payload.scope ?? 'core';
     const extra = buildCoreLogExtra(payload);
@@ -114,7 +101,6 @@ export function diagnosticsEntryFromLogPayload(payload: LogPayload): Diagnostics
     }
     return buildDiagnosticsLogEntry(payload.level, payload.message, { scope, extra });
 }
-
 
 export type DiagnosticsLogFile = {
 
@@ -138,21 +124,16 @@ export type DiagnosticsLogFile = {
     moveAside?(): Promise<void>;
 };
 
-export type DiagnosticsLog = ReturnType<typeof createDiagnosticsLog>;
-
-
 export function createDiagnosticsLog(options: { isEnabled: () => boolean; files: readonly DiagnosticsLogFile[] }) {
     const { files } = options;
     let writes = 0;
     let queue: Promise<unknown> = Promise.resolve();
-
 
     const serialize = <T>(task: () => Promise<T>): Promise<T> => {
         const run = queue.then(task);
         queue = run.then(() => undefined, () => undefined);
         return run;
     };
-
 
     const trimIfNeeded = async (file: DiagnosticsLogFile, afterAppend: boolean): Promise<void> => {
         if (!file.size || !await file.exists()) return;
@@ -189,7 +170,6 @@ export function createDiagnosticsLog(options: { isEnabled: () => boolean; files:
         writes += 1;
         return path;
     };
-
 
     const first = async <T>(operation: (file: DiagnosticsLogFile) => Promise<T | null>): Promise<T | null> => {
         for (const file of files) {

@@ -49,7 +49,6 @@ export const REPEAT_REMINDER_MAX_OCCURRENCES = 8;
 
 const REPEAT_REMINDER_INTERVAL_SET: ReadonlySet<number> = new Set(REPEAT_REMINDER_INTERVAL_OPTIONS);
 
-
 export function normalizeRepeatReminderMinutes(value: unknown): number | undefined {
     if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
     return REPEAT_REMINDER_INTERVAL_SET.has(value) ? value : undefined;
@@ -153,12 +152,6 @@ function getNextTaskReminderIntent(
     return candidates[0] ?? null;
 }
 
-
-export function getNextScheduledAt(task: Task, now: Date = new Date(), options: ScheduleOptions = {}): Date | null {
-    return getNextTaskReminderIntent(task, now, options)?.scheduledAt ?? null;
-}
-
-
 export function getDueReminderRepeatTimes(task: Task, options: ScheduleOptions = {}): Date[] {
     if (isInactiveTask(task)) return [];
     if (!shouldSendTaskReminders(task, options) || isSingleTaskReminder(task)) return [];
@@ -182,7 +175,6 @@ export function getDueReminderRepeatTimes(task: Task, options: ScheduleOptions =
 }
 
 const REMINDER_NOTIFICATION_TAG_PREFIX = 'mindwtr-reminder:';
-
 
 export function getReminderNotificationTag(key: string): string {
     const base = key.startsWith('task:') ? key.replace(/:(?:r\d+|s?a\d+:-?\d+)$/, '') : key;
@@ -244,23 +236,6 @@ export function getProjectReviewReminderIntent(
     };
 }
 
-export function getUpcomingSchedules(tasks: Task[], now: Date = new Date(), options: ScheduleOptions = {}) {
-    return tasks
-        .map((task) => {
-            const scheduledAt = getNextScheduledAt(task, now, options);
-            return scheduledAt ? { task, scheduledAt } : null;
-        })
-        .filter(Boolean)
-        .sort((a, b) => (a!.scheduledAt.getTime() - b!.scheduledAt.getTime()));
-}
-
-export function isDueWithinMinutes(task: Task, minutes: number, now: Date = new Date(), options: ScheduleOptions = {}): boolean {
-    const next = getNextScheduledAt(task, now, options);
-    if (!next) return false;
-    const diffMs = next.getTime() - now.getTime();
-    return diffMs >= 0 && diffMs <= minutes * 60 * 1000;
-}
-
 export function parseTimeOfDay(value: string | undefined, fallback: { hour: number; minute: number }) {
     if (!value) return fallback;
     const [h, m] = value.split(':');
@@ -271,7 +246,6 @@ export function parseTimeOfDay(value: string | undefined, fallback: { hour: numb
     if (minute < 0 || minute > 59) return fallback;
     return { hour, minute };
 }
-
 
 export function areTaskRemindersEnabled(settings: NotificationSettings): boolean {
     return settings.notificationsEnabled !== false;
@@ -285,11 +259,9 @@ export function areDueDateRemindersEnabled(settings: NotificationSettings): bool
     return areTaskRemindersEnabled(settings) && settings.dueDateNotificationsEnabled !== false;
 }
 
-
 export function isWeeklyReviewReminderEnabled(settings: NotificationSettings): boolean {
     return settings.weeklyReviewEnabled === true;
 }
-
 
 export function hasActiveMobileNotificationFeature(settings: NotificationSettings): boolean {
     return areTaskRemindersEnabled(settings)
@@ -297,7 +269,6 @@ export function hasActiveMobileNotificationFeature(settings: NotificationSetting
         || settings.dailyDigestEveningEnabled === true
         || isWeeklyReviewReminderEnabled(settings);
 }
-
 
 export type DigestTimeSlot = { enabled: boolean; hour: number; minute: number };
 export type WeeklyReviewSlot = DigestTimeSlot & { day: number };
@@ -355,7 +326,6 @@ function nextWeeklyTime(dayOfWeekSundayFirst: number, hour: number, minute: numb
     return next;
 }
 
-
 export function buildReminderNotificationBody(
     task: Task,
     kind: TaskReminderIntentKind,
@@ -375,7 +345,6 @@ export function buildReminderNotificationBody(
     const description = stripMarkdown(task.description || '').trim();
     return description ? `${reminderLabel}\n${description}` : reminderLabel;
 }
-
 
 export type ReminderScheduleRequest = {
     key: string;
@@ -419,24 +388,20 @@ export type ReminderScheduleInput = {
 
     maxOneShotReminders?: number;
 
-
     deliveryWindowTo?: Date;
 };
 
 export type ReminderSchedule = {
 
-
     requests: ReminderScheduleRequest[];
     diagnostics: ReminderScheduleDiagnostics;
 };
-
 
 export function buildReminderSchedule(input: ReminderScheduleInput): ReminderSchedule {
     const { settings, tasks, projects, translations } = input;
     const now = input.now ?? new Date();
     const nowMs = now.getTime();
     const windowToMs = input.deliveryWindowTo?.getTime() ?? Infinity;
-
 
     const trackDiagnostics = input.deliveryWindowTo === undefined;
 
@@ -498,9 +463,7 @@ export function buildReminderSchedule(input: ReminderScheduleInput): ReminderSch
     if (taskRemindersEnabled) {
         for (const task of tasks) {
 
-
             if (!task.dueDate && !task.startTime && !task.reviewAt) continue;
-
 
             if (trackDiagnostics) {
                 const suppressTaskReminders = !shouldSendTaskReminders(task, settings);
@@ -536,7 +499,6 @@ export function buildReminderSchedule(input: ReminderScheduleInput): ReminderSch
                 taskReminderDefault: settings.taskReminderDefault,
                 dateOnlyStartReminderTime: settings.dateOnlyStartReminderTime,
                 dateOnlyDueReminderTime: settings.dateOnlyDueReminderTime });
-
 
             for (const repeat of plan.repeats) {
                 const repeatFireAtMs = repeat.scheduledAt.getTime();
@@ -632,7 +594,6 @@ export function buildReminderSchedule(input: ReminderScheduleInput): ReminderSch
     };
 }
 
-
 export type ReminderDeliveryWindow = {
 
     from: Date;
@@ -640,12 +601,10 @@ export type ReminderDeliveryWindow = {
     to: Date;
 };
 
-
 export function resolveDueReminders(
     input: Omit<ReminderScheduleInput, 'now'>,
     window: ReminderDeliveryWindow,
 ): ReminderScheduleRequest[] {
-
 
     const { requests } = buildReminderSchedule({ ...input, now: window.from, deliveryWindowTo: window.to });
     return requests.filter((request) => (

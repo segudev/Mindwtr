@@ -39,16 +39,13 @@ type ProjectSyncSchemaFixture = {
 
 const schema = schemaFixture as ProjectSyncSchemaFixture;
 
-export const PROJECT_SYNC_SCHEMA_VERSION = schema.schemaVersion;
 export const PROJECT_SYNC_FIELD_SCHEMA: readonly ProjectSyncFieldSpec[] = schema.fields;
 export const PROJECT_SYNC_SCHEMA_FIXTURE: Project = schema.fixture;
-
 
 const PROJECT_SQLITE_COLUMN_ENTRIES = deriveSqliteColumnEntries(PROJECT_SYNC_FIELD_SCHEMA, 'project-sync-schema');
 
 export const PROJECT_SQLITE_COLUMNS: readonly string[] = sqliteColumnsFromEntries(PROJECT_SQLITE_COLUMN_ENTRIES);
 export const PROJECT_SQLITE_MIGRATION_COLUMNS = sqliteMigrationColumnsFromEntries(PROJECT_SQLITE_COLUMN_ENTRIES, 'projects');
-
 
 export const normalizeProjectStatus = (value: unknown): Project['status'] => {
     if (value === 'active' || value === 'someday' || value === 'waiting' || value === 'archived') {
@@ -145,28 +142,6 @@ const projectColumnValues = (project: Project, { repeatAfterCount, repeatAfterUn
 
 export const projectToSqliteRow = (project: Project): unknown[] =>
     sqliteRowFromColumnValues(PROJECT_SQLITE_COLUMNS, projectColumnValues(project, normalizedProjectRepeatInterval(project)));
-
-
-export const PROJECT_SQLITE_LEGACY_ROW_LENGTH = 26;
-
-
-const MONTHLY_PROJECT_SQLITE_ROW_LENGTH = 30;
-
-export const padProjectSqliteCells = (cells: readonly unknown[]): unknown[] | null => {
-    if (cells.length < PROJECT_SQLITE_LEGACY_ROW_LENGTH || cells.length > PROJECT_SQLITE_COLUMNS.length) return null;
-    if (cells.length === MONTHLY_PROJECT_SQLITE_ROW_LENGTH && normalizeProjectRepeatAfterCount(cells[cells.length - 1]) !== undefined) {
-        return [...cells, 'month'];
-    }
-    return [...cells, ...new Array<null>(PROJECT_SQLITE_COLUMNS.length - cells.length).fill(null)];
-};
-
-
-export const projectSqliteCellsFit = (cells: readonly unknown[], project: Project): boolean => {
-    const padded = padProjectSqliteCells(cells);
-    return padded !== null && projectToSqliteRow(project).slice(cells.length)
-        .every((cell, index) => cell === padded[cells.length + index]);
-};
-
 
 export const projectFromSqliteRow = (row: Record<string, unknown>): Project => {
     const orderNumRaw = row.orderNum;

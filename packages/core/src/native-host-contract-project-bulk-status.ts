@@ -1,8 +1,7 @@
-import {  readTasksMoveEnvelope, referenceTasksMoveAuthorityMatches,
+import {
     type NativeReferenceTasksMovePrepared } from './native-host-contract-reference-bulk-status';
 import type { NativeProjectBulkParams } from './native-host-project-task-list';
 import type { ListFilterState } from './list-filter-state';
-import { referenceBatchModules } from './store-reference-batch-modules';
 
 export type NativeProjectTasksMoveStatus = 'inbox' | 'next' | 'waiting' | 'someday' | 'done' | 'reference';
 export type NativeProjectTasksMoveParams = Omit<NativeProjectBulkParams, 'filters' | 'filterSheetOpen'> & {
@@ -17,12 +16,3 @@ export type NativeProjectTasksMovePrepared = Omit<NativeReferenceTasksMovePrepar
 export type NativeProjectTasksMoveEnvelope = { request: NativeProjectTasksMoveRequest; prepared: NativeProjectTasksMovePrepared };
 export type NativeProjectTasksMovePreparation = { kind: 'prepared'; prepared: NativeProjectTasksMovePrepared };
 
-
-referenceBatchModules.projectMove = input => {
-    const prepared = input as NativeProjectTasksMovePrepared;
-    return {
-        validateEnvelope: () => Boolean(readTasksMoveEnvelope({ request: prepared.request, prepared }, 'project')),
-        authorityMatches: data => referenceTasksMoveAuthorityMatches(prepared, data),
-        temporal: { futureBoundary: prepared.futureBoundary, dates: new Map(prepared.dates.map(row => [row.value, row])) },
-    };
-};

@@ -23,7 +23,6 @@ import type {
   TimeEstimateFilterValue,
 } from './types';
 
-
 export type TaskFilterView = 'focus' | 'list';
 
 export type TaskFilterChip = {
@@ -52,11 +51,8 @@ export type TaskFilterSelectionsOptions = {
 
   getProjectLabel?: (projectId: string) => string | undefined;
 
-
   onClear?: () => void;
 };
-
-export type TaskFilterSelections = ReturnType<typeof useTaskFilterSelections>;
 
 type TokenSelection = { included: string[]; excluded: string[] };
 
@@ -74,7 +70,6 @@ const toggleValue = <T,>(current: T[], value: T): T[] => (
 );
 
 const normalize = (value: string | undefined): string => value?.trim().toLowerCase() ?? '';
-
 
 export function taskMatchesFilterSearchQuery(task: Task, searchQueryValue: string): boolean {
   const searchQuery = normalize(searchQueryValue);
@@ -94,7 +89,6 @@ export function taskMatchesFilterSearchQuery(task: Task, searchQueryValue: strin
   const searchable = `${task.title} ${task.description ?? ''}`.toLowerCase();
   return searchable.includes(searchQuery);
 }
-
 
 export function taskMatchesFilterSelections(
   task: Task,
@@ -119,7 +113,6 @@ export function useTaskFilterSelections({
   const [preservedCriteria, setPreservedCriteria] = useState<FilterCriteria>({});
   const [searchQuery, setSearchQuery] = useState('');
 
-
   const [tokenSelection, setTokenSelection] = useState<TokenSelection>(NO_TOKENS);
   const [projectSelection, setProjectSelection] = useState<TokenSelection>(NO_TOKENS);
   const { included: projects, excluded: excludedProjects } = projectSelection;
@@ -142,7 +135,6 @@ export function useTaskFilterSelections({
       setActiveSavedFilterId(null);
     }
   }, [activeSavedFilter, activeSavedFilterId]);
-
 
   useEffect(() => {
     if (!visibility.priority) setPriorities((current) => (current.length > 0 ? [] : current));
@@ -177,7 +169,6 @@ export function useTaskFilterSelections({
   const toggleToken = useCallback((token: string) => {
     forgetPreservedFields('contexts', 'tags', 'excludedContexts', 'excludedTags');
     setActiveSavedFilterId(null);
-
 
     setTokenSelection((current) => {
       if (current.included.includes(token)) {
@@ -290,7 +281,6 @@ export function useTaskFilterSelections({
     onClear?.();
   }, [onClear]);
 
-
   const unbindSaved = useCallback(() => setActiveSavedFilterId(null), []);
 
   const applySaved = useCallback((filter: SavedFilter) => {
@@ -345,7 +335,6 @@ export function useTaskFilterSelections({
     visibility.priority,
     visibility.timeEstimate,
   ]);
-
 
   const criteria = useMemo<FilterCriteria>(() => ({
     ...(activeSavedFilter?.criteria ?? currentCriteria),
@@ -449,7 +438,6 @@ export function useTaskFilterSelections({
       });
     }
     const normalizedLocation = locationQuery.trim();
-
 
     if (visibility.location && normalizedLocation && !activeSavedFilter && !preservedCriteria.locations) {
       result.push({

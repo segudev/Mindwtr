@@ -5,17 +5,12 @@ import {
     type SyncEncryptionKeyCachePort,
     type SyncEncryptionLocalState,
     type SyncEncryptionLocalStatePort,
-    type SyncEncryptionState,
     type SyncEncryptionStatus,
     type SyncEncryptionTransitionKind,
 } from './sync-encryption';
 import {
-    SYNC_ENCRYPTION_LOG_EVENTS,
-    buildSyncEncryptionStateExtra,
-    formatSyncEncryptionDiagnostics,
     syncEncryptionLogMessage,
     type SyncEncryptionLogEvent,
-    type SyncEncryptionStateDecision,
 } from './sync-encryption-diagnostics';
 import type { SyncCryptoKdfParams, SyncKeyMaterial } from './sync-crypto';
 import { base64ToBytes, bytesToBase64 } from './base64-bytes';
@@ -123,26 +118,6 @@ const hexToBytes = (hex: string): Uint8Array => {
     return out;
 };
 
-const backendFromScope = (scope: string | null): string => {
-    if (!scope) return '-';
-    try {
-        const parsed: unknown = JSON.parse(scope);
-        if (Array.isArray(parsed) && typeof parsed[0] === 'string' && parsed[0]) return parsed[0];
-    } catch {
-
-    }
-    return '-';
-};
-
-type SyncEncryptionPosture = {
-    backend: string;
-    activeScope: string | null;
-    state: SyncEncryptionState | 'unknown';
-    hasMaterial: boolean | null;
-    localState: SyncEncryptionLocalState | null;
-    decision: SyncEncryptionStateDecision;
-};
-
 export type SyncEncryptionLogContext = {
     scope: string;
     extra: Record<string, string>;
@@ -162,15 +137,8 @@ export type SyncEncryptionStateStoreDeps = {
     log: SyncEncryptionLogPort;
 };
 
-export type SyncEncryptionMaterialSnapshot = {
-    state: SyncEncryptionLocalState | null;
-    key: Uint8Array | null;
-};
-
 export type SyncEncryptionStateStore = {
     loadSyncEncryptionLocalState(): Promise<SyncEncryptionLocalState | null>;
-
-    reloadSyncEncryptionLocalStateForRecovery(): Promise<SyncEncryptionLocalState | null>;
 
     flushSyncEncryptionLocalState(): Promise<void>;
     syncEncryptionLocalState: SyncEncryptionLocalStatePort;
@@ -188,8 +156,7 @@ export type SyncEncryptionStateStore = {
         extra: Record<string, string>,
         options?: { level?: 'info' | 'warn'; force?: boolean },
     ): Promise<void>;
-    getSyncEncryptionDiagnosticsLines(): Promise<string[]>;
-    logSyncEncryptionDiagnosticsBlock(): Promise<void>;
+
     reset(): void;
 };
 
@@ -219,12 +186,6 @@ export const createSyncEncryptionStateStore = ({
         }
         hydrated = true;
         return cachedLocalState;
-    };
-
-    const reloadSyncEncryptionLocalStateForRecovery = async (): Promise<SyncEncryptionLocalState | null> => {
-        cachedLocalState = null;
-        hydrated = false;
-        return loadSyncEncryptionLocalState();
     };
 
     let pendingLocalStateWrites: Promise<unknown> = Promise.resolve();
@@ -301,43 +262,9 @@ export const createSyncEncryptionStateStore = ({
         return Promise.resolve(written).then(() => undefined, () => undefined);
     };
 
-    const readSyncEncryptionPosture = async (): Promise<SyncEncryptionPosture> => {
-        const activeScope = await readActiveScope();
-        const backend = backendFromScope(activeScope);
-        let localState: SyncEncryptionLocalState | null = null;
-        try {
-            localState = await loadSyncEncryptionLocalState();
-        } catch {
-
-            return {
-                backend,
-                activeScope,
-                state: 'unknown',
-                hasMaterial: null,
-                localState: null,
-                decision: 'blocked-transition',
-            };
-        }
-        let hasMaterial: boolean | null = null;
-        try {
-            hasMaterial = (await getSyncEncryptionMaterial()) !== null;
-        } catch {
-
-            hasMaterial = false;
-        }
-        const state = localState?.state ?? 'off';
-        let decision: SyncEncryptionStateDecision = 'proceed';
-        if (localState?.incompleteTransition) {
-            decision = 'blocked-transition';
-        } else if (isSyncEncryptionStateBlocked(localState, activeScope)) {
-            decision = state === 'remote-plaintext' ? 'blocked-plaintext' : 'blocked-no-key';
-        }
-        return { backend, activeScope, state, hasMaterial, localState, decision };
-    };
-
     return {
         loadSyncEncryptionLocalState,
-        reloadSyncEncryptionLocalStateForRecovery,
+
         flushSyncEncryptionLocalState,
         syncEncryptionLocalState,
         syncEncryptionKeyCache,
@@ -386,38 +313,6 @@ export const createSyncEncryptionStateStore = ({
         },
         logSyncEncryptionEvent,
 
-        getSyncEncryptionDiagnosticsLines: async () => {
-            const posture = await readSyncEncryptionPosture();
-            return formatSyncEncryptionDiagnostics({
-                state: posture.state,
-                hasMaterial: posture.hasMaterial,
-                salt: posture.localState?.discoveredSalt,
-                kdf: posture.localState?.discoveredParams,
-                incompleteTransition: posture.localState?.incompleteTransition,
-                activeScope: posture.activeScope,
-            });
-        },
-
-        logSyncEncryptionDiagnosticsBlock: async () => {
-            const posture = await readSyncEncryptionPosture();
-
-            await logSyncEncryptionEvent(
-                SYNC_ENCRYPTION_LOG_EVENTS.state,
-                buildSyncEncryptionStateExtra({
-                    backend: posture.backend,
-                    trigger: 'manual',
-                    state: posture.state,
-                    hasMaterial: posture.hasMaterial,
-                    salt: posture.localState?.discoveredSalt,
-                    kdf: posture.localState?.discoveredParams,
-                    incompleteTransition: posture.localState?.incompleteTransition,
-                    discoveredScope: posture.localState?.discoveredScope,
-                    activeScope: posture.activeScope,
-                    decision: posture.decision,
-                }),
-                { force: true },
-            );
-        },
         reset: () => {
             cachedLocalState = null;
             hydrated = false;

@@ -1,4 +1,4 @@
-import type { Task, TextDirection } from './types';
+import type { Task } from './types';
 
 const RTL_CHAR_REGEX = /[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]/;
 
@@ -8,11 +8,6 @@ export function detectTextDirection(text: string): 'ltr' | 'rtl' {
 
 export function resolveAutoTextDirection(text: string): 'ltr' | 'rtl' {
     return detectTextDirection(text);
-}
-
-export function resolveTextDirection(text: string, direction?: TextDirection): 'ltr' | 'rtl' {
-    if (direction === 'rtl' || direction === 'ltr') return direction;
-    return resolveAutoTextDirection(text);
 }
 
 export function resolveTaskTextDirection(task: Task): 'ltr' | 'rtl' {

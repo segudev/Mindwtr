@@ -1,6 +1,5 @@
 import { getEnglishI18nValue } from './i18n';
 
-
 export type SettingsSearchPageId =
     | 'main'
     | 'gtd'
@@ -11,7 +10,6 @@ export type SettingsSearchPageId =
     | 'integrations'
     | 'advanced'
     | 'about';
-
 
 export type SettingsSearchEntry = string | { key: string; section?: string };
 
@@ -62,7 +60,6 @@ export const SETTINGS_SEARCH_PAGE_KEYS: Record<SettingsSearchPageId, readonly Se
         { key: 'inboxScheduleEnabled', section: 'inboxProcessing' },
         'taskEditorLayout',
 
-
         { key: 'taskEditorPresentation', section: 'taskEditorLayout' },
     ],
     manage: ['manage', 'manageAreas', 'managePeople', 'manageSomedaySections', 'manageContexts', 'manageTags'],
@@ -90,7 +87,6 @@ export const SETTINGS_SEARCH_PAGE_KEYS: Record<SettingsSearchPageId, readonly Se
         { key: 'cloudUrl', section: 'syncBackend' },
         { key: 'cloudToken', section: 'syncBackend' },
         'calendarFeed',
-
 
         'syncEncryption',
         'syncPreferences',
@@ -144,7 +140,6 @@ export const SETTINGS_SEARCH_PAGE_KEYS: Record<SettingsSearchPageId, readonly Se
     ],
 };
 
-
 export const SETTINGS_SEARCH_PAGE_TITLE_KEYS: Record<SettingsSearchPageId, string> = {
     main: 'settings.general',
     gtd: 'settings.gtd',
@@ -156,7 +151,6 @@ export const SETTINGS_SEARCH_PAGE_TITLE_KEYS: Record<SettingsSearchPageId, strin
     advanced: 'settings.advanced',
     about: 'settings.about',
 };
-
 
 const SEARCH_KEY_I18N_OVERRIDES: Record<string, string> = {
     keybindings: 'keybindings.helpTitle',
@@ -187,17 +181,10 @@ export function getSettingsSearchEntries(pageId: SettingsSearchPageId): Settings
     );
 }
 
-
-export function getSettingsSearchEntryKeys(pageId: SettingsSearchPageId): string[] {
-    return SETTINGS_SEARCH_PAGE_KEYS[pageId].map((entry) => (typeof entry === 'string' ? entry : entry.key));
-}
-
 export const SETTINGS_SEARCH_PAGE_IDS = Object.keys(SETTINGS_SEARCH_PAGE_KEYS) as SettingsSearchPageId[];
-
 
 export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchIndexEntry[] =
     SETTINGS_SEARCH_PAGE_IDS.flatMap((pageId) => getSettingsSearchEntries(pageId));
-
 
 export const SETTINGS_SEARCH_MOBILE_EXCLUSIONS: Record<string, string> = {
     mcpTitle: 'Bundled local MCP server is available in the desktop app only.',
@@ -232,7 +219,6 @@ export const SETTINGS_SEARCH_MOBILE_EXCLUSIONS: Record<string, string> = {
     github: 'No repository link row on mobile\'s About screen.',
 };
 
-
 export type SettingsSearchResult = {
     pageId: SettingsSearchPageId;
     key: string;
@@ -241,10 +227,8 @@ export type SettingsSearchResult = {
     sectionKey?: string;
     sectionTitle?: string;
 
-
     keywords?: readonly string[];
 };
-
 
 export function buildSettingsSearchResults(
     translate: (i18nKey: string) => string | undefined,
@@ -271,7 +255,6 @@ export function buildSettingsSearchResults(
             ...(entry.section ? { sectionKey: entry.section } : {}),
             ...(sectionTitle ? { sectionTitle } : {}),
 
-
             ...(title === pageTitle && pageKeywords[entry.pageId]
                 ? { keywords: pageKeywords[entry.pageId] }
                 : {}),
@@ -280,11 +263,9 @@ export function buildSettingsSearchResults(
     return results;
 }
 
-
 export function formatSettingsSearchPath(result: SettingsSearchResult): string {
     return result.sectionTitle ? `${result.pageTitle} → ${result.sectionTitle}` : result.pageTitle;
 }
-
 
 export function matchSettingsSearchResults(
     results: readonly SettingsSearchResult[],
@@ -313,10 +294,3 @@ export function matchSettingsSearchResults(
         .map((entry) => entry.result);
 }
 
-
-export function getSettingsSearchPageEnglishText(pageId: SettingsSearchPageId): string[] {
-    return getSettingsSearchEntryKeys(pageId)
-        .filter((key) => !(key in SETTINGS_SEARCH_MOBILE_EXCLUSIONS))
-        .map((key) => getEnglishI18nValue(resolveSettingsSearchI18nKey(key)))
-        .filter((value): value is string => Boolean(value && value.trim()));
-}

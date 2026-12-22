@@ -6,7 +6,6 @@ const cloneValue = <T>(value: T): T => {
         try {
             return globalThis.structuredClone(value);
         } catch {
-
         }
     }
     return JSON.parse(JSON.stringify(value)) as T;
@@ -78,9 +77,7 @@ export const createAttachmentDownloadBackoff = (options: AttachmentDownloadBacko
                 }
             }
         },
-        deleteEntry(attachmentId: string): void {
-            backoff.delete(attachmentId);
-        },
+
         clear(): void {
             backoff.clear();
         },

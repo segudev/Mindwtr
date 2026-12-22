@@ -16,14 +16,12 @@ export type SqliteCopyRepairCounts = {
 
 const PLACEHOLDER_TITLE = 'Untitled';
 
-
 const REPAIRED_ROW_AGE_MS = CLOCK_SKEW_THRESHOLD_MS + 1;
 const ENTITY_LISTS = ['tasks', 'projects', 'sections', 'areas', 'people'] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
     typeof value === 'object' && value !== null && !Array.isArray(value)
 );
-
 
 export function repairAppDataForSqlite(
     data: AppData,
@@ -64,7 +62,6 @@ export function repairAppDataForSqlite(
         if (!Number.isFinite(updatedMs)) return row;
         const updatedAt = new Date(updatedMs - REPAIRED_ROW_AGE_MS).toISOString();
         const createdMs = typeof row.createdAt === 'string' ? Date.parse(row.createdAt) : Number.NaN;
-
 
         const createdAt = Number.isFinite(createdMs) && createdMs > updatedMs - REPAIRED_ROW_AGE_MS ? updatedAt : row.createdAt;
         return { ...row, updatedAt, createdAt };
@@ -121,6 +118,3 @@ export function repairAppDataForSqlite(
     return { data: repaired, counts };
 }
 
-export const countSqliteCopyRepairs = (counts: SqliteCopyRepairCounts): number => (
-    Object.values(counts).reduce((total, count) => total + count, 0)
-);

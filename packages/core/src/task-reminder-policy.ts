@@ -18,11 +18,6 @@ export function shouldSendTaskReminders(
     return policy === 'inherit' ? settings.taskReminderDefault !== 'skip' : policy !== 'skip';
 }
 
-
-export function getTaskReminderDefault(settings: Pick<NotificationSettings, 'taskReminderDefault'> = {}): 'send' | 'skip' {
-    return settings.taskReminderDefault === 'skip' ? 'skip' : 'send';
-}
-
 export function isSingleTaskReminder(task: Pick<Task, 'reminderPolicy' | 'suppressMindwtrReminders'>): boolean {
     const policy = getTaskReminderPolicy(task);
     return policy === 'start' || policy === 'due';

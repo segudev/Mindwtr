@@ -1,7 +1,7 @@
 import {
     recordPromptActivity,
     type UserPromptState,
-} from '@mindwtr/core';
+} from '@mindwtr/core/user-prompts';
 
 export const LOCAL_USER_PROMPT_STATE_KEY = 'mindwtr:local-user-prompts:v1';
 
