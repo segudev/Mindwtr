@@ -1061,6 +1061,7 @@ export const en: Record<string, string> = {
         'projects.layoutColumns': 'Columns',
         'projects.projectOrder': 'Project order',
         'projects.sectionReorderFailed': 'Failed to reorder sections.',
+        'projects.archive': 'Archive',
         'projects.archiveFailed': 'Failed to archive project',
         'projects.reactivateFailed': 'Failed to reactivate project',
         'projects.createFailed': 'Failed to create project',
