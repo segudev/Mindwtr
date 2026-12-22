@@ -571,6 +571,9 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     today: (input) => thingsView('today', input),
     upcoming: (input) => thingsView('upcoming', input),
     anytime: (input) => thingsView('anytime', input),
+    area: ({ areaId, ...input }: Omit<Parameters<typeof contract.getThingsListView>[0], 'list'> & { areaId: string }) => (
+        contract.getThingsListView({ ...input, list: `area:${areaId}` })
+    ),
     thingsCapture: (input) => contract.openThingsCapture(input),
     waiting: (input) => contract.getWaitingView(input),
     someday: (input) => contract.getSomedayView(input),

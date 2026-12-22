@@ -9,7 +9,7 @@ import { isStatusListTaskReadOnly } from './menu-views-model';
 import { buildReviewShareText } from './review-views-model';
 import { getPersonOptionNames } from './people';
 import { NATIVE_HOST_CONTRACT_VERSION, NATIVE_HOST_MAX_WINDOW, type NativeHostResult, type NativeListActionResult, type NativeListToast, type NativeProjectDetailFilterView } from './native-host-contract';
-import { THINGS_LISTS, thingsSelectionIds, type NativeThingsList } from './native-host-contract-things';
+import { THINGS_LISTS, thingsSelectionIds } from './native-host-contract-things';
 import type { createInboxViewMethods } from './native-host-contract-inbox-view';
 import {
     fail,
@@ -74,8 +74,8 @@ import {
 import { getBulkTrashConfirmation, type ListConfirmation } from './trash-view-model';
 import type { Area, Project, Task, TaskStatus } from './types';
 
-export type NativeBulkList = NativeThingsList | 'inbox' | 'waiting' | 'someday' | 'reference' | 'done';
-const BULK_LISTS: readonly NativeBulkList[] = [...THINGS_LISTS, 'inbox', 'waiting', 'someday', 'reference', 'done'];
+export type NativeBulkList = typeof THINGS_LISTS[number] | 'area' | 'inbox' | 'waiting' | 'someday' | 'reference' | 'done';
+const BULK_LISTS: readonly NativeBulkList[] = [...THINGS_LISTS, 'area', 'inbox', 'waiting', 'someday', 'reference', 'done'];
 export type NativeBulkWriteList = NativeBulkList | 'project' | 'contexts';
 type BulkWriteScope<L extends string> = { list: L; params?: undefined } | { list: 'project'; params: ProjectBulkParams };
 type ContextsBulkScope = { list: 'contexts'; params: Record<string, unknown> };
@@ -87,6 +87,7 @@ const BULK_READ_SCREENS: Record<NativeBulkReadList, (typeof TASK_LIST_BULK_SCREE
     today: TASK_LIST_BULK_SCREENS.project,
     upcoming: TASK_LIST_BULK_SCREENS.project,
     anytime: TASK_LIST_BULK_SCREENS.project,
+    area: TASK_LIST_BULK_SCREENS.project,
     review: { status: 'all', organize: true, moveToSection: false, removeTags: false },
     contexts: { status: 'all', organize: true, moveToSection: false, removeTags: false },
 };
@@ -385,8 +386,9 @@ export function createBulkActionMethods(deps: BulkActionDeps) {
         if (!isObjectRecord(params) || PARAM_ONLY_KEYS.some((key) => params[key] !== undefined)) {
             return fail('INVALID_INPUT', 'The list view\'s own params are required (filters as returned, no filterEdit or paging)');
         }
-        if (list === 'today' || list === 'upcoming' || list === 'anytime') {
-            const ids = thingsSelectionIds(list, params);
+        if (list === 'today' || list === 'upcoming' || list === 'anytime' || list === 'area') {
+            const { areaId, ...folds } = params;
+            const ids = thingsSelectionIds(list === 'area' ? `area:${areaId}` : list, list === 'area' ? folds : params);
             if (!ids) return fail('INVALID_INPUT', 'Invalid Things selection parameters');
             return { ok: true, value: { revision: selectAllRevision(ids), rows: ids.map(id => ({ id, readOnly: false })) } };
         }

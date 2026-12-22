@@ -1,20 +1,31 @@
 import { isAreaFilterSelectionActive, resolveAreaFilterSelection, taskMatchesAreaFilterSelection } from './area-filter';
+import { themeAccentDisplayColor } from './color-constants';
 import { filterCalendarEventsForAreas } from './external-calendar-ingestion';
-import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult, type NativeTaskRow } from './native-host-contract';
+import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult, type NativeListedProjectRow, type NativeTaskRow } from './native-host-contract';
 import { readCalendarFeed, type NativeCalendarFeed } from './native-host-contract-calendar';
 import { fail, isObjectRecord, isPaging, isText, paramsKey, type MenuViewDeps, type PageInput } from './native-host-contract-menu-views';
 import type { createQuickCaptureMethods, NativeQuickCaptureView } from './native-host-contract-quick-capture';
 import { createQuickCaptureOptions, resolveQuickCaptureDefaultAreaId } from './quick-capture-model';
 import { isProjectedRecurringTask } from './recurrence';
 import { useTaskStore } from './store';
-import { getThingsCreateDefaults, getThingsUpcomingDay } from './things-lists';
-import { buildThingsListContent, buildThingsListViewModel, type ThingsListContent, type ThingsListInput } from './things-lists-model';
+import type { TaskRowMetaInput } from './task-row-meta';
+import { getThingsAreaId, getThingsCreateDefaults, getThingsUpcomingDay } from './things-lists';
+import { buildThingsListContent, buildThingsListViewModel, type ThingsGroup, type ThingsListContent, type ThingsListInput } from './things-lists-model';
+import type { Area, Project, Task } from './types';
 
 export const THINGS_LISTS = ['today', 'upcoming', 'anytime'] as const;
-export type NativeThingsList = typeof THINGS_LISTS[number];
+export type NativeThingsList = typeof THINGS_LISTS[number] | `area:${string}`;
 
-type ThingsDeps = Pick<MenuViewDeps, 'readiness' | 'revision' | 't' | 'formatDate' | 'rows'>
-    & Pick<ReturnType<typeof createQuickCaptureMethods>, 'getQuickCaptureView'>;
+export type NativeThingsArea = { id: string; name: string; color: string | null; icon: string | null };
+
+type RowContext = Pick<TaskRowMetaInput, 'hideProjectMeta' | 'hideAreaMeta' | 'hideStartedDay'>;
+
+type ThingsDeps = Pick<MenuViewDeps, 'readiness' | 'revision' | 't' | 'formatDate'>
+    & Pick<ReturnType<typeof createQuickCaptureMethods>, 'getQuickCaptureView'> & {
+        rows: (tasks: readonly { task: Task; context: RowContext }[], now: Date) => NativeTaskRow[];
+        projectRow: (now: Date) => (project: Project) => NativeListedProjectRow;
+        themePreset: () => string | undefined;
+    };
 
 type ThingsItem = { groupId: string; day: string | null } & (
     | { type: 'task'; row: NativeTaskRow }
@@ -28,6 +39,7 @@ type ThingsView = {
     groupBy: string;
     validUntil: number;
     total: number;
+    area: (NativeThingsArea & { projects: NativeListedProjectRow[] }) | null;
     items: ThingsItem[];
     groups: {
         id: string; kind: string; key: string; title: string; start: number; count: number; collapsed: boolean;
@@ -36,14 +48,29 @@ type ThingsView = {
     }[];
 };
 
-const isList = (value: unknown): value is NativeThingsList => THINGS_LISTS.some(list => list === value);
+export const toNativeThingsArea = (area: Area, themePreset: string | undefined): NativeThingsArea => ({
+    id: area.id,
+    name: area.name,
+    color: area.color ? themeAccentDisplayColor(area.color, themePreset) : null,
+    icon: area.icon ?? null,
+});
 
-function listInput(list: NativeThingsList, now: Date, feed?: NonNullable<ReturnType<typeof readCalendarFeed>>): ThingsListInput {
+const isList = (value: unknown): value is NativeThingsList => (
+    THINGS_LISTS.some(list => list === value) || (isText(value) && Boolean(getThingsAreaId(value as NativeThingsList)))
+);
+
+const rowContext = (list: NativeThingsList, group: Pick<ThingsGroup, 'kind'>): RowContext => ({
+    hideProjectMeta: group.kind === 'project',
+    hideAreaMeta: group.kind === 'area' || getThingsAreaId(list) !== undefined,
+    hideStartedDay: list === 'today',
+});
+
+export function listInput(list: NativeThingsList, now: Date, feed?: NonNullable<ReturnType<typeof readCalendarFeed>>): ThingsListInput {
     const state = useTaskStore.getState();
     const areas = state.areas;
     const selection = resolveAreaFilterSelection(state.settings.filters, areas);
     const areaById = new Map(areas.map(area => [area.id, area]));
-    const tasks = isAreaFilterSelectionActive(selection)
+    const tasks = getThingsAreaId(list) === undefined && isAreaFilterSelectionActive(selection)
         ? state._allTasks.filter(task => taskMatchesAreaFilterSelection(task, selection, state._projectsById, areaById))
         : state._allTasks;
     const events = feed && filterCalendarEventsForAreas(feed.events, feed.calendars, selection, areas);
@@ -98,12 +125,14 @@ export function createThingsMethods(deps: ThingsDeps) {
             }
             const t = deps.t();
             const formatDate = deps.formatDate();
+            const { areas, _tasksById: tasks } = useTaskStore.getState();
+            const area = areas.find(({ id, deletedAt }) => id === getThingsAreaId(input.list) && !deletedAt);
             const view = buildThingsListViewModel({
                 ...cached.input, offset: input.offset, limit: input.limit, t, formatDate,
             }, cached.content);
-            const tasks = useTaskStore.getState()._tasksById;
             const rows = deps.rows(view.groups.flatMap(group => group.items
-                .filter(item => !item.isProjection).map(item => tasks.get(item.id)!)), now);
+                .filter(item => !item.isProjection)
+                .map(item => ({ task: tasks.get(item.id)!, context: rowContext(input.list, group) }))), now);
             let row = 0;
             const items: ThingsItem[] = [];
             const groups = view.groups.map(group => {
@@ -127,7 +156,9 @@ export function createThingsMethods(deps: ThingsDeps) {
                 };
             });
             return { ok: true, value: {
-                version: NATIVE_HOST_CONTRACT_VERSION, revision, title: view.title, groupBy: input.list, validUntil: view.validUntil, total: view.total, groups, items,
+                version: NATIVE_HOST_CONTRACT_VERSION, revision, title: view.title, groupBy: input.list, validUntil: view.validUntil, total: view.total,
+                area: area ? { ...toNativeThingsArea(area, deps.themePreset()), projects: cached.content.projects.map(deps.projectRow(now)) } : null,
+                groups, items,
             } };
         },
 
@@ -140,7 +171,7 @@ export function createThingsMethods(deps: ThingsDeps) {
             const defaults = getThingsCreateDefaults(input.list, new Date());
             if (defaults?.status !== 'next') return fail('INVALID_INPUT', 'This list cannot create a task');
             const { settings, areas, projects } = useTaskStore.getState();
-            const options = createQuickCaptureOptions({ projects, defaultAreaId: resolveQuickCaptureDefaultAreaId(settings, areas) });
+            const options = createQuickCaptureOptions({ projects, defaultAreaId: defaults.areaId ?? resolveQuickCaptureDefaultAreaId(settings, areas) });
             return deps.getQuickCaptureView({ text: '', options: { ...options, status: defaults.status, startTime: defaults.startTime ?? null } });
         },
     };

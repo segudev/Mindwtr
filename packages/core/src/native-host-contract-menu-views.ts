@@ -33,8 +33,8 @@ import {
     type SomedayGroupBy,
     type StatusListKind,
 } from './menu-views-model';
+import type { NativeThingsHome } from './native-host-contract-things-home';
 import { buildMoreMenuModel, type MoreMenuItem, type MoreMenuModel } from './more-menu-model';
-import { themeDescriptor } from './theme-scheme';
 import {
     NATIVE_HOST_CONTRACT_VERSION,
     NATIVE_HOST_MAX_WINDOW,
@@ -96,6 +96,7 @@ export type MenuViewDeps = {
     formatDate: () => DateFormatter;
 
     rows: (tasks: readonly Task[], now: Date) => NativeTaskRow[];
+    home: (now: Date) => NativeThingsHome;
     requestIdPattern: RegExp;
 };
 
@@ -114,7 +115,7 @@ export type NativeSomedayMoveResult =
     }
     | NativeMenuViewRefusal;
 
-export type NativeMoreMenu = Omit<MoreMenuModel, 'savedSearches'> & {
+export type NativeMoreMenu = Omit<MoreMenuModel, 'savedSearches'> & NativeThingsHome & {
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
     revision: string;
     savedSearches: NativeWindow<MoreMenuItem>;
@@ -556,7 +557,6 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
             quickAccessView: settings.appearance?.mobileQuickAccessView,
             savedSearches: settings.savedSearches,
             t: deps.t(),
-            themePreset: themeDescriptor(settings.theme)?.statusPreset ?? null,
         });
         return { revision: deps.revision(now), now, data, collections: { savedSearches: data.savedSearches } };
     };
@@ -813,6 +813,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                     version: NATIVE_HOST_CONTRACT_VERSION,
                     revision: built.revision,
                     ...built.data,
+                    ...deps.home(built.now),
                     savedSearches: firstWindow(built.data.savedSearches),
                 },
             };

@@ -717,6 +717,7 @@ export const en: Record<string, string> = {
         'things.fullSearch': 'Continue Search',
         'things.inbox': 'Inbox',
         'things.agenda': 'Today',
+        'things.home': 'Home',
         'things.calendar': 'Upcoming',
         'things.next': 'Anytime',
         'things.someday': 'Someday',
