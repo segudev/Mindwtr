@@ -16,7 +16,7 @@ import { useLocalDayKey } from '../../hooks/useLocalDayKey';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { InlineEdit } from './InlineEdit';
 import { ProjectPie, ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
-import { canMoveTo, desktopList, headingDragType, moveListTasks, saveListChange, scheduleListTasks } from './things-lists';
+import { canMoveTo, desktopList, headingDragType, moveHeading, moveListTasks, scheduleListTasks } from './things-lists';
 import { fadeOnRemove } from './things-motion';
 import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 
@@ -139,8 +139,7 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
         if (heading && selectedProject && id.startsWith('project:')) {
             e.preventDefault();
             endDrag();
-            void saveListChange(() => useTaskStore.getState().transferSection(selectedProject, heading,
-                { kind: 'move', destination: id.slice(8) }), label('headingFailed'));
+            void moveHeading(selectedProject, heading, id.slice(8), label('headingFailed'));
             return;
         }
         const ids = getDraggedTaskIds(e.dataTransfer);

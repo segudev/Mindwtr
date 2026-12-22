@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { undoTaskCompletion, type Task } from '@mindwtr/core';
+import { createTaskCancellationUndo, undoTaskCompletion, type Task } from '@mindwtr/core';
 import { reportError } from '../../lib/report-error';
 import { getTaskCompletionLingerMs } from '../../lib/task-completion-linger';
 
@@ -124,7 +124,12 @@ export function useLingeringTasks(tasks: Task[], listKey: string) {
         live: (task: Task) => before.get(task.id) === task ? tasks.find(({ id }) => id === task.id) ?? task : task,
         undo: (id: string) => {
             const task = before.get(id);
-            return task && (() => void undoTaskCompletion(id, task.status, task.isFocusedToday === true)
+            const expected = task && tasks.find(item => item.id === id);
+            if (task && expected?.cancelledAt) {
+                const restore = createTaskCancellationUndo(task, expected.cancelledAt);
+                return () => void restore().catch(error => reportError('Failed to undo cancellation', error));
+            }
+            return task && (() => void undoTaskCompletion(id, task.status, task.isFocusedToday === true, { expected })
                 .catch(error => reportError('Failed to undo task completion', error)));
         },
     };

@@ -1,9 +1,9 @@
 import {
-    DEFAULT_PROJECT_COLOR, flushPendingSave, getTaskReminderPolicy, getThingsMovePatch, getThingsWhenPatch, THINGS_NEW_TASK, useTaskStore,
-    type StoreActionResult, type Task, type ThingsDestination, type ThingsList, type ThingsWhen,
+    createTaskCancellationUndo, prepareSectionMoveToProject, runStoreCommand, undoTaskCompletion, DEFAULT_PROJECT_COLOR, flushPendingSave, getTaskReminderPolicy, getThingsMovePatch, getThingsWhenPatch, THINGS_NEW_TASK, useTaskStore,
+    type Project, type StoreActionResult, type TranslateFn, type Task, type ThingsDestination, type ThingsList, type ThingsWhen,
 } from '@mindwtr/core';
 import { useUiStore } from '../../store/ui-store';
-import { registerUndoableAction } from '../../lib/undo-registry';
+import { registerUndoableAction, showUndoToast } from '../../lib/undo-registry';
 
 export const headingDragType = 'application/x-mindwtr-heading';
 
@@ -50,7 +50,7 @@ function writeChanges(changes: Change[]) {
 }
 
 export async function updateListTasks(
-    ids: string[], patch: (task: Task) => Partial<Task> | undefined, failure: string, todayOrder?: string[],
+    ids: string[], patch: (task: Task) => Partial<Task> | undefined, failure: string, todayOrder?: string[], createdProject?: Project,
 ) {
     const store = useTaskStore.getState();
     const changes: Change[] = [];
@@ -62,7 +62,7 @@ export async function updateListTasks(
     }
     if (changes.length && !await saveListChange(() => writeChanges(changes), failure)) return;
     if (todayOrder) await saveListChange(() => store.reorderThingsToday(todayOrder), failure);
-    registerListUndo(todayOrder ? store._allTasks : ids.map(id => store._tasksById.get(id)!), changes, failure);
+    registerListUndo(todayOrder ? store._allTasks : ids.map(id => store._tasksById.get(id)!), changes, failure, undefined, createdProject);
 }
 
 const scheduleFields: (keyof Task)[] = [
@@ -85,7 +85,7 @@ export async function saveTaskOrder(
     }
 }
 
-function registerListUndo(before: Task[], changes: Change[], failure: string, orderFields: (keyof Task)[] = ['focusOrder']) {
+function registerListUndo(before: Task[], changes: Change[], failure: string, orderFields: (keyof Task)[] = ['focusOrder'], createdProject?: Project) {
     const after = useTaskStore.getState()._tasksById;
     const byId = new Map(changes.map(change => [change.id, change.updates]));
     const undo: Change[] = [];
@@ -110,20 +110,34 @@ function registerListUndo(before: Task[], changes: Change[], failure: string, or
                 (Object.keys(updates) as (keyof Task)[]).some(key => task[key] !== expected[key]);
         });
         if (changedAgain) useUiStore.getState().showToast(failure, 'error');
-        else void saveListChange(() => writeChanges(undo), failure);
+        else void saveListChange(async () => {
+            const result = await writeChanges(undo);
+            if (!result.success || !createdProject) return result;
+            return runStoreCommand(async () => {
+                const state = useTaskStore.getState();
+                const id = createdProject.id;
+                if (state._projectsById.get(id) !== createdProject || state._allTasks.some(task => task.projectId === id)
+                    || state._allSections.some(section => section.projectId === id)) return result;
+                return state.deleteProject(id);
+            });
+        }, failure);
     });
 }
 
 export async function createProjectAndMove(ids: string[], name: string, failure: string) {
     const store = useTaskStore.getState();
     if (!ids.length || ids.some(id => !store._tasksById.has(id) || store._tasksById.get(id)?.deletedAt)) return;
-    let projectId: string | undefined;
+    let target: Project | undefined;
     const created = await saveListChange(async () => {
         const project = await store.addProject(name, DEFAULT_PROJECT_COLOR);
         if (!project) return { success: false, error: useTaskStore.getState().error || failure };
-        projectId = project.id;
+        target = project;
     }, failure);
-    if (created && projectId) await moveListTasks(ids, `project:${projectId}`, failure);
+    if (!created || !target) return;
+    const destination = `project:${target.id}` as const;
+    const now = new Date();
+    await updateListTasks(ids, task => getThingsMovePatch(destination, task, now), failure, undefined,
+        store._projectsById.has(target.id) ? undefined : target);
 }
 
 export function moveListTasks(ids: string[], destination: ThingsDestination | undefined, failure: string, sectionId?: string) {
@@ -144,4 +158,39 @@ export function scheduleListTasks(ids: string[], value: ThingsWhen, failure: str
     const now = new Date();
     const { settings } = useTaskStore.getState();
     return updateListTasks(ids, task => getThingsWhenPatch(value, task, now, settings), failure);
+}
+
+export async function moveHeading(source: string, id: string, destination: string, failure: string) {
+    return saveListChange(async () => {
+        const store = useTaskStore.getState();
+        const plan = prepareSectionMoveToProject(store, id, destination);
+        if (!plan.ok || plan.command.sourceProjectId !== source) return { success: false };
+        const result = await store.moveSectionToProject(plan.command);
+        if (!result.success) return { success: false };
+        registerUndoableAction(() => void saveListChange(() => store.undoMoveSectionToProject(result.receipt), failure));
+    }, failure);
+}
+
+export async function completeListSelection(tasks: Task[], failure: string) {
+    const store = useTaskStore.getState();
+    if (tasks.some(task => store._tasksById.get(task.id) !== task)) return;
+    if (!await saveListChange(() => store.batchMoveTasks(tasks.map(task => task.id), 'done'), failure)) return;
+    const completed = useTaskStore.getState()._tasksById;
+    registerUndoableAction(() => void saveListChange(async () => {
+        for (const task of tasks) {
+            const expected = completed.get(task.id);
+            if (expected?.status === 'done' && useTaskStore.getState()._tasksById.get(task.id) === expected)
+                await undoTaskCompletion(task.id, task.status, !!task.isFocusedToday, { expected });
+        }
+    }, failure));
+}
+
+export async function cancelListTask(id: string, t: TranslateFn) {
+    const store = useTaskStore.getState();
+    const before = store._tasksById.get(id);
+    if (!before || before.status === 'archived' || before.status === 'done') return;
+    const failure = t('common.error');
+    if (!await saveListChange(() => store.cancelTask(id), failure)) return;
+    const undo = createTaskCancellationUndo(before, useTaskStore.getState()._tasksById.get(id)?.cancelledAt);
+    showUndoToast(t('task.cancelled'), () => void saveListChange(undo, failure), t);
 }

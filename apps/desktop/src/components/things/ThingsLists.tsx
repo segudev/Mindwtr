@@ -32,7 +32,7 @@ import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 import { ThingsComposer } from './ThingsComposer';
 import { ThingsMove } from './ThingsMove';
 import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
-import { createProjectAndMove, desktopList, headingDragType, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
+import { cancelListTask, completeListSelection, moveHeading, createProjectAndMove, desktopList, headingDragType, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
 import { fadeOnRemove, useLingeringTasks, useListMotion } from './things-motion';
 import { useThingsEvents } from './useThingsEvents';
 import { useTaskListScope } from '../views/list/task-list-scope';
@@ -410,7 +410,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             else if (cmd && !e.shiftKey && key === 'd' && selected)
                 act = () => void duplicateTaskAndReveal(selected, { t });
             else if (e.metaKey && e.altKey && !e.shiftKey && key === 'k' && selected && !logged)
-                act = () => void useTaskStore.getState().cancelTask(selected.id);
+                act = () => void cancelListTask(selected.id, t);
             else if (cmd && key === 'n' && !e.shiftKey && !logged) act = () => beginBelowSelection();
             else if (cmd && e.shiftKey && key === 'n' && project) act = () => beginBelowSelection(true);
             else if (cmd && !e.shiftKey && key === 's' && selected && !logged) act = () => setPopover('when');
@@ -421,12 +421,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                     setExtraIds(new Set(ordered.map((task) => task.id)));
                 };
             else if (cmd && key === 'k' && selection.length > 1 && !logged)
-                act = () => {
-                    void useTaskStore.getState().batchMoveTasks(
-                        selection.map((task) => task.id),
-                        'done',
-                    );
-                };
+                act = () => void completeListSelection(selection, t('bulk.moveFailed'));
             else if (cmd && ['arrowup', 'arrowdown'].includes(key) && selected && !logged)
                 act = () => {
                     const group = groups.find((g) => g.tasks.includes(selected));
@@ -540,11 +535,13 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         saving.current = true;
         setBusy(true);
         try {
+            if (action === 'move') {
+                if (await moveHeading(project.id, id, destination ?? '', label('headingFailed'))) setHeadingMenu(undefined);
+                return;
+            }
             const saved = await saveListChange(async () => {
                 if (action === 'delete') return store.deleteSection(id);
-                const result = await store.transferSection(project.id, id, action === 'move'
-                    ? { kind: 'move', destination: destination ?? '' }
-                    : { kind: action });
+                const result = await store.transferSection(project.id, id, { kind: action });
                 if (result.success) return result;
                 if (result.reason === 'duplicate') return { success: false, error: label('duplicateProject') };
                 if (result.reason === 'save-failed') return { success: false, error: t('persistence.failureMessage') };

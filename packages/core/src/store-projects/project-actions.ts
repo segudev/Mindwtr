@@ -272,9 +272,15 @@ const nextProjectRun = (state: TaskStore, source: Project, now: string, deviceId
     const count = normalizeProjectRepeatAfterCount(source.repeatAfterCount);
     const unit = normalizeProjectRepeatAfterUnit(source.repeatAfterUnit);
     if (!count || !unit) return null;
+    let generation = source.id;
     const nextId = (kind: string, sourceId: string, ownerId?: string) =>
-        generateDeterministicUUID(JSON.stringify(['repeat-project', source.id, kind, sourceId, ownerId]));
-    if (state._allProjects.some(project => project.id === nextId('project', source.id))) return null;
+        generateDeterministicUUID(JSON.stringify(['repeat-project', generation, kind, sourceId, ownerId]));
+    let existing = state._projectsById.get(nextId('project', source.id));
+    while (existing?.deletedAt) {
+        generation = existing.id;
+        existing = state._projectsById.get(nextId('project', source.id));
+    }
+    if (existing) return null;
 
     const { tasks, sections } = projectLifecycleScopeRows(state, source.id);
     const steps = tasks.filter(task => !task.deletedAt && !task.cancelledAt

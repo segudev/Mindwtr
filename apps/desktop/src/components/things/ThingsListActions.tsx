@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Ban, CalendarDays, Check, Copy, Flag, FolderInput, Link, Pencil, Plus, Repeat, Tag, Trash2 } from 'lucide-react';
 import {
-    buildEntityOpenUrl, collectProjectTaskLinks, DEFAULT_PROJECT_COLOR, isTaskActionable, mergeTagRules,
+    buildEntityOpenUrl, collectProjectTaskLinks, DEFAULT_PROJECT_COLOR, finishThingsProject, isTaskActionable, mergeTagRules,
     normalizeProjectRepeatAfterUnit, PROJECT_REPEAT_MAX_COUNT, PROJECT_REPEAT_UNITS, setTagRule,
     undoProjectDelete, updateSettingsFromLatest, useTaskStore, type Area, type Project, type StoreActionResult,
 } from '@mindwtr/core';
@@ -66,8 +66,12 @@ export function ThingsListActions({ target, onClose, onCreated, onDeleted, onRen
     };
     const finish = (cancel: boolean) => {
         if (!project) return;
-        void save(() => cancel ? store.cancelProject(id) : store.updateProject(id, { status: 'archived' }, 'complete'),
-            () => store.updateProject(id, { status: project.status }));
+        void save(async () => {
+            const result = await finishThingsProject(project, cancel);
+            const undo = result.undo;
+            if (undo) registerUndoableAction(() => void saveListChange(undo, failure));
+            return result;
+        });
     };
     const remove = async () => {
         const detachedProjects = project ? [] : store._allProjects.filter(p => p.areaId === id && !p.deletedAt).map(p => p.id);
