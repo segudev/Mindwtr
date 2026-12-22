@@ -4,7 +4,7 @@ import {
     flushPendingSave, getThingsDay, getThingsWhenPatch, resetForTests, setStorageAdapter, useTaskStore,
 } from '@mindwtr/core';
 import { takeUndoableAction } from '../../lib/undo-registry';
-import { moveListTasks, saveTaskOrder, updateListTasks } from './things-lists';
+import { createProjectAndMove, moveListTasks, saveTaskOrder, updateListTasks } from './things-lists';
 
 const initialState = useTaskStore.getState();
 const task = (id: string) => useTaskStore.getState()._tasksById.get(id)!;
@@ -113,4 +113,21 @@ it('moves a project between siblings, across areas and out of an area with order
     await undo();
     expect(areas()).toEqual([areaId, other]);
     expect(ids(areaId)).toEqual([a, b]);
+});
+
+it('moves the full selection into a heading or new project and undoes task placement', async () => {
+    const { addProject, addSection, addTask } = useTaskStore.getState();
+    const project = (await addProject('Work', '#444444'))!.id;
+    const section = (await addSection(project, 'Review'))!.id;
+    const ids = await Promise.all(['One', 'Two'].map(async name => (await addTask(name, { status: 'inbox' })).id!));
+    await moveListTasks(ids, `project:${project}`, 'move', section);
+    for (const id of ids) expect(task(id)).toMatchObject({ projectId: project, sectionId: section, status: 'next' });
+    await createProjectAndMove(ids, 'Another', 'move');
+    const created = useTaskStore.getState()._allProjects.find(row => row.title === 'Another')!;
+    for (const id of ids) {
+        expect(task(id).projectId).toBe(created.id);
+        expect(task(id).sectionId).toBeUndefined();
+    }
+    await undo();
+    for (const id of ids) expect(task(id)).toMatchObject({ projectId: project, sectionId: section });
 });

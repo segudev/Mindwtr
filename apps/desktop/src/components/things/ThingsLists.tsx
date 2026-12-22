@@ -29,7 +29,7 @@ import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 import { ThingsComposer } from './ThingsComposer';
 import { ThingsMove } from './ThingsMove';
 import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
-import { desktopList, headingDragType, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
+import { createProjectAndMove, desktopList, headingDragType, moveListTasks, saveListChange, saveTaskOrder, scheduleListTasks, updateListTasks } from './things-lists';
 import { useThingsEvents } from './useThingsEvents';
 import { useTaskListScope } from '../views/list/task-list-scope';
 
@@ -501,9 +501,12 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         }
     };
     const destinations = popover === 'move' && (
-        <ThingsMove onMove={id => {
+        <ThingsMove onCreate={name => {
             closeMenu();
-            void moveListTasks(selectedIds, desktopList(id), t('bulk.moveFailed'));
+            void createProjectAndMove(selectedIds, name, t('bulk.moveFailed'));
+        }} onMove={(id, sectionId) => {
+            closeMenu();
+            void moveListTasks(selectedIds, desktopList(id), t('bulk.moveFailed'), sectionId);
         }} />
     );
     const renderComposer = () =>
