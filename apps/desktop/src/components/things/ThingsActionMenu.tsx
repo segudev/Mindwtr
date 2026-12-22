@@ -34,6 +34,7 @@ export function ThingsActionMenu({ anchor, label, onClose, children }: Props) {
 
     useLayoutEffect(() => {
         const dismiss = (event: Event) => {
+            if (event.target instanceof Element && event.target.closest('[data-things-date-popover]')) return;
             if (event.target instanceof Node && menu.current?.contains(event.target)) return;
             if (event.type === 'pointerdown' && anchor.trigger.matches('[aria-haspopup="menu"]')
                 && event.target instanceof Node && anchor.trigger.contains(event.target)) return;
@@ -57,7 +58,8 @@ export function ThingsActionMenu({ anchor, label, onClose, children }: Props) {
             aria-label={label}
             onContextMenu={(event) => event.preventDefault()}
             onKeyDown={(event) => {
-                if (event.target instanceof HTMLInputElement && event.key !== 'Escape') return;
+                if (event.target instanceof Element && event.target.closest('[data-things-date-popover]')) return;
+                if ((event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) && event.key !== 'Escape') return;
                 const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Tab'];
                 if (!keys.includes(event.key)) return;
                 event.preventDefault();

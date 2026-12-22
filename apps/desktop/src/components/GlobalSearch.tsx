@@ -53,6 +53,7 @@ interface GlobalSearchProps {
 
 
     defaultIncludeCompleted?: boolean;
+    fromQuickFind?: boolean;
 }
 
 export type OpenGlobalSearchDetail = {
@@ -62,7 +63,7 @@ export type OpenGlobalSearchDetail = {
 
 export const resolveGlobalSearchTaskView = resolveTaskNavigationView;
 
-export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: GlobalSearchProps) {
+export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false, fromQuickFind = false }: GlobalSearchProps) {
     const dialogTitleId = useId();
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -149,7 +150,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+            if (!fromQuickFind && (e.metaKey || e.ctrlKey) && e.key === 'k') {
                 e.preventDefault();
                 if (isOpenRef.current) setIsOpen(false);
                 else openSearch();
@@ -162,7 +163,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [openSearch]);
+    }, [openSearch, fromQuickFind]);
 
     useEffect(() => {
         const handleOpen: EventListener = (event) => {
@@ -171,9 +172,10 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: Gl
                 : {};
             openSearch(detail);
         };
-        window.addEventListener('mindwtr:open-search', handleOpen);
-        return () => window.removeEventListener('mindwtr:open-search', handleOpen);
-    }, [openSearch]);
+        const eventName = fromQuickFind ? 'mindwtr:full-search' : 'mindwtr:open-search';
+        window.addEventListener(eventName, handleOpen);
+        return () => window.removeEventListener(eventName, handleOpen);
+    }, [openSearch, fromQuickFind]);
 
 
     useEffect(() => {

@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import {
+    translate,
     taskDraftToChangedUpdatePatch,
     flushPendingSave,
     saveTaskDraftOntoLatest,
@@ -10,6 +11,8 @@ import {
     type TaskDraft,
     type TaskStatus,
 } from '@mindwtr/core';
+import { registerCardScheduleUndo } from '../things/things-lists';
+import { thingsDesktop } from '../../lib/things-desktop';
 import { webAttachmentUploadMessage } from '../../lib/web-attachment-upload';
 import { useInboxCompletion } from '../../contexts/inbox-session-context';
 import { openProjectNextActionPrompt } from './ProjectNextActionPromptHost';
@@ -40,10 +43,14 @@ const saveDraftOnLatest = async (id: string, base: Task, patch: Partial<Task>, b
     const result = await saveTaskDraftOntoLatest(id, base, patch, {
         write: async (taskId, updates): Promise<StoreActionResult> => {
             beforeWrite?.();
+            const before = useTaskStore.getState()._tasksById.get(taskId);
             const written = Object.keys(updates).length > 0
                 ? await useTaskStore.getState().updateTask(taskId, updates)
                 : { success: true, id: taskId };
             saved = useTaskStore.getState()._tasksById.get(taskId);
+            if (thingsDesktop && before && written.success && updates.status !== 'done' && updates.status !== 'archived') {
+                registerCardScheduleUndo(before, updates, translate('task.updateFailed'));
+            }
             return written;
         },
     });

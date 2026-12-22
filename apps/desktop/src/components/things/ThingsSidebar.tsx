@@ -3,7 +3,7 @@ import { ThingsListActions } from './ThingsListActions';
 import { ThingsActionMenu, type MenuAnchor } from './ThingsActionMenu';
 import type { Area } from '@mindwtr/core';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { DEFAULT_PROJECT_COLOR, useTaskStore } from '@mindwtr/core';
+import { createThingsListContext, DEFAULT_PROJECT_COLOR, getThingsCounts, getThingsDay, safeParseDate, thingsProjectProgress, useTaskStore } from '@mindwtr/core';
 import { ChevronRight, Plus, SlidersHorizontal, RefreshCw, Settings } from 'lucide-react';
 import { useLanguage } from '../../contexts/language-context';
 import { useUiStore } from '../../store/ui-store';
@@ -11,17 +11,17 @@ import { getDraggedTaskIds, hasCalendarTaskDragData } from '../../lib/calendar-t
 import { useLocalDayKey } from '../../hooks/useLocalDayKey';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { InlineEdit } from './InlineEdit';
-import { ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
-import { matchesList, movePatch, updateListTasks } from './things-lists';
-import { ThingsDatePopover, toDateKey } from '../Task/ThingsDatePopover';
+import { ProjectPie, ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
+import { canMoveTo, desktopList, moveListTasks, scheduleListTasks } from './things-lists';
+import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 
 type Props = { view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
 export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
     const { t } = useLanguage();
     const label = (id: string) => thingsLabel(id);
-    const projects = useTaskStore((s) => s.projects);
+    const projects = useTaskStore((s) => s._allProjects);
     const areas = useTaskStore((s) => s.areas);
-    const tasks = useTaskStore((s) => s.tasks);
+    const tasks = useTaskStore((s) => s._allTasks);
     const selectedProject = useUiStore((s) => s.projectView.selectedProjectId);
     const [context, setContext] = useState<{ id: string; anchor: MenuAnchor } | null>(null);
     const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -34,7 +34,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
     const [scheduleIds, setScheduleIds] = useState<string[]>([]);
     const [drop, setDrop] = useState<string | null>(null);
     useLocalDayKey();
-    const today = toDateKey(new Date());
+    const today = getThingsDay(new Date());
     const activeProjects = useMemo(
         () =>
             projects.filter((p) => !p.deletedAt && p.status !== 'archived').sort((a, b) => a.order - b.order),
@@ -43,15 +43,10 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
     const target = context?.id.startsWith('project:')
         ? activeProjects.find(p => p.id === context.id.slice(8))
         : areas.find(a => !a.deletedAt && context?.id === 'area:' + a.id);
-    const counts = useMemo(() => {
-        const map = new Map(projects.map((p) => [p.id, p]));
-        return Object.fromEntries(
-            ['inbox', 'agenda'].map((id) => [
-                id,
-                tasks.filter((task) => matchesList(task, id, today, map)).length,
-            ]),
-        );
-    }, [projects, tasks, today]);
+    const counts = useMemo(() => getThingsCounts(tasks, createThingsListContext(projects, safeParseDate(today)!)),
+        [projects, tasks, today]);
+    const deadlines = counts.overdue + counts.dueToday;
+    const progress = useMemo(() => thingsProjectProgress(tasks), [tasks]);
     useEffect(() => {
         if (!menu) return;
         const outside = (e: PointerEvent) => {
@@ -119,18 +114,18 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
     };
     const onDrop = (e: DragEvent, id: string) => {
         const ids = getDraggedTaskIds(e.dataTransfer);
-        const patch = movePatch(id, today);
         setDrop(null);
         if (id === 'calendar' && ids.length) {
             e.preventDefault();
             runAfterTaskEditExit(() => setScheduleIds(ids));
             return;
         }
-        if (!ids.length || !patch) return;
+        if (!ids.length || !canMoveTo(id)) return;
         e.preventDefault();
-        void updateListTasks(ids, patch, t('bulk.moveFailed'));
+        void moveListTasks(ids, desktopList(id), t('bulk.moveFailed'));
     };
     const item = (id: string, name: string, glyph: string, nested = false, area?: Area) => {
+        const count = id === 'agenda' ? counts.today - deadlines : id === 'inbox' ? counts.inbox : 0;
         const active =
             view === id ||
             (view === 'projects' && id === 'project:' + selectedProject) ||
@@ -155,7 +150,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
                     runAfterTaskEditExit(() => setContext({ id, anchor }));
                 } : undefined}
                 onDragOver={(e) => {
-                    if (hasCalendarTaskDragData(e.dataTransfer) && (id === 'calendar' || movePatch(id, today))) {
+                    if (hasCalendarTaskDragData(e.dataTransfer) && (id === 'calendar' || canMoveTo(id))) {
                         e.preventDefault();
                         setDrop(id);
                     }
@@ -163,7 +158,7 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
                 onDragLeave={() => setDrop(null)}
                 onDrop={(e) => onDrop(e, id)}
             >
-                {area?.icon ? (
+                {id.startsWith('project:') ? <ProjectPie progress={progress[id.slice(8)]} /> : area?.icon ? (
                     <span className="things-area-icon" aria-hidden="true">
                         {area.icon}
                     </span>
@@ -171,7 +166,9 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
                     <ThingsGlyph view={glyph} color={area?.color} />
                 )}
                 <span>{name}</span>
-                {counts[id] > 0 && <small>{counts[id]}</small>}
+                {count > 0 && <small>{count}</small>}
+                {id === 'agenda' && deadlines > 0 && <small className="things-due-count" title={label('dueCount')}
+                    aria-label={label('dueCount') + ' ' + deadlines}>{deadlines}</small>}
             </button>
         );
     };
@@ -283,6 +280,9 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
                 <ThingsActionMenu anchor={context.anchor} label={'title' in target ? target.title : target.name}
                     onClose={() => setContext(null)}>
                     <ThingsListActions key={context.id} target={target} onClose={() => setContext(null)}
+                        onDeleted={() => {
+                            if (view === context.id || (view === 'projects' && context.id === 'project:' + selectedProject)) open('inbox');
+                        }}
                         onCreated={id => {
                             setClosed(prev => { const next = new Set(prev); next.delete(target.id); return next; });
                             open('project:' + id);
@@ -291,12 +291,10 @@ export function ThingsSidebar({ view, onNavigate, onOpenSync }: Props) {
             )}
             {scheduleIds.length > 0 && (
                 <ThingsDatePopover mode="when" anchorRef={upcoming} value="" t={t}
-                    onClose={() => setScheduleIds([])} onClear={() => setScheduleIds([])}
-                    onSelectDate={day => {
+                    onClose={() => setScheduleIds([])}
+                    onWhen={value => {
                         setScheduleIds([]);
-                        void updateListTasks(scheduleIds, {
-                            status: 'next', startTime: day, isFocusedToday: day === toDateKey(new Date()),
-                        }, t('calendar.saveFailed'));
+                        void scheduleListTasks(scheduleIds, value, t('calendar.saveFailed'));
                     }} />
             )}
         </ThingsSidebarFrame>

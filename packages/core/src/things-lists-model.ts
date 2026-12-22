@@ -329,7 +329,7 @@ export function getThingsListTitle(
     }
 }
 
-function getGroupTitle(
+export function getThingsGroupTitle(
     group: ThingsGroup,
     now: Date,
     t: (key: string) => string,
@@ -390,7 +390,7 @@ export function buildThingsListViewModel(input: ThingsListInput & {
             id: group.id,
             kind: group.kind,
             key: group.key,
-            title: getGroupTitle(group, input.now, input.t, input.formatDate),
+            title: getThingsGroupTitle(group, input.now, input.t, input.formatDate),
             start: groupStart,
             count,
             items: group.tasks.slice(Math.max(0, offset - groupStart), Math.max(0, end - groupStart)).map(toItem),

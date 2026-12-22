@@ -17,7 +17,6 @@ import {
     normalizeClockTimeInput,
     formatTaskRelativeDate,
     getDateFormattingConfig,
-    safeParseDate,
     normalizeFocusTaskLimit,
     resolveFeatureFlags,
     tFallback,
@@ -93,6 +92,7 @@ interface TaskItemProps {
     isMultiSelected?: boolean;
     onToggleSelect?: (options?: RangeSelectionOptions) => void;
     thingsRow?: boolean;
+    thingsToday?: boolean;
     onThingsMenu?: (event: React.MouseEvent<HTMLDivElement>) => void;
     thingsDropTarget?: 'before' | 'after';
     dragSelectionIds?: readonly string[];
@@ -131,6 +131,7 @@ export const TaskItem = memo(function TaskItem({
     isMultiSelected = false,
     onToggleSelect,
     thingsRow = false,
+    thingsToday,
     onThingsMenu,
     thingsDropTarget,
     dragSelectionIds,
@@ -1650,7 +1651,7 @@ export const TaskItem = memo(function TaskItem({
                                 completeLabel={t(task.status === 'done' || task.status === 'archived' ? 'trash.restore' : 'review.markDone')}
                                 finished={task.status === 'done' || task.status === 'archived'} pending={completionPending}
                                 due={formatTaskRelativeDate({value: task.dueDate, kind: 'due', now: new Date(), dateFormatting: {...getDateFormattingConfig(), language}})?.label}
-                                today={task.isFocusedToday || safeParseDate(task.startTime)?.toDateString() === new Date().toDateString()}
+                                today={thingsToday}
                                 onComplete={cancel => {
                                     if (task.status === 'done' || task.status === 'archived') displayActions.onStatusChange('next');
                                     else if (cancel) void useTaskStore.getState().cancelTask(task.id);

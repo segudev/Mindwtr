@@ -21,6 +21,7 @@ export function ThingsComposer({
         id: crypto.randomUUID(),
         title: '',
         status: 'next',
+        reminderPolicy: 'inherit',
         contexts: [],
         tags: [],
         createdAt: new Date().toISOString(),

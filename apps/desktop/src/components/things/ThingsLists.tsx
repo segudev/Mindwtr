@@ -8,14 +8,12 @@ import { showUndoToast } from '../../lib/undo-registry';
 import { ThingsActionMenu, type MenuAnchor } from './ThingsActionMenu';
 import { getDraggedTaskIds, hasCalendarTaskDragData } from '../../lib/calendar-task-drag';
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { ArrowRight, CalendarDays, ChevronDown, Plus, Search, Trash2, MoreHorizontal } from 'lucide-react';
+import { Repeat, ArrowRight, CalendarDays, ChevronDown, Plus, Search, Trash2, MoreHorizontal } from 'lucide-react';
 import {
-    safeParseDate,
-    useTaskStore,
-    compareTasksByProjectOrder,
-    getProjectSectionsForView,
-    sortTasksByBoardOrder,
-    sortTasksByFocusOrder,
+    buildThingsListContent, createDateFormatter, createThingsListContext, getDateFormattingConfig,
+    getThingsCreateDefaults, getThingsDay, getThingsWhenPatch, getThingsGroupTitle, getThingsListTitle, getThingsUpcomingDay,
+    isProjectedRecurringTask, isTaskInThingsList, isTaskLaterInProject, planThingsReorder,
+    safeParseDate, thingsProjectProgress, useTaskStore, type ThingsGroup, type ThingsWhen,
     type Task,
 } from '@mindwtr/core';
 import { useLanguage } from '../../contexts/language-context';
@@ -25,11 +23,12 @@ import { useLocalDayKey } from '../../hooks/useLocalDayKey';
 import { TaskItem } from '../TaskItem';
 import { InlineEdit } from './InlineEdit';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
-import { ThingsDatePopover, toDateKey } from '../Task/ThingsDatePopover';
+import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 import { ThingsComposer } from './ThingsComposer';
 import { ThingsMove } from './ThingsMove';
-import { ThingsGlyph, thingsLabel } from './ThingsGlyph';
-import { matchesList, movePatch, saveListChange, scheduleDay, upcomingDay, updateListTasks } from './things-lists';
+import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
+import { desktopList, moveListTasks, saveListChange, scheduleListTasks, updateListTasks } from './things-lists';
+import { useThingsEvents } from './useThingsEvents';
 import { useTaskListScope } from '../views/list/task-list-scope';
 
 type DropPosition = { id: string; edge: 'before' | 'after' };
@@ -40,29 +39,23 @@ function dropPosition(event: DragEvent, groupId: string): DropPosition {
     return { id: row.dataset.taskId!, edge: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after' };
 }
 
-type Group = { id: string; name?: string; tasks: Task[] };
-function nextWeek() {
-    return Array.from({ length: 7 }, (_, i) => {
-        const date = new Date();
-        date.setDate(date.getDate() + i + 1);
-        return toDateKey(date);
-    });
-}
+const ANYTIME_LIMIT = 10;
 
 export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (view: string) => void }) {
     const { language, t } = useLanguage();
     const label = (id: string) => thingsLabel(id);
-    const projects = useTaskStore((s) => s.projects);
+    const projects = useTaskStore((s) => s._allProjects);
     const areas = useTaskStore((s) => s.areas);
     const selectedProjectId = useUiStore((s) => s.projectView.selectedProjectId);
     const highlight = useTaskStore((s) => s.highlightTaskId);
     const project =
         view === 'projects' ? projects.find((p) => p.id === selectedProjectId && !p.deletedAt) : undefined;
     const archivedProject = project?.status === 'archived';
-    const tasks = useTaskStore((s) => archivedProject ? s._allTasks : s.tasks);
-    const sections = useTaskStore((s) => archivedProject ? s._allSections : s.sections);
+    const tasks = useTaskStore((s) => s._allTasks);
+    const sections = useTaskStore((s) => s.sections);
+    const allSections = useTaskStore(s => s._allSections);
     const area = areas.find((a) => view === 'area:' + a.id && !a.deletedAt);
-    const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+    const progress = useMemo(() => thingsProjectProgress(tasks), [tasks]);
     const [selectedId, setSelected] = useState<string>();
     const [extraIds, setExtraIds] = useState<Set<string>>(new Set());
     const rangeAnchor = useRef<string | undefined>(undefined);
@@ -107,85 +100,46 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     const dateButton = useRef<HTMLButtonElement>(null);
     const root = useRef<HTMLDivElement>(null);
     const menu = useRef<HTMLDivElement>(null);
+    const [expanded, setExpanded] = useState<Set<string>>(new Set());
     useLocalDayKey();
-    const today = toDateKey(new Date());
-    const visible = useMemo(() => {
-        const matching = tasks
-            .filter((task) => matchesList(task, view, today, projectMap, selectedProjectId))
-            .sort(compareTasksByProjectOrder);
-        if (view === 'agenda') return sortTasksByFocusOrder(matching);
-        return view === 'projects' ? matching : sortTasksByBoardOrder(matching);
-    }, [tasks, view, today, projectMap, selectedProjectId]);
-    const projectHistory = useTaskStore(s => project && !archivedProject ? s._allTasks : undefined);
-    const completed = useMemo(() => (projectHistory ?? [])
-        .filter(task => task.projectId === project?.id && !task.deletedAt && !task.purgedAt &&
-            (task.status === 'done' || task.status === 'archived') && (!tag || task.tags.includes(tag)))
-        .sort((a, b) => (b.completedAt || b.archivedAt || b.updatedAt).localeCompare(a.completedAt || a.archivedAt || a.updatedAt)),
-    [projectHistory, project, tag]);
+    const today = getThingsDay(new Date());
+    const now = useMemo(() => safeParseDate(today)!, [today]);
+    const list = desktopList(view, project?.id);
+    const events = useThingsEvents(list, now);
+    const context = useMemo(() => createThingsListContext(projects, now), [projects, now]);
+    const projectMap = context.projectById;
+    const visible = useMemo(() => list ? tasks.filter(task => isTaskInThingsList(task, list, context)) : [],
+        [tasks, list, context]);
     const future = useMemo(() => new Set(project && !archivedProject ? visible
-        .filter(task => (!tag || task.tags.includes(tag)) && scheduleDay(task.startTime) > today &&
-            !matchesList(task, 'agenda', today, projectMap))
-        .map(task => task.id) : []), [project, archivedProject, visible, tag, today, projectMap]);
+        .filter(task => isTaskLaterInProject(task, context)).map(task => task.id) : []),
+    [project, archivedProject, visible, context]);
     const quickTagFilters = ['inbox', 'agenda', 'calendar', 'next', 'someday'].includes(view);
     const tags = useMemo(() => [...new Set(visible.flatMap((task) => task.tags))], [visible]);
-    // Keep an active filter removable even when its last matching task leaves the list.
     const options = tag && !tags.includes(tag) ? [...tags, tag] : tags;
     const compactTags = options.slice(0, 3);
     if (tag && !compactTags.includes(tag)) compactTags.splice(2, 1, tag);
     const filterTags = showAllTags ? options : compactTags;
+    const content = useMemo(() => list
+        ? buildThingsListContent({ list, now, tasks, projects, areas, sections, allSections, events,
+            tag, includeLater: showFuture, includeCompleted: showCompleted })
+        : { groups: [], laterCount: 0, completedCount: 0, projects: projects
+            .filter(p => !p.deletedAt && p.status !== 'archived').sort((a, b) => a.order - b.order) },
+    [list, now, tasks, projects, areas, sections, allSections, events, tag, showFuture, showCompleted]);
+    const { laterCount, completedCount, projects: childProjects } = content;
+    const completed = content.groups.find(g => g.kind === 'completed')?.tasks ?? [];
     const groups = useMemo(() => {
-        const rows = new Map<string, Group>();
-        function group(id: string, name?: string) {
-            let item = rows.get(id);
-            if (!item) {
-                item = { id, name, tasks: [] };
-                rows.set(id, item);
-            }
-            return item;
-        }
-        group('');
-        const locale = new Intl.DateTimeFormat(language, { weekday: 'long', month: 'long', day: 'numeric' });
-        const week = nextWeek();
-        const formattedDay = (key: string) => {
-            if (view === 'calendar' && key === week[0]) return thingsLabel('tomorrow');
-            const date = safeParseDate(key);
-            return date ? locale.format(date) : key;
-        };
-        if (view === 'calendar') week.forEach((key) => group(key, formattedDay(key)));
-        if (project)
-            getProjectSectionsForView(project, sections)
-                .forEach((s) => group(s.id, s.title));
-        for (const task of visible) {
-            if (tag && !task.tags.includes(tag)) continue;
-            if (!showFuture && future.has(task.id)) continue;
-            if (view === 'calendar') {
-                const key = upcomingDay(task, today);
-                if (key) group(key, formattedDay(key)).tasks.push(task);
-            } else if (['history', 'done', 'archived'].includes(view)) {
-                const key = scheduleDay(task.completedAt || task.archivedAt || task.updatedAt);
-                group(key, formattedDay(key)).tasks.push(task);
-            } else if (project && task.sectionId && rows.has(task.sectionId))
-                group(task.sectionId).tasks.push(task);
-            else if (
-                view === 'agenda' &&
-                scheduleDay(task.startTime) === today &&
-                (safeParseDate(task.startTime)?.getHours() ?? 0) >= 18
-            )
-                group('evening', thingsLabel('evening')).tasks.push(task);
-            else if (
-                (view === 'next' || view === 'someday') &&
-                task.projectId &&
-                projectMap.has(task.projectId)
-            )
-                group(task.projectId, projectMap.get(task.projectId)?.title).tasks.push(task);
-            else group('').tasks.push(task);
-        }
-        const all = [...rows.values()];
-        if (view === 'calendar') all.sort((a, b) => a.id.localeCompare(b.id));
-        if (['history', 'done', 'archived'].includes(view)) all.sort((a, b) => b.id.localeCompare(a.id));
-        return all.filter((g) => g.name || g.tasks.length || (project && all.length > 1));
-    }, [visible, language, tag, project, sections, view, today, projectMap, showFuture, future]);
-    const ordered = useMemo(() => groups.flatMap((g) => g.tasks), [groups]);
+        const formatDate = createDateFormatter({ ...getDateFormattingConfig(), language });
+        return content.groups.filter(g => g.kind !== 'completed').map(g => {
+            const rows = list === 'anytime' && !expanded.has(g.id) && !g.tasks.some(task => task.id === highlight)
+                ? g.tasks.slice(0, ANYTIME_LIMIT) : g.tasks;
+            return {
+                ...g, tasks: rows, remaining: g.tasks.length - rows.length,
+                id: g.kind === 'section' || (project && g.kind === 'main') ? g.key : g.id,
+                name: getThingsGroupTitle(g, now, t, formatDate),
+            };
+        });
+    }, [content, language, list, expanded, highlight, now, project, t]);
+    const ordered = useMemo(() => groups.flatMap(g => g.tasks).filter(task => !isProjectedRecurringTask(task)), [groups]);
     const selected = ordered.find((task) => task.id === selectedId);
     const selection = ordered.filter((task) => task.id === selectedId || extraIds.has(task.id));
     const selectedIds = selection.map(task => task.id);
@@ -216,26 +170,8 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         setSelected(active);
         rangeAnchor.current = active;
     };
-    const logged = ['history', 'done', 'archived'].includes(view);
-    const childProjects = useMemo(
-        () =>
-            projects
-                .filter(
-                    (p) =>
-                        !p.deletedAt &&
-                        (logged
-                            ? p.status === 'archived'
-                            : p.status !== 'archived' &&
-                              (area
-                                  ? p.areaId === area.id
-                                  : view === 'projects'
-                                    ? !project
-                                    : view === 'someday' && p.status === 'someday')),
-                )
-                .sort((a, b) => a.order - b.order),
-        [projects, area, project, view, logged],
-    );
-    const title = project?.title || area?.name || label(logged ? 'history' : view);
+    const logged = list === 'logbook';
+    const title = list ? getThingsListTitle({ list, projects, areas }, t) : label('projects');
     const openProject = (id: string) =>
         runAfterTaskEditExit(() => {
             useUiStore.getState().setProjectView({ selectedProjectId: id });
@@ -244,23 +180,12 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     function beginNew(afterSelection = false) {
         if (logged || project?.status === 'archived') return;
         const anchor = afterSelection ? selected : undefined;
-        const group = anchor ? groups.find((item) => item.tasks.includes(anchor))?.id : undefined;
+        const group = anchor && groups.find(item => item.tasks.includes(anchor));
+        const day = anchor && list === 'upcoming' && getThingsUpcomingDay(anchor, today);
+        const destination = day ? `day:${day}` as const : group?.kind === 'evening' ? 'evening' : list ?? 'anytime';
         runAfterTaskEditExit(() => {
-            setComposerPosition(group !== undefined ? { group, after: anchor?.id } : undefined);
-            setComposer({
-                status:
-                    view === 'someday' || view === 'inbox' || view === 'waiting' || view === 'reference'
-                        ? view
-                        : 'next',
-                ...(view === 'agenda'
-                    ? { startTime: today, isFocusedToday: true }
-                    : view === 'calendar'
-                      ? { startTime: group || nextWeek()[0] }
-                      : {}),
-                ...(project ? { projectId: project.id, sectionId: anchor?.sectionId } : {}),
-                ...(area ? { areaId: area.id } : {}),
-                ...(tag ? { tags: [tag] } : {}),
-            });
+            setComposerPosition(group ? { group: group.id, after: anchor?.id } : undefined);
+            setComposer(getThingsCreateDefaults(destination, new Date(), { sectionId: anchor?.sectionId, tag }) ?? null);
         });
     }
     function reorderHeading(source: string, target: string) {
@@ -279,39 +204,48 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     function editSelected() {
         if (selected) useUiStore.getState().setEditingTaskId(selected.id);
     }
-    function reorder(group: Group, moving: string[], position: DropPosition) {
-        if (!moving.length || logged || project?.status === 'archived' || view === 'calendar') return;
-        const movingIds = new Set(moving);
-        if (movingIds.has(position.id)) return;
-        const peers = group.tasks.filter(task => !movingIds.has(task.id));
-        const target = peers.findIndex(task => task.id === position.id);
-        const insert = target < 0 ? 0 : target + (position.edge === 'after' ? 1 : 0);
-        const peerIds = peers.map(task => task.id);
-        const ids = peerIds.slice(0, insert).concat(moving, peerIds.slice(insert));
+    function reorder(group: ThingsGroup, moving: string[], position: DropPosition) {
+        if (!moving.length || logged || archivedProject || list === 'upcoming') return;
+        const ids = ordered.map(task => task.id);
+        const target = group.tasks.map(task => task.id);
+        const atStart = position.id === group.id;
         const store = useTaskStore.getState();
-        const single = moving.length === 1 ? moving[0] : undefined;
+        if (list === 'today') {
+            if (moving.some(id => !ids.includes(id))) return;
+            const crossing = moving.filter(id => !target.includes(id));
+            const positionInToday = !atStart ? position : group.kind === 'main' ? 'start' :
+                target.length ? { id: target[0], edge: 'before' as const } : 'end';
+            const plan = planThingsReorder(ids, moving, positionInToday);
+            if (!plan && (!crossing.length || moving.includes(position.id))) return;
+            const now = new Date();
+            void updateListTasks(crossing, task => group.kind === 'evening'
+                ? getThingsWhenPatch({ kind: 'evening' }, task, now, store.settings)
+                : getThingsWhenPatch({ kind: 'day', day: today }, { ...task, startTime: undefined }, now, store.settings),
+            t('bulk.moveFailed'), plan?.orderedIds ?? ids);
+            return;
+        }
         if (project) {
-            void saveListChange(() => store.reorderProjectTasks(project.id, ids, group.id || null, {
-                moveIntoSection: moving,
+            const plan = planThingsReorder(ids, moving, atStart ? 'start' : position,
+                { projectId: project.id, sectionId: group.key || null, orderedIds: target });
+            if (plan) void saveListChange(() => store.reorderProjectTasks(project.id, plan.orderedIds, plan.sectionId, {
+                moveIntoSection: plan.movedIds,
             }), t('viewSections.moveFailed'));
             return;
         }
-        if (target < 0 || peers.length + moving.length !== group.tasks.length) return;
-        if (view === 'agenda') {
-            void saveListChange(() => store.reorderFocusedTasks(ids), t('bulk.moveFailed'));
-        } else {
-            const status = peers[target].status;
-            const sameStatus = new Set(group.tasks.filter(task => task.status === status).map(task => task.id));
-            if (moving.every(id => sameStatus.has(id))) {
-                void saveListChange(() => store.reorderBoardTasks(status, ids.filter(id => sameStatus.has(id)), single),
-                    t('bulk.moveFailed'));
-            }
-        }
+        const status = group.tasks.find(task => task.id === position.id)?.status;
+        if (!status) return;
+        const peers = group.tasks.filter(task => task.status === status).map(task => task.id);
+        const plan = planThingsReorder(peers, moving, position);
+        if (plan) void saveListChange(() => store.reorderBoardTasks(status, plan.orderedIds,
+            moving.length === 1 ? moving[0] : undefined), t('bulk.moveFailed'));
     }
-    function changeTask(patch?: Partial<Task>) {
+    function changeWhen(value: ThingsWhen) {
         closeMenu();
-        if (!patch || !selection.length) return;
-        void updateListTasks(selectedIds, patch, t('bulk.moveFailed'));
+        void scheduleListTasks(selectedIds, value, t('bulk.moveFailed'));
+    }
+    function changeDeadline(dueDate?: string) {
+        closeMenu();
+        void updateListTasks(selectedIds, () => ({ dueDate }), t('bulk.moveFailed'));
     }
     async function deleteSelection() {
         if (selectedIds.length === 1) return deleteTaskWithUndo(selectedIds[0], { t });
@@ -350,10 +284,13 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
     useEffect(() => {
         if (highlight && visible.some((x) => x.id === highlight)) {
             if (future.has(highlight)) setShowFuture(true);
+            const group = content.groups.find(g => g.tasks.some(task => task.id === highlight));
+            if (list === 'anytime' && group && group.tasks.length > ANYTIME_LIMIT)
+                setExpanded(prev => prev.has(group.id) ? prev : new Set(prev).add(group.id));
             selectOne(highlight);
             setTag('');
         }
-    }, [highlight, visible, future]);
+    }, [highlight, visible, future, content, list]);
     useEffect(() => {
         if (popover !== 'move' || anchor) return;
         const outside = (e: PointerEvent) => {
@@ -426,8 +363,10 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             else if (cmd && ['arrowup', 'arrowdown'].includes(key) && selected && !logged)
                 act = () => {
                     const group = groups.find((g) => g.tasks.includes(selected));
-                    const target = group?.tasks[group.tasks.indexOf(selected) + (key === 'arrowup' ? -1 : 1)];
-                    if (group && target) reorder(group, [selected.id], {
+                    const items = list === 'today' ? ordered : group?.tasks ?? [];
+                    const target = items[items.indexOf(selected) + (key === 'arrowup' ? -1 : 1)];
+                    const destination = target && groups.find(g => g.tasks.includes(target));
+                    if (destination && target) reorder(destination, [selected.id], {
                         id: target.id, edge: key === 'arrowup' ? 'before' : 'after',
                     });
                 };
@@ -445,11 +384,8 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                         ?.click();
             else if (cmd && ['t', 'r', 'o', 'e'].includes(key) && selected && !logged)
                 act = () =>
-                    changeTask(
-                        key === 'e'
-                            ? { status: 'next', startTime: today + 'T18:00', isFocusedToday: true }
-                            : movePatch(key === 't' ? 'agenda' : key === 'r' ? 'next' : 'someday', today),
-                    );
+                    changeWhen(key === 'e' ? { kind: 'evening' } : key === 't' ? { kind: 'day', day: today }
+                        : { kind: key === 'r' ? 'anytime' : 'someday' });
             else if (
                 !cmd &&
                 !e.altKey &&
@@ -537,7 +473,10 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         }
     };
     const destinations = popover === 'move' && (
-        <ThingsMove today={today} onMove={id => changeTask(movePatch(id, today))} />
+        <ThingsMove onMove={id => {
+            closeMenu();
+            void moveListTasks(selectedIds, desktopList(id), t('bulk.moveFailed'));
+        }} />
     );
     const renderComposer = () =>
         composer && (
@@ -557,7 +496,8 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                     <header>
                         <div className="things-title-wrap">
                             <h1 className="things-title">
-                                <ThingsGlyph size={24} view={area ? 'area' : view} />
+                                {project ? <ProjectPie size={24} progress={progress[project.id]} />
+                                    : <ThingsGlyph size={24} view={area ? 'area' : view} />}
                                 {prompt === 'title' ? (
                                     <InlineEdit
                                         label={label('title')}
@@ -597,7 +537,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                         setPopover('project');
                                     }}
                                 >
-                                    <ChevronDown size={16} />
+                                    <MoreHorizontal size={16} />
                                 </button>
                             )}
                         </div>
@@ -605,6 +545,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             <ThingsActionMenu anchor={anchor} label={title} onClose={closeMenu}>
                                 {(project || area) && (
                                     <ThingsListActions target={(project || area)!} onCreated={openProject}
+                                        onDeleted={() => onNavigate('inbox')}
                                         onClose={closeMenu}
                                         onRename={() => { closeMenu(); setPrompt('title'); }}>
                                         {project &&
@@ -643,7 +584,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 role="group"
                             >
                                 <button type="button" aria-pressed={!tag} onClick={() => setTag('')}>
-                                    {'All'}
+                                    {label('all')}
                                 </button>
                                 {filterTags.map((name) => (
                                     <button
@@ -685,7 +626,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 onEdit={archivedProject ? undefined : () => setPrompt('notes')} />
                         )
                     )}
-                    {future.size > 0 && (
+                    {laterCount > 0 && (
                         <button className="things-project-disclosure" aria-expanded={showFuture}
                             onClick={() => runAfterTaskEditExit(() => {
                                 if (showFuture) {
@@ -694,14 +635,14 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 }
                                 setShowFuture(!showFuture);
                             })}>
-                            <ChevronDown />{label('future')}<small>{future.size}</small>
+                            <ChevronDown />{label('future')}<small>{laterCount}</small>
                         </button>
                     )}
                     {(!composerPosition || !ordered.some((task) => task.id === composerPosition.after)) &&
                         renderComposer()}
                     {childProjects.map((p) => (
                         <button key={p.id} className="things-project-link" onClick={() => openProject(p.id)}>
-                            <ThingsGlyph view="projects" />
+                            <ProjectPie progress={progress[p.id]} />
                             {p.title}
                         </button>
                     ))}
@@ -714,7 +655,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 data-things-unheaded={project && !g.id ? true : undefined}
                                 data-heading-drop={headingDrop === g.id || undefined}
                                 onDragOver={(e) => {
-                                    if (archivedProject) return;
+                                    if (archivedProject || g.kind === 'month') return;
                                     if (project && g.id && e.dataTransfer.types.includes(headingDragType)) {
                                         e.preventDefault();
                                         e.dataTransfer.dropEffect = 'move';
@@ -723,7 +664,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                     }
                                     if (logged || !hasCalendarTaskDragData(e.dataTransfer)) return;
                                     const position = dropPosition(e, g.id);
-                                    if (position.id === g.id && !project && view !== 'calendar') return;
+                                    if (position.id === g.id && !project && view !== 'calendar' && view !== 'agenda') return;
                                     e.preventDefault();
                                     setDropTarget(position);
                                 }}
@@ -734,7 +675,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                     }
                                 }}
                                 onDrop={(e) => {
-                                    if (archivedProject) return;
+                                    if (archivedProject || g.kind === 'month') return;
                                     const heading = e.dataTransfer.getData(headingDragType);
                                     setHeadingDrop(undefined);
                                     if (heading) {
@@ -747,18 +688,18 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                     if (!moving.length || logged) return;
                                     e.preventDefault();
                                     if (view === 'calendar') {
-                                        const updates: Partial<Task> = { startTime: g.id, status: 'next', isFocusedToday: false };
-                                        void updateListTasks(moving, updates, t('calendar.saveFailed'));
+                                        void moveListTasks(moving, `day:${g.key}`, t('calendar.saveFailed'));
                                     } else {
                                         reorder(g, moving, dropPosition(e, g.id));
                                     }
                                 }}
                                 data-drop-group={dropTarget?.id === g.id || undefined}
-                                data-calendar-day={view === 'calendar' ? g.id : undefined}
+                                data-calendar-day={g.kind === 'day' ? g.key : undefined}
                             >
                                 {g.name && (
                                     <div className={project ? 'things-project-heading' : undefined}>
                                         <h2>
+                                            {g.kind === 'project' && <ProjectPie progress={progress[g.key]} />}
                                             {g.id === 'evening' && <ThingsGlyph view="evening" />}
                                             {headingToRename === g.id && project ? (
                                                 <InlineEdit
@@ -810,7 +751,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                     }
                                                     draggable
                                                     aria-label={
-                                                        'Reorder ' +
+                                                        label('reorder') + ' ' +
                                                         g.name
                                                     }
                                                     onDragStart={(event) => {
@@ -850,7 +791,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                     }
                                                                 >
                                                                     <Archive size={15} />
-                                                                    Archive
+                                                                    {t('projects.archive')}
                                                                 </button>
                                                                 <button
                                                                     disabled={busy}
@@ -862,7 +803,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                     }
                                                                 >
                                                                     <ArrowRight size={15} />
-                                                                    Move…
+                                                                    {label('move')}…
                                                                 </button>
                                                                 <button
                                                                     disabled={busy}
@@ -871,7 +812,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                     }
                                                                 >
                                                                     <FolderInput size={15} />
-                                                                    Convert to Project
+                                                                    {label('convert')}
                                                                 </button>
                                                                 <button
                                                                     disabled={busy}
@@ -889,7 +830,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                         )}
                                                         {headingMenu.mode === 'move' && (
                                                             <>
-                                                                <ThingsMove today={today} sourceProject={project.id} disabled={busy}
+                                                                <ThingsMove sourceProject={project.id} disabled={busy}
                                                                     onMove={id => void runHeadingAction(g.id, 'move', id)} />
                                                                 <button
                                                                     onClick={() =>
@@ -912,7 +853,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                                     }
                                                                 >
                                                                     <Trash2 size={15} />
-                                                                    Delete heading
+                                                                    {label('deleteHeading')}
                                                                 </button>
                                                                 <button
                                                                     onClick={() =>
@@ -932,52 +873,79 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                         )}
                                     </div>
                                 )}
-                                {g.tasks.map((task) => archivedProject ? (
-                                    <div key={task.id} className="things-row" data-task-id={task.id} data-finished>
-                                        <ThingsCheckbox checked />
-                                        <span className="things-row-text"><span>{task.title}</span></span>
+                                {g.events.map(event => (
+                                    <div key={event.sourceId + ':' + event.id + ':' + event.start} className="things-event">
+                                        <time dateTime={event.start}>{event.allDay ? t('calendar.allDay') :
+                                            safeParseDate(event.start)?.toLocaleTimeString(language, { hour: 'numeric', minute: '2-digit' })}</time>
+                                        <span>{event.title}</span>
                                     </div>
-                                ) : (
-                                    <Fragment key={task.id}>
-                                        <TaskItem
-                                            thingsRow
-                                            onThingsMenu={(event) => {
-                                                const trigger = event.currentTarget;
-                                                const rect = trigger.getBoundingClientRect();
-                                                const pointer = event.clientX !== 0 || event.clientY !== 0;
-                                                if (!selectedIds.includes(task.id)) selectOne(task.id);
-                                                setAnchor({
-                                                    trigger,
-                                                    x: pointer ? event.clientX : rect.left,
-                                                    y: pointer ? event.clientY : rect.bottom,
-                                                });
-                                                rowAnchor.current = trigger;
-                                                setPopover('actions');
-                                            }}
-                                            thingsDropTarget={dropTarget?.id === task.id ? dropTarget.edge : undefined}
-                                            dragSelectionIds={selectedIds}
-                                            task={task}
-                                            project={
-                                                task.projectId ? projectMap.get(task.projectId) : undefined
-                                            }
-                                            editorPresentation={advancedId === task.id ? "inline" : "card"}
-                                            isSelected={selected?.id === task.id || extraIds.has(task.id)}
-                                            onSelect={() => selectOne(task.id)}
-                                            onToggleSelect={({ range } = {}) =>
-                                                extendSelection(task.id, range)
-                                            }
-                                            enableDoubleClickEdit
-                                            showProjectBadgeInMetadata={
-                                                !project && !['next', 'someday'].includes(view)
-                                            }
-                                            showProjectBadgeInActions={false}
-                                            showStatusSelect={false}
-                                        />
-                                        {composerPosition?.group === g.id &&
-                                            composerPosition.after === task.id &&
-                                            renderComposer()}
-                                    </Fragment>
                                 ))}
+                                {g.tasks.map((task, index) => {
+                                    const day = g.kind === 'month' && getThingsUpcomingDay(task, today);
+                                    const showDay = day && (!index || getThingsUpcomingDay(g.tasks[index - 1], today) !== day);
+                                    return <Fragment key={task.id}>
+                                        {showDay && <time className="things-month-day" dateTime={day}>
+                                            {safeParseDate(day)?.toLocaleDateString(language, { weekday: 'short', day: 'numeric', month: 'short' })}
+                                        </time>}
+                                        {isProjectedRecurringTask(task) ? (
+                                            <div className="things-projection" title={label('projection')}>
+                                                <Repeat size={13} aria-label={label('projection')} />
+                                                {task.title}
+                                            </div>
+                                        ) : archivedProject ? (
+                                            <div className="things-row" data-task-id={task.id} data-finished>
+                                                <ThingsCheckbox checked />
+                                                <span className="things-row-text"><span>{task.title}</span></span>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <TaskItem
+                                                    thingsRow
+                                                    thingsToday={isTaskInThingsList(task, 'today', context)}
+                                                    onThingsMenu={(event) => {
+                                                        const trigger = event.currentTarget;
+                                                        const rect = trigger.getBoundingClientRect();
+                                                        const pointer = event.clientX !== 0 || event.clientY !== 0;
+                                                        if (!selectedIds.includes(task.id)) selectOne(task.id);
+                                                        setAnchor({
+                                                            trigger,
+                                                            x: pointer ? event.clientX : rect.left,
+                                                            y: pointer ? event.clientY : rect.bottom,
+                                                        });
+                                                        rowAnchor.current = trigger;
+                                                        setPopover('actions');
+                                                    }}
+                                                    thingsDropTarget={dropTarget?.id === task.id ? dropTarget.edge : undefined}
+                                                    dragSelectionIds={selectedIds}
+                                                    task={task}
+                                                    project={
+                                                        task.projectId ? projectMap.get(task.projectId) : undefined
+                                                    }
+                                                    editorPresentation={advancedId === task.id ? "inline" : "card"}
+                                                    isSelected={selected?.id === task.id || extraIds.has(task.id)}
+                                                    onSelect={() => selectOne(task.id)}
+                                                    onToggleSelect={({ range } = {}) =>
+                                                        extendSelection(task.id, range)
+                                                    }
+                                                    enableDoubleClickEdit
+                                                    showProjectBadgeInMetadata={
+                                                        !project && !['next', 'someday'].includes(view)
+                                                    }
+                                                    showProjectBadgeInActions={false}
+                                                    showStatusSelect={false}
+                                                />
+                                                {composerPosition?.group === g.id &&
+                                                    composerPosition.after === task.id &&
+                                                    renderComposer()}
+                                            </>
+                                        )}
+                                    </Fragment>;
+                                })}
+                                {g.remaining > 0 && (
+                                    <button className="things-project-disclosure" onClick={() => setExpanded(prev => new Set(prev).add(g.id))}>
+                                        {label('showMore').replace('{{count}}', String(g.remaining))}
+                                    </button>
+                                )}
                             </section>
                         ))}
                         {prompt === 'newHeading' && (
@@ -991,11 +959,11 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             </div>
                         )}
                     </Fragment>
-                    {completed.length > 0 && (
+                    {completedCount > 0 && (
                         <section className="things-completed">
                             <button className="things-project-disclosure" aria-expanded={showCompleted}
                                 onClick={() => setShowCompleted(!showCompleted)}>
-                                <ChevronDown />{label('completed')}<small>{completed.length}</small>
+                                <ChevronDown />{label('completed')}<small>{completedCount}</small>
                             </button>
                             {showCompleted && completed.map(task => (
                                 <div key={task.id} className="things-row" data-finished data-task-id={task.id}>
@@ -1005,7 +973,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             ))}
                         </section>
                     )}
-                    {!future.size && !completed.length && !groups.length && !childProjects.length && !composer && prompt !== 'newHeading' && (
+                    {!laterCount && !completedCount && !groups.length && !childProjects.length && !composer && prompt !== 'newHeading' && (
                         <div className="things-empty" role="status" aria-label={label('empty')}>
                             <ThingsGlyph size={58} view={area ? 'area' : view} />
                         </div>
@@ -1183,20 +1151,9 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                     anchorRef={anchor ? rowAnchor : dateButton}
                     value={(popover === 'deadline' ? selected.dueDate : selected.startTime) ?? ''}
                     t={t}
-                    onSelectDate={(date) =>
-                        changeTask(
-                            popover === 'deadline'
-                                ? { dueDate: date }
-                                : { startTime: date, status: 'next', isFocusedToday: date === today },
-                        )
-                    }
-                    onEvening={() =>
-                        changeTask({ status: 'next', startTime: today + 'T18:00', isFocusedToday: true })
-                    }
-                    onSomeday={() => changeTask(movePatch('someday', today))}
-                    onClear={() =>
-                        changeTask(popover === 'deadline' ? { dueDate: undefined } : movePatch('next', today))
-                    }
+                    onWhen={changeWhen}
+                    onSelectDate={changeDeadline}
+                    onClear={() => changeDeadline()}
                     onClose={closeMenu}
                 />
             )}

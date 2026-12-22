@@ -1,71 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Square } from 'lucide-react';
-import { useTaskStore } from '@mindwtr/core';
-import { useLanguage } from '../../contexts/language-context';
+import { createThingsListContext, isTaskFinished, isTaskInThingsList, thingsProjectProgress, thingsQuickFind, useTaskStore, type ThingsFindEntry } from '@mindwtr/core';
+import { GlobalSearch } from '../GlobalSearch';
 import { useUiStore } from '../../store/ui-store';
 import { isImeComposing } from '../../lib/ime';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
-import { mainLists, ThingsGlyph, thingsLabel } from './ThingsGlyph';
-import { toDateKey } from '../Task/ThingsDatePopover';
-import { scheduleDay } from './things-lists';
+import { ProjectPie, ThingsGlyph, thingsLabel } from './ThingsGlyph';
+import { desktopView } from './things-lists';
 
-type Destination = {
-    name: string;
-    view: string;
-    glyph: string;
-    project?: string;
-    task?: string;
-    detail?: string;
-};
 type Props = { onNavigate: (view: string, id?: string, options?: { highlightTaskId?: string }) => void };
 export function ThingsFind({ onNavigate }: Props) {
-    const { language } = useLanguage();
     const [query, setQuery] = useState<string | null>(null);
     const [index, setIndex] = useState(0);
     const input = useRef<HTMLInputElement>(null);
-    const tasks = useTaskStore((s) => s.tasks);
-    const projects = useTaskStore((s) => s.projects);
+    const tasks = useTaskStore((s) => s._allTasks);
+    const projects = useTaskStore((s) => s._allProjects);
     const areas = useTaskStore((s) => s.areas);
-    const normalized = (query ?? '').trim().toLocaleLowerCase();
-    const results = useMemo((): Destination[] => {
-        if (query === null) return [];
-        const list: Destination[] = [...mainLists, 'projects', 'waiting', 'reference', 'settings'].map(
-            (view) => ({ view, name: thingsLabel(view), glyph: view }),
-        );
-        const projectMap = new Map(projects.map((p) => [p.id, p]));
-        list.push(
-            ...areas
-                .filter((a) => !a.deletedAt)
-                .map((a) => ({ view: 'area:' + a.id, glyph: 'area', name: a.name })),
-            ...projects
-                .filter((p) => !p.deletedAt)
-                .map((p) => ({ view: 'projects', glyph: 'projects', name: p.title, project: p.id })),
-        );
-        if (normalized) {
-            const today = toDateKey(new Date());
-            for (const task of tasks) {
-                if (task.deletedAt || task.purgedAt) continue;
-                const text = [task.title, task.description, ...task.tags, ...task.contexts]
-                    .join(' ')
-                    .toLocaleLowerCase();
-                if (!text.includes(normalized)) continue;
-                const project = task.projectId && projectMap.get(task.projectId);
-                let view: string = task.status;
-                if (['done', 'archived'].includes(task.status)) view = 'history';
-                else if (project) view = 'projects';
-                else if (task.status === 'next' && scheduleDay(task.startTime) > today) view = 'calendar';
-                list.push({
-                    name: task.title,
-                    view,
-                    glyph: 'task',
-                    task: task.id,
-                    project: view === 'projects' ? task.projectId : undefined,
-                    detail: project ? project.title : thingsLabel(view),
-                });
-            }
-        }
-        return list.filter((r) => r.task || r.name.toLocaleLowerCase().includes(normalized)).slice(0, 100);
-    }, [query, normalized, language, projects, areas, tasks]);
+    const settings = useTaskStore(s => s.settings);
+    const searching = Boolean(query);
+    const progress = useMemo(() => searching ? thingsProjectProgress(tasks) : {}, [searching, tasks]);
+    const results = useMemo(() => query === null ? [] : thingsQuickFind({
+        query, tasks, areas, projects, settings,
+    }, new Date()), [query, tasks, projects, areas, settings]);
     const open = (value: string) => {
         setIndex(0);
         setQuery(value);
@@ -98,13 +54,34 @@ export function ThingsFind({ onNavigate }: Props) {
             window.removeEventListener('keydown', key, true);
         };
     }, [query]);
-    const select = (r?: Destination) => {
+    const select = (r?: ThingsFindEntry) => {
         if (!r) return;
         setQuery(null);
         runAfterTaskEditExit(() => {
-            if (r.view === 'projects')
-                useUiStore.getState().setProjectView({ selectedProjectId: r.project ?? null });
-            onNavigate(r.view, r.task ?? r.project, r.task ? { highlightTaskId: r.task } : undefined);
+            if (r.kind === 'search' || r.kind === 'tag') {
+                window.dispatchEvent(new CustomEvent('mindwtr:full-search', { detail: { query: r.id } }));
+                return;
+            }
+            if (r.kind === 'area') return onNavigate('area:' + r.id);
+            if (r.kind === 'task') {
+                const task = tasks.find(item => item.id === r.id);
+                if (!task) return;
+                const context = createThingsListContext(projects, new Date());
+                const project = task.projectId && context.projectById.get(task.projectId);
+                if (project && !isTaskFinished(task)) {
+                    useUiStore.getState().setProjectView({ selectedProjectId: project.id });
+                    return onNavigate('projects', task.id, { highlightTaskId: task.id });
+                }
+                const destination = (['logbook', 'inbox', 'waiting', 'reference', 'someday', 'today', 'upcoming', 'anytime'] as const)
+                    .find(list => isTaskInThingsList(task, list, context));
+                if (destination) onNavigate(desktopView(destination), task.id, { highlightTaskId: task.id });
+                return;
+            }
+            if (r.kind === 'project' || r.id === 'projects') {
+                useUiStore.getState().setProjectView({ selectedProjectId: r.kind === 'project' ? r.id : null });
+                return onNavigate('projects', r.id);
+            }
+            onNavigate(desktopView(r.id));
         });
     };
     useEffect(() => {
@@ -118,9 +95,9 @@ export function ThingsFind({ onNavigate }: Props) {
         document.addEventListener('pointerdown', outside);
         return () => document.removeEventListener('pointerdown', outside);
     }, [query]);
-    if (query === null) return null;
-    return (
-        <section
+    return <>
+        <GlobalSearch fromQuickFind onNavigate={onNavigate} />
+        {query !== null && <section
             role="search"
             aria-label={thingsLabel('search')}
             className="things-find things-find-inline"
@@ -157,19 +134,21 @@ export function ThingsFind({ onNavigate }: Props) {
             <div className="things-find-results">
                 {results.map((r, i) => (
                     <button
-                        key={r.task ?? r.project ?? r.view}
+                        key={r.kind + ':' + r.id}
                         id={'things-find-' + i}
                         data-selected={i === index}
                         onMouseMove={() => setIndex(i)}
                         onClick={() => select(r)}
                     >
-                        {r.task ? <Square size={13} /> : <ThingsGlyph view={r.glyph} />}
-                        <span>{r.name}</span>
-                        <small>{r.detail}</small>
+                        {r.kind === 'task' ? <Square size={13} /> : r.kind === 'search' ? <Search size={14} /> :
+                            r.kind === 'project' ? <ProjectPie progress={progress[r.id]} /> :
+                            <ThingsGlyph view={r.kind === 'list' ? desktopView(r.id) : r.kind} />}
+                        <span>{r.title}</span>
+                        <small>{r.subtitle}</small>
                     </button>
                 ))}
                 {!results.length && <p>{thingsLabel('noResults')}</p>}
             </div>
-        </section>
-    );
+        </section>}
+    </>;
 }
