@@ -276,6 +276,7 @@ data class QuickDate(val label: String, val selected: Boolean, val value: String
 
 
 class DatePart(json: JSONObject) {
+    val evening = json.optBoolean("evening")
     val value: String = json.getString("value")
     val label: String = json.getString("label")
     val summary: String = json.optJSONObject("display")?.getString("label") ?: label
@@ -728,7 +729,7 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
     }
 
     when (picker) {
-        "schedule" -> ScheduleSheet(model, editor, locked, { pickDate = it },
+        "schedule", "sheet:startTime", "sheet:dueDate" -> ScheduleSheet(model, editor, locked, picker == "sheet:dueDate", { pickDate = it },
             { pickerReturn = "schedule"; picker = it }) { picker = null }
         "sheet:tags" -> {
             val sources = listOf("contexts", "tags").mapNotNull { id ->
@@ -936,37 +937,12 @@ private fun EditorField(model: InboxViewModel, editor: TaskEditor, id: String, l
             EditorInput(editor.text("description"), { editText("description", it) }, t("taskEdit.descriptionPlaceholder"), !locked,
                 singleLine = false, minHeight = 180, canvas = true, description = t("taskEdit.descriptionLabel"), assist = rememberMarkdownAssist(model, pairs = true, editor.id))
         }
-        "dueDate", "startTime", "reviewAt" -> FormGroup {
+        "reviewAt" -> FormGroup {
             val part = editor.view.fields.dates.getValue(id)
-            val label = t(when (id) { "dueDate" -> "calendar.deadline"; "startTime" -> "taskEdit.when"; else -> "taskEdit.reviewDateLabel" })
-            val icon = when (id) { "dueDate" -> Lucide.CalendarDays; "startTime" -> Lucide.Calendar; else -> Lucide.CalendarClock }
-            if (id == "reviewAt") FieldHeading(icon, label) else {
-                var expanded by rememberSaveable(editor.id, id) { mutableStateOf(false) }
-                val state = t(if (expanded) "markdown.collapse" else "markdown.expand")
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClickLabel = state) { expanded = !expanded }
-                    .semantics { contentDescription = "$label: ${part.exact}" },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(icon, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
-                    Text(label, style = rnText(16, 600), color = c.text, modifier = Modifier.weight(1f).clearAndSetSemantics { })
-                    Text(part.summary, style = rnText(14, 400), color = if (part.value.isEmpty()) c.secondaryText else c.tint,
-                        textAlign = TextAlign.End, modifier = Modifier.weight(1f).clearAndSetSemantics { })
-                    Icon(if (expanded) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
-                }
-                if (!expanded) {
-                    if (id == "dueDate" && editor.view.fields.dateIssue.isNotEmpty())
-                        Text(editor.view.fields.dateIssue, style = rnText(12, 600), color = c.warning)
-                    return@FormGroup
-                }
-            }
-
+            val label = t("taskEdit.reviewDateLabel")
+            FieldHeading(Lucide.CalendarClock, label)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val pickerLabel = when (id) {
-                    "dueDate" -> t("taskEdit.dueDateLabel")
-                    "startTime" -> t("taskEdit.startDateLabel")
-                    else -> label
-                }
-                DateButton(part.exact, pickerLabel, !locked, Modifier.weight(1f)) { pickDate(id) }
+                DateButton(part.exact, label, !locked, Modifier.weight(1f)) { pickDate(id) }
                 if (part.value.isNotEmpty()) {
                     SmallButton(Lucide.Clock, "${t("calendar.changeTime")} $label", !locked) { pickTime(id) }
                     if (part.hasTime) SmallTextButton(t("taskEdit.dateOnly"), "${t("taskEdit.dateOnly")} $label", !locked) { setDate(id, part.dateOnly) }
@@ -974,11 +950,6 @@ private fun EditorField(model: InboxViewModel, editor: TaskEditor, id: String, l
                 }
             }
             QuickDateChips(label, part.quickDates, !locked) { setDate(id, it) }
-            if (id != "reviewAt" && editor.view.fields.dateIssue.isNotEmpty()) {
-                Text(editor.view.fields.dateIssue, style = rnText(12, 600), color = c.warning, modifier = Modifier.padding(top = 8.dp))
-            }
-            if (id == "startTime") editor.view.fields.relativeStart?.let { RelativeStart(model, editor, it, locked) }
-            if (id == "dueDate") Reminders(model, editor, locked)
         }
         "recurrence" -> FormGroup {
             FieldHeading(Lucide.Repeat, t("taskEdit.recurrenceLabel"))
@@ -2039,66 +2010,29 @@ internal fun TaskBadges(start: String?, due: String?, status: String, project: S
         }
     }
     FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        badge("schedule", if (start == null && due != null) Lucide.Flag else Lucide.CalendarDays, t("calendar.date"), date)
+        badge("schedule", when {
+            start == t("things.evening") -> Lucide.Moon
+            start == null && due != null -> Lucide.Flag
+            else -> Lucide.CalendarDays
+        }, t("calendar.date"), date)
         badge("status", STATUS_ICONS[status] ?: Lucide.CircleDot, t("taskEdit.statusLabel"), t("status.$status"))
         badge("destination", Lucide.Folder, t("task.destination"), listOf(area, project).filter { it.isNotBlank() }.joinToString(" › "))
         badge("tags", Lucide.Tag, t("taskEdit.tagsLabel"), tags)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ScheduleSheet(model: InboxViewModel, editor: TaskEditor, locked: Boolean,
-                          pickDate: (String) -> Unit,
-                          openPicker: (String) -> Unit, dismiss: () -> Unit) = with(model) {
+private fun ScheduleSheet(model: InboxViewModel, editor: TaskEditor, locked: Boolean, deadline: Boolean,
+                          pickDate: (String) -> Unit, openPicker: (String) -> Unit, dismiss: () -> Unit) = with(model) {
     val c = LocalTheme.current.colors
     val fields = editor.view.fields
-    var target by rememberSaveable(editor.id) {
-        mutableStateOf(if (editor.text("startTime").isBlank() && editor.text("dueDate").isNotBlank()) "dueDate" else "startTime")
-    }
-    val part = fields.dates.getValue(target)
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.cardBg) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
-            .padding(bottom = 24.dp).testTag("editor-schedule")) {
-            PickerHeader(t("calendar.date"), !locked && part.value.isNotEmpty(), { setDate(target, "") }, dismiss)
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (id in listOf("startTime", "dueDate")) {
-                    val selected = target == id
-                    val date = fields.dates.getValue(id)
-                    Column(Modifier.weight(1f).clip(Corners.controlShape)
-                        .background(if (selected) c.filterBg else c.cardBg)
-                        .clickable(role = Role.RadioButton) { target = id }
-                        .semantics { this.selected = selected }.padding(12.dp)) {
-                        Text(t(if (id == "startTime") "taskEdit.when" else "calendar.deadline"), style = rnText(14, 600), color = if (selected) c.tint else c.text)
-                        Text(date.summary, style = rnText(13, 400), color = c.secondaryText)
-                    }
-                }
-            }
-            if (target == "startTime" && editor.text("status") in listOf("next", "inbox", "someday")) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (status in listOf("next", "someday")) {
-                        val label = t(if (status == "next") "filters.anyTime" else "status.someday")
-                        SmallTextButton(label, label, !locked) {
-                            editFields(mapOf("startTime" to "", "focusedToday" to false, "status" to status))
-                            dismiss()
-                        }
-                    }
-                }
-            }
-            key(target) {
-                SchedulePicker(part.pickerDate.takeIf { part.value.isNotEmpty() }, part.pickerTime.takeIf { part.hasTime }, !locked,
-                    pick = { day ->
-                        if (target == "startTime" && editor.text("status") in listOf("next", "inbox", "someday")) {
-                            editFields(mapOf("status" to "next", "focusedToday" to (day == pickedDayToday())))
-                        }
-                        editDraft(JSONObject().put("type", "pickDate").put("field", target).put("date", day))
-                    },
-                    setTime = { editDraft(JSONObject().put("type", "pickTime").put("field", target).put("time", it)) },
-                    clearTime = { setDate(target, part.dateOnly) })
-            }
-            if (fields.dateIssue.isNotEmpty()) Text(fields.dateIssue, color = c.warning, style = rnText(13, 500))
-            if (target == "startTime") fields.relativeStart?.let { RelativeStart(model, editor, it, locked) }
+    SchedulePicker(model, editor.text("startTime"), editor.text("dueDate"), fields.dates.getValue("startTime").evening,
+        editor.text("status") == "someday", !locked, dismiss,
+        apply = { editDraft(JSONObject().put("type", "thingsWhen").put("schedule", it)) },
+        initial = if (deadline) "dueDate" else "startTime") { whenTab ->
+        if (fields.dateIssue.isNotEmpty()) Text(fields.dateIssue, color = c.warning, style = rnText(13, 500))
+        if (whenTab) {
+            fields.relativeStart?.let { RelativeStart(model, editor, it, locked) }
             val remind = fields.reminders.getBoolean("policyEnabled")
             ScheduleToggle(t("taskEdit.remindMe"), remind, !locked) {
                 editFields(mapOf("reminderPolicy" to if (remind) "skip" else "send"))

@@ -1579,6 +1579,12 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     private fun finish(action: FailedAction, reply: JSONObject) {
         when (action.kind) {
+            "taskDatesSave" -> reply.menuText("undo")?.let { token ->
+                if (bulkView != null) bulkList?.let(::endBulk)
+                shell.showToast(null, t("things.scheduled"), "info", t("common.undo"), 5200) {
+                    whenIdle { command("taskDatesSave", JSONObject().put("undo", token)) }
+                }
+            }
             "taskSwipeFocus" -> reply.optString("blocked").takeIf { it.isNotEmpty() }?.let { shell.showToast(reply.getString("blockedTitle"), it) }
             "taskChecklistMove" -> JSONObject(action.title).let { input -> shell.checklistMoved(input.getString("sourceId"), input.getString("targetId"), reply.getJSONObject("toast")) }
             "taskRowChecklistEdit" -> shell.rowChecklistSettled(JSONObject(action.title).getString("taskId"), RowChecklistOutcome.Written)

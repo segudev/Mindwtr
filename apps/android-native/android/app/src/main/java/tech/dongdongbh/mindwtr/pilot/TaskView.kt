@@ -142,7 +142,12 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
                 val value = row.getString("value")
                 val spoken = project?.getString("accessibilityLabel") ?: "${row.getString("label")}: $value"
                 ViewCard(row.getString("label"), spoken, onClick = project?.let { p -> { follow(JSONObject().put("kind", "project").put("id", p.getString("id"))) } }) {
-                    Text(value, style = rnText(14, 600, 20), color = c.text)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (row.menuText("field") == "startTime" && value == t("things.evening")) {
+                            Icon(Lucide.Moon, null, tint = c.text, modifier = Modifier.size(16.dp))
+                        }
+                        Text(value, style = rnText(14, 600, 20), color = c.text)
+                    }
                 }
             }
             "tokens" -> Column(Modifier.padding(bottom = 16.dp)) {

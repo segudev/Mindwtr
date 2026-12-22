@@ -26,7 +26,7 @@ export type NativeScheduleSave = { requestId: string } & (
 
 type Choice = { field: Field; value: ThingsWhen | { kind: 'dateOnly'; day: string } };
 
-function readSchedule(raw: unknown): Choice | null {
+export function readSchedule(raw: unknown): Choice | null {
     if (!isObjectRecord(raw) || Object.keys(raw).length !== 2 || !isObjectRecord(raw.value)) return null;
     const { field, value } = raw;
     if (field !== 'startTime' && field !== 'dueDate') return null;
@@ -48,7 +48,7 @@ function readSchedule(raw: unknown): Choice | null {
     return null;
 }
 
-function schedulePatch(task: ThingsMoveTask & Pick<Task, 'dueDate'>, schedule: Choice, now: Date): Partial<Task> | undefined {
+export function schedulePatch(task: ThingsMoveTask & Pick<Task, 'dueDate'>, schedule: Choice, now: Date): Partial<Task> | undefined {
     const { value } = schedule;
     if (schedule.field === 'dueDate') {
         const clock = hasTimeComponent(task.dueDate) ? toTaskDraftDateTimeLocalValue(task.dueDate).slice(10) : '';

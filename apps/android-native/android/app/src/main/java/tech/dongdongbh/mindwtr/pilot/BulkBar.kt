@@ -77,6 +77,12 @@ fun BulkBar(model: InboxViewModel) = with(model.menu) {
 fun BulkBar(model: InboxViewModel, bulk: JSONObject, reorder: (() -> Unit)? = null) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
+    var schedule by remember { mutableStateOf<JSONObject?>(null) }
+    schedule?.let { target ->
+        SchedulePicker(model, "", "", false, false, idle, { schedule = null }, apply = { choice ->
+            command("taskDatesSave", JSONObject(target.toString()).put("schedule", choice))
+        })
+    }
     val bar = bulk.getJSONObject("bar")
     val labels = bulk.getJSONObject("labels")
 
@@ -102,6 +108,12 @@ fun BulkBar(model: InboxViewModel, bulk: JSONObject, reorder: (() -> Unit)? = nu
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (reorder != null) BarButton(t("projects.reorderTasks"), idle, c.filterBg, c.text, tag = "task-list-reorder-shortcut", action = reorder)
+            BarButton(t("things.when"), idle && bulk.getInt("selectedCount") > 0, c.filterBg, c.text, icon = Lucide.Calendar) {
+                schedule = JSONObject().apply {
+                    bulk.optJSONObject("selectAll")?.let { put("list", bulkList).put("selectAll", it) }
+                        ?: put("revisions", bulk.getJSONObject("taskRevisions"))
+                }
+            }
             val all = bulk.getInt("selectableCount")
             if (bulk.optString("list") != "project") BarButton(labels.getString("selectAll"), idle && all > 0 && bulk.getInt("selectedCount") < all, c.filterBg, c.text) { bulkSelectAll() }
             bar.optJSONObject("moveToSection")?.let { move ->

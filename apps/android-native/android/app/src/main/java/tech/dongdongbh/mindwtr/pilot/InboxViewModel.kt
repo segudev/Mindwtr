@@ -241,7 +241,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     var destinationPicker by mutableStateOf<JSONObject?>(null); private set
 
     var datesSheet by mutableStateOf<JSONObject?>(null); private set
-    var datesPicker by mutableStateOf<String?>(null)
     private var datesFor: String? = null
     var toast by mutableStateOf<Toast?>(null); private set
 
@@ -1415,40 +1414,15 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun openDates(task: TaskRow) {
         datesFor = task.id
         datesSheet = null
-        datesPicker = null
-        readDates(JSONObject().put("taskId", task.id))
-    }
-
-    fun editDates(field: String, value: String) = datesSheet?.let { sheet ->
-        readDates(datesInput(sheet).put("draft", JSONObject(sheet.getJSONObject("draft").toString()).put(field, value)))
-    }
-
-    fun pickDatesDay(field: String, day: String) = datesSheet?.let { sheet ->
-        readDates(datesInput(sheet).put("pick", JSONObject().put("field", field).put("day", day)))
-    }
-
-    private fun datesInput(sheet: JSONObject) =
-        JSONObject().put("taskId", sheet.getString("taskId")).put("base", sheet.getJSONObject("base")).put("draft", sheet.getJSONObject("draft"))
-
-    private fun readDates(input: JSONObject) {
-        val taskId = input.getString("taskId")
-        background(listOf(Part.MenuDialog), { runtime -> runtime.menuRead("taskDates", input.toString()).getJSONObject("sheet") }) { sheet, _ ->
-            if (datesFor == taskId) datesSheet = sheet
+        val input = JSONObject().put("taskId", task.id).toString()
+        background(listOf(Part.MenuDialog), { runtime -> runtime.menuRead("taskDates", input) }) { sheet, _ ->
+            if (datesFor == task.id) datesSheet = sheet
         }
     }
 
     fun closeDates() {
         datesFor = null
         datesSheet = null
-        datesPicker = null
-    }
-
-    fun saveDates() {
-        val sheet = datesSheet ?: return
-        closeDates()
-        if (sheet.getJSONObject("draft").toString() == sheet.getJSONObject("base").toString()) return
-        menu.command("taskDatesSave", JSONObject().put("taskId", sheet.getString("taskId")).put("base", sheet.getJSONObject("base"))
-            .put("draft", sheet.getJSONObject("draft")))
     }
 
     fun swipeFocus(task: TaskRow) = menu.command("taskSwipeFocus", JSONObject().put("taskId", task.id).put("taskRevision", task.taskRevision))
@@ -1770,7 +1744,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         }
         captureInFlight = next
         val edit = next.optJSONObject("edit")
-        val request = JSONObject().put("text", current.text).put("options", current.options)
+        val options = JSONObject(current.options.toString()).put("canvas", JSONObject()
+            .put("status", current.canvas.status).put("reminderPolicy", current.canvas.reminderPolicy))
+        val request = JSONObject().put("text", current.text).put("options", options)
             .apply { current.picker?.let { put("picker", it) }; edit?.let { put("edit", it) } }
         background(emptyList(), { engine -> runCatching { if (edit != null) engine.editQuickCapture(request.toString()) else engine.quickCaptureView(request.toString()) } }) { reply, _ ->
             if (captureInFlight === next) captureInFlight = null
@@ -1779,7 +1755,12 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             reply.onSuccess { result ->
                 val view = if (edit != null) result.getJSONObject("view") else result
                 if (edit != null) result.optJSONObject("notice")?.let { showToast(it) }
-                val answered = now.copy(options = view.getJSONObject("options"), view = view, requests = now.requests.drop(1))
+                val updated = view.getJSONObject("options")
+                val schedule = updated.remove("canvas") as? JSONObject
+                val canvas = if (edit?.optString("type") == "thingsWhen" && schedule != null) {
+                    now.canvas.copy(status = schedule.menuText("status"), reminderPolicy = schedule.menuText("reminderPolicy"))
+                } else now.canvas
+                val answered = now.copy(options = updated, canvas = canvas, view = view, requests = now.requests.drop(1))
 
                 keepCapture(if (now.text != current.text) answered.reading() else answered)
             }.onFailure { failure ->

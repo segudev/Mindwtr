@@ -101,6 +101,7 @@ object Lucide {
     val CalendarX = lucide("CalendarX", "M8 2v4", "M16 2v4", CALENDAR, "M3 10h18", "m14 14-4 4", "m10 14 4 4")
     val CalendarClock = lucide("CalendarClock", "M16 14v2.2l1.6 1", "M16 2v4", "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5",
         "M3 10h5", "M8 2v4", circle(16, 16, 6))
+    val Moon = lucide("Moon", "M20.985 12.486A9 9 0 1 1 11.514 3.015a7 7 0 0 0 9.471 9.471Z")
     val Clock = lucide("Clock", "M12 6v6l4 2", circle(12, 12, 10))
     val Flag = lucide("Flag", "M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528")
     private const val BATTERY = "M4 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"

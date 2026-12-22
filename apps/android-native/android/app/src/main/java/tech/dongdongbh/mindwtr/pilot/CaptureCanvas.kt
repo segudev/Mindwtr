@@ -35,7 +35,7 @@ data class CaptureCanvas(
     val input: String = "",
     val status: String? = null,
     val tags: String = "",
-    val reminder: Boolean? = null,
+    val reminderPolicy: String? = null,
     val repeat: String? = null,
     val selections: List<String> = emptyList(),
 ) {
@@ -44,7 +44,7 @@ data class CaptureCanvas(
 
     fun append() = if (input.isBlank()) this else copy(lines = lines + CaptureLine(input.trim()), input = "")
     fun state() = JSONObject().put("lines", JSONArray(lines.map { it.json() })).put("input", input)
-        .put("selections", JSONArray(selections)).put("status", status).put("tags", tags).put("reminder", reminder).put("repeat", repeat)
+        .put("selections", JSONArray(selections)).put("status", status).put("tags", tags).put("reminderPolicy", reminderPolicy).put("repeat", repeat)
 
     fun fields() = JSONObject().apply {
         val items = append().lines.filter { it.title.isNotBlank() }
@@ -54,7 +54,7 @@ data class CaptureCanvas(
         if (tokens.isNotEmpty()) put("tags", JSONArray(tokens))
         put("status", status)
         put("repeat", repeat)
-        reminder?.let { put("reminderPolicy", if (it) "send" else "skip") }
+        put("reminderPolicy", reminderPolicy)
     }
 
     companion object {
@@ -62,7 +62,7 @@ data class CaptureCanvas(
             CaptureCanvas(it.menuObjects("lines").map { row ->
                 CaptureLine(row.getString("title"), row.getBoolean("isCompleted"), row.getString("id"))
             }, it.optString("input"), it.menuText("status"), it.optString("tags"),
-                if (it.has("reminder")) it.getBoolean("reminder") else null, it.menuText("repeat"),
+                it.menuText("reminderPolicy") ?: it.opt("reminder")?.let { on -> if (on == true) "send" else "skip" }, it.menuText("repeat"),
                 it.optJSONArray("selections")?.let { a -> List(a.length()) { i -> a.getString(i) } }.orEmpty())
         } ?: CaptureCanvas()
     }
@@ -112,67 +112,25 @@ internal fun CaptureChecklist(model: InboxViewModel, canvas: CaptureCanvas, enab
         { model.updateCaptureCanvas { it.append() } })
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CaptureSchedule(model: InboxViewModel, draft: CaptureDraft, enabled: Boolean, dismiss: () -> Unit) {
-    val c = LocalTheme.current.colors
     val view = draft.view
     val canvas = draft.canvas
-    var start by rememberSaveable { mutableStateOf(draft.options.isNull("dueDate") || !draft.options.isNull("startTime")) }
-    val dates = view.getJSONObject(if (start) "start" else "due")
-    val hasDate = !draft.options.isNull(if (start) "startTime" else "dueDate")
-    val clock = if (start) view.menuText("startClock") else dates.optJSONObject("time")?.getString("start")
-    val timed = if (start) clock != null else draft.options.optBoolean("dueDateHasTime")
-    val custom = dates.getJSONObject("custom")
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = c.cardBg) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            PickerHeader(t("calendar.date"), enabled && hasDate, { model.editCapture(dates.getJSONObject("clear")) }, dismiss)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (isStart in listOf(true, false)) {
-                    val selected = start == isStart
-                    Column(Modifier.weight(1f).clip(Corners.controlShape).background(if (selected) c.filterBg else c.cardBg)
-                        .clickable(role = Role.RadioButton) { start = isStart }.semantics { this.selected = selected }.padding(12.dp)) {
-                        Text(t(if (isStart) "taskEdit.when" else "calendar.deadline"),
-                            style = rnText(14, 600), color = if (selected) c.tint else c.text)
-                        Text(draft.dateLabel(isStart) ?: t("common.notSet"), style = rnText(13, 400), color = c.secondaryText)
-                    }
-                }
+    fun day(field: String, kind: String) = if (draft.options.isNull(field)) ""
+        else view.getJSONObject(kind).getJSONObject("custom").getString("startDay")
+    val start = day("startTime", "start") + (view.menuText("startClock")?.let { "T$it" } ?: "")
+    SchedulePicker(model, start, day("dueDate", "due"), view.optBoolean("evening"), draft.displayStatus() == "someday",
+        enabled, dismiss, apply = { model.editCapture(JSONObject().put("type", "thingsWhen").put("schedule", it)) }) { whenTab ->
+        if (whenTab) {
+            val remind = when (canvas.reminderPolicy) {
+                "send", "start", "due" -> true
+                "skip" -> false
+                else -> view.optBoolean("reminderDefault", true)
             }
-            if (start && draft.displayStatus() in listOf("next", "inbox", "someday")) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (status in listOf("next", "someday")) {
-                        FilterChip(selected = !hasDate && draft.displayStatus() == status && !draft.options.optBoolean("focus"),
-                            enabled = enabled, label = { Text(t(if (status == "next") "filters.anyTime" else "status.someday")) },
-                            onClick = {
-                                if (hasDate) model.editCapture(dates.getJSONObject("clear"))
-                                if (draft.options.optBoolean("focus")) model.editCapture(view.getJSONObject("focus").getJSONObject("edit"))
-                                model.updateCaptureCanvas { it.copy(status = status) }
-                                dismiss()
-                            })
-                    }
-                }
+            ScheduleToggle(t("taskEdit.remindMe"), remind, enabled) {
+                model.updateCaptureCanvas { it.copy(reminderPolicy = if (remind) "skip" else "send") }
             }
-            key(start) {
-                SchedulePicker(custom.getString("startDay").takeIf { hasDate }, clock.takeIf { timed }, enabled,
-                    pick = { date ->
-                        if (start && draft.displayStatus() in listOf("next", "inbox", "someday")) {
-                            model.updateCaptureCanvas { it.copy(status = "next") }
-                            val focus = view.getJSONObject("focus")
-                            if (focus.getBoolean("enabled") && (date == pickedDayToday()) != focus.getBoolean("selected"))
-                                model.editCapture(focus.getJSONObject("edit"))
-                        }
-                        model.editCapture(JSONObject().put("type", if (start) "setStartDay" else "setDueDay").put("day", date))
-                        if (start && clock != null) model.editCapture(JSONObject().put("type", "setStartTime").put("time", clock))
-                    },
-                    setTime = { model.editCapture(JSONObject().put("type", if (start) "setStartTime" else "setDueTime").put("time", it)) },
-                    clearTime = {
-                        model.editCapture(if (start) JSONObject().put("type", "setStartDay").put("day", custom.getString("startDay"))
-                            else JSONObject().put("type", "clearDueTime"))
-                    })
-            }
-            val remind = canvas.reminder ?: view.optBoolean("reminderDefault", true)
-            ScheduleToggle(t("taskEdit.remindMe"), remind, enabled) { model.updateCaptureCanvas { it.copy(reminder = !remind) } }
             ScheduleToggle(t("taskEdit.repeat"), canvas.repeat != null, enabled) {
                 model.updateCaptureCanvas { it.copy(repeat = if (it.repeat == null) "daily" else null) }
             }
@@ -184,7 +142,6 @@ internal fun CaptureSchedule(model: InboxViewModel, draft: CaptureDraft, enabled
             }
         }
     }
-
 }
 
 /** The Date chip's label: the picked date, else one typed in the title, worded like the task lists. */

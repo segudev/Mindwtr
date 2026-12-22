@@ -2,6 +2,9 @@ package tech.dongdongbh.mindwtr.pilot
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import kotlinx.coroutines.delay
+import org.json.JSONObject
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -51,53 +54,109 @@ internal fun PickerSheet(title: String, dismiss: () -> Unit, clear: (() -> Unit)
 
 private fun GregorianCalendar.iso() = pickedDay(get(YEAR), get(MONTH), get(DAY_OF_MONTH))
 
-internal fun scheduleDays(today: GregorianCalendar): List<String> {
-    val day = today.clone() as GregorianCalendar
-    val monday = 7 - (day.get(DAY_OF_WEEK) + 5) % 7
-    return listOf(day.iso(), day.apply { add(DAY_OF_MONTH, 1) }.iso(), day.apply { add(DAY_OF_MONTH, monday - 1) }.iso())
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SchedulePicker(day: String?, clock: String?, enabled: Boolean, pick: (String) -> Unit,
-                            setTime: (String) -> Unit, clearTime: () -> Unit) {
+internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: String, evening: Boolean, someday: Boolean,
+                            enabled: Boolean, dismiss: () -> Unit, apply: (JSONObject) -> Unit,
+                            initial: String = "startTime", advanced: @Composable (Boolean) -> Unit = {}) {
     val c = LocalTheme.current.colors
-    val dates = remember { scheduleDays(GregorianCalendar()) }
-    val shape = Corners.controlShape
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("quickDate.today", "quickDate.tomorrow", "quickDate.nextWeek").forEachIndexed { index, label ->
-            val selected = dates.indexOf(day) == index
-            Box(Modifier.weight(1f).clip(shape).background(if (selected) c.tint else c.inputBg)
-                .clickable(enabled, role = Role.Button) { if (day != dates[index]) pick(dates[index]) }
-                .semantics { this.selected = selected }.heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
-                Text(t(label), color = if (selected) c.onTint else c.text, style = rnText(14, 600))
+    var field by rememberSaveable { mutableStateOf(initial) }
+    val whenTab = field == "startTime"
+    val chosen = if (whenTab) start else deadline
+    val day = chosen.take(10).takeIf { it.isNotBlank() }
+    val clock = start.substringAfter('T', "").take(5).takeIf { !evening && it.isNotBlank() }
+    var query by rememberSaveable(field) { mutableStateOf("") }
+    var calendar by remember { mutableStateOf<JSONObject?>(null) }
+    var results by remember(field, query) { mutableStateOf(emptyList<JSONObject>()) }
+    var editing by rememberSaveable(field) { mutableStateOf(false) }
+    val currentQuery = query
+    val currentField = field
+    LaunchedEffect(currentField, currentQuery, model.busy) {
+        if (model.busy) return@LaunchedEffect
+        if (currentQuery.isNotBlank()) delay(100)
+        val input = JSONObject().put("field", currentField).put("query", currentQuery).toString()
+        model.background(emptyList(), { runtime -> runtime.menuRead("thingsWhen", input) }) { reply, _ ->
+            calendar = reply
+            if (query == currentQuery && field == currentField) results = reply.menuObjects("suggestions")
+        }
+    }
+    fun choose(value: JSONObject) {
+        if (!enabled) return
+        apply(JSONObject().put("field", field).put("value", value))
+        dismiss()
+    }
+    fun choice(kind: String) = JSONObject().put("kind", kind)
+    fun chooseDay(iso: String) = choose(choice("day").put("day", iso))
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.cardBg) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
+            .padding(bottom = 16.dp).testTag("dates-sheet")) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (id in listOf("startTime", "dueDate")) {
+                    val active = field == id
+                    Box(Modifier.weight(1f).clip(Corners.controlShape).background(if (active) c.filterBg else c.cardBg)
+                        .clickable(role = Role.RadioButton) { field = id }.semantics { selected = active }
+                        .heightIn(min = 48.dp).padding(horizontal = 4.dp).testTag("dates-$id"), contentAlignment = Alignment.Center) {
+                        Text(t(if (id == "startTime") "things.when" else "things.deadline"), style = rnText(16, 600), color = if (active) c.tint else c.text)
+                    }
+                }
+                IconButton(onClick = dismiss, modifier = Modifier.size(48.dp)) { Icon(Lucide.X, t("common.close"), tint = c.secondaryText) }
             }
+            val hint = t("things.typeDate")
+            ModalInput(query, hint, hint, Modifier.padding(vertical = 4.dp).heightIn(min = 48.dp), enabled,
+                onDone = { results.firstOrNull()?.let { choose(it.getJSONObject("value")) } }) { if (it.length <= 200) query = it }
+            for (row in results) ScheduleAction(row.getString("title"), enabled) { choose(row.getJSONObject("value")) }
+            calendar?.let { options ->
+                val today = options.getString("today")
+                if (whenTab) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ScheduleAction(t("quickDate.today"), enabled, Modifier.weight(1f), day == today && !evening) { chooseDay(today) }
+                    ScheduleAction(t("things.evening"), enabled, Modifier.weight(1f), evening, moon = true) { choose(choice("evening")) }
+                }
+                MonthGrid(day, today, enabled, options.getInt("weekStart"), ::chooseDay)
+                if (whenTab) {
+                    ScheduleAction(t("status.someday"), enabled, active = someday) { choose(choice("someday")) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ScheduleAction(clock ?: t("things.reminder"), enabled, Modifier.weight(1f), active = clock != null) { editing = true }
+                        if (clock != null && day != null) IconButton(onClick = { choose(choice("dateOnly").put("day", day)) }, enabled = enabled) {
+                            Icon(Lucide.X, t("taskEdit.dateOnly"), tint = c.secondaryText)
+                        }
+                    }
+                    if (editing) {
+                        val reminderDay = results.firstOrNull()?.getJSONObject("value")?.menuText("day") ?: day ?: today
+                        ScheduleClock(clock, { editing = false }) {
+                            editing = false
+                            choose(choice("clock").put("day", reminderDay).put("time", it))
+                        }
+                    }
+                }
+            }
+            ScheduleAction(t("things.clear"), enabled) { choose(choice("anytime")) }
+            advanced(whenTab)
         }
     }
-    MonthGrid(day, dates.first(), enabled, pick)
-    var editing by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(c.inputBg), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(enabled && day != null, role = Role.Button) { editing = true }
-            .heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Lucide.Clock, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
-            Text(t("calendar.time"), color = if (day == null) c.secondaryText else c.text, style = rnText(16, 500),
-                modifier = Modifier.weight(1f).padding(start = 10.dp))
-            Text(clock ?: "– – : – –", color = if (clock == null) c.secondaryText else c.tint, style = rnText(16, 600))
-        }
-        if (clock != null) IconButton(onClick = clearTime, enabled = enabled) {
-            Icon(Lucide.X, t("taskEdit.dateOnly"), tint = c.danger, modifier = Modifier.size(18.dp))
-        }
-    }
-    if (editing) ScheduleClock(clock, { editing = false }) { editing = false; setTime(it) }
 }
 
 @Composable
-private fun MonthGrid(day: String?, today: String, enabled: Boolean, pick: (String) -> Unit) {
+private fun ScheduleAction(label: String, enabled: Boolean, modifier: Modifier = Modifier, active: Boolean = false,
+                           moon: Boolean = false, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
-    val locale = Locale.getDefault()
+    val color = if (active) c.tint else c.text
+    Row(modifier.fillMaxWidth().clip(Corners.controlShape).background(if (active) c.filterBg else c.cardBg)
+        .clickable(enabled, role = Role.Button, onClick = onClick).semantics { selected = active }
+        .heightIn(min = 48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (moon) Icon(Lucide.Moon, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(label, color = color, style = rnText(16, 500))
+    }
+}
+
+@Composable
+private fun MonthGrid(day: String?, today: String, enabled: Boolean, weekStart: Int = 1, pick: (String) -> Unit) {
+    val c = LocalTheme.current.colors
+    val locale = Locale.ENGLISH
     val (year, month) = pickerStart(day ?: today) ?: return
     var offset by rememberSaveable(day) { mutableIntStateOf(0) }
     val first = remember(year, month, offset) { GregorianCalendar(year, month + offset, 1, 12, 0) }
-    val lead = (first.get(DAY_OF_WEEK) + 5) % 7
+    val lead = (first.get(DAY_OF_WEEK) - SUNDAY - weekStart + 7) % 7
     val count = first.getActualMaximum(DAY_OF_MONTH)
     val formats = remember(locale) { listOf("LLLL yyyy", "EEE", "EEEE d MMMM yyyy").map { SimpleDateFormat(it, locale) } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -107,34 +166,39 @@ private fun MonthGrid(day: String?, today: String, enabled: Boolean, pick: (Stri
         IconButton(onClick = { offset++ }) { Icon(Lucide.ChevronRight, t("calendar.nextMonth"), tint = c.text) }
     }
     val cursor = (first.clone() as GregorianCalendar).apply { add(DAY_OF_MONTH, -lead) }
-    Row {
-        repeat(7) {
-            Box(Modifier.weight(1f).heightIn(min = 28.dp), contentAlignment = Alignment.Center) {
-                Text(formats[1].format(cursor.time), color = c.secondaryText, style = rnText(12, 500))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = maxOf(maxWidth, 336.dp)
+        Column(Modifier.horizontalScroll(rememberScrollState()).width(width)) {
+            Row {
+                repeat(7) {
+                    Box(Modifier.weight(1f).heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                        Text(formats[1].format(cursor.time).take(2), color = c.secondaryText, style = rnText(12, 500))
+                    }
+                    cursor.add(DAY_OF_MONTH, 1)
+                }
             }
-            cursor.add(DAY_OF_MONTH, 1)
-        }
-    }
-    cursor.timeInMillis = first.timeInMillis
-    repeat((lead + count + 6) / 7) { week ->
-        Row {
-            repeat(7) { column ->
-                val number = week * 7 + column - lead + 1
-                Box(Modifier.weight(1f).height(42.dp), contentAlignment = Alignment.Center) {
-                    if (number in 1..count) {
-                        val iso = cursor.iso()
-                        val description = formats[2].format(cursor.time)
-                        val selected = day == iso
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(when (iso) {
-                            day -> c.tint
-                            today -> c.filterBg
-                            else -> c.cardBg
-                        }).clickable(enabled, role = Role.Button) { if (!selected) pick(iso) }
-                            .semantics { contentDescription = description; this.selected = selected }, contentAlignment = Alignment.Center) {
-                            Text(number.toString(), style = rnText(15, if (selected || iso == today) 700 else 400),
-                                color = if (selected) c.onTint else if (iso == today) c.tint else c.text)
+            cursor.timeInMillis = first.timeInMillis
+            repeat((lead + count + 6) / 7) { week ->
+                Row {
+                    repeat(7) { column ->
+                        val number = week * 7 + column - lead + 1
+                        if (number !in 1..count) Spacer(Modifier.weight(1f)) else {
+                            val iso = cursor.iso()
+                            val description = formats[2].format(cursor.time)
+                            val chosen = day == iso
+                            val current = iso == today
+                            val spoken = if (current) t("quickDate.today") + ", " + description else description
+                            Box(Modifier.weight(1f).clickable(enabled, role = Role.Button) { pick(iso) }
+                                .semantics { contentDescription = spoken; selected = chosen }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.clip(CircleShape).background(if (chosen) c.tint else c.cardBg)
+                                    .then(if (current) Modifier.rnBorder(1.dp, c.tint, CircleShape) else Modifier)
+                                    .sizeIn(minWidth = 38.dp, minHeight = 38.dp), contentAlignment = Alignment.Center) {
+                                    Text(number.toString(), style = rnText(15, if (chosen || current) 700 else 400),
+                                        color = if (chosen) c.onTint else if (current) c.tint else c.text)
+                                }
+                            }
+                            cursor.add(DAY_OF_MONTH, 1)
                         }
-                        cursor.add(DAY_OF_MONTH, 1)
                     }
                 }
             }
@@ -193,5 +257,3 @@ internal fun ScheduleDayDialog(start: String, dismiss: () -> Unit, pick: (String
         }
     }
 }
-
-internal fun pickedDayToday(): String = scheduleDays(GregorianCalendar()).first()
