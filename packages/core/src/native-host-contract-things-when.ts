@@ -10,7 +10,7 @@ import { useTaskStore } from './store';
 import { setTaskDraftField, type TaskDraft, toTaskDraftDateTimeLocalValue } from './task-draft';
 import { formatTaskScheduleDisplay } from './task-schedule-display';
 import { getTaskReminderPolicy } from './task-reminder-policy';
-import { isThingsEveningPlaceholder } from './things-evening';
+import { isThingsEveningPlaceholder, THINGS_EVENING_HOUR } from './things-evening';
 import { getThingsDay, type ThingsMoveTask } from './things-lists';
 import { getThingsWhenPatch, parseThingsWhen, suggestThingsWhen, type ThingsWhen } from './things-when';
 import type { Task } from './types';
@@ -128,7 +128,7 @@ export function createThingsWhenMethods(deps: {
                 })?.label ?? '' : en[value.kind === 'evening' ? 'things.evening' : value.kind === 'someday' ? 'things.someday' : 'things.anytime']),
                 value,
             }));
-            return { ok: true as const, value: { suggestions, today: getThingsDay(now), weekStart: getWeekStartsOnIndex(useTaskStore.getState().settings.weekStart) } };
+            return { ok: true as const, value: { suggestions, today: getThingsDay(now), eveningFrom: `${THINGS_EVENING_HOUR}:00`, weekStart: getWeekStartsOnIndex(useTaskStore.getState().settings.weekStart) } };
         },
 
         async saveSchedule(input: NativeScheduleSave) {

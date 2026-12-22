@@ -111,9 +111,10 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
             for (row in results) ScheduleAction(row.getString("title"), enabled, icon = Lucide.Calendar) { choose(row.getJSONObject("value")) }
             calendar?.let { options ->
                 val today = options.getString("today")
+                val tonight = evening || day == today && clock != null && clock >= options.getString("eveningFrom")
                 if (whenTab) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ScheduleAction(t("quickDate.today"), enabled, Modifier.weight(1f), day == today && !evening, Lucide.Sun) { chooseDay(today) }
-                    ScheduleAction(t("things.evening"), enabled, Modifier.weight(1f), evening, Lucide.Moon) { choose(choice("evening")) }
+                    ScheduleAction(t("quickDate.today"), enabled, Modifier.weight(1f), day == today && !tonight, Lucide.Sun) { chooseDay(today) }
+                    ScheduleAction(t("things.evening"), enabled, Modifier.weight(1f), tonight, Lucide.Moon) { choose(choice("evening")) }
                 }
                 MonthGrid(day, today, enabled, options.getInt("weekStart"), ::chooseDay)
                 if (whenTab) {
@@ -126,7 +127,7 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
                     }
                     if (editing) {
                         val reminderDay = results.firstOrNull()?.getJSONObject("value")?.menuText("day") ?: day ?: today
-                        ScheduleClock(clock, { editing = false }) {
+                        ScheduleClock(clock, { editing = false }, if (evening) "19:00" else "09:00") {
                             editing = false
                             choose(choice("clock").put("day", reminderDay).put("time", it))
                         }
@@ -211,9 +212,9 @@ private fun MonthGrid(day: String?, today: String, enabled: Boolean, weekStart: 
 }
 
 @Composable
-internal fun ScheduleClock(clock: String?, dismiss: () -> Unit, apply: (String) -> Unit) {
+internal fun ScheduleClock(clock: String?, dismiss: () -> Unit, suggested: String = "09:00", apply: (String) -> Unit) {
     val c = LocalTheme.current.colors
-    val (h, m) = pickerClock(clock ?: "09:00")
+    val (h, m) = pickerClock(clock ?: suggested)
     var hour by rememberSaveable { mutableIntStateOf(h) }
     var minute by rememberSaveable { mutableIntStateOf(m) }
     Dialog(onDismissRequest = dismiss) {
