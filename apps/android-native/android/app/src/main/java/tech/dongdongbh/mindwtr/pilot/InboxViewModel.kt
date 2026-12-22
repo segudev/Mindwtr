@@ -251,6 +251,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     var editor by mutableStateOf<TaskEditor?>(null); private set
+    internal val taskCard = TaskCardModel(this, saved)
     private val drafts = EditorDrafts(File(app.noBackupFilesDir, "editor"))
 
     private var editorKey: String? = saved.get<String>("editorKey")
@@ -648,6 +649,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private fun resumeEditor(restored: TaskEditor, pending: JSONObject?) {
         keepEditor(restored)
         if (restored.previewCompletionSeq != null && pending == null) saveQueued = true
+        if (pending == null && failedAction == null) taskCard.restore(restored.id)
         if (pending == null || failedAction != null) return
         fun map(name: String) = pending.getJSONObject(name).let { m -> m.keys().asSequence().associateWith<String, String?> { m.getString(it) } }
         val action = FailedAction("saveDraft", restored.id, pending.optString("checklist"), base = map("base"), patch = map("patch"),
@@ -691,7 +693,19 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     fun complete(id: String, taskRevision: String, askNext: Boolean = false, inboxFeedback: Boolean = false) {
-        if (!finished.begin(id, taskRevision)) return
+        if (finished.begin(id, taskRevision)) sendCompletion(id, taskRevision, askNext, inboxFeedback)
+    }
+
+    internal fun completeSaved(id: String, inboxFeedback: Boolean) {
+        var revision: String? = null
+        val sent = tryPerform(finished = {
+            val saved = revision
+            if (saved != null && finished.edited(id, saved)) sendCompletion(id, saved, askNext = true, inboxFeedback) else finished.drop(id)
+        }) { runtime -> revision = runtime.taskView(JSONObject().put("id", id).put("offset", 0).put("limit", 1).toString()).getString("taskRevision") }
+        if (!sent) finished.drop(id)
+    }
+
+    private fun sendCompletion(id: String, taskRevision: String, askNext: Boolean, inboxFeedback: Boolean) {
         val action = completeAction(id, taskRevision)
         menu.whenIdle {
             var saved = false
@@ -779,12 +793,26 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     fun openEditor(id: String, routeTab: String? = null) {
+        if (taskCard.open != null) return taskCard.close { openEditor(id, routeTab) }
         val mode = prefs.getString(TASK_OPEN_MODE_KEY, null)
         perform { runtime ->
             val opened = readEditor(runtime, id)
-            val tab = initialTaskPage(opened.readOnly, mode, routeTab)
-            ui { suggestions = emptyMap(); taskView = null; taskViewDepth = VIEW_WINDOW; keepEditor(TaskEditor.open(opened, tab)) }
+            ui { startEditor(opened, initialTaskPage(opened.readOnly, mode, routeTab)) }
         }
+    }
+
+    internal fun readCard(id: String, wanted: () -> Boolean, finished: () -> Unit): Boolean = tryPerform(finished = finished) { runtime ->
+        val opened = readEditor(runtime, id)
+        ui {
+            if (!wanted()) return@ui
+            if (opened.readOnly) taskCard.expand()
+            startEditor(opened, initialTaskPage(opened.readOnly, null, "task"))
+        }
+    }
+
+    private fun startEditor(opened: EditorModel, tab: String) {
+        suggestions = emptyMap(); taskView = null; taskViewDepth = VIEW_WINDOW
+        keepEditor(TaskEditor.open(opened, tab))
     }
 
 
@@ -875,6 +903,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 editRefusal = failure.message ?: failure.javaClass.simpleName
                 error = editRefusal
                 saveQueued = false
+                taskCard.failed()
             }
             pumpEdits()
         }
@@ -1064,6 +1093,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         conflict = false
 
         if (processing?.takeUnless { it.hidden }?.taskId == closed?.id) editStep(JSONObject().put("reload", true))
+        taskCard.closed()
     }
 
 
@@ -1109,7 +1139,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         val current = editor ?: return
         if (current.waiting || editsPending) { saveQueued = true; return }
         if (!current.unsaved) { closeEditor(); return }
-        if (failedAction != null && failedAction != saveDraftAction(current)) return
+        if (failedAction != null && failedAction != saveDraftAction(current)) return taskCard.failed()
         if (busy) { saveQueued = true; return }
         sendEditor(current, staysOpen = false)
     }
@@ -2639,7 +2669,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     busy = false
                     if ((done || stale) && action != null) refreshAfter(action, stale)
                     finished?.invoke()
+                    if (!done) taskCard.failed()
                     pumpEdits()
+                    taskCard.proceed()
                 }
             }
         }, "mindwtr-action").start()

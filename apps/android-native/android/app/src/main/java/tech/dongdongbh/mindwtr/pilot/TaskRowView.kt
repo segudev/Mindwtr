@@ -89,6 +89,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -119,6 +120,7 @@ fun TaskRowItem(
     model: InboxViewModel, task: TaskRow, status: RowStatus = RowStatus.Hidden, star: RowStar = RowStar.Hidden,
     completable: Boolean = true, available: Boolean = false, focusHighlight: Boolean = false,
     starBlocked: String? = null, details: Boolean = false, actions: RowActions? = null, inboxRow: Boolean = false,
+    open: (() -> Unit)? = null,
 ) = with(model) {
     val theme = LocalTheme.current
     val c = theme.colors
@@ -157,7 +159,7 @@ fun TaskRowItem(
     val onLongDone = if (task.status != "done" && canTick && !busy) { { completedAt.open(task, "complete") } } else null
 
     val editCompleted = if (canEdit && !selecting && meta.parts.any { it.kind == "completed" }) { { completedAt.open(task, "edit") } } else null
-    val onTap = { if (selecting) actions?.select?.invoke() else openEditor(task.id) }
+    val onTap = { if (selecting) actions?.select?.invoke() else open?.invoke() ?: openEditor(task.id) }
     val longPress = (actions?.longPress ?: actions?.select).takeIf { !settling }
     val currentLongPress by rememberUpdatedState(longPress)
     val strip = theme.priority(meta.priority)
@@ -212,7 +214,7 @@ fun TaskRowItem(
                             .semantics {
                                 contentDescription = meta.accessibilityLabel
                                 if (selecting) selected = picked
-
+                                if (open != null && canEdit && !selecting) expand { open(); true }
                                 val all = trayActions.map { action -> CustomAccessibilityAction(action.label) { runTray(action); true } } +
                                     listOfNotNull(editCompleted?.let { edit -> CustomAccessibilityAction(t("task.editCompletedAt")) { edit(); true } })
                                 if (all.isNotEmpty()) customActions = all
@@ -249,7 +251,7 @@ fun TaskRowItem(
     }
 }
 
-private val ROW_HEIGHT = 48.dp
+internal val ROW_HEIGHT = 48.dp
 
 @Composable
 private fun TitleGlyph(icon: ImageVector) =
@@ -257,7 +259,7 @@ private fun TitleGlyph(icon: ImageVector) =
 
 
 @Composable
-private fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecting: Boolean, tick: (() -> Unit)?) {
+internal fun RowCheckbox(title: String, on: Boolean, cancelled: String?, selecting: Boolean, tick: (() -> Unit)?) {
     val theme = LocalTheme.current
     val c = theme.colors
     val progress = rememberProgress(on, Motion.SLOW)

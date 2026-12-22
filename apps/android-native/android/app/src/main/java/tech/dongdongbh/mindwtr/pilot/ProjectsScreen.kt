@@ -672,10 +672,10 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
             return@Column
         }
 
-        val rows = lingering(model, projectId, detail?.items.orEmpty(), DetailItem::key, { (it as? DetailTask)?.row })
+        val rows = lingering(model, projectId, detail?.items.orEmpty(), DetailItem::key, { (it as? DetailTask)?.row }, loaded = detail != null)
         Box(Modifier.weight(1f)) {
             PullToSync(model, Modifier.background(c.bg).imePadding()) {
-                LazyColumn(Modifier.fillMaxSize(), state = listState,
+                LazyColumn(Modifier.fillMaxSize().cardList(model), state = listState,
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + bulkRoom(model))) {
 
                     openProjectId?.let { id -> projectDetailsItems(model, id, detail) }
@@ -691,9 +691,13 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
                                 else -> SyntheticSectionHeading(entry, enabled, toggle = null)
                             }
                         }
-                        is DetailTask -> TaskRowItem(model, entry.row, status = RowStatus.Icon, completable = completable,
-                            available = entry.sequenceCue == "available",
-                            actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable))
+                        is DetailTask -> {
+                            val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable)
+                            TaskCardSlot(model, entry.key, entry.row, actions, completable = completable) { task, open ->
+                                TaskRowItem(model, task, status = RowStatus.Icon, completable = completable,
+                                    available = entry.sequenceCue == "available", actions = actions, open = open)
+                            }
+                        }
                     } } }
 
                     detail?.listFilters?.optJSONObject("empty")?.takeIf { rows.none { it is DetailTask } }?.let { empty ->

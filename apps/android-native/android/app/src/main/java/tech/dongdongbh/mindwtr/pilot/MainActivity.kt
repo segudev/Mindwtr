@@ -33,7 +33,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -59,6 +61,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.CompositionLocalProvider
@@ -162,7 +166,7 @@ class MainActivity : ComponentActivity() {
                 }
                 LaunchedEffect(leaveApp) { if (leaveApp) { leftApp(); moveTaskToBack(true) } }
                 val modal = captureModal.open
-                val open = editor
+                val open by remember { derivedStateOf { editor.takeIf { taskCard.open == null } } }
                 val flow = processing?.takeUnless { it.hidden }
                 val searching = search
                 val listed = menu.screen
@@ -173,7 +177,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.weight(1f)) {
                         if (modal != null && writable) CaptureModalScreen(model, modal)
                         else if (open != null && writable) Box(Modifier.fillMaxSize()) {
-                            TaskEditorScreen(model, open)
+                            open?.let { TaskEditorScreen(model, it) }
 
                             ToastCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 16.dp))
                         }
@@ -219,15 +223,15 @@ class MainActivity : ComponentActivity() {
                                                 Box(Modifier.fillMaxSize()) {
 
                                                     Box(Modifier.fillMaxSize().hazeSource(hazeState).background(c.bg)
-                                                        .then(if (quick) Modifier.padding(bottom = dockInset) else Modifier).then(if (tabContentNeedsNavigationBarPadding(railed, projectOpen)) Modifier.navigationBarsPadding() else Modifier).clipToBounds()) {
-                                                        CompositionLocalProvider(LocalDockInset provides if (quick) 0.dp else dockInset) {
+                                                        .then(if (quick) Modifier.padding(bottom = dockInset).consumeWindowInsets(PaddingValues(bottom = dockInset)) else Modifier).then(if (tabContentNeedsNavigationBarPadding(railed, projectOpen)) Modifier.navigationBarsPadding() else Modifier).clipToBounds()) {
+                                                        CompositionLocalProvider(LocalDockInset provides if (quick) 0.dp else dockInset) { TaskCardInsets {
                                                             when (screen) {
                                                                 Screen.Home -> HomeScreen(model, homeScroll, Modifier.fillMaxSize())
                                                                 Screen.Today -> TodayList(model, Modifier.fillMaxSize())
                                                                 Screen.Inbox -> InboxList(model, Modifier.fillMaxSize())
                                                                 Screen.Focus -> FocusList(model, Modifier.fillMaxSize())
                                                                 Screen.Projects -> if (quick) QuickList(model, Modifier.fillMaxSize()) else ProjectsTab(model, Modifier.fillMaxSize())
-                                                            }
+                                                            } }
                                                         }
                                                     }
                                                     if (docked) Box(Modifier.align(Alignment.BottomStart).then(adaptive.foregroundFrame.takeIf { adaptive.activeFeature?.vertical == true }
@@ -276,6 +280,8 @@ class MainActivity : ComponentActivity() {
                 if (writable) newArea?.let { NewAreaSheet(model, it) }
 
                 if (writable) CompletedAtFlow(model)
+
+                if (writable) TaskCardHost(model)
 
             } } }
         }

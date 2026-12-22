@@ -68,7 +68,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
     val rows = shown?.let { lingering(model, it) }.orEmpty()
     Box(modifier) {
         PullToSync(model, Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp + LocalDockInset.current + bulkRoom(model))) {
+            LazyColumn(Modifier.fillMaxSize().cardList(model), contentPadding = PaddingValues(bottom = 12.dp + LocalDockInset.current + bulkRoom(model))) {
                 val view = shown?.view ?: return@LazyColumn
                 item(key = "toolbar") { InboxToolbar(model, view) }
                 item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
@@ -91,7 +91,9 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                         if (row == null) GroupHeading(model, item.json)
                         else {
                             val readOnly = item.json.getJSONObject("row").optBoolean("readOnly")
-                            TaskRowItem(model, row, inboxRow = true, status = RowStatus.Icon, completable = !readOnly, actions = bulkRow(row, readOnly))
+                            TaskCardSlot(model, item.key, row, bulkRow(row, readOnly), inboxRow = true, completable = !readOnly) { task, open ->
+                                TaskRowItem(model, task, inboxRow = true, status = RowStatus.Icon, completable = !readOnly, actions = bulkRow(row, readOnly), open = open)
+                            }
                         }
                     }
                 }
