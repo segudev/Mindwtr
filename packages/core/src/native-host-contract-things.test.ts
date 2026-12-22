@@ -100,3 +100,38 @@ it('keeps task, selection and event membership in the same area across windows',
     expect([first, second].flatMap(view => view.groups.flatMap(group => group.events.map(event => event.title)))).toEqual(['work']);
     expect(unwrap(host.getBulkActions({ list, taskIds: tasks.map(task => task.id) })).selectedIds.sort()).toEqual(visible);
 });
+
+it('keeps an area page, its selection and its capture to loose tasks of that area', async () => {
+    const stamp = new Date().toISOString();
+    const day = getThingsDay(stamp);
+    const base = { createdAt: stamp, updatedAt: stamp };
+    const task = { ...base, status: 'next' as const, tags: [], contexts: [] };
+    setStorageAdapter({ getData: async () => ({
+        tasks: [
+            { ...task, id: 'loose', title: 'Call plumber', areaId: 'home' },
+            { ...task, id: 'planned', title: 'Paint door', projectId: 'house', dueDate: day },
+            { ...task, id: 'other', title: 'Send report', areaId: 'work', startTime: day },
+            { ...task, id: 'new', title: 'Read letter', status: 'inbox' },
+        ],
+        projects: [{ ...base, id: 'house', title: 'House', status: 'active', areaId: 'home', color: '#000000', order: 0, tagIds: [] }],
+        sections: [],
+        areas: ['home', 'work'].map((id, order) => ({ ...base, id, name: id, order, color: '#000000' })),
+        settings: { filters: { areaIds: ['work'] } },
+    }), saveData: async () => undefined });
+    const host = createNativeHostContract();
+    unwrap(await host.activate({ writeSafetyReady: true }));
+
+    const page = unwrap(host.getThingsListView({ list: 'area:home', offset: 0, limit: 10 }));
+    expect(page.items).toMatchObject([{ type: 'task', row: { id: 'loose' } }]);
+    expect(page.area?.projects.map(({ id }) => id)).toEqual(['house']);
+    expect(unwrap(host.getBulkActions({ list: 'area', params: { areaId: 'home' }, selectAll: {} })).selectedCount).toBe(1);
+
+    const home = unwrap(host.getMoreMenu());
+    expect(home.counts).toEqual({ inbox: { count: 1, urgent: 0 }, today: { count: 1, urgent: 0 } });
+    expect(home.areas.map(({ id }) => id)).toEqual(['work']);
+
+    const { options } = unwrap(host.openThingsCapture({ list: 'area:home' }));
+    const captureId = crypto.randomUUID();
+    unwrap(await host.submitQuickCapture({ captureId, text: 'Buy paint', options }));
+    expect(useTaskStore.getState()._tasksById.get(captureId)).toMatchObject({ areaId: 'home', status: 'next' });
+});

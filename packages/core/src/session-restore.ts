@@ -40,7 +40,7 @@ const RESTORABLE_PATHS = new Set([
 ]);
 
 export const isRestorableLastRoutePath = (pathname: string): boolean =>
-    RESTORABLE_PATHS.has(pathname) || pathname.startsWith('/saved-search/');
+    RESTORABLE_PATHS.has(pathname) || pathname.startsWith('/saved-search/') || pathname.startsWith('/area/');
 
 
 const PROJECT_CONTEXT_PATHS = new Set(['/projects-screen', '/projects']);

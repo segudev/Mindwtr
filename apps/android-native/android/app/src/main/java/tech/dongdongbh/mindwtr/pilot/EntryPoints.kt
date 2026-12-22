@@ -150,8 +150,8 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
 
 
             || (menu.screen == MenuScreen.Settings && menu.settings.uncommitted)
-            || (projectDraft.isNotBlank() && openProjectId == null && (menu.screen == MenuScreen.Projects
-                || (menu.screen == null && screen == Screen.Projects && menu.quickView == "projects")))
+            || (projectDraft.isNotBlank() && ((menu.screen == null && screen == Screen.Home) || openProjectId == null && (menu.screen == MenuScreen.Projects
+                || (menu.screen == null && screen == Screen.Projects && menu.quickView == "projects"))))
     }
 
 
@@ -265,8 +265,9 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
         when {
             pathname == "/inbox" -> { menu.toTabs(); show(Screen.Inbox) }
 
-            pathname == "/menu" -> { menu.toTabs(); show(Screen.Focus); menu.toggleSheet() }
+            pathname == "/menu" -> { menu.toTabs(); show(Screen.Home) }
             pathname == "/history" -> menu.openRoute(if (params.optString("tab") == "archived") "/archived" else "/done")
+            pathname.startsWith("/area/") -> menu.openArea(pathname.removePrefix("/area/"))
             pathname.startsWith("/saved-search/") -> menu.openSavedSearch(pathname.removePrefix("/saved-search/"))
             else -> go(pathname, params)
         }
@@ -275,7 +276,6 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
 
     private fun go(route: String, reply: JSONObject, url: String? = null): Unit = with(shell) {
         if (route != "/global-search") closeSearch()
-        menu.closeSheet()
         val name = route.removePrefix("/")
         when {
 
@@ -296,6 +296,8 @@ class EntryRouter(private val shell: InboxViewModel, dir: File, private val stag
                 show(Screen.Focus)
                 reply.menuText("taskId")?.let { id -> highlight(id); menu.whenIdle { openEditor(id, "view") } }
             }
+
+            route == "/today" -> { menu.toTabs(); show(Screen.Today) }
 
             name.endsWith("-tab") && name.removeSuffix("-tab") in TILE_ROUTES -> name.removeSuffix("-tab").let { view ->
                 if (menu.quickView == view) { menu.toTabs(); show(Screen.Projects) } else menu.openTile(view)

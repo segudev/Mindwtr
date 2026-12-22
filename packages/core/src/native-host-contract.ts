@@ -106,7 +106,7 @@ import { resolveFeatureFlags } from './resolve-feature-flags';
 import { isTaskCancelled, isTaskFinished } from './task-status';
 import { buildTaskRowMeta, getTaskRowMetaValidUntil, resolveTaskRowFeatures, resolveTaskRowLookup, type TaskRowMeta, type TaskRowMetaInput } from './task-row-meta';
 import type { ProjectDeadlineBoost } from './task-utils';
-import { getEnglishI18nValue, tFallback, translate } from './i18n';
+import { getEnglishI18nValue, resolveI18nText, tFallback, translate } from './i18n';
 import { formatTaskMarkedDoneMessage, restoreTaskSnapshot, undoTaskCompletion } from './undo-task-completion';
 import { logInfo, logWarn } from './logger';
 import type { Language } from './i18n';
@@ -284,6 +284,10 @@ import {
 } from './native-host-contract-menu-views';
 import { createReviewViewMethods } from './native-host-contract-review-views';
 import { createThingsMethods } from './native-host-contract-things';
+import { buildThingsHome } from './native-host-contract-things-home';
+import { getThingsDay } from './things-lists';
+import { thingsProjectProgress, type ThingsProgress } from './things-progress';
+import { formatTaskScheduleDisplay } from './task-schedule-display';
 import { createQuickCaptureMethods, type NativeQuickCaptureView } from './native-host-contract-quick-capture';
 import { createMindSweepMethods } from './native-host-contract-mind-sweep';
 import { createProjectNextActionPromptMethods } from './native-host-contract-project-next-action-prompt';
@@ -521,6 +525,10 @@ export type NativeProjectRow = Pick<Project, 'id' | 'title' | 'status'> & {
     nextActionTitle: string | null;
     focusedWithoutNextAction: boolean;
 };
+export type NativeListedProjectRow = NativeProjectRow & {
+    progress: ThingsProgress & { label: string };
+    deadline: { label: string; exactLabel: string; urgent: boolean } | null;
+};
 export type NativeReviewProjectRow = NativeProjectRow & {
 
     reviewDateLabel: string | null;
@@ -530,7 +538,7 @@ export type NativeProjectGroup = {
     areaName: string | null;
     areaColor: string | null;
     areaIcon: string | null;
-    projects: NativeProjectRow[];
+    projects: NativeListedProjectRow[];
 };
 export type NativeProjectsView = {
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
@@ -1031,7 +1039,7 @@ export function createNativeHostContract(options: {
     let cachedLaterTodayIds = new Set<string>();
     let cachedDeadlineBoosts = new Map<string, ProjectDeadlineBoost>();
     let cachedReviewProjects: Project[] = [];
-    let cachedProjectsRevision = '';
+    let cachedProjectsKey = '';
     let cachedProjects: NativeProjectsView | null = null;
     let cachedProjectsInventory: NativeFilteredProjectsView['tagInventory'] | null = null;
     let cachedFilteredProjects: NativeFilteredProjectsView | null = null;
@@ -1091,10 +1099,40 @@ export function createNativeHostContract(options: {
     const focusRevision = (now: Date) => `${revision()}:${displayRevision(now)}`;
 
     const projectMutationRevision = () => `${revision()}:${settingsRevision()}:${language}`;
+    let cachedProgress: { tasks: readonly Task[]; byProject: Record<string, ThingsProgress> } | null = null;
+    const listedProjectRow = (now: Date) => {
+        const { _allTasks: tasks, areas, settings, getDerivedState } = useTaskStore.getState();
+        const areaById = new Map(areas.map((area) => [area.id, area]));
+        const { projectTaskSummaryById: summaries, focusedProjectCount } = getDerivedState();
+        const appearance = settings.appearance;
+        const pinned = new Set(Array.isArray(appearance?.pinnedProjectIds) ? appearance.pinnedProjectIds : []);
+        const themePreset = settingsThemePreset();
+        const today = getThingsDay(now);
+        if (cachedProgress?.tasks !== tasks) cachedProgress = { tasks, byProject: thingsProjectProgress(tasks) };
+        const { byProject } = cachedProgress;
+        return (project: Project): NativeListedProjectRow => {
+            const progress = byProject[project.id] ?? { completed: 0, total: 0, fraction: 0 };
+            const deadline = formatTaskScheduleDisplay({
+                value: project.dueDate, kind: 'due', relative: true, now, dateFormatting: dateFormatting(), t: translate,
+            });
+            return {
+                ...toNativeProjectRow(project, summaries, focusedProjectCount, translate, areaById, themePreset),
+                ...(pinned.has(project.id) ? { pinned: true } : {}),
+                ...(appearance?.projectIcons?.[project.id] ? { icon: appearance.projectIcons[project.id] } : {}),
+                progress: {
+                    ...progress,
+                    label: resolveI18nText(translate, 'things.progress', { values: { done: progress.completed, total: progress.total } }),
+                },
+                deadline: deadline && { ...deadline, urgent: getThingsDay(project.dueDate) <= today },
+            };
+        };
+    };
     const readProjectsView = (rawTagFilter: string | null): NativeProjectsView | NativeFilteredProjectsView => {
+        const now = new Date();
         const currentRevision = projectMutationRevision();
-        if (cachedProjectsRevision !== currentRevision) {
-            cachedProjectsRevision = currentRevision;
+        const cacheKey = `${currentRevision}:${localeRevision()}:${formatLocalDate(now)}`;
+        if (cachedProjectsKey !== cacheKey) {
+            cachedProjectsKey = cacheKey;
             cachedProjects = null;
             cachedProjectsInventory = null;
             cachedFilteredProjects = null;
@@ -1108,7 +1146,7 @@ export function createNativeHostContract(options: {
         const state = useTaskStore.getState();
         const orderedAreas = sortAreasForDisplay(state.areas);
         const areaById = new Map(orderedAreas.map((area) => [area.id, area]));
-        const { projectTaskSummaryById: summaries, focusedProjectCount } = state.getDerivedState();
+        const projectRow = listedProjectRow(now);
         const tagFilter: ProjectTagFilter = rawTagFilter === null || rawTagFilter === '__all__'
             ? { kind: 'all' }
             : rawTagFilter === '__none__' ? { kind: 'untagged' } : { kind: 'tag', value: rawTagFilter };
@@ -1120,8 +1158,6 @@ export function createNativeHostContract(options: {
             pinFocused: true,
         });
         const activeThemePreset = settingsThemePreset();
-        const appearance = state.settings.appearance;
-        const pinned = new Set(Array.isArray(appearance?.pinnedProjectIds) ? appearance.pinnedProjectIds : []);
         const toNativeGroup = (group: ProjectAreaGroup): NativeProjectGroup => {
             const area = group.areaId ? areaById.get(group.areaId) : undefined;
             return {
@@ -1129,11 +1165,7 @@ export function createNativeHostContract(options: {
                 areaName: area?.name ?? null,
                 areaColor: area?.color ? themeAccentDisplayColor(area.color, activeThemePreset) : null,
                 areaIcon: area?.icon ?? null,
-                projects: group.projects.map((project) => ({
-                    ...toNativeProjectRow(project, summaries, focusedProjectCount, translate, areaById, activeThemePreset),
-                    ...(pinned.has(project.id) ? { pinned: true } : {}),
-                    ...(appearance?.projectIcons?.[project.id] ? { icon: appearance.projectIcons[project.id] } : {}),
-                })),
+                projects: group.projects.map(projectRow),
             };
         };
         const view: NativeProjectsView = {
@@ -1655,6 +1687,7 @@ export function createNativeHostContract(options: {
             const titles = new Map(useTaskStore.getState().projects.map((project) => [project.id, project.title]));
             return tasks.map((task) => toNativeTaskRow(task, titles, rowMeta(task, now)));
         },
+        home: (now) => buildThingsHome(now, listedProjectRow(now), settingsThemePreset()),
         requestIdPattern: CAPTURE_ID_PATTERN,
     });
     const inboxViewMethods = createInboxViewMethods({
@@ -1726,8 +1759,10 @@ export function createNativeHostContract(options: {
             getQuickCaptureView: (input): NativeHostResult<NativeQuickCaptureView> => contract.getQuickCaptureView(input),
             rows: (tasks, now) => {
                 const titles = new Map(useTaskStore.getState().projects.map((project) => [project.id, project.title]));
-                return tasks.map((task) => toNativeTaskRow(task, titles, rowMeta(task, now)));
+                return tasks.map(({ task, context }) => toNativeTaskRow(task, titles, rowMeta(task, now, context)));
             },
+            projectRow: listedProjectRow,
+            themePreset: settingsThemePreset,
         }),
 
         ...createReviewViewMethods({

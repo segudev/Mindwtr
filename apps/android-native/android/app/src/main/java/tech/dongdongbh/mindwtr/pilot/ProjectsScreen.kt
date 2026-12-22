@@ -91,7 +91,11 @@ data class ProjectRow(
     val color: String? = null,
     val icon: String? = null,
     val pinned: Boolean = false,
+    val fraction: Float = 0f,
+    val progressLabel: String? = null,
+    val deadline: ProjectDeadline? = null,
 )
+data class ProjectDeadline(val label: String, val exactLabel: String, val urgent: Boolean)
 data class ProjectGroup(val areaId: String?, val areaName: String?, val areaColor: String?, val areaIcon: String?, val projects: List<ProjectRow>)
 
 
@@ -100,6 +104,17 @@ val PROJECT_BUCKETS = listOf("active" to "projects.activeSection", "deferred" to
 
 const val ALL_PROJECT_TAGS = "__all__"
 const val NO_PROJECT_TAGS = "__none__"
+
+
+internal fun JSONObject.projectRow(): ProjectRow {
+    val progress = getJSONObject("progress")
+    return ProjectRow(getString("id"), getString("title"), getString("status"), getString("statusLabel"), getBoolean("isFocused"),
+        getBoolean("focusDisabled"), getInt("activeTaskCount"), menuText("nextActionTitle"),
+        getBoolean("focusedWithoutNextAction"), optString("projectRevision"),
+        menuText("color"), menuText("icon"), optBoolean("pinned"),
+        progress.getDouble("fraction").toFloat(), progress.getString("label").takeIf { progress.getInt("total") > 0 },
+        optJSONObject("deadline")?.let { ProjectDeadline(it.getString("label"), it.getString("exactLabel"), it.getBoolean("urgent")) })
+}
 
 
 data class ProjectsView(val buckets: Map<String, List<ProjectGroup>>, val moves: Map<String, Pair<Boolean, Boolean>> = emptyMap(),
@@ -111,8 +126,6 @@ data class ProjectsView(val buckets: Map<String, List<ProjectGroup>>, val moves:
     }
 
     companion object {
-        private fun JSONObject.text(name: String) = if (isNull(name)) null else getString(name)
-
         fun parse(json: JSONObject): ProjectsView {
             check(json.getInt("version") == 1) { "Unsupported core contract" }
             return ProjectsView(PROJECT_BUCKETS.associate { (bucket, _) ->
@@ -120,13 +133,8 @@ data class ProjectsView(val buckets: Map<String, List<ProjectGroup>>, val moves:
                     List(groups.length()) { index ->
                         groups.getJSONObject(index).let { group ->
                             val rows = group.getJSONArray("projects")
-                            ProjectGroup(group.text("areaId"), group.text("areaName"), group.text("areaColor"), group.text("areaIcon"), List(rows.length()) { row ->
-                                rows.getJSONObject(row).let {
-                                    ProjectRow(it.getString("id"), it.getString("title"), it.getString("status"), it.getString("statusLabel"), it.getBoolean("isFocused"),
-                                        it.getBoolean("focusDisabled"), it.getInt("activeTaskCount"), it.text("nextActionTitle"),
-                                        it.getBoolean("focusedWithoutNextAction"), it.optString("projectRevision"),
-                                        it.text("color"), it.text("icon"), it.optBoolean("pinned"))
-                                }
+                            ProjectGroup(group.menuText("areaId"), group.menuText("areaName"), group.menuText("areaColor"), group.menuText("areaIcon"), List(rows.length()) { row ->
+                                rows.getJSONObject(row).projectRow()
                             })
                         }
                     }
@@ -366,17 +374,7 @@ private fun ProjectList(model: InboxViewModel, modifier: Modifier) = with(model)
 private fun AreaHeader(model: InboxViewModel, group: ProjectGroup, areaKey: String, folded: Boolean) {
     val c = LocalTheme.current.colors
     val area = group.areaName ?: t("projects.noArea")
-    val toggleLabel = t(if (folded) "markdown.expand" else "markdown.collapse")
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp)
-            .clearAndSetSemantics {
-                text = AnnotatedString(area)
-                heading()
-                onClick(label = toggleLabel) { model.toggleArea(areaKey); true }
-            }
-            .clickable { model.toggleArea(areaKey) }.padding(top = 4.dp, bottom = 8.dp, start = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val icon = group.areaIcon
         val dot = LocalTheme.current.identityColorOrNull(group.areaColor)
         var picking by remember { mutableStateOf(false) }
@@ -390,16 +388,19 @@ private fun AreaHeader(model: InboxViewModel, group: ProjectGroup, areaKey: Stri
             }
         }
         if (picking && areaId != null) IconPickerSheet(t("areas.iconPickerTitle"), icon, { picking = false }) { model.setItemIcon("area", areaId, it) }
-        Text(area, style = sectionLabelStyle, color = c.secondaryText, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        FoldChevron(!folded, c.secondaryText, 16.dp)
+        Box(Modifier.weight(1f).heightIn(min = 48.dp).then(if (areaId != null) Modifier.clip(Corners.controlShape)
+            .clickable(enabled = model.menu.idle, role = Role.Button) { model.menu.openArea(areaId) } else Modifier).semantics { heading() },
+            contentAlignment = Alignment.CenterStart) {
+            Text(area, style = sectionLabelStyle, color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        FoldButton(!folded, area) { model.toggleArea(areaKey) }
     }
 }
 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddProjectField(model: InboxViewModel) = with(model) {
+internal fun AddProjectField(model: InboxViewModel, field: Modifier = Modifier) = with(model) {
     val c = LocalTheme.current.colors
     val areas = areaFilter?.areas.orEmpty()
     val chosen = projectAreaId ?: areaFilter?.soleArea ?: ""
@@ -416,11 +417,11 @@ private fun AddProjectField(model: InboxViewModel) = with(model) {
                 cursorBrush = SolidColor(c.tint),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (canAdd) createProject(chosen) }),
-                modifier = Modifier.weight(1f).semantics { contentDescription = placeholder },
-                decorationBox = { field ->
+                modifier = field.weight(1f).semantics { contentDescription = placeholder },
+                decorationBox = { input ->
                     Box(Modifier.clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).padding(horizontal = 12.dp, vertical = 12.dp)) {
                         if (projectDraft.isEmpty()) Text(placeholder, style = rnText(16, 400), color = c.secondaryText, maxLines = 1)
-                        field()
+                        input()
                     }
                 },
             )
@@ -475,15 +476,17 @@ private fun ProjectRowItem(model: InboxViewModel, row: ProjectRow, order: List<S
             .combinedClickable(enabled = canAct, role = Role.Button, onLongClick = if (moves.isEmpty()) null else ({
                 moveMenu = true
             })) { keepProjectReturn(null); openProject(row.id) }
-            .semantics { customActions = moves.map { (direction, label) -> CustomAccessibilityAction(label) { if (canAct) move(direction); canAct } } +
+            .semantics { row.spokenState()?.let { stateDescription = it }; customActions = moves.map { (direction, label) -> CustomAccessibilityAction(label) { if (canAct) move(direction); canAct } } +
                 listOfNotNull(CustomAccessibilityAction(areaLabel) { if (canAct) openAreaMove(row.id); canAct }.takeIf { movable }) }
             .testTag("project-row-open-${row.id}")) {
             Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val accent = theme.identityColorOrNull(row.color) ?: c.secondaryText
-                ItemIcon(row.icon ?: "folder", accent, 18.dp)
+                ProjectPie(row, 18.dp)
+                ItemIcon(row.icon, accent, 18.dp)
                 Text(row.title, style = rnText(16, 500), color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false))
                 if (row.pinned) Icon(remember { projectIcon("pinned") }, t("nav.pinnedProjects"), tint = accent, modifier = Modifier.size(15.dp))
+                DeadlineFlag(row.deadline)
             }
             if (row.nextActionTitle != null) {
                 Text("↳ ${row.nextActionTitle}", style = rnText(12, 400), color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)

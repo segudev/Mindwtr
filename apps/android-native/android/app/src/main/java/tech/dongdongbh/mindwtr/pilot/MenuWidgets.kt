@@ -144,7 +144,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (list) {
-                        "today" -> TodayList(model, Modifier.fillMaxSize())
+                        "area" -> AreaPage(model, Modifier.fillMaxSize())
                         "upcoming" -> UpcomingList(model, Modifier.fillMaxSize())
                         "anytime" -> AnytimeList(model, Modifier.fillMaxSize())
                         "waiting" -> WaitingList(model)
@@ -168,6 +168,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
         }
         MenuDialogs(model)
         if (menu.list == "calendar") CalendarSheets(model)
+        if (menu.list == "area") AreaDialogs(model)
         StatusMenu(model)
         capture?.let { CapturePopup(model, it) }
         if (areaSheet) AreaSheet(model)

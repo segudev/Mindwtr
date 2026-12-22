@@ -13,6 +13,7 @@ val LABEL_KEYS = listOf(
     "things.when", "things.deadline", "things.typeDate", "things.evening", "things.reminder", "things.hours", "things.minutes", "things.clear", "things.scheduled",
     "things.checklistPasted", "things.archiveHeading", "things.archiveHeadingConfirm",
     "things.agenda", "things.calendar", "things.anytime", "things.projection", "things.empty",
+    "things.home", "things.newProject", "things.newArea", "things.area", "things.dueCount", "things.deleteArea", "areas.edit",
     "projects.icon", "projects.iconPickerTitle", "areas.iconPickerTitle", "iconPicker.icons", "iconPicker.emoji", "iconPicker.typeEmoji",
     "calendar.prevMonth", "calendar.nextMonth", "calendar.time", "quickDate.today", "quickDate.tomorrow", "quickDate.nextWeek",
     "calendar.date", "taskEdit.addItem", "taskEdit.remindMe", "taskEdit.repeat", "taskEdit.areaReplacesProject",
@@ -75,7 +76,7 @@ val LABEL_KEYS = listOf(
 
     "inbox.processButton", "projects.allAreas", "common.loading", "taskEdit.projectLabel", "task.aria.action",
 
-    "tab.menu", "settings.syncBadgeSyncing", "settings.syncBadgeHealthy", "settings.syncBadgeWarning",
+    "settings.syncBadgeSyncing", "settings.syncBadgeHealthy", "settings.syncBadgeWarning",
     "waiting.title", "someday.title", "nav.reference", "nav.history", "taskEdit.moreOptions", "common.search",
     "filters.excluded", "filters.remove", "filters.clear", "filters.active", "filters.contexts", "filters.projects", "filters.timeEstimate",
     "filters.taskDates", "filters.anyTime", "filters.datePreset.overdue", "filters.datePreset.today", "filters.datePreset.next_7_days", "filters.datePreset.overdue_next_7_days",

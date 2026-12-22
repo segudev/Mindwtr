@@ -65,13 +65,14 @@ private fun thingsEntries(page: MenuPage) = buildList {
 @Composable
 internal fun ThingsList(
     model: InboxViewModel, modifier: Modifier, emptyIcon: ImageVector,
+    projects: List<ProjectRow> = emptyList(),
     groupHeading: @Composable (JSONObject) -> Unit,
 ) = with(model.menu) {
     val owner = LocalLifecycleOwner.current
     val current = list
     LaunchedEffect(owner, current) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (page != null || !model.busy) whenIdle { if (current == list) refresh() }
+            if (page != null || !model.busy || screen == null) whenIdle { if (current == list) refresh() }
             if (current in THINGS_AGENDA) calendarFeed("things")
         }
     }
@@ -93,7 +94,10 @@ internal fun ThingsList(
                     Text(shown.view.getString("title"), style = pageTitleStyle, color = c.text,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() })
                 }
-                if (rows.isEmpty()) item(key = "empty") { IconEmptyState(emptyIcon, t("things.empty"), null) }
+                items(projects, key = { "project:" + it.id }) { project ->
+                    Box(rowMotion().padding(horizontal = 8.dp)) { ProjectLine(project, idle && shown.bulk == null) { openProjects(project.id) } }
+                }
+                if (rows.isEmpty() && projects.isEmpty()) item(key = "empty") { IconEmptyState(emptyIcon, t("things.empty"), null) }
                 items(rows, key = { it.key }) { entry ->
                     Box(rowMotion().padding(horizontal = 12.dp)) {
                         when {
@@ -123,7 +127,8 @@ internal fun ThingsMenuTools(model: InboxViewModel) = with(model.menu) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), model.failedAction == null) { closeScreen() }
         Spacer(Modifier.weight(1f))
-        AreaTrigger(model, compact = true)
+        if (screen == MenuScreen.Area) OverflowTrigger(plain = true, enabled = idle && page?.view?.isNull("area") == false) { openDialog("areaActions") }
+        else AreaTrigger(model, compact = true)
         HeaderCircleButton(Lucide.Plus, t("nav.addTask"), idle && page?.bulk == null) { model.openCapture(projectId = null) }
     }
 }

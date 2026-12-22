@@ -12,15 +12,15 @@ fun lastRouteOf(
     historyTab: String,
     openProjectId: String?,
     savedSearchId: String?,
+    areaId: String?,
     searchOpen: Boolean,
-    sheetOpen: Boolean = false,
 ): LastRoute? {
     if (searchOpen) return null
     val project = { JSONObject().apply { openProjectId?.let { put("projectId", it) } } }
     return when (menuScreen) {
-        MenuScreen.Today -> LastRoute("/today")
         MenuScreen.Upcoming -> LastRoute("/upcoming")
         MenuScreen.Anytime -> LastRoute("/anytime")
+        MenuScreen.Area -> areaId?.let { LastRoute("/area/$it") }
         MenuScreen.Waiting -> LastRoute("/waiting")
         MenuScreen.Someday -> LastRoute("/someday")
         MenuScreen.Reference -> LastRoute("/reference")
@@ -34,7 +34,9 @@ fun lastRouteOf(
         MenuScreen.SavedSearch -> savedSearchId?.let { LastRoute("/saved-search/$it") }
         MenuScreen.Settings, MenuScreen.Weekly, MenuScreen.Daily, MenuScreen.MindSweep, MenuScreen.WidgetList -> null
 
-        null -> if (sheetOpen) LastRoute("/menu") else when (screen) {
+        null -> when (screen) {
+            Screen.Home -> LastRoute("/menu")
+            Screen.Today -> LastRoute("/today")
             Screen.Focus -> LastRoute("/focus")
             Screen.Inbox -> LastRoute("/inbox")
             Screen.Projects -> when (quickView) {

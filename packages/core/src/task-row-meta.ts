@@ -117,6 +117,8 @@ export type TaskRowMetaInput = {
     t: TranslateFn;
     now?: Date;
     hideProjectMeta?: boolean;
+    hideAreaMeta?: boolean;
+    hideStartedDay?: boolean;
     hideContexts?: boolean;
     hideChecklistProgress?: boolean;
     projectDeadlineLabel?: string;
@@ -189,11 +191,13 @@ export function buildTaskRowMeta(input: TaskRowMetaInput): TaskRowMeta {
     const formatDate = createDateFormatter(input.dateFormatting);
     const isReference = task.status === 'reference';
     const area = taskArea ?? projectArea;
-    const startDisplay = input.relativeScheduleDates ? formatTaskScheduleDisplay({ value: task.startTime, kind: 'start',
+    const startedDay = !hasTimeComponent(task.startTime) && (safeParseDate(task.startTime)?.getTime() ?? Infinity) <= now.getTime();
+    const startTime = input.hideStartedDay && startedDay ? undefined : task.startTime;
+    const startDisplay = input.relativeScheduleDates ? formatTaskScheduleDisplay({ value: startTime, kind: 'start',
         relative: true, now, dateFormatting: input.dateFormatting, t }) : null;
     const dueDisplay = input.relativeScheduleDates ? formatTaskScheduleDisplay({ value: task.dueDate, kind: 'due',
         relative: true, now, dateFormatting: input.dateFormatting, t }) : null;
-    const startLabel = input.relativeScheduleDates ? startDisplay?.label : formatScheduleDate(formatDate, task.startTime, safeParseDate);
+    const startLabel = input.relativeScheduleDates ? startDisplay?.label : formatScheduleDate(formatDate, startTime, safeParseDate);
     const dueLabel = input.relativeScheduleDates ? dueDisplay?.label : formatScheduleDate(formatDate, task.dueDate, safeParseDueDate);
     // Relative rows draw a start arrow beside the date, so the word "Start" would repeat it.
     const startText = startLabel ? (input.relativeScheduleDates ? startLabel : `${tFallback(t, 'taskEdit.startDateLabel', 'Start')}: ${startLabel}`) : null;
@@ -224,7 +228,7 @@ export function buildTaskRowMeta(input: TaskRowMetaInput): TaskRowMeta {
     }
 
 
-    if ((isReference || !project) && area) {
+    if (!input.hideAreaMeta && (isReference || !project) && area) {
         add({ kind: 'area', text: area.name, dotColor: themeAccentDisplayColor(area.color || DEFAULT_AREA_COLOR, input.themePreset) });
     }
     if (!isReference && input.projectDeadlineLabel) {

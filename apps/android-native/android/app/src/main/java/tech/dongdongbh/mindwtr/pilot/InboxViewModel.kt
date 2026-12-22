@@ -68,7 +68,7 @@ data class TaskRow(
     val focusBlockedLabel: String? = null,
 )
 
-enum class Screen(val label: String) { Inbox("tab.inbox"), Focus("tab.next"), Projects("nav.projects") }
+enum class Screen(val label: String) { Home("things.home"), Today("things.agenda"), Inbox("tab.inbox"), Focus("tab.next"), Projects("nav.projects") }
 
 
 data class FailedAction(
@@ -205,7 +205,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     var screen by mutableStateOf(Screen.entries.firstOrNull { it.name == saved.get<String>("screen") }
-        ?: Screen.Focus); private set
+        ?: Screen.Home); private set
     var focus by mutableStateOf<FocusView?>(null); private set
 
 
@@ -485,10 +485,10 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 val lastRoute = if (freshStart && entries.head == null) runCatching { runtime.sessionRestoreRead().optJSONObject("route") }
                     .onFailure { Log.w(CoreHost.TAG, "Last screen not read ${failureForLog(it)}") }.getOrNull() else null
 
-                // Resolve the common restored Inbox before projecting the default Focus tab.
+                // Resolve the common restored Inbox or Focus before projecting the default tab.
                 // An incoming intent still wins if it arrives during the read.
                 val restoreInbox = lastRoute?.optString("pathname") == "/inbox"
-                val initialTab = if (restoreInbox) Screen.Inbox else screen
+                val initialTab = if (restoreInbox) Screen.Inbox else if (lastRoute?.optString("pathname") == "/focus") Screen.Focus else screen
                 val lists = try {
                     read(runtime, at, initialTab)
                 } catch (failure: Throwable) {
@@ -498,7 +498,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 }
 
                 val firstInbox = if (restoreInbox) runCatching { menu.readInitialInbox(runtime) }.getOrNull() else null
-                val sheet = runCatching { menu.readSheet(runtime) }.getOrNull()
+                val home = runCatching { menu.readHome(runtime) }.getOrNull()
 
                 val restored = savedDraft?.let { draft ->
                     runCatching { withView(runtime, TaskEditor.restore(readEditor(runtime, draft.getString("id")), draft)) }
@@ -524,7 +524,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     if (reopenProcessing != null) resumeProcessing(reopenProcessing) else processingStore.delete()
                     if (reopenCapture != null) resumeCapture(reopenCapture) else captureStore.delete()
 
-                    menu.start(sheet, firstInbox)
+                    menu.start(home, firstInbox)
                     captureModal.resume()
 
                     if (!restoreInbox && entries.head == null) lastRoute?.let { entries.openRestored(it.getString("pathname"), it.optJSONObject("params") ?: JSONObject()) }
@@ -570,7 +570,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     private fun currentRoute() = lastRouteOf(screen, menu.quickView, menu.screen, menu.historyTab, openProjectId,
-        menu.own("savedSearch").optString("id").ifEmpty { null }, search != null, menu.sheet)
+        menu.own("savedSearch").optString("id").ifEmpty { null }, menu.own("area").optString("id").ifEmpty { null }, search != null)
     private fun routeKey() = currentRoute()?.let { it.pathname + it.params }
 
 
@@ -602,6 +602,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun firstContentReady(): Boolean = !loading && host != null && when {
         menu.screen != null -> !menu.firstPagePending
         screen == Screen.Focus -> focus != null
+        screen == Screen.Home -> menu.more != null || error != null
         screen == Screen.Projects -> if (menu.quickView == "projects") projects != null else !menu.firstPagePending
         else -> !menu.firstPagePending
     }
@@ -783,7 +784,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     internal fun openSavedTask(taskId: String, projectId: String?) = menu.whenIdle {
         closeSearch()
-        menu.closeSheet()
         if (projectId != null) openFromSearch(Screen.Projects, projectId) else { menu.toTabs(); show(Screen.Focus); highlight(taskId) }
         menu.whenIdle { openEditor(taskId, "task") }
     }
@@ -1236,7 +1236,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     private var newAreaAssignment: NewAreaAssignment? = null
 
-    fun openNewArea(projectId: String) {
+    fun openNewArea(projectId: String? = null) {
         areaMove = null
         newArea = JSONObject()
         newAreaDraft = NewAreaDraft(projectId = projectId)
@@ -1662,9 +1662,12 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    fun openCapture(projectId: String? = openProjectId, sectionId: String? = null) {
+    private val shownProjectId get() = openProjectId.takeIf { menu.screen == MenuScreen.Projects || (menu.screen == null && screen == Screen.Projects) }
+
+    fun openCapture(projectId: String? = shownProjectId, sectionId: String? = null) {
         if (capture != null) return
         val things = menu.list?.takeIf { it in THINGS_LISTS && projectId == null }
+            ?.let { if (it == "area") "area:${menu.own("area").getString("id")}" else it }
         val initialProps = projectId?.let { id -> JSONObject().put("projectId", id).apply { sectionId?.let { put("sectionId", it) } } }
         perform { runtime ->
             val view = if (things != null) runtime.menuRead("thingsCapture", JSONObject().put("list", things).toString())
@@ -2335,14 +2338,14 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     private fun refreshAfter(action: FailedAction, stale: Boolean) {
         // A task-only write cannot change the area filter.
-        // Tabs re-read on resume, Home requests its project list on open.
+        // Tabs re-read on resume.
         val target = AfterCommandReads.taskTarget(action.kind, screen,
-            stale || search != null || menu.screen != null || menu.sheet || openProjectId != null,
+            stale || search != null || menu.screen != null || openProjectId != null,
             menu.quickView == "projects")
         when (target) {
             Screen.Focus -> refreshFocus()
             Screen.Projects -> refreshProjects()
-            Screen.Inbox -> menu.refresh()
+            Screen.Inbox, Screen.Today, Screen.Home -> menu.refresh()
             null -> refreshAll()
         }
     }
