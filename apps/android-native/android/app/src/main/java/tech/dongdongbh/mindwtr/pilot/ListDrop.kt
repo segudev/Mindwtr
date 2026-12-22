@@ -30,6 +30,31 @@ internal fun leadingPlace(rows: List<RowBounds>, top: Float, height: Int, slot: 
     return insertionAt(rows, edge.coerceIn(rows.first().top.toFloat(), rows.last().run { this.top + this.height - 1f }), list)
 }
 
+/** Where the card goes now. Over its own slot it keeps [place]; over a row that cannot take it, it has none. */
+internal fun followedPlace(
+    rows: List<RowBounds>, top: Float, height: Int, slot: Int?, list: String, moving: Set<String>, place: InsertionPlace?, allowed: (InsertionPlace) -> Boolean,
+): InsertionPlace? {
+    val hit = leadingPlace(rows, top, height, slot, list)
+    if (hit != null) return if (hit.key in moving) place else hit.takeIf(allowed)
+    if (rows.isEmpty()) return null
+    val middle = (top + height / 2f).coerceIn(rows.first().top.toFloat(), rows.last().run { this.top + this.height - 1f })
+    return place?.takeIf { rows.any { middle >= it.top && middle < it.top + it.height && it.row.groupIn(list) != null } }
+}
+
+/** False once a refresh took the row this place leans on away, or moved it to another group. */
+internal fun InsertionPlace.holds(rows: List<DropRow>) = rows.any { it.key == key && it.groupIn(list) == group }
+
+/** False once a refresh changed or removed a row the user picked up: what they saw is no longer what a drop would overwrite. */
+internal fun liftHolds(seen: Map<String, Any?>, now: Map<String, DragEntry<*>>) = seen.all { (key, was) -> now[key]?.seen == was }
+
+/** A selection moves whole or not at all: rows of another list, like Later, cannot go to the same place. */
+internal fun mixedSelection(entries: List<DragEntry<*>>, list: String, picked: (DropRow) -> Boolean) =
+    entries.any { it.task != null && it.row != null && it.row.list != list && picked(it.row) }
+
+/** The operation a drop waits for can fail, and then the drop has to say that it did not happen. */
+internal fun queuedDrop(whenIdle: (() -> Unit) -> Unit, idle: () -> Boolean, failed: () -> Unit, send: () -> Unit) =
+    whenIdle { if (idle()) send() else failed() }
+
 internal fun endPlace(rows: List<DropRow>, list: String): InsertionPlace? {
     val last = rows.lastOrNull() ?: return InsertionPlace(list, "main", null, true, "")
     return placeAt(last, list, true)

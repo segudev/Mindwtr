@@ -136,7 +136,7 @@ export function thingsSelectionIds(list: NativeThingsList, params: Record<string
 }
 
 export function createThingsMethods(deps: ThingsDeps) {
-    let cached: { revision: string; input: ThingsListInput; content: NativeThingsContent } | undefined;
+    let cached: { revision: string; input: ThingsListInput; content: NativeThingsContent; full: ThingsGroup[] } | undefined;
 
     return {
         getQuickFind(input: { query: string }): NativeHostResult<{ rows: FindRow[]; countLabel: string }> {
@@ -184,7 +184,11 @@ export function createThingsMethods(deps: ThingsDeps) {
             if (input.revision !== undefined && input.revision !== revision) return fail('STALE_REVISION', 'The list changed; read it again');
             if (cached?.revision !== revision) {
                 const source = listInput(input.list, now, feed);
-                cached = { revision, input: source, content: visibleContent(source, folded) };
+                const content = visibleContent(source, folded);
+                const { _allTasks: tasks } = useTaskStore.getState();
+                // Only Today mixes areas in one group; elsewhere an area filter hides whole groups.
+                const hides = input.list === 'today' && source.tasks !== tasks;
+                cached = { revision, input: source, content, full: hides ? buildThingsListContent({ ...source, tasks }).groups : content.unfolded };
             }
             const t = deps.t();
             const formatDate = deps.formatDate();
@@ -228,7 +232,7 @@ export function createThingsMethods(deps: ThingsDeps) {
                     laterProjects: laterProjects.map(deps.projectRow(now)),
                     actions: buildNativeAreaActions(area, t),
                 } : null,
-                drag: deps.drops.things(input.list, revision, cached.content.groups, cached.content.unfolded, view.today),
+                drag: deps.drops.things(input.list, revision, cached.content.groups, cached.full, view.today),
                 groups, items,
             } };
         },

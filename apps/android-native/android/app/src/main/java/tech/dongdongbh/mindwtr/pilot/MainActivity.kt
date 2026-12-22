@@ -278,7 +278,7 @@ class MainActivity : ComponentActivity() {
 
                 if (writable) NextActionPrompt(model)
 
-                if (writable && openProjectId == null && (screen == Screen.Projects || screen == Screen.Home && areaMove != null)) ProjectListOverlays(model)
+                if (writable && projectOverlaysShown(screen, openProjectId, areaMove != null)) ProjectListOverlays(model)
 
                 if (writable) newArea?.let { NewAreaSheet(model, it) }
 

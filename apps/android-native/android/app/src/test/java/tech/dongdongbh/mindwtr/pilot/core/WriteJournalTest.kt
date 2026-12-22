@@ -45,6 +45,12 @@ class WriteJournalTest {
         assertEquals(listOf("headingCreate", heading), open().pending().single().args)
     }
 
+    @Test fun aDropIsReplayedWithTheRowsItWrites() {
+        val drop = """{"requestId":"r","plan":{"kind":"task","parents":[],"rows":[{"id":"a","revision":"1:x:t","set":{"boardOrder":1024},"clear":["reviewAt"]}]}}"""
+        open().append("menuCommand", listOf("listDrop", drop))
+        assertEquals(listOf("listDrop", drop), open().pending().single().args)
+    }
+
     @Test fun aFrozenProjectCalendarReferenceSurvivesJournalRecreation() {
         val envelope = """{"request":{"requestId":"r","projectId":"p","value":null},"prepared":{"version":1}}"""
         val entry = open().append("projectCalendarReferenceCommit", listOf(envelope))!!

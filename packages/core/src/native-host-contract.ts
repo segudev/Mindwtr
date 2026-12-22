@@ -1712,6 +1712,7 @@ export function createNativeHostContract(options: {
         }),
 
         ...menuViewMethods,
+        planListDrop: drops.planListDrop,
         dropListRows: drops.dropListRows,
         ...createPlaceMethods({
             drops,

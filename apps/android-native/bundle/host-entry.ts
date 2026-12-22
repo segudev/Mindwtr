@@ -560,6 +560,7 @@ const thingsView = (list: 'today' | 'upcoming' | 'anytime', input: Omit<Paramete
 
 const MENU_READS: Record<string, (input: never) => Reply> = {
     more: () => contract.getMoreMenu(),
+    listDropPlan: (input) => contract.planListDrop(input),
     quickFind: (input) => contract.getQuickFind(input),
     projects: (input) => contract.getFilteredProjects(input),
     projectDetailFilterView: (input) => contract.getProjectDetailFilterView(input),

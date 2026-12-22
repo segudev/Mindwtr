@@ -75,13 +75,13 @@ private class HomeEntry(val project: ProjectRow? = null, val area: HomeArea? = n
 private fun homeEntries(content: HomeContent, folded: Set<String>) = buildList {
     fun project(row: ProjectRow, group: String) {
         val key = "project:" + row.id
-        add(DragEntry(key, HomeEntry(project = row), DropRow(key, "projects", group, row.id)))
+        add(DragEntry(key, HomeEntry(project = row), DropRow(key, "projects", group, row.id), revision = row.projectRevision))
     }
     if (content.projects.isEmpty()) add(DragEntry("unfiled", HomeEntry(), DropRow("unfiled", "projects", "main"), temporary = true))
     content.projects.forEach { project(it, "main") }
     for (area in content.areas) {
         val key = "area:" + area.id
-        add(DragEntry(key, HomeEntry(area = area), DropRow(key, "areas", "main", area.id, "projects", key)))
+        add(DragEntry(key, HomeEntry(area = area), DropRow(key, "areas", "main", area.id, "projects", key), revision = area.json.getString("name")))
         if (area.id !in folded) area.projects.forEach { project(it, key) }
     }
 }

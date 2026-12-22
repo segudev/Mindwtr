@@ -458,6 +458,9 @@ private fun ProjectRowItem(model: InboxViewModel, row: ProjectRow, order: List<S
 }
 
 
+/** Every list of projects can offer Move to Area, so its picker follows the request and not the screen. */
+internal fun projectOverlaysShown(screen: Screen, openProjectId: String?, areaMove: Boolean) = areaMove || openProjectId == null && screen == Screen.Projects
+
 @Composable
 fun ProjectListOverlays(model: InboxViewModel) = with(model) {
     projectMenu?.let { id ->

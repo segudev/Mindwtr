@@ -58,13 +58,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-private fun projectEntries(rows: List<DetailItem>, projectId: String): List<DragEntry<DetailItem?>> = buildList {
+internal fun projectEntries(rows: List<DetailItem>, projectId: String): List<DragEntry<DetailItem?>> = buildList {
     val open = "project:$projectId"
     var list: String? = open
     var group = "main"
     val headed = rows.any { it is DetailSection && it.kind == "section" }
     if (headed && rows.first() !is DetailTask) add(DragEntry("target:main", null, DropRow("target:main", open, group), temporary = true))
+    // Later shows only headings that hold a Later to-do: the others are there as a destination, while one is in the hand.
+    val headings = rows.filterIsInstance<DetailSection>().filter { it.kind == "section" }
+    val filled = rows.mapNotNullTo(HashSet()) { (it as? DetailSection)?.takeIf { row -> row.kind == "later-section" }?.id }
+    val empty = ArrayDeque<DetailSection>()
+    fun addEmpty(until: String? = null) {
+        val end = if (until == null) headings.size else headings.indexOfFirst { it.id == until }
+        while (empty.isNotEmpty() && headings.indexOf(empty.first()) < end) {
+            val heading = empty.removeFirst().copy(kind = "later-section", count = 0, collapsed = null, flowLabel = null)
+            add(DragEntry(heading.key, heading, DropRow(heading.key, "later:$projectId", "section:${heading.id}"), temporary = true))
+        }
+    }
     for (entry in rows) {
+        if (entry is DetailSection) addEmpty(entry.id.takeIf { entry.kind == "later-section" })
+        if (entry is DetailSection && entry.kind == "later" && entry.collapsed == false) headings.filterTo(empty) { it.id !in filled }
         val row = when (entry) {
             is DetailTask -> list?.let { DropRow(entry.key, it, group, entry.row.id) }
             is DetailSection -> {
@@ -74,8 +87,10 @@ private fun projectEntries(rows: List<DetailItem>, projectId: String): List<Drag
                 else list?.let { DropRow(entry.key, it, group) }
             }
         }
-        add(DragEntry(entry.key, entry, row, (entry as? DetailTask)?.row))
+        val task = (entry as? DetailTask)?.row
+        add(DragEntry(entry.key, entry, row, task, revision = task?.taskRevision ?: (entry as? DetailSection)?.title))
     }
+    addEmpty()
 }
 
 @Composable

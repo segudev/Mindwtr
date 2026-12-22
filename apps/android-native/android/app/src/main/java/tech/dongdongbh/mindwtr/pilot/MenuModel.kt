@@ -32,6 +32,18 @@ internal fun staleMoveLine(kind: String, message: String?): String? =
         ?.substringAfter(": ", "")?.ifEmpty { null }
 
 
+private val dropPlans = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+/**
+ * What a drop journals: the rows it writes, worked out from the list the user saw. A new host does not know that list.
+ * Kept until the drop is settled, because a retry has to send the same text.
+ */
+internal fun plannedDrop(id: String, input: String, plan: (String) -> JSONObject): String =
+    if (JSONObject(input).has("undo")) input
+    else dropPlans.getOrPut(id) { JSONObject().put("requestId", id).put("plan", plan(input)).toString() }
+
+internal fun dropSettled(id: String) { dropPlans.remove(id) }
+
 private val CREATES = setOf("somedayTask", "somedaySection", "reviewTask", "calendarCreate", "boardCreate", "focusSave", "manageEditor", "bulkCreate", "mindSweepAdd")
 
 
@@ -1521,7 +1533,9 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     private fun send(action: FailedAction) = shell.perform(action) { runtime ->
         val reply = try {
-            runtime.menuCommand(action.kind, input(action))
+            val input = input(action)
+            runtime.menuCommand(action.kind, if (action.kind != "listDrop") input else plannedDrop(action.id, input) { runtime.menuRead("listDropPlan", it) })
+                .also { dropSettled(action.id) }
         } catch (failure: Exception) {
             val refused = UPDATE_REFUSALS.any { failure.message?.startsWith(it) == true }
                 || ((action.kind in LANDLESS || action.kind == "projectNextAction" || action.kind == "headingCreate") && failure.message?.startsWith("ACTION_FAILED") == true)
@@ -1548,6 +1562,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             if (refused && action.kind == "reviewAction" && failure.message?.startsWith("STALE_REVISION") == true) shell.ui { bulkBusy = null; whenIdle { reload() } }
 
             if (refused && action.kind == "listDrop") {
+                dropSettled(action.id)
                 shell.acknowledged(action)
                 shell.ui { shell.showToast(null, t("things.dropFailed"), "error") }
                 return@perform

@@ -93,7 +93,7 @@ internal fun ThingsList(
         buildList {
             val area = shown?.params?.optString("areaId").orEmpty()
             fun addProject(entry: ThingsEntry, list: String) =
-                add(DragEntry(entry.key, entry, DropRow(entry.key, "$list:$area", "area:$area", entry.project!!.id)))
+                add(DragEntry(entry.key, entry, DropRow(entry.key, "$list:$area", "area:$area", entry.project!!.id), revision = entry.project.projectRevision))
             projects.forEach { addProject(ThingsEntry("project:${it.id}", project = it), "projects") }
             fun placeholder(group: String, title: String) {
                 val key = "target:$group"

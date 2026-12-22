@@ -168,26 +168,31 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
         const state = useTaskStore.getState();
         const areas = sortAreasForDisplay(state.areas);
 
-        const tasks = selectStatusListTasks({
-            kind: 'inbox', inboxAreaId: params.inboxAreaId, tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
+        const select = (inboxAreaId: typeof params.inboxAreaId) => selectStatusListTasks({
+            kind: 'inbox', inboxAreaId, tasks: state.tasks, projects: state.projects, allProjects: state._allProjects,
             resolvedAreaFilter: resolveAreaFilterSelection(state.settings.filters, areas),
             areaById: new Map(areas.map((area) => [area.id, area])),
         });
+        const tasks = select(params.inboxAreaId);
         const options = buildStatusListFilterOptions({ kind: 'inbox', tasks, allProjects: state._allProjects, areas: state.areas, settings: state.settings, t });
         const resolved = resolveListFilterState(params.filters, { visibility: options.visibility, t });
-        const model = buildStatusListModel({
-            manualOrder: true,
-            kind: 'inbox', tasks, projects: state.projects, areas: state.areas, settings: state.settings,
+        const list = {
+            manualOrder: true, kind: 'inbox', tasks, projects: state.projects, areas: state.areas, settings: state.settings,
             groupBy: params.groupBy, criteria: resolved.criteria, searchQuery: resolved.searchQuery,
             collapsedGroupIds: new Set(params.collapsedGroupIds), t, now,
-        });
+        } as const;
+        const model = buildStatusListModel(list);
+        const hides = resolved.hasActive || !!params.inboxAreaId || params.collapsedGroupIds.length > 0;
+        const all = hides ? buildStatusListModel({
+            ...list, tasks: select(undefined), criteria: {}, searchQuery: '', collapsedGroupIds: new Set<string>(),
+        }).items : model.items;
         const summary = buildStatusListFilterSummary({
             kind: 'inbox', chips: resolved.chips, activeCount: resolved.activeCount, hasActive: resolved.hasActive,
             includeArchivedProjects: false, inboxAreaName: params.inboxAreaId ? areas.find(area => area.id === params.inboxAreaId)?.name : undefined, settings: state.settings, t,
         });
         const allProjects = state._allProjects;
         return {
-            model, resolved, options, summary,
+            model, all, resolved, options, summary,
             quickControls: getInboxQuickControls(state.areas, state.settings, t),
             screen: buildInboxScreenModel({ count: selectProcessInboxQueue(state.tasks, state.projects, now).length, settings: state.settings, t }),
             header: getTaskListHeaderText({
@@ -236,7 +241,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
                     version: NATIVE_HOST_CONTRACT_VERSION,
                     revision: built.revision,
                     drag: deps.drops.status('inbox', built.revision, params.groupBy, model.sortBy, model.items,
-                        { readOnly: built.data.readOnly, areaId: params.inboxAreaId || undefined }),
+                        { all: built.data.all, readOnly: built.data.readOnly, areaId: params.inboxAreaId || undefined }),
                     total: model.items.length,
                     title: screen.title,
                     items: windowItems.map((item): NativeInboxItem => (item.type === 'section'

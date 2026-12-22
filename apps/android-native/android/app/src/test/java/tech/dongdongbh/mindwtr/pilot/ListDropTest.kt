@@ -3,6 +3,7 @@ package tech.dongdongbh.mindwtr.pilot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -85,5 +86,112 @@ class ListDropTest {
         val before = insertionAt(listOf(RowBounds(second, 0, 50), RowBounds(third, 50, 50)), 60f, "projects")!!
         assertTrue(sameSlot(rows + third, after, before))
         assertFalse(sameSlot(rows + third, after, endPlace(rows + third, "projects")!!))
+    }
+
+    private fun task(id: String, revision: String = "1") = TaskRow(id, id, "next", false,
+        RowMeta(emptyList(), null, null, false, RowSwipe("done", "", ""), false, "", false, null, false, null, null), null, false, revision, null)
+    private fun held(id: String, revision: String = "1", list: String = "today", group: String = "main") =
+        DragEntry(id, id, DropRow(id, list, group, id), task(id, revision))
+    private fun byKey(vararg entries: DragEntry<String>) = entries.associateBy { it.key }
+
+    @Test fun aRefreshEndsTheDragOnlyWhenItChangedARowInTheHand() {
+        val seen = mapOf("a" to held("a").seen)
+        assertTrue(liftHolds(seen, byKey(held("b", "2"), held("a"), held("c"))))
+        assertFalse(liftHolds(seen, byKey(held("a", "2"), held("b"))))
+        assertFalse(liftHolds(seen, byKey(held("a", group = "evening"), held("b"))))
+        assertFalse(liftHolds(seen, byKey(held("b"))))
+        assertFalse(liftHolds(seen + ("b" to held("b").seen), byKey(held("a"), held("b", "2"))))
+    }
+
+    @Test fun aPlaceGoesWithTheRowItLeansOn() {
+        val place = InsertionPlace("today", "main", "b", true, "b")
+        assertTrue(place.holds(listOf(DropRow("b", "today", "main", "b"))))
+        assertFalse(place.holds(listOf(DropRow("b", "today", "evening", "b"))))
+        assertFalse(place.holds(emptyList()))
+    }
+
+    @Test fun aRowThatCannotTakeTheCardClearsItsPlaceButItsOwnSlotDoesNot() {
+        val open = "project:p"
+        val rows = listOf(RowBounds(DropRow("b", open, "main", "b"), 0, 50), RowBounds(DropRow("a", open, "main", "a"), 50, 50),
+            RowBounds(DropRow("later:later", "later:p", "main"), 100, 50), RowBounds(DropRow("l", "later:p", "main", "l"), 150, 50))
+        val place = InsertionPlace(open, "main", "b", true, "b")
+        fun follow(top: Float) = followedPlace(rows, top, 50, 50, open, setOf("a"), place) { true }
+        assertEquals(place, follow(50f))
+        assertEquals("a card that leans over the edge is still over its own slot", place, follow(70f))
+        assertNull(follow(80f))
+        assertNull(follow(150f))
+        assertNull(follow(400f))
+        assertEquals(InsertionPlace(open, "main", "b", false, "b"), follow(0f))
+        assertNull(followedPlace(rows, 0f, 50, 50, open, setOf("a"), place) { false })
+    }
+
+    @Test fun aSelectionOfCurrentAndLaterTasksIsNotLifted() {
+        val entries = listOf(held("a", list = "project:p"), held("b", list = "project:p"), held("l", list = "later:p"),
+            DragEntry("h", "h", DropRow("h", "headings:p", "main", "h")))
+        fun mixed(vararg ids: String) = mixedSelection(entries, "project:p") { it.id in ids }
+        assertTrue(mixed("a", "l"))
+        assertFalse(mixed("a", "b"))
+        assertFalse(mixed("a", "h"))
+    }
+
+    @Test fun aDropWaitingForAnOperationThatFailsSaysSo() {
+        val calls = mutableListOf<String>()
+        var idle = true
+        var waiting = {}
+        fun drop() = queuedDrop({ waiting = it }, { idle }, failed = { calls += "failed" }) { calls += "sent" }
+        drop()
+        assertEquals(emptyList<String>(), calls)
+        waiting()
+        drop()
+        idle = false
+        waiting()
+        assertEquals(listOf("sent", "failed"), calls)
+    }
+
+    @Test fun aDropIsPlannedOnceSoARetrySendsTheSameText() {
+        val asked = mutableListOf<String>()
+        val plan = { input: String -> asked += input; JSONObject().put("kind", "task").put("rows", asked.size) }
+        val sent = plannedDrop("r1", """{"list":"today","requestId":"r1"}""", plan)
+        assertEquals(sent, plannedDrop("r1", """{"list":"today","requestId":"r1"}""", plan))
+        assertEquals(1, asked.size)
+        assertEquals("r1", JSONObject(sent).getString("requestId"))
+        assertEquals("task", JSONObject(sent).getJSONObject("plan").getString("kind"))
+        assertFalse(JSONObject(sent).has("list"))
+        dropSettled("r1")
+        plannedDrop("r1", """{"list":"today","requestId":"r1"}""", plan)
+        assertEquals(2, asked.size)
+        dropSettled("r1")
+        val undo = """{"undo":"u","requestId":"r2"}"""
+        assertEquals(undo, plannedDrop("r2", undo, plan))
+        assertEquals(2, asked.size)
+    }
+
+    private fun section(kind: String, id: String, collapsed: Boolean? = null) = DetailSection(kind, id, id.uppercase(), 1, collapsed, null)
+    private fun detail(id: String) = DetailTask(task(id), null)
+    private fun page(laterFolded: Boolean) = projectEntries(listOf(detail("a"), section("section", "s1", false), section("section", "s2", false), section("section", "s3", false),
+        section("later", "later", laterFolded)) + (if (laterFolded) emptyList() else listOf(detail("l"), section("later-section", "s2"), detail("m"))) + section("logged", "logged", true), "p")
+
+    @Test fun laterOffersItsEmptyHeadingsAsDestinationsInPageOrder() {
+        val entries = page(laterFolded = false)
+        assertEquals(listOf("later:later", "task:l", "later-section:s1", "later-section:s2", "task:m", "later-section:s3", "logged:logged"),
+            entries.map { it.key }.dropWhile { it != "later:later" })
+        assertEquals("only there during a drag", listOf("later-section:s1", "later-section:s3"), entries.filter { it.temporary }.map { it.key })
+        assertTrue(page(laterFolded = true).none { it.temporary })
+    }
+
+    @Test fun talkBackMovesALaterTaskIntoAHeadingWithNoLaterTask() {
+        val rows = page(laterFolded = false).mapNotNull { it.row }
+        fun step(id: String, down: Boolean) = rows.first { it.id == id }.let { neighbourPlace(rows, it, setOf(it.key), down, true) }
+        assertEquals(InsertionPlace("later:p", "section:s1", null, true, "later-section:s1"), step("l", true))
+        assertEquals(InsertionPlace("later:p", "section:s3", null, true, "later-section:s3"), step("m", true))
+        assertEquals("a current task does not see them", "section:s1", step("a", true)?.group)
+        assertEquals("project:p", step("a", true)?.list)
+    }
+
+    @Test fun moveToAreaShowsItsPickerWhereverItWasAsked() {
+        assertTrue(projectOverlaysShown(Screen.Projects, null, areaMove = false))
+        assertFalse(projectOverlaysShown(Screen.Projects, "p", areaMove = false))
+        assertFalse(projectOverlaysShown(Screen.Home, null, areaMove = false))
+        for (screen in Screen.entries) assertTrue(projectOverlaysShown(screen, null, areaMove = true))
     }
 }

@@ -2,7 +2,7 @@ import { getSomedayGroupSectionId } from './menu-views-model';
 import { sortAreasForDisplay, type NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord } from './native-host-contract-menu-views';
 import type { NativeThingsHome } from './native-host-contract-things-home';
-import { createNativeRequestReceipts, runStoreWrite, settleWrite } from './native-request-receipts';
+import { createNativeRequestReceipts, revisionOf, runStoreWrite, settleWrite } from './native-request-receipts';
 import type { ProjectPageItem } from './project-page-model';
 import { groupProjectTasksBySection, sortProjectTasksByOrder } from './project-task-list-model';
 import { getProjectSectionsForView } from './project-utils';
@@ -38,27 +38,31 @@ type Drop = {
 };
 type Write = Parameters<typeof runStoreWrite>[0];
 type Row = Task | Project | Section | Area;
-type Change = { ids: Iterable<string>; apply: Write; restore: Write };
+type Edits = Map<string, Partial<Task> | Position>;
+/** A move that needs no list: each row it writes, the revision that row must still have, and its new values. */
+export type ListDropPlan = {
+    kind: Scope['kind']; projectId?: string; parents: string[];
+    rows: { id: string; revision: string; set: Record<string, unknown>; clear: string[] }[];
+};
 type StatusItem = { type: 'task'; task: Task; groupId: string | null } | { type: 'heading' | 'section' | 'project'; id: string };
 type Position = Pick<Project, 'areaId' | 'order' | 'areaTitle' | 'color'>;
 type Reply = { undo?: string };
 
-function projectChange(plan: ThingsReorderPlan, group: string): Change {
+function projectEdits(plan: ThingsReorderPlan, group: string): Edits {
     const state = useTaskStore.getState();
-    const before = new Map<string, Position>();
-    const after = new Map<string, Position>();
+    const edits: Edits = new Map();
     const areaId = group === 'main' ? undefined : group.slice('area:'.length);
     const order = ordersForMove(plan, id => state._projectsById.get(id)?.order);
     for (const id of new Set([...order.keys(), ...plan.movedIds])) {
         const project = state._projectsById.get(id)!;
-        const old = { order: project.order, areaId: project.areaId, areaTitle: project.areaTitle, color: project.color };
-        before.set(id, old);
         const area = !plan.movedIds.includes(id) || project.areaId === areaId ? {}
             : projectAreaSelection(project, { areaId }, state.projects, state.areas).fields;
-        after.set(id, { ...old, ...area, order: order.get(id) ?? old.order });
+        edits.set(id, { ...positionOf(project), ...area, order: order.get(id) ?? project.order });
     }
-    return { ids: after.keys(), apply: () => state.placeProjects(after), restore: () => state.placeProjects(before) };
+    return edits;
 }
+
+const positionOf = ({ order, areaId, areaTitle, color }: Project): Position => ({ order, areaId, areaTitle, color });
 
 const thingsPatch = (list: ThingsList): Patch | undefined => {
     if (list === 'today') return (group, task, now) => {
@@ -98,7 +102,7 @@ export const somedayPatches: Record<'viewSection' | 'project' | 'area', Patch> =
 
 const headingPatch: Patch = group => ({ sectionId: group === 'main' ? undefined : group.slice('section:'.length) });
 
-function taskChange(plan: ThingsReorderPlan, scope: Extract<Scope, { kind: 'task' }>, group: string, peers: Set<string>): Change | undefined {
+function taskEdits(plan: ThingsReorderPlan, scope: Extract<Scope, { kind: 'task' }>, group: string, peers: Set<string>): Edits | undefined {
     const state = useTaskStore.getState();
     const changes = new Map<string, Partial<Task>>();
     const now = new Date();
@@ -118,17 +122,10 @@ function taskChange(plan: ThingsReorderPlan, scope: Extract<Scope, { kind: 'task
             changes.set(id, { ...changes.get(id), [field]: value, ...(field === 'order' ? { orderNum: value } : {}) });
         }
     }
-    if (!changes.size) return;
-    const updates = Array.from(changes, ([id, updates]) => ({ id, updates }));
-    const restore = updates.map(({ id, updates }) => {
-        const task = state._tasksById.get(id)!;
-        const fields = new Set([...Object.keys(updates), 'focusOrder', 'boardOrder', 'isFocusedToday', 'relativeStartOffset', 'order', 'orderNum', 'pushCount']);
-        return { id, updates: Object.fromEntries([...fields].map(key => [key, key === 'reminderPolicy' ? getTaskReminderPolicy(task) : task[key as keyof Task]])) };
-    });
-    return { ids: changes.keys(), apply: () => state.batchUpdateTasks(updates), restore: () => state.batchUpdateTasks(restore) };
+    return changes;
 }
 
-function changeFor(scope: Scope, drop: Drop): Change | undefined {
+function editsFor(scope: Scope, drop: Drop): Edits | undefined {
     const target = scope.groups.get(drop.group);
     if (!target) return;
     const groups = [...scope.groups.values()];
@@ -144,14 +141,57 @@ function changeFor(scope: Scope, drop: Drop): Change | undefined {
     const plan = planThingsReorder(groups.flatMap(group => group.all), [...moving], position,
         { projectId: '', sectionId: null, orderedIds: target.all });
     if (!plan || (!scope.cross && plan.movedIds.some(id => !target.all.includes(id)))) return;
+    if (scope.kind === 'task') return taskEdits(plan, scope, drop.group, new Set(target.all));
+    if (scope.kind === 'project') return projectEdits(plan, drop.group);
+    return new Map(plan.orderedIds.map(id => [id, {}]));
+}
+
+function planFor(scope: Scope, drop: Drop): ListDropPlan {
+    const edits: Edits = editsFor(scope, drop) ?? new Map();
+    const current = new Map(readRows(scope.kind, edits.keys()).map(row => [row.id, row]));
+    const projectId = scope.kind === 'heading' ? scope.projectId : undefined;
+    return {
+        kind: scope.kind, ...(projectId ? { projectId } : {}),
+        parents: [...liveParents([...edits].map(([id, edit]) => ({ ...current.get(id)!, ...edit }) as Row))],
+        rows: [...edits].map(([id, edit]) => {
+            const fields = Object.entries(edit);
+            return { id, revision: revisionOf(current.get(id)!), set: Object.fromEntries(fields.filter(([, value]) => value !== undefined)),
+                clear: fields.filter(([, value]) => value === undefined).map(([key]) => key) };
+        }),
+    };
+}
+
+/** The writes for a plan, or undefined when a row or its destination is no longer what the plan was made for. */
+function writesFor({ kind, projectId, rows, parents }: ListDropPlan): { apply: Write; restore: Write } | undefined {
     const state = useTaskStore.getState();
-    const { orderedIds } = plan;
-    if (scope.kind === 'task') return taskChange(plan, scope, drop.group, new Set(target.all));
-    if (scope.kind === 'project') return projectChange(plan, drop.group);
-    return scope.kind === 'area'
-        ? { ids: orderedIds, apply: () => state.reorderAreas(orderedIds), restore: () => state.reorderAreas(target.all) }
-        : { ids: orderedIds, apply: () => state.reorderSections(scope.projectId, orderedIds),
-            restore: () => state.reorderSections(scope.projectId, target.all) };
+    const ids = rows.map(row => row.id);
+    const current = new Map(readRows(kind, ids).map(row => [row.id, row]));
+    const live = liveIds();
+    if (parents.some(id => !live.has(id))) return;
+    if (rows.some(({ id, revision }) => {
+        const row = current.get(id);
+        return !row || row.deletedAt || revisionOf(row) !== revision;
+    })) return;
+    const edits = rows.map(({ id, set, clear }) => ({ id, updates: { ...set, ...Object.fromEntries(clear.map(key => [key, undefined])) } }));
+    if (kind === 'project') {
+        const before = new Map(ids.map(id => [id, positionOf(current.get(id) as Project)]));
+        const after = new Map(edits.map(({ id, updates }) => [id, { ...before.get(id)!, ...updates }]));
+        return { apply: () => state.placeProjects(after), restore: () => state.placeProjects(before) };
+    }
+    if (kind === 'area') {
+        const before = sortAreasForDisplay(state.areas).map(area => area.id);
+        return { apply: () => state.reorderAreas(ids), restore: () => state.reorderAreas(before) };
+    }
+    if (kind === 'heading') {
+        const before = getProjectSectionsForView(state._projectsById.get(projectId!), state.sections).map(section => section.id);
+        return { apply: () => state.reorderSections(projectId!, ids), restore: () => state.reorderSections(projectId!, before) };
+    }
+    const restore = edits.map(({ id, updates }) => {
+        const task = current.get(id) as Task;
+        const fields = new Set([...Object.keys(updates), 'focusOrder', 'boardOrder', 'isFocusedToday', 'relativeStartOffset', 'order', 'orderNum', 'pushCount']);
+        return { id, updates: Object.fromEntries([...fields].map(key => [key, key === 'reminderPolicy' ? getTaskReminderPolicy(task) : task[key as keyof Task]])) };
+    });
+    return { apply: () => state.batchUpdateTasks(edits), restore: () => state.batchUpdateTasks(restore) };
 }
 
 function readRows(kind: Scope['kind'], ids: Iterable<string>): Row[] {
@@ -163,18 +203,29 @@ function readRows(kind: Scope['kind'], ids: Iterable<string>): Row[] {
     return rows[kind].filter(row => wanted.has(row.id));
 }
 
-function liveParents(rows: Row[]): Set<string> {
+function liveIds(): Set<string> {
     const state = useTaskStore.getState();
+    return new Set([...state._allProjects.filter(project => project.status !== 'archived'), ...state._allSections, ...state._allAreas]
+        .filter(row => !row.deletedAt).map(row => row.id));
+}
+
+function liveParents(rows: Row[]): Set<string> {
+    const live = liveIds();
     const ids = new Set(rows.flatMap(row => [
         'projectId' in row ? row.projectId : undefined, 'sectionId' in row ? row.sectionId : undefined, 'areaId' in row ? row.areaId : undefined,
     ]));
-    return new Set([...state._allProjects.filter(project => project.status !== 'archived'), ...state._allSections, ...state._allAreas]
-        .filter(row => ids.has(row.id) && !row.deletedAt).map(row => row.id));
+    return new Set([...ids].filter((id): id is string => id !== undefined && live.has(id)));
 }
 
 const strings = (input: unknown): input is string[] => Array.isArray(input) && input.every(id => typeof id === 'string');
 export const isPosition = (input: unknown): input is ThingsDropPosition => input === 'start' || input === 'end'
     || (isObjectRecord(input) && typeof input.id === 'string' && (input.edge === 'before' || input.edge === 'after'));
+
+const isPlan = (input: unknown): input is ListDropPlan => isObjectRecord(input)
+    && ['task', 'project', 'heading', 'area'].includes(input.kind as string) && strings(input.parents)
+    && (input.kind !== 'heading' || typeof input.projectId === 'string')
+    && Array.isArray(input.rows) && input.rows.every(row => isObjectRecord(row)
+        && typeof row.id === 'string' && typeof row.revision === 'string' && isObjectRecord(row.set) && strings(row.clear));
 
 function collect(entries: readonly (readonly [group: string, id?: string])[]): Map<string, string[]> {
     const groups = new Map<string, string[]>();
@@ -210,22 +261,32 @@ export function createListDrops(deps: {
             create: creates ? [...new Set(['main', ...scope.groups.keys()])].filter(group => group !== 'later') : [] };
     }
 
+    const stale = () => fail('STALE_REVISION', 'List changed');
+
+    function plan(input: Drop): NativeHostResult<ListDropPlan> {
+        const source = scopes.get(scopeKey(input.list, input.revision));
+        if (!source || source.data !== deps.revision()
+            || !strings(input.ids) || (input.except !== undefined && !strings(input.except)) || !isPosition(input.position)) return stale();
+        return { ok: true, value: planFor(source.scope, input) };
+    }
+
     const orderedProjectIds = () => {
         const { projects, areas } = useTaskStore.getState();
         const live = new Set(areas.map(area => area.id));
-        return collect([...projects].sort(compareProjectsByOrder).map(({ id, areaId }) => (
+        return collect(projects.filter(project => project.status !== 'archived').sort(compareProjectsByOrder).map(({ id, areaId }) => (
             [areaId && live.has(areaId) ? `area:${areaId}` : 'main', id]
         )));
     };
 
     return {
         status(list: 'inbox' | 'someday', revision: string, axis: string, sort: string, items: StatusItem[],
-            options: { readOnly?: (task: Task) => boolean; areaId?: string } = {}) {
-            const groups = pair(collect(items.flatMap((item): [string, string?][] => {
+            options: { all?: StatusItem[]; readOnly?: (task: Task) => boolean; areaId?: string } = {}) {
+            const grouped = (rows: StatusItem[]) => collect(rows.flatMap((item): [string, string?][] => {
                 if (item.type === 'project') return [];
                 if (item.type !== 'task') return [[item.id]];
                 return options.readOnly?.(item.task) ? [] : [[item.groupId ?? 'main', item.task.id]];
-            })));
+            }));
+            const groups = pair(grouped(items), options.all && grouped(options.all));
             const patch = list === 'someday' ? somedayPatches[axis as keyof typeof somedayPatches] : undefined;
             const creates = axis !== 'tag' && axis !== 'context';
             const manual = sort === 'default' && creates;
@@ -269,7 +330,7 @@ export function createListDrops(deps: {
             const all = new Map([...groupProjectTasksBySection(sortProjectTasksByOrder(unfinished), sections)]
                 .map(([id, tasks]) => [id === null ? 'main' : `section:${id}`, tasks.map(task => task.id)]));
             const current: [string, string?][] = [['main']];
-            const later: [string, string?][] = [];
+            const later: [string, string?][] = sections.map(section => [`section:${section.id}`]);
             const headings: string[] = [];
             let into: [string, string?][] | null = current;
             for (const item of items) {
@@ -278,8 +339,7 @@ export function createListDrops(deps: {
                     headings.push(item.id);
                     current.push([`section:${item.id}`]);
                 } else if (item.kind === 'later') into = later;
-                else if (item.kind === 'later-section') later.push([`section:${item.id}`]);
-                else into = null;
+                else if (item.kind !== 'later-section') into = null;
             }
             const tasks = { kind: 'task', order: 'order', patch: headingPatch, manual, cross: sections.length > 0 } as const;
             remember(`later:${projectId}`, revision, { ...tasks, groups: pair(collect(later), all) });
@@ -316,11 +376,15 @@ export function createListDrops(deps: {
             undo = { id, kind: 'task', rows: [...readRows('task', ids), ...moved], before: [], parents: new Set(), restore };
             return id;
         },
-        async dropListRows(input: Drop | { requestId: string; undo: string }): Promise<NativeHostResult<Reply>> {
+        planListDrop(input: Drop): NativeHostResult<ListDropPlan> {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
-            if (!isObjectRecord(input)) return fail('INVALID_INPUT', 'A drop is required');
-            const stale = () => fail('STALE_REVISION', 'List changed');
+            return isObjectRecord(input) ? plan(input) : fail('INVALID_INPUT', 'A drop is required');
+        },
+        async dropListRows(input: Drop | { requestId: string; plan: ListDropPlan } | { requestId: string; undo: string }): Promise<NativeHostResult<Reply>> {
+            const ready = deps.readiness();
+            if (!ready.ok) return ready;
+            if (!isObjectRecord(input) || ('plan' in input && !isPlan(input.plan))) return fail('INVALID_INPUT', 'A drop is required');
             return receipts.run<Reply>(input.requestId, JSON.stringify(['listDrop', input]), async () => {
                 if ('undo' in input) {
                     if (!undo || undo.id !== input.undo) return stale();
@@ -332,18 +396,18 @@ export function createListDrops(deps: {
                     if (written.ok) undo = undefined;
                     return settleWrite(written, {});
                 }
-                const source = scopes.get(scopeKey(input.list, input.revision));
-                if (!source || source.data !== deps.revision()
-                    || !strings(input.ids) || (input.except !== undefined && !strings(input.except)) || !isPosition(input.position)) return stale();
-                const { kind } = source.scope;
-                const change = changeFor(source.scope, input);
-                if (!change) return { ok: true, value: {} };
-                const ids = [...change.ids];
+                const planned = 'plan' in input ? { ok: true as const, value: input.plan } : plan(input);
+                if (!planned.ok) return planned;
+                const { kind, rows } = planned.value;
+                if (!rows.length) return { ok: true, value: {} };
+                const writes = writesFor(planned.value);
+                if (!writes) return stale();
+                const ids = rows.map(row => row.id);
                 const before = readRows(kind, ids);
                 const parents = liveParents(before);
-                const written = await runStoreWrite(change.apply);
+                const written = await runStoreWrite(writes.apply);
                 if (written.ok || written.error.code === 'SAVE_FAILED') {
-                    undo = { id: input.requestId, kind, rows: readRows(kind, ids), before, parents, restore: change.restore };
+                    undo = { id: input.requestId, kind, rows: readRows(kind, ids), before, parents, restore: writes.restore };
                 }
                 return settleWrite(written, { undo: input.requestId });
             });

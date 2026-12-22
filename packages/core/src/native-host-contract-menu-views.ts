@@ -627,12 +627,20 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                 getProjectLabel: options.getProjectLabel,
                 t,
             });
-            const model = buildSomedayViewModel({
+            const list = {
                 manualOrder: true,
                 tasks, projects: state.projects, areaById, resolvedAreaFilter, settings: state.settings,
                 sortBy: params.sortBy, groupBy: params.groupBy, showDetails: params.showDetails,
                 criteria: resolved.criteria, searchQuery: resolved.searchQuery, filterChips: resolved.chips, t,
-            });
+            };
+            const model = buildSomedayViewModel(list);
+            const whole = resolved.hasActive || visibleTasks.length !== state.tasks.length ? buildSomedayViewModel({
+                ...list, tasks: selectSomedayTasks(state.tasks), resolvedAreaFilter: { included: [], excluded: [] },
+                criteria: {}, searchQuery: '', filterChips: [],
+            }) : model;
+            const all = whole.groups
+                ? whole.groups.flatMap((group) => group.tasks.map((task) => ({ type: 'task' as const, task, groupId: group.id })))
+                : whole.tasks.map((task) => ({ type: 'task' as const, task, groupId: null }));
 
 
             const inGroups = params.projectsInSections && model.deferred === null;
@@ -649,7 +657,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                 ])
                 : model.tasks.map((task) => ({ type: 'task' as const, task, groupId: null }));
             return {
-                model, resolved, options, items,
+                model, resolved, options, items, all,
                 deferred: inGroups ? null : deferredAll,
                 tokens: tokenOptions(options, resolved.state),
                 projects: projectOptions(options, resolved.state),
@@ -895,7 +903,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                     version: NATIVE_HOST_CONTRACT_VERSION,
                     revision: built.revision,
                     total: built.data.items.length,
-                    drag: deps.drops.status('someday', built.revision, params.groupBy, model.effectiveSortBy, built.data.items),
+                    drag: deps.drops.status('someday', built.revision, params.groupBy, model.effectiveSortBy, built.data.items, { all: built.data.all }),
                     items: windowItems.map((item): NativeSomedayItem => {
                         if (item.type === 'task') return { type: 'task', row: rows[rowIndex++], groupId: item.groupId };
                         if (item.type === 'project') return item;

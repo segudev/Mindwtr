@@ -747,6 +747,7 @@ export const en: Record<string, string> = {
         'things.moved': 'Moved',
         'things.created': 'To-do added',
         'things.dropFailed': 'Could not move these items. The list has been refreshed.',
+        'things.moveMixed': 'Current and Later to-dos cannot be moved together. Select only one kind.',
         'things.moveUp': 'Move Up',
         'things.moveDown': 'Move Down',
         'things.moveArea': 'Move to Area…',

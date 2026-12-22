@@ -89,7 +89,11 @@ internal fun Modifier.dragActions(): Modifier {
     return if (moves.isEmpty()) this else semantics { customActions = moves }
 }
 
-internal data class DragEntry<T>(val key: String, val value: T, val row: DropRow?, val task: TaskRow? = null, val temporary: Boolean = false)
+internal data class DragEntry<T>(
+    val key: String, val value: T, val row: DropRow?, val task: TaskRow? = null, val temporary: Boolean = false, val revision: String? = task?.taskRevision,
+) {
+    val seen: Any get() = row to revision
+}
 
 internal class DragSource(
     val version: Any, val revision: String, val list: String, val manual: Boolean, val cross: Boolean, val bulk: JSONObject? = null,
@@ -119,6 +123,7 @@ internal fun MenuItem.dragRow(list: String): DropRow? {
 
 private class Lift<T>(
     val entry: DragEntry<T>, val row: DropRow, val moving: Set<String>, val ids: Set<String>, val except: Boolean, val count: Int,
+    val seen: Map<String, Any?>, val revision: String,
     val height: Int = 0, val start: Offset = Offset.Zero, val top: Int = 0, val ahead: Int = 0,
 ) {
     var point by mutableStateOf(start)
@@ -165,6 +170,11 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
         visibleItemsInfo.mapNotNull { info -> byKey[info.key]?.row?.let { RowBounds(it, info.offset - viewportStartOffset, info.size) } }
     }
 
+    /** [visible], with the rows that take no drop at all, like logged to-dos. */
+    private fun bounds() = scroll.layoutInfo.run {
+        visibleItemsInfo.mapNotNull { info -> byKey[info.key]?.let { RowBounds(it.row ?: DropRow(it.key, "", ""), info.offset - viewportStartOffset, info.size) } }
+    }
+
     fun topOf(key: String) = scroll.layoutInfo.run { visibleItemsInfo.firstOrNull { it.key == key }?.let { it.offset - viewportStartOffset } }
 
     fun place(y: Float, list: String) = insertionAt(visible(), y, list)
@@ -199,8 +209,17 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
         val ids = if (except) source.selected else moving.mapNotNullTo(LinkedHashSet()) { it.id }
         val info = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.key == entry.key }
         return Lift(entry, row, moving.mapTo(HashSet()) { it.key }, ids, except, if (except) source.bulk!!.getInt("selectedCount") else ids.size,
-            info?.size ?: 0, start, topOf(entry.key) ?: 0, (info?.index ?: 0) - shown().indexOfFirst { it.key == entry.key })
+            moving.associate { it.key to byKey[it.key]?.seen }, source.revision, info?.size ?: 0, start, topOf(entry.key) ?: 0, (info?.index ?: 0) - shown().indexOfFirst { it.key == entry.key })
     }
+
+    fun mixed(entry: DragEntry<T>, row: DropRow): Boolean {
+        val mixed = stacked(entry, row) && mixedSelection(entries, row.list, source!!::picked)
+        if (mixed) menu.shell.showToast(null, t("things.moveMixed"), "error")
+        return mixed
+    }
+
+    /** Select All also moves rows that are not loaded, so only an unchanged list is known to be what the user saw. */
+    fun unchanged(item: Lift<T>) = liftHolds(item.seen, byKey) && (!item.except || item.revision == source?.revision)
 
     private fun ordered(row: DropRow) = byKey[row.key]?.task == null || source!!.manual
 
@@ -217,9 +236,9 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
     }
 
     fun follow(item: Lift<T>) {
-        val place = leadingPlace(visible(), item.y, item.height, topOf(item.entry.key), item.row.list) ?: return
-        if (place.key in item.moving) return
-        put(item, place.takeIf { allowed(item.row, item.moving, it) })
+        put(item, followedPlace(bounds(), item.y, item.height, topOf(item.entry.key), item.row.list, item.moving, item.place?.takeIf { it.holds(rows) }) {
+            allowed(item.row, item.moving, it)
+        })
     }
 
     fun follow(range: Slide): Boolean {
@@ -255,13 +274,16 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
 
     fun drop(item: Lift<T>, place: InsertionPlace) {
         val source = source ?: return
-        if (!allowed(item.row, item.moving, place)) return
+        if (!unchanged(item) || !place.holds(rows) || !allowed(item.row, item.moving, place)) return
         val position = place.id?.let { JSONObject().put("id", it).put("edge", if (place.after) "after" else "before") } ?: "start"
         val input = JSONObject().put("revision", source.revision).put("list", place.list).put("group", place.group)
             .put("ids", JSONArray(if (item.except) emptySet<String>() else item.ids)).put("position", position)
         if (item.except) input.put("except", JSONArray(item.ids))
         sent = Sent(source.version, item.moving, place)
-        menu.whenIdle { if (menu.idle) menu.command("listDrop", input) else sent = null }
+        queuedDrop(menu::whenIdle, { menu.idle }, failed = {
+            sent = null
+            menu.shell.showToast(null, t("things.dropFailed"), "error")
+        }) { menu.command("listDrop", input) }
     }
 
     fun shown(plus: Boolean = false): List<DragEntry<T>> {
@@ -269,7 +291,7 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
         val held = item?.takeIf { !it.released }
         val place = if (held != null) held.place else pending?.place
         val moving = held?.moving ?: pending?.moving.orEmpty()
-        val present = entries.filter { !it.temporary || it.key == place?.key || plus && it.row?.group in source?.create.orEmpty() || held != null && it.row?.groupIn(held.row.list) != null }
+        val present = entries.filter { !it.temporary || it.key == place?.key || plus && it.row?.groupIn(source?.list.orEmpty()) in source?.create.orEmpty() || held != null && it.row?.groupIn(held.row.list) != null }
         val ordered = if (place == null) present else placedRows(present, moving, place) { it.row }
         if (item == null) return ordered
         val folded = held?.row?.childList
@@ -286,7 +308,7 @@ private class ListDrag<T>(val menu: MenuModel, val scroll: LazyListState) {
             val place = neighbourPlace(rows, row, moving, down, ordered(row))?.takeIf { allowed(row, moving, it) } ?: continue
             add(CustomAccessibilityAction(t(label)) {
                 val free = menu.idle && pending == null && lift == null
-                if (free) drop(carry(entry, row), place)
+                if (free && !mixed(entry, row)) drop(carry(entry, row), place)
                 free
             })
         }
@@ -388,6 +410,13 @@ internal fun <T> DragList(
     }
     if (plus != null) LaunchedEffect(plus) { if (!scroll.canScrollBackward) scroll.requestScrollToItem(0) }
     if (item != null && item.entry.key !in drag.byKey) LaunchedEffect(item) { drag.lift = null }
+    if (item?.released == false) LaunchedEffect(item, source?.version, entries) {
+        if (!drag.unchanged(item)) return@LaunchedEffect drag.cancel(item)
+        repeat(2) {
+            withFrameNanos { }
+            if (item.moved && !item.released) drag.follow(item)
+        }
+    }
     if (item != null) LaunchedEffect(item, item.released) {
         val spec = Motion.spec<Float>(if (item.released) Motion.BASE else Motion.FAST)
         if (!item.released) {
@@ -468,6 +497,7 @@ internal fun <T> DragList(
                 }
                 return@awaitEachGesture
             }
+            if (sliding == null && drag.mixed(entry, hit.row)) return@awaitEachGesture swallowGesture()
             val item = if (sliding == null) drag.carry(entry, hit.row, down.position) else null
             drag.lift = item
             drag.slide = sliding
