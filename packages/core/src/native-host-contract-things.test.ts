@@ -157,3 +157,65 @@ it('keeps an area page, its selection and its capture to loose tasks of that are
     unwrap(await host.submitQuickCapture({ captureId, text: 'Buy paint', options }));
     expect(useTaskStore.getState()._tasksById.get(captureId)).toMatchObject({ areaId: 'home', status: 'next' });
 });
+
+async function dropFixture() {
+    const stamp = new Date().toISOString();
+    const base = { createdAt: stamp, updatedAt: stamp };
+    const areas = ['work', 'home'].map((id, order) => ({ ...base, id, order, name: id }));
+    const projects = ['p', 'q'].map((id, order) => ({
+        ...base, id, order, title: id, areaId: areas[order].id, status: 'active' as const, color: '#000000', tagIds: [],
+    }));
+    const sections = ['a', 'b'].map((id, order) => ({ ...base, id, order, title: id, projectId: 'p' }));
+    const tasks = ['one', 'two', 'three'].map((id, order) => ({
+        ...base, id, order, title: id, projectId: 'p', sectionId: 'a', status: 'next' as const,
+        startTime: getThingsDay(stamp), tags: [], contexts: [],
+    }));
+    const saveData = vi.fn(async () => undefined);
+    setStorageAdapter({ getData: async () => ({ settings: {}, projects, areas, sections, tasks }), saveData });
+    const host = createNativeHostContract();
+    unwrap(await host.activate({ writeSafetyReady: true }));
+    saveData.mockClear();
+    return { host, saveData };
+}
+
+it('moves a selection in list order to this evening in one save, refuses stale drops and undoes once', async () => {
+    const { host, saveData } = await dropFixture();
+    const read = () => unwrap(host.getThingsListView({ list: 'today', limit: 10, offset: 0 }));
+    const drop = { requestId: crypto.randomUUID(), list: 'today', revision: read().revision,
+        ids: ['three', 'one'], group: 'evening', position: 'start' as const };
+    const { undo } = unwrap(await host.dropListRows(drop));
+    expect(undo).toBe(drop.requestId);
+    expect(saveData).toHaveBeenCalledTimes(1);
+    expect(read().items.map(item => item.type === 'task' && item.row.id)).toEqual(['two', 'one', 'three']);
+    expect(useTaskStore.getState()._tasksById.get('one')!.startTime).toContain('T18:00');
+    expect(await host.dropListRows({ ...drop, requestId: crypto.randomUUID() })).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+    unwrap(await host.dropListRows({ requestId: crypto.randomUUID(), undo: undo! }));
+    expect(read().items.map(item => item.type === 'task' && item.row.id)).toEqual(['one', 'two', 'three']);
+    expect(useTaskStore.getState()._tasksById.get('one')!.startTime).toBe(getThingsDay(new Date()));
+    expect((await host.dropListRows({ requestId: crypto.randomUUID(), undo: undo! })).ok).toBe(false);
+    expect(saveData).toHaveBeenCalledTimes(2);
+});
+
+it('moves a project across areas with its order and restores both', async () => {
+    const { host, saveData } = await dropFixture();
+    const read = () => unwrap(host.getMoreMenu());
+    const { undo } = unwrap(await host.dropListRows({ list: 'projects', requestId: crypto.randomUUID(), revision: read().revision,
+        group: 'area:home', ids: ['p'], position: { id: 'q', edge: 'after' } }));
+    expect(saveData).toHaveBeenCalledTimes(1);
+    expect(read().areas[1].projects.map(p => p.id)).toEqual(['q', 'p']);
+    unwrap(await host.dropListRows({ requestId: crypto.randomUUID(), undo: undo! }));
+    expect(read().areas[0].projects.map(p => p.id)).toEqual(['p']);
+});
+
+it('moves tasks between headings and reorders headings without moving their tasks', async () => {
+    const { host } = await dropFixture();
+    const read = () => unwrap(host.getProjectDetailFilterView({ projectId: 'p', offset: 0, limit: 10,
+        filters: {}, showCompleted: false, completedCollapsed: true }));
+    unwrap(await host.dropListRows({ list: 'project:p', requestId: crypto.randomUUID(), revision: read().revision,
+        group: 'section:b', ids: ['one', 'three'], position: 'start' }));
+    unwrap(await host.dropListRows({ list: 'headings:p', requestId: crypto.randomUUID(), revision: read().revision,
+        group: 'main', ids: ['b'], position: 'start' }));
+    const state = useTaskStore.getState();
+    expect(state.sections.slice().sort((a, b) => a.order - b.order).map(s => s.id)).toEqual(['b', 'a']);
+    expect(['one', 'two', 'three'].map(id => state._tasksById.get(id)?.sectionId)).toEqual(['b', 'a', 'b']);
+});

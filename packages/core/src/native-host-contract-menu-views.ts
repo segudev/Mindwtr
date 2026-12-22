@@ -87,6 +87,7 @@ import { buildProjectViewSectionUpdate, buildTaskViewSectionUndoUpdates, sortVie
 type NativeHostErrorCode = Extract<NativeHostResult<never>, { ok: false }>['error']['code'];
 
 export type MenuViewDeps = {
+    drops: import('./native-host-contract-drop').ListDrops;
     readiness: () => NativeHostResult<null>;
     save: () => Promise<NativeHostResult<null>>;
 
@@ -216,6 +217,7 @@ export type NativeTaskDestinationPicker = {
 };
 
 export type NativeSomedayView = Paged<{
+    drag: import('./native-host-contract-drop').DragOptions;
     items: NativeSomedayItem[];
     sortBy: TaskSortBy;
     groupBy: SomedayGroupBy;
@@ -626,6 +628,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                 t,
             });
             const model = buildSomedayViewModel({
+                manualOrder: true,
                 tasks, projects: state.projects, areaById, resolvedAreaFilter, settings: state.settings,
                 sortBy: params.sortBy, groupBy: params.groupBy, showDetails: params.showDetails,
                 criteria: resolved.criteria, searchQuery: resolved.searchQuery, filterChips: resolved.chips, t,
@@ -807,13 +810,15 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
             const ready = deps.readiness();
             if (!ready.ok) return ready;
             const built = buildMore();
+            const home = deps.home(built.now);
+            deps.drops.home(built.revision, home);
             return {
                 ok: true,
                 value: {
                     version: NATIVE_HOST_CONTRACT_VERSION,
                     revision: built.revision,
                     ...built.data,
-                    ...deps.home(built.now),
+                    ...home,
                     savedSearches: firstWindow(built.data.savedSearches),
                 },
             };
@@ -890,6 +895,7 @@ export function createMenuViewMethods(deps: MenuViewDeps) {
                     version: NATIVE_HOST_CONTRACT_VERSION,
                     revision: built.revision,
                     total: built.data.items.length,
+                    drag: deps.drops.status('someday', built.revision, params.groupBy, model.effectiveSortBy, built.data.items),
                     items: windowItems.map((item): NativeSomedayItem => {
                         if (item.type === 'task') return { type: 'task', row: rows[rowIndex++], groupId: item.groupId };
                         if (item.type === 'project') return item;

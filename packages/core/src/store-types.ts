@@ -706,6 +706,7 @@ export interface TaskStore {
 
     reorderAreas: (orderedIds: string[]) => Promise<void>;
 
+    placeProjects: (positions: Map<string, Pick<Project, 'areaId' | 'order' | 'areaTitle' | 'color'>>) => Promise<StoreActionResult>;
     reorderProjects: (orderedIds: string[], areaId?: string) => Promise<void>;
 
     reorderProjectTasks: (

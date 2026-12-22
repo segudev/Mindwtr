@@ -283,6 +283,7 @@ import {
     type TokenOption,
 } from './native-host-contract-menu-views';
 import { createReviewViewMethods } from './native-host-contract-review-views';
+import { createListDrops } from './native-host-contract-drop';
 import { createThingsMethods } from './native-host-contract-things';
 import { buildThingsHome } from './native-host-contract-things-home';
 import { getThingsDay } from './things-lists';
@@ -1677,7 +1678,9 @@ export function createNativeHostContract(options: {
         };
     };
 
+    const drops = createListDrops({ readiness, save, revision: () => `${revision()}:${settingsRevision()}:${getThingsDay(new Date())}` });
     const menuViewMethods = createMenuViewMethods({
+        drops,
         readiness,
         save,
         t: () => translate,
@@ -1691,6 +1694,7 @@ export function createNativeHostContract(options: {
         requestIdPattern: CAPTURE_ID_PATTERN,
     });
     const inboxViewMethods = createInboxViewMethods({
+        drops,
         readiness,
         t: () => translate,
         revision: (now) => `${revision()}:${displayRevision(now)}`,
@@ -1751,7 +1755,9 @@ export function createNativeHostContract(options: {
         }),
 
         ...menuViewMethods,
+        dropListRows: drops.dropListRows,
         ...createThingsMethods({
+            drops,
             readiness,
             t: () => translate,
             formatDate: () => createDateFormatter(dateFormatting()),
@@ -2449,6 +2455,7 @@ export function createNativeHostContract(options: {
             const result = readProjectDetail(input.projectId, input.offset, input.limit, data.viewRevision, now,
                 input.showCompleted, input.completedCollapsed, { resolved: data.resolved, sheetOpen, collapsedSectionIds });
             if (!result.ok) return result;
+            drops.project(input.projectId, data.viewRevision);
             const view = projectDetailView(result.value.value, result.value.cache, input.offset,
                 input.showCompleted, input.completedCollapsed, collapsedSectionIds);
             const chips: NativeListChip[] = data.resolved.chips.map((chip) => ({

@@ -25,7 +25,7 @@ export type NativeThingsArea = { id: string; name: string; color: string | null;
 
 type RowContext = Pick<TaskRowMetaInput, 'hideProjectMeta' | 'hideAreaMeta' | 'hideStartedDay'>;
 
-type ThingsDeps = Pick<MenuViewDeps, 'readiness' | 'revision' | 't' | 'formatDate'>
+type ThingsDeps = Pick<MenuViewDeps, 'drops' | 'readiness' | 'revision' | 't' | 'formatDate'>
     & Pick<ReturnType<typeof createQuickCaptureMethods>, 'getQuickCaptureView'> & {
         rows: (tasks: readonly { task: Task; context: RowContext }[], now: Date) => NativeTaskRow[];
         projectRow: (now: Date) => (project: Project) => NativeListedProjectRow;
@@ -50,6 +50,7 @@ const kindLabels = {
 };
 
 type ThingsView = {
+    drag: import('./native-host-contract-drop').DragOptions | null;
     version: number;
     revision: string;
     title: string;
@@ -187,7 +188,7 @@ export function createThingsMethods(deps: ThingsDeps) {
                     const day = group.kind === 'month' ? getThingsUpcomingDay({
                         startTime: item.startDay ?? undefined, dueDate: item.deadlineDay ?? undefined,
                     }, view.today) : null;
-                    const common = { groupId: group.id, day: day ? formatDate(day, 'EEE d') : null };
+                    const common = { groupId: group.id, dropGroup: day ? `day:${day}` : group.id, day: day ? formatDate(day, 'EEE d') : null };
                     items.push(item.isProjection
                         ? { ...common, type: 'projection', id: item.id, title: item.title }
                         : { ...common, type: 'task', row: rows[row++] });
@@ -209,6 +210,7 @@ export function createThingsMethods(deps: ThingsDeps) {
                     projects: cached.content.projects.map(deps.projectRow(now)),
                     actions: buildNativeAreaActions(area, t),
                 } : null,
+                drag: area ? null : deps.drops.things(input.list, revision, cached.content.groups, view.today),
                 groups, items,
             } };
         },
