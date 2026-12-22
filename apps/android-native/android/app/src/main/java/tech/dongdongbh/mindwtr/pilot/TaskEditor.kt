@@ -1330,7 +1330,7 @@ private fun DescriptionPreview(model: InboxViewModel, editor: TaskEditor, follow
     val shape = Corners.controlShape
     Box(modifier.heightIn(min = 44.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape).padding(12.dp).testTag("task-description-preview")) {
         val blocks = view?.menuObjects("rows")?.firstOrNull { it.getString("type") == "description" }?.menuObjects("blocks").orEmpty()
-        view?.let { MarkdownBlocks(blocks, it.getJSONObject("markdownLabels"), follow) }
+        view?.let { MarkdownBlocks(blocks, it.getJSONObject("markdownLabels"), follow = follow) }
     }
 }
 

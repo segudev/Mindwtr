@@ -72,7 +72,7 @@ Only one Opus task runs at a time, to stay inside the usage limit. Order: 1A and
 | Id | Task | Model | Owns |
 |---|---|---|---|
 | 3A | Android Magic Plus: drag into a list, under a heading, onto a day, to Inbox; heading from the left margin | Opus 5.6 | dock button, drop targets from 2A |
-| 3C | Android project page like Things: one toolbar, title with progress pie and notes at the top, then headings and tasks; status, color, icon, area, tags and attachments move into the project menu; Someday and later tasks come last, also on the area page. Started | Opus 5.6 | ProjectDetails, project part of ProjectsScreen |
+| 3C | Android project page like Things: one toolbar, title with progress pie and notes at the top, then headings and tasks; status, color, icon, area, tags and attachments move into the project menu; Someday and later tasks come last, also on the area page. Done | Opus 5.6 | ProjectDetails, project part of ProjectsScreen |
 | 3B (Magic Plus done) | Desktop Magic Plus. Multiple windows with drag between them are deferred: each window has its own save queue, so two windows could overwrite each other. That needs one writer, revision-checked commands and guarded Undo first | GPT-6.3 Astra | `components/things`, `src-tauri` |
 | 3D | Desktop loose ends: missing menu commands, headings in Quick Find, Undo for cancel, for a heading moved to another project and for a project created during a move. Done | GPT-6.3 Astra | `components/things`, native menus |
 

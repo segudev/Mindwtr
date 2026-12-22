@@ -1078,7 +1078,7 @@ internal fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSON
                 val shape = Corners.controlShape
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape).padding(16.dp)) {
-                        notesView?.let { MarkdownBlocks(it.menuObjects("blocks"), it.getJSONObject("markdownLabels"), follow) }
+                        notesView?.let { MarkdownBlocks(it.menuObjects("blocks"), it.getJSONObject("markdownLabels"), follow = follow) }
                     }
                 }
             }

@@ -86,9 +86,9 @@ internal fun ProjectNotes(model: InboxViewModel, projectId: String, archived: Bo
     if (!editing && text.isNotEmpty()) {
         val shown = notesView?.takeIf { it.getString("projectId") == projectId }
         Box(Modifier.fillMaxWidth().clip(Corners.controlShape).clickable(enabled = !archived && model.failedAction == null, onClickLabel = t("markdown.edit")) { editing = true }
-            .testTag("project-notes-preview").heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            if (shown == null) Text(text, style = rnText(16, 400, 24), color = c.text)
-            else MarkdownBlocks(shown.menuObjects("blocks"), shown.getJSONObject("markdownLabels")) { model.followMarkdownLink(context, it) }
+            .testTag("project-notes-preview").heightIn(min = 48.dp).padding(start = 12.dp, end = 48.dp).padding(vertical = 10.dp)) {
+            if (shown == null) Text(text, style = NOTES_STYLE, color = c.text)
+            else MarkdownBlocks(shown.menuObjects("blocks"), shown.getJSONObject("markdownLabels"), NOTES_STYLE) { model.followMarkdownLink(context, it) }
         }
     } else {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.Top) {

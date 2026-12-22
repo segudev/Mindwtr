@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -168,7 +169,7 @@ fun TaskViewTab(model: InboxViewModel, editor: TaskEditor, locked: Boolean, pick
                 ViewLabel(row.getString("label"))
                 val shape = Corners.controlShape
                 Box(Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(c.inputBg).rnBorder(1.dp, c.border, shape).padding(12.dp)) {
-                    MarkdownBlocks(row.menuObjects("blocks"), labels, follow)
+                    MarkdownBlocks(row.menuObjects("blocks"), labels, follow = follow)
                 }
             }
             "checklist" -> ViewChecklist(model, row, labels, locked, follow)
@@ -329,7 +330,7 @@ private fun ChecklistAddInput(model: InboxViewModel, add: JSONObject, enabled: B
 
 
 @Composable
-internal fun MarkdownBlocks(blocks: List<JSONObject>, labels: JSONObject, follow: (JSONObject) -> Unit) {
+internal fun MarkdownBlocks(blocks: List<JSONObject>, labels: JSONObject, body: TextStyle = rnText(13, 400, 18), follow: (JSONObject) -> Unit) {
     val c = LocalTheme.current.colors
     val clipboard = LocalClipboardManager.current
     val runs = { block: JSONObject -> inline(block.menuObjects("inline"), labels, c.tint, c.secondaryText, c.cardBg, follow) }
@@ -338,7 +339,7 @@ internal fun MarkdownBlocks(blocks: List<JSONObject>, labels: JSONObject, follow
             "blank" -> Spacer(Modifier.height(12.dp).clearAndSetSemantics { })
             "heading" -> {
                 val level = block.getInt("level")
-                Text(runs(block), style = rnText(if (level == 1) 16 else if (level == 2) 15 else 14, 700, 20), color = c.text)
+                Text(runs(block), style = rnText(body.fontSize.value.toInt() + if (level == 1) 3 else if (level == 2) 2 else 1, 700, body.lineHeight.value.toInt() + 2), color = c.text)
             }
             "rule" -> Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(c.border))
             "code" -> Box(Modifier.fillMaxWidth().clip(Corners.controlShape).background(c.filterBg).rnBorder(1.dp, c.border, Corners.controlShape)) {
@@ -357,12 +358,12 @@ internal fun MarkdownBlocks(blocks: List<JSONObject>, labels: JSONObject, follow
                 val kind = block.getString("type")
                 for (item in block.menuObjects("items")) Row(Modifier.padding(start = (item.getInt("depth") * 14).dp)) {
                     val marker = if (kind == "taskList") (if (item.getBoolean("checked")) "☑" else "☐") else item.getString("marker")
-                    Text(marker, style = rnText(13, 400, 18), color = c.secondaryText,
-                        modifier = if (kind == "orderedList") Modifier.widthIn(min = 22.dp) else Modifier.width(14.dp))
-                    Text(runs(item), style = rnText(13, 400, 18), color = c.text, modifier = Modifier.padding(start = 6.dp).weight(1f))
+                    Text(marker, style = body, color = c.secondaryText,
+                        modifier = if (kind == "orderedList") Modifier.widthIn(min = 22.dp) else Modifier.widthIn(min = 14.dp))
+                    Text(runs(item), style = body, color = c.text, modifier = Modifier.padding(start = 6.dp).weight(1f))
                 }
             }
-            else -> Text(runs(block), style = rnText(13, 400, 18), color = c.text)
+            else -> Text(runs(block), style = body, color = c.text)
         }
     }
 }
