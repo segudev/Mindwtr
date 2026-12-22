@@ -121,6 +121,20 @@ it('never promotes Today to focus and rejects impossible deadlines', async () =>
     expect(revisions()).toEqual(before);
 });
 
+it('saves pasted checklist lines together and rejects oversized and stale pastes', async () => {
+    const { draft } = unwrap(contract.getTaskEditorModel({ id: 'a' }));
+    const edit = { kind: 'paste', index: null, title: 'AB', start: 1, end: 1, text: '- eggs\n[x] Tea' } as const;
+    const input = { id: 'a', draft, checklist: [], edit };
+    const { checklist } = unwrap(contract.editTaskChecklist(input));
+    expect(contract.editTaskChecklist({ ...input, checklist, edit: { ...edit, index: 0 } }))
+        .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect(contract.editTaskChecklist({ ...input, edit: { ...edit, text: 'a\n'.repeat(1001) } }))
+        .toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect(task().checklist).toBeUndefined();
+    unwrap(await contract.saveTaskDraft({ id: 'a', requestId: generateUUID(), base: {}, patch: {}, checklist: { base: [], value: checklist } }));
+    expect(task().checklist).toMatchObject([{ title: 'AeggsB', isCompleted: false }, { title: 'Tea', isCompleted: true }]);
+});
+
 it('archives only the confirmed heading at the revision shown', async () => {
     const revision = unwrap(contract.getProjectSectionOrderOptions({ projectId: 'p' })).revision;
     const input = { kind: 'sectionArchive', requestId: generateUUID(), projectId: 'p', sectionId: 's', revision } as const;

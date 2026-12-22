@@ -124,6 +124,7 @@ const readEdit = (value: unknown, length: number): TaskChecklistEdit | null => {
             const { index, title, start, end, text } = value;
             if (Object.keys(value).length !== 6 || (index !== null && !isIndex(index, length))
                 || !isText(title) || !isText(text, true) || !/[\r\n]/.test(text)
+                || text.trim().split(/[\r\n]+/, CHECKLIST_LIMIT + 1).length > CHECKLIST_LIMIT
                 || !isIndex(start, title.length + 1) || !isIndex(end, title.length + 1) || Number(start) > Number(end)) return null;
             return { kind: 'paste', index: index as number | null, title, start: Number(start), end: Number(end), text };
         }
