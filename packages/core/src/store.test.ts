@@ -2503,6 +2503,67 @@ describe('TaskStore', () => {
         expect(state._tasksById.get(b.id!)?.rev).toBe(revBefore);
     });
 
+    it('inserts a capture into a dense heading once, with its final order in the first save', async () => {
+        const { addProject, addSection, addTask } = useTaskStore.getState();
+        const projectId = (await addProject('Plan', '#444444'))!.id;
+        const sectionId = (await addSection(projectId, 'Review'))!.id;
+        const props = { projectId, sectionId, status: 'next' as const };
+        const first = (await addTask('First', props)).id!;
+        const last = (await addTask('Last', props)).id!;
+        const options = { captureId: generateUUID(), insertion: {
+            list: `project:${projectId}` as const, id: first, edge: 'after' as const,
+        } };
+        await flushPendingSave();
+        vi.mocked(mockStorage.saveData).mockClear();
+        const middle = (await addTask('Middle', props, options)).id!;
+        await addTask('Replay', props, options);
+        await flushPendingSave();
+        expect(mockStorage.saveData).toHaveBeenCalledTimes(1);
+        const snapshot = vi.mocked(mockStorage.saveData).mock.calls[0][0];
+        const group = buildThingsListContent({ ...snapshot, list: options.insertion.list, now: new Date() })
+            .groups.find(item => item.key === sectionId)!;
+        expect(group.tasks.map(task => task.id)).toEqual([first, middle, last]);
+        expect(group.tasks.every(task => task.order === task.orderNum)).toBe(true);
+    });
+
+    it('places an unstarred capture between evening tasks without moving the morning list', async () => {
+        const { addTask } = useTaskStore.getState();
+        const day = getThingsDay(new Date());
+        const props = { status: 'next' as const, startTime: day + 'T18:00' };
+        const morning = (await addTask('Morning', { status: 'next', startTime: day })).id!;
+        const first = (await addTask('First', { ...props, focusOrder: 1 })).id!;
+        const last = (await addTask('Last', { ...props, focusOrder: 2 })).id!;
+        const middle = (await addTask('Middle', props, {
+            captureId: generateUUID(), insertion: { list: 'today', id: last, edge: 'before' },
+        })).id!;
+        const { _allTasks: tasks, _tasksById } = useTaskStore.getState();
+        const groups = buildThingsListContent({ list: 'today', now: new Date(), tasks, projects: [] }).groups;
+        expect(groups.map(g => g.tasks.map(t => t.id))).toEqual([[morning], [first, middle, last]]);
+        expect(_tasksById.get(morning)?.focusOrder).toBeUndefined();
+        expect(_tasksById.get(middle)?.isFocusedToday).not.toBe(true);
+    });
+
+    it('splits a heading and its rows in one save and refuses to split stale rows again', async () => {
+        const { addProject, addSection, addTask } = useTaskStore.getState();
+        const projectId = (await addProject('Plan', '#444444'))!.id;
+        const sectionId = (await addSection(projectId, 'First'))!.id;
+        await addSection(projectId, 'Last');
+        const props = { projectId, sectionId, status: 'next' as const };
+        const before = (await addTask('Stay', props)).id!;
+        const after = (await addTask('Move', props)).id!;
+        const split = { sectionId, taskIds: [after] };
+        await flushPendingSave();
+        vi.mocked(mockStorage.saveData).mockClear();
+        const middle = (await addSection(projectId, 'Middle', undefined, split))!;
+        expect(await addSection(projectId, 'Stale', undefined, split)).toBeNull();
+        await flushPendingSave();
+        expect(mockStorage.saveData).toHaveBeenCalledTimes(1);
+        const snapshot = vi.mocked(mockStorage.saveData).mock.calls[0][0];
+        expect(snapshot.sections?.slice().sort((a, b) => a.order - b.order).map(s => s.title)).toEqual(['First', 'Middle', 'Last']);
+        expect(snapshot.tasks.find(t => t.id === before)?.sectionId).toBe(sectionId);
+        expect(snapshot.tasks.find(t => t.id === after)?.sectionId).toBe(middle.id);
+    });
+
     it('orders unstarred tasks in the Things Today list and leaves Focus alone', async () => {
         const { addTask, updateTask, reorderThingsToday } = useTaskStore.getState();
         const [starred, first, second, evening, other] = await Promise.all([

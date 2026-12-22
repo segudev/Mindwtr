@@ -1,3 +1,4 @@
+import type { ThingsInsertion } from './things-insertion';
 import type { ChecklistProjectConversion } from './checklist-project-conversion';
 import type { ProjectTaskSummary } from './project-row-meta';
 import type { FocusStarAction } from './focus-star';
@@ -538,14 +539,14 @@ export interface TaskStore {
     addTask: (
         title: string,
         initialProps?: Partial<Task>,
-        options?: { captureId: string },
+        options?: { captureId: string; insertion?: ThingsInsertion },
     ) => Promise<StoreActionResult>;
 
     addTasks: (items: Array<{
         title: string;
         initialProps?: Partial<Task>;
         captureId?: string;
-    }>) => Promise<StoreActionResult>;
+    }>, insertion?: ThingsInsertion) => Promise<StoreActionResult>;
 
     commitPreparedTaskDraftV2: (input: Pick<import('./native-host-contract-task-save').NativePreparedTaskDraftSaveV2,
         'deviceIdBefore' | 'deviceIdToInitialize' | 'effect'> & { request: { id: string } },
@@ -683,7 +684,8 @@ export interface TaskStore {
         { success: true; sectionId: string; sourceProjectId: string }
         | { success: false; reason: 'conflict' | 'save-failed' | 'invalid'; error: string }>;
 
-    addSection: (projectId: string, title: string, initialProps?: Partial<Section>) => Promise<Section | null>;
+    addSection: (projectId: string, title: string, initialProps?: Partial<Section>,
+        split?: { sectionId?: string; taskIds: string[] }) => Promise<Section | null>;
 
     updateSection: (id: string, updates: Partial<Section>) => Promise<StoreActionResult>;
 

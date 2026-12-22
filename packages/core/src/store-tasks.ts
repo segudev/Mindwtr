@@ -1,3 +1,4 @@
+import { thingsInsertionUpdates, type ThingsInsertion } from './things-insertion';
 import {
     planAppDataTaskUpdate,
     planTaskUpdateEffects,
@@ -886,7 +887,7 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
     addTask: async (
         title: string,
         initialProps?: Partial<Task>,
-        options?: { captureId: string },
+        options?: { captureId: string; insertion?: ThingsInsertion },
     ) => {
         const trimmedTitle = typeof title === 'string' ? title.trim() : '';
         if (!trimmedTitle) {
@@ -898,7 +899,7 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
             title: trimmedTitle,
             initialProps,
             ...(options ? { captureId: options.captureId } : {}),
-        }]);
+        }], options?.insertion);
         if (!result.success) return result;
         return actionOk({ id: result.ids?.[0] });
     },
@@ -907,7 +908,7 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         title: string;
         initialProps?: Partial<Task>;
         captureId?: string;
-    }>) => {
+    }>, insertion?: ThingsInsertion) => {
         const changeAt = Date.now();
         const hasInvalidCaptureId = items.some(({ captureId }) => (
             captureId !== undefined
@@ -1009,6 +1010,21 @@ export function createTaskActions({ set, get, getStorage, debouncedSave, flushPe
         const completedCreationContext = creationContext;
         if (!completedCreationContext) {
             return actionFail('Failed to initialize task creation');
+        }
+
+        if (insertion && newTasks.length === 1) {
+            const created = newTasks[0]!;
+            const updates = thingsInsertionUpdates({
+                list: insertion.list, now: new Date(now), tasks: nextAllTasks, projects: currentState._allProjects,
+                areas: currentState._allAreas, sections: currentState._allSections, includeLater: true,
+            }, created, insertion);
+            nextAllTasks.forEach((task, index) => {
+                const patch = updates.get(task.id);
+                if (!patch) return;
+                nextAllTasks[index] = task === created ? { ...task, ...patch } : {
+                    ...task, ...patch, rev: nextRevision(task.rev), revBy: completedCreationContext.deviceState.deviceId, updatedAt: now,
+                };
+            });
         }
 
         set((state) => {

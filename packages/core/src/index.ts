@@ -183,6 +183,7 @@ export * from './quick-add';
 export * from './things-when';
 export * from './things-progress';
 export * from './things-reorder';
+export { getThingsGroupDefaults, type ThingsInsertion } from './things-insertion';
 export * from './things-find';
 export * from './area-filter';
 export * from './area-utils';

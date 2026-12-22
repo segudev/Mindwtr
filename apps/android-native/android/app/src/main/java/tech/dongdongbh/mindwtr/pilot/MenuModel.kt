@@ -443,6 +443,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     fun closeScreen() {
 
         if (screen == MenuScreen.Settings && settings.back()) return
+        if (shell.quickFind.back()) return
         val from = when (screen) {
             MenuScreen.Weekly, MenuScreen.Daily -> "reviewFrom"
             MenuScreen.MindSweep -> "screenFrom"

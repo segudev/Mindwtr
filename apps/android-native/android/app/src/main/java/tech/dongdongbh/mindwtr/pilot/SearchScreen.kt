@@ -171,7 +171,7 @@ fun SearchScreen(model: InboxViewModel, state: SearchState) = with(model) {
             val focus = remember { FocusRequester() }
             val keyboard = LocalSoftwareKeyboardController.current
             LaunchedEffect(state.focusRequest) {
-                if (state.query.isEmpty()) {
+                if (state.query.isEmpty() && state.filters == null) {
                     focus.requestFocus()
                     keyboard?.show()
                 }

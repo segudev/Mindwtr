@@ -101,7 +101,7 @@ fun FocusToolbar(model: InboxViewModel, controls: JSONObject, others: Int, other
             HeaderButton(Lucide.SlidersHorizontal, filters.getString("label"), filters.getBoolean("active"), filters.menuText("badge"), enabled) {
                 model.menu.focusControls.open("filters")
             }
-            HeaderButton(Lucide.Search, t("search.title"), false, null, model.failedAction == null) { model.openSearch() }
+            QuickFindTool(model)
             var more by remember { mutableStateOf(false) }
             Box {
                 HeaderButton(Lucide.MoreHorizontal, t("common.more"), viewOptions.getBoolean("active") || model.focusView.showDetails || !othersOpen, null, true) { more = true }

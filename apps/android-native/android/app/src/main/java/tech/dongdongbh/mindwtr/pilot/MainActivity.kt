@@ -200,7 +200,7 @@ class MainActivity : ComponentActivity() {
                                 val adaptive = rememberAdaptiveWindow()
                                 val hazeState = rememberHazeState()
                                 val railed = adaptive.isExpanded
-                                BackHandler(enabled = screen != Screen.Home && failedAction == null) { show(Screen.Home, slides = true) }
+                                BackHandler(enabled = screen != Screen.Home && failedAction == null) { if (!quickFind.back()) show(Screen.Home, slides = true) }
                                 val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
                                 Box(Modifier.weight(1f)) {
                                     val quick = screen == Screen.Projects && menu.quickView != "projects"
@@ -261,6 +261,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                if (writable && modal == null && open == null && flow == null && searching == null) QuickFindOverlay(model)
 
                 FailureBannerHost(banners)
 
@@ -357,7 +359,7 @@ private fun TopBar(model: InboxViewModel, title: String) {
         }
         // Inbox stays global and has its own area chips, so the area lens lives on the other tabs.
         if (model.screen != Screen.Inbox) AreaTrigger(model, compact = true)
-        ToolCapsule { HeaderButton(Lucide.Search, t("search.title"), false, null, model.failedAction == null) { model.openSearch() } }
+        ToolCapsule { QuickFindTool(model) }
     }
 }
 
