@@ -17,14 +17,6 @@ export const EXTERNAL_CALENDAR_FEED_MAX_BYTES = 20 * 1024 * 1024;
 
 export const EXTERNAL_CALENDAR_REFRESH_THROTTLE_MS = 1_000;
 
-export function shouldRefreshExternalCalendarOnAppStateChange(
-    previousAppState: string,
-    nextAppState: string,
-): boolean {
-    const wasInactiveOrBackground = previousAppState === 'inactive' || previousAppState === 'background';
-    return wasInactiveOrBackground && nextAppState === 'active';
-}
-
 export type SystemCalendarPermissionStatus = 'undetermined' | 'granted' | 'denied';
 
 export interface SystemCalendarSettings {
@@ -735,6 +727,6 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
         requestSystemCalendarPermission,
         getSystemCalendars,
         fetchExternalCalendarEvents,
-        canOpenExternalCalendarEvent,
+
     };
 }

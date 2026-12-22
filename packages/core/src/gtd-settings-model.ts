@@ -1,6 +1,3 @@
-
-
-
 import { compareAreasByOrder } from './task-utils';
 import { getDefaultTaskAreaMode, resolveDefaultNewTaskAreaId } from './area-utils';
 import { normalizeClockTimeInput } from './date';
@@ -26,7 +23,6 @@ import type { AppSettings, Area, DefaultProjectFlowMode, FeatureSettings, TaskEd
 type Translate = (key: string) => string;
 
 export type GtdSettingsScreenId = 'gtd' | 'gtd-archive' | 'gtd-capture' | 'gtd-inbox' | 'gtd-pomodoro' | 'gtd-review' | 'gtd-task-editor';
-
 
 export type TaskEditorPresetId = 'simple' | 'standard' | 'full' | 'custom';
 
@@ -141,7 +137,6 @@ export const resolveTaskEditorPresetId = ({
     return 'custom';
 };
 
-
 export type GtdTaskOpenMode = 'automatic' | 'preview' | 'edit';
 export const GTD_TASK_OPEN_MODES: readonly GtdTaskOpenMode[] = ['automatic', 'preview', 'edit'];
 
@@ -151,31 +146,9 @@ export const readGtdTaskOpenMode = (raw: unknown): GtdTaskOpenMode => (
     GTD_TASK_OPEN_MODES.includes(raw as GtdTaskOpenMode) ? raw as GtdTaskOpenMode : 'automatic'
 );
 
-export type TaskOpenTab = 'task' | 'view';
-
-
-export function resolveTaskOpenTab({
-    mode,
-    automaticTab,
-    explicitEdit = false,
-    readOnly = false,
-}: {
-    mode: GtdTaskOpenMode;
-    automaticTab: TaskOpenTab;
-    explicitEdit?: boolean;
-    readOnly?: boolean;
-}): TaskOpenTab {
-    if (readOnly) return 'view';
-    if (explicitEdit) return 'task';
-    if (mode === 'preview') return 'view';
-    if (mode === 'edit') return 'task';
-    return automaticTab;
-}
-
 export const GTD_AUTO_ARCHIVE_DAY_OPTIONS: readonly number[] = [0, 1, 3, 7, 14, 30, 60];
 
 export const GTD_DEFAULT_AREA_ACTIVE_OPTION = '__active-area__';
-
 
 type GtdTaskEditorPreset = Exclude<TaskEditorPresetId, 'custom'>;
 export type GtdOpenableSection = Exclude<TaskEditorSectionId, 'basic'>;
@@ -223,7 +196,6 @@ const INBOX_KEYS = {
     inboxSchedule: 'scheduleEnabled',
 } as const;
 
-
 function resolveTaskEditorLayout(settings: AppSettings) {
     const { priorities, timeEstimates } = resolveFeatureFlags(settings);
     const featureHiddenFields = new Set<TaskEditorFieldId>();
@@ -243,7 +215,6 @@ function resolveTaskEditorLayout(settings: AppSettings) {
     return { featureHiddenFields, defaultHidden, order, hidden };
 }
 
-
 export function resolveGtdPomodoroDurations(settings: AppSettings, focusText: string, breakText: string): PomodoroDurations {
     const current = sanitizePomodoroDurations(settings.gtd?.pomodoro?.customDurations);
     const focusValue = Number.parseInt(focusText, 10);
@@ -254,12 +225,10 @@ export function resolveGtdPomodoroDurations(settings: AppSettings, focusText: st
     });
 }
 
-
 const unknownSectionOpen = (sectionOpen: unknown): TaskEditorPresetConfig['sectionOpen'] =>
     sectionOpen && typeof sectionOpen === 'object' && !Array.isArray(sectionOpen)
         ? Object.fromEntries(Object.entries(sectionOpen).filter(([section]) => !isTaskEditorSectionId(section)))
         : {};
-
 
 export function buildGtdSettingsUpdate(settings: AppSettings, edit: GtdSettingsEdit): Partial<AppSettings> | null {
     const gtd = settings.gtd ?? {};
@@ -355,9 +324,7 @@ export function buildGtdSettingsUpdate(settings: AppSettings, edit: GtdSettingsE
     }
 }
 
-
 const sameStored = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
-
 
 export function isGtdSettingStored(settings: AppSettings, edit: GtdSettingsEdit): boolean {
     if (edit.type === 'defaultScheduleTime') return edit.value === (normalizeClockTimeInput(settings.gtd?.defaultScheduleTime) || '');
@@ -370,11 +337,9 @@ export function isGtdSettingStored(settings: AppSettings, edit: GtdSettingsEdit)
     return !update || Object.entries(update).every(([key, value]) => sameStored(settings[key as keyof AppSettings], value));
 }
 
-
 export function getGtdSettingsDeviceWrites(edit: GtdSettingsEdit): { key: string; value: string | null }[] {
     return edit.type === 'taskOpenMode' ? [{ key: MOBILE_TASK_OPEN_MODE_STORAGE_KEY, value: edit.value }] : [];
 }
-
 
 export type GtdSettingsToggle = { label: string; description: string | null; value: boolean; edit: GtdSettingsEdit };
 export type GtdSettingsOption<T> = { value: T; label: string; selected: boolean; edit: GtdSettingsEdit };
@@ -465,7 +430,6 @@ export type GtdSettingsModel = {
         naturalLanguageDates: GtdSettingsToggle;
         markdownEditorAssist: GtdSettingsToggle;
 
-
         captureIntent: {
             label: string;
             description: string;
@@ -507,7 +471,6 @@ export type GtdSettingsModel = {
 
         initiallyExpanded: Record<TaskEditorSectionId, boolean>;
 
-
         expandedResetKey: string;
         reset: { label: string; edit: GtdSettingsEdit };
     };
@@ -542,7 +505,6 @@ export function buildGtdSettingsModel(input: {
     const reviewTitle = tFallback(t, 'settings.reviewSettings', tr('settings.gtdMobile.reviewSteps'));
     const reviewDescription = tr('settings.gtdMobile.chooseWhichOptionalStepsAppearInDailyAndWeeklyReview');
     const inboxTitle = tFallback(t, 'settings.inboxProcessing', tr('settings.inboxProcessing'));
-
 
     const focusTaskLimit = normalizeFocusTaskLimit(gtd?.focusTaskLimit);
     const flowMode: DefaultProjectFlowMode = gtd?.defaultProjectFlowMode === 'sequential' ? 'sequential' : 'parallel';
@@ -586,7 +548,6 @@ export function buildGtdSettingsModel(input: {
         review: { title: reviewTitle, description: reviewDescription, screen: 'gtd-review' },
         inbox: { title: inboxTitle, description: t('settings.inboxProcessingDesc'), screen: 'gtd-inbox' },
     };
-
 
     const durations = sanitizePomodoroDurations(gtd?.pomodoro?.customDurations);
     const linkTask = gtd?.pomodoro?.linkTask === true;
@@ -638,7 +599,6 @@ export function buildGtdSettingsModel(input: {
         } : null,
         autoStartNotice: tr('settings.gtdMobile.pomodoroWillNowAdvancePhasesAutomatically'),
     };
-
 
     const captureMethod = gtd?.defaultCaptureMethod ?? 'text';
     const sortedAreas = [...input.areas].filter((area) => !area.deletedAt).sort(compareAreasByOrder);
@@ -699,7 +659,6 @@ export function buildGtdSettingsModel(input: {
         } : null,
     };
 
-
     const dailyFocusStep = gtd?.dailyReview?.includeFocusStep !== false;
     const weeklyContextStep = gtd?.weeklyReview?.includeContextStep !== false;
     const review: GtdSettingsModel['review'] = {
@@ -720,7 +679,6 @@ export function buildGtdSettingsModel(input: {
         contextStep: inboxToggle('inboxContextStep', 'settings.inboxContextStepEnabled', inboxProcessing.contextStepEnabled !== false),
         schedule: inboxToggle('inboxSchedule', 'settings.inboxScheduleEnabled', inboxProcessing.scheduleEnabled === true),
     };
-
 
     const archiveDays = Number.isFinite(gtd?.autoArchiveDays) ? Math.max(0, Math.floor(gtd?.autoArchiveDays as number)) : 7;
     const archive: GtdSettingsModel['archive'] = {
@@ -839,7 +797,6 @@ function buildTaskEditor(
             fields: group.fields.map(field),
         })),
         initiallyExpanded: sectionOpen,
-
 
         expandedResetKey: JSON.stringify([rawSectionOpen?.scheduling, rawSectionOpen?.organization, rawSectionOpen?.details]),
         reset: { label: t('settings.resetToDefault'), edit: { type: 'taskEditorReset' } },

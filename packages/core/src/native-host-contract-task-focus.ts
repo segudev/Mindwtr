@@ -1,19 +1,8 @@
 import { exact, record } from './native-host-contract-project-shared';
-import type { PreparedTaskFocus } from './store-types';
+
 import { type FocusDateProjection } from './task-utils';
 import { safeParseDate } from './date';
-import type { Task } from './types';
 
-export type NativeTaskFocusToken = { title: string; status: Task['status']; isFocusedToday: boolean;
-    rev: number | null; revBy: string | null; updatedAt: string };
-export type NativeTaskFocusRequest = { requestId: string; taskId: string; focused: boolean;
-    expected: NativeTaskFocusToken };
-export type NativeTaskFocusResult = { id: string; focused: boolean };
-export type NativePreparedTaskFocus = PreparedTaskFocus & { version: 1; request: NativeTaskFocusRequest;
-    result: NativeTaskFocusResult };
-export type NativeTaskFocusPreparation = { kind: 'noop'; result: NativeTaskFocusResult }
-    | { kind: 'blocked'; result: { blocked: string; blockedTitle: string } }
-    | { kind: 'prepared'; prepared: NativePreparedTaskFocus };
 const DATE_KEYS = ['value', 'parsedAt', 'parsedOffsetMinutes', 'sourceOffsetMinutes',
     'dueAt', 'dueOffsetMinutes'] as const;
 

@@ -86,19 +86,6 @@ export type SecureSyncConfigStoreDeps = {
     vault: SyncSecretVault;
 };
 
-export const getSecureConfigValueReadOnly = async (
-    { storage, secrets, vault }: SecureSyncConfigStoreDeps,
-    key: string,
-): Promise<string | null> => {
-    const secureKey = secureKeyFor(key);
-    if (await vault.isSecureStoreAvailable()) {
-        const secureValue = await secrets.getItem(secureKey);
-        return secureValue !== null ? secureValue : storage.getItem(key);
-    }
-    const sessionValue = vault.getSessionSecret(secureKey);
-    return sessionValue !== null ? sessionValue : storage.getItem(key);
-};
-
 export const createSecureSyncConfigStore = ({ storage, secrets, vault }: SecureSyncConfigStoreDeps): SecureSyncConfigStore => {
     const migrateLegacyValue = async (key: string, legacyValue: string): Promise<void> => {
         await secrets.setItem(secureKeyFor(key), legacyValue, 'after-first-unlock');

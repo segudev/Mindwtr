@@ -2,7 +2,6 @@ import { BACKGROUND_SYNC_FAILURE_STATE_KEY, type SyncKeyValueStoragePort } from 
 
 export type MobileBackgroundSyncTrigger = 'scheduled' | 'capture';
 export const MOBILE_BACKGROUND_SYNC_MINIMUM_INTERVAL_MINUTES = 15;
-export const MOBILE_BACKGROUND_SYNC_INTERVAL = '15m' as const;
 
 export const MOBILE_BACKGROUND_SYNC_DEADLINE_MS = 4 * 60 * 1000;
 export const MOBILE_BACKGROUND_SYNC_QUIESCE_DEADLINE_MS = 20 * 1000;
@@ -293,8 +292,6 @@ export const createMobileBackgroundSyncRunner = (ports: MobileBackgroundSyncPort
       await runSharedBackgroundSync('capture');
     },
 
-    getInFlightRun: (): Promise<MobileBackgroundSyncOutcome> | null => inFlightBackgroundSync,
   };
 };
 
-export type MobileBackgroundSyncRunner = ReturnType<typeof createMobileBackgroundSyncRunner>;

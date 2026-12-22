@@ -2,17 +2,9 @@ import { changeTagRules } from '../tag-rules';
 import { ensureDeviceId, getNextDataChangeAt, persist } from '../store-helpers';
 import { planTaxonomyEffect, selectTaxonomyScope, taxonomyDestination,
     type TaxonomyAction, type TaxonomyKind } from '../taxonomy-policy';
-import { getPersistenceStatus } from '../store';
-import { taskEditValuesEqual } from '../json-value-equality';
-import { normalizeTaskForLoad } from '../task-status';
-import { normalizeProjectLifecycleFields } from '../project-status';
-import { clearDerivedCache } from '../store-settings';
-import type { PreparedTaxonomy, PreparedAreaAuthority, PreparedTaskEditResult } from '../store-types';
 import type { ProjectActionContext, TaxonomyActions } from './shared';
 import { addSavedTaxonomyToken, normalizeTaxonomyToken } from '../taxonomy-catalog';
 import { logInfo } from '../logger';
-
-const same = taskEditValuesEqual;
 
 export const createTaxonomyActions = ({ set, get, debouncedSave, flushPendingSave }: ProjectActionContext): TaxonomyActions => {
     const run = async (kind: TaxonomyKind, action: TaxonomyAction, name: string, to: string | null) => {
@@ -69,58 +61,5 @@ export const createTaxonomyActions = ({ set, get, debouncedSave, flushPendingSav
         renameTag: async (name, to) => run('tag', 'rename', name, to),
         deleteContext: async (name) => run('tag', 'delete', name, null),
         renameContext: async (name, to) => run('tag', 'rename', name, normalizeTaxonomyToken('tag', to) || to),
-        commitPreparedTaxonomy: async (input: PreparedTaxonomy, authority: PreparedAreaAuthority): Promise<PreparedTaskEditResult> => {
-            let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-                error: 'Prepared taxonomy changed; refresh Manage' };
-            set((memory) => {
-                const before = authority.state;
-                if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                    || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                    || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                    || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-                const durable = authority.snapshot;
-                const { request, scope, effect } = input;
-                const current = selectTaxonomyScope(request.kind, request.name, durable.tasks, durable.projects,
-                    scope.catalogue === undefined ? undefined : durable.settings, request.action);
-                const taskById = new Map(durable.tasks.map((row) => [row.id, row]));
-                const projectById = new Map(durable.projects.map((row) => [row.id, row]));
-                const completeAfter = effect.tasks.every(({ after }) => same(taskById.get(after.id), after))
-                    && effect.projects.every(({ after }) => same(projectById.get(after.id), after))
-                    && (!effect.catalogue || same(durable.settings.taxonomy ?? null, effect.catalogue.after))
-                    && (!input.deviceIdToInitialize || durable.settings.deviceId === input.deviceIdToInitialize);
-                if (completeAfter) {
-                    result = { success: true, outcome: 'replayed' };
-                    return memory;
-                }
-                if ((durable.settings.deviceId ?? null) !== input.deviceIdBefore
-                    || !same(current, scope)) return memory;
-                const planned = planTaxonomyEffect(request.kind, request.action, request.name, request.to,
-                    current, input.deviceIdBefore ?? input.deviceIdToInitialize!, input.updateAt);
-                if (!planned || !same(planned, effect)) return memory;
-                const changedTasks = new Map(effect.tasks.map(({ after }) => [after.id, after]));
-                const changedProjects = new Map(effect.projects.map(({ after }) => [after.id, after]));
-                const tasks = durable.tasks.map((row) => changedTasks.get(row.id) ?? row);
-                const projects = durable.projects.map((row) => changedProjects.get(row.id) ?? row);
-                let settings = input.deviceIdToInitialize
-                    ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings;
-                if (request.kind === 'tag' && request.action !== 'create') settings = { ...settings, ...changeTagRules(settings, request.name, request.to) };
-                if (effect.catalogue) settings = { ...settings, taxonomy: effect.catalogue.after };
-                const freshTasks = tasks.map((row) => normalizeTaskForLoad(row));
-                const freshProjects = projects.map(normalizeProjectLifecycleFields);
-                clearDerivedCache();
-                persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                    _allProjects: durable.projects, _allAreas: durable.areas ?? [],
-                    _allSections: durable.sections ?? [], _allPeople: durable.people ?? [], settings: durable.settings },
-                { ...durable, tasks, projects, settings });
-                const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-                authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                    generation: getPersistenceStatus().generation, failure: memory.persistenceFailure };
-                result = { success: true, outcome: 'applied' };
-                return { _allTasks: freshTasks, _allProjects: freshProjects,
-                    _allAreas: durable.areas ?? [], _allSections: durable.sections ?? [],
-                    _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-            });
-            return result;
-        },
     };
 };

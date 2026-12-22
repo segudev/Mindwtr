@@ -2,7 +2,7 @@ import { addDays, addWeeks, addMonths, addYears, format } from 'date-fns';
 import { hasRecurrenceRule } from '../recurrence';
 import { isProjectCalendarReference } from '../project-calendar-reference-schema';
 import { retainProjectTaxonomy, retainTaxonomyEffects } from '../taxonomy-catalog';
-import { getAttachmentUnrecoverablePatch } from '../mobile-attachment-availability';
+
 import {
     applyProjectLifecycleTransition,
     applyTaskUpdates,
@@ -21,19 +21,19 @@ import {
 } from '../project-status';
 import { normalizeCancellationTimestamp, normalizeTaskForLoad } from '../task-status';
 import { mapSqliteTaskRow, rawReadTaskSnapshot } from '../sqlite-adapter';
-import { rawReadProjectSnapshot, rawReadRow, rememberRawReadRow } from '../sqlite-raw-snapshot';
+import { rawReadProjectSnapshot } from '../sqlite-raw-snapshot';
 import { TASK_SQLITE_COLUMNS, taskToSqliteRow } from '../task-sync-schema';
 import { logInfo, logWarn } from '../logger';
 import { clearDerivedCache } from '../store-settings';
 import { generateDeterministicUUID, generateUUID as uuidv4 } from '../uuid';
 import { DEFAULT_PROJECT_COLOR, isValidProjectColorOverride } from '../color-constants';
 import { findSelectableProjectByTitleAndArea, normalizeProjectTaskSortBy, planProjectFlowModeChange } from '../project-utils';
-import { PROJECT_SQLITE_COLUMNS, isValidProjectRepeatInterval, normalizeProjectRepeatAfterCount, normalizeProjectRepeatAfterUnit, padProjectSqliteCells, projectFromSqliteRow, projectSqliteCellsFit, projectToSqliteRow } from '../project-sync-schema';
+import { PROJECT_SQLITE_COLUMNS, isValidProjectRepeatInterval, normalizeProjectRepeatAfterCount, normalizeProjectRepeatAfterUnit, projectToSqliteRow } from '../project-sync-schema';
 import { taskEditValuesEqual } from '../json-value-equality';
-import { planAttachmentLinkBatch, softDeleteAttachment } from '../attachment-editor-model';
-import type { Area, Attachment, ProjectFlowMode, TaskSortBy } from '../types';
+
+import type { Area, ProjectFlowMode, TaskSortBy } from '../types';
 import type { Project, ProjectCoreActions, ProjectActionContext, Section, Task, TaskStatus } from './shared';
-import type { PreparedProjectArea, PreparedProjectAttachmentWrite, PreparedProjectFileAddWrite, PreparedProjectFileRemoveWrite, PreparedProjectCreate, PreparedProjectDate, PreparedProjectDelete, PreparedProjectDeleteUndo, PreparedProjectDuplicate, PreparedProjectLifecycle, PreparedProjectFlow, PreparedProjectTaskSort, PreparedProjectFocus, PreparedProjectNotesWrite, PreparedProjectTagsWrite, PreparedProjectRename, PreparedProjectStatus, PreparedProjectLifecycleResult, PreparedTaskEditResult, PreparedTrashProjectRestore, ProjectAttachmentIntent, ProjectFileRemoveIntent, ProjectFlowAction, TaskStore } from '../store-types';
+import type { PreparedProjectArea, PreparedProjectDate, PreparedProjectDelete, PreparedProjectDeleteUndo, PreparedProjectDuplicate, PreparedProjectLifecycle, PreparedProjectFlow, PreparedProjectTaskSort, PreparedProjectNotesWrite, PreparedProjectTagsWrite, PreparedProjectRename, PreparedProjectStatus, PreparedProjectLifecycleResult, PreparedTaskEditResult, PreparedTrashProjectRestore, ProjectFlowAction, TaskStore } from '../store-types';
 import { projectTagsForIntent, type ProjectTagsIntent } from '../project-tags';
 import { settingsWithPurgedParentAttachmentDeletes } from '../attachment-cleanup';
 import {
@@ -45,8 +45,6 @@ import { actionFail, actionOk, mutateEntities, projectDeleteUndoReattachments,
 import { sameSectionSqliteRow, sameTaskSqliteRow, sectionFlowEffect } from './section-actions';
 import { compareTasksByProjectOrder, getProjectFlowMode } from '../task-utils';
 import { buildTaskContainerMovePatch, reserveTaskContainerProjectOrder } from '../task-container-rules';
-import type { PreparedAreaAuthority, SelectedProjectAvailabilityWrite } from '../store-types';
-import { getAttachmentAvailabilityPatch } from '../mobile-attachment-availability';
 
 const duplicateProjectAttachmentCopy = (attachment: NonNullable<Project['attachments']>[number], now: string,
     id: string, keepFileSource: boolean) => ({
@@ -65,7 +63,6 @@ const duplicateProjectAttachmentCopy = (attachment: NonNullable<Project['attachm
         staleContentHash: undefined,
     }),
 });
-
 
 export const projectDuplicateEffect = (scope: PreparedProjectDuplicate['scope'], deviceId: string,
     now: string, nextId: (kind: string, sourceId: string, ownerId?: string) => string, keepFileSource = false): PreparedProjectDuplicate['effect'] => {
@@ -139,7 +136,6 @@ type BuildNewProjectParams = {
     initialProps?: Partial<Project>;
     existingProjects: readonly Project[];
 
-
     existingAreas: readonly Area[];
     settings: TaskStore['settings'];
     deviceId: string;
@@ -147,18 +143,13 @@ type BuildNewProjectParams = {
     id?: string;
 };
 
-
 export const MAX_FOCUSED_PROJECTS = 5;
-
 
 export const projectFocusToggleUpdate = (project: Project, focusedProjectCount: number): { isFocused: boolean } | null => {
     if (project.status !== 'active' && !project.isFocused) return null;
     if (!project.isFocused && focusedProjectCount >= MAX_FOCUSED_PROJECTS) return null;
     return { isFocused: !project.isFocused };
 };
-
-export const countFocusedLiveProjects = (projects: readonly Project[]): number =>
-    projects.filter((project) => !project.deletedAt && project.isFocused).length;
 
 const projectJsonColumns = new Set(['tagIds', 'attachments', 'calendarReference']);
 
@@ -172,106 +163,6 @@ export const sameProjectSqliteRow = (left: Project, right: Project): boolean => 
                 : Object.is(value, other);
     });
 };
-
-
-export const projectFileAddScalarCellsMatchWriter = (project: Project): boolean => {
-    const projection = projectToSqliteRow(project), raw = rawReadRow(project, projection).row;
-    return isValidProjectColorOverride(project.colorOverride) && projection.every((value, index) => projectJsonColumns.has(PROJECT_SQLITE_COLUMNS[index])
-        || PROJECT_SQLITE_COLUMNS[index] === 'viewSectionIds'
-        || Object.is(raw[index], value));
-};
-
-
-export const sameProjectFileAddSqliteRow = (left: Project, right: Project): boolean => {
-    if (!projectFileAddScalarCellsMatchWriter(left) || !projectFileAddScalarCellsMatchWriter(right)) return false;
-    const before = rawReadProjectSnapshot(left), after = rawReadProjectSnapshot(right);
-    return !!before && !!after && sameProjectSqliteRow(before, after);
-};
-
-
-export const projectFileAddLiveRowMatches = (live: Project, saved: Project): boolean => {
-    if (sameProjectFileAddSqliteRow(live, saved)) return true;
-    const values = projectToSqliteRow(rawReadProjectSnapshot(saved) ?? saved);
-    const display = normalizeProjectLifecycleFields(projectFromSqliteRow(Object.fromEntries(
-        PROJECT_SQLITE_COLUMNS.map((column, index) => [column, values[index]]))));
-    return sameProjectSqliteRow(live, display);
-};
-
-
-const selectedProjectAvailabilityPlan = (before: Project, rawBefore: unknown[], attachmentId: string,
-    targetURI: string, deviceIdBefore: string | null, deviceIdToInitialize: string | null,
-    updateAt: string, ordinary: boolean): SelectedProjectAvailabilityWrite | null => {
-    if (before.deletedAt || before.purgedAt || !projectSqliteCellsFit(rawBefore, before)
-        || !Number.isFinite(Date.parse(updateAt)) || new Date(updateAt).toISOString() !== updateAt
-        || (deviceIdBefore === null ? !deviceIdToInitialize : deviceIdToInitialize !== null)) return null;
-    const matches = before.attachments?.filter((item) => item.id === attachmentId) ?? [];
-    const selected = matches.length === 1 ? matches[0] : undefined;
-    if (!selected || selected.kind !== 'file' || selected.deletedAt || !targetURI
-        || selected.uri === targetURI && (!ordinary || selected.localStatus === 'available')) return null;
-    const rev = nextRevision(before.rev);
-    if (!Number.isSafeInteger(rev) || rev <= (before.rev ?? 0)) return null;
-    const patch = getAttachmentAvailabilityPatch(selected, { ...selected, uri: targetURI, localStatus: 'available' });
-    const after: Project = { ...before, attachments: before.attachments!.map((item) => item.id === attachmentId
-        ? { ...item, ...patch } : item), rev, revBy: deviceIdBefore ?? deviceIdToInitialize!, updatedAt: updateAt };
-    const rawAfter = [...rawBefore];
-    for (const field of ['attachments', 'rev', 'revBy', 'updatedAt'] as const)
-        rawAfter[PROJECT_SQLITE_COLUMNS.indexOf(field)] = field === 'attachments' ? JSON.stringify(after.attachments) : after[field];
-    return { projectId: before.id, attachmentId, targetURI, before, after, rawBefore, rawAfter,
-        deviceIdBefore, deviceIdToInitialize, updateAt };
-};
-
-
-export const projectAvailabilityWritePlan = (before: Project, rawBefore: unknown[], attachmentId: string,
-    targetURI: string, deviceIdBefore: string | null, deviceIdToInitialize: string | null, updateAt: string) =>
-    selectedProjectAvailabilityPlan(before, rawBefore, attachmentId, targetURI,
-        deviceIdBefore, deviceIdToInitialize, updateAt, false);
-
-
-export const projectFileAvailabilityWritePlan = (before: Project, rawBefore: unknown[], attachmentId: string,
-    targetURI: string, deviceIdBefore: string | null, deviceIdToInitialize: string | null, updateAt: string) =>
-    selectedProjectAvailabilityPlan(before, rawBefore, attachmentId, targetURI,
-        deviceIdBefore, deviceIdToInitialize, updateAt, true);
-
-
-export const projectWebDavAvailabilityWritePlan = (before: Project, rawBefore: unknown[], attachmentId: string,
-    targetURI: string, deviceIdBefore: string | null, deviceIdToInitialize: string | null, updateAt: string,
-    outcome: 'available' | 'unrecoverable'): SelectedProjectAvailabilityWrite | null => {
-    const matches = before.attachments?.filter(item => item.id === attachmentId) ?? [];
-    const selected = matches.length === 1 ? matches[0] : undefined;
-    if (!selected || selected.kind !== 'file' || selected.deletedAt || before.deletedAt || before.purgedAt
-        || !projectSqliteCellsFit(rawBefore, before) || !targetURI) return null;
-    if (outcome === 'available') {
-        if (selected.uri !== targetURI || selected.localStatus !== 'available') return projectFileAvailabilityWritePlan(
-            before, rawBefore, attachmentId, targetURI, deviceIdBefore, deviceIdToInitialize, updateAt);
-        if (deviceIdToInitialize !== null || updateAt !== before.updatedAt) return null;
-        return { projectId: before.id, attachmentId, targetURI, outcome: 'noop', before, after: before,
-            rawBefore, rawAfter: [...rawBefore], deviceIdBefore, deviceIdToInitialize: null, updateAt };
-    }
-    if (!Number.isFinite(Date.parse(updateAt)) || new Date(updateAt).toISOString() !== updateAt
-        || (deviceIdBefore === null ? !deviceIdToInitialize : deviceIdToInitialize !== null)) return null;
-    const rev = nextRevision(before.rev);
-    if (!Number.isSafeInteger(rev) || rev <= (before.rev ?? 0)) return null;
-    const patch = getAttachmentUnrecoverablePatch({ ...selected, cloudKey: undefined, fileHash: undefined,
-        localStatus: 'missing', deletedAt: updateAt, updatedAt: updateAt });
-    const after: Project = { ...before, attachments: before.attachments!.map(item => {
-        if (item.id !== attachmentId) return item;
-        const resolved = { ...item, ...patch };
-
-        delete resolved.cloudKey; delete resolved.fileHash;
-        return resolved;
-    }), rev, revBy: deviceIdBefore ?? deviceIdToInitialize!, updatedAt: updateAt };
-    const rawAfter = [...rawBefore];
-    for (const field of ['attachments', 'rev', 'revBy', 'updatedAt'] as const)
-        rawAfter[PROJECT_SQLITE_COLUMNS.indexOf(field)] = field === 'attachments' ? JSON.stringify(after.attachments) : after[field];
-    return { projectId: before.id, attachmentId, targetURI, outcome: 'unrecoverable', before, after,
-        rawBefore, rawAfter, deviceIdBefore, deviceIdToInitialize, updateAt };
-};
-
-export const sameProjectAvailabilityRawRow = (project: Project, cells: unknown[]): boolean =>
-    projectFileAddScalarCellsMatchWriter(project)
-    && taskEditValuesEqual(rawReadRow(project, projectToSqliteRow(project)).row,
-        padProjectSqliteCells(cells) ?? cells);
-
 
 export const projectRestoreEffect = (scope: PreparedTrashProjectRestore['scope'], deviceId: string,
     now: string, version: 1 | 2 = 2): PreparedTrashProjectRestore['effect'] => {
@@ -300,7 +191,6 @@ export const projectRestoreEffect = (scope: PreparedTrashProjectRestore['scope']
     return { project: { before: target, after: restoredProject }, tasks, sections };
 };
 
-
 export const projectDeleteEffect = (scope: PreparedProjectDelete['scope'], deviceId: string,
     now: string): PreparedProjectDelete['effect'] => {
     const project = scope.project;
@@ -316,10 +206,8 @@ export const projectDeleteEffect = (scope: PreparedProjectDelete['scope'], devic
     };
 };
 
-
 export const projectDeleteUndoEffect = (scope: PreparedProjectDeleteUndo['scope'],
     links: readonly DetachedProjectTask[], deviceId: string, now: string, version: 1 | 2 = 2): PreparedProjectDeleteUndo['effect'] => {
-
 
     const restored = projectRestoreEffect({ ...scope,
         tasks: scope.tasks.filter((row) => row.projectId === scope.project.id) }, deviceId, now, version);
@@ -419,16 +307,7 @@ const sameLinkedTasks = (state: TaskStore, linked: PreparedProjectDeleteUndo['sc
         return current === null || row === null ? current === row : sameTaskSqliteRow(current, row);
     });
 
-export const projectFocusEffect = (project: Project, focusedProjectCount: number, focused: boolean,
-    deviceId: string, now: string): PreparedProjectFocus['effect'] | null => {
-    const update = projectFocusToggleUpdate(project, focusedProjectCount);
-    return update?.isFocused === focused ? { project: { before: project, after: {
-        ...project, ...update, updatedAt: now, rev: nextRevision(project.rev), revBy: deviceId,
-    } } } : null;
-};
-
 export const normalizeProjectRenameTitle = (title: string): string => title.trim();
-
 
 export const projectRenameEffect = (project: Project, title: string, deviceId: string,
     now: string): PreparedProjectRename['effect'] => {
@@ -443,7 +322,6 @@ export const projectRenameEffect = (project: Project, title: string, deviceId: s
 export const projectFlowEffect = (project: Project, action: Extract<ProjectFlowAction, { kind: 'toggleType' | 'setScope' }>, deviceId: string,
     now: string): Extract<PreparedProjectFlow, { version: 1 }>['effect'] | null => {
     if (action.kind === 'setScope' && (!project.isSequential || project.sequentialScope === action.scope)) return null;
-
 
     const patch: Partial<Project> = action.kind === 'toggleType'
         ? { isSequential: !project.isSequential, ...(project.perSectionFlow === true ? { perSectionFlow: false } : {}) }
@@ -494,10 +372,8 @@ export const projectTaskSortEffect = (project: Project, sortBy: TaskSortBy, devi
     return { project: { before: project, after } };
 };
 
-
 export const isProjectNotesWriteNoop = (project: Project, text: string): boolean =>
     project.supportNotes === text || (text === '' && !project.supportNotes);
-
 
 export const projectNotesWriteEffect = (project: Project, text: string, deviceId: string,
     now: string): PreparedProjectNotesWrite['effect'] => {
@@ -507,7 +383,6 @@ export const projectNotesWriteEffect = (project: Project, text: string, deviceId
         updatedAt: now, rev: nextRevision(project.rev), revBy: deviceId,
     }) } };
 };
-
 
 export const projectTagsWriteEffect = (project: Project, intent: ProjectTagsIntent, deviceId: string,
     now: string): PreparedProjectTagsWrite['effect'] | null => {
@@ -520,55 +395,6 @@ export const projectTagsWriteEffect = (project: Project, intent: ProjectTagsInte
     }) } };
 };
 
-
-export const projectAttachmentWriteEffect = (project: Project, intent: ProjectAttachmentIntent, ids: string[],
-    deviceId: string, now: string): PreparedProjectAttachmentWrite['effect'] | null => {
-    let attachments: NonNullable<Project['attachments']>;
-    if (intent.kind === 'add') {
-        let index = 0;
-        const batch = planAttachmentLinkBatch(intent.text, { newId: () => ids[index++] ?? '', now, t: (key) => key });
-        if (batch.kind !== 'add' || index !== ids.length || ids.some((id) => (project.attachments ?? []).some((row) => row.id === id))) return null;
-        attachments = [...(project.attachments ?? []), ...batch.added];
-    } else {
-        const target = project.attachments?.find((row) => row.id === intent.attachmentId);
-        if (ids.length !== 1 || ids[0] !== intent.attachmentId || target?.kind !== 'link' || target.deletedAt) return null;
-        attachments = softDeleteAttachment(project.attachments ?? [], intent.attachmentId, now);
-    }
-    const transition = applyProjectLifecycleTransition(project, { attachments }, [], [], now, deviceId);
-    return { project: { before: project, after: normalizeProjectLifecycleFields({
-        ...project, ...transition.projectUpdates,
-        updatedAt: now, rev: nextRevision(project.rev), revBy: deviceId,
-    }) } };
-};
-
-
-export const projectFileRemoveWriteEffect = (project: Project, intent: ProjectFileRemoveIntent, ids: string[],
-    deviceId: string, now: string): PreparedProjectFileRemoveWrite['effect'] | null => {
-    const target = project.attachments?.find((row) => row.id === intent.attachmentId);
-    if (intent.kind !== 'remove' || ids.length !== 1 || ids[0] !== intent.attachmentId
-        || target?.kind !== 'file' || target.deletedAt) return null;
-    const attachments = softDeleteAttachment(project.attachments ?? [], intent.attachmentId, now);
-    const transition = applyProjectLifecycleTransition(project, { attachments }, [], [], now, deviceId);
-    return { project: { before: project, after: normalizeProjectLifecycleFields({
-        ...project, ...transition.projectUpdates,
-        updatedAt: now, rev: nextRevision(project.rev), revBy: deviceId,
-    }) } };
-};
-
-
-export const projectFileAddWriteEffect = (project: Project, attachment: Attachment, deviceId: string,
-    now: string): PreparedProjectFileAddWrite['effect'] | null => {
-    if (attachment.kind !== 'file' || (project.attachments?.length ?? 0) >= 1_000
-        || project.attachments?.some((row) => row.id === attachment.id)) return null;
-    const attachments = [...(project.attachments ?? []), attachment];
-    const transition = applyProjectLifecycleTransition(project, { attachments }, [], [], now, deviceId);
-    return { project: { before: project, after: normalizeProjectLifecycleFields({
-        ...project, ...transition.projectUpdates,
-        updatedAt: now, rev: nextRevision(project.rev), revBy: deviceId,
-    }) } };
-};
-
-
 export const projectStatusEffect = (project: Project, status: 'active' | 'waiting' | 'someday',
     deviceId: string, now: string): PreparedProjectStatus['effect'] => {
     const transition = applyProjectLifecycleTransition(project, { status }, [], [], now, deviceId);
@@ -577,7 +403,6 @@ export const projectStatusEffect = (project: Project, status: 'active' | 'waitin
         updatedAt: now, rev: nextRevision(project.rev), revBy: deviceId,
     }) } };
 };
-
 
 export const projectLifecycleEffect = (scope: PreparedProjectLifecycle['scope'],
     action: PreparedProjectLifecycle['request']['action'], deviceId: string,
@@ -614,7 +439,6 @@ export const projectLifecycleEffect = (scope: PreparedProjectLifecycle['scope'],
     };
 };
 
-
 export const projectCalendarReferenceEffect = (project: Project, value: Project['calendarReference'],
     deviceId: string, now: string): PreparedProjectDate['effect'] => ({
     project: { before: project, after: { ...project, calendarReference: value,
@@ -630,15 +454,12 @@ export const projectDateEffect = (project: Project, field: 'startDate' | 'dueDat
     }) } };
 };
 
-
 export const isProjectDateNoop = (project: Project, field: 'startDate' | 'dueDate' | 'reviewAt', value: string | null): boolean =>
     value === null ? !project[field] : project[field] === value;
-
 
 export const projectAreaOrderMax = (projects: readonly Project[], areaId: string | null): number => projects
     .filter((project) => (project.areaId ?? null) === areaId)
     .reduce((max, project) => Math.max(max, Number.isFinite(project.order) ? project.order : -1), -1);
-
 
 export const projectAreaSelection = (project: Project, updates: Partial<Project>,
     projects: readonly Project[], areas: readonly Area[]) => {
@@ -659,7 +480,6 @@ export const projectAreaSelection = (project: Project, updates: Partial<Project>
         ...(selected || overrideSelected ? { color } : {}),
     }, order };
 };
-
 
 export const projectAreaEffect = (project: Project, areaId: string | null,
     projects: readonly Project[], areas: readonly Area[], deviceId: string,
@@ -710,7 +530,6 @@ export const buildNewProject = ({
         createdAt: now,
         updatedAt: now,
 
-
         isSequential: false,
         isFocused: false,
         ...(useSequentialDefault ? { isSequential: true } : {}),
@@ -723,7 +542,6 @@ export const buildNewProject = ({
         tagIds: initialProps?.tagIds ?? [],
     };
 
-
     const lifecycleProject = normalizeProjectLifecycleFields({
         ...project,
         ...normalizeProjectUpdate(baseProject, initialProps ?? {}),
@@ -735,55 +553,6 @@ export const buildNewProject = ({
         : undefined;
     return areaTitle === lifecycleProject.areaTitle ? lifecycleProject : { ...lifecycleProject, areaTitle };
 };
-
-const commitProjectAvailabilityWrite = async (input: SelectedProjectAvailabilityWrite, authority: PreparedAreaAuthority,
-    { set, debouncedSave, getSaveGeneration }: Pick<ProjectActionContext, 'set' | 'debouncedSave' | 'getSaveGeneration'>,
-    ordinary: boolean): Promise<PreparedTaskEditResult> => {
-    let result: PreparedTaskEditResult = { success: false, reason: 'conflict' };
-    const planned = ordinary && input.outcome !== undefined
-        ? projectWebDavAvailabilityWritePlan(input.before, input.rawBefore, input.attachmentId, input.targetURI,
-            input.deviceIdBefore, input.deviceIdToInitialize, input.updateAt, input.outcome === 'noop' ? 'available' : 'unrecoverable')
-        : (ordinary ? projectFileAvailabilityWritePlan : projectAvailabilityWritePlan)(input.before, input.rawBefore, input.attachmentId, input.targetURI,
-            input.deviceIdBefore, input.deviceIdToInitialize, input.updateAt);
-    if (!planned || !taskEditValuesEqual(planned, input)) return result;
-    set((state) => {
-        const bound = authority.state, durable = authority.snapshot;
-        if (state._allTasks !== bound._allTasks || state._allProjects !== bound._allProjects
-            || state._allSections !== bound._allSections || state._allAreas !== bound._allAreas
-            || state._allPeople !== bound._allPeople || state.settings !== bound.settings
-            || state.lastDataChangeAt !== bound.lastDataChangeAt || state.persistenceFailure) return state;
-        const matches = durable.projects.filter((row) => row.id === input.projectId);
-        const current = matches.length === 1 ? matches[0] : undefined;
-        const live = state._projectsById.get(input.projectId);
-        if (!current || !live || !projectFileAddLiveRowMatches(live, current)) return state;
-        if (ordinary && sameProjectAvailabilityRawRow(current, input.rawAfter)
-            && (durable.settings.deviceId ?? null) === (input.deviceIdBefore ?? input.deviceIdToInitialize)
-            && (state.settings.deviceId ?? null) === (input.deviceIdBefore ?? input.deviceIdToInitialize)) {
-            result = { success: true, id: current.id, outcome: 'replayed' }; return state;
-        }
-        if (!sameProjectAvailabilityRawRow(current, input.rawBefore)
-            || !taskEditValuesEqual(rawReadProjectSnapshot(current), input.before)
-            || (durable.settings.deviceId ?? null) !== input.deviceIdBefore
-            || (state.settings.deviceId ?? null) !== input.deviceIdBefore) return state;
-        const after = { ...planned.after };
-        rememberRawReadRow(after, Object.fromEntries(PROJECT_SQLITE_COLUMNS.map((column, index) =>
-            [column, index < planned.rawAfter.length ? planned.rawAfter[index] : null])), PROJECT_SQLITE_COLUMNS, projectToSqliteRow(after));
-        const projects = replaceEntitiesInArray(durable.projects, [after]);
-        const settings = input.deviceIdToInitialize
-            ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings;
-        persist(set, debouncedSave, { ...state, _allTasks: durable.tasks, _allProjects: durable.projects,
-            _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings },
-        { ...durable, projects, settings });
-        const lastDataChangeAt = getNextDataChangeAt(state.lastDataChangeAt);
-        authority.saveBoundary = { taskReference: state._allTasks, lastDataChangeAt,
-            generation: getSaveGeneration(), failure: state.persistenceFailure };
-        result = { success: true, id: current.id, outcome: 'applied' };
-        return { _allProjects: replaceEntitiesInArray(state._allProjects, [after]), lastDataChangeAt,
-            ...(input.deviceIdToInitialize ? { settings: { ...state.settings, deviceId: input.deviceIdToInitialize } } : {}) };
-    });
-    return result;
-};
-
 
 export const projectPurgeEffect = (project: Project, tasks: readonly Task[], sections: readonly Section[],
     deviceId: string, now: string) => {
@@ -886,69 +655,6 @@ export const createProjectCoreActions = ({
             return existingProject;
         }
         return createdProject;
-    },
-
-
-    commitPreparedProjectCreate: async (input: PreparedProjectCreate): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Prepared project creation conflicts with current data' };
-        set((state) => {
-            const existing = state._projectsById.get(input.project.id);
-            const sameRow = existing && JSON.stringify(projectToSqliteRow(existing)) === JSON.stringify(projectToSqliteRow(input.project));
-
-            if (sameRow) {
-                result = { success: true, id: input.project.id, outcome: 'replayed' };
-                return state;
-            }
-            if (existing || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || (state.settings.gtd?.defaultProjectFlowMode ?? null) !== input.defaultProjectFlowMode) return state;
-            const area = input.selectedArea;
-            if (area) {
-                const current = state._areasById.get(area.id);
-                if (!current || current.deletedAt || current.name !== area.name
-                    || (current.color ?? null) !== area.color) return state;
-            }
-            const max = projectAreaOrderMax(state._allProjects, area?.id ?? null);
-            if (max !== input.orderMax
-                || findSelectableProjectByTitleAndArea(state._allProjects, input.project.title, area?.id)) return state;
-            const projects = [...state._allProjects, input.project];
-            const settings = retainProjectTaxonomy(input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings, undefined, input.project);
-            persist(set, debouncedSave, state, { projects,
-                ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: input.project.id, outcome: 'applied' };
-            return { _allProjects: projects, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedProjectFocus: async (input): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared Project Focus conflicts with current data' };
-        set((state) => {
-            const current = state._projectsById.get(input.request.projectId);
-            if (current && (!input.deviceIdToInitialize || state.settings.deviceId === input.deviceIdToInitialize)
-                && sameProjectSqliteRow(current, input.effect.project.after)) {
-                result = { success: true, id: current.id, outcome: 'replayed' };
-                return state;
-            }
-            if (!current || current.deletedAt || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !sameProjectSqliteRow(current, input.scope.project)) return state;
-            const planned = projectFocusEffect(current, countFocusedLiveProjects(state._allProjects), input.request.focused,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.updateAt);
-            if (!planned || !taskEditValuesEqual(planned, input.effect)) return state;
-            const projects = replaceEntitiesInArray(state._allProjects, [planned.project.after]);
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            persist(set, debouncedSave, state, { projects,
-                ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: current.id, outcome: 'applied' };
-            return { _allProjects: projects, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
     },
 
     commitPreparedProjectRename: async (input): Promise<PreparedTaskEditResult> => {
@@ -1141,126 +847,6 @@ export const createProjectCoreActions = ({
         });
         return result;
     },
-
-    commitPreparedProjectAttachmentWrite: async (input): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared Project attachment edit conflicts with current data' };
-        const intent = input.request.intent;
-        if ('version' in input && input.version !== 1
-            || intent.kind === 'remove' && input.scope.project.attachments
-                ?.find((row) => row.id === intent.attachmentId)?.kind !== 'link') return result;
-        set((state) => {
-            const current = state._projectsById.get(input.request.projectId);
-            if (current && (!input.deviceIdToInitialize || state.settings.deviceId === input.deviceIdToInitialize)
-                && sameProjectSqliteRow(current, input.effect.project.after)) {
-                result = { success: true, id: current.id, outcome: 'replayed' };
-                return state;
-            }
-            if (!current || current.deletedAt || current.purgedAt || current.status === 'archived'
-                || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !sameProjectSqliteRow(current, input.scope.project)) return state;
-            const planned = projectAttachmentWriteEffect(current, input.request.intent, input.result.attachmentIds,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.updateAt);
-            if (!planned || !taskEditValuesEqual(planned, input.effect)) return state;
-            const projects = replaceEntitiesInArray(state._allProjects, [planned.project.after]);
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            persist(set, debouncedSave, state, { projects,
-                ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: current.id, outcome: 'applied' };
-            return { _allProjects: projects, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedProjectFileRemoveWrite: async (input): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared Project file removal conflicts with current data' };
-        if (input.version !== 2 || input.request.intent.kind !== 'remove'
-            || input.scope.project.attachments?.find((row) => row.id === input.request.intent.attachmentId)?.kind !== 'file') return result;
-        set((state) => {
-            const current = state._projectsById.get(input.request.projectId);
-            if (current && (!input.deviceIdToInitialize || state.settings.deviceId === input.deviceIdToInitialize)
-                && sameProjectSqliteRow(current, input.effect.project.after)) {
-                result = { success: true, id: current.id, outcome: 'replayed' };
-                return state;
-            }
-            if (!current || current.deletedAt || current.purgedAt || current.status === 'archived'
-                || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !sameProjectSqliteRow(current, input.scope.project)) return state;
-            const planned = projectFileRemoveWriteEffect(current, input.request.intent, input.result.attachmentIds,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.updateAt);
-            if (!planned || !taskEditValuesEqual(planned, input.effect)) return state;
-            const projects = replaceEntitiesInArray(state._allProjects, [planned.project.after]);
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            persist(set, debouncedSave, state, { projects,
-                ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: current.id, outcome: 'applied' };
-            return { _allProjects: projects, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedProjectFileAddWrite: async (input, authority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared Project file Add conflicts with current data' };
-        if ((input.version !== 3 && input.version !== 4) || input.kind !== 'project-file-add'
-            || input.version === 3 && ('version' in input.request || 'sourceSha256' in input.request)
-            || input.version === 4 && (input.request.version !== 2
-                || typeof input.request.sourceSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(input.request.sourceSha256)
-                || input.attachment.fileHash !== input.request.sourceSha256)
-            || input.attachment.id !== input.request.requestId || input.result.id !== input.request.projectId
-            || !taskEditValuesEqual(input.result.attachmentIds, [input.request.requestId])) return result;
-        const planned = projectFileAddWriteEffect(input.scope.project, input.attachment,
-            input.deviceIdBefore ?? input.deviceIdToInitialize!, input.updateAt);
-        if (!planned || !taskEditValuesEqual(planned, input.effect)) return result;
-        set((state) => {
-            const bound = authority.state, durable = authority.snapshot;
-            if (state._allTasks !== bound._allTasks || state._allProjects !== bound._allProjects
-                || state._allSections !== bound._allSections || state._allAreas !== bound._allAreas
-                || state._allPeople !== bound._allPeople || state.settings !== bound.settings
-                || state.lastDataChangeAt !== bound.lastDataChangeAt) return state;
-            const matches = durable.projects.filter((row) => row.id === input.request.projectId);
-            const current = matches.length === 1 ? matches[0] : undefined;
-            const live = state._projectsById.get(input.request.projectId);
-            if (!current || !live || !(projectFileAddLiveRowMatches(live, current)
-                || state.persistenceFailure && projectFileAddLiveRowMatches(live, input.effect.project.after))) return state;
-            if ((!input.deviceIdToInitialize || durable.settings.deviceId === input.deviceIdToInitialize)
-                && sameProjectFileAddSqliteRow(current, input.effect.project.after)) {
-                result = { success: true, id: current.id, outcome: 'replayed' };
-                return state;
-            }
-            if (current.deletedAt || current.purgedAt || current.status === 'archived'
-                || (durable.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !sameProjectFileAddSqliteRow(current, input.scope.project)) return state;
-            const projects = replaceEntitiesInArray(durable.projects, [planned.project.after]);
-            const settings = input.deviceIdToInitialize
-                ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings;
-            const liveSettings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            persist(set, debouncedSave, { ...state, _allTasks: durable.tasks, _allProjects: durable.projects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, projects, settings });
-            const lastDataChangeAt = getNextDataChangeAt(state.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: state._allTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: state.persistenceFailure };
-            result = { success: true, id: current.id, outcome: 'applied' };
-            return { _allProjects: replaceEntitiesInArray(state._allProjects, [planned.project.after]),
-                settings: liveSettings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    commitSelectedProjectAvailability: (input, authority) =>
-        commitProjectAvailabilityWrite(input, authority, { set, debouncedSave, getSaveGeneration }, false),
-    commitPreparedProjectFileAvailability: (input, authority) =>
-        commitProjectAvailabilityWrite(input, authority, { set, debouncedSave, getSaveGeneration }, true),
 
     commitPreparedProjectStatus: async (input): Promise<PreparedTaskEditResult> => {
         let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
@@ -1466,7 +1052,6 @@ export const createProjectCoreActions = ({
             if (!result.success) return result;
         } else if (retryingFailedCancellation) {
 
-
             await get().persistSnapshot();
         }
         try {
@@ -1645,7 +1230,6 @@ export const createProjectCoreActions = ({
 
             let adjustedOrder = updates.order;
 
-
             const area = projectAreaSelection(oldProject, updates, allProjects, state._allAreas);
             selectedAreaMetadataChanged = area.metadataChanged;
             if (Number.isFinite(area.order)) adjustedOrder = area.order;
@@ -1658,7 +1242,6 @@ export const createProjectCoreActions = ({
                     ? { isFocused: false }
                     : {}),
             };
-
 
             let settings = retainTaxonomyEffects(deviceState.settings, state._allTasks.flatMap((before, index) =>
                 newAllTasks[index] !== before ? [{ before, after: newAllTasks[index] }] : []));
@@ -1903,7 +1486,6 @@ export const createProjectCoreActions = ({
         set((state) => {
             const target = state._allProjects.find((project) => project.id === id);
 
-
             if (!target || target.purgedAt) {
                 missingProject = true;
                 return state;
@@ -1939,60 +1521,11 @@ export const createProjectCoreActions = ({
         return missingProject ? actionFail('Project not found') : actionOk();
     },
 
-    commitPreparedTrashProjectRestore: async (input): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared Project Restore conflicts with current data' };
-        set((state) => {
-            const current = state._projectsById.get(input.request.projectId);
-            if (!current || current.purgedAt) return state;
-            const tasks = state._allTasks.filter((row) => row.projectId === current.id);
-            const sections = state._allSections.filter((row) => row.projectId === current.id);
-            const area = state._allAreas.find((row) => row.id === input.scope.project.areaId) ?? null;
-            const planned = projectRestoreEffect(input.scope,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.updateAt, input.version ?? 1);
-            if (!taskEditValuesEqual(planned, input.effect)) return state;
-            const expectedAfterTasks = input.scope.tasks.map((row) =>
-                planned.tasks.find((pair) => pair.before.id === row.id)?.after ?? row);
-            const expectedAfterSections = input.scope.sections.map((row) =>
-                planned.sections.find((pair) => pair.before.id === row.id)?.after ?? row);
-
-
-            if (sameProjectSqliteRow(current, planned.project.after)
-                && (state.settings.deviceId ?? null) === (input.deviceIdToInitialize ?? input.deviceIdBefore)
-                && taskEditValuesEqual(area, input.scope.area)
-                && sameOwnedRows(tasks, expectedAfterTasks, sameTaskSqliteRow)
-                && sameOwnedRows(sections, expectedAfterSections, sameSectionSqliteRow)) {
-                result = { success: true, id: current.id, outcome: 'replayed' };
-                return state;
-            }
-            if (!current.deletedAt
-                || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !sameProjectSqliteRow(current, input.scope.project)
-                || !sameOwnedRows(tasks, input.scope.tasks, sameTaskSqliteRow)
-                || !sameOwnedRows(sections, input.scope.sections, sameSectionSqliteRow)
-                || !taskEditValuesEqual(area, input.scope.area)) return state;
-            const projects = replaceEntitiesInArray(state._allProjects, [planned.project.after]);
-            const nextSections = replaceEntitiesInArray(state._allSections, planned.sections.map((row) => row.after));
-            const nextTasks = replaceEntitiesInArray(state._allTasks, planned.tasks.map((row) => row.after));
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            clearDerivedCache();
-            persist(set, debouncedSave, state, { projects, sections: nextSections, tasks: nextTasks,
-                ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: current.id, outcome: 'applied' };
-            return { _allProjects: projects, _allSections: nextSections, _allTasks: nextTasks, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
     purgeProject: async (id: string) => {
         const changeAt = Date.now();
         const now = new Date().toISOString();
         let missingProject = false;
         set((state) => {
-
 
             const target = state._allProjects.find((project) => (
                 project.id === id && project.deletedAt && !project.purgedAt
@@ -2036,77 +1569,6 @@ export const createProjectCoreActions = ({
             set({ error: message });
             return actionFail(message);
         }
-        return actionOk();
-    },
-
-    purgeDeletedProjects: async () => {
-        const changeAt = Date.now();
-        const now = new Date().toISOString();
-        set((state) => {
-            const selectedProjects = state._allProjects.filter((project) => project.deletedAt && !project.purgedAt);
-            if (selectedProjects.length === 0) return state;
-            const selectedIds = new Set(selectedProjects.map((project) => project.id));
-            const deviceState = ensureDeviceId(state.settings);
-            const sectionIdsForProjects = new Set(
-                state._allSections
-                    .filter((section) => selectedIds.has(section.projectId))
-                    .map((section) => section.id)
-            );
-            const nextSettings = settingsWithPurgedParentAttachmentDeletes(deviceState.settings,
-                state._allTasks, state._allProjects, new Set(), selectedIds);
-            const settingsChanged = deviceState.updated || nextSettings !== deviceState.settings;
-
-            const newAllProjects = state._allProjects.map((project) =>
-                selectedIds.has(project.id)
-                    ? compactPurgedProjectForLocalStorage({
-                        ...project,
-                        deletedAt: project.deletedAt ?? now,
-                        purgedAt: now,
-                        updatedAt: now,
-                        rev: nextRevision(project.rev),
-                        revBy: deviceState.deviceId,
-                    })
-                    : project
-            );
-            const newAllSections = state._allSections.map((section) =>
-                sectionIdsForProjects.has(section.id)
-                    ? compactPurgedProjectSectionTombstone({
-                        ...section,
-                        deletedAt: now,
-                        updatedAt: now,
-                        rev: nextRevision(section.rev),
-                        revBy: deviceState.deviceId,
-                    }, now)
-                    : section
-            );
-            const newAllTasks = state._allTasks.map(task =>
-                !task.deletedAt && (task.projectId && selectedIds.has(task.projectId)
-                    || task.sectionId && sectionIdsForProjects.has(task.sectionId))
-                    ? {
-                        ...task,
-                        projectId: undefined,
-                        sectionId: undefined,
-                        updatedAt: now,
-                        rev: nextRevision(task.rev),
-                        revBy: deviceState.deviceId,
-                    }
-                    : task
-            );
-            clearDerivedCache();
-            persist(set, debouncedSave, state, {
-                tasks: newAllTasks,
-                projects: newAllProjects,
-                sections: newAllSections,
-                ...(settingsChanged ? { settings: nextSettings } : {}),
-            });
-            return {
-                _allProjects: newAllProjects,
-                _allSections: newAllSections,
-                _allTasks: newAllTasks,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt, changeAt),
-                ...(settingsChanged ? { settings: nextSettings } : {}),
-            };
-        });
         return actionOk();
     },
 

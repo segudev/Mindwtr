@@ -15,7 +15,7 @@ import {
     type SyncArtifactContext,
 } from './sync-crypto';
 import { logInfo } from './logger';
-import { normalizeCloudUrl,  toStableSyncJson } from './sync-helpers';
+import { normalizeCloudUrl, toStableSyncJson } from './sync-helpers';
 import { computeSha256Hex, isSha256Hex } from './attachment-hash';
 import { areRemoteSyncDocumentsEqual, parseSyncDocument, toRemoteSyncDocument, type RemoteSyncDocument } from './sync-document';
 import type { AppData } from './types';
@@ -61,7 +61,7 @@ const scopeValue = (value: string | null | undefined): string | null => {
 export const buildSyncLocationScope = (input: SyncLocationScopeInput): string => {
     const backend = scopeValue(input.backend) ?? 'off';
     if (backend === 'file') return JSON.stringify(['file', scopeValue(input.syncPath)]);
-    
+
     if (backend === 'cloud') {
         const provider = scopeValue(input.cloudProvider) ?? 'selfhosted';
 
@@ -1527,4 +1527,3 @@ export async function runProvideSyncEncryptionPassphraseOverRemote(
     throw new SyncEncryptionRemoteConflictError(`${encName} changed during passphrase validation`);
 }
 
-export const __syncEncryptionTestUtils = { bytesToHex, hexToBytes, bytesEqual };

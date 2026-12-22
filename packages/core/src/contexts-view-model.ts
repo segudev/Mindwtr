@@ -10,9 +10,7 @@ import { baseTextCollator, sortTasksBy } from './task-utils';
 import { tagResolver } from './tag-rules';
 import type { AppSettings, Area, Project, Task, TaskSortBy, TaskStatus } from './types';
 
-
 export const CONTEXTS_NO_CONTEXT_TOKEN = '__no_context__';
-
 
 export const CONTEXTS_BULK_STATUSES = ['inbox', 'next', 'waiting', 'someday', 'done', 'reference'] as const satisfies readonly TaskStatus[];
 
@@ -25,7 +23,6 @@ const matchesSearch = (token: string, query: string): boolean => {
     const normalizedQuery = query.trim().toLowerCase();
     return normalizedQuery.length === 0 || token.toLowerCase().includes(normalizedQuery);
 };
-
 
 export const buildContextsViewFilterSections = ({
     contextTokens,
@@ -60,7 +57,6 @@ export type ContextsChipLabel = {
     depth: number;
 };
 
-
 export function getContextsChipLabels(tokens: readonly string[]): ContextsChipLabel[] {
 
     const path: string[] = [];
@@ -82,46 +78,27 @@ export const taskHasContextOrTag = (task: Task): boolean => (
     (task.contexts?.length ?? 0) > 0 || (task.tags?.length ?? 0) > 0
 );
 
-
 // Contexts are tags in this fork: a legacy @token (old deep link, widget or saved route) selects its #tag.
 export function toContextsTagToken(token: string): string {
     return token.startsWith('@') && token.length > 1 ? `#${token.slice(1)}` : token;
 }
 
-export function getContextsRouteTokens(token: string | string[] | undefined): string[] {
-    if (Array.isArray(token)) return token.filter(Boolean).map(toContextsTagToken);
-    if (typeof token === 'string' && token.trim()) return [toContextsTagToken(token)];
-    return [];
-}
-
-
-export function selectContextsRouteTokens(requested: string[]): string[] {
-    return requested.includes(CONTEXTS_NO_CONTEXT_TOKEN)
-        ? [CONTEXTS_NO_CONTEXT_TOKEN]
-        : Array.from(new Set(requested));
-}
-
-
 export function selectContextsToken(selected: string[], token: string): string[] {
     return selected.length === 1 && selected[0] === token ? [] : [token];
 }
-
 
 export function toggleContextsToken(selected: string[], token: string): string[] {
     if (selected.includes(CONTEXTS_NO_CONTEXT_TOKEN)) return [token];
     return selected.includes(token) ? selected.filter((item) => item !== token) : [...selected, token];
 }
 
-
 export function toggleContextsNoContext(selected: string[]): string[] {
     return selected.includes(CONTEXTS_NO_CONTEXT_TOKEN) ? [] : [CONTEXTS_NO_CONTEXT_TOKEN];
 }
 
-
 export function resolveContextsMatchMode(selected: string[], matchMode: ContextOrTagMatchMode): ContextOrTagMatchMode {
     return selected.length === 0 ? 'all' : matchMode;
 }
-
 
 export type ContextsTokenIndex = {
     forMatching?: (task: Task) => Task;
@@ -161,7 +138,6 @@ export function buildContextsTokenIndex(visibleTasks: Task[], { includeFinished 
         tokenCounts,
     };
 }
-
 
 export const getContextsTokenCount = (index: ContextsTokenIndex, token: string): number => (
     index.tokenCounts.get(token.replace(/\/+$/, '')) ?? 0
@@ -227,7 +203,6 @@ export function buildContextsViewModel({
     };
 }
 
-
 export function getContextsEmptyState(
     { hasTokens, selectedTokens }: { hasTokens: boolean; selectedTokens: string[] },
     t: (key: string) => string,
@@ -244,7 +219,6 @@ export function getContextsEmptyState(
     };
 }
 
-
 export function getContextsMatchModeLabels(t: (key: string) => string): { label: string; all: string; any: string } {
     return {
         label: `${t('contexts.title')} & ${t('tags.title')}`,
@@ -252,7 +226,6 @@ export function getContextsMatchModeLabels(t: (key: string) => string): { label:
         any: tFallback(t, 'filters.matchAny', 'Any'),
     };
 }
-
 
 export function getContextsAddTokenOptions(activeTasks: Task[], field: BulkTaskTokenField, settings: AppSettings = {}): string[] {
     const prefix = field === 'tags' ? '#' : '@';
@@ -271,14 +244,12 @@ export type ContextsTokenPicker = {
     multiSelect: boolean;
 };
 
-
 export function getContextsTokenPickerTitle(field: BulkTaskTokenField, action: BulkTaskTokenMode, t: (key: string) => string): string {
     if (field === 'contexts') return action === 'add' ? t('bulk.addContext') : t('bulk.removeContext');
     if (action === 'add') return t('bulk.addTag');
     const removeTag = t('bulk.removeTag');
     return removeTag === 'bulk.removeTag' ? 'Remove tag' : removeTag;
 }
-
 
 export function getContextsTokenPicker({
     field,
@@ -307,7 +278,6 @@ export function getContextsTokenPicker({
         multiSelect: action === 'remove',
     };
 }
-
 
 export async function editContextsTaskTokens(
     store: Pick<TaskStore, 'batchUpdateTasks'>,

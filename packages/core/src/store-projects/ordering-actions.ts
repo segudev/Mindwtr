@@ -2,9 +2,8 @@ import { getTaskOrder, getNextDataChangeAt, nextRevision, persist } from '../sto
 import { getProjectSectionsForView } from '../project-utils';
 import { sameSectionDeleteJson, sameSectionSqliteRow, sameTaskSqliteRow } from './section-actions';
 import { sameProjectSqliteRow } from './project-actions';
-import type { PreparedProjectOrder, PreparedProjectSectionOrder, PreparedProjectTaskOrder, PreparedTaskEditResult } from '../store-types';
-import { planProjectMove } from '../project-grouping';
-import { taskEditValuesEqual } from '../json-value-equality';
+import type { PreparedProjectSectionOrder, PreparedProjectTaskOrder, PreparedTaskEditResult } from '../store-types';
+
 import { planProjectTaskOrderMove, projectTaskOrderToken, type ProjectReorderFlatItem } from '../project-task-reorder';
 import { compareProjectsByOrder, compareTasksByProjectOrder, sortTasksByBoardOrder } from '../task-utils';
 import { mutateTasks } from '../store-tasks';
@@ -97,7 +96,6 @@ const sparseOrderForMove = (
     const previousOrder = previousId ? finiteOrder(orderById.get(previousId)) : undefined;
     const nextOrder = nextId ? finiteOrder(orderById.get(nextId)) : undefined;
 
-
     if (!previousId && !nextId) return finiteOrder(orderById.get(movedId)) ?? 0;
     if (!previousId) return nextOrder === undefined ? 0 : Math.floor(nextOrder) - ORDER_STEP;
     if (previousOrder === undefined) return null;
@@ -137,7 +135,6 @@ const orderFromPlan = (plan: SparseOrderPlan, id: string): number | undefined =>
     plan.kind === 'single' ? (plan.id === id ? plan.order : undefined) : plan.orderById.get(id)
 );
 
-
 export const boardTaskOrderUpdates = (columnTasks: readonly Task[], orderedIds: string[], movedTaskId?: string): Map<string, number> => {
     const validOrderedIds = uniqueValidIds(orderedIds, new Set(columnTasks.map((task) => task.id)));
     if (!validOrderedIds.length) return new Map();
@@ -152,7 +149,6 @@ export const boardTaskOrderUpdates = (columnTasks: readonly Task[], orderedIds: 
     }
     return updates;
 };
-
 
 export const projectTaskOrderUpdates = (tasks: readonly Task[], orderedIds: string[], movedTaskId?: string): Map<string, number> => {
     const validOrderedIds = uniqueValidIds(orderedIds, new Set(tasks.map((task) => task.id)));
@@ -172,7 +168,6 @@ export const projectTaskOrderUpdates = (tasks: readonly Task[], orderedIds: stri
     }
     return updates;
 };
-
 
 export const projectSectionOrderUpdates = (sections: readonly Section[], orderedIds: string[]): Map<string, number> => {
     const sorted = [...sections].sort((a, b) => {
@@ -204,7 +199,6 @@ export const projectSectionOrderEffect = (sections: readonly Section[], orderedI
     })) };
 };
 
-
 export const projectOrderUpdates = (areaProjects: readonly Project[], orderedIds: string[]): Map<string, number> => {
     const currentIds = [...areaProjects].sort(compareProjectsByOrder).map((project) => project.id);
     const validOrderedIds = uniqueValidIds(orderedIds, new Set(currentIds));
@@ -218,29 +212,6 @@ export const projectOrderUpdates = (areaProjects: readonly Project[], orderedIds
     }
     return updates;
 };
-
-export const projectOrderEffect = (areaProjects: readonly Project[], orderedIds: string[],
-    deviceId: string, now: string): PreparedProjectOrder['effect'] => {
-    const updates = projectOrderUpdates(areaProjects, orderedIds);
-    return { projects: areaProjects.filter((row) => updates.has(row.id)).map((before) => ({
-        before, after: { ...before, order: updates.get(before.id)!, updatedAt: now,
-            rev: nextRevision(before.rev), revBy: deviceId },
-    })) };
-};
-
-export const planPreparedProjectOrder = (areaProjects: readonly Project[],
-    request: Pick<PreparedProjectOrder['request'], 'projectId' | 'direction'>, neighbourId: string) => {
-    const project = areaProjects.find((row) => row.id === request.projectId);
-    const neighbour = areaProjects.find((row) => row.id === neighbourId);
-    if (!project || !neighbour || project.id === neighbour.id) return null;
-    const shown = request.direction === 'up' ? [neighbour, project] : [project, neighbour];
-    return planProjectMove({ areaId: project.areaId ?? undefined, projects: shown }, [...areaProjects],
-        request.projectId, request.direction);
-};
-
-export const liveAreaProjects = (projects: readonly Project[], areaId: string | undefined): Project[] =>
-    projects.filter((row) => !row.deletedAt && (row.areaId ?? undefined) === areaId)
-        .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 export const projectTaskOrderEffect = (scope: PreparedProjectTaskOrder['scope'],
     request: PreparedProjectTaskOrder['request'], deviceId: string, now: string):
@@ -412,47 +383,6 @@ export const createOrderingActions = ({
                 return order !== undefined ? { order } : null;
             },
         });
-    },
-
-    commitPreparedProjectOrder: async (input: PreparedProjectOrder): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared Project order conflicts with current data' };
-        set((state) => {
-            const pairs = input.effect.projects;
-            if (pairs.length > 0
-                && (!input.deviceIdToInitialize || state.settings.deviceId === input.deviceIdToInitialize)
-                && pairs.every(({ after }) => {
-                    const current = state._projectsById.get(after.id);
-                    return current && sameProjectSqliteRow(current, after);
-                })) {
-                result = { success: true, id: input.request.projectId, outcome: 'replayed' };
-                return state;
-            }
-            if ((state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null))
-                return state;
-            const moved = input.scope.projects.find((row) => row.id === input.request.projectId);
-            if (!moved) return state;
-            const live = liveAreaProjects(state._allProjects, moved.areaId ?? undefined);
-            if (live.length !== input.scope.projects.length || live.some((row, index) =>
-                !sameSectionDeleteJson(row, input.scope.projects[index])
-                || !sameProjectSqliteRow(row, input.scope.projects[index]))) return state;
-            const planned = planPreparedProjectOrder(live, input.request, input.scope.neighbourId);
-            if (!planned || !taskEditValuesEqual(planned.orderedIds, input.result.orderedIds)) return state;
-            const effect = projectOrderEffect(live, planned.orderedIds,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.preparedAt);
-            if (effect.projects.length === 0 || !sameSectionDeleteJson(effect, input.effect)) return state;
-            const replacements = new Map(effect.projects.map(({ after }) => [after.id, after]));
-            const projects = state._allProjects.map((row) => replacements.get(row.id) ?? row);
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            persist(set, debouncedSave, state, { projects,
-                ...(settings !== state.settings ? { settings } : {}) });
-            result = { success: true, id: input.request.projectId, outcome: 'applied' };
-            return { _allProjects: projects, settings,
-                lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
     },
 
     reorderSections: async (projectId: string, orderedIds: string[]) => {

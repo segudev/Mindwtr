@@ -337,7 +337,6 @@ const promoteScheduledTasksMigration: LoadMigration = {
                     logInfo('Dated Inbox task kept in Inbox after its date', {
                         scope: 'store',
                         category: 'storage',
-                        context: { },
                     });
                 }
                 return task;

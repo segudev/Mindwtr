@@ -1,7 +1,4 @@
-
-
-
-import type { Attachment, Project } from './types';
+import type { Attachment } from './types';
 import type { AttachmentAvailabilityOutcome } from './mobile-attachment-availability';
 import { getAttachmentDisplayTitle, normalizeLinkAttachmentInput, parseAttachmentLinkBatch } from './attachment-link-utils';
 import { validateAttachmentForUpload } from './attachment-validation';
@@ -15,7 +12,6 @@ import { logInfo } from './logger';
 
 type Translate = (key: string) => string;
 
-
 export type PickedAttachmentAsset = {
     uri: string;
     name?: string | null;
@@ -25,11 +21,9 @@ export type PickedAttachmentAsset = {
     fileSize?: number | null;
 };
 
-
 export type PickedAttachmentOutcome =
     | { kind: 'refused'; message: string }
     | { kind: 'added'; attachment: Attachment };
-
 
 export type PreparedPickedAttachment = {
     kind: 'prepared';
@@ -39,9 +33,7 @@ export type PickedAttachmentPreparation =
     | { kind: 'refused'; message: string }
     | PreparedPickedAttachment;
 
-
 export type AttachmentResolution = AttachmentAvailabilityOutcome | { status: 'stale' };
-
 
 export type AttachmentAvailabilityPort = {
     ensureAttachmentAvailableDetailed(attachment: Attachment): Promise<AttachmentAvailabilityOutcome>;
@@ -50,7 +42,6 @@ export type AttachmentAvailabilityPort = {
     getAttachmentAvailabilityPatch(current: Attachment, resolved: Attachment): Partial<Attachment>;
     getAttachmentUnrecoverablePatch(resolved: Attachment): Partial<Attachment>;
 };
-
 
 export type AttachmentOpenPlan =
 
@@ -66,7 +57,6 @@ export type AttachmentOpenPlan =
 
 const AUDIO_EXTENSION = /\.(m4a|aac|mp3|wav|caf|ogg|oga|3gp|3gpp)$/i;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
-
 
 const MIME_BY_EXTENSION: Record<string, string> = {
     pdf: 'application/pdf',
@@ -87,7 +77,6 @@ const MIME_BY_EXTENSION: Record<string, string> = {
     mp4: 'video/mp4',
 };
 
-
 export const resolveAttachmentViewMimeType = (uri: string, mimeType?: string): string => {
     const stored = mimeType?.trim();
     if (stored) return stored;
@@ -101,13 +90,11 @@ export const isAudioAttachment = (attachment: Pick<Attachment, 'mimeType' | 'uri
     return AUDIO_EXTENSION.test(attachment.uri);
 };
 
-
 export const resolveAttachmentValidationMessage = (error: string | undefined, t: Translate): string => {
     if (error === 'file_too_large') return t('attachments.fileTooLarge');
     if (error === 'mime_type_blocked' || error === 'mime_type_not_allowed') return t('attachments.invalidFileType');
     return t('attachments.fileNotSupported');
 };
-
 
 export async function preparePickedAttachment(input: {
     source: 'file' | 'image';
@@ -152,7 +139,6 @@ export async function preparePickedAttachment(input: {
     return { kind: 'prepared', attachment };
 }
 
-
 export async function persistPreparedPickedAttachment(input: {
     prepared: PreparedPickedAttachment;
     persist: (attachment: Attachment) => Promise<Attachment>;
@@ -164,7 +150,6 @@ export async function persistPreparedPickedAttachment(input: {
     if (cached.uri === attachment.uri) return { kind: 'refused', message: t('attachments.fileNotReadable') };
     return { kind: 'added', attachment: cached };
 }
-
 
 export async function addPickedAttachment(input: {
     source: 'file' | 'image';
@@ -179,7 +164,6 @@ export async function addPickedAttachment(input: {
         prepared, persist: (attachment) => input.persist(attachment), t,
     });
 }
-
 
 export const getAttachmentLinkEditText = (attachment: Pick<Attachment, 'title' | 'uri'>): string => (
     attachment.title && attachment.title !== attachment.uri
@@ -196,7 +180,6 @@ const isValidLinkUri = (value: string): boolean => {
     }
 };
 
-
 export function planAttachmentLinkEdit(text: string, now: string, t: Translate):
     | { kind: 'refused'; message: string }
     | { kind: 'edit'; patch: Pick<Attachment, 'kind' | 'title' | 'uri' | 'updatedAt'> } {
@@ -204,7 +187,6 @@ export function planAttachmentLinkEdit(text: string, now: string, t: Translate):
     if (!normalized.uri || !isValidLinkUri(normalized.uri)) return { kind: 'refused', message: t('attachments.invalidLink') };
     return { kind: 'edit', patch: { kind: 'link', title: normalized.title, uri: normalized.uri, updatedAt: now } };
 }
-
 
 export function planAttachmentLinkBatch(text: string, input: { newId: () => string; now: string; t: Translate }):
     | { kind: 'refused'; message: string }
@@ -228,16 +210,13 @@ export function planAttachmentLinkBatch(text: string, input: { newId: () => stri
     };
 }
 
-
 export const patchAttachment = (attachments: readonly Attachment[], id: string, patch: Partial<Attachment>): Attachment[] => (
     attachments.map((attachment) => (attachment.id === id ? { ...attachment, ...patch } : attachment))
 );
 
-
 export const attachmentPatchChanges = (attachment: Attachment, patch: Partial<Attachment>): boolean => (
     Object.keys(patch).some((key) => !Object.is(attachment[key as keyof Attachment], patch[key as keyof Attachment]))
 );
-
 
 export const logAttachmentWriteSkipped = (): void => {
     logInfo('Project attachment open left the project unchanged', {
@@ -247,11 +226,9 @@ export const logAttachmentWriteSkipped = (): void => {
     });
 };
 
-
 export const softDeleteAttachment = (attachments: readonly Attachment[], id: string, now: string): Attachment[] => (
     patchAttachment(attachments, id, { deletedAt: now, updatedAt: now })
 );
-
 
 export function findTaskDraftAttachmentForIdentity(input: {
     draft: readonly Attachment[];
@@ -269,32 +246,10 @@ export function findTaskDraftAttachmentForIdentity(input: {
     return draft;
 }
 
-
-export function findProjectAttachmentForIdentity(input: {
-    selected: Project | null;
-    stored: (projectId: string) => Project | undefined;
-    projectId: string;
-    attachmentId: string;
-    identity: string;
-    has: AttachmentAvailabilityPort['hasAttachmentDownloadIdentity'];
-}): { project: Project; attachment: Attachment } | null {
-    const { selected } = input;
-    if (!selected || selected.id !== input.projectId) return null;
-    const selectedAttachment = selected.attachments?.find((item) => item.id === input.attachmentId);
-    if (!input.has(selectedAttachment, input.identity)) return null;
-    if (!selectedAttachment.cloudKey) return { project: selected, attachment: selectedAttachment };
-    const project = input.stored(input.projectId);
-    const attachment = project?.attachments?.find((item) => item.id === input.attachmentId);
-    if (!project || !input.has(attachment, input.identity)) return null;
-    return { project, attachment };
-}
-
-
 export async function resolveAttachmentAvailability(attachment: Attachment, ports: {
     availability: AttachmentAvailabilityPort;
 
     current: (attachmentId: string, identity: string) => Attachment | null;
-
 
     update: (attachmentId: string, identity: string, patch: Partial<Attachment>) => Attachment | null | Promise<Attachment | null>;
 }): Promise<AttachmentResolution> {
@@ -322,7 +277,6 @@ export async function resolveAttachmentAvailability(attachment: Attachment, port
     return outcome;
 }
 
-
 export const getAttachmentResolutionMessage = (resolution: AttachmentResolution, t: Translate): string | null => {
     if (resolution.status === 'stale' || resolution.status === 'available') return null;
     if (resolution.status === 'generation-conflict') return t('attachments.downloadConflict');
@@ -333,7 +287,6 @@ export const getAttachmentResolutionMessage = (resolution: AttachmentResolution,
 export const getAttachmentOpenLinkFailedMessage = (t: Translate): string => (
     tFallback(t, 'attachments.openLinkFailed', 'Could not open this link.')
 );
-
 
 export function planAttachmentOpen(resolved: Attachment, input: { audio: boolean; t: Translate }): AttachmentOpenPlan {
     if (resolved.kind === 'link') {
@@ -355,7 +308,6 @@ export function planAttachmentOpen(resolved: Attachment, input: { audio: boolean
         viewMimeType: resolveAttachmentViewMimeType(resolved.uri, resolved.mimeType),
     };
 }
-
 
 export type AttachmentRowState = {
     id: string;
@@ -384,14 +336,12 @@ export const getAttachmentRowState = (attachment: Attachment): AttachmentRowStat
     };
 };
 
-
 const CONTENT_FIELDS = new Set<string>(['uri', 'cloudKey', 'fileHash', 'contentRev', 'contentMtimeMs', 'contentSize',
     'size', 'mimeType', 'pendingContentUpload', 'staleContentHash', 'localStatus']);
 
 const sameAttachmentContent = (left: Attachment, right: Attachment): boolean => (
     left.cloudKey === right.cloudKey && left.fileHash === right.fileHash && (left.contentRev ?? 0) === (right.contentRev ?? 0)
 );
-
 
 export function mergeTaskDraftAttachments(
     stored: readonly Attachment[],
@@ -424,7 +374,6 @@ export function mergeTaskDraftAttachments(
     }
     return merged;
 }
-
 
 export const describeAttachmentUriForLog = (uri: string | undefined): string => {
     if (!uri) return 'none';

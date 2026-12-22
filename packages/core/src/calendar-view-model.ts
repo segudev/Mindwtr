@@ -1,6 +1,3 @@
-
-
-
 import { taskMatchesAreaFilterSelection, type AreaFilterSelection } from './area-filter';
 import {
     buildCalendarDayItems,
@@ -28,11 +25,8 @@ import {
 import {
     addCalendarMonths,
     getCalendarMonthIndex,
-    getShortWeekdayLabels,
     hasTimeComponent,
-    normalizeDateFormatSetting,
     resolveCalendarSystemSetting,
-    resolveDateLocaleTag,
     safeParseDate,
     safeParseDueDate,
     startOfCalendarMonth,
@@ -51,15 +45,12 @@ import type { AppSettings, Area, Project, Section, Task } from './types';
 
 type Translate = (key: string) => string;
 
-
 export type CalendarViewMode = 'month' | 'day' | 'week' | 'schedule';
 
 export const CALENDAR_WEEK_VISIBLE_DAYS_MIN = 2;
 export const CALENDAR_WEEK_VISIBLE_DAYS_MAX = 7;
 
-
 export const CALENDAR_WEEK_VISIBLE_DAYS_DEFAULT = 5;
-
 
 export const CALENDAR_DAY_START_HOUR = 0;
 export const CALENDAR_DAY_END_HOUR = 24;
@@ -90,13 +81,6 @@ export const needsCalendarSelectedDate = (viewMode: CalendarViewMode): boolean =
     viewMode === 'day' || viewMode === 'week' || viewMode === 'schedule'
 );
 
-export const getInitialCalendarSelectedDate = (
-    viewMode: CalendarViewMode,
-    today: Date = new Date(),
-): Date | null => (
-    needsCalendarSelectedDate(viewMode) ? new Date(today) : null
-);
-
 export const shiftCalendarVisibleMonth = (
     visibleMonth: Date,
     months: number,
@@ -114,25 +98,10 @@ export const coerceCalendarWeekVisibleDays = (value?: number | null): number => 
     );
 };
 
-
-export const getCalendarWeekVisibleDaysUpdate = ({
-    currentVisibleDays,
-    requestedVisibleDays,
-}: {
-    currentVisibleDays: number;
-    requestedVisibleDays: number;
-}): number | null => {
-    const current = coerceCalendarWeekVisibleDays(currentVisibleDays);
-    const requested = coerceCalendarWeekVisibleDays(requestedVisibleDays);
-    return current === requested ? null : requested;
-};
-
-
 export const CALENDAR_WEEK_DENSITY_VALUES: readonly number[] = Array.from(
     { length: CALENDAR_WEEK_VISIBLE_DAYS_MAX - CALENDAR_WEEK_VISIBLE_DAYS_MIN + 1 },
     (_, index) => CALENDAR_WEEK_VISIBLE_DAYS_MIN + index,
 );
-
 
 export const calendarDateKey = (date: Date): string => (
     `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
@@ -162,18 +131,6 @@ export const isAllDayScheduledTask = (task: Pick<Task, 'startTime'>): boolean =>
     Boolean(task.startTime) && !hasTimeComponent(task.startTime)
 );
 
-
-export const getCalendarLocale = (params: {
-    language: string;
-    settings: Pick<AppSettings, 'dateFormat' | 'calendarSystem'> | undefined;
-    systemLocale: string;
-}): string => resolveDateLocaleTag({
-    language: params.language,
-    dateFormat: normalizeDateFormatSetting(params.settings?.dateFormat),
-    calendarSystem: params.settings?.calendarSystem,
-    systemLocale: params.systemLocale,
-});
-
 export const getCalendarSystem = (params: {
     language: string;
     settings: Pick<AppSettings, 'calendarSystem'> | undefined;
@@ -194,7 +151,6 @@ export function getCalendarMonthDates(monthDate: Date, calendarSystem: string): 
     }
     return dates;
 }
-
 
 export function getCalendarMonthGrid(currentMonthDate: Date, monthDates: readonly Date[], weekStartIndex: number): (Date | null)[] {
     const firstDay = (currentMonthDate.getDay() - weekStartIndex + 7) % 7;
@@ -217,7 +173,6 @@ export const getCalendarWeekDays = (weekStartTime: number): Date[] => Array.from
     date.setDate(date.getDate() + index);
     return date;
 });
-
 
 export function getCalendarVisibleRange({
     calendarSystem,
@@ -247,7 +202,6 @@ export function getCalendarVisibleRange({
     return { rangeStart, rangeEnd };
 }
 
-
 export type CalendarPeriodState = {
     viewMode: CalendarViewMode;
     selectedDate: Date | null;
@@ -255,7 +209,6 @@ export type CalendarPeriodState = {
 };
 
 export type CalendarPeriodMove = 'previous' | 'next' | 'today';
-
 
 export function moveCalendarPeriod(
     state: CalendarPeriodState,
@@ -275,7 +228,6 @@ export function moveCalendarPeriod(
     return shiftCalendarSelectedDate(state, state.viewMode === 'week' ? direction * 7 : direction);
 }
 
-
 export function shiftCalendarSelectedDate(state: CalendarPeriodState, daysDelta: number): CalendarPeriodState {
     if (!state.selectedDate) return state;
     const next = new Date(state.selectedDate);
@@ -283,16 +235,13 @@ export function shiftCalendarSelectedDate(state: CalendarPeriodState, daysDelta:
     return { ...state, selectedDate: next, visibleMonthDate: next };
 }
 
-
 export function selectCalendarViewMode(state: CalendarPeriodState, viewMode: CalendarViewMode, now: Date = new Date()): CalendarPeriodState {
     if (!needsCalendarSelectedDate(viewMode) || state.selectedDate) return { ...state, viewMode };
     const next = new Date(now);
     return { viewMode, selectedDate: next, visibleMonthDate: next };
 }
 
-
 const translateWith = (t: Translate) => (key: string, values?: I18nTemplateValues) => resolveI18nText(t, key, { values });
-
 
 export type CalendarDates = {
     monthYear: (date: Date) => string;
@@ -304,23 +253,10 @@ export type CalendarDates = {
     weekdays: readonly string[];
 };
 
-
-export const createCalendarLocaleDates = (locale: string): CalendarDates => ({
-    monthYear: (date) => date.toLocaleDateString(locale, { year: 'numeric', month: 'long' }),
-    monthDay: (date) => date.toLocaleDateString(locale, { month: 'short', day: 'numeric' }),
-    dayTitle: (date) => date.toLocaleDateString(locale, { weekday: 'short', month: 'long', day: 'numeric' }),
-    longDate: (date) => date.toLocaleDateString(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
-    shortDate: (date) => date.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' }),
-    cellDate: (date) => date.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' }),
-    weekdays: getShortWeekdayLabels(locale),
-});
-
-
 export const createCalendarPatternDates = (formatDate: DateFormatter): CalendarDates => {
     const sample = formatDate(new Date(2001, 10, 22), 'P');
     const dayFirst = sample.indexOf('22') !== -1 && sample.indexOf('11') !== -1 && sample.indexOf('22') < sample.indexOf('11');
     const pattern = (monthFirst: string, dayFirstPattern: string) => (date: Date) => formatDate(date, dayFirst ? dayFirstPattern : monthFirst);
-
 
     const weekdayLabels = (token: string) => Array.from({ length: 7 }, (_, day) => formatDate(new Date(2023, 0, 1 + day), token));
     const short = weekdayLabels('EEE').map((label) => label.replace(/\.+$/, ''));
@@ -346,7 +282,6 @@ export const formatCalendarWeekTitle = (weekDays: readonly Date[], dates: Calend
     `${dates.monthDay(weekDays[0])} - ${dates.monthDay(weekDays[6])}`
 );
 
-
 export const getCalendarDayNames = (dates: CalendarDates, weekStartIndex: number): string[] => (
     Array.from({ length: 7 }, (_, index) => dates.weekdays[(index + weekStartIndex) % 7])
 );
@@ -356,7 +291,6 @@ export const getCalendarWeekdayLabel = (date: Date, dates: CalendarDates): strin
 const formatWithToday = (label: string, date: Date, now: Date, today: string): string => (
     `${label}${isSameCalendarDate(date, now) ? ` · ${today}` : ''}`
 );
-
 
 export function formatCalendarSelectedDateLabels(selectedDate: Date | null, options: { dates: CalendarDates; t: Translate; now?: Date }) {
     if (!selectedDate) return { long: '', planning: '', dayTitle: '' };
@@ -369,14 +303,12 @@ export function formatCalendarSelectedDateLabels(selectedDate: Date | null, opti
     };
 }
 
-
 export const formatCalendarScheduleDayTitle = (date: Date, options: { dates: CalendarDates; t: Translate; now?: Date }): string => formatWithToday(
     options.dates.shortDate(date),
     date,
     options.now ?? new Date(),
     translateWith(options.t)('filters.datePreset.today'),
 );
-
 
 export const getCalendarMonthCellAccessibilityLabel = (
     date: Date,
@@ -398,7 +330,6 @@ export const getCalendarModeOptions = (t: Translate): { value: CalendarViewMode;
     ];
 };
 
-
 export const getCalendarNavigationLabels = (viewMode: CalendarViewMode, t: Translate) => {
     const tr = translateWith(t);
     const unit = viewMode === 'day' ? 'Day' : viewMode === 'week' ? 'Week' : 'Month';
@@ -408,7 +339,6 @@ export const getCalendarNavigationLabels = (viewMode: CalendarViewMode, t: Trans
         today: tr('filters.datePreset.today'),
     };
 };
-
 
 export const getCalendarScreenText = (t: Translate) => {
     const tr = translateWith(t);
@@ -443,7 +373,6 @@ export const getCalendarScreenText = (t: Translate) => {
     };
 };
 
-
 export const getCalendarComposerText = (t: Translate, options: { priorities: boolean; timeEstimates: boolean }) => {
     const tr = translateWith(t);
     return {
@@ -462,13 +391,11 @@ export const getCalendarComposerText = (t: Translate, options: { priorities: boo
     };
 };
 
-
 export const formatCalendarDurationChip = (minutes: number): string => {
     if (minutes < 60) return `${minutes}m`;
     const hours = minutes / 60;
     return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
 };
-
 
 export const compactHourLabel = (label: string): string => (
     /[^\d\s.:]/.test(label) ? label.replace(/[.:]00/, '') : label
@@ -478,7 +405,6 @@ export const formatCalendarHourLabel = (hour: number, formatDate: DateFormatter)
     const sample = new Date(2025, 0, 1, hour, 0, 0, 0);
     return compactHourLabel(formatDate(sample, 'p'));
 };
-
 
 export const getCalendarHourLabels = (formatDate: DateFormatter): string[] => Array.from(
     { length: CALENDAR_DAY_END_HOUR - CALENDAR_DAY_START_HOUR + 1 },
@@ -496,14 +422,12 @@ export const formatCalendarClockRange = (start: Date, end: Date, formatDate: Dat
 
 const PROJECTED_RECURRENCE_LABEL_DATE_FORMAT = 'MMM d';
 
-
 export const getProjectedRecurrenceDisplayLabel = (task: Task, projectedLabel: string, formatDate: DateFormatter): string => {
     const occurrenceDateLabel = formatDate(getTaskCalendarOccurrenceDate(task), PROJECTED_RECURRENCE_LABEL_DATE_FORMAT);
     return occurrenceDateLabel ? `${projectedLabel} · ${occurrenceDateLabel}` : projectedLabel;
 };
 
 export const getCalendarProjectedLabel = (t: Translate): string => translateWith(t)('calendar.projectedRecurrence');
-
 
 export const getCalendarItemTitle = (item: CalendarDayItem, projectedLabel: string, formatDate: DateFormatter): string => (
     item.kind !== 'event' && isProjectedRecurringTask(item.task)
@@ -516,7 +440,6 @@ const getCalendarTimedDueLabel = (task: Task, options: { t: Translate; formatDat
     const due = safeParseDueDate(task.dueDate);
     return due ? `${options.t('calendar.due')} ${options.formatDate(due, 'p')}` : '';
 };
-
 
 export function getCalendarMonthItemTitle(
     item: CalendarDayItem,
@@ -532,7 +455,6 @@ export function getCalendarMonthItemTitle(
 
     return `${options.formatDate(due, 'p')} · ${options.t('calendar.due')} · ${title}`;
 }
-
 
 export const withCalendarProjectedLabel = (label: string, task: Task, projectedLabel: string, formatDate: DateFormatter): string => (
     isProjectedRecurringTask(task) ? `${label} · ${getProjectedRecurrenceDisplayLabel(task, projectedLabel, formatDate)}` : label
@@ -557,7 +479,6 @@ export const getCalendarComposerErrorText = (error: CalendarComposerError, t: Tr
     }
 };
 
-
 export const getCalendarRangeTasks = (
     visibleTasks: readonly Task[],
     range: { rangeStartMs: number; rangeEndMs: number },
@@ -567,7 +488,6 @@ export const getCalendarRangeTasks = (
     { startIso: new Date(range.rangeStartMs).toISOString(), endIso: new Date(range.rangeEndMs).toISOString() },
     projectedAtIso,
 );
-
 
 export const getCalendarSchedulableTasks = (visibleTasks: readonly Task[]): Task[] => (
     visibleTasks.filter(isSchedulableCalendarTask).sort((a, b) => a.title.localeCompare(b.title))
@@ -593,7 +513,6 @@ export const indexCalendarDeadlineTasks = (tasks: readonly Task[]): Map<string, 
     return map;
 };
 
-
 export const indexCalendarCompletedTasks = (
     allTasks: readonly Task[],
     options: {
@@ -614,7 +533,6 @@ export const indexCalendarCompletedTasks = (
     }
     return map;
 };
-
 
 export const indexCalendarEvents = (events: readonly ExternalCalendarEvent[]): Map<string, ExternalCalendarEvent[]> => {
     const map = new Map<string, ExternalCalendarEvent[]>();
@@ -664,11 +582,9 @@ export const getCalendarDayItems = (
     options: { preserveTimedDeadlines?: boolean } = {},
 ): CalendarDayItem[] => buildCalendarDayItems({ ...lists, ...options });
 
-
 export const getCalendarDetailsTaskLists = (lists: Pick<CalendarDayLists, 'deadlines' | 'scheduled'>) => {
     return { deadlines: getCalendarDistinctDeadlines(lists.deadlines, lists.scheduled), scheduled: lists.scheduled };
 };
-
 
 export const countCalendarDayTasks = (lists: CalendarDayLists): number => {
     const ids = new Set<string>();
@@ -678,14 +594,12 @@ export const countCalendarDayTasks = (lists: CalendarDayLists): number => {
     return ids.size;
 };
 
-
 export const getCalendarDayTimedTasks = (scheduled: readonly Task[]): Task[] => scheduled.filter((task) => (
     isTimedScheduledTask(task)
     && !task.deletedAt
     && task.status !== 'done'
     && task.status !== 'reference'
 ));
-
 
 export const isCalendarAllDayItem = (item: CalendarDayItem): boolean => (
     (item.kind === 'deadline' && !hasTimeComponent(item.task.dueDate))
@@ -698,7 +612,6 @@ export const isCalendarTimedItem = (item: CalendarDayItem): boolean => (
     (item.kind === 'scheduled' && isTimedScheduledTask(item.task))
     || (item.kind === 'event' && !item.event.allDay)
 );
-
 
 export function getCalendarScheduleSections(
     start: Date,
@@ -716,7 +629,6 @@ export function getCalendarScheduleSections(
     return sections;
 }
 
-
 export const getCalendarSourceColor = (sourceId: string, options: { override?: string; feedColor?: string; theme?: string } = {}): string => (
     themeExternalCalendarDisplayColor(resolveExternalCalendarColor(sourceId, options.override, options.feedColor), options.theme)
 );
@@ -733,7 +645,6 @@ export const getCalendarSourceNames = (calendars: readonly ExternalCalendarSubsc
     new Map(calendars.map((calendar) => [calendar.id, calendar.name]))
 );
 
-
 export const formatCalendarEventTime = (event: ExternalCalendarEvent, options: { t: Translate; formatDate: DateFormatter }): string => {
     if (event.allDay) return options.t('calendar.allDay');
     const start = safeParseDate(event.start);
@@ -741,9 +652,7 @@ export const formatCalendarEventTime = (event: ExternalCalendarEvent, options: {
     return start && end ? formatCalendarClockRange(start, end, options.formatDate) : '';
 };
 
-
 export type CalendarTone = 'tint' | 'danger' | 'secondary' | 'text' | 'input' | 'none' | 'source';
-
 
 export function getCalendarMonthCell(
     date: Date,
@@ -753,7 +662,6 @@ export function getCalendarMonthCell(
     const items = getCalendarDayItems(lists);
     const taskCount = countCalendarDayTasks(lists);
     const eventCount = lists.events.length;
-
 
     const previewItems = orderCalendarDayItemsForLimitedSlots(items)
         .slice(0, items.length >= CALENDAR_MONTH_PREVIEW_HIDDEN_AT ? 0 : CALENDAR_MONTH_PREVIEW_ITEMS);
@@ -766,7 +674,6 @@ export function getCalendarMonthCell(
         accessibilityLabel: getCalendarMonthCellAccessibilityLabel(date, { taskCount, eventCount }, options),
     };
 }
-
 
 export const getCalendarMonthPreviewTones = (item: CalendarDayItem) => {
     const projected = item.kind !== 'event' && isProjectedRecurringTask(item.task);
@@ -787,7 +694,6 @@ export const getCalendarMonthPreviewTones = (item: CalendarDayItem) => {
     };
 };
 
-
 export function getCalendarAllDayLane(items: readonly CalendarDayItem[], limit: number, expanded = false) {
     const all = orderCalendarDayItemsForLimitedSlots(items.filter(isCalendarAllDayItem));
     return {
@@ -796,14 +702,7 @@ export function getCalendarAllDayLane(items: readonly CalendarDayItem[], limit: 
     };
 }
 
-
 export const formatCalendarAllDayMore = (hiddenCount: number, t: Translate): string => `+${hiddenCount} ${t('calendar.more')}`;
-
-
-export const getCalendarWeekAllDayItems = (items: readonly CalendarDayItem[]): CalendarDayItem[] => (
-    getCalendarAllDayLane(items, CALENDAR_WEEK_ALL_DAY_ITEMS).items
-);
-
 
 export const getCalendarWeekAllDayTones = (item: CalendarDayItem) => {
     const projected = item.kind !== 'event' && isProjectedRecurringTask(item.task);
@@ -824,12 +723,10 @@ export const getCalendarWeekAllDayTones = (item: CalendarDayItem) => {
     };
 };
 
-
 export const getCalendarDayAllDayTones = (item: CalendarDayItem) => ({
     ...getCalendarWeekAllDayTones(item),
     disabled: item.kind === 'completed',
 });
-
 
 export function getCalendarScheduleItemText(
     item: CalendarDayItem,
@@ -880,7 +777,6 @@ export const getCalendarScheduleItemTones = (item: CalendarDayItem) => {
     };
 };
 
-
 export function getCalendarDetailsTaskRow(
     task: Task,
     kind: 'deadline' | 'scheduled',
@@ -907,7 +803,6 @@ export function getCalendarDetailsTaskRow(
         tones: { fill: (projected ? 'tint' : 'input') as CalendarTone, title: (projected ? 'tint' : 'text') as CalendarTone, dashed: projected },
     };
 }
-
 
 export const getCalendarDetailsEventRow = (
     event: ExternalCalendarEvent,
@@ -960,7 +855,6 @@ export type CalendarTimelineTask = {
 
     timeLabel: string;
 };
-
 
 export function getCalendarDayTimeline(options: {
     events: readonly ExternalCalendarEvent[];
@@ -1034,7 +928,6 @@ export type CalendarWeekTimedEntry =
     };
 type WithoutLayout<T> = T extends unknown ? Omit<T, 'layout'> : never;
 
-
 export function getCalendarWeekTimedEntries(options: {
     items: readonly CalendarDayItem[];
     dayStart: Date;
@@ -1085,7 +978,6 @@ export function getCalendarWeekTimedEntries(options: {
         : { ...entry, layout: layouts.get(`task:${entry.item.task.id}`) }));
 }
 
-
 export const getCalendarDayBounds = (date: Date): { dayStart: Date; dayEnd: Date } => {
     const dayStart = new Date(date);
     dayStart.setHours(CALENDAR_DAY_START_HOUR, 0, 0, 0);
@@ -1094,19 +986,16 @@ export const getCalendarDayBounds = (date: Date): { dayStart: Date; dayEnd: Date
     return { dayStart, dayEnd };
 };
 
-
 export const getCalendarNowMinutes = (now: Date): number | null => {
     const minutes = (now.getHours() - CALENDAR_DAY_START_HOUR) * 60 + now.getMinutes();
     if (minutes < 0 || minutes > CALENDAR_DAY_MINUTES) return null;
     return minutes;
 };
 
-
 export const snapCalendarTimelineMinutes = (rawMinutes: number): number => {
     const snappedMinutes = Math.round(rawMinutes / CALENDAR_SNAP_MINUTES) * CALENDAR_SNAP_MINUTES;
     return Math.max(0, Math.min(CALENDAR_DAY_MINUTES - CALENDAR_TAP_DURATION_MINUTES, snappedMinutes));
 };
-
 
 export const getCalendarPlanningTasks = (
     visibleTasks: readonly Task[],
@@ -1124,11 +1013,9 @@ const matchingTitles = (tasks: readonly Task[], query: string, limit: number): T
     return tasks.filter((task) => !needle || task.title.toLowerCase().includes(needle)).slice(0, limit);
 };
 
-
 export const getCalendarSearchResults = (schedulableTasks: readonly Task[], query: string): Task[] => (
     query.trim() ? matchingTitles(schedulableTasks, query, CALENDAR_SEARCH_LIMIT) : []
 );
-
 
 export const getCalendarComposerCandidates = (schedulableTasks: readonly Task[], query: string): Task[] => (
     matchingTitles(schedulableTasks, query, CALENDAR_COMPOSER_CANDIDATE_LIMIT)
@@ -1141,7 +1028,6 @@ type SlotOptions = {
     excludeTaskId?: string;
     now?: Date;
 };
-
 
 export const findCalendarFreeSlot = (day: Date, durationMinutes: number, options: SlotOptions): Date | null => findFreeSlotForDay({
     day,
@@ -1156,7 +1042,6 @@ export const findCalendarFreeSlot = (day: Date, durationMinutes: number, options
     timeEstimatesEnabled: options.timeEstimatesEnabled,
 });
 
-
 export const isCalendarSlotFree = (day: Date, startTime: Date, durationMinutes: number, options: SlotOptions): boolean => isSlotFreeForDay({
     day,
     dayEndHour: CALENDAR_DAY_END_HOUR,
@@ -1170,12 +1055,10 @@ export const isCalendarSlotFree = (day: Date, startTime: Date, durationMinutes: 
     timeEstimatesEnabled: options.timeEstimatesEnabled,
 });
 
-
 export const getCalendarScheduleActionLabel = (slot: Date | null, durationMinutes: number, options: { t: Translate; formatDate: DateFormatter }): string => {
     const slotLabel = slot ? formatCalendarTimeRange(slot, durationMinutes, options.formatDate) : null;
     return slotLabel ? `${options.t('calendar.scheduleAction')} · ${slotLabel}` : options.t('calendar.scheduleAction');
 };
-
 
 export type CalendarViewComposerState = CalendarComposerState & {
     date: Date;
@@ -1197,24 +1080,20 @@ export const isCalendarComposerSaveDisabled = (composer: CalendarComposerState |
     composer ? (composer.mode === 'new' ? !composer.title.trim() : !composer.selectedTaskId) : true
 );
 
-
 export const getCalendarComposerPlaceholders = (formatDate: DateFormatter) => ({
     start: formatDate(new Date(2000, 0, 1, 9, 0), 'p', '09:00'),
     end: formatDate(new Date(2000, 0, 1, 9, 30), 'p', '09:30'),
 });
 
-
 export const formatCalendarComposerClockValue = (value: string, date: Date | null, formatDate: DateFormatter): string => (
     date && value === formatCalendarTimeInputValue(date) ? formatDate(date, 'p', value) : value
 );
-
 
 export type CalendarSheetButton<Id extends string> = { id: Id; label: string; style: 'default' | 'destructive' | 'cancel' };
 
 export type CalendarTaskSheet =
     | { kind: 'projected'; title: string; message: string; buttons: CalendarSheetButton<'ok'>[] }
     | { kind: 'actions'; title: string; buttons: CalendarSheetButton<'edit' | 'unschedule' | 'done' | 'delete' | 'cancel'>[] };
-
 
 export function getCalendarTaskSheet(task: Task, t: Translate): CalendarTaskSheet {
     if (isProjectedRecurringTask(task)) {
@@ -1237,7 +1116,6 @@ export function getCalendarTaskSheet(task: Task, t: Translate): CalendarTaskShee
     return { kind: 'actions', title: task.title, buttons };
 }
 
-
 export function getCalendarEventSheet(event: ExternalCalendarEvent, options: { canOpen: boolean; t: Translate }) {
     const { t } = options;
     const buttons: CalendarSheetButton<'createTask' | 'openInCalendar' | 'cancel'>[] = [
@@ -1247,7 +1125,6 @@ export function getCalendarEventSheet(event: ExternalCalendarEvent, options: { c
     buttons.push({ id: 'cancel', label: t('common.cancel'), style: 'cancel' });
     return { title: event.title || t('calendar.eventFallbackTitle'), buttons };
 }
-
 
 export const CALENDAR_DONE_UPDATES: Readonly<Partial<Task>> = { status: 'done', isFocusedToday: false };
 
@@ -1263,7 +1140,6 @@ export const getCalendarToasts = (t: Translate) => ({
     cannotOpenEvent: { tone: 'info', title: t('calendar.cannotOpenEventTitle'), message: t('calendar.openUnsupported'), durationMs: 3600 } as CalendarToast,
     openEventFailed: { tone: 'warning', title: t('calendar.cannotOpenEventTitle'), message: t('calendar.openFromCalendarApp'), durationMs: 4200 } as CalendarToast,
 });
-
 
 export function planCalendarTaskMove(options: {
     taskId: string;
@@ -1281,7 +1157,6 @@ export function planCalendarTaskMove(options: {
     return { kind: 'move', updates: { startTime: nextStart.toISOString() } };
 }
 
-
 export const getCalendarMovedStart = (dayStartMs: number, startMinutes: number, currentStart?: Date | null): Date => {
     const start = new Date(dayStartMs);
     if (currentStart && calendarDateKey(currentStart) === calendarDateKey(start)
@@ -1290,7 +1165,6 @@ export const getCalendarMovedStart = (dayStartMs: number, startMinutes: number, 
     start.setHours(0, startMinutes, 0, 0);
     return start;
 };
-
 
 export function planCalendarEventTask(event: ExternalCalendarEvent, options: { calendarName?: string; t: Translate }) {
     const { initialProps, title } = buildCalendarEventTaskDraft(event, {

@@ -1,7 +1,5 @@
 import { tagResolver } from './tag-rules';
 
-
-
 import { isTaskVisibleInArea, projectMatchesAreaFilterSelection, resolveAreaFilterSelection, taskMatchesAreaFilterSelection } from './area-filter';
 import { TIME_ESTIMATE_FILTER_OPTIONS, TIME_ESTIMATE_OPTIONS } from './calendar-scheduling';
 import { hasTimeComponent, safeParseDueDate } from './date';
@@ -58,11 +56,9 @@ export function normalizeFocusGroupBy(value: unknown): FocusGroupBy {
     return FOCUS_GROUP_BY_OPTIONS.includes(value as FocusGroupBy) ? value as FocusGroupBy : 'none';
 }
 
-
 export function getFocusSortOptions(prioritiesEnabled: boolean): readonly SortField[] {
     return prioritiesEnabled ? FOCUS_SORT_OPTIONS : FOCUS_SORT_OPTIONS.filter((option) => option !== 'priority');
 }
-
 
 export function getFocusGroupByOptions(prioritiesEnabled: boolean): readonly FocusGroupBy[] {
     return prioritiesEnabled ? FOCUS_GROUP_BY_OPTIONS : FOCUS_GROUP_BY_OPTIONS.filter((option) => option !== 'priority');
@@ -95,16 +91,13 @@ export function getFocusGroupByLabel(groupBy: FocusGroupBy, t: Translate): strin
     }
 }
 
-
 export function selectFocusSavedFilters(savedFilters: readonly SavedFilter[] | undefined): SavedFilter[] {
     return normalizeSavedFilters(savedFilters).filter((filter) => filter.view === 'focus' && !filter.deletedAt);
 }
 
-
 export function getFocusFilterTokens(activeTasks: Task[], resolve?: (task: Task) => { tags: string[] }): string[] {
     return getUsedTaskTokens(activeTasks, (task) => [...(task.contexts ?? []), ...(resolve?.(task).tags ?? task.tags ?? [])], { includeAncestors: true });
 }
-
 
 export function getFocusProjectFilterOptions(
     activeTasks: readonly Task[],
@@ -128,13 +121,11 @@ export function getFocusProjectFilterOptions(
     ];
 }
 
-
 export function getFocusProjectFilterLabel(projectId: string, projectById: ReadonlyMap<string, Project>, t: Translate): string | undefined {
     return projectId === SAVED_FILTER_NO_PROJECT_ID
         ? tFallback(t, 'taskEdit.noProjectOption', 'No project')
         : projectById.get(projectId)?.title;
 }
-
 
 export function resolveFocusPerspective(input: {
     activeSavedFilter: SavedFilter | null;
@@ -154,12 +145,10 @@ export function resolveFocusPerspective(input: {
     });
 }
 
-
 export function planFocusSortChange(next: SortField, current: { effectiveSortBy: SortField; hasActiveSavedFilter: boolean }): { sortBy: SortField } | null {
     if (next === current.effectiveSortBy && !current.hasActiveSavedFilter) return null;
     return { sortBy: next };
 }
-
 
 export function planFocusGroupChange(
     next: FocusGroupBy,
@@ -169,11 +158,9 @@ export function planFocusGroupChange(
     return { settingsUpdate: { gtd: { ...(current.settings?.gtd ?? {}), focusGroupBy: next } } };
 }
 
-
 export function getFocusSaveFilterName(chipLabels: readonly string[], fallback: string): string {
     return chipLabels.slice(0, 3).join(' + ') || fallback;
 }
-
 
 export function planFocusFilterSave(input: {
     name: string;
@@ -200,7 +187,6 @@ export function planFocusFilterSave(input: {
     return { filter, savedFilters: [...(input.savedFilters ?? []), filter] };
 }
 
-
 export function planFocusFilterCriterionRemoval(input: {
     activeSavedFilter: SavedFilter | null;
     criterionId: string;
@@ -218,7 +204,6 @@ export function planFocusFilterCriterionRemoval(input: {
         }),
     };
 }
-
 
 export function planFocusFilterDelete(savedFilters: readonly SavedFilter[] | undefined, id: string, deletedAt?: string): { savedFilters: SavedFilter[] } {
     return { savedFilters: markSavedFilterDeleted(savedFilters, id, deletedAt) };
@@ -252,7 +237,6 @@ export type FocusAdvancedFilterChip = {
     label: string;
 };
 
-
 export function buildFocusAdvancedFilterChips(input: {
     activeSavedFilter: SavedFilter | null;
     criteria: FilterCriteria;
@@ -268,11 +252,9 @@ export function buildFocusAdvancedFilterChips(input: {
     }).filter((chip) => chip.id !== 'anyDateRange' && !chip.id.startsWith('excluded-project:')).map((chip) => ({ id: `advanced:${chip.id}`, criterionId: chip.id, label: chip.label }));
 }
 
-
 export function canReorderFocusTasks(input: { effectiveSortBy: SortField; hasActiveFilters: boolean; focusedCount: number }): boolean {
     return input.effectiveSortBy === DEFAULT_FOCUS_SORT_BY && !input.hasActiveFilters && input.focusedCount > 0;
 }
-
 
 export function mergeFocusReorderIds(currentIds: readonly string[], orderedIds: readonly string[]): string[] {
     const current = new Set(currentIds);
@@ -288,15 +270,6 @@ export function getFocusHiddenByAreaLabel(selection: FocusSelection, t: Translat
         : null;
 }
 
-
-export function reconcileFocusReorderOrder<T extends { id: string }>(draft: readonly T[], live: readonly T[]): T[] {
-    const byId = new Map(live.map((task) => [task.id, task] as const));
-    const kept = draft.filter((task) => byId.has(task.id)).map((task) => byId.get(task.id) as T);
-    const keptIds = new Set(kept.map((task) => task.id));
-    return [...kept, ...live.filter((task) => !keptIds.has(task.id))];
-}
-
-
 export function moveFocusReorderTask<T extends { id: string }>(order: readonly T[], taskId: string, offset: -1 | 1): T[] | null {
     const from = order.findIndex((task) => task.id === taskId);
     const to = from + offset;
@@ -308,7 +281,6 @@ export function moveFocusReorderTask<T extends { id: string }>(order: readonly T
     return next;
 }
 
-
 export function getFocusReorderPositionLabel(t: Translate, title: string, index: number, count: number): string {
     return formatI18nTemplate(tFallback(t, 'focus.reorderPosition', '{{title}}. Position {{position}} of {{count}}'), {
         title,
@@ -316,7 +288,6 @@ export function getFocusReorderPositionLabel(t: Translate, title: string, index:
         count,
     });
 }
-
 
 export function getFocusReorderSecondaryLabel(task: Task, projectById: ReadonlyMap<string, Project>, formatDate: FormatDate): string {
     const details: string[] = [];
@@ -327,7 +298,6 @@ export function getFocusReorderSecondaryLabel(task: Task, projectById: ReadonlyM
     return details.join(' · ');
 }
 
-
 export type FocusListTaskItem = { type: 'task'; task: Task; grouped: boolean; groupId?: string };
 export type FocusListGroupHeader = { type: 'groupHeader'; id: string; title: string; count: number; muted?: boolean; dotColor?: string; collapsed?: boolean };
 export type FocusListItem = FocusListTaskItem | FocusListGroupHeader;
@@ -335,7 +305,6 @@ export type FocusListItem = FocusListTaskItem | FocusListGroupHeader;
 const taskItems = (tasks: readonly Task[], grouped = false, groupId?: string): FocusListTaskItem[] => (
     tasks.map((task) => ({ type: 'task' as const, task, grouped, ...(groupId === undefined ? {} : { groupId }) }))
 );
-
 
 export function buildFocusScheduleItems(split: { ready: Task[]; laterToday: Task[] }, t: Translate, collapsedGroupIds?: ReadonlySet<string>): FocusListItem[] {
     const collapsed = collapsedGroupIds?.has('focus:schedule:later-today') === true;
@@ -356,7 +325,6 @@ export function buildFocusScheduleItems(split: { ready: Task[]; laterToday: Task
             : []),
     ];
 }
-
 
 export function buildFocusNextItems(input: {
     settings?: AppSettings;
@@ -392,14 +360,12 @@ export function buildFocusNextItems(input: {
     ]);
 }
 
-
 export function getFocusEmptyState(input: { hasActiveFilters: boolean; hasAnyTasks: boolean; t: Translate }): { title: string; subtitle: string } {
     const { t } = input;
     return input.hasActiveFilters
         ? { title: tFallback(t, 'filters.noMatch', 'No tasks match these filters.'), subtitle: tFallback(t, 'filters.label', 'Filters') }
         : { title: t('agenda.allClear'), subtitle: input.hasAnyTasks ? t('agenda.noTasks') : t('agenda.emptyStart') };
 }
-
 
 export type FocusControlState = {
 
@@ -436,7 +402,6 @@ export type ResolvedFocusFilter = {
     showTagMatchMode: boolean;
 };
 
-
 export function resolveFocusFilterState(
     input: FocusControlState,
     options: {
@@ -467,7 +432,6 @@ export function resolveFocusFilterState(
         anyDateRange: state.anyDateRange,
     }), ...input.preservedCriteria };
 
-
     const criteria: FilterCriteria = {
         ...(activeSavedFilter?.criteria ?? currentCriteria),
         ...(visibility.priority ? {} : { priority: undefined }),
@@ -493,7 +457,6 @@ export function resolveFocusFilterState(
     };
 }
 
-
 export type FocusControlEdit =
 
     | { type: 'filter'; edit: ListFilterEdit }
@@ -502,7 +465,6 @@ export type FocusControlEdit =
 
     | { type: 'applySavedFilter'; id: string }
     | { type: 'removePreservedCriterion'; criterionId: string };
-
 
 export function applyFocusSavedFilter(state: FocusControlState, filter: SavedFilter): FocusControlState {
     const selections = selectionsFromCriteria(filter.criteria);
@@ -527,7 +489,6 @@ export function applyFocusSavedFilter(state: FocusControlState, filter: SavedFil
         sortBy: filter.sortBy ?? DEFAULT_FOCUS_SORT_BY,
     };
 }
-
 
 export function applyFocusControlEdit(
     resolved: Pick<ResolvedFocusFilter, 'state' | 'activeSavedFilter'> & { effectiveSortBy: SortField },
@@ -614,7 +575,6 @@ export type FocusControlsModel = {
     areaById: Map<string, Area>;
     projectById: Map<string, Project>;
 };
-
 
 export function buildFocusControlsModel(input: {
     state: FocusControlState;

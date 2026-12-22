@@ -1,5 +1,3 @@
-
-export { archiveRestoreEffect, archiveRestoreScope } from './store-tasks';
 import { type FocusDateProjection } from './task-utils';
 import type { Area, Project, Section, Task } from './types';
 

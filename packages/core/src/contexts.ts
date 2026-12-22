@@ -1,6 +1,3 @@
-
-
-
 export const LOCATION_CONTEXTS = [
     '@home',
     '@work',
@@ -11,7 +8,6 @@ export const LOCATION_CONTEXTS = [
     '@anywhere',
 ] as const;
 
-
 export const ENERGY_CONTEXTS = [
     '#focused',
     '#lowenergy',
@@ -19,17 +15,10 @@ export const ENERGY_CONTEXTS = [
     '#routine',
 ] as const;
 
-
 export const PRESET_CONTEXTS = [
     ...LOCATION_CONTEXTS,
     ...ENERGY_CONTEXTS,
 ] as const;
-
-
-export type LocationContext = typeof LOCATION_CONTEXTS[number];
-export type EnergyContext = typeof ENERGY_CONTEXTS[number];
-export type PresetContext = typeof PRESET_CONTEXTS[number];
-
 
 export const PRESET_TAGS = [
     '#creative',
@@ -38,4 +27,3 @@ export const PRESET_TAGS = [
     '#routine',
 ] as const;
 
-export type PresetTag = typeof PRESET_TAGS[number];

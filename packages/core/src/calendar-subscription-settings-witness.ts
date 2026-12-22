@@ -9,7 +9,6 @@ import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
 import type { ExternalCalendarSubscription } from './ics';
 import type { AppSettings } from './types';
 import { deterministicHash128Hex } from './uuid';
-import { calendarSubscriptionModules } from './store-calendar-subscription-modules';
 
 export type CalendarSubscriptionSettingEdit = Extract<NativeCalendarSettingsEdit, { type: 'feed' | 'removeFeed' }>;
 export type CalendarSubscriptionSettingWitness = {
@@ -50,7 +49,6 @@ export const readCalendarSubscriptionSettingWitness = (value: unknown): Calendar
     return detach(value);
 };
 
-
 export function calendarSubscriptionSettingSource(settings: AppSettings, legacyRaw: string | null): CalendarSubscriptionSettingSource | null {
     try {
         const present = own(settings, 'externalCalendars');
@@ -88,7 +86,6 @@ export function calendarSubscriptionSettingSource(settings: AppSettings, legacyR
     } catch { return null; }
 }
 
-
 export function planCalendarSubscriptionSetting(feeds: readonly ExternalCalendarSubscription[], edit: CalendarSubscriptionSettingEdit)
     : { changed: boolean; feeds: ExternalCalendarSubscription[] } | null {
     const matches = feeds.filter((feed) => feed.id === edit.feedId);
@@ -104,4 +101,3 @@ export function planCalendarSubscriptionSetting(feeds: readonly ExternalCalendar
     return next ? { changed: true, feeds: next } : null;
 }
 
-calendarSubscriptionModules.setting = { source: calendarSubscriptionSettingSource, plan: planCalendarSubscriptionSetting };

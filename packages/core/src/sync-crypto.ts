@@ -1,6 +1,3 @@
-
-
-
 import { argon2idAsync } from '@noble/hashes/argon2.js';
 
 const MAGIC = new Uint8Array([0x4d, 0x57, 0x45, 0x4e, 0x43, 0x31]);
@@ -13,7 +10,6 @@ const NONCE_LEN = 12;
 const GCM_TAG_LEN = 16;
 const KEY_LEN = 32;
 
-
 export function encryptedSyncArtifactByteLength(plaintextByteLength: number): number {
     if (!Number.isSafeInteger(plaintextByteLength) || plaintextByteLength < 0
         || plaintextByteLength > Number.MAX_SAFE_INTEGER - HEADER_LEN - GCM_TAG_LEN) {
@@ -22,13 +18,11 @@ export function encryptedSyncArtifactByteLength(plaintextByteLength: number): nu
     return HEADER_LEN + plaintextByteLength + GCM_TAG_LEN;
 }
 
-
 const KDF_COST_CEILING_M_KIB = 262144;
 const KDF_COST_CEILING_T = 16;
 const KDF_COST_CEILING_P = 8;
 
 export type SyncCryptoKdfParams = { mKib: number; t: number; p: number };
-
 
 export const SYNC_CRYPTO_DEFAULT_KDF_PARAMS: SyncCryptoKdfParams = { mKib: 19456, t: 2, p: 1 };
 
@@ -41,7 +35,6 @@ export type SyncCryptoPrimitives = {
     randomBytes(n: number): Uint8Array;
 };
 
-
 export class SyncCryptoAuthError extends Error {
     constructor(message = 'wrong passphrase or corrupted data') {
         super(message);
@@ -49,14 +42,12 @@ export class SyncCryptoAuthError extends Error {
     }
 }
 
-
 export class SyncCryptoUnsupportedError extends Error {
     constructor(message: string) {
         super(message);
         this.name = 'SyncCryptoUnsupportedError';
     }
 }
-
 
 function toArrayBufferView(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
     const buffer = new ArrayBuffer(bytes.byteLength);
@@ -117,7 +108,6 @@ function artifactAuthenticatedData(header: Uint8Array, context: SyncArtifactCont
     return aad;
 }
 
-
 export const syncPassphraseBytes = (passphrase: string): Uint8Array => new TextEncoder().encode(passphrase.normalize('NFC'));
 
 export async function deriveSyncKeyMaterial(
@@ -131,7 +121,6 @@ export async function deriveSyncKeyMaterial(
     try {
         key = await prims.argon2id(passBytes, salt, params, KEY_LEN);
     } catch (err) {
-
 
         throw new SyncCryptoUnsupportedError(
             `invalid Argon2id parameters: ${err instanceof Error ? err.message : String(err)}`,
@@ -158,7 +147,6 @@ function writeU64LE(bytes: Uint8Array, offset: number, value: bigint): void {
 
 const U32_MAX = 0xffffffff;
 
-
 function isValidKdfParams(params: SyncCryptoKdfParams): boolean {
     return (
         Number.isInteger(params.mKib) &&
@@ -172,9 +160,6 @@ function isValidKdfParams(params: SyncCryptoKdfParams): boolean {
         params.p <= 0xff
     );
 }
-
-
-export const SYNC_ARTIFACT_MAGIC_TEXT = String.fromCharCode(...MAGIC);
 
 function hasMagic(bytes: Uint8Array): boolean {
     if (bytes.length < MAGIC.length) return false;
@@ -193,7 +178,6 @@ export type ParsedHeaderFields = {
     nonce: Uint8Array;
     ciphertextLen: number;
 };
-
 
 function parseHeader(bytes: Uint8Array): ParsedHeaderFields {
     if (bytes.length < HEADER_LEN) {
@@ -237,7 +221,6 @@ export type SyncArtifactInspection =
     | { kind: 'unsupported'; reason: string }
     | { kind: 'plaintext' };
 
-
 export function inspectSyncArtifact(bytes: Uint8Array): SyncArtifactInspection {
     if (!hasMagic(bytes)) return { kind: 'plaintext' };
     try {
@@ -256,14 +239,12 @@ export async function encryptSyncArtifact(
 ): Promise<Uint8Array> {
     if (material.key.length !== KEY_LEN) {
 
-
         throw new SyncCryptoUnsupportedError(`sync key material key must be ${KEY_LEN} bytes`);
     }
     if (material.salt.length !== SALT_LEN) {
         throw new SyncCryptoUnsupportedError(`sync key material salt must be ${SALT_LEN} bytes`);
     }
     if (!isValidKdfParams(material.params)) {
-
 
         throw new SyncCryptoUnsupportedError('sync key material params do not fit the MWENC1 header fields');
     }

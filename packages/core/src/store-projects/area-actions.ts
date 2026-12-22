@@ -1,7 +1,6 @@
 import { DEFAULT_PROJECT_COLOR } from '../color-constants';
 import { ensureDeviceId, getNextDataChangeAt, nextRevision, persist, replaceEntitiesInArray } from '../store-helpers';
 import { areaOrderIdsForIntent, sortAreasForOrderDisplay } from '../area-ordering';
-import { countLiveProjectsByArea } from '../area-project-usage';
 import { areaRenameEffect, planAreaColorChange, planAreaEditorSave, planAreaRename, sameAreaAdditionRow, selectAreaRenameScope } from '../area-rename';
 import { logInfo, logWarn } from '../logger';
 import { clearDerivedCache } from '../store-settings';
@@ -9,11 +8,9 @@ import { generateUUID as uuidv4 } from '../uuid';
 import { taskEditValuesEqual } from '../json-value-equality';
 import { normalizeTaskForLoad } from '../task-status';
 import { normalizeProjectLifecycleFields } from '../project-status';
-import { getPersistenceStatus, getStorageAdapter } from '../store';
-import { referenceBatchModules } from '../store-reference-batch-modules';
-import { rawReadTaskSnapshot, rawReadProjectSnapshot, rawReadAreaSnapshot } from '../sqlite-raw-snapshot';
+import { getPersistenceStatus } from '../store';
 import type { AppData } from '../types';
-import type { PreparedAreaAuthority, TaskStore, PreparedAreaColor, PreparedAreaCreate, PreparedAreaDelete, PreparedAreaOrder, PreparedTaskEditResult } from '../store-types';
+import type { PreparedAreaAuthority, TaskStore, PreparedAreaColor, PreparedAreaOrder, PreparedTaskEditResult } from '../store-types';
 import type { Area, AreaActions, Project, ProjectActionContext, Section, Task } from './shared';
 import { actionFail, actionOk, mutateEntities } from './shared';
 
@@ -32,15 +29,6 @@ export function planAreaDeletion(area: Area, projects: Project[], tasks: Task[],
             ? { ...task, areaId: undefined, updatedAt: now,
                 rev: nextRevision(task.rev), revBy: deviceId } : task),
     };
-}
-
-export function areaDeleteEffect(scope: PreparedAreaDelete['scope'], deviceId: string,
-    now: string, detachProjects = false, version: 1 | 2 = 2): PreparedAreaDelete['effect'] {
-    const planned = planAreaDeletion(scope.area, detachProjects ? scope.liveProjects : [], scope.tasks, deviceId, now, version);
-    return { area: { before: scope.area, after: planned.area },
-        tasks: scope.tasks.map((before, index) => ({ before, after: planned.tasks[index] })),
-        ...(detachProjects ? { projects: scope.liveProjects.map((before, index) =>
-            ({ before, after: planned.projects[index] })) } : {}) };
 }
 
 export function selectAreaOrderRows(activeAreas: Area[], orderedIds: string[]): Area[] {
@@ -154,35 +142,6 @@ export function planAreaAddition(rows: AreaAdditionRows, name: string, props: Pa
     return { kind: 'restored', area, rows: { areas, projects, sections, tasks } };
 }
 
-export function selectAreaAdditionScope(rows: AreaAdditionRows, area: Area | null): PreparedAreaCreate['scope'] {
-    if (!area) return { area: null, projects: [], sections: [], tasks: [] };
-    const projects = rows.projects.filter((project) => project.areaId === area.id);
-    const restoredProjectIds = new Set(projects.filter((project) => !project.deletedAt || project.deletedAt === area.deletedAt)
-        .map((project) => project.id));
-    return {
-        area,
-        projects,
-        sections: rows.sections.filter((section) => restoredProjectIds.has(section.projectId)),
-        tasks: rows.tasks.filter((task) => task.areaId === area.id
-            || Boolean(task.projectId && restoredProjectIds.has(task.projectId))),
-    };
-}
-
-export function areaAdditionEffect(scope: PreparedAreaCreate['scope'], planned: AreaAdditionRows, targetId: string): PreparedAreaCreate['effect'] {
-    const changed = <T extends { id: string }>(before: T[], after: T[]): Array<{ before: T; after: T }> => {
-        const byId = new Map(after.map((row) => [row.id, row]));
-        return before.flatMap((row) => {
-            const next = byId.get(row.id);
-            return next && JSON.stringify(row) !== JSON.stringify(next) ? [{ before: row, after: next }] : [];
-        });
-    };
-    const area = planned.areas.find((row) => row.id === targetId)!;
-    return { area: { before: scope.area, after: area },
-        projects: changed(scope.projects, planned.projects),
-        sections: changed(scope.sections, planned.sections),
-        tasks: changed(scope.tasks, planned.tasks) };
-}
-
 export { sameAreaAdditionRow } from '../area-rename';
 
 const areaAuthorityMatches = (state: TaskStore, authority: PreparedAreaAuthority) => {
@@ -233,53 +192,6 @@ export const createAreaActions = ({
             _allPeople: next.people ?? [], _allTasks: taskReference,
             settings: next.settings, lastDataChangeAt };
     };
-    const commitPreparedOrganizeDestinationCreate = async (
-        input: Parameters<TaskStore['commitPreparedInboxOrganizeDestinationCreate']>[0] | Parameters<TaskStore['commitPreparedProjectOrganizeDestinationCreate']>[0],
-        authority: PreparedAreaAuthority, family: typeof referenceBatchModules.inboxOrganizeCreate,
-        conflictMessage: string,
-    ): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: conflictMessage };
-        const adapter = getStorageAdapter();
-        await Promise.resolve();
-        const shared = referenceBatchModules.shared;
-        const checks = family?.(input);
-        if (!shared || !checks || getStorageAdapter() !== adapter
-            || !(adapter instanceof shared.NativeReceiptSqliteAdapter) || !adapter.concurrentWritesGuarded
-            || !checks.validateEnvelope()) return result;
-        const temporal = checks.temporal;
-        const captured = new Set([...input.scope.inbox.tasks, ...(input.scope.restoration?.tasks ?? [])].map(row => row.id));
-        const loadTask = temporal ? (row: Task) => captured.has(row.id)
-            ? shared.historyRowLoadProjection(row, input.preparedAt, temporal) : normalizeTaskForLoad(row) : undefined;
-        set(memory => {
-            if (!areaAuthorityMatches(memory, authority) || getStorageAdapter() !== adapter) return memory;
-            const durable = authority.snapshot;
-            try { if (!checks.authorityMatches(durable)) return memory; } catch { return memory; }
-            const bind = <T extends { id: string }>(rows: T[], pairs: { before: T | null; after: T }[],
-                snapshot: (row: T) => T | null): T[] | null => {
-                const current = new Map(rows.map(row => [row.id, row]));
-                const updates = new Map<string, T>(); const created: T[] = [];
-                for (const pair of pairs) {
-                    const id = pair.after.id; const before = current.get(id);
-                    if (updates.has(id) || (pair.before === null ? Boolean(before)
-                        : !before || pair.before.id !== id || !taskEditValuesEqual(snapshot(before), pair.before))) return null;
-                    updates.set(id, pair.after); if (pair.before === null) created.push(pair.after);
-                }
-                return [...rows.map(row => updates.get(row.id) ?? row), ...created];
-            };
-            const tasks = bind(durable.tasks, input.effect.tasks, rawReadTaskSnapshot);
-            const projects = bind(durable.projects, input.effect.projects, rawReadProjectSnapshot);
-            const sections = bind(durable.sections ?? [], input.effect.sections, row => row);
-            const areas = bind(durable.areas ?? [], input.effect.areas, rawReadAreaSnapshot);
-            if (!tasks || !projects || !sections || !areas) return memory;
-            const settings = input.deviceIdToInitialize ? { ...durable.settings, deviceId: input.deviceIdToInitialize } : durable.settings;
-            clearDerivedCache();
-            result = { success: true, id: input.result.id, outcome: 'applied' };
-            return persistPreparedArea(memory, durable, { ...durable, tasks, projects, sections,
-                areas: input.request.kind === 'area' ? areas.sort((a, b) => a.order - b.order) : areas, settings },
-            input.effect.tasks.flatMap(pair => pair.before ? [{ before: pair.before, after: pair.after }] : []), authority, loadTask);
-        });
-        return result;
-    };
     return ({
     addArea: async (name: string, initialProps?: Partial<Area>) => {
         if (typeof name !== 'string' || !name.trim()) return null;
@@ -313,58 +225,6 @@ export const createAreaActions = ({
             };
         });
         return area;
-    },
-
-    commitPreparedInboxOrganizeDestinationCreate: async (input, authority) =>
-        commitPreparedOrganizeDestinationCreate(input, authority, referenceBatchModules.inboxOrganizeCreate, 'Inbox destination creation conflicts with saved data'),
-    commitPreparedProjectOrganizeDestinationCreate: async (input, authority) =>
-        commitPreparedOrganizeDestinationCreate(input, authority, referenceBatchModules.projectOrganizeCreate, 'Project destination creation conflicts with saved data'),
-
-    commitPreparedAreaCreate: async (input, authority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict', error: 'Prepared Area conflicts with current data' };
-        set((memory) => {
-            if (!areaAuthorityMatches(memory, authority)) return memory;
-            const durable = authority.snapshot;
-            const state = areaDurableState(memory, durable);
-            const rows = { areas: state._allAreas, projects: state._allProjects,
-                sections: state._allSections, tasks: state._allTasks };
-            const { effect, request } = input;
-            const target = rows.areas.find((area) => area.id === request.expectedAreaId);
-            const after = target && (!input.deviceIdToInitialize || state.settings.deviceId === input.deviceIdToInitialize)
-                && sameAreaAdditionRow.area(target, effect.area.after)
-                && effect.projects.every(({ after: row }) => {
-                    const current = rows.projects.find((item) => item.id === row.id);
-                    return current && sameAreaAdditionRow.project(current, row);
-                })
-                && effect.sections.every(({ after: row }) => {
-                    const current = rows.sections.find((item) => item.id === row.id);
-                    return current && sameAreaAdditionRow.section(current, row);
-                })
-                && effect.tasks.every(({ after: row }) => {
-                    const current = rows.tasks.find((item) => item.id === row.id);
-                    return current && sameAreaAdditionRow.task(current, row);
-                });
-
-            if (after) { result = { success: true, id: target!.id, outcome: 'replayed' }; return memory; }
-            if ((input.kind === 'fresh' && target) || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)) return memory;
-            const orderMax = rows.areas.reduce((max, area) => Math.max(max, Number.isFinite(area.order) ? area.order : -1), -1);
-            if (orderMax !== input.orderMax) return memory;
-            const selected = input.kind === 'restored' ? rows.areas.find((area) => area.id === request.expectedAreaId) ?? null : null;
-            const scope = selectAreaAdditionScope(rows, selected);
-            if (!taskEditValuesEqual(scope, input.scope)) return memory;
-            const planned = planAreaAddition(rows, request.name, { color: request.color }, request.requestId,
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.restoreAt, input.updateAt, input.version ?? 1);
-            if (!planned || planned.kind !== input.kind || planned.area.id !== request.expectedAreaId
-                || !taskEditValuesEqual(areaAdditionEffect(scope, planned.rows, request.expectedAreaId), effect)) return memory;
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            if (planned.kind === 'restored') clearDerivedCache();
-            result = { success: true, id: planned.area.id, outcome: 'applied' };
-            return persistPreparedArea(memory, durable, { ...durable, areas: planned.rows.areas,
-                projects: planned.rows.projects, sections: planned.rows.sections, tasks: planned.rows.tasks, settings }, effect.tasks, authority);
-        });
-        return result;
     },
 
     commitPreparedAreaColor: async (input): Promise<PreparedTaskEditResult> => {
@@ -659,68 +519,6 @@ export const createAreaActions = ({
             });
         }
         return actionOk();
-    },
-
-    commitPreparedAreaDelete: async (input, authority): Promise<PreparedTaskEditResult> => {
-        let result: PreparedTaskEditResult = { success: false, reason: 'conflict',
-            error: 'Prepared Area delete conflicts with current data' };
-        set((memory) => {
-            if (!areaAuthorityMatches(memory, authority)) return memory;
-            const durable = authority.snapshot;
-            const state = areaDurableState(memory, durable);
-            const { scope, effect, request } = input;
-            const target = state._allAreas.find((row) => row.id === request.areaId);
-            const currentTasksById = new Map(state._allTasks.map((task) => [task.id, task]));
-            const currentProjectsById = new Map(state._allProjects.map((project) => [project.id, project]));
-            const completeAfter = target && (!input.deviceIdToInitialize
-                || state.settings.deviceId === input.deviceIdToInitialize)
-                && sameAreaAdditionRow.area(target, effect.area.after)
-                && (effect.projects ?? []).every(({ after }) => {
-                    const current = currentProjectsById.get(after.id);
-                    return current && sameAreaAdditionRow.project(current, after);
-                })
-                && effect.tasks.every(({ after }) => {
-                    const current = currentTasksById.get(after.id);
-                    return current && sameAreaAdditionRow.task(current, after);
-                });
-            if (completeAfter) {
-                result = { success: true, id: request.areaId, outcome: 'replayed' };
-                return memory;
-            }
-            if (!target || target.deletedAt || (state.settings.deviceId ?? null) !== input.deviceIdBefore
-                || (input.deviceIdBefore === null ? !input.deviceIdToInitialize : input.deviceIdToInitialize !== null)
-                || !sameAreaAdditionRow.area(target, scope.area)
-                || (!request.detachProjects && countLiveProjectsByArea(state._allProjects).has(request.areaId))) return memory;
-            const linkedProjects = state._allProjects.filter((project) =>
-                project.areaId === request.areaId && !project.deletedAt);
-            const beforeProjects = new Map(scope.liveProjects.map((project) => [project.id, project]));
-            if (linkedProjects.length !== scope.liveProjects.length || linkedProjects.some((project) => {
-                const before = beforeProjects.get(project.id);
-                return !before || !sameAreaAdditionRow.project(project, before);
-            })) return memory;
-            const linkedTasks = state._allTasks.filter((task) => task.areaId === request.areaId);
-            const beforeTasks = new Map(scope.tasks.map((task) => [task.id, task]));
-            if (linkedTasks.length !== scope.tasks.length || linkedTasks.some((task) => {
-                const before = beforeTasks.get(task.id);
-                return !before || !sameAreaAdditionRow.task(task, before);
-            })) return memory;
-            const planned = areaDeleteEffect({ area: target, tasks: linkedTasks, liveProjects: linkedProjects },
-                input.deviceIdBefore ?? input.deviceIdToInitialize!, input.updateAt, request.detachProjects, input.version ?? 1);
-            if (!taskEditValuesEqual(planned, effect)) return memory;
-            const nextAreas = state._allAreas.map((row) => row.id === request.areaId ? planned.area.after : row)
-                .sort((left, right) => left.order - right.order);
-            const changedTasks = new Map(planned.tasks.map(({ after }) => [after.id, after]));
-            const nextTasks = state._allTasks.map((task) => changedTasks.get(task.id) ?? task);
-            const changedProjects = new Map((planned.projects ?? []).map(({ after }) => [after.id, after]));
-            const nextProjects = state._allProjects.map((project) => changedProjects.get(project.id) ?? project);
-            const settings = input.deviceIdToInitialize
-                ? { ...state.settings, deviceId: input.deviceIdToInitialize } : state.settings;
-            clearDerivedCache();
-            result = { success: true, id: request.areaId, outcome: 'applied' };
-            return persistPreparedArea(memory, durable, { ...durable, areas: nextAreas,
-                projects: nextProjects, tasks: nextTasks, settings }, effect.tasks, authority);
-        });
-        return result;
     },
 
     deleteArea: async (id: string) => {

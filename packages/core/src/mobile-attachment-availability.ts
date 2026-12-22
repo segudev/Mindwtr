@@ -5,8 +5,8 @@ import { reportProgress, validateAttachmentHash } from './attachment-transfer';
 import { cloudGetFile } from './cloud';
 import { withRetry } from './retry-utils';
 import { getErrorStatus } from './sync-runtime-utils';
-import {  SYNC_BACKEND_KEY, SYNC_PATH_KEY, type SyncKeyValueStoragePort } from './sync-storage-keys';
-import { getMobileCloudRequestOptions,  } from './mobile-sync-utils';
+import { SYNC_BACKEND_KEY, SYNC_PATH_KEY, type SyncKeyValueStoragePort } from './sync-storage-keys';
+import { getMobileCloudRequestOptions, } from './mobile-sync-utils';
 import { isHttpAttachmentUri, type MobileAttachmentFiles } from './mobile-attachment-files';
 import { assertAttachmentSyncNotAborted, type MobileAttachmentCommon, type PreparedAttachmentDownloadBytes } from './mobile-attachment-common';
 import type { MobileSyncEncryptionPort } from './mobile-sync-service';
@@ -365,7 +365,7 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
   const ensureAttachmentAvailableDetailed = async (
     attachment: Attachment,
   ): Promise<AttachmentAvailabilityOutcome> => {
-    
+
     if (attachment.kind !== 'file') return { status: 'available', attachment };
     const identity = getAttachmentDownloadIdentity(attachment);
     const existing = downloadLocks.get(identity);
@@ -384,11 +384,6 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
     } finally {
       downloadLocks.delete(identity);
     }
-  };
-
-  const ensureAttachmentAvailable = async (attachment: Attachment): Promise<Attachment | null> => {
-    const outcome = await ensureAttachmentAvailableDetailed(attachment);
-    return outcome.status === 'available' ? outcome.attachment : null;
   };
 
   const prepareAttachmentAvailableDetailed = prepareAttachmentDownloadBytes ? async (
@@ -415,9 +410,8 @@ export const createMobileAttachmentAvailability = (host: MobileAttachmentAvailab
 
   return {
     ensureAttachmentAvailableDetailed,
-    ensureAttachmentAvailable,
+
     ...(prepareAttachmentAvailableDetailed ? { prepareAttachmentAvailableDetailed } : {}),
   };
 };
 
-export type MobileAttachmentAvailability = ReturnType<typeof createMobileAttachmentAvailability>;

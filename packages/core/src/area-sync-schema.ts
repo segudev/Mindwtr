@@ -29,16 +29,13 @@ type AreaSyncSchemaFixture = {
 
 const schema = schemaFixture as AreaSyncSchemaFixture;
 
-export const AREA_SYNC_SCHEMA_VERSION = schema.schemaVersion;
 export const AREA_SYNC_FIELD_SCHEMA: readonly AreaSyncFieldSpec[] = schema.fields;
 export const AREA_SYNC_SCHEMA_FIXTURE: Area = schema.fixture;
-
 
 const AREA_SQLITE_COLUMN_ENTRIES = deriveSqliteColumnEntries(AREA_SYNC_FIELD_SCHEMA, 'area-sync-schema');
 
 export const AREA_SQLITE_COLUMNS: readonly string[] = sqliteColumnsFromEntries(AREA_SQLITE_COLUMN_ENTRIES);
 export const AREA_SQLITE_MIGRATION_COLUMNS = sqliteMigrationColumnsFromEntries(AREA_SQLITE_COLUMN_ENTRIES, 'areas');
-
 
 const areaColumnValues = (area: Area, nowIso: string): Record<string, unknown> => {
     const createdAt = area.createdAt ?? area.updatedAt ?? nowIso;

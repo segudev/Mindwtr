@@ -6,16 +6,13 @@ import {
 import { normalizeClockTimeInput, safeFormatDate, safeParseDate, type DateFormattingConfig, type DateFormatter } from './date';
 import { tFallback } from './i18n';
 import { getPersonOptionNames, getPersonSuggestionNames } from './people';
-import { filterProjectsBySelectedArea, getProjectChoiceState, groupProjectsForPicker } from './project-utils';
+import { filterProjectsBySelectedArea, groupProjectsForPicker } from './project-utils';
 import { formatRecurrenceLabel, parseRRuleString } from './recurrence';
 import { REFERENCE_HIDDEN_TASK_FIELDS } from './reference';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { getTaskEditorDateIssueLabel } from './task-date-coherence';
-import { buildTaskMovePatch, type TaskMoveDestination } from './task-container-rules';
+
 import {
-    areDraftAttachmentsDirty,
-    createTaskDraft,
-    isTaskDraftDirty,
     setTaskDraftField,
     TASK_DRAFT_FIELD_KEYS,
     taskDraftToChangedUpdatePatch,
@@ -78,7 +75,6 @@ import type {
     ViewSectionIds,
 } from './types';
 
-
 export const TASK_EDITOR_STATUS_OPTIONS: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'done', 'reference'];
 export const TASK_EDITOR_PRIORITY_OPTIONS: TaskPriority[] = ['low', 'medium', 'high', 'urgent'];
 export const TASK_EDITOR_ENERGY_LEVEL_OPTIONS: TaskEnergyLevel[] = ['low', 'medium', 'high'];
@@ -92,7 +88,6 @@ export const TASK_EDITOR_RECURRENCE_OPTIONS: ReadonlyArray<{ value: RecurrenceRu
 
 const REFERENCE_HIDDEN_FIELDS = new Set<TaskEditorFieldId>(REFERENCE_HIDDEN_TASK_FIELDS);
 
-
 export function getTaskEditorProjectSections(sections: readonly Section[], projectId: string | undefined): Section[] {
     if (!projectId) return [];
     return sections
@@ -105,7 +100,6 @@ export function getTaskEditorProjectSections(sections: readonly Section[], proje
         });
 }
 
-
 export function getTaskEditorTimeEstimateValues(current: TimeEstimate | '' | undefined): Array<TimeEstimate | ''> {
     return ['', ...resolveTimeEstimateOptions(current && !isCustomTimeEstimate(current) ? current : undefined)];
 }
@@ -116,7 +110,6 @@ export function getTaskEditorDailyInterval(rule: RecurrenceRule | '' | undefined
     return parsed.interval && parsed.interval > 0 ? parsed.interval : 1;
 }
 
-
 export function getTaskEditorMonthlyAnchorSource(task: Task | null, draft: TaskDraft | null): string | undefined {
     return draft ? draft.dueDate || draft.startTime : task?.dueDate || task?.startTime;
 }
@@ -124,7 +117,6 @@ export function getTaskEditorMonthlyAnchorSource(task: Task | null, draft: TaskD
 export function resolveTaskEditorMonthlyAnchorDate(source: string | undefined, now: Date = new Date()): Date {
     return safeParseDate(source) ?? now;
 }
-
 
 export function getTaskEditorMonthlyPattern(
     rule: RecurrenceRule | '' | undefined,
@@ -135,7 +127,6 @@ export function getTaskEditorMonthlyPattern(
     const parsed = parseRRuleString(rrule);
     const hasByDay = Boolean(parsed.byDay?.length);
     const hasByMonthDay = parsed.byMonthDay && parsed.byMonthDay.length > 0;
-
 
     const isCustomDay = hasByMonthDay
         && (parsed.byMonthDay!.length > 1 || parsed.byMonthDay![0] !== anchorDate.getDate());
@@ -164,7 +155,6 @@ export type TaskEditorFieldLayout = {
     showStatusField: boolean;
 };
 
-
 export function getTaskEditorFieldLayout(input: TaskEditorFieldLayoutInput): TaskEditorFieldLayout {
     const { task, draft, taskEditor, prioritiesEnabled, timeEstimatesEnabled } = input;
     const disabledFields = new Set<TaskEditorFieldId>();
@@ -191,7 +181,6 @@ export function getTaskEditorFieldLayout(input: TaskEditorFieldLayoutInput): Tas
 
     const editStatus = draft?.status ?? task?.status;
     const isReference = editStatus === 'reference';
-
 
     const hasPersistedDefaults = isPersistedDefaultTaskEditorHidden(taskEditor);
     const isAssignedToExplicitlyHidden = !hasPersistedDefaults && (taskEditor?.hidden?.includes('assignedTo') ?? false);
@@ -253,7 +242,6 @@ export function getTaskEditorFieldLayout(input: TaskEditorFieldLayoutInput): Tas
     };
 }
 
-
 export function countTaskEditorFilledFields(
     fieldIds: readonly TaskEditorFieldId[],
     { draft, checklist, attachments }: {
@@ -286,30 +274,15 @@ export function countTaskEditorFilledFields(
     }).length;
 }
 
-
 export type TaskEditDraft = {
     draft: TaskDraft;
     checklist: Task['checklist'];
     attachments: Attachment[] | undefined;
 };
 
-export function createTaskEditDraft(task: Task): TaskEditDraft {
-    return {
-        draft: createTaskDraft(task),
-        checklist: task.checklist,
-        attachments: task.attachments,
-    };
-}
-
 const areChecklistsDirty = (state: TaskEditDraft, task: Task) => (
     JSON.stringify(state.checklist ?? null) !== JSON.stringify(task.checklist ?? null)
 );
-
-export function isTaskEditDraftDirty(state: TaskEditDraft, task: Task): boolean {
-    return isTaskDraftDirty(state.draft, task)
-        || areChecklistsDirty(state, task)
-        || areDraftAttachmentsDirty(state.attachments, task);
-}
 
 export type TaskEditDraftOverrides = {
     title?: string;
@@ -331,7 +304,6 @@ const applyDraftOverrides = (
     return draft === state.draft ? state : { ...state, draft };
 };
 
-
 export function buildTaskEditUpdatePatch(
     state: TaskEditDraft,
     task: Task,
@@ -343,7 +315,6 @@ export function buildTaskEditUpdatePatch(
     });
     if (!narrowed) return null;
 
-
     const cleanedChecklist = finalState.checklist?.filter((item) => item.title.trim() !== '');
     const bothEmpty = (cleanedChecklist?.length ?? 0) === 0 && (task.checklist?.length ?? 0) === 0;
     if (!bothEmpty && areChecklistsDirty({ ...finalState, checklist: cleanedChecklist }, task)) {
@@ -351,7 +322,6 @@ export function buildTaskEditUpdatePatch(
     }
     return narrowed;
 }
-
 
 export function clearInvalidTaskDraftSection(
     draft: TaskDraft,
@@ -364,12 +334,10 @@ export function clearInvalidTaskDraftSection(
     return isValid ? draft : setTaskDraftField(draft, 'sectionId', '');
 }
 
-
 const DRAFT_APPLY_ORDER: TaskDraftField[] = [
     'status',
     ...TASK_DRAFT_FIELD_KEYS.filter((field) => field !== 'status'),
 ];
-
 
 export function applyTaskDraftPatch(draft: TaskDraft, patch: Partial<TaskDraft>): TaskDraft {
     let next = draft;
@@ -380,7 +348,6 @@ export function applyTaskDraftPatch(draft: TaskDraft, patch: Partial<TaskDraft>)
     }
     return next;
 }
-
 
 export function getTaskEditorBackdatedCompletionStart(
     task: Pick<Task, 'status' | 'updatedAt'>,
@@ -393,7 +360,6 @@ export function getTaskEditorBackdatedCompletionStart(
         initialTimeSpentMinutes: normalizeTimeSpentMinutes(draft.timeSpentMinutes) ?? null,
     };
 }
-
 
 export function resolveTaskEditorBackdatedCompletion(input: {
     completedAt: string;
@@ -410,11 +376,9 @@ export function resolveTaskEditorBackdatedCompletion(input: {
     };
 }
 
-
 export const TASK_EDITOR_QUICK_TOKEN_LIMIT = 6;
 
 type TokenPrefix = '@' | '#';
-
 
 export const parseTaskEditorTokenList = (value: string | undefined, tokenPrefix: TokenPrefix): string[] => {
     if (!value) return [];
@@ -430,7 +394,6 @@ export const parseTaskEditorTokenList = (value: string | undefined, tokenPrefix:
     return Array.from(new Set(tokens));
 };
 
-
 export const getTaskEditorActiveTokenQuery = (value: string | undefined, _tokenPrefix?: TokenPrefix): string => {
     if (!value) return '';
     const segments = getTaskTokenInputSegments(value);
@@ -439,7 +402,6 @@ export const getTaskEditorActiveTokenQuery = (value: string | undefined, _tokenP
     if (!stripped) return '';
     return stripped.toLowerCase();
 };
-
 
 export const replaceTaskEditorTrailingToken = (value: string | undefined, token: string): string => {
     const source = value ?? '';
@@ -452,7 +414,6 @@ export const replaceTaskEditorTrailingToken = (value: string | undefined, token:
     return `${source.slice(0, start).trimEnd()} ${replacement}, `;
 };
 
-
 export function toggleTaskEditorToken(value: string, token: string, tokenPrefix: TokenPrefix): string {
     const next = new Set(parseTaskEditorTokenList(value, tokenPrefix));
     if (next.has(token)) {
@@ -463,7 +424,6 @@ export function toggleTaskEditorToken(value: string, token: string, tokenPrefix:
     return formatTaskTokenInput([...next]);
 }
 
-
 export function getTaskEditorTokenPool(
     editedTokens: readonly string[] | undefined,
     knownTokens: readonly string[],
@@ -472,7 +432,6 @@ export function getTaskEditorTokenPool(
     return Array.from(new Set([...(editedTokens ?? []), ...knownTokens]))
         .filter((item): item is string => Boolean(item?.startsWith(tokenPrefix)));
 }
-
 
 export function getTaskEditorTokenMatches(
     pool: readonly string[],
@@ -504,7 +463,6 @@ export type TaskEditorSuggestions = {
     draftTokens?: string[];
     canCreatePerson?: boolean;
 };
-
 
 export function getTaskEditorSuggestions(input: {
     field: 'contexts' | 'tags' | 'assignedTo';
@@ -550,7 +508,6 @@ export function getTaskEditorSuggestions(input: {
     };
 }
 
-
 export function getSomedaySectionChoices(
     sections: readonly ViewSectionDefinition[],
     selectedId: string | undefined,
@@ -575,7 +532,6 @@ export type TaskEditorLayoutSection = {
     filledCount: number;
 
     open: boolean;
-
 
     help?: { label: string; body: string; readGuide: string; guideError: string; dismiss: string; guideUrl: string };
 };
@@ -608,7 +564,6 @@ export type TaskEditorModel = {
 
         somedaySections: Array<{ id: string; title: string; selected: boolean; viewSectionIds: ViewSectionIds }>;
     };
-
 
     fields: {
         startTime: TaskEditorDatePart;
@@ -655,35 +610,6 @@ export type TaskEditorModelInput = {
     groupDeferredProjects?: boolean;
     androidScheduleFormatting?: DateFormattingConfig;
 };
-
-export type TaskDraftDestinationPicker = {
-    query: string;
-    destination: {
-
-        fieldId: 'project' | 'area' | null;
-        label: string;
-        value: string;
-        emptyLabel: string | null;
-        groups: Array<{
-            kind: TaskMoveDestination['kind'];
-            label: string | null;
-            choices: Array<{
-                id: string;
-                label: string;
-                selected: boolean;
-                patch: Pick<TaskDraft, 'projectId' | 'areaId' | 'sectionId'>;
-            }>;
-        }>;
-    };
-    section: {
-        visible: boolean;
-        label: string;
-        value: string;
-        emptyLabel: string | null;
-        choices: Array<{ id: string; label: string; selected: boolean; patch: Pick<TaskDraft, 'sectionId'> }>;
-    };
-};
-
 
 export const TASK_EDITOR_DISPLAY_FIELDS = [
     'status', 'destination', 'section', 'startTime', 'dueDate', 'reviewAt', 'recurrence', 'priority', 'energyLevel', 'timeEstimate', 'assignedTo',
@@ -751,84 +677,12 @@ export function getTaskEditorDisplayValues(input: {
     };
 }
 
-
 function editorProjectOptions(projects: Project[], areas: readonly Area[], grouped: boolean): TaskEditorModel['options']['projects'] {
     const option = (project: Project) => ({ id: project.id, title: project.title, areaId: project.areaId ?? null });
     if (!grouped) return projects.map(option);
     const { active, deferred } = groupProjectsForPicker(projects, areas);
     return [...active.map((project) => ({ ...option(project), deferred: false })), ...deferred.map((project) => ({ ...option(project), deferred: true }))];
 }
-
-
-export function buildTaskDraftDestinationPicker(input: {
-    draft: TaskDraft;
-    layout: TaskEditorModel['layout'];
-    projects: Project[];
-    sections: readonly Section[];
-    areas: readonly Area[];
-    query: string;
-    t: (key: string) => string;
-    groupDeferredProjects?: boolean;
-}): TaskDraftDestinationPicker {
-    const { draft, query, t } = input;
-    const allFields = input.layout.sections.flatMap((section) => section.fields);
-    const destinationFields = allFields.filter((field): field is 'project' | 'area' => field === 'project' || field === 'area');
-    const normalizedQuery = query.trim().toLowerCase();
-    const choice = (destination: TaskMoveDestination, label: string) => {
-        const patch = buildTaskMovePatch(destination, { projectId: draft.projectId, sectionId: draft.sectionId });
-        return {
-            id: destination.kind === 'none' ? '' : destination.id,
-            label,
-            selected: destination.kind === 'none' ? !draft.projectId && !draft.areaId
-                : destination.kind === 'project' ? draft.projectId === destination.id : draft.areaId === destination.id,
-            patch: { projectId: patch.projectId ?? '', areaId: patch.areaId ?? '', sectionId: patch.sectionId ?? '' },
-        };
-    };
-    const groups: TaskDraftDestinationPicker['destination']['groups'] = [
-        { kind: 'none', label: null, choices: [choice({ kind: 'none' }, t('common.none'))] },
-    ];
-    if (destinationFields.includes('area')) {
-        const areas = input.areas.filter((area) => !area.deletedAt && (!normalizedQuery || area.name.toLowerCase().includes(normalizedQuery)))
-            .sort(compareAreasByOrder);
-        groups.push({ kind: 'area', label: t('taskEdit.areaLabel'), choices: areas.map((area) => choice({ kind: 'area', id: area.id }, area.name)) });
-    }
-    if (destinationFields.includes('project')) {
-        const { filteredProjects } = getProjectChoiceState(filterProjectsBySelectedArea(input.projects, draft.areaId), query, input.projects);
-        const projectChoices = (projects: readonly Project[]) => projects.map((project) => choice({ kind: 'project', id: project.id }, project.title));
-        if (input.groupDeferredProjects) {
-            const { active, deferred } = groupProjectsForPicker(filteredProjects, input.areas);
-            groups.push({ kind: 'project', label: t('nav.projects'), choices: projectChoices(active) });
-            if (deferred.length > 0) groups.push({ kind: 'project', label: tFallback(t, 'projects.deferredSection', 'Someday / Waiting'), choices: projectChoices(deferred) });
-        } else {
-            groups.push({ kind: 'project', label: t('nav.projects'), choices: projectChoices(filteredProjects) });
-        }
-    }
-    const sections = getTaskEditorProjectSections(input.sections, draft.projectId);
-    const filteredSections = sections.filter((section) => !normalizedQuery || section.title.toLowerCase().includes(normalizedQuery));
-    const sectionVisible = Boolean(draft.projectId) && allFields.includes('section');
-    const noSection = t('taskEdit.noSectionOption');
-    return {
-        query,
-        destination: {
-            fieldId: destinationFields[0] ?? null,
-            label: t('task.destination'),
-            value: getTaskDraftDestinationText(draft, input.projects, input.areas, t),
-            emptyLabel: groups.every((group) => group.kind === 'none' || group.choices.length === 0) ? t('common.noMatches') : null,
-            groups,
-        },
-        section: {
-            visible: sectionVisible,
-            label: t('taskEdit.sectionLabel'),
-            value: getTaskDraftSectionTitle(draft, input.sections) || noSection,
-            emptyLabel: normalizedQuery && filteredSections.length === 0 ? t('common.noMatches') : null,
-            choices: sectionVisible ? [
-                { id: '', label: noSection, selected: !draft.sectionId, patch: { sectionId: '' } },
-                ...filteredSections.map((section) => ({ id: section.id, label: section.title, selected: draft.sectionId === section.id, patch: { sectionId: section.id } })),
-            ] : [],
-        },
-    };
-}
-
 
 export function buildTaskEditorModel(input: TaskEditorModelInput): TaskEditorModel {
     const { task, draft, t } = input;

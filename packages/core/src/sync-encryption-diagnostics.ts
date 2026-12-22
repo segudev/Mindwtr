@@ -1,12 +1,8 @@
-
-
-
 import { sanitizeForLog, sanitizeLogContext, sanitizeUrl } from './log-sanitize';
 import type { SyncCryptoKdfParams } from './sync-crypto';
 import type { SyncEncryptionState, SyncEncryptionTransitionKind } from './sync-encryption';
 
 export const SYNC_ENCRYPTION_LOG_PREFIX = '[sync-encryption]';
-
 
 export const SYNC_ENCRYPTION_LOG_EVENTS = {
     state: 'state',
@@ -19,10 +15,8 @@ export const SYNC_ENCRYPTION_LOG_EVENTS = {
 export type SyncEncryptionLogEvent =
     (typeof SYNC_ENCRYPTION_LOG_EVENTS)[keyof typeof SYNC_ENCRYPTION_LOG_EVENTS];
 
-
 export const syncEncryptionLogMessage = (event: SyncEncryptionLogEvent): string =>
     `${SYNC_ENCRYPTION_LOG_PREFIX} ${event}`;
-
 
 export const SYNC_ENCRYPTION_LOG_ABSENT = '-';
 
@@ -35,7 +29,6 @@ const finalize = (fields: Record<string, unknown>): Record<string, string> =>
 
 const flag = (value: boolean | null | undefined): string =>
     value === null || value === undefined ? SYNC_ENCRYPTION_LOG_ABSENT : String(value === true);
-
 
 export const syncEncryptionSaltPrefix = (salt?: string | Uint8Array | null): string => {
     if (!salt) return SYNC_ENCRYPTION_LOG_ABSENT;
@@ -52,12 +45,10 @@ export const syncEncryptionSaltPrefix = (salt?: string | Uint8Array | null): str
     return out.slice(0, 8);
 };
 
-
 export const syncEncryptionKdfLabel = (params?: SyncCryptoKdfParams | null): string => {
     if (!params) return SYNC_ENCRYPTION_LOG_ABSENT;
     return `m=${params.mKib},t=${params.t},p=${params.p}`;
 };
-
 
 const digest32 = (value: string): string => {
     let hash = 0x811c9dc5;
@@ -68,7 +59,6 @@ const digest32 = (value: string): string => {
     }
     return hash.toString(16).padStart(8, '0');
 };
-
 
 export const syncEncryptionScopeLabel = (scope?: string | null): string => {
     if (!scope) return SYNC_ENCRYPTION_LOG_ABSENT;
@@ -84,7 +74,6 @@ export const syncEncryptionScopeLabel = (scope?: string | null): string => {
     return `${backend}#${digest32(scope)}`;
 };
 
-
 export const syncEncryptionArtifactLabel = (name?: string | null): string => {
     if (!name) return SYNC_ENCRYPTION_LOG_ABSENT;
     const stripped = name.split('?')[0]!.split('#')[0]!.replace(/[\\/]+$/, '');
@@ -94,13 +83,11 @@ export const syncEncryptionArtifactLabel = (name?: string | null): string => {
     return leaf || SYNC_ENCRYPTION_LOG_ABSENT;
 };
 
-
 const URL_IN_MESSAGE = /[a-z][a-z0-9+.-]*:\/\/\S+/gi;
 
 const clampMessage = (message?: string | null): string => {
     const trimmed = message?.trim();
     if (!trimmed) return SYNC_ENCRYPTION_LOG_ABSENT;
-
 
     const safe = sanitizeForLog(
         trimmed.replace(URL_IN_MESSAGE, (url) => sanitizeUrl(url) ?? '[redacted]'),
@@ -109,7 +96,6 @@ const clampMessage = (message?: string | null): string => {
         ? `${safe.slice(0, MAX_LOGGED_MESSAGE_CHARS)}…`
         : safe;
 };
-
 
 export type SyncEncryptionStateDecision =
     | 'proceed'
@@ -128,13 +114,11 @@ export type SyncEncryptionStateLogInput = {
     trigger: SyncEncryptionTrigger;
     state: SyncEncryptionState | 'unknown';
 
-
     hasMaterial: boolean | null;
     salt?: string | Uint8Array | null;
     kdf?: SyncCryptoKdfParams | null;
     incompleteTransition?: SyncEncryptionTransitionKind | null;
     discoveredScope?: string | null;
-
 
     discoveredScopeLabel?: string | null;
     activeScope?: string | null;
@@ -157,14 +141,12 @@ export const buildSyncEncryptionStateExtra = (
     decision: input.decision,
 });
 
-
 export type SyncEncryptionRemoteReadKind =
     | 'encrypted'
     | 'plaintext'
     | 'absent'
     | 'unsupported'
     | 'invalid';
-
 
 export type SyncEncryptionRemoteReadDecision =
     | 'decrypt'
@@ -175,7 +157,6 @@ export type SyncEncryptionRemoteReadDecision =
     | 'plaintext'
     | 'absent'
     | 'seal';
-
 
 export type SyncEncryptionRemoteVersionKind = 'strong' | 'weak' | 'none' | 'n/a';
 
@@ -206,7 +187,6 @@ export const buildSyncEncryptionRemoteReadExtra = (
     foreignSalt: flag(input.foreignSalt),
     decision: input.decision,
 });
-
 
 export type SyncEncryptionTransitionLogKind =
     | SyncEncryptionTransitionKind
@@ -256,7 +236,6 @@ export const buildSyncEncryptionTransitionExtra = (
     errorMessage: input.errorName ? clampMessage(input.errorMessage) : SYNC_ENCRYPTION_LOG_ABSENT,
 });
 
-
 export const SYNC_ENCRYPTION_LOG_SENTINELS = [
     'SYNC_ENCRYPTION_REMOTE_ENCRYPTED',
     'SYNC_ENCRYPTION_REMOTE_PLAINTEXT',
@@ -270,7 +249,6 @@ export const SYNC_ENCRYPTION_LOG_SENTINELS = [
 
 export const findSyncEncryptionSentinel = (message?: string | null): string => {
     if (!message) return SYNC_ENCRYPTION_LOG_ABSENT;
-
 
     for (const sentinel of [...SYNC_ENCRYPTION_LOG_SENTINELS].sort((a, b) => b.length - a.length)) {
         if (message.includes(sentinel)) return sentinel;
@@ -291,13 +269,8 @@ export type SyncEncryptionErrorLogInput = {
 
 let lastSyncEncryptionError: { name: string; at: string } | null = null;
 
-
 export const getLastSyncEncryptionError = (): { name: string; at: string } | null =>
     lastSyncEncryptionError;
-
-export const resetLastSyncEncryptionError = (): void => {
-    lastSyncEncryptionError = null;
-};
 
 export const buildSyncEncryptionErrorExtra = (
     input: SyncEncryptionErrorLogInput,
@@ -313,7 +286,6 @@ export const buildSyncEncryptionErrorExtra = (
         errorMessage: clampMessage(input.errorMessage),
     });
 };
-
 
 export type SyncEncryptionActivationLogInput = {
     activationProof: string | null;
@@ -331,7 +303,6 @@ export const buildSyncEncryptionActivationExtra = (
     backend: input.backend || SYNC_ENCRYPTION_LOG_ABSENT,
 });
 
-
 export type SyncEncryptionDiagnosticsInput = {
     state: SyncEncryptionState | 'unknown';
     hasMaterial: boolean | null;
@@ -340,7 +311,6 @@ export type SyncEncryptionDiagnosticsInput = {
     incompleteTransition?: SyncEncryptionTransitionKind | null;
     activeScope?: string | null;
 };
-
 
 export const formatSyncEncryptionDiagnostics = (
     input: SyncEncryptionDiagnosticsInput,

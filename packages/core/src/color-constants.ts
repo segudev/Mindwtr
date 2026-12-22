@@ -5,7 +5,6 @@ export const DEFAULT_AREA_COLOR = DEFAULT_PROJECT_COLOR;
 export const isValidProjectColorOverride = (value: unknown): value is string | null | undefined =>
     value == null || typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
-
 export const AREA_PRESET_COLORS = [
     '#3b82f6',
     '#10b981',
@@ -20,7 +19,6 @@ export const AREA_PRESET_COLORS = [
     '#f43f5e',
     '#64748b',
 ] as const;
-
 
 export const TASK_PRIORITY_COLORS: Readonly<Record<TaskPriority, string>> = {
     urgent: '#dc2626',
@@ -151,29 +149,6 @@ export function themeAccentDisplayColor(color: string, themePreset?: string | nu
     const map = AREA_PRESET_DISPLAY_MAP_BY_THEME[themePreset as ThemeStatusPreset];
     if (!map) return color;
     return map[color.trim().toLowerCase()] ?? color;
-}
-
-const DEFAULT_INLINE_TOKEN_COLORS: Readonly<{ context: string; tag: string }> = {
-    context: '#3B82F6',
-    tag: '#7C3AED',
-};
-
-const INLINE_TOKEN_COLORS_BY_THEME: Readonly<Record<ThemeStatusPreset, Readonly<{ context: string; tag: string }>>> = {
-    eink: { context: '#000000', tag: '#000000' },
-    'catppuccin-macchiato': { context: '#8AADF4', tag: '#C6A0F6' },
-    nord: { context: '#88C0D0', tag: '#B48EAD' },
-    dracula: { context: '#8BE9FD', tag: '#BD93F9' },
-    'gruvbox-dark': { context: '#83A598', tag: '#D3869B' },
-    'gruvbox-light': { context: '#076678', tag: '#8F3F71' },
-    sepia: { context: '#2E8CB8', tag: '#8C5EBA' },
-    oled: { context: '#60A5FA', tag: '#A78BFA' },
-};
-
-export function getThemeInlineTokenColors(themePreset?: string | null): Readonly<{ context: string; tag: string }> {
-    if (!themePreset || themePreset === 'default' || themePreset === 'light' || themePreset === 'dark') {
-        return DEFAULT_INLINE_TOKEN_COLORS;
-    }
-    return INLINE_TOKEN_COLORS_BY_THEME[themePreset as ThemeStatusPreset] ?? DEFAULT_INLINE_TOKEN_COLORS;
 }
 
 const isEinkPreset = (themePreset?: string | null): boolean => themePreset === 'eink';

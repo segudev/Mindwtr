@@ -1,4 +1,3 @@
-
 import {
     planCaptureTask,
     prepareCaptureTask,
@@ -302,10 +301,6 @@ export async function saveCaptureModalLines(input: {
 }
 
 export const planCaptureModalRequest = (request: CaptureModalRequest) => planCaptureTask(request.input, request.options);
-
-export const getCaptureModalCloseTarget = (canGoBack: boolean, returnTo: string | null): 'back' | string => (
-    canGoBack ? 'back' : returnTo ?? '/inbox'
-);
 
 export const getProjectQuickCaptureReturnToProjectId = (returnTo: string | null | undefined): string | null => {
     if (!returnTo) return null;
