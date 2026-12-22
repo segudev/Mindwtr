@@ -55,7 +55,8 @@ export function getThingsUpcomingDays(now: Date): string[] {
 }
 
 export function getThingsListsValidUntil(now: Date): number {
-    return addLocalDays(now, 1).getTime();
+    const evening = new Date(now.getFullYear(), now.getMonth(), now.getDate(), THINGS_EVENING_HOUR);
+    return now < evening ? evening.getTime() : addLocalDays(now, 1).getTime();
 }
 
 export function createThingsListContext(projects: readonly Project[], now: Date): ThingsListContext {
