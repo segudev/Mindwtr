@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -105,26 +106,30 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
             }
             gap("create")
             item(key = "new-project") {
-                HomeRow(t("things.newProject"), Lucide.PlusPlain, true, quiet = true) { adding = !adding }
-                if (adding) {
-                    val focus = remember { FocusRequester() }
-                    LaunchedEffect(focus) { focus.requestFocus() }
-                    Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) { AddProjectField(model, Modifier.focusRequester(focus)) }
+                Column(rowMotion()) {
+                    HomeRow(t("things.newProject"), Lucide.PlusPlain, true, quiet = true) { adding = !adding }
+                    if (adding) {
+                        val focus = remember { FocusRequester() }
+                        LaunchedEffect(focus) { focus.requestFocus() }
+                        Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) { AddProjectField(model, Modifier.focusRequester(focus)) }
+                    }
                 }
             }
-            item(key = "new-area") { HomeRow(t("things.newArea"), Lucide.PlusPlain, idle, quiet = true) { model.openNewArea() } }
+            item(key = "new-area") {
+                Box(rowMotion()) { HomeRow(t("things.newArea"), Lucide.PlusPlain, idle, quiet = true) { model.openNewArea() } }
+            }
             gap("views")
-            items(content.views, key = { "view:" + it.getString("id") }) { HomeDestination(model, it) }
+            items(content.views, key = { "view:" + it.getString("id") }) { Box(rowMotion()) { HomeDestination(model, it) } }
             val searches = home.collection("savedSearches")
             if (searches.isNotEmpty()) {
-                item(key = "searches") { HomeHeading(home.view.getString("savedSearchesTitle")) }
-                items(searches, key = { "search:" + it.getString("id") }) { HomeDestination(model, it) }
+                item(key = "searches") { Box(rowMotion()) { HomeHeading(home.view.getString("savedSearchesTitle")) } }
+                items(searches, key = { "search:" + it.getString("id") }) { Box(rowMotion()) { HomeDestination(model, it) } }
                 if (searches.size < home.collectionTotal("savedSearches")) item(key = "more-searches") {
-                    Box(Modifier.padding(8.dp)) { MoreChip(idle) { loadCollection("savedSearches") } }
+                    Box(rowMotion().padding(8.dp)) { MoreChip(idle) { loadCollection("savedSearches") } }
                 }
             }
             gap("utilities")
-            items(content.utilities, key = { "utility:" + it.getString("id") }) { HomeDestination(model, it) }
+            items(content.utilities, key = { "utility:" + it.getString("id") }) { Box(rowMotion()) { HomeDestination(model, it) } }
         }
     }
 }
