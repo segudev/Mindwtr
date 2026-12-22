@@ -19,6 +19,7 @@ const today = () => getThingsDay(new Date());
 beforeEach(async () => {
     await flushPendingSave();
     resetForTests();
+    useTaskStore.setState({ tasks: [], _allTasks: [], projects: [], _allProjects: [], sections: [], _allSections: [], error: null, persistenceFailure: null });
     const at = new Date().toISOString();
     const seed = { title: 'Call', createdAt: at, updatedAt: at, tags: [], contexts: [], dueDate: '2035-09-10' };
     const tasks: Task[] = [
@@ -106,4 +107,51 @@ it('archives only the confirmed heading at the revision shown', async () => {
     expect(task('c').status).toBe('archived');
     expect(task('c').sectionId).toBeUndefined();
     expect(task().status).toBe('inbox');
+});
+
+it('keeps the existing start when replacing a linked deadline through the draft', async () => {
+    await useTaskStore.getState().updateTask('b', { relativeStartOffset: { unit: 'day', amount: -1 } });
+    const base = unwrap(contract.getTaskEditorModel({ id: 'b' })).draft;
+    expect(base.startTime).toBe('2035-09-09');
+    const { draft } = unwrap(contract.editTaskDraft({ id: 'b', draft: base, edit: { type: 'thingsWhen',
+        schedule: { field: 'dueDate', value: { kind: 'day', day: '2035-10-10' } } } }));
+    expect(draft.startTime).toBe(base.startTime);
+    expect(draft.relativeStartOffset).toBeUndefined();
+    unwrap(await contract.saveTaskDraft({ id: 'b', requestId: generateUUID(),
+        base: { dueDate: base.dueDate, relativeStartOffset: base.relativeStartOffset },
+        patch: { dueDate: draft.dueDate, relativeStartOffset: undefined } }));
+    expect(task('b').startTime).toBe(base.startTime);
+    expect(task('b').dueDate).toBe(draft.dueDate);
+});
+
+it('preserves the clock and alert policy in capture, including at the evening boundary', async () => {
+    const { options } = unwrap(contract.openQuickCapture());
+    const text = 'Read';
+    const evening = unwrap(contract.editQuickCapture({ text, options, edit: { type: 'thingsWhen',
+        schedule: { field: 'startTime', value: { kind: 'evening' } } } })).view.options;
+    expect(isThingsEveningPlaceholder({ startTime: evening.startTime!, reminderPolicy: evening.canvas?.reminderPolicy })).toBe(true);
+    expect(evening.focus).toBe(false);
+    const timed = unwrap(contract.editQuickCapture({ text, options: evening, edit: { type: 'thingsWhen',
+        schedule: { field: 'startTime', value: { kind: 'clock', day: '2031-02-25', time: '18:00' } } } })).view.options;
+    const captureId = generateUUID();
+    unwrap(await contract.submitQuickCapture({ text, options: timed, captureId }));
+    const saved = task(captureId);
+    expect(getThingsDay(saved.startTime)).toBe('2031-02-25');
+    expect(new Date(saved.startTime!).getHours()).toBe(18);
+    expect(isThingsEveningPlaceholder(saved)).toBe(false);
+    expect(saved.reminderPolicy).toBe('send');
+    expect(saved.dueDate).toBeUndefined();
+});
+
+it('resolves Select all again at save time and rejects a changed membership', async () => {
+    const { selectAll } = unwrap(contract.getBulkActions({ list: 'inbox', selectAll: {} }));
+    const schedule = { field: 'startTime', value: { kind: 'someday' } } as const;
+    await useTaskStore.getState().updateTask('b', { status: 'inbox' });
+    expect(await contract.saveTaskDates({ list: 'inbox', selectAll, schedule, requestId: generateUUID() }))
+        .toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+    expect(task().status).toBe('inbox');
+    const fresh = unwrap(contract.getBulkActions({ list: 'inbox', selectAll: { except: ['b'] } }));
+    unwrap(await contract.saveTaskDates({ list: 'inbox', selectAll: fresh.selectAll, schedule, requestId: generateUUID() }));
+    expect(task().status).toBe('someday');
+    expect(task('b').status).toBe('inbox');
 });
