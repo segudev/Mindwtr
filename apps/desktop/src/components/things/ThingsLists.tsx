@@ -1,3 +1,4 @@
+import { plusDragType, plusTarget } from './magic-plus';
 import { flushSync } from 'react-dom';
 import { Ban, Check, FolderPlus, Tag } from 'lucide-react';
 import { dispatchThingsCommand, listenThingsCommands, listShortcut } from '../../lib/things-desktop';
@@ -15,9 +16,9 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type D
 import { Repeat, ArrowRight, CalendarDays, ChevronDown, Plus, Search, Trash2, MoreHorizontal } from 'lucide-react';
 import {
     buildThingsListContent, createDateFormatter, createThingsListContext, getDateFormattingConfig,
-    getThingsCreateDefaults, getThingsDay, getThingsWhenPatch, getThingsGroupTitle, getThingsListTitle, getThingsUpcomingDay,
+    getThingsCreateDefaults, getThingsGroupDefaults, getThingsDay, getThingsWhenPatch, getThingsGroupTitle, getThingsListTitle, getThingsUpcomingDay,
     isProjectedRecurringTask, isTaskCancelled, isTaskInThingsList, isTaskLaterInProject, planThingsReorder,
-    safeParseDate, thingsProjectProgress, useTaskStore, type ThingsGroup, type ThingsWhen,
+    safeParseDate, thingsProjectProgress, useTaskStore, type ThingsGroup, type ThingsInsertion, type ThingsWhen,
     type Task,
 } from '@mindwtr/core';
 import { useLanguage } from '../../contexts/language-context';
@@ -74,7 +75,11 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         onDragEnd: () => setHeadingDrop(undefined),
     });
     const [headingDrop, setHeadingDrop] = useState<string>();
-    const [composerPosition, setComposerPosition] = useState<{ group: string; after?: string }>();
+    const [plusLine, setPlusLine] = useState<{ heading: boolean; top: number }>();
+    const [composerPosition, setComposerPosition] = useState<{
+        group: string; after?: string; insertion?: ThingsInsertion;
+    }>();
+    const [split, setSplit] = useState<{ sectionId?: string; taskIds: string[] }>();
     const [composer, setComposer] = useState<Partial<Task> | null>(null);
     const [popover, setPopover] = useState<'when' | 'deadline' | 'move' | 'project' | 'actions' | 'more' | null>(null);
     const [anchor, setAnchor] = useState<MenuAnchor>();
@@ -194,16 +199,44 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             useUiStore.getState().setProjectView({ selectedProjectId: id });
             onNavigate('projects');
         });
-    function beginNew(afterSelection = false) {
-        if (logged || project?.status === 'archived') return;
-        const anchor = afterSelection ? selected : undefined;
-        const group = anchor && groups.find(item => item.tasks.includes(anchor));
-        const day = anchor && list === 'upcoming' && getThingsUpcomingDay(anchor, today);
-        const destination = day ? `day:${day}` as const : group?.kind === 'evening' ? 'evening' : list ?? 'anytime';
+    function beginNew(group?: ThingsGroup, at = 0, heading = false, before = false) {
+        if (logged || archivedProject) return;
+        const previous = group?.tasks[at - 1];
+        const anchor = before || !previous ? group?.tasks[at] : previous;
+        const insertion: ThingsInsertion | undefined = list && anchor && !isProjectedRecurringTask(anchor)
+            ? { list, id: anchor.id, edge: anchor === previous ? 'after' : 'before' } : undefined;
         runAfterTaskEditExit(() => {
-            setComposerPosition(group ? { group: group.id, after: anchor?.id } : undefined);
-            setComposer(getThingsCreateDefaults(destination, new Date(), { sectionId: anchor?.sectionId, tag }) ?? null);
+            setComposerPosition(group ? { group: group.id, after: previous?.id, insertion } : undefined);
+            if (heading) {
+                setSplit(group ? { sectionId: group.key || undefined, taskIds: group.tasks.slice(at).map(task => task.id) } : undefined);
+                setPrompt('newHeading');
+                return;
+            }
+            const now = new Date();
+            const defaults = list && group ? getThingsGroupDefaults(list, group, anchor, now, tag)
+                : getThingsCreateDefaults(list ?? 'anytime', now, { tag });
+            setComposer(defaults ?? null);
         });
+    }
+    function beginBelowSelection(heading = false) {
+        const group = selected && groups.find(item => item.tasks.includes(selected));
+        beginNew(group, group && selected ? group.tasks.indexOf(selected) + 1 : 0, heading);
+    }
+    function handlePlus(event: DragEvent<HTMLElement>) {
+        if (!event.dataTransfer.types.includes(plusDragType) || logged || archivedProject) return;
+        const target = plusTarget(event, groups, Boolean(project));
+        if (!target) {
+            setPlusLine(undefined);
+            return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        if (event.type === 'drop') {
+            setPlusLine(undefined);
+            beginNew(target.group, target.at, target.heading, target.before);
+        } else {
+            setPlusLine(line => line?.top === target.top && line.heading === target.heading ? line : target);
+        }
     }
     async function reorderHeading(source: string, target: string) {
         if (!project || source === target) return;
@@ -361,15 +394,15 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                 !e.shiftKey &&
                 !(e.target instanceof Element && e.target.closest('button,a'))
             )
-                act = () => beginNew(true);
+                act = () => beginBelowSelection();
             else if (cmd && e.shiftKey && key === 'd' && selected && !logged)
                 act = () => setPopover('deadline');
             else if (cmd && !e.shiftKey && key === 'd' && selected)
                 act = () => void duplicateTaskAndReveal(selected, { t });
             else if (e.metaKey && e.altKey && !e.shiftKey && key === 'k' && selected && !logged)
                 act = () => void useTaskStore.getState().cancelTask(selected.id);
-            else if (cmd && key === 'n' && !e.shiftKey && !logged) act = () => beginNew();
-            else if (cmd && e.shiftKey && key === 'n' && project) act = () => setPrompt('newHeading');
+            else if (cmd && key === 'n' && !e.shiftKey && !logged) act = () => beginBelowSelection();
+            else if (cmd && e.shiftKey && key === 'n' && project) act = () => beginBelowSelection(true);
             else if (cmd && !e.shiftKey && key === 's' && selected && !logged) act = () => setPopover('when');
             else if (cmd && key === 'm' && e.shiftKey && selected && !logged) act = () => setPopover('move');
             else if (cmd && key === 'a' && ordered.length)
@@ -448,7 +481,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         };
         const stop = listenThingsCommands(command => {
             if (command === 'newTask' && !archivedProject && !logged && !composer && !document.querySelector('[aria-modal="true"]'))
-                return beginNew();
+                return beginBelowSelection();
             if (archivedProject || composer || editingId || isEditableManualSyncShortcutTarget(document.activeElement)
                 || document.querySelector('[role="dialog"],[role="menu"],.things-find')) return;
             if (command === 'delete' && selection.length) return void deleteSelection();
@@ -471,7 +504,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
         try {
             const success =
                 prompt === 'newHeading' && project
-                    ? Boolean(await store.addSection(project.id, value))
+                    ? Boolean(await store.addSection(project.id, value, undefined, split))
                     : project
                       ? (
                             await store.updateProject(
@@ -481,6 +514,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                         ).success
                       : area && (await store.updateArea(area.id, { name: value })).success;
             if (success) setPrompt(null);
+            else useUiStore.getState().showToast(t('common.error'), 'error');
         } finally {
             saving.current = false;
             setBusy(false);
@@ -521,21 +555,39 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
             void moveListTasks(selectedIds, desktopList(id), t('bulk.moveFailed'), sectionId);
         }} />
     );
+    const positioned = composerPosition && groups.some(g => g.id === composerPosition.group &&
+        (!composerPosition.after || g.tasks.some(task => task.id === composerPosition.after)));
+    const renderHeading = () => prompt === 'newHeading' && (
+        <div className="things-project-heading things-new-heading">
+            <InlineEdit label={label('newHeading')} busy={busy} onSave={value => void onPrompt(value)}
+                onCancel={() => setPrompt(null)} />
+        </div>
+    );
     const renderComposer = () =>
         composer && (
             <ThingsComposer
                 initial={composer}
+                insertion={composerPosition?.insertion}
                 onClose={(id) => {
                     setComposer(null);
                     setComposerPosition(undefined);
-                    if (id) selectOne(id);
+                    if (id) {
+                        selectOne(id);
+                        if (list === 'anytime' && composerPosition)
+                            setExpanded(prev => new Set(prev).add(composerPosition.group));
+                    }
                 }}
             />
         );
     return (
         <div ref={root} className="things-page" data-things-list={view} data-project={project?.id} data-readonly={archivedProject || undefined} tabIndex={-1}>
             <div className="things-scroll">
-                <div className="things-sheet">
+                <div className="things-sheet" onDragOver={handlePlus} onDrop={handlePlus}
+                    onDragLeave={event => {
+                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPlusLine(undefined);
+                    }}>
+                    {plusLine && <div className="things-plus-line" style={{ top: plusLine.top }}
+                        data-heading={plusLine.heading || undefined} />}
                     <header>
                         <div className="things-title-wrap">
                             <h1 className="things-title">
@@ -597,7 +649,8 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                     key={id}
                                                     onClick={() => {
                                                         closeMenu();
-                                                        setPrompt(id);
+                                                        if (id === 'newHeading') beginBelowSelection(true);
+                                                        else setPrompt(id);
                                                     }}
                                                 >
                                                     {label(id)}
@@ -681,8 +734,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             <ChevronDown />{label('future')}<small>{laterCount}</small>
                         </button>
                     )}
-                    {(!composerPosition || !ordered.some((task) => task.id === composerPosition.after)) &&
-                        renderComposer()}
+                    {!positioned && renderComposer()}
                     {childProjects.map((p) => (
                         <button key={p.id} className="things-project-link" onClick={() => openProject(p.id)}>
                             <ProjectPie progress={progress[p.id]} />
@@ -920,6 +972,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                         <span>{event.title}</span>
                                     </div>
                                 ))}
+                                {composerPosition?.group === g.id && !composerPosition.after && (renderHeading() || renderComposer())}
                                 {g.tasks.map((task, index) => {
                                     const day = g.kind === 'month' && getThingsUpcomingDay(task, today);
                                     const showDay = day && (!index || getThingsUpcomingDay(g.tasks[index - 1], today) !== day);
@@ -975,11 +1028,10 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                                     showProjectBadgeInActions={false}
                                                     showStatusSelect={false}
                                                 />
-                                                {composerPosition?.group === g.id &&
-                                                    composerPosition.after === task.id &&
-                                                    renderComposer()}
                                             </>
                                         )}
+                                        {composerPosition?.group === g.id && composerPosition.after === task.id &&
+                                            (renderHeading() || renderComposer())}
                                     </Fragment>;
                                 })}
                                 {g.remaining > 0 && (
@@ -989,16 +1041,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                                 )}
                             </section>
                         ))}
-                        {prompt === 'newHeading' && (
-                            <div className="things-project-heading things-new-heading">
-                                <InlineEdit
-                                    label={label('newHeading')}
-                                    busy={busy}
-                                    onSave={(value) => void onPrompt(value)}
-                                    onCancel={() => setPrompt(null)}
-                                />
-                            </div>
-                        )}
+                        {!positioned && renderHeading()}
                     </Fragment>
                     {completedCount > 0 && (
                         <section className="things-completed">
@@ -1070,6 +1113,12 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             disabled={logged}
                             aria-label={label('newTask')}
                             title={label('newTask') + ' (⌘N)'}
+                            draggable={!logged}
+                            onDragStart={event => {
+                                event.dataTransfer.effectAllowed = 'copy';
+                                event.dataTransfer.setData(plusDragType, 'new');
+                            }}
+                            onDragEnd={() => setPlusLine(undefined)}
                             onClick={() => beginNew()}
                         >
                             <Plus />
@@ -1078,7 +1127,7 @@ export function ThingsLists({ view, onNavigate }: { view: string; onNavigate: (v
                             <button
                                 aria-label={label('newHeading')}
                                 title={label('newHeading') + ' (⇧⌘N)'}
-                                onClick={() => setPrompt('newHeading')}
+                                onClick={() => beginBelowSelection(true)}
                             >
                                 <ListPlus />
                             </button>

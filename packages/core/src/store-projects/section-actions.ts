@@ -1,3 +1,5 @@
+import { getProjectSectionsForView } from '../project-utils';
+import { ORDER_STEP, sparseOrderForMove } from '../sparse-order';
 import { ensureDeviceId, getNextDataChangeAt, nextRevision, persist, replaceEntitiesInArray } from '../store-helpers';
 import { taskEditValuesEqual } from '../json-value-equality';
 import { logWarn } from '../logger';
@@ -98,7 +100,7 @@ export const createSectionActions = ({
     debouncedSave,
     flushPendingSave,
 }: ProjectActionContext): SectionActions => ({
-    addSection: async (projectId: string, title: string, initialProps?: Partial<Section>) => {
+    addSection: async (projectId, title, initialProps, split) => {
         const trimmedTitle = typeof title === 'string' ? title.trim() : '';
         if (!projectId || !trimmedTitle) return null;
         const changeAt = Date.now();
@@ -111,14 +113,46 @@ export const createSectionActions = ({
             const allSections = state._allSections;
             const newSection = buildNewSection({ id: uuidv4(), projectId, title: trimmedTitle, initialProps,
                 orderMax: projectSectionOrderMax(allSections, projectId), deviceId: deviceState.deviceId, now });
+            let newAllSections = [...allSections, newSection];
+            let tasks: Task[] | undefined;
+            if (split) {
+                const project = state._projectsById.get(projectId);
+                if (!project || project.status === 'archived' || project.purgedAt) return state;
+                const sections = getProjectSectionsForView(project, allSections);
+                const ids = sections.map(section => section.id);
+                const index = split.sectionId ? ids.indexOf(split.sectionId) + 1 : 0;
+                if (split.sectionId && !index) return state;
+                const moving = new Set(split.taskIds);
+                for (const id of moving) {
+                    const task = state._tasksById.get(id);
+                    if (!task || task.deletedAt || task.purgedAt || task.projectId !== projectId ||
+                        task.sectionId !== split.sectionId || task.status === 'done' || task.status === 'archived') return state;
+                }
+                const stamp = (row: Task | Section) => ({
+                    updatedAt: now, revBy: deviceState.deviceId, rev: nextRevision(row.rev),
+                });
+                ids.splice(index, 0, newSection.id);
+                const order = sparseOrderForMove(ids, newSection.id, new Map(sections.map(s => [s.id, s.order])));
+                newSection.order = order ?? index * ORDER_STEP;
+                if (order === null) {
+                    const orders = new Map(ids.map((id, i) => [id, i * ORDER_STEP]));
+                    newAllSections = newAllSections.map(section => {
+                        const next = orders.get(section.id);
+                        return next === undefined || next === section.order ? section : { ...section, order: next, ...stamp(section) };
+                    });
+                }
+                if (moving.size) tasks = state._allTasks.map(task => moving.has(task.id)
+                    ? { ...task, sectionId: newSection.id, ...stamp(task) } : task);
+            }
             createdSection = newSection;
-            const newAllSections = [...allSections, newSection];
             persist(set, debouncedSave, state, {
                 sections: newAllSections,
+                ...(tasks ? { tasks } : {}),
                 ...(deviceState.updated ? { settings: deviceState.settings } : {}),
             });
             return {
                 _allSections: newAllSections,
+                ...(tasks ? { _allTasks: tasks } : {}),
                 lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt, changeAt),
                 ...(deviceState.updated ? { settings: deviceState.settings } : {}),
             };
