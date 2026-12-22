@@ -1,7 +1,7 @@
 import { moveSidebarItem } from './things-sidebar-order';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
-    finishThingsProject, undoTaskCompletion, flushPendingSave, getThingsDay, getThingsWhenPatch, resetForTests, setStorageAdapter, useTaskStore,
+    createThingsHeading, finishThingsProject, undoTaskCompletion, flushPendingSave, getThingsDay, getThingsWhenPatch, resetForTests, setStorageAdapter, useTaskStore,
 } from '@mindwtr/core';
 import { takeUndoableAction } from '../../lib/undo-registry';
 import { cancelListTask, completeListSelection, moveHeading, createProjectAndMove, moveListTasks, saveTaskOrder, updateListTasks } from './things-lists';
@@ -227,4 +227,35 @@ it('undoes a bulk completion including an untouched repeat', async () => {
     expect(task(id).status).toBe('next');
     expect(task(other).status).toBe('next');
     expect(useTaskStore.getState().tasks).toHaveLength(2);
+});
+
+it('saves one heading across multiple groups in selection order and undoes the entire change', async () => {
+    const store = useTaskStore.getState();
+    const projectId = (await store.addProject('Source', '#444444'))!.id;
+    const sectionId = (await store.addSection(projectId, 'Review'))!.id;
+    const a = (await store.addTask('A', { projectId, status: 'next' })).id!;
+    const b = (await store.addTask('B', { projectId, sectionId, status: 'next' })).id!;
+    const untouched = (await store.addTask('C', { projectId, sectionId, status: 'next' })).id!;
+    await flushPendingSave();
+    const saveData = vi.fn().mockResolvedValue(undefined);
+    setStorageAdapter({ getData: vi.fn(), saveData });
+    const selection = [task(b), task(a)];
+    const result = await createThingsHeading(selection, 'New');
+    await flushPendingSave();
+    expect(saveData).toHaveBeenCalledTimes(1);
+    expect(task(b)).toMatchObject({ sectionId: result.id, order: 0 });
+    expect(task(a)).toMatchObject({ sectionId: result.id, order: 1 });
+    expect(task(untouched).sectionId).toBe(sectionId);
+    useTaskStore.setState({ _allTasks: structuredClone(useTaskStore.getState()._allTasks) });
+    expect((await result.undo!()).success).toBe(true);
+    await flushPendingSave();
+    expect(saveData).toHaveBeenCalledTimes(2);
+    expect(task(b).sectionId).toBe(sectionId);
+    expect(task(a).sectionId).toBeUndefined();
+    expect(useTaskStore.getState()._sectionsById.get(result.id!)?.deletedAt).toBeTruthy();
+    expect((await createThingsHeading(selection, 'Stale')).success).toBe(false);
+    const retry = await createThingsHeading([task(a), task(b)], 'Retry');
+    await store.updateTask(a, { title: 'Edited' });
+    expect((await retry.undo!()).success).toBe(false);
+    expect(task(a)).toMatchObject({ title: 'Edited', sectionId: retry.id });
 });

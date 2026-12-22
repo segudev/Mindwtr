@@ -3,6 +3,7 @@ import { formatI18nTemplate, translateWithFallback } from './i18n';
 import { logInfo } from './logger';
 import { useTaskStore } from './store';
 import { logStaleWriteRefused } from './store-latest-updates';
+import { sameRevision } from './store-helpers';
 import { runStoreCommand } from './store-write-gate';
 import type { Task, TaskStatus } from './types';
 
@@ -58,7 +59,7 @@ async function undoTaskCompletionNow(
     if (options.restoreUpdates && changedElsewhere(taskId)) throw new Error(STALE_RESTORE);
     const state = useTaskStore.getState();
     const completedTask = state._allTasks.find((task) => task.id === taskId);
-    if (options.expected && completedTask !== options.expected) throw new Error(STALE_RESTORE);
+    if (options.expected && !sameRevision(completedTask, options.expected)) throw new Error(STALE_RESTORE);
     const recurrence = completedTask?.recurrence;
     const seriesId = recurrence && typeof recurrence === 'object'
         ? recurrence.seriesId?.trim() || taskId
@@ -97,7 +98,7 @@ async function undoTaskCompletionNow(
         focusOrder: previousFocusOrder,
         ...restoreUpdates
     } = options.restoreUpdates ?? {};
-    if (options.expected && useTaskStore.getState()._tasksById.get(taskId) !== options.expected) {
+    if (options.expected && !sameRevision(useTaskStore.getState()._tasksById.get(taskId), options.expected)) {
         if (generatedOccurrence && !editedOccurrence) await useTaskStore.getState().restoreTask(generatedOccurrence.id);
         throw new Error(STALE_RESTORE);
     }

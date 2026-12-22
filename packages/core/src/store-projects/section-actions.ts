@@ -1,6 +1,6 @@
 import { getProjectSectionsForView } from '../project-utils';
 import { ORDER_STEP, sparseOrderForMove } from '../sparse-order';
-import { ensureDeviceId, getNextDataChangeAt, nextRevision, persist, replaceEntitiesInArray } from '../store-helpers';
+import { ensureDeviceId, getNextDataChangeAt, nextRevision, persist, replaceEntitiesInArray, sameRevision } from '../store-helpers';
 import { taskEditValuesEqual } from '../json-value-equality';
 import { logWarn } from '../logger';
 import { generateUUID as uuidv4 } from '../uuid';
@@ -123,10 +123,12 @@ export const createSectionActions = ({
                 const index = split.sectionId ? ids.indexOf(split.sectionId) + 1 : 0;
                 if (split.sectionId && !index) return state;
                 const moving = new Set(split.taskIds);
+                if (split.selection && (split.selection.length !== moving.size ||
+                    split.selection.some((task, i) => task.id !== split.taskIds[i] || !sameRevision(state._tasksById.get(task.id), task)))) return state;
                 for (const id of moving) {
                     const task = state._tasksById.get(id);
                     if (!task || task.deletedAt || task.purgedAt || task.projectId !== projectId ||
-                        task.sectionId !== split.sectionId || task.status === 'done' || task.status === 'archived') return state;
+                        (!split.selection && task.sectionId !== split.sectionId) || task.status === 'done' || task.status === 'archived') return state;
                 }
                 const stamp = (row: Task | Section) => ({
                     updatedAt: now, revBy: deviceState.deviceId, rev: nextRevision(row.rev),
@@ -141,8 +143,15 @@ export const createSectionActions = ({
                         return next === undefined || next === section.order ? section : { ...section, order: next, ...stamp(section) };
                     });
                 }
-                if (moving.size) tasks = state._allTasks.map(task => moving.has(task.id)
-                    ? { ...task, sectionId: newSection.id, ...stamp(task) } : task);
+                if (moving.size) {
+                    const orders = new Map(split.selection?.map((row, i) => [row.id, i]));
+                    tasks = state._allTasks.map(task => {
+                        if (!moving.has(task.id)) return task;
+                        const order = orders.get(task.id);
+                        return { ...task, sectionId: newSection.id, ...stamp(task),
+                            ...(order === undefined ? {} : { order, orderNum: order }) };
+                    });
+                }
             }
             createdSection = newSection;
             persist(set, debouncedSave, state, {

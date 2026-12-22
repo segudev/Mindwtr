@@ -1,5 +1,5 @@
 import {
-    createTaskCancellationUndo, prepareSectionMoveToProject, runStoreCommand, undoTaskCompletion, DEFAULT_PROJECT_COLOR, flushPendingSave, getTaskReminderPolicy, getThingsMovePatch, getThingsWhenPatch, THINGS_NEW_TASK, useTaskStore,
+    createTaskCancellationUndo, prepareSectionMoveToProject, runStoreCommand, sameRevision, undoTaskCompletion, DEFAULT_PROJECT_COLOR, flushPendingSave, getTaskReminderPolicy, getThingsMovePatch, getThingsWhenPatch, THINGS_NEW_TASK, useTaskStore,
     type Project, type StoreActionResult, type TranslateFn, type Task, type ThingsDestination, type ThingsList, type ThingsWhen,
 } from '@mindwtr/core';
 import { useUiStore } from '../../store/ui-store';
@@ -116,7 +116,7 @@ function registerListUndo(before: Task[], changes: Change[], failure: string, or
             return runStoreCommand(async () => {
                 const state = useTaskStore.getState();
                 const id = createdProject.id;
-                if (state._projectsById.get(id) !== createdProject || state._allTasks.some(task => task.projectId === id)
+                if (!sameRevision(state._projectsById.get(id), createdProject) || state._allTasks.some(task => task.projectId === id)
                     || state._allSections.some(section => section.projectId === id)) return result;
                 return state.deleteProject(id);
             });
@@ -179,7 +179,7 @@ export async function completeListSelection(tasks: Task[], failure: string) {
     registerUndoableAction(() => void saveListChange(async () => {
         for (const task of tasks) {
             const expected = completed.get(task.id);
-            if (expected?.status === 'done' && useTaskStore.getState()._tasksById.get(task.id) === expected)
+            if (expected?.status === 'done' && sameRevision(useTaskStore.getState()._tasksById.get(task.id), expected))
                 await undoTaskCompletion(task.id, task.status, !!task.isFocusedToday, { expected });
         }
     }, failure));

@@ -893,7 +893,7 @@ export const TaskItem = memo(function TaskItem({
             return;
         }
         return listenThingsCommands(command => {
-            if (!['tags', 'repeat', 'convert'].includes(command) || editingTaskId
+            if (!['tags', 'repeat', 'checklist', 'convert'].includes(command) || editingTaskId
                 || isEditableManualSyncShortcutTarget(document.activeElement)
                 || document.querySelector('[aria-modal="true"],[role="menu"],.things-find,.things-composer')
                 || taskRootRef.current?.closest('[data-things-list="history"]')) return;

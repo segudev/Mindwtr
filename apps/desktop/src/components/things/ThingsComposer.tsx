@@ -1,7 +1,10 @@
+import { RecurrenceField } from '../Task/fields/RecurrenceField';
+import { TaskRecurrenceOverlay } from '../Task/TaskRecurrenceOverlay';
+import { useTaskItemRecurrence } from '../Task/useTaskItemRecurrence';
 import { ChecklistField } from '../Task/TaskForm/ChecklistField';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createTaskDraft, setTaskDraftField, taskDraftToChangedUpdatePatch } from '@mindwtr/core/task-draft';
-import { DEFAULT_PROJECT_COLOR, useTaskStore, type Task, type ThingsInsertion } from '@mindwtr/core';
+import { DEFAULT_PROJECT_COLOR, editRRuleString, getLocalizedWeekdayLabels, getThingsDay, parseRRuleString, useTaskStore, type Task, type TaskDraftSetter, type ThingsInsertion } from '@mindwtr/core';
 import { useLanguage } from '../../contexts/language-context';
 import { useUiStore } from '../../store/ui-store';
 import { TaskThingsCard } from '../Task/TaskThingsCard';
@@ -33,6 +36,9 @@ export function ThingsComposer({
         ...initial,
     }));
     const [draft, setDraft] = useState(() => createTaskDraft(base));
+    const setField: TaskDraftSetter = (key, value) => setDraft(prev => setTaskDraftField(prev, key, value));
+    const recurrence = useTaskItemRecurrence({ task: base, draft, setField });
+    const parsed = parseRRuleString(draft.recurrenceRRule);
     const [checklist, setChecklist] = useState<NonNullable<Task['checklist']>>([]);
     const checklistRef = useRef(checklist);
     const updateChecklist = useCallback((items: NonNullable<Task['checklist']>) => {
@@ -121,7 +127,7 @@ export function ThingsComposer({
             <TaskThingsCard
                 t={t}
                 draft={draft}
-                setField={(key, value) => setDraft((prev) => setTaskDraftField(prev, key, value))}
+                setField={setField}
                 language={language}
                 isCompleted={false}
                 onToggleDone={() => void save(false, true)}
@@ -136,7 +142,20 @@ export function ThingsComposer({
                 onCreateProject={async (title) =>
                     (await useTaskStore.getState().addProject(title, DEFAULT_PROJECT_COLOR))?.id ?? null
                 }
-                renderField={() => (
+                renderField={field => field === 'recurrence' ? (
+                    <RecurrenceField t={t} language={language} nativeDateInputLocale={language}
+                        editRecurrence={draft.recurrence} editRecurrenceStrategy={draft.recurrenceStrategy}
+                        editRecurrenceRRule={draft.recurrenceRRule} editShowFutureRecurrence={draft.showFutureRecurrence}
+                        monthlyRecurrence={recurrence.monthlyRecurrence} parsedRecurrenceRRule={parsed}
+                        recurrenceEndMode={parsed.count ? 'count' : parsed.until ? 'until' : 'never'}
+                        recurrenceDefaultEndDate={parsed.until || getThingsDay(draft.dueDate || draft.startTime || new Date())}
+                        onRecurrenceChange={value => setField('recurrence', value)}
+                        onRecurrenceStrategyChange={value => setField('recurrenceStrategy', value)}
+                        onRecurrenceRRuleChange={value => setField('recurrenceRRule', value)}
+                        onShowFutureRecurrenceChange={value => setField('showFutureRecurrence', value)}
+                        openCustomRecurrence={recurrence.openCustomRecurrence}
+                        buildRecurrenceRRule={(rule, overrides) => editRRuleString(draft.recurrenceRRule, rule, overrides)} />
+                ) : (
                     <ChecklistField
                         t={t}
                         taskId={base.id}
@@ -147,6 +166,7 @@ export function ThingsComposer({
                     />
                 )}
             />
+            <TaskRecurrenceOverlay recurrence={recurrence} t={t} weekdayLabels={getLocalizedWeekdayLabels(language, 'long')} />
         </div>
     );
 }
