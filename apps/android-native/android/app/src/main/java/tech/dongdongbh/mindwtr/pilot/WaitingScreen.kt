@@ -35,7 +35,7 @@ fun WaitingList(model: InboxViewModel) = with(model.menu) {
     val rows = lingering(model, shown)
     val view = shown.view
     val theme = LocalTheme.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + bulkRoom(model))) {
         item(key = "stats") { StatBar(view.getJSONArray("stats"), theme.waitingStat) }
         item(key = "people") { PersonFilter(model, shown) }
         item(key = "deferred") { Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { DeferredProjects(model, shown) } }

@@ -35,7 +35,7 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
     val view = shown.view
     val theme = LocalTheme.current
     val details = view.getBoolean("showDetails")
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + bulkRoom(model))) {
         item(key = "stats") {
             StatBar(view.getJSONArray("stats"), theme.somedayStat) {
                 view.optJSONObject("filterChip")?.let { chip -> SummaryChip(chip, idle) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }

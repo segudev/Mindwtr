@@ -139,7 +139,6 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                 }
                 if (screen == MenuScreen.History) HistoryTabs(model)
 
-                BulkBar(model)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (list) {
                         "waiting" -> WaitingList(model)
@@ -156,6 +155,7 @@ fun MenuScreenHost(model: InboxViewModel, screen: MenuScreen) = with(model) {
                         "widgetList" -> WidgetList(model)
                     }
                     if (screen == MenuScreen.Projects) ProjectsTab(model, Modifier.fillMaxSize())
+                    if (screen != MenuScreen.Projects) BulkBar(model)
                     ToastCard(model, Modifier.align(Alignment.BottomCenter).padding(bottom = toastBottomAboveNavigationBar()))
                 }
             }
@@ -523,6 +523,7 @@ fun MenuDialogs(model: InboxViewModel) = with(model.menu) {
         }
         "completedAt" -> CompletedAtPicker(model, open)
         "bulkTag" -> AddTagDialog(model, open)
+        "bulkMore" -> BulkMoreSheet(model)
         "organize" -> OrganizeDialog(model, open)
         "move" -> MoveDialog(model, open)
         "newSection", "addTask", "contextsSave" -> CreateDialog(model, open)

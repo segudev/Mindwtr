@@ -641,7 +641,7 @@ fun ToastCard(model: InboxViewModel, modifier: Modifier) {
     val c = theme.colors
     val shape = Corners.floatingShape
     Row(
-        modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp).fillMaxWidth().heightIn(min = 56.dp)
+        modifier.padding(start = 16.dp, end = 16.dp, bottom = bulkRoom(model)).widthIn(max = 520.dp).fillMaxWidth().heightIn(min = 56.dp)
             .shadow(10.dp, shape).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
             .clickable { model.dismissToast() }.semantics { liveRegion = LiveRegionMode.Polite }
             .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),

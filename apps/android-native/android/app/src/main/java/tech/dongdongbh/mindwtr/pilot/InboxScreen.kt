@@ -66,11 +66,9 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
     BackHandler(enabled = model.failedAction == null && (dialog != null || page?.bulk != null)) { if (dialog != null) backInDialog() else endBulk("inbox") }
     val shown = page
     val rows = shown?.let { lingering(model, it) }.orEmpty()
-    Column(modifier) {
-        BulkBar(model)
-
-        PullToSync(model, Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp + LocalDockInset.current)) {
+    Box(modifier) {
+        PullToSync(model, Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp + LocalDockInset.current + bulkRoom(model))) {
                 val view = shown?.view ?: return@LazyColumn
                 item(key = "toolbar") { InboxToolbar(model, view) }
                 item(key = "chips") { ActiveChips(model, view.menuObjects("chips")) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
@@ -100,6 +98,7 @@ fun InboxList(model: InboxViewModel, modifier: Modifier) = with(model.menu) {
                 if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
             }
         }
+        BulkBar(model)
     }
 }
 

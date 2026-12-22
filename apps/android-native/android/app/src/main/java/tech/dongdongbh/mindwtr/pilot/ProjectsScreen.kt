@@ -565,7 +565,6 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
             .put("collapsedSectionIds", shown.controls?.optJSONArray("collapsedSectionIds"))
             .put("filters", shown.listFilters?.optJSONObject("filters")?.optJSONObject("state") ?: JSONObject()).put("filterSheetOpen", false)
     }
-    val selection = menu.projectBulkView?.takeIf { menu.projectBulk != null }
     BackHandler(enabled = menu.projectBulk != null && failedAction == null) { if (menu.dialog != null) menu.backInDialog() else menu.endBulk("project") }
     LaunchedEffect(openProjectId) { projectDetails.follow(openProjectId) }
     LaunchedEffect(bulkParams?.toString(), detail?.revision) { menu.followProjectBulk(bulkParams) }
@@ -659,11 +658,6 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
                 info.viewportStartOffset, info.viewportEndOffset) } }.collect { if (!projectDetails.reorderMode) projectDetails.viewedTaskId = it }
         }
 
-        if (selection != null && !projectDetails.reorderMode) {
-            val reorder = { menu.endBulk("project"); projectDetails.toggleReorder() }
-            BulkBar(model, selection, reorder.takeIf { detail?.controls?.optBoolean("hasReorderTargets") == true && !projectDetails.customSort })
-        }
-
         if (projectDetails.reorderMode) {
 
 
@@ -676,41 +670,45 @@ private fun ProjectDetailList(model: InboxViewModel, modifier: Modifier) = with(
         }
 
         val rows = lingering(model, projectId, detail?.items.orEmpty(), DetailItem::key, { (it as? DetailTask)?.row })
-        PullToSync(model, Modifier.weight(1f).background(c.bg).imePadding()) {
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(12.dp)) {
+        Box(Modifier.weight(1f)) {
+            PullToSync(model, Modifier.background(c.bg).imePadding()) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState,
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + bulkRoom(model))) {
 
-                openProjectId?.let { id -> projectDetailsItems(model, id, detail) }
-                items(rows, key = DetailItem::key) { entry -> Box(rowMotion()) { when (entry) {
-                    is DetailSection -> {
-                        val enabled = !busy && failedAction == null
-                        when {
-                            entry.sectionId != null -> ProjectSectionHeading(entry, enabled, toggle = { toggleProjectSection(entry.sectionId) },
-                                add = if (writable && completable && projectId != null && projectId == openProjectId) {
-                                    { openProjectCapture(projectId, entry.sectionId) }
-                                } else null)
-                            entry.collapsible -> SyntheticSectionHeading(entry, enabled, toggle = model::toggleProjectCompleted)
-                            else -> SyntheticSectionHeading(entry, enabled, toggle = null)
+                    openProjectId?.let { id -> projectDetailsItems(model, id, detail) }
+                    items(rows, key = DetailItem::key) { entry -> Box(rowMotion()) { when (entry) {
+                        is DetailSection -> {
+                            val enabled = !busy && failedAction == null
+                            when {
+                                entry.sectionId != null -> ProjectSectionHeading(entry, enabled, toggle = { toggleProjectSection(entry.sectionId) },
+                                    add = if (writable && completable && projectId != null && projectId == openProjectId) {
+                                        { openProjectCapture(projectId, entry.sectionId) }
+                                    } else null)
+                                entry.collapsible -> SyntheticSectionHeading(entry, enabled, toggle = model::toggleProjectCompleted)
+                                else -> SyntheticSectionHeading(entry, enabled, toggle = null)
+                            }
+                        }
+                        is DetailTask -> TaskRowItem(model, entry.row, status = RowStatus.Icon, completable = completable,
+                            available = entry.sequenceCue == "available",
+                            actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable))
+                    } } }
+
+                    detail?.listFilters?.optJSONObject("empty")?.takeIf { rows.none { it is DetailTask } }?.let { empty ->
+                        item(key = "empty") {
+                            val clear = empty.optJSONObject("action")?.optJSONObject("filterEdit")
+                            IconEmptyState(Lucide.Folder, empty.getString("message"), empty.optString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
+                                clear?.let(projectDetails::filterEdit)
+                            }
                         }
                     }
-                    is DetailTask -> TaskRowItem(model, entry.row, status = RowStatus.Icon, completable = completable,
-                        available = entry.sequenceCue == "available",
-                        actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable))
-                } } }
-
-                detail?.listFilters?.optJSONObject("empty")?.takeIf { rows.none { it is DetailTask } }?.let { empty ->
-                    item(key = "empty") {
-                        val clear = empty.optJSONObject("action")?.optJSONObject("filterEdit")
-                        IconEmptyState(Lucide.Folder, empty.getString("message"), empty.optString("hint").ifEmpty { null }, empty.menuText("actionLabel")) {
-                            clear?.let(projectDetails::filterEdit)
+                    if (detail != null && detail.items.size < detail.total) item(key = "more") {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            PillButton(t("common.more"), onClick = model::loadMoreProject, enabled = writable && !busy && failedAction == null)
                         }
-                    }
-                }
-                if (detail != null && detail.items.size < detail.total) item(key = "more") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                        PillButton(t("common.more"), onClick = model::loadMoreProject, enabled = writable && !busy && failedAction == null)
                     }
                 }
             }
+            BulkBar(model)
         }
     }
 }
