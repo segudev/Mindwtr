@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Square } from 'lucide-react';
 import { createThingsListContext, isTaskFinished, isTaskInThingsList, thingsProjectProgress, thingsQuickFind, useTaskStore, type ThingsFindEntry } from '@mindwtr/core';
-import { GlobalSearch } from '../GlobalSearch';
 import { useUiStore } from '../../store/ui-store';
 import { isImeComposing } from '../../lib/ime';
 import { runAfterTaskEditExit } from '../Task/task-edit-session';
@@ -95,9 +94,9 @@ export function ThingsFind({ onNavigate }: Props) {
         document.addEventListener('pointerdown', outside);
         return () => document.removeEventListener('pointerdown', outside);
     }, [query]);
-    return <>
-        <GlobalSearch fromQuickFind onNavigate={onNavigate} />
-        {query !== null && <section
+    if (query === null) return null;
+    return (
+        <section
             role="search"
             aria-label={thingsLabel('search')}
             className="things-find things-find-inline"
@@ -149,6 +148,6 @@ export function ThingsFind({ onNavigate }: Props) {
                 ))}
                 {!results.length && <p>{thingsLabel('noResults')}</p>}
             </div>
-        </section>}
-    </>;
+        </section>
+    );
 }

@@ -1,3 +1,4 @@
+import { thingsDesktop } from '../lib/things-desktop';
 import { tagResolver } from '@mindwtr/core';
 import { Select } from './ui/Select';
 import { useState, useEffect, useId, useMemo, useRef, useCallback } from 'react';
@@ -53,7 +54,6 @@ interface GlobalSearchProps {
 
 
     defaultIncludeCompleted?: boolean;
-    fromQuickFind?: boolean;
 }
 
 export type OpenGlobalSearchDetail = {
@@ -63,7 +63,7 @@ export type OpenGlobalSearchDetail = {
 
 export const resolveGlobalSearchTaskView = resolveTaskNavigationView;
 
-export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false, fromQuickFind = false }: GlobalSearchProps) {
+export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false }: GlobalSearchProps) {
     const dialogTitleId = useId();
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -150,7 +150,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false, from
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (!fromQuickFind && (e.metaKey || e.ctrlKey) && e.key === 'k') {
+            if (!thingsDesktop && (e.metaKey || e.ctrlKey) && e.key === 'k') {
                 e.preventDefault();
                 if (isOpenRef.current) setIsOpen(false);
                 else openSearch();
@@ -163,7 +163,7 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false, from
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [openSearch, fromQuickFind]);
+    }, [openSearch]);
 
     useEffect(() => {
         const handleOpen: EventListener = (event) => {
@@ -172,10 +172,10 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false, from
                 : {};
             openSearch(detail);
         };
-        const eventName = fromQuickFind ? 'mindwtr:full-search' : 'mindwtr:open-search';
-        window.addEventListener(eventName, handleOpen);
-        return () => window.removeEventListener(eventName, handleOpen);
-    }, [openSearch, fromQuickFind]);
+        if (thingsDesktop) return;
+        window.addEventListener('mindwtr:open-search', handleOpen);
+        return () => window.removeEventListener('mindwtr:open-search', handleOpen);
+    }, [openSearch]);
 
 
     useEffect(() => {
@@ -184,6 +184,15 @@ export function GlobalSearch({ onNavigate, defaultIncludeCompleted = false, from
             setTimeout(() => inputRef.current?.focus(), 50);
         }
     }, [isOpen]);
+
+    useEffect(() => {
+        if (!thingsDesktop) return;
+        const continueSearch = (event: Event) => {
+            if (event instanceof CustomEvent) openSearch(event.detail);
+        };
+        window.addEventListener('mindwtr:full-search', continueSearch);
+        return () => window.removeEventListener('mindwtr:full-search', continueSearch);
+    }, [openSearch]);
 
     const trimmedQuery = searchQuery.trim();
     const highlightText = useMemo(() => createSearchHighlighter(searchQuery), [searchQuery]);

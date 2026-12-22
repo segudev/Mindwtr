@@ -1088,10 +1088,11 @@ function App() {
                             </>
                         )}
                     </Suspense>
-                    {thingsDesktop ? <ThingsFind onNavigate={handleSearchNavigate} /> : <GlobalSearch
+                    {thingsDesktop && <ThingsFind onNavigate={handleSearchNavigate} />}
+                    <GlobalSearch
                         onNavigate={handleSearchNavigate}
-                    defaultIncludeCompleted={currentView === 'history' || currentView === 'done' || currentView === 'archived'}
-                    />}
+                        defaultIncludeCompleted={currentView === 'history' || currentView === 'done' || currentView === 'archived'}
+                    />
                     <QuickAddModal />
                     {confirmModal}
                     <CloseBehaviorModal
