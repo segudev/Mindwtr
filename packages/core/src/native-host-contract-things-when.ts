@@ -1,4 +1,5 @@
-import { createDateFormatter, hasTimeComponent, type DateFormattingConfig, getWeekStartsOnIndex, isLocaleDateDayFirst, safeParseDate } from './date';
+import { hasTimeComponent, type DateFormattingConfig, getWeekStartsOnIndex, isLocaleDateDayFirst, safeParseDate } from './date';
+import type { TranslateFn } from './i18n';
 import { en } from './i18n/locales/en';
 import type { NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord } from './native-host-contract-menu-views';
@@ -7,7 +8,7 @@ import { type NativeRequestReceipts, runStoreWrite, settleWrite, taskRevisionOf 
 import { isProjectedRecurringTaskId } from './recurrence';
 import { useTaskStore } from './store';
 import { setTaskDraftField, type TaskDraft, toTaskDraftDateTimeLocalValue } from './task-draft';
-import { formatTaskEditorDate } from './task-editor-schedule';
+import { formatTaskScheduleDisplay } from './task-schedule-display';
 import { getTaskReminderPolicy } from './task-reminder-policy';
 import { isThingsEveningPlaceholder } from './things-evening';
 import { getThingsDay, type ThingsMoveTask } from './things-lists';
@@ -86,6 +87,7 @@ export function createThingsWhenMethods(deps: {
     requestIdPattern: RegExp;
     revision: () => string;
     dateFormatting: () => DateFormattingConfig;
+    t: () => TranslateFn;
     resolveScheduleSelection: (list: unknown, selectAll: unknown) => NativeHostResult<string[]>;
     isReadOnly: (task: Task) => boolean;
 }) {
@@ -114,15 +116,16 @@ export function createThingsWhenMethods(deps: {
             if (!isObjectRecord(input) || Object.keys(input).length !== 2 || typeof input.query !== 'string' || input.query.length > 200
                 || (input.field !== 'dueDate' && input.field !== 'startTime')) return fail('INVALID_INPUT', 'A date field and bounded query are required');
             const config = deps.dateFormatting();
-            const format = createDateFormatter(config);
             const dayFirst = config.dateFormat === 'dmy' || (config.dateFormat !== 'mdy' && config.dateFormat !== 'ymd' && isLocaleDateDayFirst(config.systemLocale));
             const now = new Date();
+            const t = deps.t();
             const query = input.query.trim();
             const parsed = query && parseThingsWhen(query, now, dayFirst);
             const choices = !query ? [] : parsed ? [{ title: '', value: parsed }] : suggestThingsWhen(query, now);
             const suggestions = choices.filter(({ value }) => input.field === 'startTime' || value.kind === 'day').map(({ title, value }) => ({
-                title: title || ('day' in value ? formatTaskEditorDate(value.kind === 'day' ? value.day : value.reminderAt, format, '')
-                    : en[value.kind === 'evening' ? 'things.evening' : value.kind === 'someday' ? 'things.someday' : 'things.anytime']),
+                title: title || ('day' in value ? formatTaskScheduleDisplay({
+                    value: value.kind === 'day' ? value.day : value.reminderAt, kind: 'start', relative: true, now, dateFormatting: config, t,
+                })?.label ?? '' : en[value.kind === 'evening' ? 'things.evening' : value.kind === 'someday' ? 'things.someday' : 'things.anytime']),
                 value,
             }));
             return { ok: true as const, value: { suggestions, today: getThingsDay(now), weekStart: getWeekStartsOnIndex(useTaskStore.getState().settings.weekStart) } };

@@ -1680,7 +1680,7 @@ export function createNativeHostContract(options: {
 
     const { saveSchedule, ...thingsWhenMethods } = createThingsWhenMethods({
         readiness, receipts, requestIdPattern: CAPTURE_ID_PATTERN, revision: projectMutationRevision,
-        dateFormatting, resolveScheduleSelection, isReadOnly: isInArchivedProject,
+        t: () => translate, dateFormatting, resolveScheduleSelection, isReadOnly: isInArchivedProject,
     });
 
     const inboxProcessingMethods = createInboxProcessingMethods({

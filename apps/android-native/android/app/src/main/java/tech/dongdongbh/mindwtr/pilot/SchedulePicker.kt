@@ -25,6 +25,7 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+import androidx.compose.ui.graphics.vector.ImageVector
 
 @Composable
 internal fun PickerHeader(title: String, canClear: Boolean, clear: (() -> Unit)?, done: () -> Unit, doneTag: String = "picker-done") {
@@ -107,18 +108,18 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
             val hint = t("things.typeDate")
             ModalInput(query, hint, hint, Modifier.padding(vertical = 4.dp).heightIn(min = 48.dp), enabled,
                 onDone = { submit = query.isNotBlank() }) { if (it.length <= 200) query = it }
-            for (row in results) ScheduleAction(row.getString("title"), enabled) { choose(row.getJSONObject("value")) }
+            for (row in results) ScheduleAction(row.getString("title"), enabled, icon = Lucide.Calendar) { choose(row.getJSONObject("value")) }
             calendar?.let { options ->
                 val today = options.getString("today")
                 if (whenTab) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ScheduleAction(t("quickDate.today"), enabled, Modifier.weight(1f), day == today && !evening) { chooseDay(today) }
-                    ScheduleAction(t("things.evening"), enabled, Modifier.weight(1f), evening, moon = true) { choose(choice("evening")) }
+                    ScheduleAction(t("quickDate.today"), enabled, Modifier.weight(1f), day == today && !evening, Lucide.Sun) { chooseDay(today) }
+                    ScheduleAction(t("things.evening"), enabled, Modifier.weight(1f), evening, Lucide.Moon) { choose(choice("evening")) }
                 }
                 MonthGrid(day, today, enabled, options.getInt("weekStart"), ::chooseDay)
                 if (whenTab) {
-                    ScheduleAction(t("status.someday"), enabled, active = someday) { choose(choice("someday")) }
+                    ScheduleAction(t("status.someday"), enabled, active = someday, icon = Lucide.CircleArrowUp) { choose(choice("someday")) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ScheduleAction(if (clock == null) t("things.reminder") else t("calendar.changeTime") + " " + clock, enabled, Modifier.weight(1f), active = clock != null) { editing = true }
+                        ScheduleAction(if (clock == null) t("things.reminder") else t("calendar.changeTime") + " " + clock, enabled, Modifier.weight(1f), clock != null, Lucide.Bell) { editing = true }
                         if (clock != null && day != null) IconButton(onClick = { choose(choice("dateOnly").put("day", day)) }, enabled = enabled) {
                             Icon(Lucide.X, t("taskEdit.dateOnly"), tint = c.secondaryText)
                         }
@@ -132,7 +133,7 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
                     }
                 }
             }
-            ScheduleAction(t("things.clear"), enabled) { choose(choice("anytime")) }
+            ScheduleAction(t("things.clear"), enabled, icon = Lucide.X) { choose(choice("anytime")) }
             advanced(whenTab)
         }
     }
@@ -140,14 +141,14 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
 
 @Composable
 private fun ScheduleAction(label: String, enabled: Boolean, modifier: Modifier = Modifier, active: Boolean = false,
-                           moon: Boolean = false, onClick: () -> Unit) {
+                           icon: ImageVector? = null, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val color = if (active) c.tint else c.text
     Row(modifier.fillMaxWidth().clip(Corners.controlShape).background(if (active) c.filterBg else c.cardBg)
         .clickable(enabled, role = Role.Button, onClick = onClick).semantics { selected = active }
         .heightIn(min = 48.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (moon) Icon(Lucide.Moon, null, tint = color, modifier = Modifier.size(18.dp))
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        icon?.let { Icon(it, null, tint = color, modifier = Modifier.size(18.dp)) }
         Text(label, color = color, style = rnText(16, 500))
     }
 }
