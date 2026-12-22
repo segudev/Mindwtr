@@ -1,9 +1,9 @@
 import { isTaskVisibleInArea, resolveAreaFilterSelection } from './area-filter';
-import { getDefaultTaskAreaMode } from './area-utils';
+
 import { filterCalendarEventsForAreas } from './external-calendar-ingestion';
 import { canOpenExternalCalendarEvent } from './external-calendar-feeds';
-import { buildCalendarEventTaskDraft, formatCalendarTimeInputValue, minutesToTimeEstimate } from './calendar-scheduling';
-import { DEFAULT_PROJECT_COLOR } from './color-constants';
+import { formatCalendarTimeInputValue } from './calendar-scheduling';
+
 import {
     applyComposerCreatedProject,
     openComposerAt,
@@ -127,18 +127,9 @@ import { buildQuickAddParseOptions } from './quick-add';
 import { isProjectedRecurringTask, isProjectedRecurringTaskId } from './recurrence';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { useTaskStore } from './store';
-import { TASK_SQLITE_COLUMNS, taskFromSqliteRow, taskToSqliteRow } from './task-sync-schema';
-import { isTaskDateCoherent } from './task-date-coherence';
-import { prepareTaskUpdatesForStore } from './store-tasks';
-import { applyTaskUpdates, findTaskProjectReactivationTarget, nextRevision } from './store-helpers';
-import { buildNewTask } from './task-creation';
-import { buildNewProject } from './store-projects/project-actions';
-import { findSelectableProjectByTitleAndArea } from './project-utils';
-import { projectToSqliteRow } from './project-sync-schema';
-import { isStatusListTaskReadOnly } from './menu-views-model';
+
 import { themeDescriptor } from './theme-scheme';
-import type { Area, Project, Section, Task } from './types';
-import type { PreparedCalendarCreate } from './store-types';
+import type { Task } from './types';
 
 type NativeHostErrorCode = Extract<NativeHostResult<never>, { ok: false }>['error']['code'];
 type Translate = (key: string) => string;
@@ -360,20 +351,6 @@ export type NativeCalendarActionResult = {
     taskId: string | null;
 };
 
-export type NativeCalendarPreferences = {
-    version: typeof NATIVE_HOST_CONTRACT_VERSION;
-    values: { viewMode: CalendarViewMode; showCompleted: boolean; weekVisibleDays: number };
-};
-
-export type NativeCalendarPreferenceRequest = {
-    [Field in keyof NativeCalendarPreferences['values']]: {
-        requestId: string;
-        field: Field;
-        before: NativeCalendarPreferences['values'][Field];
-        value: NativeCalendarPreferences['values'][Field];
-    }
-}[keyof NativeCalendarPreferences['values']];
-
 const fail = (code: NativeHostErrorCode, message: string): NativeHostResult<never> => ({ ok: false, error: { code, message } });
 const isObjectRecord = (value: unknown): value is Record<string, unknown> => (
     typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -435,7 +412,7 @@ const isList = <T,>(value: unknown, limit: number, check: (entry: unknown) => en
 );
 
 type Feed = { status: NativeCalendarFeed['status']; calendars: ExternalCalendarSubscription[]; events: ExternalCalendarEvent[]; loading: boolean; error: string | null };
-const readFeed = (value: unknown): Feed | null => {
+export const readCalendarFeed = (value: unknown): Feed | null => {
     if (value === undefined) return { status: 'ready', calendars: [], events: [], loading: false, error: null };
     if (!isObjectRecord(value)) return null;
     const calendars = value.calendars === undefined ? [] : value.calendars;
@@ -502,92 +479,6 @@ const readComposer = (value: unknown, formatDate: DateFormatter): ComposerState 
     };
 };
 
-export type NativeCalendarScheduleRequest = { requestId: string; composer: NativeCalendarComposer };
-type ResolverProject = { id: string; status: Project['status']; deletedAt: string | null; purgedAt: string | null };
-type ResolverSection = { id: string; projectId: string; deletedAt: string | null };
-type ResolverArea = { id: string; deletedAt: string | null };
-type CalendarSchedulePolicy = {
-    preparedAt: string;
-    preparedOffsetMinutes: number;
-    preparedLocalDay: string;
-    endOfLocalTodayUTC: string;
-    endOffsetMinutes: number;
-    container: { project: ResolverProject | null; section: ResolverSection | null; area: ResolverArea | null };
-    normalizedUpdates: Record<string, unknown>;
-};
-export type NativePreparedCalendarSchedule = {
-    version: 1;
-    request: NativeCalendarScheduleRequest;
-    kind: 'existing';
-    before: Task;
-    after: Task;
-    requested: { startTime: string; timeEstimate: NonNullable<Task['timeEstimate']> };
-    policy: CalendarSchedulePolicy;
-    deviceIdBefore: string | null;
-    deviceIdToInitialize: string | null;
-    projection: { offsetMinutes: number; localDay: string; localMinute: number };
-    result: NativeCalendarActionResult;
-};
-export type NativeCalendarSchedulePreparation = { kind: 'prepared'; prepared: NativePreparedCalendarSchedule }
-    | { kind: 'refused' | 'noop'; result: NativeCalendarActionResult };
-
-export type NativeCalendarUnscheduleRequest = { requestId: string; taskId: string; taskRevision: string };
-export type NativePreparedCalendarUnschedule = {
-    version: 1;
-    kind: 'unschedule';
-    request: NativeCalendarUnscheduleRequest;
-    before: Task;
-    after: Task;
-    policy: CalendarSchedulePolicy;
-    deviceIdBefore: string | null;
-    deviceIdToInitialize: string | null;
-    result: NativeCalendarActionResult;
-};
-export type NativeCalendarUnschedulePreparation = { kind: 'prepared'; prepared: NativePreparedCalendarUnschedule }
-    | { kind: 'noop'; result: NativeCalendarActionResult };
-
-export type NativeCalendarCreateRequest = { requestId: string; composer: NativeCalendarComposer };
-type CalendarCreateIntent = {
-    sourceTitle: string;
-    title: string;
-    props: Partial<Task>;
-    projectToCreate: { name: string; color: string; areaId: string | null } | null;
-};
-type CalendarCreationWitness = {
-    selectedProject: Project | null;
-    areas: Area[];
-    projectOrderMax: number | null;
-    taskOrderMax: number | null;
-    defaultAreaMode: string | null;
-    defaultAreaId: string | null;
-    defaultProjectFlowMode: string | null;
-    focusCount: number;
-    focusLimit: number;
-    focusRequested: boolean;
-    sequentialEmpty: boolean;
-    focusEndOfTodayIso: string | null;
-    focusEndOffsetMinutes: number | null;
-    preparedOffsetMinutes: number;
-    preparedLocalDay: string;
-};
-export type NativePreparedCalendarCreate = {
-    version: 1;
-    kind: 'new';
-    request: NativeCalendarCreateRequest;
-    intent: CalendarCreateIntent;
-    task: Task;
-    project: Project | null;
-    generatedLinkIds: string[];
-    preparedAt: string;
-    deviceIdBefore: string | null;
-    deviceIdToInitialize: string | null;
-    creation: CalendarCreationWitness;
-    projection: { offsetMinutes: number; localDay: string; localMinute: number };
-    result: NativeCalendarActionResult;
-};
-export type NativeCalendarCreatePreparation = { kind: 'prepared'; prepared: NativePreparedCalendarCreate }
-    | { kind: 'refused'; result: NativeCalendarActionResult };
-
 export type NativeCalendarEventTaskTemplate = {
     event: { title: string; start: string; end: string; allDay: boolean; description?: string; location?: string };
     calendarName: string | null;
@@ -595,12 +486,6 @@ export type NativeCalendarEventTaskTemplate = {
     state: NativeCalendarState;
 };
 export type NativeCalendarEventTaskCreateRequest = NativeCalendarEventTaskTemplate & { requestId: string };
-export type NativePreparedCalendarEventTaskCreate = Omit<NativePreparedCalendarCreate, 'kind' | 'request' | 'generatedLinkIds'> & {
-    kind: 'event';
-    request: NativeCalendarEventTaskCreateRequest;
-    defaultAreaWitness: NonNullable<PreparedCalendarCreate['defaultAreaWitness']> | null;
-};
-export type NativeCalendarEventTaskCreatePreparation = { kind: 'prepared'; prepared: NativePreparedCalendarEventTaskCreate };
 
 const CALENDAR_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CALENDAR_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -608,17 +493,7 @@ const calendarRecord = (value: unknown): value is Record<string, unknown> => Boo
 const calendarKeys = (value: Record<string, unknown>, expected: readonly string[]) => (
     Object.keys(value).length === expected.length && expected.every((key) => Object.prototype.hasOwnProperty.call(value, key))
 );
-const calendarSame = (left: unknown, right: unknown): boolean => {
-    const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
-        : calendarRecord(value) ? Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)
-            .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => [key, canonical(item)])) : value;
-    return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
-};
-const calendarStoredRow = (task: Task): Task => {
-    const values = taskToSqliteRow(task);
-    return taskFromSqliteRow(Object.fromEntries(TASK_SQLITE_COLUMNS.map((column, index) => [column, values[index]])));
-};
-const calendarRowEqual = (left: Task, right: Task) => calendarSame(calendarStoredRow(left), calendarStoredRow(right));
+
 const calendarUtf8Within = (text: string, limit: number): boolean => {
     let bytes = 0;
     for (let index = 0; index < text.length; index++) {
@@ -634,200 +509,13 @@ const calendarUtf8Within = (text: string, limit: number): boolean => {
     }
     return true;
 };
-const localProjection = (instant: string, offsetMinutes: number) => {
-    const projected = new Date(Date.parse(instant) + offsetMinutes * 60_000);
-    return { day: projected.toISOString().slice(0, 10), minute: projected.getUTCHours() * 60 + projected.getUTCMinutes() };
-};
-const offsetValid = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= -840 && (value as number) <= 840;
+
 const instantValid = (value: unknown): value is string => typeof value === 'string' && CALENDAR_INSTANT.test(value)
     && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
 const storedCalendarDateValid = (value: unknown): value is string => instantValid(value)
     || (typeof value === 'string' && DAY_KEY_PATTERN.test(value)
         && !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
         && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value);
-
-const PREPARED_COMPOSER_KEYS = ['date', 'startTimeValue', 'startAt', 'endTimeValue', 'durationMinutes', 'mode', 'title', 'query', 'selectedTaskId', 'error'] as const;
-const preparedComposerKeysValid = (composer: Record<string, unknown>) => calendarKeys(composer, PREPARED_COMPOSER_KEYS)
-    || (calendarKeys(composer, [...PREPARED_COMPOSER_KEYS, 'taskRevision']) && (composer.taskRevision === null || isRevision(composer.taskRevision)));
-const calendarUpdates = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value).map(([key, item]) => [key, item === undefined ? null : item]));
-const resolverLists = (container: CalendarSchedulePolicy['container']) => ({
-    projects: container.project ? [{ ...container.project, deletedAt: container.project.deletedAt ?? undefined,
-        purgedAt: container.project.purgedAt ?? undefined }] as Project[] : [],
-    sections: container.section ? [{ ...container.section, deletedAt: container.section.deletedAt ?? undefined }] as Section[] : [],
-    areas: container.area ? [{ ...container.area, deletedAt: container.area.deletedAt ?? undefined }] as Area[] : [],
-});
-
-const CREATE_PROPS = new Set(['status', 'description', 'contexts', 'tags', 'assignedTo', 'priority', 'energyLevel',
-    'startTime', 'dueDate', 'reviewAt', 'timeEstimate', 'projectId', 'areaId', 'isFocusedToday', 'attachments']);
-const validCreateTokens = (value: unknown) => Array.isArray(value) && value.length <= 100
-    && value.every((item) => typeof item === 'string' && item.length <= 500)
-    && new Set(value).size === value.length;
-const createIntentValid = (intent: CalendarCreateIntent, request: NativeCalendarCreateRequest) => {
-    if (!calendarRecord(intent) || !calendarKeys(intent, ['sourceTitle', 'title', 'props', 'projectToCreate'])
-        || intent.sourceTitle !== request.composer.title || typeof intent.title !== 'string' || !intent.title.trim()
-        || intent.title.length > 10_000 || !calendarRecord(intent.props)
-        || Object.keys(intent.props).some((key) => !CREATE_PROPS.has(key))
-        || intent.props.startTime !== request.composer.startAt
-        || intent.props.timeEstimate !== minutesToTimeEstimate(request.composer.durationMinutes)
-        || (intent.props.status !== undefined && !['inbox', 'next', 'waiting', 'someday', 'reference', 'done', 'archived'].includes(intent.props.status))
-        || (intent.props.description !== undefined && (typeof intent.props.description !== 'string' || intent.props.description.length > 20_000))
-        || (intent.props.contexts !== undefined && !validCreateTokens(intent.props.contexts))
-        || (intent.props.tags !== undefined && !validCreateTokens(intent.props.tags))
-        || (intent.props.assignedTo !== undefined && (typeof intent.props.assignedTo !== 'string' || intent.props.assignedTo.length > 500))
-        || (intent.props.priority !== undefined && !['low', 'medium', 'high', 'urgent'].includes(intent.props.priority))
-        || (intent.props.energyLevel !== undefined && !['low', 'medium', 'high'].includes(intent.props.energyLevel))
-        || (intent.props.dueDate !== undefined && !storedCalendarDateValid(intent.props.dueDate))
-        || (intent.props.reviewAt !== undefined && !storedCalendarDateValid(intent.props.reviewAt))
-        || (intent.props.projectId !== undefined && (typeof intent.props.projectId !== 'string' || intent.props.projectId.length > 500))
-        || (intent.props.areaId !== undefined && (typeof intent.props.areaId !== 'string' || intent.props.areaId.length > 500))
-        || (intent.props.isFocusedToday !== undefined && intent.props.isFocusedToday !== true)
-        || (intent.props.attachments !== undefined && (!Array.isArray(intent.props.attachments) || intent.props.attachments.length > 64
-            || intent.props.attachments.some((attachment) => !calendarRecord(attachment)
-                || !calendarKeys(attachment, ['id', 'kind', 'title', 'uri', 'createdAt', 'updatedAt'])
-                || attachment.kind !== 'link' || typeof attachment.title !== 'string' || typeof attachment.uri !== 'string'
-                || attachment.title.length > 2_000 || attachment.uri.length > 10_000)))) return false;
-    const project = intent.projectToCreate;
-    return project === null || (calendarRecord(project) && calendarKeys(project, ['name', 'color', 'areaId'])
-        && typeof project.name === 'string' && Boolean(project.name.trim()) && project.name.length <= 10_000
-        && project.color === DEFAULT_PROJECT_COLOR
-        && (project.areaId === null || typeof project.areaId === 'string'));
-};
-
-const calendarCreatedRows = (prepared: Pick<NativePreparedCalendarCreate, 'creation' | 'intent' | 'project' | 'preparedAt' | 'deviceIdBefore' | 'deviceIdToInitialize' | 'task'>
-    & { request: { requestId: string } },
-    taskReminderDefault: 'send' | 'skip' = prepared.task.suppressMindwtrReminders === true ? 'skip' : 'send'): { task: Task; project: Project | null } | null => {
-    const { creation, intent, project, preparedAt } = prepared;
-    const settings = { gtd: {
-        defaultAreaMode: creation.defaultAreaMode, defaultAreaId: creation.defaultAreaId,
-        defaultProjectFlowMode: creation.defaultProjectFlowMode,
-    }, taskReminderDefault } as unknown as ReturnType<typeof useTaskStore.getState>['settings'];
-    const deviceId = prepared.deviceIdBefore ?? prepared.deviceIdToInitialize;
-    if (!deviceId) return null;
-    let createdProject: Project | null = null;
-    if (project) {
-        if (!intent.projectToCreate || creation.selectedProject) return null;
-        const orderWitness = creation.projectOrderMax === null ? [] : [{
-            id: 'calendar-order-witness', areaId: intent.projectToCreate.areaId ?? undefined,
-            order: creation.projectOrderMax,
-        } as Project];
-        createdProject = buildNewProject({
-            title: intent.projectToCreate.name, color: intent.projectToCreate.color,
-            initialProps: intent.projectToCreate.areaId === null ? undefined : { areaId: intent.projectToCreate.areaId },
-            existingProjects: orderWitness, existingAreas: creation.areas, settings, deviceId,
-            now: preparedAt, id: project.id,
-        });
-    }
-    const selectedProject = createdProject ?? creation.selectedProject;
-    const draft = intent.projectToCreate && selectedProject
-        ? applyComposerCreatedProject({ title: intent.title, props: intent.props }, selectedProject.id)
-        : { title: intent.title, props: intent.props };
-    const order = creation.taskOrderMax;
-    const built = buildNewTask({
-        title: draft.title, initialTaskProps: draft.props, id: prepared.request.requestId.toLowerCase(),
-        now: preparedAt, deviceId,
-        state: { settings, _allProjects: selectedProject ? [selectedProject] : [], _allSections: [], _allAreas: creation.areas },
-        tasks: [], focusedCount: creation.focusCount, focusTaskLimit: creation.focusLimit,
-        projectOrderReserver: (projectId) => projectId ? (order ?? -1) + 1 : undefined,
-        endOfTodayIso: creation.focusEndOfTodayIso ?? undefined,
-    });
-    return built.ok ? { task: built.task, project: createdProject } : null;
-};
-
-export const validatePreparedCalendarCreate = (input: unknown): NativeHostResult<NativeCalendarActionResult> => {
-    try {
-        if (!calendarRecord(input) || !calendarKeys(input, ['request', 'prepared'])
-            || !calendarRecord(input.request) || !calendarRecord(input.prepared)) return fail('INVALID_INPUT', 'Malformed prepared Calendar creation');
-        const request = input.request as NativeCalendarCreateRequest;
-        const prepared = input.prepared as NativePreparedCalendarCreate;
-        const composer = request.composer;
-        const creation = prepared.creation;
-        const projection = prepared.projection;
-        if (!calendarKeys(input.request, ['requestId', 'composer']) || !CALENDAR_UUID.test(request.requestId)
-            || request.requestId !== request.requestId.toLowerCase()
-            || !calendarRecord(composer)
-            || !preparedComposerKeysValid(composer)
-            || composer.mode !== 'new' || !instantValid(composer.date) || !instantValid(composer.startAt)
-            || typeof composer.startTimeValue !== 'string' || composer.startTimeValue.length > 64
-            || typeof composer.endTimeValue !== 'string' || composer.endTimeValue.length > 64
-            || !Number.isSafeInteger(composer.durationMinutes) || composer.durationMinutes < 1 || composer.durationMinutes > 1440
-            || typeof composer.title !== 'string' || composer.title.length > 10_000
-            || typeof composer.query !== 'string' || composer.query.length > 2000
-            || (composer.selectedTaskId !== null && (typeof composer.selectedTaskId !== 'string' || composer.selectedTaskId.length > 500))
-            || composer.error !== null
-            || !calendarKeys(input.prepared, ['version', 'kind', 'request', 'intent', 'task', 'project', 'generatedLinkIds', 'preparedAt', 'deviceIdBefore', 'deviceIdToInitialize', 'creation', 'projection', 'result'])
-            || prepared.version !== 1 || prepared.kind !== 'new' || !calendarSame(request, prepared.request)
-            || !createIntentValid(prepared.intent, request) || !instantValid(prepared.preparedAt)
-            || !calendarRecord(prepared.task) || prepared.task.id !== request.requestId
-            || (prepared.project !== null && (!calendarRecord(prepared.project) || !CALENDAR_UUID.test(prepared.project.id) || prepared.project.id === request.requestId))
-            || !Array.isArray(prepared.generatedLinkIds) || prepared.generatedLinkIds.length > 64
-            || !prepared.generatedLinkIds.every((id) => typeof id === 'string' && CALENDAR_UUID.test(id))
-            || new Set(prepared.generatedLinkIds).size !== prepared.generatedLinkIds.length
-            || !calendarRecord(creation)
-            || !calendarKeys(creation, ['selectedProject', 'areas', 'projectOrderMax', 'taskOrderMax', 'defaultAreaMode', 'defaultAreaId', 'defaultProjectFlowMode', 'focusCount', 'focusLimit', 'focusRequested', 'sequentialEmpty', 'focusEndOfTodayIso', 'focusEndOffsetMinutes', 'preparedOffsetMinutes', 'preparedLocalDay'])
-            || (creation.selectedProject !== null && !calendarRecord(creation.selectedProject))
-            || !Array.isArray(creation.areas) || creation.areas.length > 2 || !creation.areas.every(calendarRecord)
-            || !Number.isSafeInteger(creation.focusCount) || creation.focusCount < 0
-            || !Number.isSafeInteger(creation.focusLimit) || creation.focusLimit < 1
-            || creation.focusRequested !== (prepared.intent.props.isFocusedToday === true)
-            || typeof creation.sequentialEmpty !== 'boolean'
-            || !offsetValid(creation.preparedOffsetMinutes)
-            || localProjection(prepared.preparedAt, creation.preparedOffsetMinutes).day !== creation.preparedLocalDay
-            || (creation.focusRequested ? (!instantValid(creation.focusEndOfTodayIso)
-                || !offsetValid(creation.focusEndOffsetMinutes)
-                || localProjection(creation.focusEndOfTodayIso, creation.focusEndOffsetMinutes).day !== creation.preparedLocalDay
-                || new Date(Date.parse(creation.focusEndOfTodayIso) + creation.focusEndOffsetMinutes * 60_000).toISOString().slice(11) !== '23:59:59.999Z'
-                || Date.parse(creation.focusEndOfTodayIso) < Date.parse(prepared.preparedAt)
-                || Date.parse(creation.focusEndOfTodayIso) - Date.parse(prepared.preparedAt) > 27 * 60 * 60_000)
-                : creation.focusEndOfTodayIso !== null || creation.focusEndOffsetMinutes !== null)
-            || (creation.projectOrderMax !== null && !Number.isSafeInteger(creation.projectOrderMax))
-            || (creation.taskOrderMax !== null && !Number.isSafeInteger(creation.taskOrderMax))
-            || (prepared.project === null ? creation.projectOrderMax !== null : creation.projectOrderMax === null)
-            || (prepared.task.projectId ? creation.taskOrderMax === null : creation.taskOrderMax !== null)
-            || !(creation.defaultAreaMode === null || ['none', 'fixed', 'active'].includes(creation.defaultAreaMode))
-            || !(creation.defaultAreaId === null || typeof creation.defaultAreaId === 'string')
-            || !(creation.defaultProjectFlowMode === null || ['parallel', 'sequential'].includes(creation.defaultProjectFlowMode))
-            || !(prepared.deviceIdBefore === null || typeof prepared.deviceIdBefore === 'string')
-            || !(prepared.deviceIdToInitialize === null || typeof prepared.deviceIdToInitialize === 'string')
-            || (prepared.deviceIdBefore === null ? !prepared.deviceIdToInitialize : prepared.deviceIdToInitialize !== null)
-            || !calendarRecord(projection) || !calendarKeys(projection, ['offsetMinutes', 'localDay', 'localMinute'])
-            || !offsetValid(projection.offsetMinutes)
-            || localProjection(composer.startAt, projection.offsetMinutes).day !== projection.localDay
-            || localProjection(composer.startAt, projection.offsetMinutes).minute !== projection.localMinute
-            || JSON.stringify(input).length > 2_000_000) return fail('INVALID_INPUT', 'Malformed prepared Calendar creation');
-        if (!isTaskDateCoherent({ startTime: composer.startAt, dueDate: prepared.intent.props.dueDate },
-            { startLocalDay: projection.localDay })) return fail('INVALID_INPUT', 'Prepared Calendar creation has incoherent dates');
-        const linkIds = (prepared.intent.props.attachments ?? []).map((attachment) => attachment.id);
-        if (!calendarSame(linkIds, prepared.generatedLinkIds)
-            || (prepared.intent.props.attachments ?? []).some((attachment) => attachment.kind !== 'link')
-            || (prepared.intent.props.attachments ?? []).some((attachment) => attachment.createdAt !== prepared.preparedAt
-                || attachment.updatedAt !== prepared.preparedAt)
-            || (prepared.intent.projectToCreate && !prepared.project && !creation.selectedProject)
-            || (!prepared.intent.projectToCreate && prepared.project)
-            || (prepared.intent.projectToCreate && prepared.intent.props.projectId)
-            || (creation.selectedProject && prepared.intent.projectToCreate
-                && findSelectableProjectByTitleAndArea([creation.selectedProject], prepared.intent.projectToCreate.name,
-                    prepared.intent.projectToCreate.areaId ?? undefined)?.id !== creation.selectedProject.id)
-            || (creation.selectedProject && (!prepared.intent.projectToCreate && creation.selectedProject.id !== prepared.intent.props.projectId))
-            || (prepared.project && prepared.intent.projectToCreate?.areaId !== (prepared.project.areaId ?? null))) {
-            return fail('INVALID_INPUT', 'Prepared Calendar creation intent does not match');
-        }
-        const derived = calendarCreatedRows(prepared);
-        if (!derived || !calendarSame(derived.task, prepared.task) || !calendarRowEqual(derived.task, prepared.task)
-            || (creation.focusRequested && (derived.project ?? creation.selectedProject)?.isSequential === true && !creation.sequentialEmpty)
-            || (creation.sequentialEmpty && !(creation.focusRequested && (derived.project ?? creation.selectedProject)?.isSequential === true))
-            || !calendarSame(derived.project, prepared.project)
-            || (derived.project && !calendarSame(projectToSqliteRow(derived.project), projectToSqliteRow(prepared.project!)))) {
-            return fail('INVALID_INPUT', 'Prepared Calendar creation row does not match');
-        }
-        const expected: NativeCalendarActionResult = { changed: true, toast: null, composer: null,
-            next: { viewMode: 'day', selectedDate: projection.localDay, visibleMonth: projection.localDay },
-            scrollToMinutes: projection.localMinute, taskId: request.requestId };
-        if (!calendarSame(prepared.result, expected)) return fail('INVALID_INPUT', 'Prepared Calendar creation result does not match');
-        return { ok: true, value: prepared.result };
-    } catch {
-        return fail('INVALID_INPUT', 'Malformed prepared Calendar creation');
-    }
-};
 
 const eventCopyDateValid = (value: unknown): value is string => {
     if (typeof value !== 'string' || value.length > ISO_INSTANT_LIMIT) return false;
@@ -858,233 +546,6 @@ const eventCopyTemplateValid = (value: unknown, withRequestId: boolean): value i
         && (event.allDay || !DAY_KEY_PATTERN.test(event.start) && !DAY_KEY_PATTERN.test(event.end))
         && (event.description === undefined || typeof event.description === 'string' && event.description.length <= 20_000)
         && (event.location === undefined || typeof event.location === 'string' && event.location.length <= 2000);
-};
-const eventDefaultAreaId = (creation: CalendarCreationWitness): string | null => {
-    const settings = { gtd: { defaultAreaMode: creation.defaultAreaMode, defaultAreaId: creation.defaultAreaId } } as unknown as ReturnType<typeof useTaskStore.getState>['settings'];
-    return getDefaultTaskAreaMode(settings) === 'fixed' ? creation.defaultAreaId?.trim() || null : null;
-};
-const eventAreaValid = (area: unknown): area is Area => calendarRecord(area)
-    && ['id', 'name', 'order', 'createdAt', 'updatedAt'].every((key) => Object.prototype.hasOwnProperty.call(area, key))
-    && Object.keys(area).every((key) => ['id', 'name', 'color', 'icon', 'order', 'rev', 'revBy', 'createdAt', 'updatedAt', 'deletedAt'].includes(key))
-    && typeof area.id === 'string' && area.id.length <= 500 && typeof area.name === 'string' && area.name.length <= 10_000
-    && Number.isFinite(area.order) && instantValid(area.createdAt) && instantValid(area.updatedAt)
-    && (area.deletedAt === undefined || instantValid(area.deletedAt))
-    && (area.rev === undefined || Number.isSafeInteger(area.rev) && (area.rev as number) >= 0)
-    && ['color', 'icon', 'revBy'].every((key) => area[key] === undefined || typeof area[key] === 'string' && (area[key] as string).length <= 500);
-const eventCopyResult = (request: NativeCalendarEventTaskCreateRequest, localDay: string): NativeCalendarActionResult => ({
-    changed: true, toast: null, composer: null, next: { viewMode: request.state.viewMode, selectedDate: localDay, visibleMonth: localDay },
-    scrollToMinutes: null, taskId: request.requestId,
-});
-
-export const validatePreparedCalendarEventTaskCreate = (input: unknown): NativeHostResult<NativeCalendarActionResult> => {
-    try {
-        if (!calendarRecord(input) || !calendarKeys(input, ['request', 'prepared'])
-            || !eventCopyTemplateValid(input.request, true) || !calendarRecord(input.prepared)
-            || !calendarUtf8Within(JSON.stringify(input), 2_000_000)) return fail('INVALID_INPUT', 'Malformed prepared Calendar event task');
-        const request = input.request;
-        const prepared = input.prepared as NativePreparedCalendarEventTaskCreate;
-        const { creation, projection, intent, defaultAreaWitness } = prepared;
-
-        const plan = buildCalendarEventTaskDraft({ ...request.event, id: 'calendar-copy', sourceId: 'calendar-copy',
-            start: request.event.allDay ? `${request.event.start.slice(0, 10)}T00:00:00.000Z` : request.event.start },
-        { calendarName: request.calendarName ?? undefined, fallbackTitle: request.fallbackTitle });
-        if (!calendarKeys(input.prepared, ['version', 'kind', 'request', 'intent', 'task', 'project', 'preparedAt', 'deviceIdBefore', 'deviceIdToInitialize', 'creation', 'projection', 'result', 'defaultAreaWitness'])
-            || prepared.version !== 1 || prepared.kind !== 'event' || !eventCopyTemplateValid(prepared.request, true) || !calendarSame(request, prepared.request)
-            || !instantValid(prepared.preparedAt) || prepared.project !== null || !calendarRecord(prepared.task)
-            || !calendarRecord(intent) || !calendarKeys(intent, ['sourceTitle', 'title', 'props', 'projectToCreate'])
-            || intent.sourceTitle !== request.event.title || intent.title !== plan.title || intent.projectToCreate !== null
-            || !calendarRecord(intent.props) || Object.keys(intent.props).some((key) => !['status', 'startTime', 'timeEstimate', 'dueDate', 'description', 'location'].includes(key))
-            || !calendarSame(intent.props, plan.initialProps)
-            || (plan.initialProps.description?.length ?? 0) > 22_012
-            || !calendarRecord(creation) || !calendarKeys(creation, ['selectedProject', 'areas', 'projectOrderMax', 'taskOrderMax', 'defaultAreaMode', 'defaultAreaId', 'defaultProjectFlowMode', 'focusCount', 'focusLimit', 'focusRequested', 'sequentialEmpty', 'focusEndOfTodayIso', 'focusEndOffsetMinutes', 'preparedOffsetMinutes', 'preparedLocalDay'])
-            || creation.selectedProject !== null || creation.projectOrderMax !== null || creation.taskOrderMax !== null
-            || creation.focusCount !== 0 || creation.focusLimit !== 1 || creation.focusRequested !== false || creation.sequentialEmpty !== false
-            || creation.focusEndOfTodayIso !== null || creation.focusEndOffsetMinutes !== null
-            || !(creation.defaultAreaMode === null || ['none', 'fixed', 'active'].includes(creation.defaultAreaMode))
-            || !(creation.defaultAreaId === null || typeof creation.defaultAreaId === 'string' && creation.defaultAreaId.length <= 500)
-            || creation.defaultProjectFlowMode !== null || !offsetValid(creation.preparedOffsetMinutes)
-            || localProjection(prepared.preparedAt, creation.preparedOffsetMinutes).day !== creation.preparedLocalDay
-            || !Array.isArray(creation.areas) || creation.areas.length > 1 || !creation.areas.every(eventAreaValid)
-            || !(prepared.deviceIdBefore === null || typeof prepared.deviceIdBefore === 'string' && Boolean(prepared.deviceIdBefore) && prepared.deviceIdBefore.length <= 500)
-            || !(prepared.deviceIdToInitialize === null || typeof prepared.deviceIdToInitialize === 'string' && CALENDAR_UUID.test(prepared.deviceIdToInitialize))
-            || (prepared.deviceIdBefore === null ? !prepared.deviceIdToInitialize : prepared.deviceIdToInitialize !== null)
-            || !calendarRecord(projection) || !calendarKeys(projection, ['offsetMinutes', 'localDay', 'localMinute'])
-            || !offsetValid(projection.offsetMinutes)) return fail('INVALID_INPUT', 'Malformed prepared Calendar event task');
-        const defaultId = eventDefaultAreaId(creation);
-        if (defaultId === null ? defaultAreaWitness !== null || creation.areas.length !== 0
-            : !calendarRecord(defaultAreaWitness) || !calendarKeys(defaultAreaWitness, ['id', 'before'])
-                || defaultAreaWitness.id !== defaultId
-                || (defaultAreaWitness.before === null ? creation.areas.length !== 0
-                    : !calendarRecord(defaultAreaWitness.before) || !calendarKeys(defaultAreaWitness.before, ['deletedAt'])
-                        || creation.areas.length !== 1 || creation.areas[0].id !== defaultId
-                        || (creation.areas[0].deletedAt ?? null) !== defaultAreaWitness.before.deletedAt)) {
-            return fail('INVALID_INPUT', 'Prepared Calendar event Area witness does not match');
-        }
-        const expectedProjection = request.event.allDay
-            ? { day: plan.initialProps.dueDate, minute: 0 }
-            : localProjection(plan.initialProps.startTime!, projection.offsetMinutes);
-        if (projection.localDay !== expectedProjection.day || projection.localMinute !== expectedProjection.minute) {
-            return fail('INVALID_INPUT', 'Prepared Calendar event navigation does not match');
-        }
-        const rows = calendarCreatedRows(prepared);
-        if (!rows || Object.keys(prepared.task).some((key) => !Object.prototype.hasOwnProperty.call(rows.task, key))
-            || !calendarSame(rows.task, prepared.task) || !calendarRowEqual(rows.task, prepared.task)) {
-            return fail('INVALID_INPUT', 'Prepared Calendar event task row does not match');
-        }
-        const expected = eventCopyResult(request, projection.localDay);
-        if (!calendarRecord(prepared.result) || !calendarKeys(prepared.result, Object.keys(expected))
-            || !eventCopyStateValid(prepared.result.next)
-            || !calendarSame(prepared.result, expected)) return fail('INVALID_INPUT', 'Prepared Calendar event result does not match');
-        return { ok: true, value: expected };
-    } catch { return fail('INVALID_INPUT', 'Malformed prepared Calendar event task'); }
-};
-
-export const validatePreparedCalendarSchedule = (input: unknown): NativeHostResult<NativeCalendarActionResult> => {
-    try {
-        if (!calendarRecord(input) || !calendarKeys(input, ['request', 'prepared']) || !calendarRecord(input.request)
-            || !calendarRecord(input.prepared)) return fail('INVALID_INPUT', 'Malformed prepared Calendar schedule');
-        const prepared = input.prepared as NativePreparedCalendarSchedule;
-        const request = input.request as NativeCalendarScheduleRequest;
-        const composer = request.composer;
-        const before = prepared.before;
-        const after = prepared.after;
-        const policy = prepared.policy;
-        const projection = prepared.projection;
-        if (!calendarKeys(input.request, ['requestId', 'composer']) || typeof request.requestId !== 'string'
-            || !CALENDAR_UUID.test(request.requestId) || !calendarRecord(composer)
-            || !preparedComposerKeysValid(composer)
-            || composer.mode !== 'existing' || typeof composer.selectedTaskId !== 'string' || !composer.selectedTaskId
-            || !instantValid(composer.startAt) || !instantValid(composer.date)
-            || typeof composer.startTimeValue !== 'string' || composer.startTimeValue.length > 64
-            || typeof composer.endTimeValue !== 'string' || composer.endTimeValue.length > 64
-            || !Number.isSafeInteger(composer.durationMinutes) || composer.durationMinutes < 1 || composer.durationMinutes > 1440
-            || typeof composer.title !== 'string' || composer.title.length > 10_000
-            || typeof composer.query !== 'string' || composer.query.length > 2000 || composer.error !== null
-            || !calendarKeys(input.prepared, ['version', 'request', 'kind', 'before', 'after', 'requested', 'policy', 'deviceIdBefore', 'deviceIdToInitialize', 'projection', 'result'])
-            || prepared.version !== 1 || prepared.kind !== 'existing' || !calendarSame(request, prepared.request)
-            || !calendarRecord(before) || !calendarRecord(after) || before.id !== composer.selectedTaskId || after.id !== before.id
-            || before.deletedAt || before.purgedAt || before.status === 'reference'
-            || !calendarRecord(prepared.requested) || !calendarKeys(prepared.requested, ['startTime', 'timeEstimate'])
-            || prepared.requested.startTime !== composer.startAt
-            || prepared.requested.timeEstimate !== minutesToTimeEstimate(composer.durationMinutes)
-            || !calendarRecord(policy) || !calendarKeys(policy, ['preparedAt', 'preparedOffsetMinutes', 'preparedLocalDay', 'endOfLocalTodayUTC', 'endOffsetMinutes', 'container', 'normalizedUpdates'])
-            || !instantValid(policy.preparedAt) || !instantValid(policy.endOfLocalTodayUTC)
-            || !offsetValid(policy.preparedOffsetMinutes) || !offsetValid(policy.endOffsetMinutes)
-            || localProjection(policy.preparedAt, policy.preparedOffsetMinutes).day !== policy.preparedLocalDay
-            || localProjection(policy.endOfLocalTodayUTC, policy.endOffsetMinutes).day !== policy.preparedLocalDay
-            || localProjection(policy.endOfLocalTodayUTC, policy.endOffsetMinutes).minute !== 1439
-            || new Date(Date.parse(policy.endOfLocalTodayUTC) + policy.endOffsetMinutes * 60_000).toISOString().slice(11) !== '23:59:59.999Z'
-            || Date.parse(policy.endOfLocalTodayUTC) < Date.parse(policy.preparedAt)
-            || Date.parse(policy.endOfLocalTodayUTC) - Date.parse(policy.preparedAt) > 27 * 60 * 60_000
-            || !calendarRecord(policy.container) || !calendarKeys(policy.container, ['project', 'section', 'area'])
-            || !calendarRecord(policy.normalizedUpdates)
-            || !calendarRecord(projection) || !calendarKeys(projection, ['offsetMinutes', 'localDay', 'localMinute'])
-            || !offsetValid(projection.offsetMinutes)
-            || localProjection(composer.startAt, projection.offsetMinutes).day !== projection.localDay
-            || localProjection(composer.startAt, projection.offsetMinutes).minute !== projection.localMinute
-            || !(prepared.deviceIdBefore === null || typeof prepared.deviceIdBefore === 'string')
-            || !(prepared.deviceIdToInitialize === null || typeof prepared.deviceIdToInitialize === 'string')
-            || (prepared.deviceIdBefore === null ? prepared.deviceIdToInitialize !== after.revBy
-                : prepared.deviceIdBefore !== after.revBy || prepared.deviceIdToInitialize !== null)
-            || after.rev !== nextRevision(before.rev) || after.updatedAt !== policy.preparedAt) {
-            return fail('INVALID_INPUT', 'Malformed prepared Calendar schedule');
-        }
-        const container = policy.container;
-        if ((container.project !== null && (!calendarRecord(container.project) || !calendarKeys(container.project, ['id', 'status', 'deletedAt', 'purgedAt']) || container.project.id !== before.projectId))
-            || (container.section !== null && (!calendarRecord(container.section) || !calendarKeys(container.section, ['id', 'projectId', 'deletedAt']) || container.section.id !== before.sectionId))
-            || (container.area !== null && (!calendarRecord(container.area) || !calendarKeys(container.area, ['id', 'deletedAt']) || container.area.id !== before.areaId))
-            || (before.projectId && !container.project) || (before.sectionId && !container.section) || (before.areaId && !container.area)) {
-            return fail('INVALID_INPUT', 'Malformed Calendar container witness');
-        }
-        const lists = resolverLists(container);
-        const updates = prepareTaskUpdatesForStore({ task: before, updates: prepared.requested,
-            allProjects: lists.projects, allSections: lists.sections, allAreas: lists.areas,
-            futureBoundary: policy.endOfLocalTodayUTC });
-        if (!updates.ok || findTaskProjectReactivationTarget(before, updates.updates, lists.projects)
-            || !calendarSame(calendarUpdates(updates.updates), policy.normalizedUpdates)) {
-            return fail('INVALID_INPUT', 'Prepared Calendar update policy does not match');
-        }
-        const applied = applyTaskUpdates(before, { ...updates.updates, rev: after.rev, revBy: after.revBy }, policy.preparedAt);
-        if (applied.nextRecurringTask || !calendarSame(applied.updatedTask, after) || !calendarRowEqual(applied.updatedTask, after)) {
-            return fail('INVALID_INPUT', 'Prepared Calendar target does not match');
-        }
-        const result = prepared.result;
-        if (!calendarRecord(result) || !calendarKeys(result, ['changed', 'toast', 'next', 'scrollToMinutes', 'composer', 'taskId'])
-            || result.changed !== true || result.toast !== null || result.composer !== null || result.taskId !== before.id
-            || !calendarRecord(result.next) || !calendarKeys(result.next, ['viewMode', 'selectedDate', 'visibleMonth'])
-            || result.next.viewMode !== 'day' || result.next.selectedDate !== projection.localDay
-            || result.next.visibleMonth !== projection.localDay || result.scrollToMinutes !== projection.localMinute) {
-            return fail('INVALID_INPUT', 'Prepared Calendar result does not match');
-        }
-        return { ok: true, value: result };
-    } catch {
-        return fail('INVALID_INPUT', 'Malformed prepared Calendar schedule');
-    }
-};
-
-const unscheduleResult = (taskId: string, changed: boolean): NativeCalendarActionResult => ({
-    taskId, changed, toast: null, next: null, scrollToMinutes: null, composer: null,
-});
-
-export const validatePreparedCalendarUnschedule = (input: unknown): NativeHostResult<NativeCalendarActionResult> => {
-    const malformed = () => fail('INVALID_INPUT', 'Malformed prepared Calendar unschedule');
-    try {
-        const serialized = JSON.stringify(input);
-        if (typeof serialized !== 'string' || !calendarUtf8Within(serialized, 2_000_000)
-            || !calendarRecord(input) || !calendarKeys(input, ['request', 'prepared'])
-            || !calendarRecord(input.request) || !calendarRecord(input.prepared)) return malformed();
-        const request = input.request as NativeCalendarUnscheduleRequest;
-        const prepared = input.prepared as NativePreparedCalendarUnschedule;
-        const { before, after, policy } = prepared;
-        if (!calendarKeys(input.request, ['requestId', 'taskId', 'taskRevision'])
-            || typeof request.requestId !== 'string' || !CALENDAR_UUID.test(request.requestId)
-            || typeof request.taskId !== 'string' || !request.taskId || request.taskId.length > 200
-            || typeof request.taskRevision !== 'string' || !request.taskRevision || request.taskRevision.length > 200
-            || !calendarKeys(input.prepared, ['version', 'kind', 'request', 'before', 'after', 'policy', 'deviceIdBefore', 'deviceIdToInitialize', 'result'])
-            || prepared.version !== 1 || prepared.kind !== 'unschedule' || !calendarSame(request, prepared.request)
-            || !calendarRecord(before) || !calendarRecord(after)
-            || before.id !== request.taskId || after.id !== request.taskId
-            || taskRevisionOf(before) !== request.taskRevision
-            || typeof before.startTime !== 'string' || !before.startTime
-            || before.deletedAt || before.purgedAt || before.status === 'reference'
-            || isProjectedRecurringTaskId(request.taskId)
-            || !calendarRecord(policy) || !calendarKeys(policy, ['preparedAt', 'preparedOffsetMinutes', 'preparedLocalDay', 'endOfLocalTodayUTC', 'endOffsetMinutes', 'container', 'normalizedUpdates'])
-            || !instantValid(policy.preparedAt) || !instantValid(policy.endOfLocalTodayUTC)
-            || !offsetValid(policy.preparedOffsetMinutes) || !offsetValid(policy.endOffsetMinutes)
-            || localProjection(policy.preparedAt, policy.preparedOffsetMinutes).day !== policy.preparedLocalDay
-            || localProjection(policy.endOfLocalTodayUTC, policy.endOffsetMinutes).day !== policy.preparedLocalDay
-            || localProjection(policy.endOfLocalTodayUTC, policy.endOffsetMinutes).minute !== 1439
-            || new Date(Date.parse(policy.endOfLocalTodayUTC) + policy.endOffsetMinutes * 60_000).toISOString().slice(11) !== '23:59:59.999Z'
-            || Date.parse(policy.endOfLocalTodayUTC) < Date.parse(policy.preparedAt)
-            || Date.parse(policy.endOfLocalTodayUTC) - Date.parse(policy.preparedAt) > 27 * 60 * 60_000
-            || !calendarRecord(policy.container) || !calendarKeys(policy.container, ['project', 'section', 'area'])
-            || !calendarRecord(policy.normalizedUpdates)
-            || !(prepared.deviceIdBefore === null || typeof prepared.deviceIdBefore === 'string')
-            || !(prepared.deviceIdToInitialize === null || typeof prepared.deviceIdToInitialize === 'string')
-            || (prepared.deviceIdBefore === null ? prepared.deviceIdToInitialize !== after.revBy
-                : prepared.deviceIdBefore !== after.revBy || prepared.deviceIdToInitialize !== null)
-            || after.rev !== nextRevision(before.rev) || after.updatedAt !== policy.preparedAt) return malformed();
-        const container = policy.container;
-        if ((container.project !== null && (!calendarRecord(container.project) || !calendarKeys(container.project, ['id', 'status', 'deletedAt', 'purgedAt']) || container.project.id !== before.projectId))
-            || (container.section !== null && (!calendarRecord(container.section) || !calendarKeys(container.section, ['id', 'projectId', 'deletedAt']) || container.section.id !== before.sectionId))
-            || (container.area !== null && (!calendarRecord(container.area) || !calendarKeys(container.area, ['id', 'deletedAt']) || container.area.id !== before.areaId))
-            || (before.projectId && !container.project) || (before.sectionId && !container.section) || (before.areaId && !container.area)) return malformed();
-        const lists = resolverLists(container);
-        if (isStatusListTaskReadOnly(before, lists.projects)) return malformed();
-        const updates = prepareTaskUpdatesForStore({ task: before, updates: { ...CALENDAR_UNSCHEDULE_UPDATES },
-            allProjects: lists.projects, allSections: lists.sections, allAreas: lists.areas,
-            futureBoundary: policy.endOfLocalTodayUTC });
-        if (!updates.ok || findTaskProjectReactivationTarget(before, updates.updates, lists.projects)
-            || !calendarSame(calendarUpdates(updates.updates), policy.normalizedUpdates)) return malformed();
-        const applied = applyTaskUpdates(before, { ...updates.updates, rev: after.rev, revBy: after.revBy }, policy.preparedAt);
-        if (applied.nextRecurringTask || !calendarSame(applied.updatedTask, after) || !calendarRowEqual(applied.updatedTask, after)) return malformed();
-        const result = prepared.result;
-        if (!calendarRecord(result) || !calendarKeys(result, ['taskId', 'changed', 'toast', 'next', 'scrollToMinutes', 'composer'])
-            || !calendarSame(result, unscheduleResult(request.taskId, true))) return malformed();
-        return { ok: true, value: result };
-    } catch {
-        return malformed();
-    }
 };
 
 export function createCalendarViewMethods(deps: CalendarViewDeps) {
@@ -1796,7 +1257,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             const now = new Date();
             anchorProjections(now);
             const settings = useTaskStore.getState().settings;
-            const feed = isObjectRecord(input) ? readFeed(input.calendar) : null;
+            const feed = isObjectRecord(input) ? readCalendarFeed(input.calendar) : null;
             const period = isObjectRecord(input) ? readState(input.state, { settings, now }) : null;
             const query = isObjectRecord(input) ? input.scheduleQuery ?? '' : null;
             if (!isObjectRecord(input) || !isPaging(input) || !feed || !period || !isText(query, 2000)
@@ -1841,7 +1302,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             }
             if (!isObjectRecord(input) || !isText(input.taskId)) return fail('INVALID_INPUT', 'A task id or an event is required');
             const period = readState(input.state, ctx);
-            const feed = readFeed(input.calendar);
+            const feed = readCalendarFeed(input.calendar);
             if (!period || !feed) return fail('INVALID_INPUT', 'The view\'s state and calendar are required');
             const task = periodIndex(ctx, period, feed).rangeTasks.find((candidate) => candidate.id === input.taskId);
             if (!task) return fail('TASK_NOT_FOUND', 'Task not found');
@@ -1863,7 +1324,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             if (!ready.ok) return ready;
             const now = new Date();
             const ctx = context(now);
-            const feed = isObjectRecord(input) ? readFeed(input.calendar) : null;
+            const feed = isObjectRecord(input) ? readCalendarFeed(input.calendar) : null;
             if (!isObjectRecord(input) || !feed || (input.mode !== undefined && input.mode !== 'new' && input.mode !== 'existing')) {
                 return fail('INVALID_INPUT', 'An instant, a day or a task to schedule, and the calendar, are required');
             }
@@ -1901,7 +1362,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
             const now = new Date();
             const ctx = context(now);
             const state = isObjectRecord(input) ? readComposer(input.composer, ctx.formatDate) : null;
-            const feed = isObjectRecord(input) ? readFeed(input.calendar) : null;
+            const feed = isObjectRecord(input) ? readCalendarFeed(input.calendar) : null;
             const edit = isObjectRecord(input) && isObjectRecord(input.edit) ? input.edit as NativeCalendarComposerEdit : null;
             if (!state || !feed || !edit) return fail('INVALID_INPUT', 'A composer, an edit and the calendar are required');
             if (feed.status !== 'ready') return fail('ACTION_FAILED', ctx.t('settings.calendarMobile.failedToLoadEvents'));
@@ -1951,7 +1412,7 @@ export function createCalendarViewMethods(deps: CalendarViewDeps) {
                 return fail('INVALID_INPUT', 'A request UUID and an action are required');
             }
             const ctx = context(new Date());
-            const feed = readFeed(input.calendar);
+            const feed = readCalendarFeed(input.calendar);
             const state = readState(input.state, ctx);
             if (!feed || !state) return fail('INVALID_INPUT', 'The view\'s state and a calendar that is loading, ready or an error are required');
             const action = input.action as NativeCalendarAction;

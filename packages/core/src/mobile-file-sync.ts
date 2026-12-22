@@ -98,7 +98,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
 
     const BACKUP_FILE_NAME = 'data.json.bak';
     const READONLY_FOLDER_MESSAGE = 'Selected folder is read-only. Please choose a writable folder or make it available offline.';
-        'Open the Files app and navigate to the sync folder to trigger a re-download, then try again.';
     const syncUriResolutionCache = new Map<string, string>();
 
     const isReadOnlyError = (error: unknown): boolean => {
@@ -298,7 +297,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             try {
                 await safPort.writeText(testUri, 'ok');
             } catch {
-
             }
             return;
         } catch (error) {
@@ -311,7 +309,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                 try {
                     await safPort.delete(testUri);
                 } catch {
-
                 }
             }
         }
@@ -444,9 +441,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         const plaintext = await decryptRemoteArtifactOrThrow(bytes, material.key, host.crypto, { kind: 'document' });
         return parseAppData(new TextDecoder().decode(plaintext));
     };
-
-    const readSyncFile = async (fileUri: string, options?: SyncFileAccessOptions): Promise<AppData | null> =>
-        (await readSyncFileDetailed(fileUri, options)).data;
 
     const readSyncFileDetailed = async (
         fileUri: string,
@@ -621,7 +615,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                         source: 'primary',
                     };
                 } catch {
-
                 }
             }
         }
@@ -754,16 +747,13 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
     return {
         ...remote,
         resolveSyncFileUri,
-        readSyncFile,
+
         readSyncFileVersioned,
         writeSyncFile,
         prepareSafSyncFolder,
-        parseAppData,
-        readFileText,
-        resolveSafSyncFile,
+
         READONLY_FOLDER_MESSAGE,
-        isReadOnlyError,
+
     };
 };
 
-export type MobileFileSync = ReturnType<typeof createMobileFileSync>;

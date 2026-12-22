@@ -45,6 +45,8 @@ private const val STAR = "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.12
     "2.122 0 0 0 1.597-1.16z"
 
 object Lucide {
+    val Sun = lucide("Sun", circle(12, 12, 4), "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5")
+    val Moon = lucide("Moon", "M20.9 13.4A9 9 0 0 1 10.6 3.1a7 7 0 0 0 10.3 10.3Z")
     val Target = lucide("Target", circle(12, 12, 10), circle(12, 12, 6), circle(12, 12, 2))
     val Inbox = lucide("Inbox", "M22 12L16 12L14 15L10 15L8 12L2 12",
         "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z")
@@ -101,8 +103,8 @@ object Lucide {
     val CalendarX = lucide("CalendarX", "M8 2v4", "M16 2v4", CALENDAR, "M3 10h18", "m14 14-4 4", "m10 14 4 4")
     val CalendarClock = lucide("CalendarClock", "M16 14v2.2l1.6 1", "M16 2v4", "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5",
         "M3 10h5", "M8 2v4", circle(16, 16, 6))
-    val Moon = lucide("Moon", "M20.985 12.486A9 9 0 1 1 11.514 3.015a7 7 0 0 0 9.471 9.471Z")
     val Clock = lucide("Clock", "M12 6v6l4 2", circle(12, 12, 10))
+    val Bell = lucide("Bell", "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a1.94 1.94 0 0 0 3.4 0")
     val Flag = lucide("Flag", "M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528")
     private const val BATTERY = "M4 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"
     val BatteryCharging = lucide("BatteryCharging", "m11 7-3 5h4l-3 5", "M14.856 6H16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.935", "M22 14v-4",
@@ -474,6 +476,7 @@ object Ionicons {
         "Q321 368 319 374Q316 381 309 383Q307 384 256 384Q205 384 203 383Q196 381 193 374Q191 368 194 361" +
         "Q196 356 201 354Z")
     val bySymbol = mapOf(
+        "sun.max" to Lucide.Sun, "square.stack" to Lucide.Layers,
         "pause.circle.fill" to PauseCircle, "arrow.up.circle.fill" to ArrowUpCircle, "clipboard.fill" to Clipboard, "book.closed.fill" to Book,
         "circle" to EllipseOutline, "calendar" to CalendarOutline, "folder.fill" to Folder, "trash.fill" to Trash, "square.grid.2x2.fill" to Grid,
         "clock.arrow.circlepath" to Time, "gearshape.fill" to Settings, "tray.fill" to FileTray,

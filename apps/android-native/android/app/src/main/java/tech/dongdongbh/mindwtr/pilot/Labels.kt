@@ -12,6 +12,7 @@ import java.util.Collections
 val LABEL_KEYS = listOf(
     "things.when", "things.deadline", "things.typeDate", "things.evening", "things.reminder", "things.hours", "things.minutes", "things.clear", "things.scheduled",
     "things.checklistPasted", "things.archiveHeading", "things.archiveHeadingConfirm",
+    "things.agenda", "things.calendar", "things.anytime", "things.projection", "things.empty",
     "projects.icon", "projects.iconPickerTitle", "areas.iconPickerTitle", "iconPicker.icons", "iconPicker.emoji", "iconPicker.typeEmoji",
     "calendar.prevMonth", "calendar.nextMonth", "calendar.time", "quickDate.today", "quickDate.tomorrow", "quickDate.nextWeek",
     "calendar.date", "taskEdit.addItem", "taskEdit.remindMe", "taskEdit.repeat", "taskEdit.areaReplacesProject",
@@ -30,7 +31,7 @@ val LABEL_KEYS = listOf(
 
     "projects.tagFilter", "projects.allTags", "projects.noTags", "projects.emptyTag", "filters.show", "filters.hide",
 
-    "projects.reorderTasks", "projects.reorderNeedsDefaultSort", "projects.projectOrder", "projects.taskOrder", "board.dragTask", "projects.moveSectionUp", "projects.moveSectionDown",
+    "projects.reorderTasks", "things.move", "projects.reorderNeedsDefaultSort", "projects.projectOrder", "projects.taskOrder", "board.dragTask", "projects.moveSectionUp", "projects.moveSectionDown",
 
     "task.addFailed",
     "common.none", "common.notSet", "taskEdit.titleLabel", "taskEdit.descriptionLabel", "taskEdit.statusLabel",

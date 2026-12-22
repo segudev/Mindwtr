@@ -120,12 +120,14 @@ describe('day boundaries', () => {
         expect(layout({ list: 'today', tasks, now: new Date(2026, 9, 22, 19) }).evening).toBeUndefined();
     });
 
-    it('keeps seven distinct days and a real midnight across both clock changes', () => {
+    it('refreshes at local evening and midnight across both clock changes', () => {
         const autumn = new Date(2026, 9, 25, 0, 30);
         const spring = new Date(2026, 2, 29, 0, 30);
         expect(new Date(2026, 9, 26).getTime() - new Date(2026, 9, 25).getTime()).toBe(25 * 3_600_000);
-        expect(getThingsListsValidUntil(autumn)).toBe(new Date(2026, 9, 26).getTime());
-        expect(getThingsListsValidUntil(spring)).toBe(new Date(2026, 2, 30).getTime());
+        expect(getThingsListsValidUntil(autumn)).toBe(new Date(2026, 9, 25, 18).getTime());
+        expect(getThingsListsValidUntil(new Date(2026, 9, 25, 18))).toBe(new Date(2026, 9, 26).getTime());
+        expect(getThingsListsValidUntil(spring)).toBe(new Date(2026, 2, 29, 18).getTime());
+        expect(getThingsListsValidUntil(new Date(2026, 2, 29, 23))).toBe(new Date(2026, 2, 30).getTime());
         expect(getThingsUpcomingDays(new Date(2026, 9, 23, 23, 30)).slice(0, 4))
             .toEqual(['2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27']);
         expect(new Set(getThingsUpcomingDays(new Date(2026, 2, 27, 23, 30))).size).toBe(7);

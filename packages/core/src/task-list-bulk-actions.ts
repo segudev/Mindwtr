@@ -1,6 +1,3 @@
-
-
-
 import { buildBulkOrganizeTaskUpdates, parseBulkOrganizeTokenInput, type BulkOrganizeStatus, type BulkOrganizeTaskUpdateInput } from './bulk-organize';
 import { buildBulkTaskTokenUpdates, type BulkTaskTokenMode } from './bulk-task-tokens';
 import { formatTimeEstimateLabel, isCustomTimeEstimate, resolveTimeEstimateOptions } from './calendar-scheduling';
@@ -17,9 +14,7 @@ import type { Area, Project, Task, TaskPriority, TaskStatus } from './types';
 
 type Translate = (key: string) => string;
 
-
 export const BULK_MOVE_STATUS_ORDER: TaskStatus[] = ['inbox', 'next', 'waiting', 'someday', 'done', 'reference'];
-
 
 export function getBulkMoveStatusOptions(currentStatus?: TaskStatus | 'all'): TaskStatus[] {
     if (!currentStatus || currentStatus === 'all') return BULK_MOVE_STATUS_ORDER;
@@ -31,7 +26,6 @@ export function getBulkMoveStatusOptions(currentStatus?: TaskStatus | 'all'): Ta
 
 export type TaskListBulkScreen = 'inbox' | 'waiting' | 'someday' | 'reference' | 'done' | 'project';
 
-
 export const TASK_LIST_BULK_SCREENS: Record<TaskListBulkScreen, {
     status: TaskStatus | 'all';
     organize: boolean;
@@ -39,8 +33,8 @@ export const TASK_LIST_BULK_SCREENS: Record<TaskListBulkScreen, {
     removeTags: boolean;
 }> = {
     inbox: { status: 'inbox', organize: true, moveToSection: false, removeTags: true },
-    waiting: { status: 'waiting', organize: false, moveToSection: false, removeTags: false },
-    someday: { status: 'someday', organize: false, moveToSection: true, removeTags: false },
+    waiting: { status: 'waiting', organize: true, moveToSection: false, removeTags: false },
+    someday: { status: 'someday', organize: true, moveToSection: true, removeTags: false },
     reference: { status: 'reference', organize: false, moveToSection: false, removeTags: true },
     done: { status: 'done', organize: false, moveToSection: false, removeTags: true },
     project: { status: 'all', organize: true, moveToSection: false, removeTags: true },
@@ -63,7 +57,6 @@ export type TaskListBulkBarModel = {
     removeTag: BarAction | null;
     delete: BarAction;
 };
-
 
 export function buildTaskListBulkBarModel(input: {
     selectedCount: number;
@@ -103,7 +96,6 @@ export function buildTaskListBulkBarModel(input: {
     };
 }
 
-
 export function getTaskListAddTagDialogText(t: Translate) {
     return {
         title: t('bulk.addTag'),
@@ -112,14 +104,11 @@ export function getTaskListAddTagDialogText(t: Translate) {
         saveLabel: t('common.save'),
     };
 }
-export const canSaveTaskListTag = (input: string): boolean => input.trim().length > 0;
-
 
 export function getTaskListRemoveTagPickerText(t: Translate) {
     const title = tFallback(t, 'bulk.removeTag', 'Remove tag');
     return { title, description: title, placeholder: t('bulk.tagPlaceholder') };
 }
-
 
 export function getTaskListBulkBusyLabels(t: Translate) {
     return {
@@ -131,7 +120,6 @@ export function getTaskListBulkBusyLabels(t: Translate) {
         undo: getTrashUndoLabel(t),
     };
 }
-
 
 export const BULK_ORGANIZE_STATUS_OPTIONS: BulkOrganizeStatus[] = ['inbox', 'next', 'waiting', 'someday', 'done', 'reference'];
 
@@ -151,7 +139,6 @@ export function isBulkOrganizePriorityChoice(value: unknown): value is BulkPrior
 export type BulkOrganizeTextField = 'contexts' | 'tags' | 'startDate' | 'dueDate' | 'reviewDate' | 'delegateWho' | 'estimateText';
 export type BulkOrganizeDateField = Extract<BulkOrganizeTextField, 'startDate' | 'dueDate' | 'reviewDate'>;
 export const BULK_ORGANIZE_DATE_FIELDS: BulkOrganizeDateField[] = ['startDate', 'dueDate', 'reviewDate'];
-
 
 export type BulkOrganizeDraft = {
     status: BulkOrganizeStatus | typeof BULK_ORGANIZE_KEEP;
@@ -317,13 +304,11 @@ const chosenId = (choice: string): string | undefined => (
     choice !== BULK_ORGANIZE_KEEP && choice !== BULK_ORGANIZE_NONE ? choice : undefined
 );
 
-
 export function getBulkOrganizeProjectOptions(projects: readonly Project[]): Project[] {
     return projects
         .filter(isSelectableProjectForTaskAssignment)
         .sort((a, b) => a.title.localeCompare(b.title));
 }
-
 
 export function getBulkOrganizeAreaOptions(areas: readonly Area[]): Area[] {
     return areas.filter((area) => !area.deletedAt).sort(compareAreasByOrder);
@@ -437,7 +422,6 @@ export function buildBulkOrganizeDialogModel(input: {
     };
 }
 
-
 export function buildBulkOrganizeInput(
     draft: BulkOrganizeDraft,
     timeEstimatesEnabled = false,
@@ -465,7 +449,6 @@ export function buildBulkOrganizeInput(
     if (assignedTo !== undefined) input.assignedTo = assignedTo;
     return input;
 }
-
 
 export const toBulkOrganizeDateValue = (date: Date | null, formatDate: DateFormatter = safeFormatDate): string => (
     date ? formatDate(date, 'yyyy-MM-dd') : ''
@@ -521,7 +504,6 @@ export function buildBulkOrganizeDateFieldModel(input: {
     };
 }
 
-
 export type TaskListBulkWrite =
     | { kind: 'move'; taskIds: string[]; status: TaskStatus }
     | { kind: 'update'; updates: { id: string; updates: Partial<Task> }[] }
@@ -529,7 +511,6 @@ export type TaskListBulkWrite =
     | { kind: 'restore'; taskIds: string[] };
 
 type TaskLookup = Map<string, Task> | Record<string, Task | undefined>;
-
 
 export function planBulkTagEdit(
     taskIds: string[],
@@ -541,7 +522,6 @@ export function planBulkTagEdit(
     return updates.length > 0 ? { kind: 'update', updates } : null;
 }
 
-
 export function planBulkOrganize(
     taskIds: readonly string[],
     tasksById: ReadonlyMap<string, Task> | Record<string, Task | undefined>,
@@ -550,7 +530,6 @@ export function planBulkOrganize(
     const updates = buildBulkOrganizeTaskUpdates(taskIds, tasksById, input);
     return updates.length > 0 ? { kind: 'update', updates } : null;
 }
-
 
 export function runTaskListBulkWrite(
     store: Pick<TaskStore, 'batchMoveTasks' | 'batchUpdateTasks' | 'batchDeleteTasks' | 'restoreTask'>,
@@ -563,7 +542,6 @@ export function runTaskListBulkWrite(
         case 'restore': return Promise.all(write.taskIds.map((id) => store.restoreTask(id)));
     }
 }
-
 
 export function getTaskListBulkToast(write: TaskListBulkWrite, t: Translate): {
     tone: 'success';

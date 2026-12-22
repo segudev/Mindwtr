@@ -18,6 +18,9 @@ fun lastRouteOf(
     if (searchOpen) return null
     val project = { JSONObject().apply { openProjectId?.let { put("projectId", it) } } }
     return when (menuScreen) {
+        MenuScreen.Today -> LastRoute("/today")
+        MenuScreen.Upcoming -> LastRoute("/upcoming")
+        MenuScreen.Anytime -> LastRoute("/anytime")
         MenuScreen.Waiting -> LastRoute("/waiting")
         MenuScreen.Someday -> LastRoute("/someday")
         MenuScreen.Reference -> LastRoute("/reference")

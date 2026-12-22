@@ -20,10 +20,8 @@ const emptyData = (settings: AppData['settings'] = {}): AppData => ({
 
 const baseScopeContext = {
     backend: 'off' as SyncBackend,
-    webdavConfig: null,
     cloudProvider: 'selfhosted' as const,
     cloudConfig: null,
-    dropboxAppKey: '',
 };
 
 describe('sync-service fast sync helpers', () => {
@@ -48,22 +46,6 @@ describe('sync-service fast sync helpers', () => {
     });
 
     it('normalizes backend configuration into stable scopes', () => {
-        const firstWebdav = buildFastSyncScope({
-            ...baseScopeContext,
-            backend: 'webdav',
-            webdavConfig: {
-                url: 'https://example.com/mindwtr/',
-                username: 'user',
-            },
-        });
-        const secondWebdav = buildFastSyncScope({
-            ...baseScopeContext,
-            backend: 'webdav',
-            webdavConfig: {
-                url: 'https://example.com/mindwtr',
-                username: 'user',
-            },
-        });
         const cloud = buildFastSyncScope({
             ...baseScopeContext,
             backend: 'cloud',
@@ -73,8 +55,17 @@ describe('sync-service fast sync helpers', () => {
             },
         });
 
-        expect(firstWebdav).toBe(secondWebdav);
+        const sameCloud = buildFastSyncScope({
+            ...baseScopeContext,
+            backend: 'cloud',
+            cloudConfig: {
+                url: 'https://cloud.example.com/sync',
+                token: 'token',
+            },
+        });
+
         expect(cloud).toBeTruthy();
+        expect(sameCloud).toBe(cloud);
         expect(buildFastSyncScope(baseScopeContext)).toBeNull();
     });
 

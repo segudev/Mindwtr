@@ -33,16 +33,13 @@ type SectionSyncSchemaFixture = {
 
 const schema = schemaFixture as SectionSyncSchemaFixture;
 
-export const SECTION_SYNC_SCHEMA_VERSION = schema.schemaVersion;
 export const SECTION_SYNC_FIELD_SCHEMA: readonly SectionSyncFieldSpec[] = schema.fields;
 export const SECTION_SYNC_SCHEMA_FIXTURE: Section = schema.fixture;
-
 
 const SECTION_SQLITE_COLUMN_ENTRIES = deriveSqliteColumnEntries(SECTION_SYNC_FIELD_SCHEMA, 'section-sync-schema');
 
 export const SECTION_SQLITE_COLUMNS: readonly string[] = sqliteColumnsFromEntries(SECTION_SQLITE_COLUMN_ENTRIES);
 export const SECTION_SQLITE_MIGRATION_COLUMNS = sqliteMigrationColumnsFromEntries(SECTION_SQLITE_COLUMN_ENTRIES, 'sections');
-
 
 const sectionColumnValues = (section: Section): Record<string, unknown> => ({
     id: section.id,
@@ -64,7 +61,6 @@ const sectionColumnValues = (section: Section): Record<string, unknown> => ({
 
 export const sectionToSqliteRow = (section: Section): unknown[] =>
     sqliteRowFromColumnValues(SECTION_SQLITE_COLUMNS, sectionColumnValues(section));
-
 
 export const sectionFromSqliteRow = (row: Record<string, unknown>): Section => {
     const orderNumRaw = row.orderNum;

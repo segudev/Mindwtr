@@ -5,10 +5,9 @@ import { markCoreStartupPhase, measureCoreStartupPhase } from './startup-profile
 import { normalizeTaskForLoad } from './task-status';
 import { normalizeProjectLifecycleFields } from './project-status';
 import type { StorageAdapter } from './storage';
-import type { AppData, AppSettings, Area, SavedFilter, Task, TaskEditorFieldId, TaskEditorSectionId } from './types';
-import type { DerivedCache, DerivedState, SavedSearchWriteScope, TaskStore } from './store-types';
-import type { FocusControlState } from './focus-controls';
-import { buildFocusControlsModel, planFocusFilterMove, selectFocusSavedFilters } from './focus-controls';
+import type { AppData, SavedFilter, Task, TaskEditorFieldId, TaskEditorSectionId } from './types';
+import type { DerivedCache, DerivedState, TaskStore } from './store-types';
+
 import {
     computeProjectDerivedState,
     computeTaskDerivedState,
@@ -33,14 +32,11 @@ import { getGtdSyncSnapshot } from './settings-options';
 import { DEFAULT_TOMBSTONE_RETENTION_DAYS, purgeExpiredTombstones } from './sync-tombstones';
 import { buildLoadContext, runAutoArchive, runLoadMigrations } from './store-load-migrations';
 import { beginNotifyProfile, endNotifyProfile, profilerNow, recordDerivedStateRebuild, type NotifyProfile } from './store-notify-profiler';
-import { buildGtdSettingsUpdate, GTD_DEFAULT_AREA_ACTIVE_OPTION, isGtdSettingStored, type GtdSettingsEdit } from './gtd-settings-model';
+
 import type { PomodoroDurations } from './pomodoro';
-import { DEFAULT_TASK_EDITOR_ORDER, TASK_EDITOR_SECTION_ORDER } from './task-editor-layout';
-import { notificationSettingWitness } from './notification-settings-model';
-import { taskEditValuesEqual } from './json-value-equality';
+
 import { backfillArchiveClocks, getArchiveRetentionPreview, isArchiveRetentionDays } from './archive-retention';
-import { calendarSubscriptionModules } from './store-calendar-subscription-modules';
-import { getSavedTaxonomyTokens, normalizeTaxonomyToken, retainTaxonomyEffects } from './taxonomy-catalog';
+import { getSavedTaxonomyTokens, normalizeTaxonomyToken } from './taxonomy-catalog';
 
 const STORAGE_TIMEOUT_MS = 15_000;
 let storageTimeoutMs = STORAGE_TIMEOUT_MS;
@@ -48,7 +44,6 @@ let storageTimeoutMs = STORAGE_TIMEOUT_MS;
 export const setStorageTimeoutMs = (ms?: number): void => {
     storageTimeoutMs = typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? ms : STORAGE_TIMEOUT_MS;
 };
-export const getStorageTimeoutMs = (): number => storageTimeoutMs;
 
 const SLOW_FETCH_LOG_THRESHOLD_MS = 1_000;
 const getFetchDataErrorMessage = (error: unknown): string => {
@@ -122,15 +117,6 @@ export type GtdWorkflowPomodoroWitness = GtdWorkflowReviewWitness & { gate: GtdW
 export type GtdWorkflowPomodoroDurationsWitness = { parentPresent: boolean; present: boolean;
     value: Partial<PomodoroDurations> | null; gate: GtdWorkflowPomodoroGate; stampPresent: boolean; stamp: string | null };
 
-export const gtdWorkflowSettingsEdit = (edit: GtdSettingsEdit | { type: 'pomodoroDurations'; value: PomodoroDurations }): GtdSettingsEdit =>
-    edit.type === 'pomodoroDurations' && 'value' in edit
-        ? { type: edit.type, focusMinutes: String(edit.value.focusMinutes), breakMinutes: String(edit.value.breakMinutes) }
-        : edit;
-export const gtdWorkflowPomodoroField = (type: Exclude<GtdWorkflowPomodoroType, 'pomodoro'>) => ({
-    pomodoroLinkTask: 'linkTask', pomodoroAutoStartBreaks: 'autoStartBreaks',
-    pomodoroAutoStartFocus: 'autoStartFocus', pomodoroCompletionAlert: 'completionAlert',
-    pomodoroDurations: 'customDurations',
-} as const)[type];
 export type GtdWorkflowTaskEditorSection = 'scheduling' | 'organization' | 'details';
 export type GtdWorkflowType = GtdWorkflowDirectType | GtdWorkflowReviewType | GtdWorkflowInboxType
     | GtdWorkflowCaptureParseType | 'saveAudioAttachments' | GtdWorkflowPomodoroType | 'defaultArea' | 'taskEditorSectionOpen' | 'taskEditorPreset'
@@ -165,200 +151,8 @@ export type GtdWorkflowWitness = GtdWorkflowDirectWitness | GtdWorkflowCapturePa
     | GtdWorkflowReviewWitness | GtdWorkflowInboxWitness | GtdWorkflowAreaWitness
     | GtdWorkflowTaskEditorWitness | GtdWorkflowPresetWitness
     | GtdWorkflowPomodoroWitness | GtdWorkflowPomodoroDurationsWitness;
-export const gtdWorkflowTaskEditorSelected = (witness: GtdWorkflowTaskEditorWitness): GtdWorkflowTaskEditorSelected => ({
-    taskEditorPresent: witness.taskEditorPresent, sectionOpenPresent: witness.sectionOpenPresent,
-    present: witness.present, value: witness.value,
-});
-export const gtdWorkflowPresetSelected = (witness: GtdWorkflowPresetWitness): GtdWorkflowPresetSelected => ({
-    taskEditorPresent: witness.taskEditorPresent,
-    order: witness.order, hidden: witness.hidden, sections: witness.sections, sectionOpen: witness.sectionOpen,
-    featuresPresent: witness.featuresPresent, priorities: witness.priorities, timeEstimates: witness.timeEstimates,
-});
-
-export const gtdWorkflowTargetArea = (area: Area | undefined): GtdWorkflowTargetArea | null => {
-    if (!area || area.deletedAt || typeof area.id !== 'string' || !area.id || area.id.length > 500
-        || typeof area.createdAt !== 'string' || area.createdAt.length > 500
-        || typeof area.updatedAt !== 'string' || area.updatedAt.length > 500) return null;
-    const revPresent = owns(area, 'rev') && area.rev !== undefined;
-    const revByPresent = owns(area, 'revBy') && area.revBy !== undefined;
-    if (revPresent && (!Number.isSafeInteger(area.rev) || (area.rev ?? -1) < 0)
-        || revByPresent && (typeof area.revBy !== 'string' || area.revBy.length > 500)) return null;
-    return { id: area.id, createdAt: area.createdAt, updatedAt: area.updatedAt,
-        revPresent, rev: revPresent ? area.rev! : null,
-        revByPresent, revBy: revByPresent ? area.revBy! : null };
-};
-export const gtdWorkflowNestedPath = (type: GtdWorkflowReviewType | GtdWorkflowInboxType) => {
-    switch (type) {
-        case 'dailyReviewFocusStep': return { parent: 'dailyReview' as const, field: 'includeFocusStep' as const };
-        case 'weeklyReviewContextStep': return { parent: 'weeklyReview' as const, field: 'includeContextStep' as const };
-        case 'inboxTwoMinute': return { parent: 'inboxProcessing' as const, field: 'twoMinuteEnabled' as const };
-        case 'inboxProjectFirst': return { parent: 'inboxProcessing' as const, field: 'projectFirst' as const };
-        case 'inboxContextStep': return { parent: 'inboxProcessing' as const, field: 'contextStepEnabled' as const };
-        case 'inboxSchedule': return { parent: 'inboxProcessing' as const, field: 'scheduleEnabled' as const };
-    }
-};
-const boundedRawGtdValue = (type: GtdWorkflowDirectType, value: unknown): value is string | number | boolean =>
-    type === 'focusIncludeStartDates'
-        ? typeof value === 'boolean'
-        : type === 'autoArchiveDays'
-        ? typeof value === 'number' && Number.isFinite(value)
-        : type === 'focusTaskLimit'
-        ? typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 1_000_000
-        : typeof value === 'string' && value.length <= 500;
-const plain = (value: unknown): value is Record<string, unknown> =>
-    !!value && typeof value === 'object' && !Array.isArray(value);
-const presetOrder = (value: unknown): value is TaskEditorFieldId[] =>
-    Array.isArray(value) && value.length <= DEFAULT_TASK_EDITOR_ORDER.length
-    && value.every((id) => DEFAULT_TASK_EDITOR_ORDER.includes(id));
-const presetSections = (value: unknown): value is Partial<Record<TaskEditorFieldId, TaskEditorSectionId>> =>
-    plain(value) && Object.keys(value).length <= DEFAULT_TASK_EDITOR_ORDER.length + 1
-    && Object.entries(value).every(([field, section]) =>
-        (DEFAULT_TASK_EDITOR_ORDER.includes(field as TaskEditorFieldId) || field === 'textDirection')
-        && TASK_EDITOR_SECTION_ORDER.includes(section as TaskEditorSectionId));
-const presetSectionOpen = (value: unknown): value is Partial<Record<TaskEditorSectionId, boolean>> =>
-    plain(value) && Object.entries(value).every(([section, open]) =>
-        !TASK_EDITOR_SECTION_ORDER.includes(section as TaskEditorSectionId) || typeof open === 'boolean');
-const presetRaw = <T>(parent: Record<string, unknown> | undefined, field: string,
-    valid: (value: unknown) => value is T): GtdWorkflowPresetRaw<T> | null => {
-    const present = parent !== undefined && owns(parent, field) && parent[field] !== undefined;
-    const value = present ? parent[field] : null;
-    return present && !valid(value) ? null : { present, value: present ? value as T : null };
-};
-
-export function gtdWorkflowWitness(settings: AppSettings, type: GtdWorkflowDirectType): GtdWorkflowDirectWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'pomodoro'): GtdWorkflowReviewWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: Exclude<GtdWorkflowPomodoroBooleanType, 'pomodoro'>): GtdWorkflowPomodoroWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'pomodoroDurations'): GtdWorkflowPomodoroDurationsWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: GtdWorkflowReviewType): GtdWorkflowReviewWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: GtdWorkflowInboxType): GtdWorkflowInboxWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: GtdWorkflowCaptureParseType): GtdWorkflowCaptureParseWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'saveAudioAttachments'): GtdWorkflowCaptureParseWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'defaultArea'): GtdWorkflowAreaWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'taskEditorSectionOpen', section: GtdWorkflowTaskEditorSection): GtdWorkflowTaskEditorWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'taskEditorPreset'): GtdWorkflowPresetWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'taskEditorFieldVisible'): GtdWorkflowPresetWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'taskEditorFieldSection'): GtdWorkflowPresetWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'taskEditorOrder'): GtdWorkflowPresetWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: 'taskEditorReset'): GtdWorkflowPresetWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: GtdWorkflowType, section?: GtdWorkflowTaskEditorSection): GtdWorkflowWitness | null;
-export function gtdWorkflowWitness(settings: AppSettings, type: GtdWorkflowType, section?: GtdWorkflowTaskEditorSection): GtdWorkflowWitness | null {
-    const group = settings.gtd;
-    const stamps = settings.syncPreferencesUpdatedAt;
-    if (type !== 'quickAddAutoClean' && type !== 'pomodoro' && group !== undefined && (!group || typeof group !== 'object' || Array.isArray(group))
-        || stamps !== undefined && (!stamps || typeof stamps !== 'object' || Array.isArray(stamps))) return null;
-    const stampPresent = stamps !== undefined && owns(stamps, 'gtd') && stamps.gtd !== undefined;
-    const stamp = stampPresent ? stamps?.gtd : null;
-    if (stampPresent && !(typeof stamp === 'string' && stamp.length <= 40
-        && Number.isFinite(Date.parse(stamp)) && new Date(stamp).toISOString() === stamp)) return null;
-    if (type === 'pomodoro' || type === 'pomodoroDurations' || type === 'pomodoroLinkTask'
-        || type === 'pomodoroAutoStartBreaks' || type === 'pomodoroAutoStartFocus' || type === 'pomodoroCompletionAlert') {
-        const featuresPresent = owns(settings, 'features') && settings.features !== undefined;
-        const features = featuresPresent ? settings.features : undefined;
-        if (featuresPresent && !plain(features)) return null;
-        const enabled = presetRaw(features as Record<string, unknown> | undefined, 'pomodoro',
-            (value): value is boolean => typeof value === 'boolean');
-        if (!enabled) return null;
-        const stampFields = { stampPresent, stamp: stampPresent ? stamp! : null };
-        if (type === 'pomodoro') return { parentPresent: featuresPresent, ...enabled, ...stampFields };
-        const gate = { featuresPresent, enabled };
-        const parentPresent = group !== undefined && owns(group, 'pomodoro') && group.pomodoro !== undefined;
-        const parent = parentPresent ? group?.pomodoro : undefined;
-        if (parentPresent && !plain(parent)) return null;
-        const field = gtdWorkflowPomodoroField(type);
-        if (type === 'pomodoroDurations') {
-            const raw = presetRaw(parent as Record<string, unknown> | undefined, field,
-                (value): value is Partial<PomodoroDurations> => plain(value)
-                    && Object.keys(value).every((key) => key === 'focusMinutes' || key === 'breakMinutes')
-                    && Object.values(value).every((item) => typeof item === 'number' && Number.isFinite(item)));
-            return raw ? { parentPresent, ...raw, gate, ...stampFields } : null;
-        }
-        const raw = presetRaw(parent as Record<string, unknown> | undefined, field,
-            (value): value is boolean => typeof value === 'boolean');
-        return raw ? { parentPresent, ...raw, gate, ...stampFields } : null;
-    }
-    if (type === 'defaultArea') {
-        const modePresent = group !== undefined && owns(group, 'defaultAreaMode') && group.defaultAreaMode !== undefined;
-        const idPresent = group !== undefined && owns(group, 'defaultAreaId') && group.defaultAreaId !== undefined;
-        const mode = modePresent ? group?.defaultAreaMode : null;
-        const id = idPresent ? group?.defaultAreaId : null;
-        if (modePresent && !(mode === null || typeof mode === 'string' && mode.length <= 500)
-            || idPresent && !(id === null || typeof id === 'string' && id.length <= 500)) return null;
-        return { modePresent, mode: modePresent ? mode as string | null : null,
-            idPresent, id: idPresent ? id as string | null : null,
-            stampPresent, stamp: stampPresent ? stamp! : null };
-    }
-    if (type === 'quickAddAutoClean' || type === 'naturalLanguageDates' || type === 'saveAudioAttachments') {
-        const present = type === 'quickAddAutoClean'
-            ? owns(settings, 'quickAddAutoClean') && settings.quickAddAutoClean !== undefined
-            : group !== undefined && owns(group, type) && group[type] !== undefined;
-        const value = present ? type === 'quickAddAutoClean'
-            ? settings.quickAddAutoClean : group?.[type] : null;
-        if (present && typeof value !== 'boolean') return null;
-        return { present, value: present ? value as boolean : null,
-            stampPresent, stamp: stampPresent ? stamp! : null };
-    }
-    if (type === 'taskEditorSectionOpen') {
-        if (!section) return null;
-        const taskEditorPresent = group !== undefined && owns(group, 'taskEditor') && group.taskEditor !== undefined;
-        const taskEditor = taskEditorPresent ? group?.taskEditor as Record<string, unknown> : undefined;
-        if (taskEditorPresent && (!taskEditor || typeof taskEditor !== 'object' || Array.isArray(taskEditor))) return null;
-        const sectionOpenPresent = taskEditorPresent && owns(taskEditor!, 'sectionOpen') && taskEditor?.sectionOpen !== undefined;
-        const sectionOpen = sectionOpenPresent ? taskEditor?.sectionOpen as Record<string, unknown> : undefined;
-        if (sectionOpenPresent && (!sectionOpen || typeof sectionOpen !== 'object' || Array.isArray(sectionOpen))) return null;
-        const present = sectionOpenPresent && owns(sectionOpen!, section) && sectionOpen?.[section] !== undefined;
-        const value = present ? sectionOpen?.[section] : null;
-        if (present && typeof value !== 'boolean') return null;
-        return { taskEditorPresent, sectionOpenPresent, present, value: present ? value as boolean : null,
-            stampPresent, stamp: stampPresent ? stamp! : null };
-    }
-    if (type === 'taskEditorPreset' || type === 'taskEditorFieldVisible' || type === 'taskEditorFieldSection'
-        || type === 'taskEditorOrder' || type === 'taskEditorReset') {
-        const taskEditorPresent = group !== undefined && owns(group, 'taskEditor') && group.taskEditor !== undefined;
-        const taskEditor = taskEditorPresent ? group?.taskEditor : undefined;
-        if (taskEditorPresent && !plain(taskEditor)) return null;
-        const featuresPresent = owns(settings, 'features') && settings.features !== undefined;
-        const features = featuresPresent ? settings.features : undefined;
-        if (featuresPresent && !plain(features)) return null;
-        const order = presetRaw(taskEditor as Record<string, unknown> | undefined, 'order', presetOrder);
-        const hidden = presetRaw(taskEditor as Record<string, unknown> | undefined, 'hidden', presetOrder);
-        const sections = presetRaw(taskEditor as Record<string, unknown> | undefined, 'sections', presetSections);
-        const sectionOpen = presetRaw(taskEditor as Record<string, unknown> | undefined, 'sectionOpen', presetSectionOpen);
-        const priorities = presetRaw(features as Record<string, unknown> | undefined, 'priorities',
-            (value): value is boolean => typeof value === 'boolean');
-        const timeEstimates = presetRaw(features as Record<string, unknown> | undefined, 'timeEstimates',
-            (value): value is boolean => typeof value === 'boolean');
-        if (!order || !hidden || !sections || !sectionOpen || !priorities || !timeEstimates) return null;
-        return { taskEditorPresent, order, hidden, sections, sectionOpen,
-            featuresPresent, priorities, timeEstimates, stampPresent, stamp: stampPresent ? stamp! : null };
-    }
-    if (type === 'dailyReviewFocusStep' || type === 'weeklyReviewContextStep'
-        || type === 'inboxTwoMinute' || type === 'inboxProjectFirst'
-        || type === 'inboxContextStep' || type === 'inboxSchedule') {
-        const path = gtdWorkflowNestedPath(type);
-        const parentPresent = group !== undefined && owns(group, path.parent) && group[path.parent] !== undefined;
-        const parent = parentPresent ? group?.[path.parent] as Record<string, unknown> : undefined;
-        if (parentPresent && (!parent || typeof parent !== 'object' || Array.isArray(parent))) return null;
-        const present = parentPresent && owns(parent!, path.field) && parent?.[path.field] !== undefined;
-        const value = present ? parent?.[path.field] : null;
-        if (present && typeof value !== 'boolean') return null;
-        return { parentPresent, present, value: present ? value as boolean : null,
-            stampPresent, stamp: stampPresent ? stamp! : null };
-    }
-    const present = group !== undefined && owns(group, type) && group[type] !== undefined;
-    const value = present ? group?.[type] : null;
-    if (present && !boundedRawGtdValue(type, value)) return null;
-    return { present, value: present ? value as string | number | boolean : null,
-        stampPresent, stamp: stampPresent ? stamp! : null };
-}
 
 export type GtdArchiveEffect = { before: Task; after: Task };
-
-export const gtdArchiveEffects = (tasks: Task[], settings: AppSettings,
-    at: string, deviceId: string): GtdArchiveEffect[] => {
-    const projected = runAutoArchive(tasks, settings, { nowIso: at, nowMs: Date.parse(at), deviceId });
-    return tasks.flatMap((before, index) => before === projected.allTasks[index]
-        ? [] : [{ before, after: projected.allTasks[index] }]);
-};
 
 export const prepareLocalSavedFilterUpdates = (
     previous: readonly SavedFilter[] | undefined,
@@ -382,27 +176,6 @@ export const prepareLocalSavedFilterUpdates = (
             ...(filter.deletedAt ? { deletedAt: operationAt } : {}),
         };
     });
-};
-
-export const focusSavedFilterToken = (value: unknown): string => JSON.stringify(value, function (_key, item: unknown) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-    return Object.fromEntries(Object.keys(item).sort().map((key) => [key, (item as Record<string, unknown>)[key]]));
-});
-
-export const savedSearchWriteScope = (settings: AppSettings): SavedSearchWriteScope => ({
-    savedSearchesPresent: owns(settings, 'savedSearches'),
-    savedSearches: settings.savedSearches ?? null,
-    stampPresent: owns(settings, 'savedSearchesUpdatedAt'),
-    stamp: settings.savedSearchesUpdatedAt ?? null,
-});
-
-export const focusSavedFilterCreation = (state: TaskStore, controls: FocusControlState) => {
-    const model = buildFocusControlsModel({ state: controls, tasks: state.tasks, projects: state.projects,
-        areas: state.areas, sections: state.sections, settings: state.settings, now: new Date(), t: (key) => key });
-    return { canSave: model.perspective.canSavePerspective,
-        currentCriteria: model.filter.currentCriteria,
-        effectiveSortBy: model.perspective.effectiveSortBy,
-        effectiveGroupBy: model.perspective.effectiveGroupBy };
 };
 
 const mergeSettingsUpdates = (
@@ -446,7 +219,7 @@ type SettingsActionContext = {
     getStorage: () => StorageAdapter;
 };
 
-type SettingsActions = Pick<TaskStore, 'fetchData' | 'updateSettings' | 'commitPreparedGtdWorkflow' | 'commitPreparedNotificationSetting' | 'retryPreparedNotificationSettingSnapshot' | 'commitPreparedCalendarSubscriptionSetting' | 'commitPreparedCalendarSubscriptionAdd' | 'retryPreparedCalendarSubscriptionSettingSnapshot' | 'commitPreparedFocusSavedFilter' | 'commitPreparedSavedSearchWrite' | 'persistSnapshot' | 'getDerivedState' | 'getFocusedCount' | 'setHighlightTask'>;
+type SettingsActions = Pick<TaskStore, 'fetchData' | 'updateSettings' | 'persistSnapshot' | 'getDerivedState' | 'getFocusedCount' | 'setHighlightTask'>;
 
 let lastLoadWasRecovery = false;
 export const lastStoreLoadWasRecovery = (): boolean => lastLoadWasRecovery;
@@ -821,7 +594,6 @@ export const createSettingsActions = ({
                         },
                     });
                 } catch {
-
                 }
             }
         } catch (err) {
@@ -966,341 +738,6 @@ export const createSettingsActions = ({
                 lastDataChangeAt: shouldTrackChange ? getNextDataChangeAt(state.lastDataChangeAt) : state.lastDataChangeAt,
             };
         });
-    },
-
-    commitPreparedGtdWorkflow: async (input, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'GTD workflow default changed; refresh GTD' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const { edit, expected } = input.request;
-            const current = gtdWorkflowWitness(durable.settings, edit.type,
-                edit.type === 'taskEditorSectionOpen' ? edit.section : undefined);
-            if (!current) return memory;
-            const settingsEdit = gtdWorkflowSettingsEdit(edit);
-            const update = buildGtdSettingsUpdate(durable.settings, settingsEdit);
-            if (!update) return memory;
-            const target = update.gtd;
-            const after = (edit.type === 'taskEditorSectionOpen'
-                ? !!input.after.selected && taskEditValuesEqual(
-                    gtdWorkflowTaskEditorSelected(current as GtdWorkflowTaskEditorWitness), input.after.selected)
-                : edit.type === 'taskEditorPreset' || edit.type === 'taskEditorFieldVisible'
-                    || edit.type === 'taskEditorFieldSection' || edit.type === 'taskEditorOrder'
-                    || edit.type === 'taskEditorReset'
-                ? !!input.after.selected && taskEditValuesEqual(
-                    gtdWorkflowPresetSelected(current as GtdWorkflowPresetWitness), input.after.selected)
-                : edit.type === 'defaultArea'
-                ? (current as GtdWorkflowAreaWitness).modePresent && (current as GtdWorkflowAreaWitness).idPresent
-                    && taskEditValuesEqual((current as GtdWorkflowAreaWitness).mode, target?.defaultAreaMode)
-                    && taskEditValuesEqual((current as GtdWorkflowAreaWitness).id, target?.defaultAreaId)
-                : (current as GtdWorkflowDirectWitness | GtdWorkflowReviewWitness).present
-                    && taskEditValuesEqual((current as GtdWorkflowDirectWitness | GtdWorkflowReviewWitness).value, input.after.value))
-                && current.stampPresent && current.stamp === input.after.stamp
-                && (durable.settings.deviceId ?? null)
-                    === (input.deviceIdBefore ?? input.deviceIdToInitialize);
-            const archiveReceipt = edit.type !== 'autoArchiveDays' || input.archiveEffects?.every((effect) =>
-                taskEditValuesEqual(durable.tasks.find((task) => task.id === effect.after.id), effect.after));
-            if (after && archiveReceipt) {
-                result = { success: true, outcome: 'replayed' };
-                return memory;
-            }
-            if (!taskEditValuesEqual(current, expected)
-                || (durable.settings.deviceId ?? null) !== input.deviceIdBefore) return memory;
-            if (isGtdSettingStored(durable.settings, settingsEdit)) return memory;
-            if (edit.type === 'defaultArea' && (edit.value === '' || edit.value === GTD_DEFAULT_AREA_ACTIVE_OPTION
-                ? input.targetArea !== null
-                : !input.targetArea || !taskEditValuesEqual(input.targetArea,
-                    gtdWorkflowTargetArea(durable.areas.find((area) => area.id === edit.value))))) return memory;
-            if (input.after.stamp !== timestampAtLeastAfter(input.preparedAt, expected.stamp ?? undefined))
-                return memory;
-            const settings: AppData['settings'] = { ...durable.settings, ...update,
-                syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}),
-                    gtd: input.after.stamp },
-                ...(input.deviceIdToInitialize ? { deviceId: input.deviceIdToInitialize } : {}) };
-            const fresh = gtdWorkflowWitness(settings, edit.type,
-                edit.type === 'taskEditorSectionOpen' ? edit.section : undefined);
-            if (!fresh || !(edit.type === 'taskEditorSectionOpen'
-                ? !!input.after.selected && taskEditValuesEqual(
-                    gtdWorkflowTaskEditorSelected(fresh as GtdWorkflowTaskEditorWitness), input.after.selected)
-                : edit.type === 'taskEditorPreset' || edit.type === 'taskEditorFieldVisible'
-                    || edit.type === 'taskEditorFieldSection' || edit.type === 'taskEditorOrder'
-                    || edit.type === 'taskEditorReset'
-                ? !!input.after.selected && taskEditValuesEqual(
-                    gtdWorkflowPresetSelected(fresh as GtdWorkflowPresetWitness), input.after.selected)
-                : edit.type === 'defaultArea'
-                ? (fresh as GtdWorkflowAreaWitness).modePresent && (fresh as GtdWorkflowAreaWitness).idPresent
-                    && taskEditValuesEqual((fresh as GtdWorkflowAreaWitness).mode, target?.defaultAreaMode)
-                    && taskEditValuesEqual((fresh as GtdWorkflowAreaWitness).id, target?.defaultAreaId)
-                : (fresh as GtdWorkflowDirectWitness | GtdWorkflowReviewWitness).present
-                    && taskEditValuesEqual((fresh as GtdWorkflowDirectWitness | GtdWorkflowReviewWitness).value, input.after.value))
-                || !fresh.stampPresent || fresh.stamp !== input.after.stamp) return memory;
-            const archiveEffects = edit.type === 'autoArchiveDays'
-                ? gtdArchiveEffects(durable.tasks, settings, input.preparedAt,
-                    input.deviceIdBefore ?? input.deviceIdToInitialize!) : null;
-            if (archiveEffects && !taskEditValuesEqual(archiveEffects, input.archiveEffects)) return memory;
-
-            const savedSettings = archiveEffects?.length ? retainTaxonomyEffects(settings, archiveEffects) : settings;
-            const archivedById = new Map(archiveEffects?.map((effect) => [effect.before.id, effect.after]) ?? []);
-            const writtenTasks = archiveEffects
-                ? durable.tasks.map((row) => archivedById.get(row.id) ?? row) : durable.tasks;
-            const freshTasks = writtenTasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings },
-            { ...durable, tasks: writtenTasks, settings: savedSettings });
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings: savedSettings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    commitPreparedNotificationSetting: async (request, authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'Notification setting changed; refresh Notifications' };
-        set((memory) => {
-            const before = authority.state;
-            if (memory.persistenceFailure || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const current = notificationSettingWitness(durable.settings, request.edit.type);
-            if (!current || !taskEditValuesEqual(current, request.expected)
-                || current.present && current.value === request.edit.value) return memory;
-            const settings = { ...durable.settings, [request.edit.type]: request.edit.value,
-                ...(request.edit.type === 'taskReminderDefault' ? {
-                    syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}),
-                        gtd: timestampAtLeastAfter(new Date().toISOString(), durable.settings.syncPreferencesUpdatedAt?.gtd) },
-                } : {}),
-            };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    retryPreparedNotificationSettingSnapshot: async (authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'Notification save ownership changed' };
-        set((memory) => {
-            const boundary = authority.saveBoundary, raw = authority.rawSavedSnapshot;
-            if (!boundary || !raw || memory._allTasks !== boundary.taskReference
-                || memory.lastDataChangeAt !== boundary.lastDataChangeAt
-                || memory.settings !== raw.settings || memory.persistenceFailure === null
-                || memory.persistenceFailure !== boundary.failure
-                || boundary.generation !== getSaveGeneration()) return memory;
-            persist(set, debouncedSave, { ...memory, _allTasks: raw.tasks,
-                _allProjects: raw.projects, _allSections: raw.sections ?? [],
-                _allAreas: raw.areas ?? [], _allPeople: raw.people ?? [] }, raw);
-            authority.saveBoundary = { ...boundary, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { ...memory };
-        });
-        return result;
-    },
-
-    commitPreparedCalendarSubscriptionSetting: async (prepared, authority, legacyRaw) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'Calendar subscriptions changed; refresh Settings' };
-        const modules = calendarSubscriptionModules.setting;
-        if (!modules) return result;
-        const { source: calendarSubscriptionSettingSource, plan: planCalendarSubscriptionSetting } = modules;
-        set((memory) => {
-            const before = authority.state;
-            if (memory.persistenceFailure || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const source = calendarSubscriptionSettingSource(durable.settings, legacyRaw);
-            if (!source || !taskEditValuesEqual(source.witness, prepared.request.expected)
-                || (durable.settings.deviceId ?? null) !== prepared.deviceIdBefore
-                || prepared.stamp !== timestampAtLeastAfter(prepared.preparedAt, source.witness.stamp ?? undefined)) return memory;
-            const planned = planCalendarSubscriptionSetting(source.feeds, prepared.request.edit);
-            if (!planned?.changed) return memory;
-            const settings = { ...durable.settings, externalCalendars: planned.feeds,
-                syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}), externalCalendars: prepared.stamp },
-                ...(prepared.deviceIdToInitialize === null ? {} : { deviceId: prepared.deviceIdToInitialize }) };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    commitPreparedCalendarSubscriptionAdd: async (prepared, authority, legacyRaw) => {
-        const admittedGeneration = getSaveGeneration();
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'Calendar subscriptions changed; refresh Settings' };
-        const setting = calendarSubscriptionModules.setting, planCalendarSubscriptionAdd = calendarSubscriptionModules.add;
-        if (!setting || !planCalendarSubscriptionAdd) return result;
-        const { source: calendarSubscriptionSettingSource } = setting;
-        set((memory) => {
-            const before = authority.state;
-            if (admittedGeneration !== getSaveGeneration() || memory.persistenceFailure
-                || memory._allTasks !== before._allTasks || memory._allProjects !== before._allProjects
-                || memory._allAreas !== before._allAreas || memory._allSections !== before._allSections
-                || memory._allPeople !== before._allPeople || memory.settings !== before.settings
-                || memory.lastDataChangeAt !== before.lastDataChangeAt) return memory;
-            const durable = authority.snapshot;
-            const source = calendarSubscriptionSettingSource(durable.settings, legacyRaw);
-            if (!source || prepared.version !== 1 || !taskEditValuesEqual(source.witness, prepared.request.expected)
-                || (durable.settings.deviceId ?? null) !== prepared.deviceIdBefore
-                || prepared.stamp !== timestampAtLeastAfter(prepared.preparedAt, source.witness.stamp ?? undefined)) return memory;
-            const feeds = planCalendarSubscriptionAdd(source.feeds, prepared.request);
-            if (!feeds || !calendarSubscriptionSettingSource({ ...durable.settings, externalCalendars: feeds }, null)) return memory;
-            const settings = { ...durable.settings, externalCalendars: feeds,
-                syncPreferencesUpdatedAt: { ...(durable.settings.syncPreferencesUpdatedAt ?? {}), externalCalendars: prepared.stamp },
-                ...(prepared.deviceIdToInitialize === null ? {} : { deviceId: prepared.deviceIdToInitialize }) };
-            const rawSnapshot = { ...durable, settings };
-            const freshTasks = durable.tasks.map((row) => normalizeTaskForLoad(row));
-            const freshProjects = durable.projects.map(normalizeProjectLifecycleFields);
-            clearDerivedCache();
-            persist(set, debouncedSave, { ...memory, _allTasks: durable.tasks,
-                _allProjects: durable.projects, _allSections: durable.sections ?? [],
-                _allAreas: durable.areas ?? [], _allPeople: durable.people ?? [], settings: durable.settings }, rawSnapshot);
-            const lastDataChangeAt = getNextDataChangeAt(memory.lastDataChangeAt);
-            authority.saveBoundary = { taskReference: freshTasks, lastDataChangeAt,
-                generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            authority.rawSavedSnapshot = rawSnapshot;
-            result = { success: true, outcome: 'applied' };
-            return { _allTasks: freshTasks, _allProjects: freshProjects,
-                _allSections: durable.sections ?? [], _allAreas: durable.areas ?? [],
-                _allPeople: durable.people ?? [], settings, lastDataChangeAt };
-        });
-        return result;
-    },
-
-    retryPreparedCalendarSubscriptionSettingSnapshot: async (authority) => {
-        let result: import('./store-types').PreparedTaskEditResult = { success: false,
-            reason: 'conflict', error: 'Calendar subscription save ownership changed' };
-        set((memory) => {
-            const boundary = authority.saveBoundary, raw = authority.rawSavedSnapshot;
-            if (!boundary || !raw || memory._allTasks !== boundary.taskReference
-                || memory.lastDataChangeAt !== boundary.lastDataChangeAt
-                || memory.settings !== raw.settings || memory.persistenceFailure === null
-                || memory.persistenceFailure !== boundary.failure
-                || boundary.generation !== getSaveGeneration()) return memory;
-            persist(set, debouncedSave, { ...memory, _allTasks: raw.tasks,
-                _allProjects: raw.projects, _allSections: raw.sections ?? [],
-                _allAreas: raw.areas ?? [], _allPeople: raw.people ?? [] }, raw);
-            authority.saveBoundary = { ...boundary, generation: getSaveGeneration(), failure: memory.persistenceFailure };
-            result = { success: true, outcome: 'applied' };
-            return { ...memory };
-        });
-        return result;
-    },
-
-    commitPreparedFocusSavedFilter: async (input) => {
-        let result: import('./store-types').PreparedTaskEditResult = {
-            success: false, reason: 'conflict', error: 'Prepared Focus saved filter conflicts with current data',
-        };
-        set((state) => {
-            const filters = state.settings.savedFilters ?? [];
-            const matches = filters.filter((filter) => filter.id === input.after.id);
-            if (matches.length > 1) return state;
-
-            if (input.request.operation.type === 'move') {
-                const visibleIds = selectFocusSavedFilters(filters).map((filter) => filter.id);
-                if (matches.length === 1 && focusSavedFilterToken(matches[0]) === focusSavedFilterToken(input.after)
-                    && focusSavedFilterToken(visibleIds) === focusSavedFilterToken(input.orderAfter)) {
-                    result = { success: true, outcome: 'replayed' };
-                    return state;
-                }
-                if (!state.settings.deviceId || matches.length !== 1
-                    || focusSavedFilterToken(matches[0]) !== focusSavedFilterToken(input.scope.before)
-                    || focusSavedFilterToken(visibleIds) !== focusSavedFilterToken(input.scope.order)) return state;
-                const moved = planFocusFilterMove(filters, input.request.operation.id, input.request.operation.direction);
-                if (!moved) return state;
-                const syncPreferencesUpdatedAt = { ...(state.settings.syncPreferencesUpdatedAt ?? {}),
-                    savedFilters: timestampAtLeastAfter(input.preparedAt, state.settings.syncPreferencesUpdatedAt?.savedFilters) };
-                const settings = { ...state.settings, savedFilters: moved.savedFilters, syncPreferencesUpdatedAt };
-                persist(set, debouncedSave, state, { settings });
-                result = { success: true, outcome: 'applied' };
-                return { settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-            }
-
-            if (matches.length === 1 && focusSavedFilterToken(matches[0]) === focusSavedFilterToken(input.after)) {
-                result = { success: true, outcome: 'replayed' };
-                return state;
-            }
-            if (!state.settings.deviceId
-                || (input.scope.before === null ? matches.length !== 0
-                    : matches.length !== 1 || focusSavedFilterToken(matches[0]) !== focusSavedFilterToken(input.scope.before))
-                || (input.request.operation.type === 'save'
-                    && focusSavedFilterToken(focusSavedFilterCreation(state, input.request.controls))
-                        !== focusSavedFilterToken(input.scope.creation))) return state;
-            const savedFilters = input.scope.before === null
-                ? [...filters, input.after]
-                : filters.map((filter) => filter.id === input.after.id ? input.after : filter);
-            const syncPreferencesUpdatedAt = { ...(state.settings.syncPreferencesUpdatedAt ?? {}),
-                savedFilters: timestampAtLeastAfter(input.preparedAt, state.settings.syncPreferencesUpdatedAt?.savedFilters) };
-            const settings = { ...state.settings, savedFilters, syncPreferencesUpdatedAt };
-            persist(set, debouncedSave, state, { settings });
-            result = { success: true, outcome: 'applied' };
-            return { settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
-    },
-
-    commitPreparedSavedSearchWrite: async (input) => {
-        let result: import('./store-types').PreparedTaskEditResult = {
-            success: false, reason: 'conflict', error: 'Prepared saved search conflicts with current data',
-        };
-        set((state) => {
-            const current = savedSearchWriteScope(state.settings);
-            if (focusSavedFilterToken(current) === focusSavedFilterToken(input.after)) {
-                result = { success: true, outcome: 'replayed' };
-                return state;
-            }
-            if (!state.settings.deviceId || !input.after.savedSearchesPresent
-                || !Array.isArray(input.after.savedSearches) || !input.after.stampPresent
-                || typeof input.after.stamp !== 'string'
-                || focusSavedFilterToken(current) !== focusSavedFilterToken(input.before)) return state;
-            const settings = { ...state.settings, savedSearches: input.after.savedSearches,
-                savedSearchesUpdatedAt: input.after.stamp };
-            persist(set, debouncedSave, state, { settings });
-            result = { success: true, outcome: 'applied' };
-            return { settings, lastDataChangeAt: getNextDataChangeAt(state.lastDataChangeAt) };
-        });
-        return result;
     },
 
     persistSnapshot: async () => {

@@ -1,6 +1,3 @@
-
-
-
 import schemaFixture from './task-sync-schema.fixture.json';
 import { normalizeDueReminderLeadMinutes, normalizeStartReminderLeadMinutes } from './due-reminder-lead';
 import type { Task } from './types';
@@ -57,9 +54,7 @@ export type TaskSyncFieldSpec = {
     cloudKit: TaskCloudKitFieldSpec | null;
     cloudWrite: TaskCloudWriteSemantics;
 
-
     sqliteOrder: number | null;
-
 
     sqliteType: TaskSqliteColumnType | null;
 };
@@ -74,10 +69,9 @@ type TaskSyncSchemaFixture = {
 const schema = schemaFixture as TaskSyncSchemaFixture;
 
 export const TASK_SYNC_SCHEMA_VERSION = schema.schemaVersion;
-export const TASK_SYNC_SCHEMA_VERSION_POLICY = schema.sinceVersionPolicy;
+
 export const TASK_SYNC_FIELD_SCHEMA: readonly TaskSyncFieldSpec[] = schema.fields;
 export const TASK_SYNC_SCHEMA_FIXTURE: Task = schema.fixture;
-
 
 type TaskSqliteColumnEntry = {
     column: string;
@@ -103,11 +97,9 @@ const TASK_SQLITE_COLUMN_ENTRIES: TaskSqliteColumnEntry[] = deriveTaskSqliteColu
 
 export const TASK_SQLITE_COLUMNS: readonly string[] = TASK_SQLITE_COLUMN_ENTRIES.map((entry) => entry.column);
 
-
 export const TASK_SQLITE_MIGRATION_COLUMNS: readonly { name: string; sql: string }[] = TASK_SQLITE_COLUMN_ENTRIES
     .filter((entry) => entry.sqlType !== null)
     .map((entry) => ({ name: entry.column, sql: `ALTER TABLE tasks ADD COLUMN ${entry.column} ${entry.sqlType}` }));
-
 
 const toChecklist = (value: unknown): Task['checklist'] => {
     if (!Array.isArray(value)) return undefined;
@@ -121,7 +113,6 @@ const toChecklist = (value: unknown): Task['checklist'] => {
         }));
     return cleaned.length > 0 ? cleaned : undefined;
 };
-
 
 const taskColumnValues = (task: Task): Record<string, unknown> => {
     const taskOrder = Number.isFinite(task.order) ? task.order : task.orderNum;
@@ -153,7 +144,6 @@ const taskColumnValues = (task: Task): Record<string, unknown> => {
         sectionId: task.sectionId ?? null,
         viewSectionIds: toJson(task.viewSectionIds),
         areaId: task.areaId ?? null,
-
 
         orderNum: Number.isFinite(taskOrder) ? taskOrder : null,
         boardOrder: Number.isFinite(task.boardOrder) ? task.boardOrder : null,
@@ -232,14 +222,12 @@ export const taskFromSqliteRow = (row: Record<string, unknown>): Task => {
         reminderPolicy: normalizeTaskReminderPolicy(row.reminderPolicy),
         reviewAt: (row.reviewAt as string | null) ?? undefined,
 
-
         completedAt: loadedStatus === 'done' || loadedStatus === 'archived'
             ? (row.completedAt as string | null) ?? undefined
             : undefined,
         cancelledAt: (row.cancelledAt as string | null) ?? undefined,
         archivedAt: (row.archivedAt as string | null) ?? undefined,
         statusBeforeProjectArchive: (row.statusBeforeProjectArchive as Task['statusBeforeProjectArchive'] | null) ?? undefined,
-
 
         completedAtBeforeProjectArchive: (row.completedAtBeforeProjectArchive as string | null) ?? undefined,
         isFocusedTodayBeforeProjectArchive: fromNullableBool(row.isFocusedTodayBeforeProjectArchive) ?? undefined,

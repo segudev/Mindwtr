@@ -7,13 +7,11 @@ type SyncResult = {
     skipped?: string;
 };
 
-
 export type AutoSyncCadence = {
     minIntervalMs: number;
     debounceFirstChangeMs: number;
     debounceContinuousChangeMs: number;
 };
-
 
 export type AutoSyncAdaptivePacing = {
     durationMultiplier: number;
@@ -23,7 +21,6 @@ export type AutoSyncAdaptivePacing = {
 export type AutoSyncControllerOptions = {
     performSync: () => Promise<SyncResult>;
 
-
     allowDeferredWork?: boolean;
     flushPendingSave: () => Promise<void>;
     reportError: (label: string, error: unknown) => void;
@@ -31,12 +28,10 @@ export type AutoSyncControllerOptions = {
 
     canSync?: () => Promise<boolean>;
 
-
     syncEncryptionSuspension?: () => Promise<'remote-encrypted-no-key' | 'remote-plaintext' | null>;
     onSyncFailure?: (error: string) => void;
 
     shouldPauseWindowSync?: () => boolean;
-
 
     hasPendingLocalChanges?: () => boolean;
     getPendingRemoteWriteRetryAt?: () => string | undefined;
@@ -53,25 +48,18 @@ export type AutoSyncControllerOptions = {
     initialSyncDelayMs?: number;
     periodicSyncIntervalMs?: number | null;
 
-
     getCadence?: () => AutoSyncCadence;
 
-
     refreshCadence?: () => Promise<unknown>;
-
 
     shouldSyncOnDebouncedChange?: () => boolean;
     adaptivePacing?: AutoSyncAdaptivePacing;
 
-
     isSuspended?: () => boolean;
-
 
     continuousDebounceUntilSuspend?: boolean;
 
-
     skipRetryWhileCycleRunning?: boolean;
-
 
     isIgnorableFailure?: (error: string | undefined) => boolean;
 };
@@ -92,17 +80,14 @@ export type AutoSyncController = {
     handleDataChange: () => void;
     scheduleInitialSync: () => void;
 
-
     handleSuspend: () => void;
-
 
     notifyExternalSyncSuccess: () => void;
     refreshRemoteWriteRetry: () => void;
 
-
     takePendingSuspendedRequest: () => boolean;
     getLastAutoSyncAt: () => number;
-    getAutoSyncWaitMs: () => number;
+
     dispose: () => void;
 };
 
@@ -134,7 +119,6 @@ export const createAutoSyncController = (
     const autoFailureCooldownMs = options.autoFailureCooldownMs ?? DEFAULT_AUTO_FAILURE_COOLDOWN_MS;
     const maxFailureCooldownMs = options.maxFailureCooldownMs ?? DEFAULT_MAX_FAILURE_COOLDOWN_MS;
     const initialSyncDelayMs = options.initialSyncDelayMs ?? DEFAULT_INITIAL_SYNC_DELAY_MS;
-
 
     const periodicSyncIntervalMs = options.periodicSyncIntervalMs === undefined
         ? DEFAULT_PERIODIC_SYNC_INTERVAL_MS
@@ -287,7 +271,6 @@ export const createAutoSyncController = (
         && (options.hasPendingLocalChanges?.() ?? true)
     );
 
-
     const resolveEffectiveMinIntervalMs = (requestedMinIntervalMs: number | undefined) => {
         const requested = typeof requestedMinIntervalMs === 'number'
             ? requestedMinIntervalMs
@@ -340,7 +323,6 @@ export const createAutoSyncController = (
                 return;
             }
 
-
             const cycleStartedSuspended = options.isSuspended?.() ?? false;
 
             const suspension = request.source === 'manual'
@@ -388,10 +370,8 @@ export const createAutoSyncController = (
                 autoSyncRetryAfter = 0;
                 consecutiveAutoSyncFailures = 0;
 
-
                 clearSyncThrottle();
             } else if (!ignorableFailure) {
-
 
                 consecutiveAutoSyncFailures += 1;
                 const cooldownMs = resolveSyncFailureCooldownMs({
@@ -416,7 +396,6 @@ export const createAutoSyncController = (
                 lastCycleDurationMs = cycleEndedAt - nowMs;
                 lastAutoSyncAt = cycleEndedAt;
                 if (cycleStartedSuspended && requestedWhileSuspended) {
-
 
                     requestedWhileSuspended = false;
                     autoSyncOrchestrator.clearFollowUp();
@@ -528,7 +507,6 @@ export const createAutoSyncController = (
         handleSuspend: () => {
             clearSyncDebounce();
 
-
             if (autoSyncRetryAfter === 0) clearSyncThrottle();
         },
         notifyExternalSyncSuccess: () => {
@@ -552,11 +530,7 @@ export const createAutoSyncController = (
             return pending;
         },
         getLastAutoSyncAt: () => lastAutoSyncAt,
-        getAutoSyncWaitMs: () => {
-            const nowMs = now();
-            const { minIntervalMs } = resolveEffectiveMinIntervalMs(undefined);
-            return Math.max(0, autoSyncRetryAfter - nowMs, minIntervalMs - (nowMs - lastAutoSyncAt));
-        },
+
         dispose: () => {
             disposed = true;
             clearSyncDebounce();

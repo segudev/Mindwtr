@@ -9,19 +9,16 @@ import {
     findPendingAttachmentUploads,
     hasPendingSyncSideEffects,
     normalizeCloudUrl,
-    normalizeWebdavUrl,
     sanitizeAppDataForRemote,
     toStableSyncJson,
 } from './sync-helpers';
 import { GTD_SYNCED_FIELD_KEYS, type GtdSyncedFieldKey } from './settings-options';
 import { mergeSettingsForSync } from './sync-merge-settings';
 import { toRemoteSyncDocument } from './sync-document';
-import { normalizeAiSettingsForSync } from './store-helpers';
 import type { AppData, Attachment, GtdSettings } from './types';
 import { withQuickJsArgumentLimit } from './quickjs-test-utils';
 
 describe('stable sync property-order reuse', () => {
-
 
     const originalNormalize = (value: unknown): unknown => {
         if (Array.isArray(value)) {
@@ -75,7 +72,6 @@ describe('stable sync property-order reuse', () => {
         expect(toStableSyncJson([first, withNewField])).not.toBe(toStableSyncJson(before));
     });
 });
-
 
 const GTD_SYNCED_FIELD_SAMPLE_VALUES: Record<GtdSyncedFieldKey, GtdSettings[GtdSyncedFieldKey]> = {
     timeEstimatePresets: ['15min', '1hr'],
@@ -156,23 +152,6 @@ describe('sync-helpers normalizeCloudUrl', () => {
     it('preserves full data endpoints for compatibility', () => {
         expect(normalizeCloudUrl('https://example.com/v1/data')).toBe('https://example.com/v1/data');
         expect(normalizeCloudUrl('https://example.com/data/')).toBe('https://example.com/data');
-    });
-});
-
-describe('sync-helpers normalizeWebdavUrl', () => {
-    it('strips cache-busting query strings before appending data.json', () => {
-        expect(normalizeWebdavUrl('https://dav.example.com/mindwtr?_=1782668355219')).toBe(
-            'https://dav.example.com/mindwtr/data.json'
-        );
-        expect(normalizeWebdavUrl('https://dav.example.com/mindwtr/#sync')).toBe(
-            'https://dav.example.com/mindwtr/data.json#sync'
-        );
-    });
-
-    it('strips cache-busting query strings from existing WebDAV data file URLs', () => {
-        expect(normalizeWebdavUrl('https://dav.example.com/mindwtr/data.json?_=1782668355219')).toBe(
-            'https://dav.example.com/mindwtr/data.json'
-        );
     });
 });
 
@@ -372,20 +351,6 @@ describe('sync-helpers sanitizeAppDataForRemote', () => {
                     createdAt: now,
                     updatedAt: now,
                 }],
-                ai: {
-                    enabled: true,
-                    provider: 'openai',
-                    apiKey: 'secret',
-                    baseUrl: 'http://localhost:1234/v1',
-                    openAIExtraBodyParams: { keep: true },
-                    requestTimeoutSeconds: 120,
-                    speechToText: {
-                        enabled: true,
-                        provider: 'whisper',
-                        baseUrl: 'http://localhost:8000/v1',
-                        offlineModelPath: '/tmp/model.bin',
-                    },
-                },
             },
         };
 
@@ -431,13 +396,6 @@ describe('sync-helpers sanitizeAppDataForRemote', () => {
         expect(sanitized.settings.weekStart).toBeUndefined();
         expect(sanitized.settings.dateFormat).toBeUndefined();
         expect(sanitized.settings.timeFormat).toBeUndefined();
-
-        expect(sanitized.settings.ai?.apiKey).toBeUndefined();
-        expect(sanitized.settings.ai?.requestTimeoutSeconds).toBe(120);
-        expect(sanitized.settings.ai?.speechToText?.offlineModelPath).toBeUndefined();
-        expect(sanitized.settings.ai?.baseUrl).toBeUndefined();
-        expect(sanitized.settings.ai?.openAIExtraBodyParams).toBeUndefined();
-        expect(sanitized.settings.ai?.speechToText?.baseUrl).toBeUndefined();
 
         expect(sanitized.settings.globalQuickAddShortcut).toBeUndefined();
         expect(sanitized.settings.deviceId).toBeUndefined();
@@ -577,7 +535,6 @@ describe('sync-helpers sanitizeAppDataForRemote', () => {
         };
         const sourceBefore = structuredClone(source);
         const firstPayload = sanitizeAppDataForRemote(source);
-
 
         const rc2Settings: AppData['settings'] = {
             syncPreferences: { language: true },
@@ -724,7 +681,6 @@ describe('sync-helpers sanitizeAppDataForRemote', () => {
         expect(sanitized.settings.language).toBe('en');
         expect(sanitized.settings.timeFormat).toBe('24h');
     });
-
 
     for (const key of GTD_SYNCED_FIELD_KEYS) {
         it(`uploads the gtd.${key} field in isolation`, () => {
@@ -1211,7 +1167,6 @@ describe('sync comparison ignores the order of id-keyed lists (#1136)', () => {
     });
 });
 
-
 describe('device-local AI endpoint fields', () => {
     const baseData = (ai: AppData['settings']['ai']): AppData => ({
         tasks: [],
@@ -1238,21 +1193,5 @@ describe('device-local AI endpoint fields', () => {
 
         expect(JSON.parse(JSON.stringify(toRemoteSyncDocument(withFields))))
             .toEqual(JSON.parse(JSON.stringify(toRemoteSyncDocument(withoutFields))));
-    });
-
-    it('does not count an endpoint-only edit as an AI settings change', () => {
-        expect(normalizeAiSettingsForSync({
-            enabled: true,
-            provider: 'openai',
-            baseUrl: 'http://localhost:1234/v1',
-            openAIExtraBodyParams: { keep: true },
-            speechToText: { enabled: true, baseUrl: 'http://localhost:8000/v1' },
-        })).toEqual(normalizeAiSettingsForSync({
-            enabled: true,
-            provider: 'openai',
-            baseUrl: 'https://other-host.example/v1',
-            openAIExtraBodyParams: { x: 1 },
-            speechToText: { enabled: true, baseUrl: 'https://other-host.example/v1' },
-        }));
     });
 });

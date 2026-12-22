@@ -33,7 +33,6 @@ export const DEFAULT_REVIEW_ADVANCE_DAYS = 7;
 
 export type ReviewOverviewScope = 'due' | 'all';
 
-
 export function isTaskDueForReview(task: Pick<Task, 'status' | 'reviewAt' | 'deletedAt' | 'purgedAt'>, now: Date = new Date()): boolean {
     return !task.deletedAt && !task.purgedAt && isTaskActionable(task) && isDueForReview(task.reviewAt, now);
 }
@@ -41,7 +40,6 @@ export function isTaskDueForReview(task: Pick<Task, 'status' | 'reviewAt' | 'del
 export function getReviewOverviewTasks(tasks: readonly Task[], scope: ReviewOverviewScope, now: Date = new Date()): Task[] {
     return tasks.filter((task) => scope === 'due' ? isTaskDueForReview(task, now) : !task.deletedAt && !task.purgedAt && isTaskActionable(task));
 }
-
 
 export function getAdvancedReviewDate(
     reviewAt: string | undefined | null,
@@ -76,7 +74,6 @@ export type ReviewSchedulePartition<T> = {
     unscheduled: T[];
 };
 
-
 export function partitionByReviewDate<T extends { reviewAt?: string | null }>(
     items: T[],
     now: Date = new Date(),
@@ -105,7 +102,6 @@ export type WeeklyReviewSummary = {
     staleWaitingCount: number;
 };
 
-
 export type ProjectNextActionState = 'next' | 'waiting' | 'deferred' | 'none';
 
 export function getProjectNextActionState(
@@ -125,7 +121,6 @@ export type WeeklyReviewProjectEntry = {
     laterTasks: Task[];
     nextActionState: ProjectNextActionState;
 };
-
 
 function reviewSequence(tasks: readonly Task[], projects: readonly Project[], sections: readonly Section[]) {
     const sequencing = getTaskSequencing(projects, sections);
@@ -159,12 +154,6 @@ function reviewSequence(tasks: readonly Task[], projects: readonly Project[], se
         headsByProject.set(task.projectId, heads);
     });
     return { blocked, partition, headsByProject };
-}
-
-export function getReviewSequenceBlockedNextIds(tasks: readonly Task[], projects: readonly Project[], sections: readonly Section[], now: Date = new Date()): Set<string> {
-    const sequence = reviewSequence(tasks, projects, sections);
-    return new Set(tasks.filter((task) => !task.deletedAt && !task.purgedAt && sequence.partition([task], true, now).laterTasks.length > 0)
-        .map((task) => task.id));
 }
 
 export type WeeklyReviewLookBack = {
@@ -337,33 +326,11 @@ function deriveWeeklyReview(
         inboxCount: inbox.length,
         activeProjectCount: projectEntries.length,
 
-
         projectsWithoutNextAction: projectEntries.filter((entry) => entry.nextActionState === 'none').length,
         staleWaitingCount: staleItems.filter((item) => item.status === 'waiting').length,
     };
     return { inbox, projectEntries, staleItems, summary };
 }
-
-
-export function getWeeklyReviewSummary(
-    tasks: Task[],
-    projects: Project[],
-    now: Date = new Date(),
-    sections: readonly Section[] = [],
-): WeeklyReviewSummary {
-    return deriveWeeklyReview(tasks, projects, 14, now, sections).summary;
-}
-
-export function getStaleItems(
-    tasks: Task[],
-    projects: Project[],
-    staleThresholdDays = 14,
-    now: Date = new Date(),
-    sections: readonly Section[] = [],
-): ReviewSnapshotItem[] {
-    return deriveWeeklyReview(tasks, projects, staleThresholdDays, now, sections).staleItems;
-}
-
 
 export type ReviewBucketOptions = {
     now?: Date;
@@ -373,7 +340,6 @@ export type ReviewBucketOptions = {
     sections?: readonly Section[];
     somedaySections?: readonly ViewSectionDefinition[];
     areas?: readonly Area[];
-
 
     areaVisibility?: Pick<AreaVisibilityContext, 'areaById' | 'resolvedAreaFilter'>;
 };
@@ -390,7 +356,6 @@ export type DailyReviewBuckets = {
     overdue: Task[];
     focusCandidates: Task[];
 };
-
 
 export function getDailyReviewBuckets(
     tasks: Task[],
@@ -502,7 +467,6 @@ export type WeeklyReviewBuckets = {
     calendarItems: CalendarReviewEntry[];
 };
 
-
 export function getWeeklyReviewBuckets(
     tasks: Task[],
     projects: Project[],
@@ -514,7 +478,6 @@ export function getWeeklyReviewBuckets(
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const upcomingEnd = new Date(startOfToday);
     upcomingEnd.setDate(upcomingEnd.getDate() + 7);
-
 
     const isReviewable = (task: Task) => (
         !task.deletedAt
@@ -606,7 +569,6 @@ export type GetReviewOverviewGroupsParams = {
     scope?: ReviewOverviewScope;
     now?: Date;
 };
-
 
 export function getReviewOverviewGroups({
     tasks,
@@ -700,7 +662,6 @@ export function getReviewOverviewGroups({
         });
 }
 
-
 export function getExternalCalendarDaySummaries(
     events: ExternalCalendarEvent[],
     days: number = 7,
@@ -718,7 +679,6 @@ export function getExternalCalendarDaySummaries(
     }
     return summaries;
 }
-
 
 export function getExternalCalendarEventsForDay(
     events: readonly ExternalCalendarEvent[],
@@ -780,7 +740,6 @@ function getLocalReviewWindowStart(
     return start.getTime();
 }
 
-
 export function parseStoredReviewStepSession<Step extends ReviewStepId>(
     serialized: string | null | undefined,
     validSteps: ReadonlySet<Step>,
@@ -811,7 +770,6 @@ export function parseStoredReviewStepSession<Step extends ReviewStepId>(
     }
     return { step: candidate.step as Step, startedAt: candidate.startedAt };
 }
-
 
 export function resolveReviewStepSession<Step extends ReviewStepFlags>(
     steps: readonly Step[],
@@ -854,7 +812,6 @@ export type WeeklyReviewStepsOptions = {
     externalCalendarLoading?: boolean;
 };
 
-
 export function buildReviewSteps(
     buckets: DailyReviewBuckets,
     opts: DailyReviewStepsOptions,
@@ -878,7 +835,6 @@ export function buildReviewSteps(
         const steps: ReviewStepFlags[] = [
             { id: 'today', hasWork: todayHasWork },
             { id: 'inbox', hasWork: b.inbox.length > 0 },
-
 
             { id: 'waiting', hasWork: b.waiting.length > 0 },
         ];

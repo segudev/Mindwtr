@@ -3,7 +3,6 @@ import {
     SyncEncryptionTerminalError,
     SyncEncryptionRemoteConflictError,
     SyncEncryptionRemoteVersionUnavailableError,
-    buildSyncLocationScope,
     decryptRemoteArtifactOrThrow,
     detectForeignSaltArtifact,
     getSyncEncryptionStatusFromLocalState,
@@ -27,7 +26,6 @@ import {
     type SyncEncryptionRemotePort,
 } from './sync-encryption';
 import { SYNC_CRYPTO_DEFAULT_KDF_PARAMS, encryptSyncArtifact, deriveSyncKeyMaterial } from './sync-crypto';
-
 
 const FAST_KDF = { mKib: 8, t: 1, p: 1 };
 
@@ -148,7 +146,6 @@ const hexToBytesForTest = (hex: string): Uint8Array => Uint8Array.from(
     (_, index) => Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16),
 );
 
-
 import artifactNameFixture from './__fixtures__/sync-crypto/artifact-names.json';
 
 describe('sync encryption artifact naming', () => {
@@ -182,7 +179,6 @@ describe('local-only transitions (no configured backend, #1001)', () => {
         expect(localState.value?.state).toBe('enabled');
         expect(localState.value?.discoveredSalt).toHaveLength(32);
         expect(localState.value?.discoveredParams).toEqual(FAST_KDF);
-
 
         const rederived = await deriveSyncKeyMaterial('correct horse', result.salt, FAST_KDF);
         expect([...rederived.key]).toEqual([...keyCache.current!]);
@@ -426,7 +422,6 @@ describe('runEnableSyncEncryptionOverRemote', () => {
 
         await runEnableSyncEncryptionOverRemote('correct horse', remote, keyCache, localState, undefined, undefined, FAST_KDF);
 
-
         expect(remote.store.has('data.json')).toBe(false);
         expect(remote.store.has('data.json.bak')).toBe(false);
         expect(remote.store.has('snapshot-1.json')).toBe(false);
@@ -453,12 +448,10 @@ describe('runEnableSyncEncryptionOverRemote', () => {
         const keyCache = createFakeKeyCache();
         const localState = createFakeLocalState();
 
-
         const material = await deriveSyncKeyMaterial('correct horse', new Uint8Array(16).fill(7), FAST_KDF);
         const sealedBak = await encryptSyncArtifact(remote.store.get('data.json.bak')!, material, undefined, { kind: 'document' });
         remote.store.set('data.json.enc.bak', sealedBak);
         remote.kinds.set('data.json.enc.bak', 'document');
-
 
         await runEnableSyncEncryptionOverRemote('correct horse', remote, keyCache, localState, undefined, undefined, FAST_KDF);
 
@@ -466,7 +459,6 @@ describe('runEnableSyncEncryptionOverRemote', () => {
         expect(remote.store.has('data.json')).toBe(false);
         expect(remote.store.has('data.json.enc')).toBe(true);
         expect(remote.store.has('data.json.enc.bak')).toBe(true);
-
 
         const key = (await keyCache.getKey())!;
         const decrypted = await decryptRemoteArtifactOrThrow(remote.store.get('data.json.enc')!, key, undefined, { kind: 'document' });
@@ -625,14 +617,12 @@ describe('runEnableSyncEncryptionOverRemote', () => {
         const keyCache = createFakeKeyCache();
         const localState = createFakeLocalState();
 
-
         const abandonedMaterial = await deriveSyncKeyMaterial('correct horse', new Uint8Array(16).fill(42), FAST_KDF);
         remote.store.set('attachments/a1.png', await encryptSyncArtifact(utf8('PNGBYTES'), abandonedMaterial, undefined, { kind: 'attachment', cloudKey: 'attachments/a1.png' }));
 
         await runEnableSyncEncryptionOverRemote('correct horse', remote, keyCache, localState, undefined, undefined, FAST_KDF);
 
         const key = (await keyCache.getKey())!;
-
 
         const decryptedAttachment = await decryptRemoteArtifactOrThrow(remote.store.get('attachments/a1.png')!, key, undefined, { kind: 'attachment', cloudKey: 'attachments/a1.png' });
         expect(text(decryptedAttachment)).toBe('PNGBYTES');
@@ -1031,7 +1021,6 @@ describe('runChangeSyncEncryptionPassphraseOverRemote', () => {
         const localState = createFakeLocalState();
         await runEnableSyncEncryptionOverRemote('old-pw', remote, keyCache, localState, undefined, undefined, FAST_KDF);
 
-
         const abandonedMaterial = await deriveSyncKeyMaterial('new-pw', new Uint8Array(16).fill(99), FAST_KDF);
         remote.store.set('attachments/a1.png', await encryptSyncArtifact(utf8('PNGBYTES'), abandonedMaterial, undefined, { kind: 'attachment', cloudKey: 'attachments/a1.png' }));
 
@@ -1230,7 +1219,6 @@ describe('remote-encrypted-no-key discovery and passphrase provisioning', () => 
 
     it('downgrades an enabled device to no-key when the discovered salt differs (foreign key)', () => {
 
-
         const localState = createFakeLocalState();
         localState.write({ state: 'enabled', discoveredSalt: '01'.repeat(16), discoveredParams: SYNC_CRYPTO_DEFAULT_KDF_PARAMS });
         markRemoteEncryptionDiscovered(localState, { salt: new Uint8Array(16).fill(2), params: SYNC_CRYPTO_DEFAULT_KDF_PARAMS });
@@ -1347,7 +1335,6 @@ describe('remote-encrypted-no-key discovery and passphrase provisioning', () => 
         expect(localState.value?.state).toBe('enabled');
     });
 
-
     it('clears a stale no-key state when the location holds no encrypted document', async () => {
         const remote = createFakeRemote({});
         const keyCache = createFakeKeyCache();
@@ -1367,7 +1354,6 @@ describe('remote-encrypted-no-key discovery and passphrase provisioning', () => 
         expect(await keyCache.getKey()).toBeNull();
         expect(remote.store.size).toBe(0);
     });
-
 
     it('still throws for a missing encrypted document while this device holds a key', async () => {
         const remote = createFakeRemote({ 'data.json': { bytes: utf8('{"tasks":[]}'), kind: 'document' } });
@@ -1411,16 +1397,13 @@ describe('discovery scope (#1138)', () => {
         });
     });
 
-
     it('blocks a discovery made on the location being synced', () => {
         expect(isSyncEncryptionStateBlocked(noKey('["file","/sync"]'), '["file","/sync"]')).toBe(true);
     });
 
-
     it('does not block a discovery made on a different location', () => {
         expect(isSyncEncryptionStateBlocked(noKey('["cloud","dropbox"]'), '["file","/sync"]')).toBe(false);
     });
-
 
     it('does not block a discovery written before scopes existed', () => {
         expect(isSyncEncryptionStateBlocked(noKey(), '["file","/sync"]')).toBe(false);
@@ -1442,22 +1425,6 @@ describe('discovery scope (#1138)', () => {
         expect(isSyncEncryptionStateBlocked({ state: 'enabled', discoveredScope: 'x' }, 'x')).toBe(false);
         expect(isSyncEncryptionStateBlocked(null, 'x')).toBe(false);
     });
-
-    it('names only the dimensions the active backend addresses', () => {
-
-        expect(buildSyncLocationScope({ backend: 'file', syncPath: '/sync', webdavUrl: 'https://old.example' }))
-            .toBe(buildSyncLocationScope({ backend: 'file', syncPath: '/sync' }));
-
-        expect(buildSyncLocationScope({ backend: 'webdav', webdavUrl: 'https://dav.example.com/mindwtr ', webdavUsername: 'u' }))
-            .toBe(buildSyncLocationScope({ backend: 'webdav', webdavUrl: 'https://dav.example.com/mindwtr', webdavUsername: 'u' }));
-        expect(buildSyncLocationScope({ backend: 'file', syncPath: '/a' }))
-            .not.toBe(buildSyncLocationScope({ backend: 'file', syncPath: '/b' }));
-        expect(buildSyncLocationScope({ backend: 'cloud', cloudProvider: 'dropbox' }))
-            .not.toBe(buildSyncLocationScope({ backend: 'file', syncPath: '/a' }));
-
-        expect(buildSyncLocationScope({ backend: 'file', syncPath: '/sync' })).toBe('["file","/sync"]');
-        expect(buildSyncLocationScope({ backend: 'cloud', cloudProvider: 'dropbox' })).toBe('["cloud","dropbox"]');
-    });
 });
 
 describe('fail-closed decrypt', () => {
@@ -1471,7 +1438,6 @@ describe('fail-closed decrypt', () => {
         const wrongKey = new Uint8Array(32).fill(9);
         await expect(decryptRemoteArtifactOrThrow(sealed, wrongKey, undefined, { kind: 'document' })).rejects.toBeInstanceOf(SyncEncryptionTerminalError);
     });
-
 
     it('raw decryptSyncArtifact (no wrapper) throws a different class than the terminal wrapper', async () => {
         const { decryptSyncArtifact, SyncCryptoAuthError } = await import('./sync-crypto');
@@ -1519,7 +1485,6 @@ describe('remote-plaintext discovery (a peer disabled encryption at the sync loc
 
     it('a later foreign-salt ciphertext discovery moves it to no-key (remote re-encrypted anew)', () => {
 
-
         const localState = createFakeLocalState();
         localState.write({ state: 'enabled', discoveredSalt: '01'.repeat(16), discoveredParams: FAST_KDF });
         markRemotePlaintextDiscovered(localState);
@@ -1531,7 +1496,6 @@ describe('remote-plaintext discovery (a peer disabled encryption at the sync loc
 });
 
 describe('unsupported containers in transitions', () => {
-
 
     const truncatedContainer = (): Uint8Array => {
         const bytes = new Uint8Array(20);

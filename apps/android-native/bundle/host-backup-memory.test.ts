@@ -30,19 +30,19 @@ beforeAll(async () => {
 afterEach(() => { for (const database of databases.splice(0)) database.close(); });
 
 const settle = () => new Promise((done) => setImmediate(done));
-const fixture = (rnStateCommit: () => unknown = () => null) => {
+const fixture = () => {
     const database = new Database(':memory:'); databases.push(database);
     const state: Record<string, any> = {
         AbortController, URL, TextEncoder, TextDecoder, setTimeout, clearTimeout, WeakRef,
 
-        __mindwtrHostPlatform: 'ios', console: { info() {}, warn() {}, error() {}, log() {} },
+        console: { info() {}, warn() {}, error() {}, log() {} },
         __mindwtrNative: {
             sqlExec: (sql: string) => { database.exec(sql); return null; },
             sqlRun: (sql: string, params: string) => { database.query(sql).run(...JSON.parse(params)); return null; },
             sqlAll: (sql: string, params: string) => JSON.stringify(database.query(sql).all(...JSON.parse(params))),
             nowMs: () => Date.now(), randomBytes: (count: number) => JSON.stringify(Array(count).fill(7)),
             log: () => null, logFile: (operation: string) => (['path', 'ensure'].includes(operation) ? 'files/logs/mindwtr.log' : ''),
-            rnStateCommit, kvGet: () => '[null]', kvSet: () => null, kvRemove: () => null,
+            kvGet: () => '[null]', kvSet: () => null, kvRemove: () => null,
             fileList: () => 'null', fileRead: () => '', fileDelete: () => null,
         },
     };
@@ -62,35 +62,17 @@ const fixture = (rnStateCommit: () => unknown = () => null) => {
     };
     return { state, poll, reachable, reads: () => (state.fixture.reads as unknown[]).length };
 };
-const legacy = (overrides: Record<string, unknown> = {}) =>
-    JSON.stringify({ jsonAhead: false, reconciled: true, backupVersion: null, backupPresent: false, ...overrides });
-
-describe('the host storage adapter keeps no read document (D1c cut i)', () => {
-    it('a boot without the RN legacy state keeps none of its reads', async () => {
+describe('the host storage adapter keeps no read document', () => {
+    it('a boot keeps none of its reads', async () => {
         const f = fixture();
-        expect((await f.poll(f.state.MindwtrHost.boot('', ''))).ok).toBe(true);
+        expect((await f.poll(f.state.MindwtrHost.boot())).ok).toBe(true);
         expect(f.reads()).toBeGreaterThan(0);
-        expect(await f.reachable()).toBe(0);
-    });
-    it('a boot with the RN legacy state plans from its own read, and keeps none of its reads', async () => {
-        const f = fixture();
-        expect((await f.poll(f.state.MindwtrHost.boot(legacy(), ''))).ok).toBe(true);
-        expect(f.reads()).toBeGreaterThan(1);
         expect(await f.reachable()).toBe(0);
     });
     it('a recovery boot and its later activation keep none of their reads', async () => {
         const f = fixture();
-        expect((await f.poll(f.state.MindwtrHost.bootRecovery('', ''))).ok).toBe(true);
+        expect((await f.poll(f.state.MindwtrHost.bootRecovery())).ok).toBe(true);
         expect((await f.poll(f.state.MindwtrHost.resumeActivation())).ok).toBe(true);
-        expect(f.reads()).toBeGreaterThan(0);
-        expect(await f.reachable()).toBe(0);
-    });
-    it('a legacy import that fails keeps none of its reads', async () => {
-        const f = fixture(() => { throw new Error('synthetic RN state failure'); });
-        const backup = JSON.stringify({ tasks: [{ id: 'rn-only', title: 'From RN', status: 'inbox', tags: [], contexts: [],
-            createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }], projects: [], sections: [], areas: [], settings: {} });
-        const answer = await f.poll(f.state.MindwtrHost.boot(legacy({ jsonAhead: true, backupVersion: '2', backupPresent: true }), backup));
-        expect(answer.ok).toBe(false);
         expect(f.reads()).toBeGreaterThan(0);
         expect(await f.reachable()).toBe(0);
     });

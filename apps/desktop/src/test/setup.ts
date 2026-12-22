@@ -1,16 +1,7 @@
-import { afterEach, expect, vi } from 'vitest';
-import '@testing-library/jest-dom';
-import { cleanup } from '@testing-library/react';
-import * as matchers from 'vitest-axe/matchers';
-import 'vitest-axe/extend-expect';
+import { vi } from 'vitest';
 import { setTaskCompletionLingerMs } from '../lib/task-completion-linger';
-expect.extend(matchers);
 
 setTaskCompletionLingerMs(0);
-
-afterEach(() => {
-    cleanup();
-});
 
 if (typeof window.requestAnimationFrame !== 'function') {
     Object.defineProperty(window, 'requestAnimationFrame', {

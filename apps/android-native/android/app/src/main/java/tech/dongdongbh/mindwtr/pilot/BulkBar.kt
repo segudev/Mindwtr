@@ -1,20 +1,27 @@
 package tech.dongdongbh.mindwtr.pilot
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
@@ -37,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -50,112 +58,156 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
 
-@OptIn(ExperimentalLayoutApi::class)
+internal val BulkBarRoom = 132.dp
+
+
 @Composable
-fun BulkBar(model: InboxViewModel) = with(model.menu) {
-    val bulk = page?.bulk?.takeIf { list in BULK_LISTS } ?: return
-    BulkBar(model, bulk)
+internal fun bulkRoom(model: InboxViewModel): Dp = if (shownBulk(model) != null) BulkBarRoom else 0.dp
+
+private fun shownBulk(model: InboxViewModel): JSONObject? = with(model.menu) { bulkView?.takeIf { bulkList == "project" || bulkList in BULK_LISTS } }
+
+
+@Composable
+internal fun BoxScope.BulkBar(model: InboxViewModel) {
+    val bulk = shownBulk(model)
+    var shown by remember { mutableStateOf(bulk) }
+    if (bulk != null) shown = bulk
+    val moves = motionOn()
+    AnimatedVisibility(bulk != null, Modifier.align(Alignment.BottomCenter),
+        enter = if (moves) slideInVertically(Motion.spec(Motion.SLOW)) { it / 2 } + fadeIn(Motion.spec(Motion.BASE)) else EnterTransition.None,
+        exit = if (moves) slideOutVertically(Motion.spec(Motion.BASE)) { it / 2 } + fadeOut(Motion.spec(Motion.FAST)) else ExitTransition.None) {
+        shown?.let { BulkCard(model, it, live = bulk != null) }
+    }
 }
 
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BulkBar(model: InboxViewModel, bulk: JSONObject, reorder: (() -> Unit)? = null) = with(model.menu) {
+private fun BulkCard(model: InboxViewModel, bulk: JSONObject, live: Boolean) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
     var schedule by remember { mutableStateOf<JSONObject?>(null) }
-    schedule?.let { target ->
+    schedule?.takeIf { live }?.let { target ->
         SchedulePicker(model, "", "", false, false, idle, { schedule = null }, apply = { choice ->
             command("taskDatesSave", JSONObject(target.toString()).put("schedule", choice))
         })
     }
     val bar = bulk.getJSONObject("bar")
-    val labels = bulk.getJSONObject("labels")
+    val shape = Corners.floatingShape
+    val enabled = { control: JSONObject -> live && idle && control.getBoolean("enabled") }
 
-    val enabled = { control: JSONObject -> idle && control.getBoolean("enabled") }
-    Column(Modifier.fillMaxWidth().rnBorderBottom(c.border).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(bar.getString("countLabel"), style = rnText(12, 600), color = c.secondaryText, modifier = Modifier.weight(1f))
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = LocalDockInset.current + 8.dp).widthIn(max = 520.dp).fillMaxWidth()
+        .shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.14f))
+        .clip(shape).background(theme.glassFallback).rnBorder(1.dp, theme.glassBorder, shape)
+        .semantics { isTraversalGroup = true; traversalIndex = -1f }
+        .pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 6.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(bar.getString("countLabel"), style = rnText(13, 600), color = c.text, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
             bulkBusy?.takeIf { model.busy }?.let { running ->
-                val busyLabels = labels.getJSONObject("busy")
                 CircularProgressIndicator(Modifier.size(16.dp), color = c.tint, strokeWidth = 2.dp)
-                Text(busyLabels.optString(running, bar.getString("busyLabel")), style = rnText(11, 500), color = c.secondaryText)
-            }
-            val exit = bar.getJSONObject("exit")
-            BulkExitButton(exit.getString("accessibilityLabel"), exit.getBoolean("enabled") && !model.busy) { bulkList?.let(::endBulk) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (option in bar.menuObjects("statuses")) {
-                BarButton(option.getString("label"), enabled(option), c.filterBg, c.text, option.getString("accessibilityLabel"), weight = 500) {
-                    bulkAction(JSONObject().put("type", "moveTasks").put("status", option.getString("status")), "move")
-                }
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (reorder != null) BarButton(t("projects.reorderTasks"), idle, c.filterBg, c.text, tag = "task-list-reorder-shortcut", action = reorder)
-            BarButton(t("things.when"), idle && bulk.getInt("selectedCount") > 0, c.filterBg, c.text, icon = Lucide.Calendar, modifier = Modifier.heightIn(min = 48.dp)) {
-                schedule = JSONObject().apply {
-                    bulk.optJSONObject("selectAll")?.let { put("list", bulkList).put("selectAll", it) }
-                        ?: put("revisions", bulk.getJSONObject("taskRevisions"))
-                }
-            }
-            val all = bulk.getInt("selectableCount")
-            if (bulk.optString("list") != "project") BarButton(labels.getString("selectAll"), idle && all > 0 && bulk.getInt("selectedCount") < all, c.filterBg, c.text) { bulkSelectAll() }
-            bar.optJSONObject("moveToSection")?.let { move ->
-                BarButton(move.getString("label"), enabled(move), c.filterBg, c.text) {
-                    bulk.optJSONObject("moveToSection")?.let { openMove(it.getJSONArray("taskIds").ids(), it.getJSONObject("taskRevisions")) }
-                }
-            }
-            bar.optJSONObject("organize")?.let { organize ->
-                BarButton(organize.getString("label"), enabled(organize), theme.filledBg, theme.filledText, icon = Lucide.ClipboardCheck) { openOrganize() }
+                Text(bulk.getJSONObject("labels").getJSONObject("busy").optString(running, bar.getString("busyLabel")), style = rnText(11, 500), color = c.secondaryText)
             }
             val range = bar.getJSONObject("range")
-            val active = range.getBoolean("active")
-            BarButton(range.getString("label"), enabled(range), if (active) c.tint else c.filterBg, if (active) c.onTint else c.text, selected = active) { bulkRange() }
-            val addTag = bar.getJSONObject("addTag")
-            BarButton(addTag.getString("label"), enabled(addTag), c.filterBg, c.text) { keepDialog(JSONObject().put("kind", "bulkTag").put("text", "")) }
-            bar.optJSONObject("removeTag")?.let { remove -> BarButton(remove.getString("label"), enabled(remove), c.filterBg, c.text) { openRemoveTag() } }
+            if (range.getBoolean("active")) BarButton(range.getString("label"), enabled(range), c.tint, c.onTint, selected = true) { bulkRange() }
+            val exit = bar.getJSONObject("exit")
+            BulkExitButton(exit.getString("accessibilityLabel"), live && exit.getBoolean("enabled") && !model.busy) { bulkList?.let(::endBulk) }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            bar.optJSONObject("organize")?.let { organize ->
+                BulkSlot(Lucide.Calendar, t("taskEdit.when"), enabled(organize)) {
+                    schedule = JSONObject().apply {
+                        bulk.optJSONObject("selectAll")?.let { put("list", bulkList).put("selectAll", it) }
+                            ?: put("revisions", bulk.getJSONObject("taskRevisions"))
+                    }
+                }
+                BulkSlot(Lucide.ArrowRight, t("things.move"), enabled(organize)) { openOrganize("picker", "project") }
+            }
+            BulkSlot(Lucide.Tag, t("taskEdit.tagsLabel"), enabled(bar.getJSONObject("addTag"))) { keepDialog(JSONObject().put("kind", "bulkTag").put("text", "")) }
             val delete = bar.getJSONObject("delete")
-            BarButton(delete.getString("label"), enabled(delete), c.filterBg, c.text) { bulkDelete() }
+            BulkSlot(Lucide.Trash2, delete.getString("label"), enabled(delete)) { bulkDelete() }
+            BulkSlot(Lucide.MoreHorizontal, t("common.more"), live && idle) { openDialog("bulkMore") }
         }
     }
+}
+
+
+@Composable
+private fun RowScope.BulkSlot(icon: ImageVector, label: String, enabled: Boolean, action: () -> Unit) {
+    val c = LocalTheme.current.colors
+    Column(Modifier.weight(1f).heightIn(min = 52.dp).clip(Corners.controlShape).clickable(enabled = enabled, role = Role.Button, onClick = action)
+        .fade(if (enabled) 1f else 0.5f).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(icon, null, tint = c.text, modifier = Modifier.size(22.dp))
+        Text(label, style = rnText(11, 500, 13).compact(), color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+    }
+}
+
+
+@Composable
+fun BulkMoreSheet(model: InboxViewModel) = with(model.menu) {
+    val bulk = bulkView ?: return
+    val bar = bulk.getJSONObject("bar")
+    val on = { control: JSONObject? -> control?.takeIf { it.getBoolean("enabled") } }
+    OverflowSheet(model, bar.getString("countLabel"), buildList {
+        if (bulkList == "project") {
+            if (model.project?.controls?.optBoolean("hasReorderTargets") == true && !model.projectDetails.customSort) {
+                add(OverflowAction(t("projects.reorderTasks"), Lucide.ArrowUpDown) { endBulk("project"); model.projectDetails.toggleReorder() })
+            }
+        } else if (bulk.getInt("selectedCount") < bulk.getInt("selectableCount")) {
+            add(OverflowAction(bulk.getJSONObject("labels").getString("selectAll"), Lucide.ListChecks) { bulkSelectAll() })
+        }
+        on(bar.getJSONObject("range"))?.let { add(OverflowAction(it.getString("label"), Lucide.ListTodo, selected = it.getBoolean("active")) { bulkRange() }) }
+        for (option in bar.menuObjects("statuses")) on(option)?.let {
+            add(OverflowAction(it.getString("accessibilityLabel"), Lucide.ArrowRight) {
+                bulkAction(JSONObject().put("type", "moveTasks").put("status", it.getString("status")), "move")
+            })
+        }
+        on(bar.optJSONObject("moveToSection"))?.let {
+            add(OverflowAction(it.getString("label"), Lucide.Folder) {
+                bulk.optJSONObject("moveToSection")?.let { move -> openMove(move.getJSONArray("taskIds").ids(), move.getJSONObject("taskRevisions")) }
+            })
+        }
+        on(bar.optJSONObject("organize"))?.let { add(OverflowAction(it.getString("label"), Lucide.ClipboardCheck) { openOrganize() }) }
+        on(bar.optJSONObject("removeTag"))?.let { add(OverflowAction(it.getString("label"), Lucide.Tag) { openRemoveTag() }) }
+    })
 }
 
 
 @Composable
 internal fun BulkExitButton(label: String, enabled: Boolean, onExit: () -> Unit) {
     val c = LocalTheme.current.colors
-    Box(Modifier.fade(if (enabled) 1f else 0.5f).size(32.dp).clip(CircleShape).background(c.filterBg)
+    Box(Modifier.fade(if (enabled) 1f else 0.5f).size(48.dp).clip(CircleShape)
         .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (enabled) onClick { onExit(); true } else disabled() }
         .clickable(enabled = enabled, onClick = onExit), contentAlignment = Alignment.Center) {
-        Icon(Lucide.X, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
+        Box(Modifier.size(32.dp).clip(CircleShape).background(c.filterBg), contentAlignment = Alignment.Center) {
+            Icon(Lucide.X, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
 
 @Composable
 internal fun BarButton(label: String, enabled: Boolean, background: Color, color: Color, description: String = label, selected: Boolean? = null,
-                      weight: Int = 600, icon: ImageVector? = null, tag: String? = null, modifier: Modifier = Modifier, action: () -> Unit) {
-    Row(modifier.fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape).background(background)
+                      weight: Int = 600, icon: ImageVector? = null, action: () -> Unit) {
+    Row(Modifier.fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape).background(background)
         .clearAndSetSemantics {
             contentDescription = description; role = Role.Button
             selected?.let { this.selected = it }
-            tag?.let { testTag = it }
             if (enabled) onClick { action(); true } else disabled()
         }
         .clickable(enabled = enabled, onClick = action).padding(horizontal = 10.dp, vertical = 6.dp),

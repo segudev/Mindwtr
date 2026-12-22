@@ -16,6 +16,3 @@ export function getBreadcrumbs(): string[] {
     return [...breadcrumbs];
 }
 
-export function clearBreadcrumbs(): void {
-    breadcrumbs.length = 0;
-}

@@ -1,18 +1,15 @@
 import { bytesToBase64 } from './base64-bytes';
-import type { NativePreparedChecklistWrite, NativeTaskCompletionRequest } from './native-host-contract-task-checklist';
 
 export const NATIVE_WIDGET_NAMESPACE = 'tech.dongdongbh.mindwtr.native.dev';
 export const PRODUCTION_WIDGET_NAMESPACE = 'tech.dongdongbh.mindwtr';
 const SCOPE = '6a427f83abc15c8e99ca3ab26acb1afd9b7a82458efa3a5c34b2c133056f7d8f';
-export const NATIVE_WIDGET_COMPLETION_BYTES = 2_100_000;
+
 export const NATIVE_WIDGET_SOURCE_BYTES = 65_536;
 export type NativeWidgetCompletionSource = {
     namespace: typeof NATIVE_WIDGET_NAMESPACE | typeof PRODUCTION_WIDGET_NAMESPACE; actionId: string; identifier: string; token: string; createdAt: number;
 };
 export type NativeWidgetCompletionResult = { actionId: string; outcome: 'completed' | 'discarded' };
-export type NativeWidgetCompletionEnvelope = { source: NativeWidgetCompletionSource; checklist: {
-    request: NativeTaskCompletionRequest; prepared: NativePreparedChecklistWrite;
-} | null };
+
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const exact = (value: Record<string, unknown>, fields: string[]) => Object.keys(value).length === fields.length
     && fields.every(field => Object.prototype.hasOwnProperty.call(value, field));

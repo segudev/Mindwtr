@@ -1,6 +1,7 @@
 import {
     canOpenExternalCalendarEvent,
     getReviewCalendarRange,
+    THINGS_UPCOMING_DAYS,
     logInfo,
     logWarn,
     calendarPushTaskMarkerLine,
@@ -186,8 +187,9 @@ export const createCalendarFeeds = (deps: {
     let tokens = 0;
     const subscriptions = () => JSON.stringify(useTaskStore.getState().settings.externalCalendars ?? null);
 
-    const reviewRange = (slot: NativeCalendarFeedSlot): LoadInput => {
-        const range = getReviewCalendarRange(new Date(), slot === 'dailyReview' ? 2 : 7);
+    const agendaRange = (slot: NativeCalendarFeedSlot): LoadInput => {
+        const days = slot === 'things' ? THINGS_UPCOMING_DAYS + 1 : slot === 'dailyReview' ? 2 : 7;
+        const range = getReviewCalendarRange(new Date(), days);
         return { slot, start: range.start.toISOString(), end: range.end.toISOString(), ...(slot === 'dailyReview' ? { timeoutMs: DAILY_REVIEW_TIMEOUT_MS } : {}) };
     };
 
@@ -197,7 +199,7 @@ export const createCalendarFeeds = (deps: {
         const sameRange = previous?.range === range;
         const calendars = previous?.feed.calendars;
 
-        const shown = input.slot === 'calendar' && sameRange && previous!.feed.status !== 'error' ? previous!.feed.events : undefined;
+        const shown = (input.slot === 'calendar' || input.slot === 'things') && sameRange && previous!.feed.status !== 'error' ? previous!.feed.events : undefined;
         const token = ++tokens;
         entries.set(input.slot, { range, subscriptions: subscriptions(),
             feed: { status: 'loading', ...(calendars ? { calendars } : {}), ...(shown ? { events: shown } : {}) }, load: input, token });
@@ -218,7 +220,7 @@ export const createCalendarFeeds = (deps: {
     };
 
     const reviewFeed = (slot: 'weeklyReview' | 'dailyReview') => {
-        const feed = feedFor(reviewRange(slot));
+        const feed = feedFor(agendaRange(slot));
         return feed.status === 'ready' ? { status: 'ready' as const, events: feed.events }
             : feed.status === 'error' ? { status: 'error' as const, message: feed.message } : { status: 'loading' as const };
     };
@@ -242,6 +244,10 @@ export const createCalendarFeeds = (deps: {
             return feed === shown ? first : read({ ...input, calendar: feed } as never);
         },
 
+        things: <T,>(input: T): T => (
+            input && typeof input === 'object' ? { ...input, calendar: feedFor(agendaRange('things')) } : input
+        ),
+
         review: <T extends Record<string, unknown>>(slot: 'weeklyReview' | 'dailyReview', input: T): T => (
             input && typeof input === 'object' && !('calendar' in input) ? { ...input, calendar: reviewFeed(slot) } : input
         ),
@@ -249,7 +255,7 @@ export const createCalendarFeeds = (deps: {
         refresh: (slot: NativeCalendarFeedSlot) => {
             const entry = entries.get(slot);
             if (!entry) return { started: false };
-            start(slot === 'calendar' ? entry.load : reviewRange(slot), true);
+            start(slot === 'calendar' ? entry.load : agendaRange(slot), true);
             return { started: true };
         },
 

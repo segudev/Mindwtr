@@ -2,8 +2,6 @@ import { compareAreasByOrder } from './task-utils';
 import { isCaptureDestinationAvailable, resolveCaptureDestination, type CaptureDestination, type CaptureDestinationSnapshot } from './capture-destination';
 import { DEFAULT_PROJECT_COLOR } from './color-constants';
 
-
-
 import {
     executeCaptureTransaction,
     filterCaptureAreas,
@@ -31,7 +29,6 @@ import { getRetainedTaskContexts } from './task-token-usage';
 import { normalizeTaxonomyToken } from './taxonomy-catalog';
 import type { AppSettings, Area, Project, Section, Task, TaskPriority } from './types';
 
-
 export type QuickCaptureOptions = {
     destination?: CaptureDestination;
     audioDestination?: CaptureDestinationSnapshot;
@@ -53,6 +50,7 @@ export type QuickCaptureOptions = {
     dueDateHasTime: boolean;
 
     startTime: string | null;
+    startDefault?: string;
 
     contexts: string[];
     projectId: string | null;
@@ -63,7 +61,6 @@ export type QuickCaptureOptions = {
 
     addAnother: boolean;
 };
-
 
 export type QuickCaptureContext = {
     settings: AppSettings;
@@ -85,7 +82,6 @@ export type QuickCaptureContext = {
     now: Date;
 };
 
-
 export type QuickCaptureNotice = {
     tone: 'warning' | 'error';
     title: string;
@@ -100,7 +96,6 @@ export type QuickCaptureDatePreset = typeof QUICK_CAPTURE_DATE_PRESETS[number];
 
 export const QUICK_CAPTURE_BULK_PREVIEW_LINES = 5;
 
-
 export const normalizeQuickCaptureContext = (token: string): string => {
     const trimmed = token.trim();
     if (!trimmed) return '';
@@ -108,7 +103,6 @@ export const normalizeQuickCaptureContext = (token: string): string => {
     if (!stripped) return '';
     return `@${stripped}`;
 };
-
 
 // The capture picker holds tags: plain words become #tags, an explicit @ keeps a legacy context.
 const normalizeQuickCaptureLabel = (value: string): string =>
@@ -138,7 +132,6 @@ const normalizeInitialContexts = (contexts?: readonly string[]): string[] => Arr
     (contexts ?? []).map((item) => normalizeQuickCaptureContext(String(item || ''))).filter(Boolean),
 ));
 
-
 export function getQuickCaptureContextChoices(tasks: readonly Task[], initialContexts?: readonly string[]): string[] {
     return Array.from(new Set(
         [...getRetainedTaskContexts(tasks as Task[]), ...normalizeInitialContexts(initialContexts)]
@@ -148,7 +141,6 @@ export function getQuickCaptureContextChoices(tasks: readonly Task[], initialCon
 }
 
 const sameToken = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
-
 
 export function getQuickCaptureContextPicker(choices: readonly string[], query: string, selected: readonly string[], history: readonly string[] = []): {
     items: string[];
@@ -164,7 +156,6 @@ export function getQuickCaptureContextPicker(choices: readonly string[], query: 
     };
 }
 
-
 export function resolveQuickCaptureDefaultAreaId(
     settings: AppSettings,
     areas: readonly Area[],
@@ -177,8 +168,11 @@ export function resolveQuickCaptureDefaultAreaId(
     return value === AREA_FILTER_ALL || value === AREA_FILTER_NONE ? null : value;
 }
 
-const toInstant = (value: string | undefined | null): string | null => (value ? safeParseDate(value)?.toISOString() ?? null : null);
+export const resolveQuickCaptureStart = (options: QuickCaptureOptions, typed: string | undefined) => (
+    typed && options.startTime === options.startDefault ? typed : options.startTime ?? typed
+);
 
+const toInstant = (value: string | undefined | null): string | null => (value ? safeParseDate(value)?.toISOString() ?? null : null);
 
 export function createQuickCaptureOptions(input: {
     initialProps?: Partial<Task>;
@@ -202,7 +196,6 @@ export function createQuickCaptureOptions(input: {
         addAnother: Boolean(input.addAnother),
     };
 }
-
 
 export type QuickCaptureEdit =
     | { type: 'selectDestination'; destination: CaptureDestination }
@@ -256,7 +249,6 @@ const withDueDay = (options: QuickCaptureOptions, day: string): QuickCaptureOpti
     }
     return { ...options, dueDate: next.toISOString() };
 };
-
 
 export function applyQuickCaptureEdit(
     options: QuickCaptureOptions,
@@ -346,7 +338,6 @@ export function applyQuickCaptureEdit(
     }
 }
 
-
 export function getQuickCapturePickedDueDate(
     options: Pick<QuickCaptureOptions, 'dueDate' | 'dueDateHasTime'>,
     formatDate: DateFormatter,
@@ -357,7 +348,6 @@ export function getQuickCapturePickedDueDate(
     if (!dateOnly) return undefined;
     return options.dueDateHasTime ? dueDate.toISOString() : dateOnly;
 }
-
 
 export function buildQuickCapturePreview(
     text: string,
@@ -385,7 +375,6 @@ export function buildQuickCapturePreview(
     ).filter(entry => entry.kind !== 'project' && entry.kind !== 'area');
 }
 
-
 export function getQuickCaptureLabels(
     options: QuickCaptureOptions,
     context: Pick<QuickCaptureContext, 'projects' | 'areas' | 'settings' | 'focusedCount' | 't' | 'formatDate'>,
@@ -411,13 +400,11 @@ export function getQuickCaptureLabels(
     };
 }
 
-
 export function getQuickCaptureFocusLabel(t: TranslateFn, focus: { on: boolean; canFocus: boolean; disabledReason?: string }): string {
     const add = tFallback(t, 'agenda.addToFocus', "Add to today's focus");
     if (focus.on) return tFallback(t, 'agenda.removeFromFocus', 'Remove from focus');
     return !focus.canFocus ? (focus.disabledReason || add) : add;
 }
-
 
 export function getQuickCaptureText(t: TranslateFn, flags: { priorities: boolean; timeEstimates: boolean }) {
     return {
@@ -440,7 +427,6 @@ export function getQuickCaptureText(t: TranslateFn, flags: { priorities: boolean
     };
 }
 
-
 export const getQuickCaptureAddFailedNotice = (t: TranslateFn): QuickCaptureNotice => ({
     tone: 'error',
     title: t('common.notice'),
@@ -448,12 +434,10 @@ export const getQuickCaptureAddFailedNotice = (t: TranslateFn): QuickCaptureNoti
     durationMs: 4200,
 });
 
-
 export const getQuickCaptureDestinationUnavailableNotice = (t: TranslateFn): QuickCaptureNotice => ({
     ...getQuickCaptureAddFailedNotice(t),
     message: tFallback(t, 'quickAdd.destinationUnavailable', 'Destination unavailable. Choose another destination.'),
 });
-
 
 export const getQuickCaptureInvalidDateNotice = (t: TranslateFn, commands: readonly string[]): QuickCaptureNotice => ({
     tone: 'warning',
@@ -462,14 +446,12 @@ export const getQuickCaptureInvalidDateNotice = (t: TranslateFn, commands: reado
     durationMs: 4200,
 });
 
-
 export const getQuickCaptureBulkFailedNotice = (t: TranslateFn): QuickCaptureNotice => ({
     tone: 'warning',
     title: t('common.notice'),
     message: tFallback(t, 'quickAdd.bulkCreateError', 'Could not create all tasks.'),
     durationMs: 4200,
 });
-
 
 export function getQuickCaptureBulkConfirm(lines: readonly string[], t: TranslateFn) {
     const preview = lines.slice(0, QUICK_CAPTURE_BULK_PREVIEW_LINES).join('\n');
@@ -485,7 +467,6 @@ export function getQuickCaptureBulkConfirm(lines: readonly string[], t: Translat
     };
 }
 
-
 export function planQuickCaptureSave(text: string):
     | { kind: 'empty' }
     | { kind: 'single'; text: string }
@@ -494,7 +475,6 @@ export function planQuickCaptureSave(text: string):
     const lines = splitQuickAddBulkLines(text);
     return lines.length > 1 ? { kind: 'bulk', lines } : { kind: 'single', text: text.trim() };
 }
-
 
 const presetUnderOptions = (initialProps: Partial<Task> | undefined, options: QuickCaptureOptions): Partial<Task> | undefined => {
     if (!initialProps) return initialProps;
@@ -506,7 +486,6 @@ const presetUnderOptions = (initialProps: Partial<Task> | undefined, options: Qu
 
     return sectionId && projectId && options.projectId === projectId ? { ...rest, sectionId } : rest;
 };
-
 
 export function resolveQuickCaptureDestination(text: string, options: QuickCaptureOptions, context: Pick<QuickCaptureContext,
     'projects' | 'areas' | 'sections' | 'initialProps' | 'parseOptions' | 'now'>) {
@@ -521,14 +500,6 @@ export function resolveQuickCaptureDestination(text: string, options: QuickCaptu
         initialProps: { ...context.initialProps, projectId: options.projectId ?? undefined,
             sectionId: options.sectionId ?? (context.initialProps?.projectId === options.projectId ? context.initialProps?.sectionId : undefined),
             areaId: options.areaId ?? undefined }, selectedAreaId: options.areaId, destination: options.destination });
-}
-
-export function freezeQuickCaptureAudioDestination(text: string, options: QuickCaptureOptions,
-    context: Parameters<typeof resolveQuickCaptureDestination>[2]): QuickCaptureOptions {
-    if (options.audioDestination) return options;
-    const resolved = resolveQuickCaptureDestination(text, options, context);
-    return { ...options, audioDestination: { destination: resolved.destination,
-        ...(resolved.projectToCreate ? { projectToCreate: { title: resolved.projectToCreate.title } } : {}) } };
 }
 
 export function buildQuickCaptureRequest(
@@ -580,7 +551,6 @@ export function buildQuickCaptureRequest(
             transformProps: (props) => {
                 const taskProps = { ...props };
 
-
                 const note = options.note.trim();
                 if (note) {
                     const parsedNote = typeof taskProps.description === 'string' ? taskProps.description.trim() : '';
@@ -597,7 +567,8 @@ export function buildQuickCaptureRequest(
                 }
                 if (prioritiesEnabled && options.priority) taskProps.priority = options.priority;
                 if (pickedDueDate) taskProps.dueDate = pickedDueDate;
-                if (options.startTime) taskProps.startTime = options.startTime;
+                const start = resolveQuickCaptureStart(options, taskProps.startTime);
+                if (start) taskProps.startTime = start;
                 const canvas = options.canvas;
                 if (canvas?.contexts?.length) taskProps.contexts = [...new Set([...(taskProps.contexts ?? []), ...canvas.contexts])];
                 if (canvas?.tags?.length) taskProps.tags = [...new Set([...(taskProps.tags ?? []), ...canvas.tags])];
@@ -610,7 +581,6 @@ export function buildQuickCaptureRequest(
     };
 }
 
-
 export function planQuickCaptureTask(
     input: { text: string; options: QuickCaptureOptions; projects?: readonly Project[] },
     context: Parameters<typeof buildQuickCaptureRequest>[1],
@@ -618,7 +588,6 @@ export function planQuickCaptureTask(
     const request = buildQuickCaptureRequest({ text: input.text, fallbackTitle: input.text.trim(), options: input.options, projects: input.projects }, context);
     return planCaptureTask(request.input, request.options);
 }
-
 
 export type QuickCaptureSaved = {
     kind: 'saved';
@@ -633,7 +602,6 @@ export type QuickCaptureSaveOutcome =
     | QuickCaptureSaved
 
     | { kind: 'refused'; reason: 'invalid-date-command' | 'write-failed'; notice: QuickCaptureNotice; error?: string };
-
 
 export async function saveQuickCapture(input: {
     text: string;
@@ -682,7 +650,6 @@ export type QuickCaptureBulkOutcome =
 
     | { kind: 'stale' };
 
-
 export async function saveQuickCaptureBulk(input: {
     lines: readonly string[];
     options: QuickCaptureOptions;
@@ -721,7 +688,6 @@ export async function saveQuickCaptureBulk(input: {
     return result && typeof result === 'object' && result.success === false ? { kind: 'failed' } : { kind: 'saved' };
 }
 
-
 type Choice = { label: string; selected: boolean; edit: QuickCaptureEdit };
 
 export type QuickCaptureView = {
@@ -757,7 +723,6 @@ export type QuickCaptureView = {
 
     failureNotices: { save: QuickCaptureNotice; lines: QuickCaptureNotice };
 };
-
 
 export function buildQuickCaptureView(text: string, options: QuickCaptureOptions, context: QuickCaptureContext): QuickCaptureView {
     const { t } = context;
@@ -848,7 +813,6 @@ export function buildQuickCaptureView(text: string, options: QuickCaptureOptions
     };
 }
 
-
 export function buildQuickCaptureDestinationPicker(text: string, options: QuickCaptureOptions, context: QuickCaptureContext, query: string) {
     const selected = resolveQuickCaptureDestination(text, options, context).destination;
     const filter = query.trim().toLowerCase();
@@ -893,7 +857,6 @@ export function buildQuickCaptureProjectPicker(options: QuickCaptureOptions, con
     };
 }
 
-
 export function buildQuickCaptureAreaPicker(options: QuickCaptureOptions, context: Pick<QuickCaptureContext, 'areas' | 't'>, query: string) {
     const { t } = context;
     const trimmed = query.trim();
@@ -913,7 +876,6 @@ export function buildQuickCaptureAreaPicker(options: QuickCaptureOptions, contex
             : null,
     };
 }
-
 
 export function buildQuickCaptureContextPicker(options: QuickCaptureOptions, context: Pick<QuickCaptureContext, 't'>, query: string, choices: readonly string[], history: readonly string[] = []) {
     const { t } = context;
@@ -942,7 +904,6 @@ export function buildQuickCaptureContextPicker(options: QuickCaptureOptions, con
         })),
     };
 }
-
 
 export function buildQuickCapturePriorityPicker(options: QuickCaptureOptions, context: Pick<QuickCaptureContext, 't'>) {
     const { t } = context;

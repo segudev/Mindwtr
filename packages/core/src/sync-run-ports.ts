@@ -5,8 +5,8 @@ import type { CloudProvider, PreparedStorePublish } from './sync-client-helpers'
 import type { CooperativePass } from './cooperative';
 import type { SyncBackend } from './sync-service-utils';
 import type { buildMergeSummaryLog } from './sync-log-utils';
-import type { SyncCryptoKdfParams, SyncKeyMaterial } from './sync-crypto';
-import type { SyncEncryptionRemoteReadLogInput } from './sync-encryption-diagnostics';
+import type { SyncKeyMaterial } from './sync-crypto';
+
 import type { AttachmentTransferAdmission } from './attachment-transfer';
 import type { SqliteReadToken, SqliteStaleOption } from './sqlite-adapter';
 
@@ -14,17 +14,6 @@ export type SyncEncryptionPosture = {
 
     material: SyncKeyMaterial | null;
 
-    logRemoteRead(input: SyncEncryptionRemoteReadLogInput): void;
-
-    onRemotePlaintextDiscovered(): void | Promise<void>;
-
-    onRemoteEncryptionDiscovered(discovered: { salt: Uint8Array; params: SyncCryptoKdfParams }): void | Promise<void>;
-
-    onRemoteEncryptionVerified?(material: SyncKeyMaterial): void | Promise<void>;
-
-    noKeyError(): Error;
-
-    onWeakEtagPlaintextRead?(etag: string | null): void;
 };
 
 export type SyncRunSkipReason = 'offline' | 'requeued' | 'unchanged' | 'pendingRemoteWriteBackoff' | 'fileSyncLockBusy' | 'disabled';
@@ -219,10 +208,6 @@ export type SyncRunAttachmentHelpers = {
     ensureLocalSnapshotFresh(): void;
 
     activationProbe: boolean;
-
-    activationContinuation?: boolean;
-
-    onTransferBatchDeferred?: () => void;
 
     phase?: SyncRunAttachmentPhase;
 

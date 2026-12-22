@@ -1,12 +1,8 @@
-
-
-
 export function generateUUID(): string {
 
     if (typeof crypto !== 'undefined' && crypto.randomUUID) {
         return crypto.randomUUID();
     }
-
 
     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
         const bytes = new Uint8Array(16);
@@ -18,7 +14,6 @@ export function generateUUID(): string {
         const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
-
 
     const hex = '0123456789abcdef';
     let uuid = '';
@@ -65,7 +60,6 @@ export const deterministicHash128 = (value: string): [number, number, number, nu
     ];
 };
 
-
 export const deterministicHash128Hex = (value: string): string => (
     deterministicHash128(String(value)).map((part) => part.toString(16).padStart(8, '0')).join('')
 );
@@ -79,5 +73,3 @@ export function generateDeterministicUUID(value: string): string {
     return `${normalized.slice(0, 8)}-${normalized.slice(8, 12)}-${normalized.slice(12, 16)}-${normalized.slice(16, 20)}-${normalized.slice(20, 32)}`;
 }
 
-
-export const v4 = generateUUID;

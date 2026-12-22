@@ -1,17 +1,5 @@
-
-
-
 import { isTaskActionable } from './task-status';
 import type { Task } from './types';
-
-export type NotificationOpenPayload = {
-    notificationId?: string;
-    actionIdentifier?: string;
-    taskId?: string;
-    projectId?: string;
-    context?: string;
-    kind?: string;
-};
 
 export type NotificationOpenRoute =
     | { type: 'none' }
@@ -23,11 +11,9 @@ export type NotificationOpenRoute =
     | { type: 'daily-review'; openToken: string }
     | { type: 'weekly-review'; openToken: string };
 
-
 export const REMINDER_COMPLETE_UPDATE = { status: 'done', isFocusedToday: false } as const;
 
 export type ReminderCompletionBlocker = 'task-not-found' | 'task-deleted' | 'not-actionable';
-
 
 export function getReminderCompletionBlocker(task: Pick<Task, 'status' | 'deletedAt'> | undefined): ReminderCompletionBlocker | null {
     if (!task) return 'task-not-found';
@@ -49,7 +35,6 @@ function isDailyReviewOpen(kind: string | undefined, notificationId: string): bo
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
-
 
 export function resolveNotificationOpenRoute(
     payload: unknown,

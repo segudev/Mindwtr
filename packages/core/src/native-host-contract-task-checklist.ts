@@ -6,12 +6,12 @@ import type { NativeHostResult } from './native-host-contract';
 import { useTaskStore } from './store';
 import type { PreparedChecklistEffect, PreparedChecklistRawBefore, TaskStore } from './store-types';
 import type { AppData, Area, ChecklistItem, Project, Section, Task } from './types';
-import type { TaskDraft, TaskDraftField } from './task-draft';
+import type { TaskDraftField } from './task-draft';
 import { createTaskDraft } from './task-draft';
 import { applyTaskDraftPatch, buildTaskEditUpdatePatch, resolveTaskEditorBackdatedCompletion } from './task-editor-model';
 import {
     nativeTaskDraftPatchValues, readNativeTaskDraftSaveRequest,
-    getNativeTaskScheduleBase, validNativeTaskDraftBases, validNativeTaskDraftScheduleEffect, validRawTask, type NativeTaskDraftSaveRequest, type NativeTaskScheduleBase,
+    getNativeTaskScheduleBase, validNativeTaskDraftBases, validNativeTaskDraftScheduleEffect, validRawTask, type NativeTaskDraftSaveRequest,
 } from './native-host-contract-task-save';
 import { isNativeJsonWithinBytes, readChecklist, toChecklist } from './native-host-contract-task-view';
 import { buildResetTaskChecklistUpdates, planTaskUpdateEffects, prepareTaskUpdatesForStore, planSkippedRecurringOccurrence } from './store-tasks';
@@ -23,7 +23,7 @@ import { validFrozenFocusDate } from './native-host-contract-task-focus';
 import { resolveRowFocusStarAction } from './focus-star';
 import { normalizeFocusTaskLimit } from './focus-utils';
 import { isSelectableProjectForTaskAssignment } from './project-utils';
-import { type TaskMoveDestination } from './task-container-rules';
+
 import { isStatusListTaskReadOnly } from './menu-views-model';
 import { mergeNativeTaskLinkHalf, readNativeAttachments, type NativeTaskLinkHalf } from './native-host-contract-attachments';
 import { mergeTaskDraftAttachments } from './attachment-editor-model';
@@ -123,41 +123,7 @@ export type NativePreparedOwnedCompleteCancellationUndo = Omit<NativePreparedTas
 export type NativeOwnedCompleteCancellationUndoEnvelope = {
     request: NativeTaskCancellationUndoRequest; prepared: NativePreparedOwnedCompleteCancellationUndo;
 };
-export type NativeTaskCompletionRequest = { id: string; requestId: string; taskRevision: string; source?: 'reference' | 'board' | 'row' };
 
-type NativeRowTaskCompletionRequest = NativeTaskCompletionRequest & { source: 'row' };
-
-export type NativeRowTaskBackdateRequest = NativeRowTaskCompletionRequest & { completedAt: string; timeSpentText: string | null };
-export type NativePreparedRowTaskBackdate = { version: 2; kind: 'rowBackdate'; request: NativeRowTaskBackdateRequest;
-    rawBefore: PreparedChecklistRawBefore; checklist: NativePreparedSelectedChecklistSave; result: { id: string } };
-export type NativeRowTaskBackdateEnvelope = { request: NativeRowTaskBackdateRequest; prepared: NativePreparedRowTaskBackdate };
-export type NativeRowTaskFocusRequest = NativeRowTaskCompletionRequest & { focused: boolean };
-export type NativeRowTaskFocusResult = { id: string; focused: boolean };
-export type NativePreparedRowTaskFocus = { version: 2; kind: 'rowFocus'; request: NativeRowTaskFocusRequest;
-    rawBefore: PreparedChecklistRawBefore; checklist: NativePreparedSelectedChecklistSave; result: NativeRowTaskFocusResult };
-export type NativeRowTaskFocusEnvelope = { request: NativeRowTaskFocusRequest; prepared: NativePreparedRowTaskFocus };
-export type NativeRowTaskFocusPreparation = { kind: 'noop'; result: NativeRowTaskFocusResult }
-    | { kind: 'blocked'; result: { blocked: string; blockedTitle: string } }
-    | { kind: 'prepared'; prepared: NativePreparedRowTaskFocus };
-export type NativeRowTaskDatesRequest = NativeRowTaskCompletionRequest & { draft: TaskDraft; scheduleBase: NativeTaskScheduleBase };
-export type NativePreparedRowTaskDates = { version: 2; kind: 'rowDates'; request: NativeRowTaskDatesRequest;
-    rawBefore: PreparedChecklistRawBefore; checklist: NativePreparedSelectedChecklistSave; result: { id: string } };
-export type NativeRowTaskDatesEnvelope = { request: NativeRowTaskDatesRequest; prepared: NativePreparedRowTaskDates };
-export type NativeRowTaskDestinationRequest = NativeRowTaskCompletionRequest & { destination: TaskMoveDestination };
-export type NativePreparedRowTaskDestination = { version: 2; kind: 'rowDestination'; request: NativeRowTaskDestinationRequest;
-    rawBefore: PreparedChecklistRawBefore; checklist: NativePreparedSelectedChecklistSave; result: { id: string } };
-export type NativeRowTaskDestinationEnvelope = { request: NativeRowTaskDestinationRequest; prepared: NativePreparedRowTaskDestination };
-export type NativeRowTaskDestinationOptionsInput = NativeReferenceTaskDestinationOptionsInput;
-export type NativeRowTaskDestinationOptions = NativeReferenceTaskDestinationOptions;
-
-export type NativeReferenceTaskDestinationOptionsInput = {
-    id: string; taskRevision: string; query: string; offset: number; limit: number;
-};
-export type NativeReferenceTaskDestinationOptions = NativeReferenceTaskDestinationOptionsInput & {
-    version: 1; total: number; hasMore: boolean; nextOffset: number | null;
-    choices: Array<{ kind: TaskMoveDestination['kind']; id: string; label: string; selected: boolean }>;
-    labels: { title: string; search: string; projects: string; areas: string; cancel: string; more: string; retry: string; noMatches: string };
-};
 export type NativeDoneTaskStatus = 'inbox' | 'next' | 'waiting' | 'someday' | 'done' | 'reference';
 
 const LIMIT_BYTES = 2_000_000;

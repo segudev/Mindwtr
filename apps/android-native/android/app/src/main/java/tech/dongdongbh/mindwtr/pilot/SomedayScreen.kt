@@ -31,10 +31,11 @@ import org.json.JSONObject
 @Composable
 fun SomedayList(model: InboxViewModel) = with(model.menu) {
     val shown = page ?: return
+    val rows = lingering(model, shown)
     val view = shown.view
     val theme = LocalTheme.current
     val details = view.getBoolean("showDetails")
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + bulkRoom(model))) {
         item(key = "stats") {
             StatBar(view.getJSONArray("stats"), theme.somedayStat) {
                 view.optJSONObject("filterChip")?.let { chip -> SummaryChip(chip, idle) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
@@ -44,7 +45,7 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
         }
         item(key = "deferred") { Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { DeferredProjects(model, shown) } }
         val empty = view.optJSONObject("empty")
-        if (shown.items.isEmpty() && empty != null) item(key = "empty") {
+        if (rows.isEmpty() && empty != null) item(key = "empty") {
             if (empty.getBoolean("clear")) {
                 Box(Modifier.padding(16.dp)) {
                     EmptyState(empty.getString("title"), empty.getString("hint").ifEmpty { null }, t("filters.clear")) {
@@ -55,8 +56,8 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
                 IconEmptyState(Lucide.LightbulbThin, empty.getString("title"), empty.getString("hint"))
             }
         }
-        items(shown.items, key = { it.key }) { item ->
-            Box(Modifier.padding(horizontal = 16.dp)) {
+        items(rows, key = { it.key }) { item ->
+            Box(rowMotion().padding(horizontal = 16.dp)) {
                 val row = item.row
                 when {
                     row != null -> TaskRowItem(model, row, status = RowStatus.Icon, details = details, actions = bulkRow(row))

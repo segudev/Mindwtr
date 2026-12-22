@@ -1,14 +1,10 @@
 import { runSerializedSyncDocumentOperation } from './data-transfer-transaction';
 import {
-    SyncCryptoUnsupportedError,
-    deriveSyncKeyMaterial,
     inspectSyncArtifact,
     type SyncCryptoPrimitives,
 } from './sync-crypto';
 import {
     SyncEncryptionRemoteConflictError,
-    SyncEncryptionTerminalError,
-    decryptRemoteArtifactOrThrow,
     isSyncEncryptionReconciliationRequiredError,
     reaffirmRemoteEncryptionNoKey,
     runChangeSyncEncryptionPassphraseOverRemote,
@@ -21,10 +17,7 @@ import {
     runProvideSyncEncryptionPassphraseOverRemote,
     type SyncEncryptionKeyCachePort,
     type SyncEncryptionLocalStatePort,
-    type SyncEncryptionRemoteEntry,
-    type SyncEncryptionRemoteInventory,
     type SyncEncryptionRemotePort,
-    type SyncEncryptionRemoteRead,
     type SyncEncryptionStatus,
     type SyncEncryptionTransitionKind,
     type SyncEncryptionTransitionProgress,
@@ -36,7 +29,6 @@ import {
     type SyncEncryptionTransitionOutcome,
 } from './sync-encryption-diagnostics';
 import { readSyncLocationScope, type SyncEncryptionStateStore } from './sync-encryption-local-state';
-import { sanitizeAttachmentCloudKeyForSyncMerge } from './sync-normalization';
 import { SYNC_FILE_NAME, SyncFileLockUnavailableError } from './sync-service-utils';
 import {
     ATTACHMENT_PRESENCE_RECONCILE_KEY,
@@ -46,8 +38,6 @@ import {
     type SyncKeyValueStoragePort,
 } from './sync-storage-keys';
 import type { AppData } from './types';
-
-const BACKUP_FILE_NAME = `${SYNC_FILE_NAME}.bak`;
 
 export class SyncEncryptionCleanupDeferredError<T = void> extends Error {
     readonly retryAfterMs: number;
@@ -70,11 +60,6 @@ export const isSyncEncryptionCleanupDeferredError = (
 ): error is SyncEncryptionCleanupDeferredError<unknown> => (
     error instanceof SyncEncryptionCleanupDeferredError
 );
-
-const sanitizeBlobAttachmentKey = (value: unknown): string | undefined => {
-    const key = sanitizeAttachmentCloudKeyForSyncMerge(value);
-    return key?.startsWith('attachments/') ? key : undefined;
-};
 
 export type SyncEncryptionProgressCallback = (progress: SyncEncryptionTransitionProgress) => void;
 
@@ -141,27 +126,6 @@ export const runSyncEncryptionTransitionWithDiagnostics = async <T>(
     }
 };
 
-const buildTransitionEntries = (appData: AppData | null): SyncEncryptionRemoteEntry[] => {
-    const entries: SyncEncryptionRemoteEntry[] = [
-        { name: SYNC_FILE_NAME, kind: 'document' },
-        { name: `${SYNC_FILE_NAME}.enc`, kind: 'document' },
-        { name: BACKUP_FILE_NAME, kind: 'document' },
-        { name: `${SYNC_FILE_NAME}.enc.bak`, kind: 'document' },
-    ];
-    if (!appData) return entries;
-    const seen = new Set<string>();
-    for (const entity of [...(appData.tasks ?? []), ...(appData.projects ?? [])]) {
-        if (entity.deletedAt) continue;
-        for (const attachment of entity.attachments ?? []) {
-            const cloudKey = sanitizeBlobAttachmentKey(attachment.cloudKey);
-            if (!cloudKey || seen.has(cloudKey)) continue;
-            seen.add(cloudKey);
-            entries.push({ name: cloudKey, kind: 'attachment' });
-        }
-    }
-    return entries;
-};
-
 export type SyncEncryptionServiceStatePort = Pick<
     SyncEncryptionStateStore,
     | 'loadSyncEncryptionLocalState'
@@ -204,7 +168,7 @@ export const createStorageSyncEncryptionLocation = (
         const backend = (await storage.getItem(SYNC_BACKEND_KEY))?.trim();
         if (!backend || backend === 'off') return { backend: 'off' };
         if (backend === 'file') return { backend: 'file', syncPath: await storage.getItem(SYNC_PATH_KEY) };
-        
+
         return { backend: 'unsupported' };
     },
     readLocationScope: () => readSyncLocationScope(storage),
@@ -260,70 +224,6 @@ export const createSyncEncryptionService = <Lease>(deps: SyncEncryptionServiceDe
         run,
         outcomeOf,
     );
-
-    const decodeInventoryDocument = async (
-        bytes: Uint8Array | null,
-        key: Uint8Array | null,
-        recoveryPassphrase?: string,
-    ): Promise<AppData | null> => {
-        if (!bytes) return null;
-        const inspected = inspectSyncArtifact(bytes);
-        if (inspected.kind === 'unsupported') {
-            throw new SyncEncryptionTerminalError(new SyncCryptoUnsupportedError(inspected.reason));
-        }
-        if (inspected.kind === 'plaintext') {
-            return JSON.parse(new TextDecoder().decode(bytes)) as AppData;
-        }
-        const candidates: Uint8Array[] = key ? [key] : [];
-        if (recoveryPassphrase) {
-            const recovered = await deriveSyncKeyMaterial(
-                recoveryPassphrase,
-                inspected.salt,
-                inspected.params,
-                crypto,
-            );
-            candidates.push(recovered.key);
-        }
-        for (const candidate of candidates) {
-            try {
-                const plain = await decryptRemoteArtifactOrThrow(bytes, candidate, crypto, { kind: 'document' });
-                return JSON.parse(new TextDecoder().decode(plain)) as AppData;
-            } catch (error) {
-                if (!(error instanceof SyncEncryptionTerminalError)) throw error;
-            }
-        }
-        return null;
-    };
-
-    const captureTransitionInventory = async (
-        read: (name: string) => Promise<SyncEncryptionRemoteRead>,
-        listAttachmentKeys: () => Promise<string[]>,
-        recoveryPassphrase?: string,
-    ): Promise<SyncEncryptionRemoteInventory & { referencedAttachmentKeys: string[] }> => {
-        const documentEntries = buildTransitionEntries(null);
-        const snapshot = new Map<string, SyncEncryptionRemoteRead>();
-        for (const entry of documentEntries) snapshot.set(entry.name, await read(entry.name));
-        const listedAttachmentKeys = await listAttachmentKeys();
-        const key = (await state.getSyncEncryptionMaterial())?.key ?? null;
-        const referencedAttachmentKeys = new Set<string>();
-        for (const name of [`${SYNC_FILE_NAME}.enc`, SYNC_FILE_NAME, `${SYNC_FILE_NAME}.enc.bak`, BACKUP_FILE_NAME]) {
-            const data = await decodeInventoryDocument(snapshot.get(name)?.bytes ?? null, key, recoveryPassphrase);
-            for (const entry of buildTransitionEntries(data)) {
-                if (entry.kind === 'attachment') referencedAttachmentKeys.add(entry.name);
-            }
-        }
-        const referenced = Array.from(referencedAttachmentKeys).sort();
-        const attachmentKeys = new Set([...listedAttachmentKeys, ...referenced]);
-        for (const name of attachmentKeys) snapshot.set(name, await read(name));
-        return {
-            entries: [
-                ...documentEntries,
-                ...Array.from(attachmentKeys).sort().map((name) => ({ name, kind: 'attachment' as const })),
-            ],
-            snapshot,
-            referencedAttachmentKeys: referenced,
-        };
-    };
 
     const runWithFileFence = async <T>(
         remote: SyncEncryptionRemotePort,
@@ -731,7 +631,7 @@ export const createSyncEncryptionService = <Lease>(deps: SyncEncryptionServiceDe
                                     mismatchedAttachments: String(details.mismatchedAttachments),
                                 } : {}),
                             }, { level: 'warn', force: true });
-                        } catch {                                                             }
+                        } catch { }
                     }
                     throw error;
                 }
@@ -787,7 +687,7 @@ export const createSyncEncryptionService = <Lease>(deps: SyncEncryptionServiceDe
                         kind: 'recheck', phase: 'end', outcome: 'ok',
                         releaseCheck: 'v1.3.5/encryption-recheck-posture',
                     }, { level: 'info', force: true });
-                } catch {                                                             }
+                } catch { }
             }
             const backend = backendLabel(await location.readTarget().catch(() => null));
             state.logSyncEncryptionEvent(SYNC_ENCRYPTION_LOG_EVENTS.transition, {
@@ -798,10 +698,6 @@ export const createSyncEncryptionService = <Lease>(deps: SyncEncryptionServiceDe
             return found;
         }),
         __testUtils: {
-            buildTransitionEntries,
-            captureTransitionInventory,
-            runProvidePassphraseOverRemote,
-            runWithFileFence,
         },
     };
 };

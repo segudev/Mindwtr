@@ -1,7 +1,5 @@
 import { foldContextsIntoTags } from './tag-rules';
 
-
-
 import { formatI18nTemplate } from './i18n';
 import { matchesHierarchicalToken } from './hierarchy-utils';
 import { isTaskInActiveProject } from './project-utils';
@@ -10,8 +8,6 @@ import { safeParseDate } from './date';
 import { sortFocusNextActions } from './task-utils';
 import type { AppSettings, Project, Task } from './types';
 
-export const ANDROID_CONTEXT_ACTIVATE_ACTION = 'tech.dongdongbh.mindwtr.action.ACTIVATE_CONTEXT';
-export const ANDROID_CONTEXT_DEACTIVATE_ACTION = 'tech.dongdongbh.mindwtr.action.DEACTIVATE_CONTEXT';
 export const CONTEXT_AUTOMATION_NOTIFICATION_KIND = 'context-automation';
 
 export type ContextAutomationAction = 'activate' | 'deactivate';
@@ -123,7 +119,6 @@ export function parseContextAutomationUrl(rawUrl: string): ContextAutomationPayl
   return { action, context };
 }
 
-
 export type ContextAutomationHeadlessTaskData = {
   action?: unknown;
   context?: unknown;
@@ -141,7 +136,6 @@ const normalizeText = (value: unknown): string | null => {
   const normalized = String(value ?? '').trim();
   return normalized ? normalized : null;
 };
-
 
 export const parseContextAutomationHeadlessTaskData = (
   data: ContextAutomationHeadlessTaskData | null | undefined
@@ -189,7 +183,6 @@ export function selectContextNextActions(
     });
   });
 
-
   return sortFocusNextActions(matchingTasks, {
     now,
     prioritizeByPriority: resolveFeatureFlags(settings).priorities,
@@ -234,13 +227,10 @@ export function buildContextAutomationNotificationCopy(
 
 export type ResolveContextAutomationText = (key: string, fallback: string) => string;
 
-export const defaultContextAutomationText: ResolveContextAutomationText = (_key, fallback) => fallback;
-
 export type ContextAutomationNotification = ContextAutomationNotificationCopy & {
 
   data: { kind: typeof CONTEXT_AUTOMATION_NOTIFICATION_KIND; context: string };
 };
-
 
 export function buildContextAutomationNotification(
   payload: ContextAutomationPayload,
@@ -266,12 +256,10 @@ export function buildContextAutomationNotification(
     moreTasksLine: resolveText('contextAutomation.moreTasksLine', '+{{count}} more'),
   });
 
-
   return { ...copy, data: { kind: CONTEXT_AUTOMATION_NOTIFICATION_KIND, context: normalizeContextToken(payload.context) } };
 }
 
 const RECENT_CONTEXT_AUTOMATION_TTL_MS = 10_000;
-
 
 export const CONTEXT_AUTOMATION_RATE_WINDOW_MS = 60_000;
 export const CONTEXT_AUTOMATION_MAX_STARTS_PER_WINDOW = 12;
@@ -291,7 +279,6 @@ export function createContextAutomationThrottle(): ContextAutomationThrottle {
           recentlyHandled.delete(handledKey);
         }
       }
-
 
       const key = `${payload.action}:${normalizeContextToken(payload.context)}`;
       const previousHandledAtMs = recentlyHandled.get(key);

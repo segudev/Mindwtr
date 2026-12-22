@@ -17,7 +17,7 @@ import { getTaskPriorityColors } from './color-constants';
 import { buildFocusTaskGroups } from './focus-grouping';
 import { buildFocusPools, buildFocusTaskSections, deriveFocusTaskLists } from './focus-sections';
 import { NO_FOCUS_WIDGET_FILTER, type FocusWidgetFilter } from './focus-widget-filter';
-import { computeTodayFocusTasks, resolveWidgetTaskSort } from './focus-widget-selection';
+import { resolveWidgetTaskSort } from './focus-widget-selection';
 import { getTranslations, translate, resolveI18nText } from './i18n';
 import type { Language } from './i18n';
 import { stripMarkdown } from './markdown';
@@ -43,12 +43,6 @@ import {
     widgetListTitles,
 } from './widget-lists';
 
-
-export const SHORTCUTS_SNAPSHOT_VERSION = 2;
-export const SHORTCUTS_SNAPSHOT_ITEM_CAP = 50;
-
-
-export const SHORTCUTS_SNAPSHOT_PROJECT_CAP = 50;
 export const WIDGET_FOCUS_URI = 'mindwtr:///focus';
 export const WIDGET_QUICK_CAPTURE_URI = 'mindwtr:///capture-quick?mode=text';
 const WIDGET_LIST_DIRECT_URIS = {
@@ -75,14 +69,11 @@ export interface WidgetTaskItem {
     dueLabel: string | null;
     dueEmphasis: boolean;
 
-
     openUri: string;
-
 
     priorityColor: string | null;
 
     contextLabel: string | null;
-
 
     identityColor: string | null;
 
@@ -90,13 +81,11 @@ export interface WidgetTaskItem {
 
     contexts?: string[];
 
-
     description?: string;
     tags?: string[];
     startLabel?: string;
     priorityLabel?: string;
 }
-
 
 export const WIDGET_PEEK_DESCRIPTION_MAX = 600;
 export const WIDGET_PEEK_TOKEN_MAX = 8;
@@ -113,7 +102,6 @@ export interface WidgetTaskSection {
 
 type WidgetTaskSectionSource = Omit<WidgetTaskSection, 'items'> & { items: Task[] };
 
-
 export type WidgetColor = `#${string}`;
 
 export interface WidgetPalette {
@@ -129,16 +117,13 @@ export interface WidgetPalette {
     headerWash: WidgetColor;
 }
 
-
 export interface WidgetListPayload {
     title: string;
     dateLabel?: string;
     sections?: WidgetTaskSection[];
     items: WidgetTaskItem[];
 
-
     totalCount: number;
-
 
     openUri?: string;
 }
@@ -158,7 +143,6 @@ export interface TasksWidgetPayload {
     inboxCount: number;
     focusedCount: number;
     items: WidgetTaskItem[];
-
 
     sections: WidgetTaskSection[];
 
@@ -183,14 +167,12 @@ export interface TasksWidgetPayload {
     upcomingDays?: WidgetUpcomingDays;
 }
 
-
 export interface WidgetUpcomingDays {
     today: string;
     tomorrow: string;
     weekdays: string[];
     dayFirst: boolean;
 }
-
 
 export interface AndroidQuickCaptureLabels {
     descriptionPlaceholder: string;
@@ -203,7 +185,6 @@ export interface AndroidQuickCaptureLabels {
     statusLabels: Record<'inbox' | 'next' | 'waiting' | 'someday', string>;
     queued: string;
 }
-
 
 export interface AndroidTaskPeekLabels {
     complete: string;
@@ -260,7 +241,6 @@ export interface AndroidTasksWidgetPayload extends TasksWidgetPayload {
     viewAllLabel: string;
 }
 
-
 export function buildAndroidQuickCaptureLabels(): AndroidQuickCaptureLabels {
     const t = translate;
     return {
@@ -287,42 +267,8 @@ export function buildAndroidTaskPeekLabels(): AndroidTaskPeekLabels {
     };
 }
 
-export type ShortcutsSnapshotListKey = 'inbox' | 'focus' | 'next' | 'waiting' | 'someday';
-
-export interface ShortcutsSnapshotTaskItem {
-    id: string;
-    title: string;
-    list: ShortcutsSnapshotListKey;
-    dueDate?: string;
-    startDate?: string;
-    projectId?: string;
-    projectName?: string;
-
-    deepLink: string;
-}
-
-export interface ShortcutsSnapshotProjectGroup {
-    id: string;
-    name: string;
-    items: ShortcutsSnapshotTaskItem[];
-    coverage: { eligible: number; published: number; omitted: number };
-}
-
-export interface ShortcutsSnapshot {
-    version: typeof SHORTCUTS_SNAPSHOT_VERSION;
-    generatedAt: string;
-    lists: Record<ShortcutsSnapshotListKey, ShortcutsSnapshotTaskItem[]>;
-    projects: ShortcutsSnapshotProjectGroup[];
-    coverage: {
-        lists: Record<ShortcutsSnapshotListKey, { eligible: number; published: number; omitted: number }>;
-        projects: { eligible: number; published: number; omitted: number };
-        tasks: { eligible: number; published: number; omitted: number };
-    };
-}
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FALLBACK_SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
 
 const formatShortWeekday = (date: Date, language: string): string => {
     try {
@@ -332,7 +278,6 @@ const formatShortWeekday = (date: Date, language: string): string => {
     }
 };
 
-
 const getDeviceLocaleTag = (): string => {
     try {
         return String(Intl.DateTimeFormat().resolvedOptions().locale || '');
@@ -340,7 +285,6 @@ const getDeviceLocaleTag = (): string => {
         return '';
     }
 };
-
 
 export const resolveWidgetDayFirst = (
     dateFormat: string | null | undefined,
@@ -357,7 +301,6 @@ const formatNumericDate = (date: Date, dayFirst: boolean): string => {
     const month = date.getMonth() + 1;
     return dayFirst ? `${day}/${month}` : `${month}/${day}`;
 };
-
 
 const formatRelativeDayLabel = (
     date: Date,
@@ -392,7 +335,6 @@ const computeDueLabel = (
     return { dueLabel, dueEmphasis: false, dueTone: 'normal' };
 };
 
-
 const createWidgetDateFormatter = (
     settings: AppData['settings'] | undefined,
     language: Language,
@@ -410,7 +352,6 @@ const createWidgetDateFormatter = (
 const FALLBACK_LONG_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const FALLBACK_SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-
 const formatDateLabel = (date: Date, language: string, weekday: 'long' | 'short'): string => {
     try {
         return new Intl.DateTimeFormat(language, { weekday, month: 'short', day: 'numeric' }).format(date);
@@ -420,13 +361,9 @@ const formatDateLabel = (date: Date, language: string, weekday: 'long' | 'short'
     }
 };
 
-
 const resolveWidgetSort = (data: AppData): TaskSortBy => (
     resolveTaskSortByForFeatures(resolveWidgetTaskSort(data.settings?.taskSortBy), data.settings)
 );
-
-
-
 
 const resolveWidgetStatusPreset = (
     themeMode: string | undefined,
@@ -533,7 +470,6 @@ export function createWidgetPayloadProjection(
         options?.systemColorScheme,
     );
 
-
     const sortedAreas = (data.areas || [])
         .filter((area) => !area.deletedAt)
         .sort((left, right) => (left.order !== right.order ? left.order - right.order : left.name.localeCompare(right.name)));
@@ -549,7 +485,6 @@ export function createWidgetPayloadProjection(
         if (!isTaskInActiveProject(task, projectById)) return false;
         return isTaskVisibleInArea(task, areaVisibility);
     });
-
 
     const inboxTasks = undeletedActionableTasks.filter((task) => (
         task.status === 'inbox' && isTaskVisibleInInbox(task, areaVisibility)
@@ -621,7 +556,6 @@ export function createWidgetPayloadProjection(
         return { ...item, upcomingDate, upcomingLabel, dueLabel: `${upcomingLabel} ${label}`, dueTone: 'normal', dueEmphasis: false };
     };
 
-
     const focusFilter = options?.focusFilter ?? NO_FOCUS_WIDGET_FILTER;
     const resolveFocus = (filter: FocusWidgetFilter) => {
         const pools = buildFocusPools({
@@ -645,11 +579,9 @@ export function createWidgetPayloadProjection(
     };
     const { pools, lists } = resolveFocus(focusFilter);
 
-
     const curatedTasks = [...lists.focusedTasks, ...lists.schedule];
     const curatedSections: { key: string; title: string; items: Task[] }[] = buildFocusTaskSections(lists, (key) => tr[key])
         .filter((section) => section.key === 'focus' || section.key === 'schedule');
-
 
     const curatedIds = new Set(curatedTasks.map((task) => task.id));
     const availableTasks = lists.nextActions.filter((task) => {
@@ -700,7 +632,6 @@ export function createWidgetPayloadProjection(
     }
     const scheduleById = new Map(lists.schedule.map((task) => [task.id, task]));
 
-
     const dropSameDayDue = (item: WidgetTaskItem, task: Task): WidgetTaskItem => {
         if (item.dueTone === 'overdue' || !item.dueLabel) return item;
         const due = safeParseDueDate(task.dueDate);
@@ -721,7 +652,6 @@ export function createWidgetPayloadProjection(
                 : 3;
             const items = curatedTasks.slice(0, maxItems).map(toItem);
             const hiddenTaskCount = Math.max(curatedTasks.length - items.length, 0);
-
 
             const buildSections = (source: typeof curatedSections): WidgetTaskSection[] => {
                 let remaining = maxItems;
@@ -862,36 +792,15 @@ export function createWidgetPayloadProjection(
     };
 }
 
-export function buildWidgetPayload(
-    data: AppData,
-    language: Language,
-    options?: WidgetPayloadBuildOptions,
-): TasksWidgetPayload {
-    const { maxItems, ...projectionOptions } = options ?? {};
-    return createWidgetPayloadProjection(data, language, projectionOptions).build(maxItems);
-}
-
-
 export const ANDROID_WIDGET_MAX_ITEMS = 200;
-
-
-export const IOS_WIDGET_FAMILY_CACHE_ITEMS = {
-    default: 20,
-    small: 11,
-    medium: 13,
-    large: 20,
-    extraLarge: 32,
-} as const;
 
 export interface WidgetPublicationInput {
     systemColorScheme?: WidgetSystemColorScheme;
 
     focusFilter?: FocusWidgetFilter;
 
-
     systemLocale?: string;
 }
-
 
 export function androidWidgetProjectionOptions(
     input: WidgetPublicationInput & { listSelections: readonly string[] },
@@ -904,19 +813,6 @@ export function androidWidgetProjectionOptions(
         includeTokenLists: true,
     };
 }
-
-
-export function iosWidgetProjectionOptions(input: WidgetPublicationInput): WidgetPayloadProjectionOptions {
-    return {
-        systemColorScheme: input.systemColorScheme,
-        focusFilter: input.focusFilter,
-        systemLocale: input.systemLocale,
-
-        listIds: [...WIDGET_FIXED_LIST_IDS, WIDGET_FOCUS_AVAILABLE_LIST_ID],
-        includeSavedFilterLists: true,
-    };
-}
-
 
 export function createPublishedWidgetProjection(
     projection: WidgetPayloadProjection,
@@ -933,7 +829,6 @@ export function createPublishedWidgetProjection(
     };
 }
 
-
 export function buildAndroidTasksWidgetPayload(
     rendered: TasksWidgetPayload,
     captureDestinations?: AndroidCaptureDestinationCatalog,
@@ -946,7 +841,6 @@ export function buildAndroidTasksWidgetPayload(
         viewAllLabel: translate('widget.viewAllTasks'),
     };
 }
-
 
 export function buildAndroidWidgetPublication(
     data: AppData,
@@ -962,139 +856,3 @@ export function buildAndroidWidgetPublication(
     );
 }
 
-const SHORTCUTS_SNAPSHOT_LISTS: readonly ShortcutsSnapshotListKey[] = ['inbox', 'focus', 'next', 'waiting', 'someday'];
-
-const buildSnapshotItem = (
-    task: AppData['tasks'][number],
-    list: ShortcutsSnapshotListKey,
-    projectById: Map<string, AppData['projects'][number]>,
-): ShortcutsSnapshotTaskItem => {
-    const project = task.projectId ? projectById.get(task.projectId) : undefined;
-    return {
-        id: task.id,
-        title: task.title,
-        list,
-        ...(task.dueDate ? { dueDate: task.dueDate } : {}),
-        ...(task.startTime ? { startDate: task.startTime } : {}),
-        ...(task.projectId ? { projectId: task.projectId } : {}),
-        ...(project?.title ? { projectName: project.title } : {}),
-        deepLink: buildEntityOpenUrl('task', task.id),
-    };
-};
-
-
-export function buildShortcutsSnapshot(data: AppData): ShortcutsSnapshot {
-    const tasks = data.tasks || [];
-    const projects = data.projects || [];
-    const projectById = new Map(projects.map((project) => [project.id, project]));
-    const now = new Date();
-    const widgetSort = resolveWidgetSort(data);
-
-    const activeTasks = tasks.filter((task) => {
-        if (task.deletedAt) return false;
-        if (!isTaskActionable(task)) return false;
-        if (!isTaskInActiveProject(task, projectById)) return false;
-        return true;
-    });
-
-    const { starredTasks, focusTasks } = computeTodayFocusTasks({
-        activeTasks,
-        projects,
-        sections: data.sections || [],
-        sortBy: widgetSort,
-        now,
-        focusIncludeStartDates: data.settings?.gtd?.focusIncludeStartDates,
-    });
-    const focusListSource = [...starredTasks, ...focusTasks];
-
-    const tasksByStatus = (status: ShortcutsSnapshotListKey) => (
-        sortTasksBy(activeTasks.filter((task) => task.status === status), widgetSort)
-    );
-
-    const listTasksByKey: Record<ShortcutsSnapshotListKey, AppData['tasks']> = {
-        inbox: tasksByStatus('inbox'),
-        focus: focusListSource,
-        next: tasksByStatus('next'),
-        waiting: tasksByStatus('waiting'),
-        someday: tasksByStatus('someday'),
-    };
-
-    const lists = SHORTCUTS_SNAPSHOT_LISTS.reduce((acc, key) => {
-        acc[key] = listTasksByKey[key]
-            .slice(0, SHORTCUTS_SNAPSHOT_ITEM_CAP)
-            .map((task) => buildSnapshotItem(task, key, projectById));
-        return acc;
-    }, {} as Record<ShortcutsSnapshotListKey, ShortcutsSnapshotTaskItem[]>);
-
-
-    const tasksByProjectId = new Map<string, AppData['tasks']>();
-    for (const task of activeTasks) {
-        if (!task.projectId) continue;
-        const bucket = tasksByProjectId.get(task.projectId);
-        if (bucket) bucket.push(task);
-        else tasksByProjectId.set(task.projectId, [task]);
-    }
-
-    const eligibleProjects = projects
-        .filter((project) => project.status === 'active' && !project.deletedAt)
-        .filter((project) => (tasksByProjectId.get(project.id)?.length ?? 0) > 0)
-
-
-        .sort((a, b) => a.order - b.order);
-
-    const projectGroups: ShortcutsSnapshotProjectGroup[] = eligibleProjects
-        .slice(0, SHORTCUTS_SNAPSHOT_PROJECT_CAP)
-        .map((project) => {
-            const eligibleProjectTasks = sortTasksBy(
-                tasksByProjectId.get(project.id) ?? [],
-                widgetSort,
-            );
-            const projectTasks = eligibleProjectTasks.slice(0, SHORTCUTS_SNAPSHOT_ITEM_CAP);
-            return {
-                id: project.id,
-                name: project.title,
-
-
-                items: projectTasks.map((task) => buildSnapshotItem(task, task.status as ShortcutsSnapshotListKey, projectById)),
-                coverage: {
-                    eligible: eligibleProjectTasks.length,
-                    published: projectTasks.length,
-                    omitted: Math.max(0, eligibleProjectTasks.length - projectTasks.length),
-                },
-            };
-        });
-
-    const listCoverage = SHORTCUTS_SNAPSHOT_LISTS.reduce((acc, key) => {
-        const eligible = listTasksByKey[key].length;
-        const published = lists[key].length;
-        acc[key] = { eligible, published, omitted: Math.max(0, eligible - published) };
-        return acc;
-    }, {} as ShortcutsSnapshot['coverage']['lists']);
-    const publishedTaskIds = new Set<string>();
-    for (const items of Object.values(lists)) {
-        for (const item of items) publishedTaskIds.add(item.id);
-    }
-    for (const group of projectGroups) {
-        for (const item of group.items) publishedTaskIds.add(item.id);
-    }
-
-    return {
-        version: SHORTCUTS_SNAPSHOT_VERSION,
-        generatedAt: now.toISOString(),
-        lists,
-        projects: projectGroups,
-        coverage: {
-            lists: listCoverage,
-            projects: {
-                eligible: eligibleProjects.length,
-                published: projectGroups.length,
-                omitted: Math.max(0, eligibleProjects.length - projectGroups.length),
-            },
-            tasks: {
-                eligible: activeTasks.length,
-                published: publishedTaskIds.size,
-                omitted: Math.max(0, activeTasks.length - publishedTaskIds.size),
-            },
-        },
-    };
-}

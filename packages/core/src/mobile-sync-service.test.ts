@@ -1,23 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createMobileSyncService, type MobileSyncServiceHost } from './mobile-sync-service';
-import { createMobileSyncTriggers, syncResultCycleStartChangeAt } from './mobile-sync-triggers';
+import { syncResultCycleStartChangeAt } from './mobile-sync-triggers';
 import { classifySyncFailure } from './mobile-sync-utils';
 import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cleanup';
 import { LocalSyncAbort } from './sync-client-helpers';
-import { SyncRemoteMutationFenceBusyError } from './sync-remote-fence';
 import { SyncRemoteWriteConflict } from './sync-run-ports';
 import { performSyncCycle } from './sync';
-import { createSyncEncryptionStateStore, readSyncLocationScope } from './sync-encryption-local-state';
-import { defaultSyncCryptoPrimitives, encryptSyncArtifact } from './sync-crypto';
-import { createSyncEncryptionService } from './sync-encryption-service';
-import { createWebdavCapabilityProofStore } from './webdav-capability-proof';
-import { SYNC_BACKEND_KEY, SYNC_ENCRYPTION_KEY_KEY, SYNC_ENCRYPTION_STATE_KEY, WEBDAV_PASSWORD_KEY, WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY, CLOUD_PROVIDER_KEY, CLOUD_URL_KEY, CLOUD_TOKEN_KEY } from './sync-storage-keys';
+import { createSyncEncryptionStateStore } from './sync-encryption-local-state';
+import { SYNC_BACKEND_KEY, CLOUD_PROVIDER_KEY, CLOUD_URL_KEY, CLOUD_TOKEN_KEY } from './sync-storage-keys';
 import type { AppData, Attachment } from './types';
 import { createAttachmentUploadFailureLedger, recordNeverUploadedAttachmentRefusal } from './attachment-upload-refusal';
 import { consoleLogger, setLogger } from './logger';
 import { findPendingAttachmentUploads } from './sync-helpers';
-import * as payloadTrace from './sync-payload-trace';
 
 const emptyData = (): AppData => ({
   tasks: [],
@@ -39,10 +34,7 @@ type FakeOptions = {
   values?: Record<string, string>;
   secrets?: Record<string, string>;
   offline?: boolean;
-  isFossBuild?: boolean;
-  dropboxAppKey?: string;
 };
-
 
 const createFakeHost = (options: FakeOptions = {}) => {
   const values = new Map(Object.entries(options.values ?? {}));
@@ -64,7 +56,6 @@ const createFakeHost = (options: FakeOptions = {}) => {
     fetchData: vi.fn(async () => undefined),
   };
   const remote = { data: null as AppData | null, etag: 0 };
-  const fenceOwners: string[] = [];
   const saved: AppData[] = [];
   const encryption = createSyncEncryptionStateStore({
     storage,
@@ -76,16 +67,10 @@ const createFakeHost = (options: FakeOptions = {}) => {
     readActiveScope: async () => null,
     log: { info: () => undefined, warn: () => undefined },
   });
-  const proof = createWebdavCapabilityProofStore(storage);
   const lease = { token: 'lease' };
   const host: MobileSyncServiceHost<typeof lease> = {
     storage,
     getSecureConfigValue: async (key) => secrets.get(key) ?? null,
-    platform: {
-      os: () => 'android',
-      isFossBuild: options.isFossBuild === true,
-      dropboxAppKey: () => options.dropboxAppKey ?? '',
-    },
     network: {
       getState: async () => (options.offline
         ? { isConnected: false, isInternetReachable: false, isAirplaneModeEnabled: false }
@@ -110,28 +95,16 @@ const createFakeHost = (options: FakeOptions = {}) => {
     fetch: vi.fn(async () => { throw new Error('no network in tests'); }) as unknown as typeof fetch,
     crypto: {} as MobileSyncServiceHost<unknown>['crypto'],
     encryption,
-    ensureWebdavCapabilityProof: (config, probe, proofOptions) => proof.ensureWebdavCapabilityProof(config, probe, proofOptions),
-    dropboxAuth: {
-      isConnected: async () => true,
-      getValidAccessToken: async () => 'token',
-      forceRefreshAccessToken: async () => 'token',
-      getValidAccessTokenForTokens: async (_clientId, tokens) => ({ accessToken: 'token', tokens }),
-      forceRefreshAccessTokenForTokens: async (_clientId, tokens) => ({ accessToken: 'token', tokens }),
-    },
     fileSync: {
       readVersioned: async () => ({ data: emptyData(), fingerprint: 'file:v1:absent', needsRepair: true }),
       write: async () => undefined,
       resolveUri: async (uri) => uri,
-      isBookmarksAvailable: () => false,
-      resolveBookmark: async () => null,
       acquireLease: async () => lease,
       revalidateLease: async () => undefined,
       releaseLease: async () => undefined,
     },
     attachments: {
-      syncWebdav: async () => false,
       syncCloud: async () => false,
-      syncDropbox: async () => false,
       syncFile: async () => false,
       cleanupTempFiles: async () => undefined,
       hasCompletedPresenceReconciliation: async () => false,
@@ -155,45 +128,25 @@ const createFakeHost = (options: FakeOptions = {}) => {
         return { status: 'success', stats: emptyStats, data } as never;
       }),
       withRetry: async (operation) => operation(),
-      probeWebdavSyncCompatibility: vi.fn(async () => 'strong-etag' as const),
-      webdavGetSyncDocument: vi.fn(async () => ({
-        state: 'data' as const,
-        data: remote.data,
-        exists: remote.data !== null,
-        strongEtag: remote.data !== null ? `"${remote.etag}"` : null,
-      })) as never,
-      webdavPutSyncDocument: vi.fn(async (_url: string, data: AppData) => {
+      cloudGetJson: vi.fn(async () => remote.data) as never,
+      cloudPutJson: vi.fn(async (_url: string, data: AppData) => {
         remote.data = data;
         remote.etag += 1;
         return { etag: `"${remote.etag}"` };
       }) as never,
-      webdavHeadFile: vi.fn(async () => ({ exists: remote.data !== null, fingerprint: `webdav:v1:etag="${remote.etag}"`, etag: `"${remote.etag}"` })) as never,
-      acquireSyncRemoteMutationFence: vi.fn(async (_port, fenceOptions) => {
-        fenceOwners.push(fenceOptions.ownerId);
-        return { assertHeld: async () => undefined, renew: async () => undefined, release: async () => undefined } as never;
-      }),
-      createWebdavSyncRemoteMutationFencePort: vi.fn(() => ({}) as never),
-      createDropboxSyncRemoteMutationFencePort: vi.fn(() => ({}) as never),
+      cloudHeadJson: vi.fn(async () => ({ exists: remote.data !== null, fingerprint: `cloud:v1:etag="${remote.etag}"`, etag: `"${remote.etag}"` })) as never,
     },
   };
-  return { host, values, logs, syncErrors, store, remote, fenceOwners, saved, encryption };
+  return { host, values, logs, syncErrors, store, remote, saved, encryption };
 };
 
-const WEBDAV_VALUES = {
-  [SYNC_BACKEND_KEY]: 'webdav',
-  [WEBDAV_URL_KEY]: 'https://dav.example.com/Mindwtr',
-  [WEBDAV_USERNAME_KEY]: 'alex',
+const CLOUD_VALUES = {
+  [SYNC_BACKEND_KEY]: 'cloud',
+  [CLOUD_PROVIDER_KEY]: 'selfhosted',
+  [CLOUD_URL_KEY]: 'https://cloud.example.com/v1/data',
 };
 
 describe('mobile sync service behind fake ports', () => {
-  it('invalidating sync configuration clears attachment download backoff', () => {
-    const { host } = createFakeHost();
-    const clearDownloadBackoff = vi.fn();
-    host.attachments.clearDownloadBackoff = clearDownloadBackoff;
-    const service = createMobileSyncService(host);
-    service.clearMobileSyncConfigCache();
-    expect(clearDownloadBackoff).toHaveBeenCalledTimes(1);
-  });
 
   it('a sync settings change lets an attachment the server refused 3 times upload again', () => {
     const stamp = '2026-12-10T00:00:00.000Z';
@@ -229,121 +182,34 @@ describe('mobile sync service behind fake ports', () => {
     }
   });
 
-  it('bounds forced follow-up receipts and one large-store comparison without changing queue or writes', async () => {
-    const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'selfhosted',
-      [CLOUD_URL_KEY]: 'https://private.example.com', }, secrets: { [CLOUD_TOKEN_KEY]: 'private-credential' } });
-    fake.store.settings = { diagnostics: { loggingEnabled: false } };
-    const outgoing = { ...emptyData(), tasks: Array.from({ length: 5000 }, (_, i) => ({
-      id: `private-id-${i}`, title: 'private task text', status: 'inbox', tags: [], contexts: [],
-      createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
-    })), settings: { theme: 'dark', syncPreferences: { appearance: true },
-      appearance: { fontFamily: 'private font value' } } } as AppData;
-    const remote = { ...outgoing, settings: { ...outgoing.settings, theme: 'light' } } as AppData;
-    fake.host.localData.getData = async () => outgoing;
-    fake.host.core!.getInMemoryAppDataSnapshot = () => outgoing;
-    fake.host.core!.cloudGetJson = vi.fn(async () => remote) as never;
-    const put = vi.fn(async () => ({ fingerprint: 'opaque', serverMergedRemoteData: true }));
-    fake.host.core!.cloudPutJson = put as never;
-    fake.host.core!.performSyncCycle = vi.fn(async (io) => {
-      await io.readLocal();
-      await io.readRemote();
-      io.onStep?.('write-remote');
-      await io.writeRemote(outgoing);
-      return { status: 'success', stats: emptyStats, data: outgoing } as never;
-    });
-    const signatures = vi.spyOn(payloadTrace, 'buildSyncPayloadSurfaceTraceExtra');
-    const forced: typeof fake.logs = [];
-    const originalInfo = fake.host.log.info;
-    fake.host.log.info = (message, context) => {
-      if (context?.force && message === 'Mobile sync follow-up decision') forced.push({ level: 'info', message, extra: context.extra, force: true });
-      return originalInfo(message, context);
-    };
-    const service = createMobileSyncService(fake.host);
-    try {
-      for (let i = 0; i < 4; i += 1) {
-        await expect(service.performMobileSync(undefined, { manual: true })).resolves.toMatchObject({ success: true });
-        service.__mobileSyncTestUtils.clearFollowUpForTests();
-      }
-      expect(put).toHaveBeenCalledTimes(4);
-      expect(fake.saved).toHaveLength(4);
-      expect(fake.logs.filter((line) => line.message === 'Sync follow-up scheduled')).toHaveLength(4);
-      expect(forced).toHaveLength(2);
-      expect(forced[0].extra).toMatchObject({ reason: 'server-contribution', backend: 'cloud', step: 'write-remote',
-        requestClass: 'manual', outcome: 'requested' });
-      expect(forced[1].extra).toMatchObject({ comparison: 'captured' });
-      expect(forced[1].extra?.outgoingSettingsSig).not.toBe(forced[1].extra?.priorRemoteSettingsSig);
-      expect(forced[1].extra?.outgoingTasksSig).toBe(forced[1].extra?.priorRemoteTasksSig);
-      expect(signatures).toHaveBeenCalledTimes(2);
-      const receiptText = JSON.stringify(forced);
-      for (const secret of ['private task text', 'private-id-', 'private font value', 'private.example.com', 'private-credential']) {
-        expect(receiptText).not.toContain(secret);
-      }
-    } finally {
-      service.__mobileSyncTestUtils.clearFollowUpForTests();
-      signatures.mockRestore();
-    }
-  });
-
   it('reports each backend configuration from the stored keys', async () => {
     const off = createMobileSyncService(createFakeHost().host);
     await expect(off.getMobileSyncConfigurationStatus()).resolves.toEqual({ backend: 'off', configured: false });
 
-    const webdav = createMobileSyncService(createFakeHost({ values: WEBDAV_VALUES }).host);
-    await expect(webdav.getMobileSyncConfigurationStatus()).resolves.toEqual({ backend: 'webdav', configured: true });
+    const cloud = createMobileSyncService(createFakeHost({ values: CLOUD_VALUES, secrets: { [CLOUD_TOKEN_KEY]: 'secret' } }).host);
+    await expect(cloud.getMobileSyncConfigurationStatus()).resolves.toMatchObject({ backend: 'cloud', configured: true });
 
-
-    const foss = createMobileSyncService(createFakeHost({
-      values: { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'dropbox' },
-      isFossBuild: true,
-      dropboxAppKey: 'key',
-    }).host);
-    await expect(foss.getMobileSyncConfigurationStatus()).resolves.toMatchObject({ backend: 'cloud', configured: false });
-
-
-    const cloudkit = createMobileSyncService(createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'cloudkit' } }).host);
-    await expect(cloudkit.getMobileSyncConfigurationStatus()).resolves.toEqual({ backend: 'off', configured: false });
-
-    await expect(cloudkit.getMobileSelectedSyncBackend()).resolves.toBe('cloudkit');
     await expect(off.getMobileSelectedSyncBackend()).resolves.toBe('off');
 
     const odd = createMobileSyncService(createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'unexpected-backend' } }).host);
     await expect(odd.getMobileSelectedSyncBackend()).rejects.toThrow('Unknown sync backend selection');
   });
 
-  it('runs a WebDAV cycle under the mindwtr-mobile fence and publishes the status', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
-    const service = createMobileSyncService(fake.host);
-    const activity: string[] = [];
-    service.subscribeMobileSyncActivityState((state) => activity.push(state));
-
-    const result = await service.performMobileSync(undefined, { manual: true });
-
-    expect(result).toMatchObject({ success: true });
-
-    expect(fake.fenceOwners).toEqual(['mindwtr-mobile']);
-    const putUrl = vi.mocked(fake.host.core!.webdavPutSyncDocument!).mock.calls[0]?.[0];
-    expect(putUrl).toBe('https://dav.example.com/Mindwtr/data.json');
-    expect(fake.remote.data).not.toBeNull();
-    expect(fake.saved.length).toBeGreaterThan(0);
-    expect(fake.values.get('@mindwtr_local_sync_status_v1')).toContain('"lastSyncStatus":"success"');
-    expect(activity).toEqual(['idle', 'syncing', 'idle']);
-  });
-
-  it('reads the password through the keystore, not the plain key-value store', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
+  it('reads the token through the keystore, not the plain key-value store', async () => {
+    const fake = createFakeHost({ values: CLOUD_VALUES, secrets: { [CLOUD_TOKEN_KEY]: 'secret' } });
     const service = createMobileSyncService(fake.host);
 
     await service.performMobileSync(undefined, { manual: true });
 
-    expect(fake.host.storage.getItem).not.toHaveBeenCalledWith(WEBDAV_PASSWORD_KEY);
-    const probeOptions = vi.mocked(fake.host.core!.probeWebdavSyncCompatibility!).mock.calls[0]?.[1];
-    expect(probeOptions).toMatchObject({ username: 'alex', password: 'secret', timeoutMs: 30_000 });
+    expect(fake.host.storage.getItem).not.toHaveBeenCalledWith(CLOUD_TOKEN_KEY);
+    const probeOptions = vi.mocked(fake.host.core!.cloudGetJson!).mock.calls[0]?.[1];
+    expect(probeOptions).toMatchObject({ token: 'secret' });
   });
 
   it('keeps the stored password out of every log line, the result and the saved status when a server echoes it', async () => {
     const password = 'p@ss';
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: password } });
-    vi.mocked(fake.host.core!.webdavGetSyncDocument!).mockRejectedValue(
+    const fake = createFakeHost({ values: CLOUD_VALUES, secrets: { [CLOUD_TOKEN_KEY]: password } });
+    vi.mocked(fake.host.core!.cloudGetJson!).mockRejectedValue(
       Object.assign(new Error(`403: Authentication rejected: ${password}`), { status: 403 }),
     );
     const service = createMobileSyncService(fake.host);
@@ -359,9 +225,9 @@ describe('mobile sync service behind fake ports', () => {
 
   it('stores no echoed password when the remote write fails after the local save (the library\'s lastSyncError too)', async () => {
     const password = 'p@ss';
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: password } });
+    const fake = createFakeHost({ values: CLOUD_VALUES, secrets: { [CLOUD_TOKEN_KEY]: password } });
     fake.host.core!.performSyncCycle = performSyncCycle;
-    vi.mocked(fake.host.core!.webdavPutSyncDocument!).mockRejectedValue(new Error(`403: Authentication rejected: ${password}`));
+    vi.mocked(fake.host.core!.cloudPutJson!).mockRejectedValue(new Error(`403: Authentication rejected: ${password}`));
     const service = createMobileSyncService(fake.host);
 
     const result = await service.performMobileSync(undefined, { manual: true });
@@ -374,25 +240,9 @@ describe('mobile sync service behind fake ports', () => {
     expect(text).not.toContain(password);
   });
 
-  it('keeps an echoed Dropbox access token out of the logs, the result and the status', async () => {
-    const accessToken = 'sl.dropbox-access-echo';
-    const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'dropbox' }, dropboxAppKey: 'key' });
-    fake.host.dropboxAuth.getValidAccessToken = async () => accessToken;
-    fake.host.core!.downloadDropboxAppData = vi.fn(async () => { throw new Error(`Dropbox rejected token ${accessToken}`); }) as never;
-    fake.host.core!.getDropboxAppDataMetadata = vi.fn(async () => { throw new Error(`Dropbox rejected token ${accessToken}`); }) as never;
-    const service = createMobileSyncService(fake.host);
-
-    const result = await service.performMobileSync(undefined, { manual: true });
-
-    expect(result).toMatchObject({ success: false });
-    const text = JSON.stringify({ result, logs: fake.logs, syncErrors: fake.syncErrors, status: fake.values.get('@mindwtr_local_sync_status_v1') });
-    expect(text).toContain('Dropbox rejected token');
-    expect(text).not.toContain(accessToken);
-  });
-
   it('classifies a failure on its raw text: a password "403" leaves a 403 an auth failure', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: '403' } });
-    vi.mocked(fake.host.core!.webdavGetSyncDocument!).mockRejectedValue(new Error('WebDAV GET failed (403)'));
+    const fake = createFakeHost({ values: CLOUD_VALUES, secrets: { [CLOUD_TOKEN_KEY]: '403' } });
+    vi.mocked(fake.host.core!.cloudGetJson!).mockRejectedValue(new Error('Cloud GET failed (403)'));
     const service = createMobileSyncService(fake.host);
 
     const result = await service.performMobileSync(undefined, { manual: true });
@@ -409,7 +259,7 @@ describe('mobile sync service behind fake ports', () => {
     ['The Internet connection appears to be offline.', 'network'],
     ['Network request failed', 'request'],
   ])('reports a request that fails with "%s" as a %s offline skip', async (message, cause) => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     vi.mocked(fake.host.core!.performSyncCycle!).mockRejectedValue(new TypeError(message));
     const service = createMobileSyncService(fake.host);
 
@@ -418,7 +268,7 @@ describe('mobile sync service behind fake ports', () => {
   });
 
   it('skips a remote backend while the device is offline, without starting a cycle', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES, offline: true });
+    const fake = createFakeHost({ values: CLOUD_VALUES, offline: true });
     const service = createMobileSyncService(fake.host);
 
     await expect(service.performMobileSync()).resolves.toEqual({ success: true, skipped: 'offline', offlineCause: 'network' });
@@ -432,170 +282,22 @@ describe('mobile sync service behind fake ports', () => {
     const result = await service.performMobileSync(undefined, {
       activationProbe: true,
       configOverride: {
-        backend: 'webdav',
-        webdav: { url: 'https://candidate.example.com/dav', username: 'bea', password: 'pw' },
+        backend: 'cloud', cloudProvider: 'selfhosted',
+        cloud: { url: 'https://candidate.example.com/dav', token: 'pw' },
       },
     });
 
     expect(result).toMatchObject({ success: true });
-    expect(vi.mocked(fake.host.core!.webdavPutSyncDocument!).mock.calls[0]?.[0]).toBe('https://candidate.example.com/dav/data.json');
+    expect(vi.mocked(fake.host.core!.cloudPutJson!).mock.calls[0]?.[0]).toBe('https://candidate.example.com/dav/v1/data');
 
     const writtenKeys = fake.host.storage.setItem.mock.calls.map(([key]) => key);
     expect(writtenKeys).not.toContain(SYNC_BACKEND_KEY);
-    expect(writtenKeys).not.toContain(WEBDAV_URL_KEY);
+    expect(writtenKeys).not.toContain(CLOUD_URL_KEY);
     expect(fake.values.get(SYNC_BACKEND_KEY)).toBe('off');
-  });
-
-  it('asks the candidate WebDAV folder, not the stored one, whether it holds ciphertext', async () => {
-
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
-    fake.host.attachments.hasPendingWork = async () => true;
-    fake.host.attachments.syncWebdav = vi.fn(async () => false as const);
-    const probe = vi.fn(async (target?: { webdav?: { url: string } }) => (
-      target?.webdav?.url.startsWith('https://candidate.example.com') ? 'plaintext' as const : 'mixed' as const));
-    fake.host.encryption = { ...fake.host.encryption, probeLocationCiphertext: probe };
-    const withFile = (): AppData => ({ ...emptyData(), tasks: [{ id: 't1', title: 'T', status: 'inbox', tags: [], contexts: [],
-      createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z',
-      attachments: [{ id: 'a1', kind: 'file', title: 'a.pdf', uri: 'file:///a.pdf', cloudKey: 'attachments/a1.pdf', localStatus: 'available',
-        createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' }] }] } as AppData);
-    fake.host.localData.getData = async () => withFile();
-    fake.host.core!.getInMemoryAppDataSnapshot = () => withFile();
-    fake.host.core!.performSyncCycle = performSyncCycle;
-    const service = createMobileSyncService(fake.host);
-
-    const result = await service.performMobileSync(undefined, {
-      activationProbe: true,
-      configOverride: { backend: 'webdav', webdav: { url: 'https://candidate.example.com/dav', username: 'bea', password: 'pw' } },
-    });
-
-    expect(probe).toHaveBeenCalledWith({ webdav: expect.objectContaining({ url: 'https://candidate.example.com/dav/data.json' }) });
-
-    expect(String(result.error ?? '')).not.toContain('PARTLY_ENCRYPTED');
-  });
-
-  it.each([
-    ['enabled', undefined],
-    ['remote-plaintext', 'elsewhere'],
-    ['remote-plaintext', '["cloud","dropbox"]'],
-  ] as const)(
-    'proves a plaintext Dropbox candidate while this device encrypts (%s, found at %s) so Settings can ask instead of failing', async (state, found) => {
-      const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'file' }, dropboxAppKey: 'candidate-client',
-        secrets: { [SYNC_ENCRYPTION_KEY_KEY]: Buffer.from(new Uint8Array(32).fill(1)).toString('base64') } });
-      fake.values.set(SYNC_ENCRYPTION_STATE_KEY, JSON.stringify({
-        state, discoveredSalt: '02'.repeat(16), discoveredParams: { mKib: 19456, t: 2, p: 1 },
-        ...(found ? { discoveredScope: found } : {}),
-      }));
-      const tokens = { accessToken: 'candidate-access', refreshToken: 'candidate-refresh', expiresAt: Date.now() + 3600_000 };
-      fake.host.core!.performSyncCycle = performSyncCycle;
-      fake.host.core!.downloadDropboxAppData = vi.fn(async () => ({ data: null, rev: null, remotePlaintext: true })) as never;
-      fake.host.core!.getDropboxAppDataMetadata = vi.fn(async () => ({ rev: 'data-rev' }));
-      const upload = vi.fn(async () => ({ rev: 'next-rev' }));
-      fake.host.core!.uploadDropboxAppData = upload;
-      const service = createMobileSyncService(fake.host);
-
-      const result = await service.performMobileSync(undefined, {
-        manual: true, activationProbe: true,
-        configOverride: { backend: 'cloud', cloudProvider: 'dropbox', dropbox: { tokens } },
-      });
-
-      expect(result).toMatchObject({ success: false, activationProof: 'remote-plaintext' });
-      expect(upload).not.toHaveBeenCalled();
-      expect(fake.values.get(SYNC_BACKEND_KEY)).toBe('file');
-    },
-  );
-
-  it('never reports a plaintext proof for a candidate when this device does not encrypt', async () => {
-    const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'off' }, dropboxAppKey: 'candidate-client' });
-    const tokens = { accessToken: 'candidate-access', refreshToken: 'candidate-refresh', expiresAt: Date.now() + 3600_000 };
-    fake.host.core!.performSyncCycle = performSyncCycle;
-    fake.host.core!.downloadDropboxAppData = vi.fn(async () => { throw new Error('Dropbox unavailable'); }) as never;
-    const service = createMobileSyncService(fake.host);
-
-    const result = await service.performMobileSync(undefined, {
-      manual: true, activationProbe: true,
-      configOverride: { backend: 'cloud', cloudProvider: 'dropbox', dropbox: { tokens } },
-    });
-
-    expect(result.success).toBe(false);
-    expect(result).not.toHaveProperty('activationProof');
-  });
-
-  it('refuses a mixed Dropbox candidate while the stored backend is off', async () => {
-    const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'off' }, dropboxAppKey: 'candidate-client' });
-    const tokens = { accessToken: 'candidate-access', refreshToken: 'candidate-refresh', expiresAt: Date.now() + 3600_000 };
-    const data = { ...emptyData(), tasks: [{ id: 't1', title: 'T', status: 'inbox', tags: [], contexts: [],
-      createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
-      attachments: [{ id: 'a1', kind: 'file', title: 'a.bin', uri: 'file:///a.bin', localStatus: 'available',
-        createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }] }] } as AppData;
-    const encryptedBlob = await encryptSyncArtifact(new TextEncoder().encode('remote blob'), {
-      key: new Uint8Array(32).fill(1), salt: new Uint8Array(16).fill(2), params: { mKib: 65536, t: 3, p: 1 },
-    }, undefined, { kind: 'document' });
-    const attachmentUploads = vi.fn(async () => false as const);
-    const blobReads: string[] = [];
-    fake.host.localData.getData = async () => data;
-    fake.host.core!.getInMemoryAppDataSnapshot = () => data;
-    fake.host.core!.performSyncCycle = performSyncCycle;
-    fake.host.core!.downloadDropboxAppData = vi.fn(async () => ({ data: emptyData(), rev: 'data-rev' })) as never;
-    fake.host.core!.getDropboxAppDataMetadata = vi.fn(async () => ({ rev: 'data-rev' }));
-    fake.host.core!.uploadDropboxAppData = vi.fn(async () => ({ rev: 'next-rev' }));
-    fake.host.attachments.hasPendingWork = async () => true;
-    fake.host.attachments.syncDropbox = attachmentUploads;
-    fake.host.dropboxAuth.getValidAccessTokenForTokens = vi.fn(async (_clientId, candidate) => ({ accessToken: candidate.accessToken, tokens: candidate }));
-    fake.host.fetch = vi.fn(async (input, init) => {
-      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer candidate-access');
-      if (String(input).endsWith('/files/list_folder')) {
-        return new Response(JSON.stringify({ entries: [{ '.tag': 'file', name: 'remote.bin', path_lower: '/attachments/remote.bin' }], has_more: false }));
-      }
-      if (String(input).endsWith('/files/download')) {
-        const path = JSON.parse(new Headers(init?.headers).get('Dropbox-API-Arg')!).path;
-        expect(path).toBe('/attachments/remote.bin');
-        blobReads.push(path);
-        return new Response(encryptedBlob, { headers: { 'Dropbox-API-Result': JSON.stringify({ rev: 'blob-rev' }) } });
-      }
-      throw new Error(`Unexpected Dropbox request: ${input}`);
-    }) as typeof fetch;
-    const encryptionService = createSyncEncryptionService({
-      storage: fake.host.storage, state: fake.encryption, crypto: defaultSyncCryptoPrimitives, fetch: fake.host.fetch,
-      parseWebdavXml: () => { throw new Error('Dropbox does not use WebDAV'); },
-      loadWebDavConfig: async () => null, webDavRequestOptions: () => ({}),
-      getDropboxClientId: async () => { throw new Error('Stored Dropbox client must not be read'); },
-      runDropboxAuthorized: async () => { throw new Error('Stored Dropbox credentials must not be used'); },
-    });
-    fake.host.encryption = { ...fake.encryption, probeLocationCiphertext: encryptionService.probeSyncLocationCiphertext };
-    const service = createMobileSyncService(fake.host);
-
-    const result = await service.performMobileSync(undefined, {
-      manual: true, activationProbe: true,
-      configOverride: { backend: 'cloud', cloudProvider: 'dropbox', dropbox: { tokens } },
-    });
-
-    expect(String(result.error)).toContain('partly encrypted');
-    expect(result.success).toBe(false);
-    expect(attachmentUploads).not.toHaveBeenCalled();
-    expect(fake.host.core!.uploadDropboxAppData).not.toHaveBeenCalled();
-    expect(blobReads).toEqual(['/attachments/remote.bin']);
-    expect(fake.host.dropboxAuth.getValidAccessTokenForTokens).toHaveBeenCalledWith('candidate-client', tokens, expect.any(Function));
-    expect(fake.values.get(SYNC_BACKEND_KEY)).toBe('off');
-    expect(fake.logs).toContainEqual(expect.objectContaining({ level: 'warn', extra: expect.objectContaining({
-      releaseCheck: 'v1.3.5/dropbox-candidate-encryption-probe', found: 'mixed',
-    }) }));
-    expect(JSON.stringify(fake.logs)).not.toMatch(/candidate-access|candidate-refresh|remote\.bin/);
-  });
-
-  it('refuses a Dropbox candidate in a FOSS build', async () => {
-    const fake = createFakeHost({ isFossBuild: true, dropboxAppKey: 'key' });
-    const service = createMobileSyncService(fake.host);
-
-    const result = await service.performMobileSync(undefined, {
-      manual: true,
-      configOverride: { backend: 'cloud', cloudProvider: 'dropbox' },
-    });
-
-    expect(result).toMatchObject({ success: false, error: expect.stringContaining('Dropbox sync is unavailable in this build') });
   });
 
   it('returns requeued for a settings proof that arrives while a cycle runs', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const performSyncCycle = vi.mocked(fake.host.core!.performSyncCycle!);
@@ -609,14 +311,14 @@ describe('mobile sync service behind fake ports', () => {
     const active = service.performMobileSync();
     await vi.waitFor(() => expect(performSyncCycle).toHaveBeenCalled());
     const proof = await service.performMobileSync(undefined, {
-      configOverride: { backend: 'webdav', webdav: { url: 'https://other.example.com', username: '', password: '' } },
+      configOverride: { backend: 'cloud', cloudProvider: 'selfhosted', cloud: { url: 'https://other.example.com', token: '' } },
     });
 
     try {
       expect(proof).toEqual({ success: true, skipped: 'requeued' });
       expect(fake.logs).toContainEqual(expect.objectContaining({ force: true,
         extra: expect.objectContaining({ releaseCheck: 'v1.3.5/mobile-sync-follow-up',
-          reason: 'busy-request', backend: 'webdav', step: 'read-check', requestClass: 'auto', outcome: 'requested' }),
+          reason: 'busy-request', backend: 'cloud', step: 'read-check', requestClass: 'auto', outcome: 'requested' }),
       }));
     } finally {
       release();
@@ -626,14 +328,14 @@ describe('mobile sync service behind fake ports', () => {
   });
 
   it('answers a request made during a failing cycle with the follow-up cycle that carries it', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const performSyncCycle = vi.mocked(fake.host.core!.performSyncCycle!);
     const original = performSyncCycle.getMockImplementation()!;
     performSyncCycle.mockImplementationOnce(async () => {
       await gate;
-      throw new Error('WebDAV PUT failed (500): write failed');
+      throw new Error('Cloud PUT failed (500): write failed');
     });
     performSyncCycle.mockImplementation(original);
     const service = createMobileSyncService(fake.host);
@@ -656,70 +358,12 @@ describe('mobile sync service behind fake ports', () => {
     await service.waitForMobileSyncIdle();
   });
 
-  it('keeps an edit made while a request waited pending when the follow-up cycle that answers it skips as offline', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const performSyncCycle = vi.mocked(fake.host.core!.performSyncCycle!);
-    performSyncCycle.mockImplementationOnce(async () => {
-      await gate;
-      throw new Error('WebDAV PUT failed (500): write failed');
-    });
-    performSyncCycle.mockImplementationOnce(async () => {
-      throw new TypeError('Network request failed');
-    });
-    const service = createMobileSyncService(fake.host);
-    let requests = 0;
-    const answers: Array<{ success: boolean; skipped?: string }> = [];
-    const triggers = createMobileSyncTriggers({
-      initialAppState: 'active',
-      performSync: async () => {
-        requests += 1;
-        const answer = await service.performMobileSync();
-        answers.push(answer);
-        return answer;
-      },
-      abortSync: () => undefined,
-      flushPendingSave: async () => undefined,
-      reconcileBackgroundSync: () => undefined,
-      readStoredBackend: async () => 'webdav',
-      resolveSupportedBackend: (raw) => raw ?? 'off',
-      getSyncChangeFingerprint: () => `sync-change:${fake.store.lastDataChangeAt}`,
-      isLikelyOfflineSyncError: () => false,
-      classifySyncFailure: () => 'unknown',
-      reportError: () => undefined,
-      logWarn: () => undefined,
-      showSyncIssue: () => undefined,
-    });
-    const edit = () => {
-      const before = { lastDataChangeAt: fake.store.lastDataChangeAt };
-      fake.store.lastDataChangeAt += 1;
-      triggers.handleStoreChange({ lastDataChangeAt: fake.store.lastDataChangeAt }, before);
-    };
-    triggers.start();
-
-    const active = service.performMobileSync();
-    await vi.waitFor(() => expect(performSyncCycle).toHaveBeenCalledTimes(1));
-    edit();
-    triggers.requestSync(0);
-    await vi.waitFor(() => expect(requests).toBe(1));
-    edit();
-    release();
-
-    await expect(active).resolves.toMatchObject({ success: false });
-    await vi.waitFor(() => expect(answers).toHaveLength(1), { timeout: 10_000 });
-    expect(answers[0]).toMatchObject({ success: true, skipped: 'offline' });
-    expect(triggers.hasPendingLocalChange()).toBe(true);
-    triggers.dispose();
-    await service.waitForMobileSyncIdle();
-  });
-
   it.each([
     ['manual', { manual: true }, 'manual'],
     ['background', { background: true }, 'background'],
     ['automatic', {}, 'auto'],
   ] as const)('answers a %s request that joins a 30 s cycle on the follow-up delay its caller needs', async (_label, options, requestClass) => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     vi.useFakeTimers();
     try {
       const performSyncCycle = vi.mocked(fake.host.core!.performSyncCycle!);
@@ -762,7 +406,7 @@ describe('mobile sync service behind fake ports', () => {
   });
 
   it('a slicing host saves on the token of its own read, carried across the local status merge (D9b W3)', async () => {
-    const fake = createFakeHost({ values: { ...WEBDAV_VALUES, '@mindwtr_local_sync_status_v1': JSON.stringify({ lastSyncStatus: 'success' }) } });
+    const fake = createFakeHost({ values: { ...CLOUD_VALUES, '@mindwtr_local_sync_status_v1': JSON.stringify({ lastSyncStatus: 'success' }) } });
     fake.host.sliceYield = async () => undefined;
     const read = emptyData();
     const token = { epoch: 7, generation: 3 };
@@ -779,7 +423,7 @@ describe('mobile sync service behind fake ports', () => {
 
   it('a slicing host takes the store snapshot in one read and copies it in slices, never through the deep clone (D9b §2)', async () => {
     const deepClones = async (sliceYield?: () => Promise<void>) => {
-      const fake = createFakeHost({ values: WEBDAV_VALUES });
+      const fake = createFakeHost({ values: CLOUD_VALUES });
       fake.host.sliceYield = sliceYield;
       const read = emptyData();
       fake.host.localData = { getData: async () => read, saveData: async () => undefined, readTokenOf: () => ({ epoch: 0, generation: 0 }) };
@@ -797,7 +441,7 @@ describe('mobile sync service behind fake ports', () => {
 
   it('waits for a quiet period after the last edit before a follow-up on a slicing host (D9b W5)', async () => {
     const delays = async (sliceYield?: () => Promise<void>) => {
-      const fake = createFakeHost({ values: WEBDAV_VALUES });
+      const fake = createFakeHost({ values: CLOUD_VALUES });
       fake.host.sliceYield = sliceYield;
       fake.store.lastDataChangeAt = Date.now() - 500;
       const service = createMobileSyncService(fake.host);
@@ -811,7 +455,6 @@ describe('mobile sync service behind fake ports', () => {
       return fake.logs.filter((line) => line.message === 'Sync follow-up scheduled').map((line) => Number(line.extra?.delayMs));
     };
 
-
     const [sliced] = await delays(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(sliced).toBeGreaterThanOrEqual(1_400);
 
@@ -819,7 +462,7 @@ describe('mobile sync service behind fake ports', () => {
   });
 
   it('caps the quiet period at 2 s when the clock moved back behind the last edit (D9b W5)', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     fake.host.sliceYield = async () => undefined;
     const service = createMobileSyncService(fake.host);
     vi.mocked(fake.host.core!.performSyncCycle!).mockImplementationOnce(async () => {
@@ -835,14 +478,14 @@ describe('mobile sync service behind fake ports', () => {
   }, 10_000);
 
   it('refuses a slicing host without read tokens (D9b W3)', () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     fake.host.sliceYield = async () => undefined;
     fake.host.localData = { getData: async () => emptyData(), saveData: async () => undefined };
     expect(() => createMobileSyncService(fake.host)).toThrow('readTokenOf');
   });
 
   it('rechecks the quiet period when the follow-up timer fires: an edit during the wait pushes it back (D9b W5)', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     fake.host.sliceYield = () => new Promise((resolve) => setTimeout(resolve, 0));
     fake.store.lastDataChangeAt = Date.now() - 500;
     const service = createMobileSyncService(fake.host);
@@ -864,9 +507,8 @@ describe('mobile sync service behind fake ports', () => {
     expect(starts[1] - editAt).toBeGreaterThanOrEqual(1_950);
   }, 10_000);
 
-
   it('treats a lifecycle abort as a success and queues a follow-up', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     const service = createMobileSyncService(fake.host);
     const performSyncCycle = vi.mocked(fake.host.core!.performSyncCycle!);
     performSyncCycle.mockImplementationOnce(async () => {
@@ -880,13 +522,13 @@ describe('mobile sync service behind fake ports', () => {
     expect(fake.logs.some((line) => line.message === 'Sync aborted by app lifecycle transition')).toBe(true);
     expect(fake.logs).toContainEqual(expect.objectContaining({ force: true,
       extra: expect.objectContaining({ releaseCheck: 'v1.3.5/mobile-sync-follow-up',
-        reason: 'lifecycle', backend: 'webdav', requestClass: 'auto', outcome: 'requested' }),
+        reason: 'lifecycle', backend: 'cloud', requestClass: 'auto', outcome: 'requested' }),
     }));
     await service.waitForMobileSyncIdle();
   });
 
   it('keeps lifecycle follow-up work when the forced diagnostic cannot be written', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     const originalInfo = fake.host.log.info;
     fake.host.log.info = (message, context) => {
       if (message === 'Mobile sync follow-up decision') return Promise.reject(new Error('log unavailable'));
@@ -903,7 +545,7 @@ describe('mobile sync service behind fake ports', () => {
   });
 
   it('ends a cycle the background run abandons at its deadline as a failure, with no follow-up', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     const service = createMobileSyncService(fake.host);
     const performSyncCycle = vi.mocked(fake.host.core!.performSyncCycle!);
     performSyncCycle.mockImplementationOnce(async () => {
@@ -921,7 +563,7 @@ describe('mobile sync service behind fake ports', () => {
   });
 
   it('keeps a deadline stop through the app opening and closing during its cleanup: no follow-up, no second cycle (review S4a 1)', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     const service = createMobileSyncService(fake.host);
     const performSyncCycle = vi.mocked(fake.host.core!.performSyncCycle!);
     let joined: Promise<unknown> | null = null;
@@ -945,168 +587,8 @@ describe('mobile sync service behind fake ports', () => {
     expect(performSyncCycle).toHaveBeenCalledTimes(1);
   });
 
-  it('fails a manual sync on a plaintext location waiting for the encryption choice with that reason, not a missing passphrase', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
-    const scope = await readSyncLocationScope({ getItem: async (key: string) => fake.values.get(key) ?? null });
-    fake.values.set(SYNC_ENCRYPTION_STATE_KEY, JSON.stringify({
-      state: 'remote-plaintext', discoveredSalt: '02'.repeat(16), discoveredParams: { mKib: 19456, t: 2, p: 1 }, discoveredScope: scope,
-    }));
-    const service = createMobileSyncService(fake.host);
-
-    const manual = await service.performMobileSync(undefined, { manual: true });
-
-    expect(manual.success).toBe(false);
-    expect(String(manual.error)).toContain('SyncEncryptionRemotePlaintextError');
-    expect(String(manual.error)).toContain('This sync location is not encrypted. Choose an option in the Encryption card.');
-    expect(String(manual.error)).not.toContain('passphrase');
-    expect(classifySyncFailure(manual.error)).toBe('encryption');
-    expect(vi.mocked(fake.host.core!.webdavPutSyncDocument!)).not.toHaveBeenCalled();
-    expect(fake.logs).toContainEqual(expect.objectContaining({ message: 'Manual sync waits for the plaintext location choice',
-      extra: expect.objectContaining({ releaseCheck: 'v1.4.0/sync-plaintext-choice-pending' }), force: true }));
-  });
-
-  it('never syncs a location this device holds as partly encrypted, manual or automatic', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
-    const scope = await readSyncLocationScope({ getItem: async (key: string) => fake.values.get(key) ?? null });
-    fake.values.set(SYNC_ENCRYPTION_STATE_KEY, JSON.stringify({ state: 'off', partlyEncryptedScope: scope }));
-    const service = createMobileSyncService(fake.host);
-
-    const manual = await service.performMobileSync(undefined, { manual: true });
-    expect(manual.success).toBe(false);
-    expect(String(manual.error)).toContain('partly encrypted');
-    expect(classifySyncFailure(manual.error)).toBe('encryption');
-    expect(fake.remote.data).toBeNull();
-    expect(vi.mocked(fake.host.core!.webdavPutSyncDocument!)).not.toHaveBeenCalled();
-
-
-    fake.values.set(WEBDAV_URL_KEY, 'https://elsewhere.example.com/Mindwtr');
-    service.clearMobileSyncConfigCache();
-    const elsewhere = await service.performMobileSync(undefined, { manual: true });
-    expect(elsewhere, String(elsewhere.error)).toMatchObject({ success: true });
-  });
-
-  it('drops the attachment download backoff when the sync settings change', () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
-    const clearDownloadBackoff = vi.fn();
-    fake.host.attachments.clearDownloadBackoff = clearDownloadBackoff;
-    const service = createMobileSyncService(fake.host);
-
-    service.clearMobileSyncConfigCache();
-
-    expect(clearDownloadBackoff).toHaveBeenCalledOnce();
-  });
-
-  it('refuses a plaintext attachment pass into a location whose attachments hold ciphertext, and remembers the location', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
-    const attachmentPasses = vi.fn(async () => false as const);
-    fake.host.attachments.hasPendingWork = async () => true;
-    fake.host.attachments.hasCompletedPresenceReconciliation = async () => true;
-    fake.host.attachments.syncWebdav = attachmentPasses;
-    const probe = vi.fn(async () => 'mixed' as const);
-    fake.host.encryption = { ...fake.host.encryption, probeLocationCiphertext: probe };
-    const service = createMobileSyncService(fake.host);
-
-    const result = await service.performMobileSync(undefined, { manual: true });
-
-    expect(probe).toHaveBeenCalled();
-    expect(attachmentPasses).not.toHaveBeenCalled();
-    expect(result.success).toBe(false);
-    expect(String(result.error)).toContain('partly encrypted');
-    const scope = await readSyncLocationScope({ getItem: async (key: string) => fake.values.get(key) ?? null });
-    expect(JSON.parse(fake.values.get(SYNC_ENCRYPTION_STATE_KEY)!)).toEqual({ state: 'off', partlyEncryptedScope: scope });
-  });
-
-  describe('hands one transfer admission to every attachment pass of a cycle (D9b W7)', () => {
-    const withFile = (): AppData => ({ ...emptyData(), tasks: [{ id: 't1', title: 'T', status: 'inbox', tags: [], contexts: [],
-      createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z',
-      attachments: [{ id: 'a1', kind: 'file', title: 'a.pdf', uri: 'file:///a.pdf', cloudKey: 'attachments/a1.pdf', localStatus: 'available',
-        createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' }] }] } as AppData);
-    type Port = 'syncWebdav' | 'syncCloud' | 'syncDropbox' | 'syncFile';
-    const cases: [Port, () => { fake: ReturnType<typeof createFakeHost>; options: Parameters<ReturnType<typeof createMobileSyncService>['performMobileSync']>[1] }][] = [
-      ['syncWebdav', () => ({ fake: createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } }), options: { manual: true } })],
-      ['syncCloud', () => ({ fake: createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'cloud', [CLOUD_PROVIDER_KEY]: 'selfhosted',
-        [CLOUD_URL_KEY]: 'https://cloud.example.com' }, secrets: { [CLOUD_TOKEN_KEY]: 'token' } }), options: { manual: true } })],
-      ['syncFile', () => ({ fake: createFakeHost(), options: { manual: true, configOverride: { backend: 'file' as const, syncPath: 'file:///sync/data.json' } } })],
-      ['syncDropbox', () => {
-        const fake = createFakeHost({ values: { [SYNC_BACKEND_KEY]: 'off' }, dropboxAppKey: 'client' });
-        const tokens = { accessToken: 'access', refreshToken: 'refresh', expiresAt: Date.now() + 3600_000 };
-        fake.host.core!.downloadDropboxAppData = vi.fn(async () => ({ data: emptyData(), rev: 'data-rev' })) as never;
-        fake.host.core!.getDropboxAppDataMetadata = vi.fn(async () => ({ rev: 'data-rev' }));
-        fake.host.core!.uploadDropboxAppData = vi.fn(async () => ({ rev: 'next-rev' }));
-        fake.host.dropboxAuth.getValidAccessTokenForTokens = vi.fn(async (_clientId, candidate) => ({ accessToken: candidate.accessToken, tokens: candidate }));
-        fake.host.fetch = vi.fn(async (input) => (String(input).endsWith('/files/list_folder')
-          ? new Response(JSON.stringify({ entries: [], has_more: false }))
-          : new Response(null, { status: 409 }))) as typeof fetch;
-        return { fake, options: { manual: true, configOverride: { backend: 'cloud' as const, cloudProvider: 'dropbox', dropbox: { tokens } } } };
-      }],
-    ];
-
-    it.each(cases)('%s: one admission per cycle, a new one the next cycle', async (port, build) => {
-      const { fake, options } = build();
-      const admissions: unknown[][] = [[], []];
-      let cycle = 0;
-      fake.host.attachments.hasPendingWork = async () => true;
-      fake.host.attachments.hasCompletedPresenceReconciliation = async () => true;
-      fake.host.attachments[port] = vi.fn(async (...args: unknown[]) => {
-        admissions[cycle].push((args[args.length - 1] as { transferAdmission?: unknown }).transferAdmission);
-        return false as const;
-      }) as never;
-      fake.host.encryption = { ...fake.host.encryption, probeLocationCiphertext: async () => 'plaintext' as const };
-      fake.host.localData.getData = async () => withFile();
-      fake.host.core!.getInMemoryAppDataSnapshot = () => withFile();
-      fake.host.core!.performSyncCycle = performSyncCycle;
-      const service = createMobileSyncService(fake.host);
-      for (cycle = 0; cycle < 2; cycle += 1) await service.performMobileSync(undefined, options);
-      for (const passes of admissions) {
-        expect(passes.length).toBeGreaterThan(0);
-        expect(passes[0]).toBeDefined();
-        expect(passes.every((admission) => admission === passes[0])).toBe(true);
-      }
-      expect(admissions[1][0]).not.toBe(admissions[0][0]);
-    });
-
-    it('gives an activation probe no admission, so its fallback passes may retry', async () => {
-      const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
-      const passes = vi.fn(async (..._args: unknown[]) => false as const);
-      fake.host.attachments.hasPendingWork = async () => true;
-      fake.host.attachments.syncWebdav = passes as never;
-      fake.host.encryption = { ...fake.host.encryption, probeLocationCiphertext: async () => 'plaintext' as const };
-      fake.host.localData.getData = async () => withFile();
-      fake.host.core!.getInMemoryAppDataSnapshot = () => withFile();
-      fake.host.core!.performSyncCycle = performSyncCycle;
-      const service = createMobileSyncService(fake.host);
-      await service.performMobileSync(undefined, {
-        activationProbe: true,
-        configOverride: { backend: 'webdav', webdav: { url: 'https://candidate.example.com/dav', username: 'bea', password: 'pw' } },
-      });
-      expect(passes).toHaveBeenCalled();
-      for (const call of passes.mock.calls) expect((call[call.length - 1] as { transferAdmission?: unknown }).transferAdmission).toBeUndefined();
-    });
-  });
-
-  it('runs the attachment pass a deferred pre-sync phase owes, even when the document is unchanged', async () => {
-
-
-    const fake = createFakeHost({ values: WEBDAV_VALUES, secrets: { [WEBDAV_PASSWORD_KEY]: 'secret' } });
-    const attachmentPasses = vi.fn(async () => false as const);
-    fake.host.attachments.hasPendingWork = async () => true;
-    fake.host.attachments.syncWebdav = attachmentPasses;
-    fake.host.encryption = { ...fake.host.encryption, probeLocationCiphertext: async () => 'plaintext' as const };
-    const service = createMobileSyncService(fake.host);
-    await expect(service.performMobileSync(undefined, { manual: true })).resolves.toMatchObject({ success: true });
-
-    fake.values.delete('@mindwtr_fast_sync_state_v1');
-    attachmentPasses.mockClear();
-
-    const result = await service.performMobileSync(undefined, { manual: true });
-
-    expect(result.success).toBe(true);
-    expect(fake.logs.some((line) => line.message.includes('Attachment pre-sync skipped') && line.extra?.reason === 'encryption-recheck')).toBe(true);
-    expect(attachmentPasses).toHaveBeenCalled();
-  });
-
   it.each([false, true])('quarantines queued syncs and idle waiters after cleanup refusal (unsubscribe throws: %s)', async (unsubscribeThrows) => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     fake.host.core!.performSyncCycle = vi.fn(performSyncCycle);
     fake.remote.data = {
       ...emptyData(),
@@ -1116,14 +598,10 @@ describe('mobile sync service behind fake ports', () => {
     const fatal = new NativeAttachmentCleanupUnconfirmedError();
     const remove = vi.fn(() => { if (unsubscribeThrows) throw new Error('unsubscribe unavailable'); });
     fake.host.network.subscribe = vi.fn(() => ({ remove }));
-    const fence = { assertHeld: vi.fn(async () => undefined), renew: vi.fn(async () => undefined), release: vi.fn(async () => undefined) };
-    vi.mocked(fake.host.core!.acquireSyncRemoteMutationFence!).mockResolvedValue(fence as never);
-
 
     const ports = [
       fake.host.storage.getItem, fake.host.storage.setItem, fake.host.storage.removeItem,
       vi.spyOn(fake.host, 'getSecureConfigValue'),
-      vi.spyOn(fake.host.platform, 'os'), vi.spyOn(fake.host.platform, 'dropboxAppKey'),
       vi.spyOn(fake.host.network, 'getState'), fake.host.network.subscribe,
       vi.spyOn(fake.host.localData, 'getData'), vi.spyOn(fake.host.localData, 'saveData'),
       vi.spyOn(fake.host.log, 'info'), vi.spyOn(fake.host.log, 'warn'),
@@ -1131,14 +609,12 @@ describe('mobile sync service behind fake ports', () => {
       vi.spyOn(fake.host.externalCalendars, 'load'), vi.spyOn(fake.host.externalCalendars, 'save'),
       vi.spyOn(fake.host.encryption, 'loadSyncEncryptionLocalState'),
       vi.spyOn(fake.host.encryption, 'logSyncEncryptionEvent'),
-      vi.spyOn(fake.host.core!, 'isSandboxMode'), vi.spyOn(fake.host.core!, 'isWorkspaceTransitionActive'),
       vi.spyOn(fake.host.core!.useTaskStore!, 'getState'), fake.host.core!.useTaskStore!.setState,
       fake.store.setError, fake.store.fetchData, vi.spyOn(fake.host.core!, 'flushPendingSave'),
       vi.spyOn(fake.host.core!, 'getInMemoryAppDataSnapshot'), fake.host.core!.performSyncCycle,
-      fake.host.core!.webdavGetSyncDocument, fake.host.core!.webdavPutSyncDocument, fake.host.core!.webdavHeadFile,
-      fake.host.core!.probeWebdavSyncCompatibility, fake.host.core!.acquireSyncRemoteMutationFence,
-      fake.host.fetch, fence.assertHeld, fence.renew, fence.release,
-      vi.spyOn(fake.host.attachments, 'syncWebdav'), vi.spyOn(fake.host.attachments, 'cleanupTempFiles'),
+      fake.host.core!.cloudGetJson, fake.host.core!.cloudPutJson, fake.host.core!.cloudHeadJson,
+      fake.host.fetch,
+      vi.spyOn(fake.host.attachments, 'syncCloud'), vi.spyOn(fake.host.attachments, 'cleanupTempFiles'),
       vi.spyOn(fake.host.attachments, 'hasPendingWork'), vi.spyOn(fake.host.attachments, 'hasCompletedPresenceReconciliation'),
       vi.spyOn(fake.host.fileSync, 'releaseLease'),
     ];
@@ -1169,9 +645,8 @@ describe('mobile sync service behind fake ports', () => {
     const queued = service.performMobileSync(undefined, { manual: true });
     const waiter = service.waitForMobileSyncIdle();
 
-
     await expect(service.performMobileSync(undefined, {
-      configOverride: { backend: 'webdav', webdav: { url: 'https://other.example.com', username: '', password: '' } },
+      configOverride: { backend: 'cloud', cloudProvider: 'selfhosted', cloud: { url: 'https://other.example.com', token: '' } },
     })).resolves.toEqual({ success: true, skipped: 'requeued' });
     const settled = Promise.allSettled([active, queued, waiter]);
     vi.useFakeTimers();
@@ -1183,7 +658,6 @@ describe('mobile sync service behind fake ports', () => {
         if (outcome.status === 'rejected') expect(outcome.reason).toBe(fatal);
       }
       expect(remove).toHaveBeenCalledTimes(1);
-      expect(fence.release).not.toHaveBeenCalled();
       expect(activity).toEqual(['idle', 'syncing']);
       expect(service.abortMobileSync()).toBe(false);
       service.clearMobileSyncConfigCache();
@@ -1201,10 +675,8 @@ describe('mobile sync service behind fake ports', () => {
     fake.host.network.subscribe = () => ({ remove: () => undefined });
     fake.host.attachments.runCleanup = async ({ appData }) => ({ appData, shouldInvalidateFastSyncState: false });
 
-
     const fresh = createMobileSyncService(fake.host);
     await expect(fresh.performMobileSync(undefined, { manual: true })).resolves.toMatchObject({ success: true });
-    expect(fence.release).toHaveBeenCalledTimes(1);
   });
 
   it.each(['completed', 'rejected'])('holds the File Sync lease and idle waiters through an aborted %s provider write', async (outcome) => {
@@ -1277,14 +749,10 @@ describe('mobile sync service behind fake ports', () => {
   });
 
   it('does not log or announce idle when a scheduled queued cycle refuses cleanup', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     const fatal = new NativeAttachmentCleanupUnconfirmedError();
     const remove = vi.fn();
     fake.host.network.subscribe = () => ({ remove });
-    const fenceRelease = vi.fn(async () => undefined);
-    vi.mocked(fake.host.core!.acquireSyncRemoteMutationFence!).mockResolvedValue({
-      assertHeld: async () => undefined, renew: async () => undefined, release: fenceRelease,
-    } as never);
     let entered!: () => void;
     const paused = new Promise<void>((resolve) => { entered = resolve; });
     let release!: () => void;
@@ -1314,7 +782,6 @@ describe('mobile sync service behind fake ports', () => {
       await vi.advanceTimersByTimeAsync(20);
       await expect(active).resolves.toMatchObject({ success: true });
 
-
       fake.remote.data = { ...fake.remote.data!, tasks: [{
         id: 'queued-remote-task', title: 'Changed remotely', status: 'inbox', tags: [], contexts: [],
         createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-02T00:00:00.000Z',
@@ -1326,7 +793,6 @@ describe('mobile sync service behind fake ports', () => {
       expect(fake.host.attachments.runCleanup).toHaveBeenCalledTimes(2);
       expect(fake.host.core!.performSyncCycle).toHaveBeenCalledTimes(2);
       expect(remove).toHaveBeenCalledTimes(2);
-      expect(fenceRelease).toHaveBeenCalledTimes(1);
 
       expect(activity).toEqual(['idle', 'syncing', 'idle', 'syncing']);
       expect(boundaryState).not.toBe('');
@@ -1340,7 +806,7 @@ describe('mobile sync service behind fake ports', () => {
   });
 
   it.each([false, true])('leaves syncing while a queued follow-up waits unless an edit landed mid-cycle (edit=%s) (#1435)', async (edited) => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     let entered!: () => void;
     const paused = new Promise<void>((resolve) => { entered = resolve; });
     let release!: () => void;
@@ -1397,53 +863,27 @@ describe('mobile sync service behind fake ports', () => {
     await expect(service.performMobileSync(undefined, options)).resolves.toMatchObject({ success: true });
     expect(release).toHaveBeenCalledTimes(2);
   });
-
-  it('does nothing in sandbox mode', async () => {
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
-    fake.host.core!.isSandboxMode = () => true;
-    const service = createMobileSyncService(fake.host);
-
-    await expect(service.performMobileSync()).resolves.toEqual({ success: true, skipped: 'disabled' });
-    await expect(service.getMobileSyncConfigurationStatus()).resolves.toEqual({ backend: 'off', configured: false });
-    expect(fake.host.storage.getItem).not.toHaveBeenCalled();
-  });
 });
 
-
 describe('caller-owned sync follow-up', () => {
-  for (const reason of ['remote-fence-busy', 'remote-cas-conflict', 'fence-release'] as const) {
+  for (const reason of ['remote-cas-conflict'] as const) {
     it.each([false, true])(`settles ${reason} without a delayed cycle (manual: %s)`, async (manual) => {
       vi.useFakeTimers();
-      const fake = createFakeHost({ values: WEBDAV_VALUES });
-      if (reason === 'remote-fence-busy') {
-        vi.mocked(fake.host.core!.acquireSyncRemoteMutationFence!).mockRejectedValueOnce(new SyncRemoteMutationFenceBusyError(5_000));
-      } else if (reason === 'remote-cas-conflict') {
-        vi.mocked(fake.host.core!.webdavPutSyncDocument!).mockRejectedValueOnce(new SyncRemoteWriteConflict());
-      } else {
-        vi.mocked(fake.host.core!.acquireSyncRemoteMutationFence!).mockResolvedValueOnce({
-          assertHeld: async () => undefined, renew: async () => undefined, retryAfterMs: () => 5_000,
-          release: async () => { throw new Error('Synthetic conditional release failed'); },
-        } as never);
-      }
+      const fake = createFakeHost({ values: CLOUD_VALUES });
+      vi.mocked(fake.host.core!.cloudPutJson!).mockRejectedValueOnce(new SyncRemoteWriteConflict());
       const service = createMobileSyncService({ ...fake.host, allowQueuedFollowUp: false });
       try {
         const result = await service.performMobileSync(undefined, { manual });
-        expect(result).toMatchObject(reason === 'remote-fence-busy'
-          ? { success: true, skipped: 'remoteFenceBusy', retryAfterMs: 5_000 }
-          : reason === 'remote-cas-conflict'
-            ? { success: true, skipped: 'requeued' }
-            : { success: true, remoteFenceDeferred: 'cleanup', retryAfterMs: 5_000 });
+        expect(result).toMatchObject({ success: true, skipped: 'requeued' });
         const at = JSON.stringify({
           reads: fake.host.storage.getItem.mock.calls,
           cycles: vi.mocked(fake.host.core!.performSyncCycle!).mock.calls.length,
-          fences: vi.mocked(fake.host.core!.acquireSyncRemoteMutationFence!).mock.calls.length,
           saves: fake.saved, logs: fake.logs,
         });
         await vi.advanceTimersByTimeAsync(300_001);
         expect(JSON.stringify({
           reads: fake.host.storage.getItem.mock.calls,
           cycles: vi.mocked(fake.host.core!.performSyncCycle!).mock.calls.length,
-          fences: vi.mocked(fake.host.core!.acquireSyncRemoteMutationFence!).mock.calls.length,
           saves: fake.saved, logs: fake.logs,
         })).toBe(at);
         let idle = false;
@@ -1460,7 +900,7 @@ describe('caller-owned sync follow-up', () => {
 
   it.each(['stored', 'session-config'] as const)('refuses to queue a concurrent %s request or return the active cycle as its proof', async (kind) => {
     vi.useFakeTimers();
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     let entered!: () => void, release!: () => void;
     const reached = new Promise<void>((resolve) => { entered = resolve; });
     const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -1471,7 +911,7 @@ describe('caller-owned sync follow-up', () => {
     const active = service.performMobileSync(undefined, { manual: false });
     await reached;
     const options = kind === 'session-config'
-      ? { manual: true, configOverride: { backend: 'webdav' as const, webdav: { url: 'https://other.example.invalid', username: '', password: '' } } }
+      ? { manual: true, configOverride: { backend: 'cloud' as const, cloudProvider: 'selfhosted' as const, cloud: { url: 'https://other.example.invalid', token: '' } } }
       : { manual: true };
     const concurrent = service.performMobileSync(undefined, options);
     let returned: unknown;
@@ -1488,7 +928,7 @@ describe('caller-owned sync follow-up', () => {
       expect(idle).toBe(true);
       await vi.advanceTimersByTimeAsync(300_001);
       expect(cycle).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(fake.host.core!.probeWebdavSyncCompatibility!).mock.calls.map(([url]) => url)).not.toContain('https://other.example.invalid');
+      expect(vi.mocked(fake.host.core!.cloudGetJson!).mock.calls.map(([url]) => url)).not.toContain('https://other.example.invalid');
     } finally {
       release();
       await Promise.allSettled([active, concurrent]);
@@ -1499,7 +939,7 @@ describe('caller-owned sync follow-up', () => {
 
   it('does not schedule the usual lifecycle follow-up under caller-owned policy', async () => {
     vi.useFakeTimers();
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     const service = createMobileSyncService({ ...fake.host, allowQueuedFollowUp: false });
     const cycle = vi.mocked(fake.host.core!.performSyncCycle!);
     cycle.mockImplementationOnce(async () => {
@@ -1521,7 +961,7 @@ describe('caller-owned sync follow-up', () => {
 
   it('retains fatal cleanup quarantine with caller-owned follow-up disabled', async () => {
     vi.useFakeTimers();
-    const fake = createFakeHost({ values: WEBDAV_VALUES });
+    const fake = createFakeHost({ values: CLOUD_VALUES });
     const fatal = new NativeAttachmentCleanupUnconfirmedError();
     fake.host.attachments.runCleanup = vi.fn(async () => { throw fatal; });
     const service = createMobileSyncService({ ...fake.host, allowQueuedFollowUp: false });

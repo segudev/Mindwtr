@@ -29,16 +29,13 @@ type PersonSyncSchemaFixture = {
 
 const schema = schemaFixture as PersonSyncSchemaFixture;
 
-export const PERSON_SYNC_SCHEMA_VERSION = schema.schemaVersion;
 export const PERSON_SYNC_FIELD_SCHEMA: readonly PersonSyncFieldSpec[] = schema.fields;
 export const PERSON_SYNC_SCHEMA_FIXTURE: Person = schema.fixture;
-
 
 const PERSON_SQLITE_COLUMN_ENTRIES = deriveSqliteColumnEntries(PERSON_SYNC_FIELD_SCHEMA, 'person-sync-schema');
 
 export const PERSON_SQLITE_COLUMNS: readonly string[] = sqliteColumnsFromEntries(PERSON_SQLITE_COLUMN_ENTRIES);
 export const PERSON_SQLITE_MIGRATION_COLUMNS = sqliteMigrationColumnsFromEntries(PERSON_SQLITE_COLUMN_ENTRIES, 'people');
-
 
 const personColumnValues = (person: Person, nowIso: string): Record<string, unknown> => {
     const createdAt = person.createdAt ?? person.updatedAt ?? nowIso;

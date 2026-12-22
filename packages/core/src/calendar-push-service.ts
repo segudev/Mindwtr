@@ -23,7 +23,7 @@ export const CALENDAR_PUSH_COLOR_KEY = 'mindwtr:calendar-push-sync:color';
 export const CALENDAR_PUSH_INCLUDE_START_DATES_KEY = 'mindwtr:calendar-push-sync:include-start-dates';
 
 export const CALENDAR_PUSH_PENDING_KEY = 'mindwtr:calendar-push-sync:pending-calendar';
-export const CALENDAR_PUSH_CREATION_INTENT_KEY = 'mindwtr:calendar-push-sync:creation-intent';
+
 export type CalendarPushDeleteExpectation = { calendarId: string | null };
 export class CalendarPushOwnershipChangedError extends Error {}
 const MANAGED_CALENDAR_TITLE = 'Mindwtr';
@@ -940,7 +940,7 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         getCalendarPushTargetCalendarId,
         setCalendarPushTargetCalendarId,
         getCalendarPushColor,
-        setCalendarPushColor,
+
         getCalendarPushIncludeStartDates,
         setCalendarPushIncludeStartDates,
         requestCalendarWritePermission,
@@ -951,7 +951,7 @@ export function createCalendarPushService(host: CalendarPushServiceHost) {
         deleteMindwtrCalendar,
         runFullCalendarSync,
         runPartialCalendarSync,
-        scheduleSyncDebounced,
+
         startCalendarPushSync,
         stopCalendarPushSync,
     };

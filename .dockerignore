@@ -23,10 +23,7 @@ node_modules
 
 apps/**/dist
 apps/**/build
-apps/**/.expo
-apps/**/.expo-shared
 apps/**/android
-apps/**/ios
 
 apps/desktop/src-tauri/target
 target

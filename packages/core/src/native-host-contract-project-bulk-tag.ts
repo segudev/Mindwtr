@@ -1,7 +1,6 @@
-import {  readTasksAddTagEnvelope, referenceTasksAddTagAuthorityMatches,
+import {
     type NativeReferenceTasksAddTagPrepared, type NativeReferenceTasksAddTagResult } from './native-host-contract-reference-bulk-tag';
 import type { NativeProjectTasksMoveParams } from './native-host-contract-project-bulk-status';
-import { referenceBatchModules } from './store-reference-batch-modules';
 
 export type NativeProjectTasksAddTagRequest = { requestId: string; source: 'project'; taskIds: string[];
     taskRevisions: Record<string, string>; tag: string; params: NativeProjectTasksMoveParams };
@@ -11,9 +10,3 @@ export type NativeProjectTasksAddTagEnvelope = { request: NativeProjectTasksAddT
 export type NativeProjectTasksAddTagPreparation = { kind: 'noop'; result: { count: 0; changed: false } }
     | { kind: 'prepared'; prepared: NativeProjectTasksAddTagPrepared };
 
-referenceBatchModules.projectAddTag = (input) => {
-    const prepared = input as NativeProjectTasksAddTagPrepared;
-    return { validateEnvelope: () => Boolean(readTasksAddTagEnvelope({ request: prepared.request, prepared }, 'project')),
-        temporal: { futureBoundary: prepared.futureBoundary, dates: new Map(prepared.dates.map(row => [row.value, row])) },
-        authorityMatches: (data) => referenceTasksAddTagAuthorityMatches(prepared, data) };
-};

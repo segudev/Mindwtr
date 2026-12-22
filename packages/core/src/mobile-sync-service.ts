@@ -7,7 +7,7 @@ import type { SyncCryptoPrimitives, SyncKeyMaterial } from './sync-crypto';
 import type { AttachmentTransferAdmission } from './attachment-transfer';
 import { clearAttachmentUploadGiveUps } from './attachment-upload-refusal';
 import { UNREACHABLE_ATTACHMENTS_KEY } from './unreachable-attachments';
-import type { SyncEncryptionService } from './sync-encryption-service';
+
 import { clearIdleSyncCycleSnapshot, runSharedSyncCycle } from './sync-run';
 import { SyncRemoteWriteConflict, type SyncFollowUpReason, type SyncRunDiagnosticEvent, type SyncRunNotifier, type SyncRunPlatformHooks, type SyncRunResult, type SyncRunStorage } from './sync-run-ports';
 import { createSyncBackendIO, type FileSyncReadResult, type SyncBackendContext, type SyncTransport } from './sync-backend-io';
@@ -18,9 +18,9 @@ import { NativeAttachmentCleanupUnconfirmedError } from './native-attachment-cle
 import { runSerializedSyncDocumentOperation } from './data-transfer-transaction';
 import { withRetry } from './retry-utils';
 import { cloudGetJson, cloudHeadJson, cloudPutJson } from './cloud';
-import { hasPendingSyncSideEffects, injectExternalCalendars as injectExternalCalendarsForSync, normalizeCloudUrl,  persistExternalCalendars as persistExternalCalendarsForSync } from './sync-helpers';
+import { hasPendingSyncSideEffects, injectExternalCalendars as injectExternalCalendarsForSync, normalizeCloudUrl, persistExternalCalendars as persistExternalCalendarsForSync } from './sync-helpers';
 import { buildFastSyncScope, parseFastSyncState, serializeFastSyncState, type FastSyncState } from './sync-fast-sync';
-import {  CLOUD_PROVIDER_SELF_HOSTED, applySyncedDataToStore, captureInMemoryAppDataSnapshot, createAbortableFetch, getInMemoryAppDataSnapshot, loadLeavesStorePass, prepareSyncedDataPublishPass, normalizeCloudProvider as normalizeCoreCloudProvider, type CloudProvider } from './sync-client-helpers';
+import { CLOUD_PROVIDER_SELF_HOSTED, applySyncedDataToStore, captureInMemoryAppDataSnapshot, createAbortableFetch, getInMemoryAppDataSnapshot, loadLeavesStorePass, prepareSyncedDataPublishPass, normalizeCloudProvider as normalizeCoreCloudProvider, type CloudProvider } from './sync-client-helpers';
 import { buildSyncPayloadSurfaceTraceExtra, buildSyncPayloadTraceExtra, isSyncPayloadTraceEnabled, SYNC_TRACE_EVENT_MESSAGES } from './sync-payload-trace';
 import { isDeviceOfflineSyncError, isLikelyOfflineSyncError, isRemoteSyncBackend, SYNC_FILE_NAME, SyncFileLockUnavailableError, type SyncBackend } from './sync-service-utils';
 import { summarizeTaskLifecycleCounts } from './task-utils';
@@ -271,8 +271,6 @@ export type MobileSyncEncryptionPort = Pick<
   | 'logSyncEncryptionEvent'
   | 'syncEncryptionLocalState'
 > & {
-
-  probeLocationCiphertext?: (target?: Parameters<SyncEncryptionService['probeSyncLocationCiphertext']>[0]) => Promise<'plaintext' | 'encrypted' | 'mixed'>;
 };
 
 export type MobileSyncCoreFunctions = {
@@ -425,7 +423,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         extra: { releaseCheck: 'v1.3.5/mobile-sync-follow-up', reason, backend, step, requestClass,
           outcome: suppressed ? 'suppressed' : 'requested', ...extra },
       })).catch(() => {});
-    } catch {                                                    }
+    } catch { }
   };
 
   const externalCalendarProvider = {
@@ -1163,7 +1161,6 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
         await host.encryption.syncEncryptionLocalState.write({ state: 'off', partlyEncryptedScope: this.locationScope });
         await host.encryption.flushSyncEncryptionLocalState();
       } catch {
-
       }
     }
 
@@ -1827,13 +1824,7 @@ export const createMobileSyncService = <Lease>(host: MobileSyncServiceHost<Lease
       contributionComparisonCaptured = false;
       activeFollowUpContext = null;
     },
-    queueFollowUpForTests() {
-      mobileSyncOrchestrator.requestFollowUp(undefined);
-    },
-    clearFollowUpForTests() {
-      mobileSyncOrchestrator.clearFollowUp();
-      notifyMobileSyncDrainListeners();
-    },
+
   };
 
   return {

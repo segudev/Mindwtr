@@ -55,7 +55,8 @@ export function getThingsUpcomingDays(now: Date): string[] {
 }
 
 export function getThingsListsValidUntil(now: Date): number {
-    return addLocalDays(now, 1).getTime();
+    const evening = new Date(now.getFullYear(), now.getMonth(), now.getDate(), THINGS_EVENING_HOUR);
+    return now < evening ? evening.getTime() : addLocalDays(now, 1).getTime();
 }
 
 export function createThingsListContext(projects: readonly Project[], now: Date): ThingsListContext {
@@ -72,7 +73,7 @@ export const getThingsAreaId = (list: ThingsDestination): string | undefined => 
 
 const isLogged = (task: Task): boolean => task.status === 'done' || task.status === 'archived';
 
-export function getThingsUpcomingDay(task: Task, today: string): string | undefined {
+export function getThingsUpcomingDay(task: Pick<Task, 'startTime' | 'dueDate'>, today: string): string | undefined {
     return [getThingsDay(task.startTime), getThingsDay(task.dueDate)].filter((day) => day > today).sort()[0];
 }
 

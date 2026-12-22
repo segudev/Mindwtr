@@ -27,7 +27,6 @@ import { createAreaSaveGuard, readAreaDurableData } from './native-host-contract
 import { TASK_SYNC_FIELD_SCHEMA, taskToSqliteRow } from './task-sync-schema';
 import { sameSectionDeleteJson, sameTaskSqliteRow } from './store-projects/section-actions';
 import { mergeNativeTaskLinkHalf, readNativeTaskLinkHalf } from './native-host-contract-attachments';
-import type { NativeReviewAction } from './native-host-contract-review-views';
 
 export type NativeTaskScheduleBase = {
     startTime: string | null;
@@ -75,14 +74,12 @@ export type NativePreparedTaskDraftSaveV2 = {
         nextProjectOrder: number | null };
     effect: { task: { before: Task; after: Task } };
 };
-export type NativePreparedTaskDraftSaveAny = NativePreparedTaskDraftSave | NativePreparedTaskDraftSaveV2;
 
 export type NativeOwnedTaskDraftNoopDecision = {
     kind: 'noop'; preparedAt: string; deviceIdBefore: string | null;
     scope: NativePreparedTaskDraftSaveV2['scope'];
     effect: NativePreparedTaskDraftSaveV2['effect'];
 };
-export type NativeReviewTaskWriteInput = Extract<NativeReviewAction, { type: 'markTaskReviewed' | 'followUpToday' }>;
 
 const FIELDS: readonly SaveField[] = ['title', 'description', 'location', 'assignedTo', 'priority', 'energyLevel', 'timeEstimate', 'contexts', 'tags', 'status', 'focusedToday', 'completedAt', 'timeSpentMinutes',
     'projectId', 'areaId', 'sectionId', 'startTime', 'dueDate', 'reviewAt', 'relativeStartOffset',
@@ -673,6 +670,3 @@ export function createTaskDraftSaveMethods(deps: NativeTaskDraftSaveDependencies
     return createTaskDraftSaveFactory(deps).publicMethods;
 }
 
-export function createOwnedFileTaskDraftSaveAuthority(deps: NativeTaskDraftSaveDependencies, strategy: TaskDraftAttachmentStrategy) {
-    return createTaskDraftSaveFactory(deps, strategy).authority;
-}

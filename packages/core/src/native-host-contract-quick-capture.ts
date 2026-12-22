@@ -34,6 +34,7 @@ import {
     planQuickCaptureTask,
     QUICK_CAPTURE_PRIORITY_OPTIONS,
     resolveQuickCaptureDefaultAreaId,
+    resolveQuickCaptureStart,
     saveQuickCapture,
     saveQuickCaptureBulk,
     type QuickCaptureContext,
@@ -221,7 +222,7 @@ const validCanvas = (value: unknown) => value === undefined || (isObjectRecord(v
     && (value.reminderPolicy === undefined || normalizeTaskReminderPolicy(value.reminderPolicy) !== undefined)
     && (value.repeat === undefined || ['daily', 'weekly', 'monthly', 'yearly'].some(rule => rule === value.repeat)));
 
-const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | 'sectionId' | 'audioDestination' | 'status' | 'canvas'>, (value: unknown) => boolean> = {
+const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | 'sectionId' | 'audioDestination' | 'status' | 'startDefault' | 'canvas'>, (value: unknown) => boolean> = {
     note: (value) => isText(value, NOTE_LIMIT),
     dueDate: (value) => readOptionDate(value) !== undefined,
     dueDateHasTime: (value) => typeof value === 'boolean',
@@ -237,8 +238,9 @@ const OPTION_CHECKS: Record<Exclude<keyof QuickCaptureOptions, 'destination' | '
 const readOptions = (value: unknown): QuickCaptureOptions | null => {
     if (!isObjectRecord(value)) return null;
     const keys = Object.keys(OPTION_CHECKS) as (keyof typeof OPTION_CHECKS)[];
-    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status', 'canvas']) || !validCanvas(value.canvas) || !keys.every((key) => key in value && OPTION_CHECKS[key](value[key]))
+    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status', 'startDefault', 'canvas']) || !validCanvas(value.canvas) || !keys.every((key) => key in value && OPTION_CHECKS[key](value[key]))
         || (value.status !== undefined && value.status !== 'next')
+        || (value.startDefault !== undefined && !isCaptureDate(value.startDefault))
         || (value.destination !== undefined && !readCaptureDestination(value.destination))
         || (value.audioDestination !== undefined && !readCaptureDestinationSnapshot(value.audioDestination))) return null;
     if (value.sectionId !== undefined && (!isText(value.sectionId) || !value.sectionId || !value.projectId)) return null;
@@ -270,8 +272,9 @@ const isNonemptyText = (value: unknown): value is string => isText(value, TEXT_L
 const readOriginalOptions = (value: unknown): QuickCaptureOptions | null => {
     if (!isObjectRecord(value)) return null;
     const keys = Object.keys(OPTION_CHECKS) as (keyof typeof OPTION_CHECKS)[];
-    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status', 'canvas']) || !validCanvas(value.canvas)
+    if (!hasKeys(value, keys, ['destination', 'sectionId', 'audioDestination', 'status', 'startDefault', 'canvas']) || !validCanvas(value.canvas)
         || (value.status !== undefined && value.status !== 'next')
+        || (value.startDefault !== undefined && !isCaptureDate(value.startDefault))
         || (value.destination !== undefined && !readCaptureDestination(value.destination))
         || (value.audioDestination !== undefined && !readCaptureDestinationSnapshot(value.audioDestination)) || !keys.every((key) => key === 'dueDate' || key === 'startTime'
         ? value[key] === null || isCaptureDate(value[key]) : OPTION_CHECKS[key](value[key]))) return null;
@@ -282,6 +285,7 @@ const readOriginalOptions = (value: unknown): QuickCaptureOptions | null => {
         ...(value.audioDestination !== undefined ? { audioDestination: readCaptureDestinationSnapshot(value.audioDestination)! } : {}),
         ...(typeof value.sectionId === 'string' ? { sectionId: value.sectionId } : {}),
         ...(value.canvas !== undefined ? { canvas: value.canvas } : {}),
+        ...(value.startDefault !== undefined ? { startDefault: value.startDefault } : {}),
         ...(value.status === 'next' ? { status: 'next' } : {}) } as QuickCaptureOptions;
 };
 
@@ -292,8 +296,6 @@ const readCaptureRequest = (value: unknown): NativeQuickCaptureInput | null => {
     const options = readOriginalOptions(value.options);
     return options ? { text: value.text, options, captureId: value.captureId.toLowerCase(), openAfterSave: value.openAfterSave === true } : null;
 };
-
-export const readNativeQuickCaptureInput = readCaptureRequest;
 
 const sameJson = (left: unknown, right: unknown) => toStableSyncJson(left) === toStableSyncJson(right);
 const canonicalMetadata = (row: Record<string, unknown>) => isText(row.id, 36) && UUID_PATTERN.test(row.id)
@@ -390,16 +392,6 @@ const readPreparedCapture = (value: unknown): NativePreparedQuickCapture | null 
     const common: Omit<NativePreparedQuickCapture, 'version' | 'request'> = { task, project, deviceIdToInitialize: value.deviceIdToInitialize as string | null,
         result: { kind: 'saved' as const, taskId: task.id, ...(task.projectId ? { projectId: task.projectId } : { projectId: undefined }), next, reset } };
     return { version: 1, request, ...common };
-};
-
-export const validatePreparedQuickCapture = (input: unknown): NativeHostResult<NativePreparedQuickCapture['result']> => {
-    if (!isObjectRecord(input) || !hasKeys(input, ['request', 'prepared'])) return fail('INVALID_INPUT', 'A prepared capture command is required');
-    try {
-        const prepared = readPreparedCapture(JSON.parse(JSON.stringify(input.prepared)));
-        const request = readCaptureRequest(input.request);
-        return prepared && request && sameJson(request, prepared.request) ? { ok: true, value: prepared.result }
-            : fail('INVALID_INPUT', 'Prepared capture request or journal does not match');
-    } catch { return fail('INVALID_INPUT', 'Prepared capture journal is malformed'); }
 };
 
 const jsonBytes = (value: unknown): number => {
@@ -745,8 +737,9 @@ export function createQuickCaptureMethods(deps: QuickCaptureDeps) {
             ? formatTaskScheduleDisplay({ value, kind, relative: true, now: ctx.now, dateFormatting, t: ctx.t })?.label ?? null
             : null;
         const dueChip = typed(getQuickCapturePickedDueDate(options, ctx.formatDate) ?? parsed?.props.dueDate ?? parsed?.detectedDate?.date, 'due');
-        const evening = isThingsEveningPlaceholder({ startTime: options.startTime ?? undefined, reminderPolicy: options.canvas?.reminderPolicy ?? 'inherit' });
-        const startChip = evening ? ctx.t('things.evening') : typed(options.startTime ?? parsed?.props.startTime, 'start');
+        const start = resolveQuickCaptureStart(options, parsed?.props.startTime);
+        const evening = isThingsEveningPlaceholder({ startTime: start, reminderPolicy: options.canvas?.reminderPolicy ?? 'inherit' });
+        const startChip = evening ? ctx.t('things.evening') : typed(start, 'start');
         return {
             ok: true,
             value: { ...built, tagChoices: shortcuts.tagChoices, frequentContexts, dueChip, startChip, evening,

@@ -1,6 +1,6 @@
 import { createChecklistProjectConversionActions } from './checklist-project-conversion';
 import { createWithEqualityFn } from 'zustand/traditional';
-import { useShallow } from 'zustand/react/shallow';
+
 import { subscribeWithSelector } from 'zustand/middleware';
 export { shallow } from 'zustand/shallow';
 
@@ -21,7 +21,7 @@ import {
 import { markCoreStartupPhase } from './startup-profiler';
 import { createProjectActions } from './store-projects';
 import { createSettingsActions } from './store-settings';
-export { getStorageTimeoutMs, lastStoreLoadWasRecovery, markNextLoadAsDocumentReplacement, setStorageTimeoutMs } from './store-settings';
+export { lastStoreLoadWasRecovery, markNextLoadAsDocumentReplacement, setStorageTimeoutMs } from './store-settings';
 import { createTaskActions } from './store-tasks';
 import { createArchiveRetentionActions, resetArchiveRetentionSyncForTests } from './store-archive-retention';
 import { sleep } from './async-utils';
@@ -33,13 +33,11 @@ export { applyTaskUpdates } from './store-helpers';
 
 let storage: StorageAdapter = noopStorage;
 
-
 export const setStorageAdapter = (adapter: StorageAdapter) => {
     storage = adapter;
 };
 
 export const getStorageAdapter = () => storage;
-
 
 type PendingSave = {
     version: number;
@@ -53,7 +51,6 @@ let pendingVersion = 0;
 let savedVersion = 0;
 let saveInFlight: Promise<void> | null = null;
 const immediateSavesInFlight = new Set<Promise<void>>();
-
 
 const immediateSaveTrackers = new Set<Set<Promise<void>>>();
 let scheduledSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -77,7 +74,6 @@ export const getPersistenceStatus = () => ({
     failed: useTaskStore.getState().persistenceFailure !== null,
 });
 
-
 const snapshotGenerations = new WeakMap<AppData, number>();
 let tagSnapshotGenerations = false;
 export const trackSaveSnapshotGenerations = (on: boolean) => { tagSnapshotGenerations = on; };
@@ -88,15 +84,7 @@ const getSaveRetryDelayMs = (attempt: number): number => {
     const cappedAttempt = Math.max(0, attempt - 1);
     return Math.min(MAX_SAVE_RETRY_DELAY_MS, INITIAL_SAVE_RETRY_DELAY_MS * (2 ** cappedAttempt));
 };
-let saveRetrySleepForTests: ((ms: number) => Promise<void>) | null = null;
-
-export const setSaveRetrySleepForTests = (wait: ((ms: number) => Promise<void>) | null): void => {
-    saveRetrySleepForTests = wait;
-};
-
-
 const waitBeforeSaveRetry = (ms: number): Promise<void> => {
-    if (saveRetrySleepForTests) return saveRetrySleepForTests(ms);
     return (globalThis as { __mindwtrSkipSaveRetryWait?: unknown }).__mindwtrSkipSaveRetryWait === true ? Promise.resolve() : sleep(ms);
 };
 const isPersistentStoreError = (error: string | null | undefined): boolean => (
@@ -399,7 +387,6 @@ const enqueuePendingSave = (
     onError?: (msg: string) => void,
     schedule = true,
 
-
     explicitVersion?: number,
 ) => {
     if (explicitVersion === undefined) pendingVersion += 1;
@@ -423,13 +410,11 @@ const enqueuePendingSave = (
 
 const trackImmediateSave = (save: Promise<void>, retrySnapshot?: AppData): Promise<void> => {
 
-
     pendingVersion += 1;
     const dispatchVersion = pendingVersion;
     let trackedSave: Promise<void>;
     trackedSave = save
         .catch((error) => {
-
 
             if (retrySnapshot) {
                 const hasNewerPending = pendingSaves.some((item) => item.version > dispatchVersion);
@@ -466,11 +451,9 @@ export const runWithImmediateSaveTracking = async <T>(operation: () => Promise<T
     }
 };
 
-
 const debouncedSave = (data: AppData, onError?: (msg: string) => void) => {
     enqueuePendingSave(data, onError);
 };
-
 
 export const flushPendingSave = async (): Promise<void> => {
     clearScheduledSaveTimer();
@@ -619,7 +602,6 @@ const retryPendingPersistence = (): Promise<void> => {
     return retry;
 };
 
-
 export const STORE_NON_COMMAND_KEYS: ReadonlySet<string> = new Set([
     'getDerivedState', 'getFocusStarAction', 'getFocusedCount', 'queryTasks',
     'lockEditing', 'unlockEditing', 'setError', 'setHighlightTask',
@@ -631,7 +613,6 @@ export const storeDataOf = (state: TaskStore) => [state._allTasks, state._allPro
     state._allPeople, state.settings, state.lastDataChangeAt] as const;
 export const sameStoreData = (left: readonly unknown[], right: readonly unknown[]): boolean =>
     left.length === right.length && left.every((value, index) => value === right[index]);
-
 
 const preloadedLoadOptions = (options: FetchDataOptions): FetchDataOptions => {
     if (!options?.preloadedData) return options;
@@ -646,7 +627,6 @@ const wrapStoreWriteActions = (actions: TaskStore): TaskStore => {
     for (const [key, value] of Object.entries(actions)) {
         if (typeof value !== 'function' || STORE_NON_COMMAND_KEYS.has(key)) continue;
         const action = value as (...args: unknown[]) => Promise<unknown>;
-
 
         wrapped[key] = markStoreCommand(key === 'fetchData'
             ? (options?: unknown) => {
@@ -727,7 +707,6 @@ export const useTaskStore = createWithEqualityFn<TaskStore>()(subscribeWithSelec
 
 const originalSetState = useTaskStore.setState;
 
-
 useTaskStore.setState = ((partial, replace) => {
     if (typeof partial === 'function') {
         originalSetState((state) => prepareStoreStateUpdate(state, partial(state as TaskStore) as Partial<TaskStore> | TaskStore), replace);
@@ -742,5 +721,3 @@ export const useTaskById = (id: string) =>
 export const useProjectById = (id?: string | null) =>
     useTaskStore((state) => (id ? state._projectsById.get(id) : undefined));
 
-export const useVisibleTaskIds = () =>
-    useTaskStore(useShallow((state) => state.tasks.map((task) => task.id)));

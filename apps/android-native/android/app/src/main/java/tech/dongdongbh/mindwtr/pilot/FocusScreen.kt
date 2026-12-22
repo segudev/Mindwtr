@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,6 +103,92 @@ data class FocusView(val revision: String, val dateLabel: String, val sections: 
 }
 
 
+private class FocusEntry(val key: String, val row: TaskRow? = null, val content: @Composable () -> Unit)
+
+
+// Kept rows outlive their list, so their content must not be remembered by position: this stays outside composition.
+private fun focusEntries(model: InboxViewModel, view: FocusView?, controls: JSONObject?, openSections: Map<String, Boolean>, rowMenus: FocusRowMenus?,
+                         openMenu: (FocusRowMenu) -> Unit): List<FocusEntry> = with(model) {
+    val more = t("common.more")
+    val sections = view?.sections.orEmpty()
+    val reviewCount = view?.reviewProjects?.size ?: 0
+    buildList {
+        fun show(key: String, row: TaskRow? = null, content: @Composable () -> Unit) { add(FocusEntry(key, row, content)) }
+        var first = true
+        // Rhythm: a header after task rows gets room to open a new group; one after a folded header stays close.
+        var afterRows = false
+        for (section in sections) {
+            if (section.total == 0) continue
+            val open = focusView.shows(section.key, section.keepsOpen)
+
+            val reorderable = controls?.optJSONObject("reorder")?.takeIf { section.key == "focus" }
+            val top = if (first) 12.dp else if (afterRows) 20.dp else 4.dp
+            show("title:${section.key}") {
+
+                // Spacing sits on the row so the reorder grip centres on the title, not on the title plus its gap.
+                Row(Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FocusSectionTitle(section.key, section.title, section.total, open, section.countLabel) {
+                        toggleFocusSection(section.key, openSections)
+                    }
+                    reorderable?.let { ReorderToggle(model, it.getString("label"), it.getString("screenHint")) }
+                }
+            }
+            section.hiddenByAreaLabel?.let { label ->
+                show("area-hidden:${section.key}") {
+                    Text(label, style = rnText(12, 400), color = LocalTheme.current.colors.secondaryText,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                }
+            }
+            first = false
+            afterRows = open
+            if (!open) continue
+
+
+            var group: String? = null
+            var nextHeading = 0
+            fun headingsTo(index: Int) {
+                while (nextHeading < section.groups.size && section.groups[nextHeading].getInt("start") <= index) {
+                    val shown = section.groups[nextHeading++]
+                    group = shown.getString("id")
+                    show("group:${section.key}:${shown.getString("id")}") { FocusGroupHeading(shown) { toggleFocusGroup(shown) } }
+                }
+            }
+            section.rows.forEachIndexed { index, task ->
+                headingsTo(index)
+                val grouped = group != null
+
+                show("${section.key}:${group}:${task.id}", task) {
+                    GroupedRow(grouped) {
+                        TaskRowItem(model, task, status = if (section.key == "reviewDue") RowStatus.Icon else RowStatus.Hidden,
+                            // Rows under Today's Focus are starred by definition, so the star there is noise.
+                            star = if (section.key == "focus") RowStar.Hidden else RowStar.Shown, starBlocked = task.focusBlockedLabel, inboxRow = true,
+                            details = focusView.showDetails, actions = focusRowActions(rowMenus, task, section.key == "reviewDue", openMenu))
+                    }
+                }
+            }
+
+            headingsTo(section.rows.size)
+            if (section.rows.size < section.rowTotal) show("more:${section.key}") {
+                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    PillButton(more, onClick = { loadMoreFocus(section.key) }, enabled = writable && !busy && failedAction == null,
+                        description = "$more ${section.title}")
+                }
+            }
+        }
+        if (reviewCount > 0) {
+            val open = focusView.isOpen("reviewProjects")
+            val top = if (first) 12.dp else if (afterRows) 20.dp else 4.dp
+            show("title:reviewProjects") {
+                Row(Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp)) {
+                    FocusSectionTitle("reviewProjects", t("agenda.reviewDueProjects"), reviewCount, open) { toggleFocusSection("reviewProjects", openSections) }
+                }
+            }
+            if (open) for (project in view!!.reviewProjects) show("review:${project.id}") { ReviewProjectCard(model, project) }
+        }
+    }
+}
+
+
 @Composable
 fun FocusList(model: InboxViewModel, modifier: Modifier) {
 
@@ -126,25 +213,26 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
         else if (!model.busy && model.failedAction == null) model.readFocusRowMenus(menuIds) { rowMenus = it }
     }
     with(model) {
-        val c = LocalTheme.current.colors
-        val more = t("common.more")
         val controls = focus?.controls
 
         val reorder = controls?.optJSONObject("reorder")?.takeIf { menu.focusControls.reordering }
         BackHandler(enabled = failedAction == null && reorder != null && menu.focusControls.dialog == null) { menu.focusControls.reorder(false) }
         if (reorder != null) return FocusReorder(model, reorder, modifier)
 
+        val view = focus
+        val sections = view?.sections.orEmpty()
+        val reviewCount = view?.reviewProjects?.size ?: 0
+        val shown = sections.count { it.total > 0 }
+
+        val others = sections.count { it.total > 0 && it.key != "focus" } + (if (reviewCount > 0) 1 else 0)
+        val othersOpen = !focusView.focusOnly
+        val openSections = view?.shown(focusView).orEmpty()
+
+        val entries = remember(model, view, controls, focusView, rowMenus) { focusEntries(model, view, controls, openSections, rowMenus) { rowMenu = it } }
+        val rows = lingering(model, Unit, entries, FocusEntry::key, FocusEntry::row) { it.key.startsWith("title:") || it.key.startsWith("group:") }
+
         PullToSync(model, modifier) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp + LocalDockInset.current)) {
-                val view = focus
-                val sections = view?.sections.orEmpty()
-                val reviewCount = view?.reviewProjects?.size ?: 0
-                val shown = sections.count { it.total > 0 }
-
-                val others = sections.count { it.total > 0 && it.key != "focus" } + (if (reviewCount > 0) 1 else 0)
-                val othersOpen = !focusView.focusOnly
-                val openSections = view?.shown(focusView).orEmpty()
-
                 val pomodoro = pomodoro.panel.pomodoroShown() != null
                 if (view != null && pomodoro) item(key = "pomodoro") { Box(Modifier.padding(top = 6.dp)) { PomodoroCard(model) } }
                 if (view != null) item(key = "date") {
@@ -159,82 +247,12 @@ fun FocusList(model: InboxViewModel, modifier: Modifier) {
 
                 view?.controls?.let { item(key = "controls") { FocusFilterRows(model, it) } }
 
-                if (view != null && shown == 0 && reviewCount == 0) item(key = "empty") {
+                if (view != null && shown == 0 && reviewCount == 0 && rows.isEmpty()) item(key = "empty") {
                     val empty = view.controls?.optJSONObject("empty")
                     IconEmptyState(Lucide.CheckCircle2Thin, empty?.getString("title") ?: t("agenda.allClear"),
                         empty?.getString("subtitle") ?: t("agenda.noTasks"))
                 }
-                var first = true
-                // Rhythm: a header after task rows gets room to open a new group; one after a folded header stays close.
-                var afterRows = false
-                for (section in focus?.sections.orEmpty()) {
-                    if (section.total == 0) continue
-                    val open = focusView.shows(section.key, section.keepsOpen)
-
-                    val reorderable = controls?.optJSONObject("reorder")?.takeIf { section.key == "focus" }
-                    val top = if (first) 12.dp else if (afterRows) 20.dp else 4.dp
-                    item(key = "title:${section.key}") {
-
-                        // Spacing sits on the row so the reorder grip centres on the title, not on the title plus its gap.
-                        Row(Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FocusSectionTitle(section.key, section.title, section.total, open, section.countLabel) {
-                                toggleFocusSection(section.key, openSections)
-                            }
-                            reorderable?.let { ReorderToggle(model, it.getString("label"), it.getString("screenHint")) }
-                        }
-                    }
-                    section.hiddenByAreaLabel?.let { label ->
-                        item(key = "area-hidden:${section.key}") {
-                            Text(label, style = rnText(12, 400), color = c.secondaryText,
-                                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
-                        }
-                    }
-                    first = false
-                    afterRows = open
-                    if (!open) continue
-
-
-                    var group: String? = null
-                    var nextHeading = 0
-                    fun headingsTo(index: Int) {
-                        while (nextHeading < section.groups.size && section.groups[nextHeading].getInt("start") <= index) {
-                            val shown = section.groups[nextHeading++]
-                            group = shown.getString("id")
-                            item(key = "group:${section.key}:${shown.getString("id")}") { FocusGroupHeading(shown) { toggleFocusGroup(shown) } }
-                        }
-                    }
-                    section.rows.forEachIndexed { index, task ->
-                        headingsTo(index)
-                        val grouped = group != null
-
-                        item(key = "${section.key}:${group}:${task.id}") {
-                            GroupedRow(grouped) {
-                                TaskRowItem(model, task, status = if (section.key == "reviewDue") RowStatus.Icon else RowStatus.Hidden,
-                                    // Rows under Today's Focus are starred by definition, so the star there is noise.
-                                    star = if (section.key == "focus") RowStar.Hidden else RowStar.Shown, starBlocked = task.focusBlockedLabel, inboxRow = true,
-                                    details = focusView.showDetails, actions = focusRowActions(rowMenus, task, section.key == "reviewDue") { rowMenu = it })
-                            }
-                        }
-                    }
-
-                    headingsTo(section.rows.size)
-                    if (section.rows.size < section.rowTotal) item(key = "more:${section.key}") {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            PillButton(more, onClick = { loadMoreFocus(section.key) }, enabled = writable && !busy && failedAction == null,
-                                description = "$more ${section.title}")
-                        }
-                    }
-                }
-                if (reviewCount > 0) {
-                    val open = focusView.isOpen("reviewProjects")
-                    val top = if (first) 12.dp else if (afterRows) 20.dp else 4.dp
-                    item(key = "title:reviewProjects") {
-                        Row(Modifier.fillMaxWidth().padding(top = top, bottom = 4.dp)) {
-                            FocusSectionTitle("reviewProjects", t("agenda.reviewDueProjects"), reviewCount, open) { toggleFocusSection("reviewProjects", openSections) }
-                        }
-                    }
-                    if (open) for (project in view!!.reviewProjects) item(key = "review:${project.id}") { ReviewProjectCard(model, project) }
-                }
+                items(rows, key = { it.key }) { entry -> Box(rowMotion()) { entry.content() } }
             }
         }
         rowMenu?.let { open -> FocusRowMenuDialog(model, open) { next -> rowMenu = next } }
@@ -263,8 +281,7 @@ private fun RowScope.FocusSectionTitle(key: String, title: String, count: Int, o
         Text(title, style = rnText(18, 650, 24, -0.3f), color = c.text, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f, fill = false))
         Text(countLabel, style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(start = 8.dp))
-        Icon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = c.secondaryText,
-            modifier = Modifier.padding(start = 6.dp).size(14.dp))
+        FoldChevron(open, c.secondaryText, 14.dp, Modifier.padding(start = 6.dp))
     }
 }
 

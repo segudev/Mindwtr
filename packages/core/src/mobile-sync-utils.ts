@@ -1,6 +1,5 @@
 import {
   formatSyncErrorMessage as formatCoreSyncErrorMessage,
-  getFileSyncDir,
   isLikelyOfflineSyncError as isCoreLikelyOfflineSyncError,
   isSyncFileGenerationCorruptError,
   isSyncFileLockUnavailableError,
@@ -78,15 +77,6 @@ export const isLikelyFilePath = (path: string): boolean => {
   if (lastSlash < 0 || lastSlash >= stripped.length - 1) return false;
   const leaf = stripped.slice(lastSlash + 1);
   return FILE_EXTENSION_PATTERN.test(leaf);
-};
-
-export const getFileSyncBaseDir = (syncPath: string) => {
-  if (!isLikelyFilePath(syncPath)) {
-    return getFileSyncDir(syncPath, SYNC_FILE_NAME, LEGACY_SYNC_FILE_NAME);
-  }
-  const stripped = stripPathQueryAndFragment(syncPath).replace(/[\\/]+$/, '');
-  const lastSlash = Math.max(stripped.lastIndexOf('/'), stripped.lastIndexOf('\\'));
-  return lastSlash > -1 ? stripped.slice(0, lastSlash) : '';
 };
 
 export const resolveBackend = (value: string | null): SyncBackend => resolveSyncBackend(value);

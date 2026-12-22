@@ -3,7 +3,7 @@
 Date: 2026-09-21 (decision 2026-09-22)
 Status: Accepted
 
-**Current direction:** complete native Android and iOS clients on one shared TypeScript core. See the [execution roadmap](../development/native-mobile-migration.md) and [workflow parity checklist](../development/native-mobile-parity.md) for implementation order and release gates. The maintainer decision below supersedes the original proposal; the experiments remain evidence with their recorded limitations.
+**Current direction:** complete native Android and iOS clients on one shared TypeScript core. iOS was removed from this fork on 22 December 2026 (tag `ios-native-last`). for implementation order and release gates. The maintainer decision below supersedes the original proposal; the experiments remain evidence with their recorded limitations.
 
 ## Historical proposal and experiments (2026-09-21–22)
 
@@ -215,4 +215,4 @@ No Rust core rewrite, macOS desktop rewrite, new sync format, or replacement sto
 
 ## Consequences
 
-The project will maintain native presentation and platform IO around one authoritative TypeScript core. Costs include the embedded runtime, tested native ports, a versioned query/command contract, and temporary maintenance of both mobile implementations. Upgrade compatibility, physical-device behavior, and mixed-client sync must be demonstrated independently on each platform. The [execution roadmap](../development/native-mobile-migration.md) defines rollout and legacy retirement separately from this architectural acceptance.
+The project will maintain native presentation and platform IO around one authoritative TypeScript core. Costs include the embedded runtime, tested native ports, a versioned query/command contract, and temporary maintenance of both mobile implementations. Upgrade compatibility, physical-device behavior, and mixed-client sync must be demonstrated independently on each platform. The execution roadmap defines rollout and legacy retirement separately from this architectural acceptance.

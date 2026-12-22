@@ -15,6 +15,7 @@ import { runAfterTaskEditExit } from '../Task/task-edit-session';
 import { InlineEdit } from './InlineEdit';
 import { ProjectPie, ThingsGlyph, mainLists, thingsLabel } from './ThingsGlyph';
 import { canMoveTo, desktopList, headingDragType, moveListTasks, saveListChange, scheduleListTasks } from './things-lists';
+import { fadeOnRemove } from './things-motion';
 import { ThingsDatePopover } from '../Task/ThingsDatePopover';
 
 type Props = { children?: ReactNode; view: string; onNavigate: (view: string) => void; onOpenSync: () => void };
@@ -285,7 +286,7 @@ export function ThingsSidebar({ children, view, onNavigate, onOpenSync }: Props)
                     <SlidersHorizontal size={16} />
                 </button>
                 {menu && (
-                    <div className="things-menu" role="menu">
+                    <div ref={fadeOnRemove} className="things-menu" role="menu">
                         {menu === 'new' ? (
                             (['newProject', 'newArea'] as const).map((id) => (
                                 <button

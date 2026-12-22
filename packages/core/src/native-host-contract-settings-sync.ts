@@ -99,18 +99,6 @@ export type NativeSyncSettingsHost = {
     listRecoverySnapshots?(): Promise<string[]>;
 };
 
-export const NATIVE_SYNC_SETTINGS_UNJOURNALED_COMMANDS = [
-    'openSyncSettings',
-    'closeSyncSettings',
-    'selectSyncBackend',
-    'saveSyncBackend',
-    'syncNow',
-    'testSyncConnection',
-    'pickSyncFolder',
-    'runSyncEncryptionAction',
-    'answerSyncMissingFiles',
-] as const;
-
 export type NativeSyncSettingsSettlement = { pending: boolean; uncertain: boolean };
 
 export type SyncSettingsDeps = {

@@ -1,6 +1,3 @@
-
-
-
 import { hasTimeComponent, isDueForReview, safeParseDate, safeParseDueDate } from './date';
 import { applyFilter } from './saved-filters';
 import { isTaskCountedAsFocused } from './store-helpers';
@@ -25,14 +22,12 @@ import type { FilterCriteria, Project, Section, SortField, Task, TaskPriority } 
 
 export const DEFAULT_FOCUS_SORT_BY: SortField = 'default';
 
-
 export function getTodayBounds(now: Date): { startOfToday: Date; endOfToday: Date } {
     return {
         startOfToday: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0),
         endOfToday: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999),
     };
 }
-
 
 export function isTodayScheduleCandidate(
     task: Task,
@@ -47,7 +42,6 @@ export function isTodayScheduleCandidate(
     const startsToday = start !== undefined && start >= startOfTodayMs && start <= endOfTodayMs;
     return (due !== undefined && due <= endOfTodayMs) || startsToday;
 }
-
 
 export function holdsOverdueOrDueTodayWork(tasks: readonly Task[], now: Date): boolean {
     const endOfTodayMs = getTodayBounds(now).endOfToday.getTime();
@@ -66,9 +60,7 @@ function isWaitingTaskDueTodayOrOverdue(
     return due !== undefined && due <= bounds.endOfToday.getTime();
 }
 
-
 export interface FocusPools {
-
 
     focused: Task[];
 
@@ -78,13 +70,11 @@ export interface FocusPools {
 
     upcoming: UpcomingDeferredTask[];
 
-
     base: Task[];
 }
 
 export interface BuildFocusPoolsInput {
     resolveTags?: (task: Task) => { tags: string[] };
-
 
     tasks: Task[];
 
@@ -127,9 +117,7 @@ export function buildFocusPools({
             .filter((task) => isTaskFocusedNow(task, now))),
         active: narrow(visibleTasks.filter((task) => shouldShowTaskForStart(task, { now, granularity: 'time' }))),
 
-
         schedule: narrow(visibleTasks.filter((task) => shouldShowTaskForStart(task, { now }))),
-
 
         upcoming: getUpcomingDeferredTasks(narrow(visibleTasks), { now }),
         base: visibleTasks,
@@ -137,7 +125,6 @@ export function buildFocusPools({
 }
 
 export type FocusSelection = { globalCount: number; hiddenByAreaCount: number };
-
 
 export function getFocusSelection(tasks: readonly Task[], visibleTasks: readonly Task[], now: Date,
     isAreaVisible?: (task: Task) => boolean): FocusSelection {
@@ -159,7 +146,6 @@ export interface FocusTaskLists {
     nextActions: Task[];
     upcoming: Task[];
     projectDeadlineBoosts: Map<string, ProjectDeadlineBoost>;
-
 
     sequentialBlockedIds: Set<string>;
 }
@@ -184,7 +170,6 @@ export function deriveFocusTaskLists(pools: FocusPools, ctx: FocusListContext): 
         sortOrder: ctx.sortOrder,
     }));
 
-
     const sortWith = (items: Task[], getTime: (task: Task) => number) => sortByPrecomputedKey(
         items,
         (task) => ({
@@ -203,7 +188,6 @@ export function deriveFocusTaskLists(pools: FocusPools, ctx: FocusListContext): 
         },
     );
 
-
     const sequencing = getTaskSequencing(projects, sections);
     const sequentialFirstTaskIds = getFocusSequentialFirstTaskIds(pools.base, sequencing.sequentialProjectIds, {
         now,
@@ -212,7 +196,6 @@ export function deriveFocusTaskLists(pools: FocusPools, ctx: FocusListContext): 
         sections,
     });
     const isSequentialBlocked = (task: Task) => isTaskSequenceBlocked(task, sequencing, sequentialFirstTaskIds);
-
 
     const todayBounds = getTodayBounds(now);
     const scheduleItems = pools.schedule.filter((task) => {
@@ -239,7 +222,6 @@ export function deriveFocusTaskLists(pools: FocusPools, ctx: FocusListContext): 
         ? getProjectDeadlineBoosts(nextItems, projects, { now })
         : new Map<string, ProjectDeadlineBoost>();
 
-
     const scheduleSortTime = (task: Task) => {
         const due = safeParseDueDate(task.dueDate)?.getTime();
         const start = safeParseDate(task.startTime)?.getTime();
@@ -260,7 +242,6 @@ export function deriveFocusTaskLists(pools: FocusPools, ctx: FocusListContext): 
 
     return {
 
-
         focusedTasks: isDefaultSort ? sortTasksByFocusOrder(pools.focused) : sortBySavedPerspective(pools.focused),
         schedule: isDefaultSort ? sortWith(scheduleItems, scheduleSortTime) : sortBySavedPerspective(scheduleItems),
         reviewDue: isDefaultSort
@@ -269,7 +250,6 @@ export function deriveFocusTaskLists(pools: FocusPools, ctx: FocusListContext): 
         nextActions: isDefaultSort
             ? sortFocusNextActions(nextItems, { now, prioritizeByPriority: prioritiesEnabled, projectDeadlineBoosts })
             : sortBySavedPerspective(nextItems),
-
 
         upcoming: pools.upcoming.map((entry) => entry.task).filter((task) => !isSequentialBlocked(task)),
         projectDeadlineBoosts,
@@ -286,7 +266,6 @@ export interface FocusTaskSection {
     title: string;
     items: Task[];
 }
-
 
 export function getFocusUpcomingSectionTitle(translate: (key: string) => string | undefined): string {
     return translate('agenda.upcoming') ?? 'Upcoming';
@@ -312,7 +291,6 @@ export function buildFocusTaskSections(
     return sections;
 }
 
-
 export function getReviewDueProjects(projects: readonly Project[], now: Date): Project[] {
     return projects
         .filter((project) => project.status !== 'archived' && isDueForReview(project.reviewAt, now))
@@ -323,31 +301,6 @@ export function getReviewDueProjects(projects: readonly Project[], now: Date): P
             return a.title.localeCompare(b.title);
         });
 }
-
-
-export const FOCUS_MODEL_CLOCK_READERS: Record<string, 'midnight' | 'timed start' | 'due' | 'review'> = {
-
-
-    isTaskFutureStart: 'midnight',
-    isTaskFocusedNow: 'midnight',
-    isTaskCountedAsFocused: 'midnight',
-    getFocusSelection: 'midnight',
-    getUpcomingDeferredTasks: 'midnight',
-    getTodayBounds: 'midnight',
-    isTodayScheduleCandidate: 'midnight',
-    getProjectDeadlineBoosts: 'midnight',
-    getFocusSequentialScheduleKey: 'midnight',
-    matchesDateRange: 'midnight',
-
-    shouldShowTaskForStart: 'timed start',
-    splitTodayTasksByStartTime: 'timed start',
-
-    sortFocusNextActions: 'due',
-
-    isDueForReview: 'review',
-    getReviewDueProjects: 'review',
-};
-
 
 export function getFocusModelValidUntil(input: { tasks: readonly Task[]; projects: readonly Project[]; now: Date }): number | null {
     const nowMs = input.now.getTime();

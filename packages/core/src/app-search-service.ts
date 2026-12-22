@@ -2,11 +2,9 @@ import type { AppSearchDoc } from './app-search-projection';
 import { buildAppSearchDelta, buildFullAppSearchIndex } from './app-search-projection';
 import type { Area, Project, Task } from './types';
 
-
 const REINDEX_DEBOUNCE_MS = 2_000;
 
 type IndexedState = { tasks: Task[]; projects: Project[]; areas: Area[] };
-
 
 export type AppSearchIndexingPorts = {
 
@@ -53,7 +51,6 @@ export function createAppSearchIndexing(ports: AppSearchIndexingPorts) {
         });
         if (delta.upserts.length === 0 && delta.removeIds.length === 0) return;
 
-
         const [upsertResult, removeResult] = await Promise.allSettled([
             ports.upsert(delta.upserts),
             ports.remove(delta.removeIds),
@@ -63,7 +60,6 @@ export function createAppSearchIndexing(ports: AppSearchIndexingPorts) {
             ports.logWarn('AppSearch index update failed; local data is unaffected', { error: errorText(result.reason) });
         }
     };
-
 
     const arm = (): void => {
         if (!ports.isSupported()) return;
@@ -91,7 +87,6 @@ export function createAppSearchIndexing(ports: AppSearchIndexingPorts) {
         }));
     };
 
-
     const disarm = (): void => {
         storeUnsubscribe?.();
         storeUnsubscribe = null;
@@ -100,7 +95,6 @@ export function createAppSearchIndexing(ports: AppSearchIndexingPorts) {
             debounceTimer = null;
         }
     };
-
 
     let rebuilding = 0;
     const runFullReindex = async (): Promise<void> => {
@@ -119,7 +113,6 @@ export function createAppSearchIndexing(ports: AppSearchIndexingPorts) {
         }
     };
 
-
     const enable = async (): Promise<void> => {
         if (!ports.isSupported()) return;
         await runFullReindex();
@@ -137,7 +130,6 @@ export function createAppSearchIndexing(ports: AppSearchIndexingPorts) {
         }
     };
 
-
     const wipe = async (): Promise<void> => {
         disarm();
         if (!ports.isSupported()) return;
@@ -148,7 +140,6 @@ export function createAppSearchIndexing(ports: AppSearchIndexingPorts) {
             ports.logWarn('AppSearch wipe failed', { error: errorText(error) });
         }
     };
-
 
     const syncWithPreference = async (): Promise<void> => {
         if (!ports.isSupported()) return;
@@ -171,5 +162,5 @@ export function createAppSearchIndexing(ports: AppSearchIndexingPorts) {
         await enable();
     };
 
-    return { isArmed, arm, disarm, runFullReindex, enable, wipe, syncWithPreference };
+    return { enable, wipe, syncWithPreference };
 }
