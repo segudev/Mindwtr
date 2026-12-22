@@ -14,7 +14,7 @@ class FinishedRowsTest {
     private val receipt = JSONObject().put("id", "b")
 
     private fun row(id: String, revision: String = "1") = TaskRow(id, id, "next", false,
-        RowMeta(emptyList(), null, null, false, RowSwipe("done", "", ""), false, "", false, null, false, null, false, null),
+        RowMeta(emptyList(), null, null, false, RowSwipe("done", "", ""), false, "", false, null, false, null, null),
         null, false, revision, null)
 
     private fun shown(previous: List<Any>, next: List<Any>) = finished.shown(previous, next,

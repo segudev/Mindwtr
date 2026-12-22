@@ -10,6 +10,7 @@ import { formatRecurrenceLabel } from './recurrence';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { getTaskDateCoherenceIssues } from './task-date-coherence';
 import { formatTaskScheduleDisplay } from './task-schedule-display';
+import { isThingsEveningPlaceholder } from './things-evening';
 import { isTaskActionable, isTaskCancelled, isTaskCompleted } from './task-status';
 import { getChecklistProgress, getTaskAgeLabel, getTaskUrgency } from './task-utils';
 import { resolveTaskTextDirection } from './text-direction';
@@ -51,7 +52,7 @@ type TaskRowMetaPartBody =
     | { kind: 'assignedTo' }
     | { kind: 'completed' | 'cancelled' }
     | { kind: 'due'; tone: TaskRowDueTone; accessibilityLabel?: string }
-    | { kind: 'start'; accessibilityLabel?: string }
+    | { kind: 'start'; accessibilityLabel?: string; reminder?: true }
     | { kind: 'dateIssue' | 'recurrence' | 'estimate' }
     | { kind: 'timeSpent' | 'attachments'; accessibilityLabel: string }
     | { kind: 'checklist'; completed: number; total: number };
@@ -256,7 +257,12 @@ export function buildTaskRowMeta(input: TaskRowMetaInput): TaskRowMeta {
             }
         }
         if (dueLabel) add({ kind: 'due', text: dueLabel, tone: dueTone, ...(spokenDueText ? { accessibilityLabel: spokenDueText } : {}) });
-        if (startText) add({ kind: 'start', text: startText, ...(exactStartText ? { accessibilityLabel: exactStartText } : {}) });
+        if (startText) add({
+            kind: 'start',
+            text: startText,
+            ...(exactStartText ? { accessibilityLabel: exactStartText } : {}),
+            ...(hasTimeComponent(task.startTime) && !isThingsEveningPlaceholder(task) ? { reminder: true } : {}),
+        });
         if (getTaskDateCoherenceIssues(task).some((issue) => issue.code === 'start_after_due')) {
             add({ kind: 'dateIssue', text: tFallback(t, 'task.dateIssue.startAfterDue', 'Starts after due date') });
         }

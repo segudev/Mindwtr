@@ -34,7 +34,7 @@ import java.util.UUID
 
 data class MetaPart(
     val kind: String, val text: String, val detail: Boolean, val dotColor: String? = null, val tone: String? = null,
-    val overflow: Int = 0, val done: Int = 0, val of: Int = 0, val spoken: String? = null,
+    val overflow: Int = 0, val done: Int = 0, val of: Int = 0, val spoken: String? = null, val reminder: Boolean = false,
 )
 
 data class RowSwipe(val target: String, val label: String, val icon: String)
@@ -46,7 +46,6 @@ data class RowMeta(
     val statusHidden: Boolean = false,
 
     val validUntil: Long? = null,
-    val relativeScheduleDates: Boolean = false,
     val ageLabel: String? = null,
 ) {
 
@@ -110,7 +109,7 @@ internal fun toggleProjectSectionFold(prefs: SharedPreferences, projectId: Strin
 
 private fun JSONObject.metaPart(): MetaPart = MetaPart(
     getString("kind"), getString("text"), getBoolean("detail"), text("dotColor"), text("tone"),
-    optInt("overflowCount"), optInt("completed"), optInt("total"), text("accessibilityLabel"),
+    optInt("overflowCount"), optInt("completed"), optInt("total"), text("accessibilityLabel"), optBoolean("reminder"),
 )
 
 private fun JSONObject.text(name: String) = if (!has(name) || isNull(name)) null else getString(name)
@@ -131,7 +130,7 @@ fun JSONObject.taskRow() = getJSONObject("meta").let { meta ->
             meta.getJSONObject("swipe").let { RowSwipe(it.getString("target"), it.getString("label"), it.getString("icon")) },
             meta.getString("textDirection") == "rtl", meta.getString("accessibilityLabel"),
             !meta.text("descriptionPreview").isNullOrEmpty(), meta.optJSONObject("description")?.toString(), meta.optBoolean("statusHidden"),
-            meta.takeIf { it.has("validUntil") && !it.isNull("validUntil") }?.getLong("validUntil"), meta.optBoolean("relativeScheduleDates"),
+            meta.takeIf { it.has("validUntil") && !it.isNull("validUntil") }?.getLong("validUntil"),
             meta.text("ageLabel")),
         text("revealLabel"), getBoolean("laterToday"), optString("taskRevision"), text("focusBlockedLabel"))
 }
