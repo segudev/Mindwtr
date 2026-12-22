@@ -459,9 +459,9 @@ export function TimelineView() {
                 const rowsById = new Map(group.rows.map((row) => [row.key, row]));
                 const model = buildProjectTaskListModel({
                     project: group.project, tasks: group.rows.flatMap((row) => row.kind === 'task' ? [row.task] : []),
-                    visibleTasks: [], sections, allSections, statusFilter: 'all', criteria: {}, searchQuery: '',
+                    sections, allSections, criteria: {}, searchQuery: '',
                     sortBy: resolveTaskSortByForFeatures(group.project.taskSortBy ?? 'default', settings),
-                    projectOrder: true, reorderMode: false, groupCompletedTasksLast: false, completedCollapsed: false, t,
+                    projectOrder: true, reorderMode: false, t,
                 });
                 group.rows = model.items.flatMap((item) => item.type === 'task' ? [rowsById.get(item.task.id)!] : []);
             } else {

@@ -1,40 +1,20 @@
-import { tFallback } from './i18n';
 import { getProjectSectionsForView } from './project-utils';
-import { createReferenceSearchPredicate } from './reference';
 import { taskMatchesFilterSelections } from './task-filter-selections';
-import { compareTasksByProjectOrder, getProjectFlowMode, sortDoneTasksForListView, sortTasksBy, splitCompletedTasks } from './task-utils';
+import { compareTasksByProjectOrder, sortTasksBy } from './task-utils';
 import type { FilterCriteria, Project, Section, Task, TaskSortBy, TaskStatus } from './types';
 
 
 export const PROJECT_NO_SECTION_ID = 'no-section';
 
-export const PROJECT_COMPLETED_SECTION_ID = 'project-completed-tasks';
-
-export const PROJECT_REFERENCE_SECTION_ID = 'project-reference-tasks';
-
-export type ProjectSyntheticSection = 'none' | 'completed' | 'reference';
-
-
-export function getProjectSyntheticSectionIds(sections: readonly Pick<Section, 'id'>[]): Record<ProjectSyntheticSection, string> {
+export function getProjectNoSectionId(sections: readonly Pick<Section, 'id'>[]): string {
     const used = new Set(sections.map(({ id }) => id));
-    const allocate = (base: string) => {
-        let id = base;
-        for (let suffix = 1; used.has(id); suffix++) id = `${base}:${suffix}`;
-        used.add(id);
-        return id;
-    };
-    return {
-        none: allocate(PROJECT_NO_SECTION_ID),
-        completed: allocate(PROJECT_COMPLETED_SECTION_ID),
-        reference: allocate(PROJECT_REFERENCE_SECTION_ID),
-    };
+    let id = PROJECT_NO_SECTION_ID;
+    for (let suffix = 1; used.has(id); suffix++) id = `${PROJECT_NO_SECTION_ID}:${suffix}`;
+    return id;
 }
 
 export type ProjectTaskListItem =
-    | { type: 'section'; id: string; title: string; count: number; muted?: boolean; collapsible?: boolean; collapsed?: boolean; synthetic?: ProjectSyntheticSection;
-
-        flowLabel?: string }
-
+    | { type: 'section'; id: string; title: string; count: number; muted?: boolean; synthetic?: 'none' }
     | { type: 'task'; task: Task; reorderSectionId?: string | null };
 
 export type ProjectTaskListModel = {
@@ -45,30 +25,23 @@ export type ProjectTaskListModel = {
     sections: Section[];
 };
 
-export type ProjectTaskListModelInput = {
+export type ProjectTaskQuery = {
     resolveTags?: (task: Task) => { tags: string[] };
 
-    project: Pick<Project, 'id' | 'status'> & { tagIds?: readonly string[] }
-        & Partial<Pick<Project, 'isSequential' | 'perSectionFlow'>>;
-
     tasks: readonly Task[];
-
-    visibleTasks: readonly Task[];
-    sections: readonly Section[];
-    allSections: readonly Section[];
-    statusFilter: TaskStatus | 'all';
     criteria: FilterCriteria;
     searchQuery: string;
     sortBy: TaskSortBy;
 
     projectOrder: boolean;
+};
+
+export type ProjectTaskListModelInput = ProjectTaskQuery & {
+    project: Pick<Project, 'id' | 'status'>;
+    sections: readonly Section[];
+    allSections: readonly Section[];
 
     reorderMode: boolean;
-
-    groupCompletedTasksLast: boolean;
-    completedCollapsed: boolean;
-    collapsedSectionIds?: ReadonlySet<string>;
-    showEmptySections?: boolean;
     t: (key: string) => string;
 };
 
@@ -79,7 +52,7 @@ export function sortProjectTasksByOrder<T extends { createdAt: string; id: strin
 
 
 export function getProjectDetailTaskListOptions(
-    selectedProject: Pick<Project, 'status' | 'isSequential' | 'perSectionFlow'> | null,
+    selectedProject: Pick<Project, 'status'> | null,
     showCompletedTasks = false,
 ) {
     const isArchived = selectedProject?.status === 'archived';
@@ -89,8 +62,6 @@ export function getProjectDetailTaskListOptions(
         includeArchived: isArchived || showCompletedTasks,
         includeDone: isArchived || showCompletedTasks,
 
-        groupCompletedTasksLast: !isArchived && showCompletedTasks
-            && (!selectedProject || getProjectFlowMode(selectedProject) === 'parallel'),
         readOnly: isArchived,
     };
 }
@@ -121,129 +92,41 @@ export function selectProjectTaskListTasks(
     });
 }
 
+export function selectAndSortProjectTasks({ tasks, criteria, searchQuery, sortBy, projectOrder, resolveTags }: ProjectTaskQuery): Task[] {
+    const match = (task: Task) => resolveTags && (criteria.tags?.length || criteria.excludedTags?.length)
+        ? { ...task, tags: resolveTags(task).tags } : task;
+    const matching = tasks.filter((task) => taskMatchesFilterSelections(match(task), { criteria, searchQuery }));
+    return projectOrder && sortBy === 'default' ? sortProjectTasksByOrder(matching) : sortTasksBy(matching, sortBy);
+}
+
+export function groupProjectTasksBySection(tasks: readonly Task[], sections: readonly Pick<Section, 'id'>[]): Map<string | null, Task[]> {
+    const groups = new Map<string | null, Task[]>([[null, []], ...sections.map(({ id }): [string, Task[]] => [id, []])]);
+    for (const task of tasks) (groups.get(task.sectionId ?? null) ?? groups.get(null)!).push(task);
+    return groups;
+}
+
 export function buildProjectTaskListModel(input: ProjectTaskListModelInput): ProjectTaskListModel {
-    const { project, statusFilter, criteria, searchQuery, sortBy, reorderMode, completedCollapsed, collapsedSectionIds, showEmptySections, t } = input;
-    const referenceSearchPredicate = createReferenceSearchPredicate(statusFilter === 'reference' ? searchQuery : '');
-    const match = (task: Task) => input.resolveTags && (criteria.tags?.length || criteria.excludedTags?.length)
-        ? { ...task, tags: input.resolveTags(task).tags } : task;
-    const listSelections = { criteria, searchQuery: statusFilter === 'reference' ? '' : searchQuery };
-    const filteredTasks = input.tasks.filter((task) => (
-        referenceSearchPredicate(task) && taskMatchesFilterSelections(match(task), listSelections)
-    ));
-
-    let orderedTasks: Task[];
-    if (input.projectOrder && sortBy === 'default') {
-        orderedTasks = sortProjectTasksByOrder(filteredTasks);
-    } else if (statusFilter === 'done' && sortBy === 'default') {
-
-        orderedTasks = sortDoneTasksForListView(filteredTasks);
-    } else {
-        orderedTasks = sortTasksBy(filteredTasks, sortBy);
-    }
-
+    const { project, reorderMode, t } = input;
+    const orderedTasks = selectAndSortProjectTasks(input);
     const sections = getProjectSectionsForView(project, input.sections, input.allSections);
-    const syntheticIds = getProjectSyntheticSectionIds(sections);
-    const groupCompleted = input.groupCompletedTasksLast && statusFilter === 'all';
-    const inlineCompletedInSections = groupCompleted && sections.length > 0 && !reorderMode;
-    const extractCompletedPile = groupCompleted && !inlineCompletedInSections;
-    let activeTasks = orderedTasks;
-    let completedTasks: Task[] = [];
-    if (groupCompleted) {
-        const split = splitCompletedTasks(orderedTasks);
-        activeTasks = split.activeTasks;
-        completedTasks = sortBy === 'default' ? sortDoneTasksForListView(split.completedTasks) : split.completedTasks;
+    if (sections.length === 0 && !orderedTasks.some((task) => task.sectionId)) {
+        return { items: orderedTasks.map((task) => ({ type: 'task', task })), orderedTasks, sections };
     }
 
-
-    let referenceTasks: Task[] = [];
-    if (statusFilter === 'all') {
-        const projectTagSet = new Set((project.tagIds || []).map((tag) => String(tag).toLowerCase()));
-        const referenceSelections = { criteria, searchQuery };
-        const matchingReferences = input.visibleTasks.filter((task) => {
-            if (task.deletedAt || task.status !== 'reference') return false;
-            const inProject = task.projectId === project.id
-                || (projectTagSet.size > 0 && (task.tags || []).some((tag) => projectTagSet.has(String(tag).toLowerCase())));
-            return inProject && taskMatchesFilterSelections(match(task), referenceSelections);
-        });
-        referenceTasks = sortBy === 'default'
-            ? sortProjectTasksByOrder(matchingReferences)
-            : sortTasksBy(matchingReferences, sortBy);
-    }
-
-    const appendPiles = (items: ProjectTaskListItem[]): ProjectTaskListItem[] => {
-        if (extractCompletedPile && completedTasks.length > 0) {
-            items.push({
-                type: 'section',
-                id: syntheticIds.completed,
-                synthetic: 'completed',
-                title: tFallback(t, 'list.done', tFallback(t, 'status.done', 'Completed')),
-                count: completedTasks.length,
-                muted: true,
-                collapsible: true,
-                collapsed: completedCollapsed,
-            });
-            if (!completedCollapsed) {
-                completedTasks.forEach((task) => items.push({ type: 'task', task }));
-            }
-        }
-        if (!reorderMode && referenceTasks.length > 0) {
-            items.push({
-                type: 'section',
-                id: syntheticIds.reference,
-                synthetic: 'reference',
-                title: tFallback(t, 'status.reference', 'Reference'),
-                count: referenceTasks.length,
-                muted: true,
-            });
-            referenceTasks.forEach((task) => items.push({ type: 'task', task }));
-        }
-        return items;
-    };
-
-    if (sections.length === 0 && !activeTasks.some((task) => task.sectionId)) {
-        return {
-            items: appendPiles(activeTasks.map((task): ProjectTaskListItem => ({ type: 'task', task, reorderSectionId: undefined }))),
-            orderedTasks,
-            sections,
-        };
-    }
-
-    const sectionIds = new Set(sections.map((section) => section.id));
-    const tasksBySection = new Map<string, Task[]>();
-    const unsectioned: Task[] = [];
-    const appendTaskToSectionBucket = (task: Task) => {
-        const sectionId = task.sectionId && sectionIds.has(task.sectionId) ? task.sectionId : null;
-        if (sectionId) {
-            const list = tasksBySection.get(sectionId) ?? [];
-            list.push(task);
-            tasksBySection.set(sectionId, list);
-        } else {
-            unsectioned.push(task);
-        }
-    };
-    activeTasks.forEach(appendTaskToSectionBucket);
-    if (inlineCompletedInSections) {
-        completedTasks.forEach(appendTaskToSectionBucket);
-    }
+    const tasksBySection = groupProjectTasksBySection(orderedTasks, sections);
     const items: ProjectTaskListItem[] = [];
-    const perSection = getProjectFlowMode(project) === 'perSection';
     sections.forEach((section) => {
-        const tasksForSection = tasksBySection.get(section.id) ?? [];
-        if (tasksForSection.length === 0 && !reorderMode && !showEmptySections) return;
-        const collapsible = !reorderMode && collapsedSectionIds !== undefined;
-        const collapsed = collapsible && collapsedSectionIds.has(section.id);
-        items.push({ type: 'section', id: section.id, title: section.title, count: tasksForSection.length,
-            ...(collapsible ? { collapsible, collapsed } : {}),
-            ...(perSection ? { flowLabel: section.isSequential === true
-                ? tFallback(t, 'projects.sequential', 'Sequential')
-                : tFallback(t, 'projects.parallel', 'Parallel') } : {}) });
-        if (!collapsed) tasksForSection.forEach((task) => items.push({ type: 'task', task, reorderSectionId: section.id }));
+        const tasksForSection = tasksBySection.get(section.id)!;
+        if (tasksForSection.length === 0 && !reorderMode) return;
+        items.push({ type: 'section', id: section.id, title: section.title, count: tasksForSection.length });
+        tasksForSection.forEach((task) => items.push({ type: 'task', task, reorderSectionId: section.id }));
     });
+    const unsectioned = tasksBySection.get(null)!;
     if (unsectioned.length > 0) {
         const reorderSectionId = sections.length > 0 ? null : undefined;
         items.push({
             type: 'section',
-            id: syntheticIds.none,
+            id: getProjectNoSectionId(sections),
             synthetic: 'none',
             title: t('projects.noSection'),
             count: unsectioned.length,
@@ -251,5 +134,5 @@ export function buildProjectTaskListModel(input: ProjectTaskListModelInput): Pro
         });
         unsectioned.forEach((task) => items.push({ type: 'task', task, reorderSectionId }));
     }
-    return { items: appendPiles(items), orderedTasks, sections };
+    return { items, orderedTasks, sections };
 }

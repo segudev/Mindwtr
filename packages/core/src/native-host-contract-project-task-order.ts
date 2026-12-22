@@ -4,7 +4,7 @@ import { validSection } from './native-host-contract-project-section-rename';
 import { readFilterState } from './native-host-contract-menu-views';
 import { isNativeJsonWithinBytes } from './native-host-contract-task-view';
 import { getProjectSectionsForView } from './project-utils';
-import { getProjectSyntheticSectionIds, sortProjectTasksByOrder } from './project-task-list-model';
+import { getProjectNoSectionId, sortProjectTasksByOrder } from './project-task-list-model';
 import { projectTaskOrderToken } from './project-task-reorder';
 import { resolveNonDoneTaskSortBy } from './task-list-sort-options';
 import { getProjectFlowMode, resolveTaskSortByForFeatures } from './task-utils';
@@ -66,7 +66,7 @@ const readRequest = (value: unknown): NativeProjectTaskOrderRequest | null => {
 
 const validItems = (scope: PreparedProjectTaskOrder['scope'], request: NativeProjectTaskOrderRequest): boolean => {
     const sectionIds = scope.sections.map((row) => row.id);
-    const syntheticIds = getProjectSyntheticSectionIds(scope.sections);
+    const noSectionId = getProjectNoSectionId(scope.sections);
     const live = new Set(sectionIds);
     const tasks = new Map(scope.tasks.map((row) => [row.id, row]));
     const seenTasks = new Set<string>();
@@ -79,7 +79,7 @@ const validItems = (scope: PreparedProjectTaskOrder['scope'], request: NativePro
         if (!record(item) || typeof item.id !== 'string' || !item.id || item.id.length > 500) return false;
         if (item.type === 'section') {
             if (!exact(item, ['type', 'id', 'sectionId'])) return false;
-            if (item.id === syntheticIds.none && item.sectionId === null) {
+            if (item.id === noSectionId && item.sectionId === null) {
                 if (noSectionHeader || headers.length !== sectionIds.length) return false;
                 noSectionHeader = true;
             } else if (typeof item.sectionId === 'string' && item.sectionId === item.id && live.has(item.id)) {

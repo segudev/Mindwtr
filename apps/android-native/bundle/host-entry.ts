@@ -1250,13 +1250,6 @@ globalThis.MindwtrHost = {
         return submit(async () => taskResult('projectCalendarReferenceCommit', await contract.commitPreparedProjectCalendarReference(JSON.parse(json))));
     },
 
-    projectDetail(id: string, offset: number, limit: number, revision: string): string {
-        return submit(async () => {
-            requireSaved();
-            return unwrap(contract.getProjectDetail({ projectId: id, offset, limit, revision: revision || undefined }));
-        });
-    },
-
     update(json: string): string {
         return submit(async () => taskResult('update', await contract.updateTask(JSON.parse(json))));
     },

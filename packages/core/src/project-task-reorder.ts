@@ -1,8 +1,8 @@
-import { buildProjectTaskListModel, type ProjectSyntheticSection, type ProjectTaskListModelInput } from './project-task-list-model';
+import { buildProjectTaskListModel, type ProjectTaskListModelInput } from './project-task-list-model';
 import type { Project, Section, Task, TaskSortBy } from './types';
 
 export type ProjectTaskReorderListItem<T> =
-    | { type: 'section'; id: string; muted?: boolean; title?: string; synthetic?: ProjectSyntheticSection }
+    | { type: 'section'; id: string; muted?: boolean; title?: string; synthetic?: 'none' }
     | { type: 'task'; reorderSectionId?: string | null; task: T };
 
 export type ProjectTaskReorderGroup<T> = {
@@ -101,11 +101,7 @@ export function buildProjectTaskReorderModel(input: ProjectTaskListModelInput): 
     items: ProjectReorderFlatItem<Task>[];
 } {
     const model = buildProjectTaskListModel({ ...input, reorderMode: true });
-    const reorderItems = input.groupCompletedTasksLast && input.statusFilter === 'all'
-        ? model.items.filter((item) => item.type === 'section'
-            ? item.synthetic !== 'completed' : item.task.status !== 'done')
-        : model.items;
-    const groups = buildProjectTaskReorderGroups(reorderItems, { includeEmptySections: model.sections.length > 0 });
+    const groups = buildProjectTaskReorderGroups(model.items, { includeEmptySections: model.sections.length > 0 });
     return { groups, items: flattenProjectReorderGroups(groups) };
 }
 

@@ -111,6 +111,14 @@ export function isTaskLaterInProject(task: Task, context: ThingsListContext): bo
     return getThingsDay(task.startTime) > context.today && !isTaskInThingsList(task, 'today', context);
 }
 
+export function isTaskLaterOrSomeday(task: Task, context: ThingsListContext): boolean {
+    return isTaskLaterInProject(task, context) || (task.status === 'someday' && !isTaskInThingsList(task, 'today', context));
+}
+
+export function isProjectLaterOrSomeday(project: Pick<Project, 'status' | 'startDate'>, context: ThingsListContext): boolean {
+    return project.status === 'someday' || getThingsDay(project.startDate) > context.today;
+}
+
 export function isTaskDeadlineOverdue(task: Task, today: string): boolean {
     const due = getThingsDay(task.dueDate);
     return due !== '' && due < today;

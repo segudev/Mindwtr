@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createNativeHostContract, type NativeHostResult } from './native-host-contract';
 import { getStorageAdapter, resetForTests, setStorageAdapter, useTaskStore } from './store';
 import { getThingsDay, getThingsUpcomingDays } from './things-lists';
-import type { AppData } from './types';
+import type { AppData, Project, Task } from './types';
 
 const adapter = getStorageAdapter();
 const unwrap = <T>(result: NativeHostResult<T>): T => {
@@ -134,4 +134,42 @@ it('keeps an area page, its selection and its capture to loose tasks of that are
     const captureId = crypto.randomUUID();
     unwrap(await host.submitQuickCapture({ captureId, text: 'Buy paint', options }));
     expect(useTaskStore.getState()._tasksById.get(captureId)).toMatchObject({ areaId: 'home', status: 'next' });
+});
+
+it('puts later and Someday projects and tasks last in an area', async () => {
+    const stamp = new Date().toISOString();
+    const [tomorrow] = getThingsUpcomingDays(new Date());
+    const base = { createdAt: stamp, updatedAt: stamp };
+    const task = (id: string, order: number, fields: Partial<Task> = {}): Task => ({
+        ...base, id, title: id, status: 'next', tags: [], contexts: [], areaId: 'home', order, ...fields,
+    });
+    const project = (id: string, order: number, fields: Partial<Project> = {}): Project => ({
+        ...base, id, title: id, status: 'active', areaId: 'home', color: '#000000', order, tagIds: [], ...fields,
+    });
+    setStorageAdapter({ getData: async () => ({
+        tasks: [
+            task('someday', 0, { status: 'someday' }), task('future', 1, { startTime: tomorrow }), task('active', 2),
+            task('due', 3, { status: 'someday', dueDate: getThingsDay(stamp) }),
+        ],
+        projects: [project('idea', 0, { status: 'someday' }), project('planned', 1, { startDate: tomorrow }), project('running', 2)],
+        sections: [],
+        areas: [{ ...base, id: 'home', name: 'home', order: 0, color: '#000000' }],
+        settings: {},
+    }), saveData: async () => undefined });
+    const host = createNativeHostContract();
+    unwrap(await host.activate({ writeSafetyReady: true }));
+    const read = (collapsedGroupIds: string[]) => {
+        const view = unwrap(host.getThingsListView({ list: 'area:home', offset: 0, limit: 10, collapsedGroupIds }));
+        return {
+            projects: view.area?.projects.map(({ id }) => id), laterProjects: view.area?.laterProjects.map(({ id }) => id),
+            items: view.items.map(item => [item.groupId, item.type === 'task' && item.row.id]),
+        };
+    };
+    const active = [['main', 'active'], ['main', 'due']];
+    expect(read([])).toEqual({ projects: ['running'], laterProjects: ['idea', 'planned'],
+        items: [...active, ['later', 'someday'], ['later', 'future']] });
+    expect(read(['later'])).toEqual({ projects: ['running'], laterProjects: [], items: active });
+    const params = { areaId: 'home', collapsedGroupIds: ['later'] };
+    const taskIds = ['someday', 'future', 'active', 'due'];
+    expect(unwrap(host.getBulkActions({ list: 'area', params, taskIds })).selectedIds).toEqual(['active', 'due']);
 });

@@ -853,9 +853,6 @@ class CoreHost(
     fun projects(tagFilter: String): JSONObject = callAsync("projectList", tagFilter)
 
 
-    fun projectDetail(id: String, offset: Int, limit: Int, revision: String): JSONObject =
-        callAsync("projectDetail", id, offset, limit, revision)
-
 
     private fun stringList(json: String): List<String> = JSONArray(json).let { keys -> List(keys.length()) { keys.getString(it) } }
 
