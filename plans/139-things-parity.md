@@ -61,7 +61,7 @@ Only one Opus task runs at a time, to stay inside the usage limit. Order: 1A and
 
 | Id | Task | Model | Owns |
 |---|---|---|---|
-| 2A | Android editing in lists: drag to reorder, swipe across circles to select, drag a selection, drag projects and headings. Started | GPT-6.3 Astra | drag layer |
+| 2A | Android editing in lists: drag to reorder, swipe across circles to select, drag a selection, drag projects and headings. Started | GPT-6.3 Astra, then Opus 5.6 | drag layer |
 | 2B (done) | Android task opens in place as a card; list, project and editor transitions. The open card saves when the app goes to the background (today an unsaved draft survives a kill by Android, but not a swipe out of recents, a force stop or an update) | Opus 5.6 | TaskView, TaskEditor shell |
 | 2C (done) | Android Quick Find: pull down, visible button, lists, areas and tags as destinations | GPT-6.3 Astra | SearchScreen, Quick Find overlay |
 | 2D (done) | Desktop: drag projects, areas and headings; Quick Find tags and full search; new project in Move; repeat and convert in the task menu; checklist paste | GPT-6.3 Astra | `components/things` |
