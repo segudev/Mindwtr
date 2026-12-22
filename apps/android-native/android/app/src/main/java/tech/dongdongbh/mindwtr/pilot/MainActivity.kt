@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
                                 val adaptive = rememberAdaptiveWindow()
                                 val hazeState = rememberHazeState()
                                 val railed = adaptive.isExpanded
-                                BackHandler(enabled = screen != Screen.Home && failedAction == null) { show(Screen.Home) }
+                                BackHandler(enabled = screen != Screen.Home && failedAction == null) { if (!quickFind.back()) show(Screen.Home) }
                                 val navigation = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
                                 Box(Modifier.weight(1f)) {
                                     val quick = screen == Screen.Projects && menu.quickView != "projects"
