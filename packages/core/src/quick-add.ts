@@ -380,7 +380,7 @@ export function parseCalendarDay(raw: string, now = new Date()): string | null {
 
 export function parseEnglishCalendarValue(raw: string, now: Date, dayFirst = false): string | null {
     const text = raw.trim();
-    if (!text || isBareMonthName(text, 'en')) return null;
+    if (!text || BARE_MONTH_RE.test(text)) return null;
     const isoDay = /^\d{4}-\d{2}-\d{2}(?=$|[t\s])/i.exec(text)?.[0];
     if (isoDay && !parseCalendarDay(isoDay, now)) return null;
     const result = parseWholeTextResult(getQuickAddChrono(dayFirst), text, now);
