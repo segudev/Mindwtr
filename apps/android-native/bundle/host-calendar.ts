@@ -86,7 +86,6 @@ export const createNativeCalendar = (keyValue: KeyValue, call: () => CalendarCal
         rows: sync ? await sync().getAllCalendarSyncEntries('android').then((rows) => rows.length, () => -1) : -1,
     });
     const host: NativeAndroidCalendar = {
-        platform: { os: 'android' },
         storage: {
             getItem: (key) => keyValue.get(key),
             setItem: (key, value) => keyValue.set(key, value),
@@ -257,7 +256,7 @@ export const createCalendarFeeds = (deps: {
         event: (eventId: string): { event: Event; canOpen: boolean } | null => {
             const feed = entries.get('calendar')?.feed;
             const event = feed?.status !== 'error' ? feed?.events?.find((candidate) => candidate.id === eventId) : undefined;
-            return event ? { event, canOpen: canOpenExternalCalendarEvent(event, 'android') } : null;
+            return event ? { event, canOpen: canOpenExternalCalendarEvent(event) } : null;
         },
     };
 };

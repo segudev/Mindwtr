@@ -985,7 +985,7 @@ const applyNativeTaskDraftEdit = (
 
 export const NATIVE_CONTRACT_SYNC_SCREEN_METHODS: ReadonlySet<string> = new Set([
     'openSyncSettings', 'closeSyncSettings', 'selectSyncBackend', 'saveSyncBackend', 'syncNow', 'testSyncConnection',
-    'pickSyncFolder', 'runSyncEncryptionAction', 'answerSyncMissingFiles', 'continueSyncWithoutFiles',
+    'pickSyncFolder', 'runSyncEncryptionAction', 'answerSyncMissingFiles',
 ]);
 
 export const NATIVE_CONTRACT_NETWORK_READS: ReadonlySet<string> = new Set([
@@ -1009,7 +1009,6 @@ export function createNativeHostContract(options: {
 
     attachments?: NativeAttachmentsHost;
 
-    reminderPlatform?: 'android' | 'ios';
     replayTokens?: NativeReplayTokens;
 
     persistentCapture?: NativePersistentCaptureHost;
@@ -1847,8 +1846,7 @@ export function createNativeHostContract(options: {
         ...createTaskRowChecklistMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
         ...createCaptureIngestMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN }),
 
-        ...createReminderMethods({ readiness, save, language: () => language, requestIdPattern: CAPTURE_ID_PATTERN,
-            reminderPlatform: options.reminderPlatform ?? 'android' }),
+        ...createReminderMethods({ readiness, save, language: () => language, requestIdPattern: CAPTURE_ID_PATTERN }),
 
         ...createAttachmentMethods({ readiness, save, t: () => translate, requestIdPattern: CAPTURE_ID_PATTERN,
             isReadOnly: isInArchivedProject, host: () => options.attachments ?? null }),

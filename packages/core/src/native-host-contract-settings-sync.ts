@@ -1,7 +1,6 @@
 import { getDocsGuideUrl } from './docs-guidance';
 import { createDateFormatter } from './date';
 import type { Language } from './i18n';
-import type { SyncConfigurationPort } from './sync-configuration-transaction';
 import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult } from './native-host-contract';
 import { fail, isObjectRecord, isText } from './native-host-contract-menu-views';
 import { createNativeRequestReceipts, runStoreWrite, settleWrite } from './native-request-receipts';
@@ -61,7 +60,6 @@ import {
     CLOUD_TOKEN_KEY,
     CLOUD_URL_KEY,
     SYNC_BACKEND_KEY,
-    SYNC_PATH_BOOKMARK_KEY,
     SYNC_PATH_KEY,
 } from './sync-storage-keys';
 import { deterministicHash128Hex, generateUUID } from './uuid';
@@ -71,12 +69,6 @@ import { formatActivationMissingAttachments } from './unreachable-attachments';
 type Translate = (key: string) => string;
 
 export type NativeSyncSettingsHost = {
-    beforeActivation?: SyncConfigurationPort['beforeActivation'];
-    platform: {
-        os: 'android' | 'ios';
-
-    };
-
     storage: SyncSettingsTransportHost['storage'];
 
     secrets: SyncSettingsTransportHost['secrets'];
@@ -84,7 +76,6 @@ export type NativeSyncSettingsHost = {
     performSync: SyncSettingsTransportHost['performSync'];
 
     answersMissingFilesQuestion?: boolean;
-    defersMissingFilesQuestion?: boolean;
     clearSyncConfigCache(): void;
 
     reconcileBackgroundSync(): Promise<unknown>;
@@ -101,7 +92,7 @@ export type NativeSyncSettingsHost = {
     log: { info(message: string, context: { scope: string; extra: Record<string, string>; force?: boolean }): unknown; error(error: unknown): void };
     addBreadcrumb?(message: string): void;
 
-    pickSyncFolder?(): Promise<{ uri: string; bookmark?: string | null } | null>;
+    pickSyncFolder?(): Promise<{ uri: string } | null>;
 
     reportEncryptionProgress?(progress: SyncEncryptionTransitionProgress): void;
 
@@ -257,7 +248,7 @@ type Screen = {
     retirementUncertain: boolean;
     unsubscribe: () => void;
 
-    question: { id: string; files: ActivationMissingAttachment[]; answer: (accepted: boolean) => void; deferred?: true } | null;
+    question: { id: string; files: ActivationMissingAttachment[]; answer: (accepted: boolean) => void } | null;
 };
 
 const MISSING_FILES_COMMAND_BUDGET_MS = 28 * 60 * 1000;
@@ -281,7 +272,6 @@ const secretPrint = (secret: string | null | undefined) => (secret === null || s
 const CONFIGURATION_KEYS = [
     SYNC_BACKEND_KEY,
     SYNC_PATH_KEY,
-    SYNC_PATH_BOOKMARK_KEY,
     CLOUD_PROVIDER_KEY,
     CLOUD_URL_KEY,
     CLOUD_ALLOW_INSECURE_HTTP_KEY,
@@ -373,25 +363,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 };
                 current.generation += 1;
             }) } : {}),
-            ...(host.defersMissingFilesQuestion ? {
-                confirmActivationWithoutFiles: async (files: ActivationMissingAttachment[]) => {
-                    logMissingFilesAsked(host, files.length);
-                    const current = screen;
-                    if (!current || current.host !== host) return false;
-                    const id = generateUUID();
-                    current.question = {
-                        id,
-                        files,
-                        deferred: true,
-                        answer: () => {
-                            if (current.question?.id === id) current.question = null;
-                            current.generation += 1;
-                        },
-                    };
-                    current.generation += 1;
-                    return false;
-                },
-            } : {}),
         };
     };
 
@@ -427,11 +398,9 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
     };
 
     const createTransport = (host: NativeSyncSettingsHost, uncertain: () => void) => createSyncSettingsTransport({
-        ...(host.beforeActivation ? { beforeActivation: host.beforeActivation } : {}),
         params: () => params(host),
         storage: host.storage,
         secrets: host.secrets,
-        platform: { os: () => host.platform.os },
         logInfo: (message, context) => host.log.info(message, context),
         logSettingsError: (error) => { uncertain(); host.log.error(error); },
         performSync: (syncPathOverride, options) => host.performSync(syncPathOverride, options),
@@ -440,7 +409,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         pickSyncFolder: async () => {
             if (!host.pickSyncFolder) throw new Error('The folder picker is not available on this host yet');
             const picked = await host.pickSyncFolder();
-            return picked ? { __fileUri: picked.uri, __fileBookmark: picked.bookmark ?? undefined } : null;
+            return picked ? { __fileUri: picked.uri } : null;
         },
         encryption: { getStatus: () => host.encryption.getStatus(), getIncompleteTransition: () => host.encryption.getIncompleteTransition() },
         core: host.addBreadcrumb ? { addBreadcrumb: (message) => host.addBreadcrumb?.(message) } : undefined,
@@ -637,7 +606,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
     const buildPanel = (current: Screen, draft: Draft): NativeSyncPanel | null => {
         const t = deps.t();
         const tr = createSyncSettingsTranslator(t);
-        const host = current.host;
         const state = current.transport.getState();
         const { isSyncing, isTestingConnection } = state;
         if (state.syncBackend === 'file') {
@@ -646,7 +614,7 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 kind: 'file',
                 help: {
                     title: tr('settings.syncMobile.howToSync'),
-                    text: host.platform.os === 'ios' ? t('settings.fileSyncHowToIos') : t('settings.fileSyncHowToAndroid'),
+                    text: t('settings.fileSyncHowToAndroid'),
                     tip: t('settings.fileSyncTip'),
                 },
                 title: t('settings.syncSettings'),
@@ -945,7 +913,6 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
         if (receipt) return Promise.resolve(receipt);
         const result = (async (): Promise<NativeHostResult<NativeSyncCommandResult>> => {
             if (screen !== current) return fail('ACTION_FAILED', 'Settings › Sync was closed; open it again');
-            if (current.question?.deferred) current.question = null;
             let cleanupUnconfirmed = false;
             try {
                 const refused = await run();
@@ -1136,33 +1103,8 @@ export function createSyncSettingsMethods(deps: SyncSettingsDeps) {
                 return fail('INVALID_INPUT', 'The question\'s id and the answer are required');
             }
             if (current.question?.id !== input.questionId) return fail('ACTION_FAILED', 'This question is no longer open; read the screen again');
-            if (current.question.deferred && input.continue) return fail('INVALID_INPUT', 'Continue this question with continueSyncWithoutFiles');
             current.question.answer(input.continue);
             return { ok: true, value: null };
-        },
-
-        async continueSyncWithoutFiles(input: { requestId: string; questionId: string }): Promise<NativeHostResult<NativeSyncCommandResult>> {
-            const opened = openedScreen();
-            if (!opened.ok) return opened;
-            const current = opened.value;
-            if (!isObjectRecord(input) || !isRequestId(input.requestId) || !isText(input.questionId, 100)) {
-                return fail('INVALID_INPUT', 'A request UUID and the question\'s id are required');
-            }
-            const question = current.question?.deferred && current.question.id === input.questionId ? current.question : null;
-            return runScreenAction(input.requestId, ['continueSyncWithoutFiles', input.questionId], current, async () => {
-                if (!question) return fail('ACTION_FAILED', 'This question is no longer open; read the screen again');
-                await current.transport.handleContinueWithoutFiles(question.files.map((file) => file.id));
-                const outcome = current.question ? 'asked-again' : current.transport.getProven().pending ? 'not-activated' : 'activated';
-                try {
-                    await current.host.log.info('Sync location activated without missing attachment files', {
-                        scope: 'native-sync', force: true,
-                        extra: { releaseCheck: 'v1.3.9/ios-sync-missing-files-continue', count: String(question.files.length), outcome },
-                    });
-                } catch {
-
-                }
-                return undefined;
-            });
         },
 
         async testSyncConnection(input: {

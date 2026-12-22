@@ -19,13 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -72,7 +68,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.SolidColor
@@ -103,7 +98,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -117,7 +111,6 @@ import android.content.Intent
 import android.view.ContextThemeWrapper
 import android.text.format.DateFormat
 import org.json.JSONArray
-import kotlinx.coroutines.delay
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.util.UUID
@@ -605,9 +598,6 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
 
     LaunchedEffect(editor.id, busy, failed) { if (!busy && !failed) TYPED_FIELDS.forEach { suggest(it, editor.input(it)) } }
 
-    val aiDraft = editor.fullDraft().toString()
-    LaunchedEffect(editor.session, aiDraft, ai.destinationRevision, busy) { if (!busy) { delay(150); ai.readEditor() } }
-
     Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding().semantics { testTagsAsResourceId = true }.testTag("task-editor")) {
 
 
@@ -681,7 +671,6 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
                 val field = @Composable { id: String -> EditorField(model, editor, id, locked, { pickerReturn = null; picker = it }, { pickDate = it }, { pickTime = it },
                     { descriptionExpanded = true }, follow) }
                 if (details) {
-                    EditorAIRows(model, locked)
                     val sectionContent = @Composable { fields: List<String> ->
                         val visible = fields.filter { id ->
                             when (id) {
@@ -828,7 +817,6 @@ fun TaskEditorScreen(model: InboxViewModel, editor: TaskEditor) = with(model) {
     }
 
     if (editor.waitingFor != null) WaitingPrompt(model, editor.waitingFor, locked)
-    AIOverlays(model)
 
     if (help) ThemedAlert(t("taskEdit.editorLayoutHelpLabel"), t("taskEdit.editorLayoutHelpText")) { help = false }
 

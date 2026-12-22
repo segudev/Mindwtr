@@ -15,7 +15,6 @@ import {
     CLOUD_TOKEN_KEY,
     CLOUD_URL_KEY,
     SYNC_BACKEND_KEY,
-    SYNC_PATH_BOOKMARK_KEY,
     SYNC_PATH_KEY,
 } from './sync-storage-keys';
 
@@ -23,7 +22,6 @@ type StorageEntry = readonly [string, string];
 type StorageSnapshotEntry = readonly [string, string | null];
 
 export type MobileSyncConfigurationTransactionDependencies = {
-    beforeActivation?: SyncConfigurationPort['beforeActivation'];
     clearConfigCache: () => void;
     deleteSecret: (key: string) => Promise<void>;
     getIncompleteSyncEncryptionTransition: () => Promise<SyncEncryptionTransitionKind | null>;
@@ -48,7 +46,6 @@ export class MobileSyncConfigurationTransactionError extends Error {
 const CONFIGURATION_KEYS = [
     SYNC_BACKEND_KEY,
     SYNC_PATH_KEY,
-    SYNC_PATH_BOOKMARK_KEY,
     CLOUD_PROVIDER_KEY,
     CLOUD_URL_KEY,
     CLOUD_ALLOW_INSECURE_HTTP_KEY,
@@ -86,7 +83,6 @@ const createPort = (
     };
 
     return {
-        ...(dependencies.beforeActivation ? { beforeActivation: dependencies.beforeActivation } : {}),
 
         readConfiguration: async (requirements = {}): Promise<PersistedSyncConfiguration> => {
             const stored = new Map(await dependencies.multiGet(CONFIGURATION_KEYS));
@@ -98,7 +94,6 @@ const createPort = (
             return {
                 backend: normalizeSyncBackend(value(SYNC_BACKEND_KEY)),
                 syncPath: value(SYNC_PATH_KEY) ?? '',
-                syncPathBookmark: value(SYNC_PATH_BOOKMARK_KEY),
                 cloudProvider: normalizeCloudProvider(),
                 cloud: {
                     url: value(CLOUD_URL_KEY) ?? '',
@@ -116,19 +111,14 @@ const createPort = (
             dependencies.clearConfigCache();
         },
 
-        writeSyncPath: async (path, bookmark) => {
-
-            const entries: StorageEntry[] = [[SYNC_PATH_KEY, path]];
-            if (bookmark) entries.push([SYNC_PATH_BOOKMARK_KEY, bookmark]);
-            await dependencies.multiSet(entries);
-            if (!bookmark) await dependencies.removeItem(SYNC_PATH_BOOKMARK_KEY);
+        writeSyncPath: async (path) => {
+            await dependencies.setItem(SYNC_PATH_KEY, path);
             dependencies.clearConfigCache();
             return { success: true, path };
         },
 
         clearSyncPath: async () => {
             await dependencies.removeItem(SYNC_PATH_KEY);
-            await dependencies.removeItem(SYNC_PATH_BOOKMARK_KEY);
             dependencies.clearConfigCache();
         },
 
@@ -156,8 +146,6 @@ const createPort = (
 const toCandidate = (candidate: MobileSyncConfigOverride): SyncConfigurationCandidate => ({
     backend: candidate.backend,
     syncPath: candidate.syncPath,
-    syncPathBookmark: candidate.syncPathBookmark ?? null,
-
     cloudProvider: candidate.cloudProvider,
     cloud: candidate.cloud,
 });

@@ -16,7 +16,6 @@ import java.util.IdentityHashMap
 
 object WidgetRenderer {
   data class RefreshResult(
-    val legacyWidgetCount: Int = 0,
     val compactWidgetCount: Int = 0,
     val directCollectionCount: Int = 0,
     val renderedTaskCount: Int = 0,
@@ -55,7 +54,6 @@ object WidgetRenderer {
     var eligibleTaskCount = 0
     var collectionBytes = 0
     val providerCounts = refreshProviders(
-      context.packageName,
       idsForProvider = { className ->
         manager.getAppWidgetIds(ComponentName(context.packageName, className))
       },
@@ -76,30 +74,26 @@ object WidgetRenderer {
   }
 
   internal fun refreshProviders(
-    applicationPackage: String,
     idsForProvider: (String) -> IntArray,
     renderProvider: (IntArray, WidgetKind) -> Unit,
   ): RefreshResult {
-    var legacyWidgetCount = 0
     var compactWidgetCount = 0
-    for (placed in WidgetProviderRegistry.placed(applicationPackage, idsForProvider)) {
+    for (placed in WidgetProviderRegistry.placed(idsForProvider)) {
       renderProvider(placed.ids, placed.identity.kind)
-      if (placed.identity.isLegacy) legacyWidgetCount += placed.ids.size
       if (placed.identity.kind == WidgetKind.COMPACT) compactWidgetCount += placed.ids.size
     }
-    return RefreshResult(legacyWidgetCount, compactWidgetCount)
+    return RefreshResult(compactWidgetCount)
   }
 
 
   internal fun refreshTaskCollections(
-    applicationPackage: String,
     sdkInt: Int,
     idsForProvider: (String) -> IntArray,
     invalidateRows: (IntArray) -> Unit,
     partiallyUpdateChrome: (Int, WidgetKind) -> Unit,
   ): Int {
     var widgetCount = 0
-    for (placed in WidgetProviderRegistry.placed(applicationPackage, idsForProvider)) {
+    for (placed in WidgetProviderRegistry.placed(idsForProvider)) {
       if (!placed.identity.kind.hasTaskList) continue
       if (!usesDirectCollections(sdkInt)) invalidateRows(placed.ids)
       placed.ids.forEach { id -> partiallyUpdateChrome(id, placed.identity.kind) }
@@ -117,7 +111,6 @@ object WidgetRenderer {
     if (hiddenTaskIds.isEmpty()) return 0
     val payload = rawPayload.displaySnapshot(hiddenTaskIds).payload
     return refreshTaskCollections(
-      context.packageName,
       sdkInt = Build.VERSION.SDK_INT,
       idsForProvider = { className ->
         manager.getAppWidgetIds(ComponentName(context.packageName, className))
@@ -528,7 +521,6 @@ object WidgetRenderer {
     Intent(Intent.ACTION_VIEW).apply {
       if (uri != null) data = Uri.parse(linkInScheme(uri, context.getString(R.string.mindwtr_link_scheme)))
       setClassName(context.packageName, "${context.packageName}.MainActivity")
-      putExtra(WidgetLaunchCover.EXTRA_DESTINATION, true)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 

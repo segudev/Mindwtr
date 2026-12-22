@@ -30,7 +30,7 @@ class HostInstaller internal constructor(
         val request = JSONObject(json)
         return when (val op = request.getString("op")) {
             "install" -> {
-                val ops = this.ops().let { if (debugProperty("install_stop") == "journal") StopAfterJournal(it) else it }
+                val ops = this.ops()
                 val outcome = installer(ops).install(
                     stagedInput = file(request.getString("staged")),
                     targetInput = file(request.getString("target")),
@@ -74,10 +74,3 @@ class HostInstaller internal constructor(
 }
 
 
-private class StopAfterJournal(private val delegate: AttachmentInstallerFileOps) : AttachmentInstallerFileOps by delegate {
-    override fun writeUtf8Durably(file: File, content: String) {
-        delegate.writeUtf8Durably(file, content)
-        android.util.Log.i(CoreHost.TAG, "Native Android install stop at=journal")
-        android.os.Process.killProcess(android.os.Process.myPid())
-    }
-}

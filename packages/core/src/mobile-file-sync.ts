@@ -1,12 +1,7 @@
-
-
-
 import { decodeUriSafe, sleep } from './async-utils';
 import {
     createMobileFileSyncRemote,
     fileSyncErrorCode,
-    fileSyncOwnerCall,
-    FileSyncPathOwnerTerminatedError,
     type MobileFileSyncHost,
     type MobileFileSyncSafPort,
 } from './mobile-file-sync-remote';
@@ -35,14 +30,7 @@ import type { AppData } from './types';
 
 export const FILE_SYNC_ABSENT_FINGERPRINT = 'file:v1:absent';
 
-
 export type MobileFileSyncFullHost = MobileFileSyncHost & {
-    os(): string;
-
-    bookmarks: {
-        supported(): boolean;
-        readText(bookmark: string): Promise<string | null | undefined>;
-    };
     encryption: {
         localState: SyncEncryptionLocalStatePort;
         flush(): Promise<void>;
@@ -51,14 +39,9 @@ export type MobileFileSyncFullHost = MobileFileSyncHost & {
     crypto: SyncCryptoPrimitives;
 };
 
-
 export type FileSyncPickResult = AppData & {
     __fileUri?: string;
-    __fileBookmark?: string;
-
-    __icloud?: boolean;
 };
-
 
 export class SyncFileDocumentParseError extends Error {
     constructor(message: string, options?: { cause?: unknown }) {
@@ -68,14 +51,12 @@ export class SyncFileDocumentParseError extends Error {
     }
 }
 
-
 export class FileSyncUnverifiedReadError extends Error {
     constructor() {
         super('File Sync read conflict: the sync file could not be proven complete and did not parse; nothing was written');
         this.name = 'FileSyncUnverifiedReadError';
     }
 }
-
 
 export class FileSyncRetainedGenerationError extends Error {
     constructor(public readonly retained: number) {
@@ -86,14 +67,9 @@ export class FileSyncRetainedGenerationError extends Error {
 
 export interface SyncFileAccessOptions {
 
-    bookmark?: string | null;
-
-
     material?: SyncKeyMaterial | null;
 
-
     expectedFingerprint?: string;
-
 
     locationScope?: string | null;
 }
@@ -106,12 +82,8 @@ export type SafContext = {
 
 export type ResolvedSafSyncFile = { uri: string; name: string; exists: boolean };
 
-
 export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
     const remote = createMobileFileSyncRemote(host);
-    const observedPublication = host.path?.observedPublication !== undefined;
-    const pathExists = (uri: string) => observedPublication
-        ? fileSyncOwnerCall(() => host.path.exists(uri)) : host.path.exists(uri);
     const {
         createFileSyncEncryptionRemotePort,
         isUnverifiedLengthRead,
@@ -126,8 +98,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
 
     const BACKUP_FILE_NAME = 'data.json.bak';
     const READONLY_FOLDER_MESSAGE = 'Selected folder is read-only. Please choose a writable folder or make it available offline.';
-    const ICLOUD_EVICTED_MESSAGE =
-        'Sync file has been offloaded by iCloud Optimize Storage. ' +
         'Open the Files app and navigate to the sync folder to trigger a re-download, then try again.';
     const syncUriResolutionCache = new Map<string, string>();
 
@@ -143,7 +113,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             || decoded.endsWith(`/${LEGACY_SYNC_FILE_NAME}`)
             || decoded.endsWith(`:${LEGACY_SYNC_FILE_NAME}`);
     };
-
 
     const parseSafContext = (uri: string): SafContext | null => {
         const prefixMatch = uri.match(/^(content:\/\/[^/]+)/);
@@ -187,29 +156,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         const documentIdEncoded = encodeURIComponent(documentId);
         return `${context.prefix}/tree/${context.treeIdEncoded}/document/${documentIdEncoded}`;
     };
-
-
-    const isICloudUri = (uri: string): boolean => {
-        const decoded = decodeUriSafe(uri);
-        return decoded.includes('Mobile Documents') || decoded.includes('iCloud');
-    };
-
-    const isICloudEvicted = async (fileUri: string): Promise<boolean> => {
-        if (host.os() !== 'ios') return false;
-        if (!fileUri.startsWith('file://')) return false;
-        try {
-            if (await pathExists(fileUri)) return false;
-            const parts = fileUri.split('/');
-            const name = parts.pop() ?? '';
-            const parentUri = parts.join('/');
-            const placeholderUri = `${parentUri}/.${name}.icloud`;
-            return await pathExists(placeholderUri);
-        } catch (error) {
-            if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
-            return false;
-        }
-    };
-
 
     const listDirectoryForSyncFile = async (directoryUri: string): Promise<{ uri: string; name: string } | null> => {
         const entries = (await saf().listChildren(directoryUri)).map((entry) => ({
@@ -258,7 +204,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         }
     }
 
-
     function parseAppData(text: string): AppData {
         try {
             return parseAppDataUnchecked(text);
@@ -266,7 +211,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             throw new SyncFileDocumentParseError(error instanceof Error ? error.message : String(error), { cause: error });
         }
     }
-
 
     const readSafText = async (fileUri: string): Promise<{ text: string; lengthVerified: boolean }> => {
         const read = await saf().readBytes(fileUri);
@@ -278,15 +222,13 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             return (await readSafText(fileUri)).text;
         }
 
-        const text = observedPublication
-            ? await fileSyncOwnerCall(() => host.path.readText(fileUri)) : await host.path.readText(fileUri);
+        const text = await host.path.readText(fileUri);
         if (text === null) {
 
             host.log.info('Sync file does not exist', { scope: 'sync' });
         }
         return text;
     }
-
 
     const isListedInSafSyncFolder = async (documentUri: string): Promise<boolean> => {
         const context = parseSafContext(documentUri);
@@ -296,15 +238,12 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         return (await saf().listChildren(folderUri)).some((entry) => decodeUriSafe(entry.uri) === target);
     };
 
-
     const resolvedSyncNames = new Map<string, string>();
-
 
     const safTreeRootUri = (uri: string): string | null => {
         const context = parseSafContext(uri);
         return context ? buildTreeDocumentUri(context, context.treeIdDecoded) : null;
     };
-
 
     const resolveSafSyncFile = async (uri: string): Promise<ResolvedSafSyncFile | null> => {
         const cached = syncUriResolutionCache.get(uri);
@@ -329,7 +268,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         return { uri: documentUri, name: SYNC_FILE_NAME, exists: false };
     };
 
-
     const syncLeafName = (resolvedUri: string): string => {
         const listed = resolvedSyncNames.get(resolvedUri);
         if (listed) return listed;
@@ -337,7 +275,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         if (!resolvedUri.startsWith('content://')) return leaf || SYNC_FILE_NAME;
         return leaf === SYNC_FILE_NAME || leaf === LEGACY_SYNC_FILE_NAME ? leaf : SYNC_FILE_NAME;
     };
-
 
     const resolveSyncFileUri = async (
         uri: string,
@@ -347,7 +284,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         if (isLikelySyncFileUri(uri)) return uri;
         return (await resolveSafSyncFile(uri))?.uri ?? uri;
     };
-
 
     const assertDirectoryWritable = async (directoryUri: string): Promise<void> => {
         const safPort = host.saf;
@@ -362,7 +298,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             try {
                 await safPort.writeText(testUri, 'ok');
             } catch {
-
 
             }
             return;
@@ -382,7 +317,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         }
     };
 
-
     const logSyncFileRead = (input: Parameters<typeof buildSyncEncryptionRemoteReadExtra>[0]): void => {
         host.encryption.logEvent(
             SYNC_ENCRYPTION_LOG_EVENTS.remoteRead,
@@ -399,14 +333,12 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
     const encryptedLeafNameFor = (resolvedUri: string): string =>
         syncEncryptedArtifactName(syncLeafName(resolvedUri));
 
-
     const discoverEncryptedSyncFolder = async (
         resolvedUri: string,
         plainBytes: Uint8Array | null,
         locationScope?: string | null,
     ): Promise<boolean> => {
         const candidates: (Uint8Array | null)[] = [plainBytes];
-
 
         const encUri = await resolveSyncArtifactSiblingUri(resolvedUri, encryptedLeafNameFor(resolvedUri), {
             createIfMissing: false,
@@ -435,7 +367,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             return true;
         }
 
-
         if (encBytes && isUnverifiedLengthRead(encBytes)) throw new FileSyncUnverifiedReadError();
         return false;
     };
@@ -450,10 +381,8 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         });
         const bytes = encUri ? await readSyncArtifactBytes(encUri) : null;
 
-
         if (bytes && bytes.length === 0 && isUnverifiedLengthRead(bytes)) throw new FileSyncUnverifiedReadError();
         if (!bytes || bytes.length === 0) {
-
 
             const plainUri = await resolveSyncArtifactSiblingUri(resolvedUri, syncLeafName(resolvedUri), {
                 createIfMissing: false,
@@ -473,7 +402,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                 throw new SyncEncryptionRemotePlaintextError();
             }
 
-
             if (plain && isUnverifiedLengthRead(plain)) throw new FileSyncUnverifiedReadError();
             logSyncFileRead({
                 artifact: encryptedLeafNameFor(resolvedUri),
@@ -484,7 +412,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             });
             return null;
         }
-
 
         const foreign = detectForeignSaltArtifact(bytes, material);
         if (foreign) {
@@ -518,10 +445,8 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         return parseAppData(new TextDecoder().decode(plaintext));
     };
 
-
     const readSyncFile = async (fileUri: string, options?: SyncFileAccessOptions): Promise<AppData | null> =>
         (await readSyncFileDetailed(fileUri, options)).data;
-
 
     const readSyncFileDetailed = async (
         fileUri: string,
@@ -532,32 +457,8 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             const material = options?.material ?? null;
             if (material) {
 
-
                 const resolvedEncryptedUri = await resolveSyncFileUri(fileUri, { createIfMissing: false });
                 return fromSyncFile(await readEncryptedSyncFile(resolvedEncryptedUri, material, options?.locationScope));
-            }
-
-            const bookmark = options?.bookmark?.trim() || null;
-            if (bookmark && host.os() === 'ios' && host.bookmarks.supported()) {
-                let fileContent: string | null | undefined;
-                try {
-                    fileContent = await host.bookmarks.readText(bookmark);
-                } catch (error) {
-                    if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
-                    host.log.warn('Bookmarked sync read failed; falling back to direct file access', {
-                        scope: 'sync',
-                        extra: { error: fileSyncErrorCode(error) },
-                    });
-                }
-                if (typeof fileContent === 'string') {
-                    if (!fileContent) return fromSyncFile(null);
-                    return fromSyncFile(parseAppData(fileContent));
-                }
-                if (fileContent === null) {
-                    host.log.warn('Bookmarked sync read returned no content; falling back to direct file access', {
-                        scope: 'sync',
-                    });
-                }
             }
 
             const resolvedUri = await resolveSyncFileUri(fileUri, { createIfMissing: false });
@@ -565,30 +466,11 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                 host.log.info('Resolved sync path from directory URI to file URI', { scope: 'sync' });
             }
 
-            if (await isICloudEvicted(resolvedUri)) {
-                host.log.warn(ICLOUD_EVICTED_MESSAGE, { scope: 'sync' });
-
-                const backupUri = resolvedUri.replace(/\/[^/]+$/, '/' + BACKUP_FILE_NAME);
-                try {
-                    const backupContent = await readFileText(backupUri);
-                    if (backupContent) {
-                        host.log.info('Using backup file while primary is iCloud-evicted', { scope: 'sync' });
-                        return { data: parseAppData(backupContent), fromBackup: true };
-                    }
-                } catch (error) {
-                    if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
-                }
-                throw new Error(ICLOUD_EVICTED_MESSAGE);
-            }
-
-
             let lastError: unknown = null;
             for (let attempt = 0; attempt < 4; attempt += 1) {
                 try {
 
-
                     const isSafUri = resolvedUri.startsWith('content://');
-
 
                     const absent = isSafUri && (resolvedUri === safTreeRootUri(resolvedUri)
                         || !(await isListedInSafSyncFolder(resolvedUri)));
@@ -597,7 +479,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                         : { text: await readFileText(resolvedUri), lengthVerified: true };
                     const fileContent = read?.text ?? null;
                     if (!fileContent) {
-
 
                         if (await discoverEncryptedSyncFolder(resolvedUri, null, options?.locationScope)) {
                             throw new SyncEncryptionNoKeyError();
@@ -618,22 +499,18 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                         throw parseError;
                     }
                 } catch (error) {
-                    if (error instanceof FileSyncPathOwnerTerminatedError || error instanceof SyncEncryptionNoKeyError || error instanceof FileSyncUnverifiedReadError) throw error;
+                    if (error instanceof SyncEncryptionNoKeyError || error instanceof FileSyncUnverifiedReadError) throw error;
                     lastError = error;
 
                     await sleep(120 + attempt * 80);
                 }
             }
-            const rawBytes = await readSyncArtifactBytes(resolvedUri).catch((error: unknown) => {
-                if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
-                return null;
-            });
+            const rawBytes = await readSyncArtifactBytes(resolvedUri).catch(() => null);
             if (await discoverEncryptedSyncFolder(resolvedUri, rawBytes, options?.locationScope)) {
                 throw new SyncEncryptionNoKeyError();
             }
             throw lastError;
         } catch (error) {
-            if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
             if (error instanceof FileSyncUnverifiedReadError) throw error;
             if (error instanceof SyncEncryptionNoKeyError
                 || error instanceof SyncEncryptionRemotePlaintextError
@@ -665,7 +542,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         people: [],
         settings: {},
     });
-
 
     const readSyncFileVersioned = async (
         fileUri: string,
@@ -746,13 +622,11 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                     };
                 } catch {
 
-
                 }
             }
         }
 
         if (!material && snapshot.bytes && isUnverifiedLengthRead(snapshot.bytes)) {
-
 
             if (await discoverEncryptedSyncFolder(resolvedUri, snapshot.bytes, options?.locationScope)) {
                 throw new SyncEncryptionNoKeyError();
@@ -762,7 +636,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
 
         const { data: recovered, fromBackup } = await readSyncFileDetailed(fileUri, options);
         if (!recovered || fromBackup) {
-
 
             const retained = await listBlockingRetainedGenerations(resolvedUri);
             if (retained.length > 0) {
@@ -777,7 +650,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             data: recovered ?? emptyRemoteAppData(),
             fingerprint: snapshot.version ?? FILE_SYNC_ABSENT_FINGERPRINT,
             source: recovered ? 'recovery' : 'empty',
-
 
             needsRepair: true,
         };
@@ -800,7 +672,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             throw new SyncEncryptionRemoteConflictError(`${name} changed before the File Sync write`);
         }
 
-
         if (current.bytes && (material || !resolvedUri.startsWith('content://'))) {
             try {
                 const readable = material
@@ -815,7 +686,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                     scope: 'sync', extra: { releaseCheck: 'v1.3.7/file-sync-saf-safety', check: 'backup', outcome: 'rotated' },
                 });
             } catch (error) {
-                if (error instanceof FileSyncPathOwnerTerminatedError) throw error;
                 host.log.warn('File Sync backup rotation skipped; continuing with the atomic write', {
                     scope: 'sync',
                     extra: { error: fileSyncErrorCode(error) },
@@ -843,14 +713,7 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         } else {
             parseAppData(new TextDecoder().decode(written.bytes));
         }
-        if (observedPublication && !resolvedUri.startsWith('content://')) {
-            host.log.info('File Sync observed path publication completed', {
-                scope: 'sync',
-                extra: { releaseCheck: 'v1.3.9/file-sync-observed-publication', operation: 'write', outcome: 'completed' },
-            });
-        }
     };
-
 
     const writeSyncFile = async (fileUri: string, data: AppData, options?: SyncFileAccessOptions): Promise<void> => {
         try {
@@ -865,7 +728,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
             throw error;
         }
     };
-
 
     const prepareSafSyncFolder = async (directoryUri: string): Promise<FileSyncPickResult> => {
         const resolved = await resolveSafSyncFile(directoryUri);
@@ -883,12 +745,10 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
                 areas: [],
                 settings: {},
                 __fileUri: fileUri,
-                __fileBookmark: undefined,
-                __icloud: isICloudUri(fileUri),
             };
         }
         const data = parseAppData(fileContent);
-        return { ...data, __fileUri: fileUri, __icloud: isICloudUri(fileUri) };
+        return { ...data, __fileUri: fileUri };
     };
 
     return {
@@ -900,7 +760,6 @@ export const createMobileFileSync = (host: MobileFileSyncFullHost) => {
         prepareSafSyncFolder,
         parseAppData,
         readFileText,
-        isICloudUri,
         resolveSafSyncFile,
         READONLY_FOLDER_MESSAGE,
         isReadOnlyError,

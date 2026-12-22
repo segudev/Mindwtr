@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -78,7 +77,6 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -95,7 +93,7 @@ fun SettingsList(model: InboxViewModel) = with(model.menu.settings) {
 
     if (shown.screen != screen && !(shown.screen.startsWith("gtd") && screen.startsWith("gtd"))) return
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("settings-$screen")) {
-        if (Workspace.sandbox) SandboxSettings(model, shown.view) else when (screen) {
+        when (screen) {
             "main" -> SettingsMenu(model, shown.view)
             "advanced" -> MenuCard(model, shown.view.getJSONObject("advanced").menuObjects("rows"))
             "general" -> GeneralSettings(model, shown.view)
@@ -103,8 +101,7 @@ fun SettingsList(model: InboxViewModel) = with(model.menu.settings) {
             "data" -> DataSettings(model, shown.view)
             "notifications" -> NotificationsSettings(model, shown.view)
             "sync" -> SyncSettings(model, shown.view)
-            "ai" -> AISettings(model, shown.view)
-            "about" -> AboutSettings(model, shown.view)
+            "about" -> AboutSettings()
             "calendar" -> CalendarSettings(model, shown.view)
             else -> GtdSettings(model, shown.view)
         }
@@ -300,87 +297,19 @@ private fun SettingInput(value: String, label: String, placeholder: String?, mod
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PresetChips(presets: JSONObject, enabled: Boolean, modifier: Modifier = Modifier, rowLabel: String? = null, pick: (JSONObject) -> Unit) {
+private fun PresetChips(presets: JSONObject, enabled: Boolean, modifier: Modifier = Modifier, pick: (JSONObject) -> Unit) {
     val c = LocalTheme.current.colors
-    val shape = if (rowLabel != null) Corners.controlShape else CircleShape
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (rowLabel != null) Int.MAX_VALUE else 3) {
+    val shape = CircleShape
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
         for (option in presets.menuObjects("options")) {
             val on = option.getBoolean("selected")
             val label = option.getString("label")
-            val spoken = rowLabel?.let { "$it: $label" } ?: label
             val edit = option.getJSONObject("edit")
-            Box(Modifier.then(if (rowLabel != null) Modifier.heightIn(min = 40.dp) else Modifier.weight(1f).heightIn(min = 38.dp)).clip(shape)
+            Box(Modifier.weight(1f).heightIn(min = 38.dp).clip(shape)
                 .background(if (on) c.filterBg else c.cardBg).rnBorder(1.dp, if (on) c.tint else c.border, shape)
-                .clearAndSetSemantics { contentDescription = spoken; role = Role.RadioButton; selected = on; if (enabled) onClick { pick(edit); true } else disabled() }
-                .clickable(enabled = enabled) { pick(edit) }.padding(horizontal = 12.dp, vertical = if (rowLabel != null) 0.dp else 8.dp), contentAlignment = Alignment.Center) {
-                if (rowLabel != null) Text(label, style = rnText(14, 400), color = if (on) c.tint else c.text, maxLines = 1)
-                else Text(label, style = rnText(13, 700), color = if (on) c.tint else c.secondaryText, maxLines = 1)
-            }
-        }
-    }
-}
-
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SandboxSettings(model: InboxViewModel, view: JSONObject) = with(model.menu) {
-    val theme = LocalTheme.current
-    val c = theme.colors
-    val sandbox = model.sandbox
-    LaunchedEffect(model.busy) { if (!model.busy) settings.readSandboxEditor() }
-    val shape = Corners.controlShape
-    Column(Modifier.padding(top = 16.dp).fillMaxWidth().flatCard().padding(16.dp).testTag("sandbox-settings"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(t("sandbox.title"), style = rnText(18, 700, 24), color = c.text, modifier = Modifier.semantics { heading() })
-        Text(t("sandbox.description"), style = rnText(14, 400, 20), color = c.secondaryText)
-        Text(t("sandbox.notice"), style = rnText(13, 400, 18), color = c.secondaryText,
-            modifier = Modifier.fillMaxWidth().rnBorderTop(c.border).padding(top = 10.dp))
-        if (sandbox.failed) Text(t("sandbox.switchFailed"), style = rnText(13, 400, 18), color = c.danger)
-        if (sandbox.switching) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = c.tint, strokeWidth = 2.dp)
-            Text(t("sandbox.switching"), style = rnText(14, 400, 20), color = c.secondaryText)
-        } else FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val buttonShape = Corners.controlShape
-            val reset = t("sandbox.reset")
-            Row(Modifier.heightIn(min = 44.dp).clip(buttonShape).rnBorder(1.dp, c.border, buttonShape)
-                .clearAndSetSemantics { contentDescription = reset; role = Role.Button; testTag = "sandbox-settings-reset"; onClick { sandbox.reset(); true } }
-                .clickable(onClick = sandbox::reset).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Icon(Lucide.RotateCcw, null, tint = c.tint, modifier = Modifier.size(17.dp))
-                Text(reset, style = rnText(14, 700), color = c.tint)
-            }
-            val exit = t("sandbox.exit")
-            Row(Modifier.heightIn(min = 44.dp).clip(buttonShape).background(c.tint)
-                .clearAndSetSemantics { contentDescription = exit; role = Role.Button; testTag = "sandbox-settings-exit"; onClick { sandbox.exit(); true } }
-                .clickable(onClick = sandbox::exit).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Icon(Lucide.X, null, tint = c.onTint, modifier = Modifier.size(18.dp))
-                Text(exit, style = rnText(14, 700), color = c.onTint)
-            }
-        }
-    }
-    settings.sandboxEditor?.optJSONObject("taskEditor")?.optJSONObject("presets")?.let { presets ->
-        SectionTitle(t("settings.taskEditorLayout"), top = 16)
-        Card {
-            val label = presets.getString("label")
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(label, style = rnText(14, 600), color = c.text)
-                PresetChips(presets, idle && !sandbox.switching, rowLabel = label) { settings.gtd(it) }
-            }
-        }
-    }
-    val age = view.optJSONObject("appearance")?.optJSONObject("showTaskAge") ?: return
-    SectionTitle(t("settings.appearance"), top = 16)
-    Card { ToggleRow(model, age, false, enabled = !sandbox.switching, props = theme.generalSwitch) { settings.general(it) } }
-    val regional = view.optJSONObject("regional") ?: return
-    SectionTitle(t("settings.regionalFormats"), top = 16)
-    Card {
-        listOf("weekStart", "dateFormat", "timeFormat").forEachIndexed { index, name ->
-            regional.optJSONObject(name)?.let { picker ->
-                PressRow(picker.getString("label"), picker.getString("value"), index > 0, idle && !sandbox.switching) {
-                    keepDialog(JSONObject().put("kind", "settingsPicker").put("picker", name))
-                }
+                .clearAndSetSemantics { contentDescription = label; role = Role.RadioButton; selected = on; if (enabled) onClick { pick(edit); true } else disabled() }
+                .clickable(enabled = enabled) { pick(edit) }.padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Text(label, style = rnText(13, 700), color = if (on) c.tint else c.secondaryText, maxLines = 1)
             }
         }
     }
@@ -392,7 +321,6 @@ private fun GeneralSettings(model: InboxViewModel, view: JSONObject) = with(mode
     val theme = LocalTheme.current
     val appearance = view.getJSONObject("appearance")
     val privacy = view.getJSONObject("privacy")
-    val language = view.getJSONObject("language")
     val regional = view.getJSONObject("regional")
     val open = { picker: String -> keepDialog(JSONObject().put("kind", "settingsPicker").put("picker", picker)) }
     SectionTitle(appearance.getString("title"))
@@ -405,26 +333,15 @@ private fun GeneralSettings(model: InboxViewModel, view: JSONObject) = with(mode
     }
     SectionTitle(privacy.getString("title"), top = 16)
     Card {
-
-        val lock = privacy.getJSONObject("appLock")
-        val lockNote = if (model.lock.deviceUnavailable && lock.getBoolean("value")) "\n" + t("appLock.unavailable") else ""
-        SettingRow(lock.getString("label"), lock.getString("description") + lockNote, failure = model.lock.switchFailure(lock)) {
-            RnSwitch(lock.getBoolean("value"), model.failedAction == null && !model.lock.authenticating, lock.getString("label"), theme.generalSwitch) { model.lock.toggle(lock) }
-        }
-
-        privacy.optJSONObject("appLockRelockDelay")?.let { PressRow(it.getString("label"), it.getString("value"), true, idle) { open("appLockRelockDelay") } }
-        privacy.optJSONObject("fetchLinkTitles")?.let { ToggleRow(model, it, true, props = theme.generalSwitch) { edit -> settings.general(edit) } }
+        privacy.optJSONObject("fetchLinkTitles")?.let { ToggleRow(model, it, false, props = theme.generalSwitch) { edit -> settings.general(edit) } }
         privacy.optJSONObject("appSearch")?.let { ToggleRow(model, it, true, props = theme.generalSwitch) { edit -> settings.general(edit) } }
     }
-    SectionTitle(language.getString("title"), top = 16)
-    Description(language.getString("description"))
-    Card { PressRow(language.getString("label"), language.getString("value"), false, idle) { open("language") } }
     Card(top = 12) {
         val expanded = settings.local.optBoolean("regional")
         PressRow(regional.getString("label"), regional.getString("summary"), false, true, if (expanded) SettingsIonicons.ChevronUp else SettingsIonicons.ChevronDown, expanded) {
             settings.editLocal { put("regional", !expanded) }
         }
-        if (expanded) for (name in listOf("weekStart", "dateFormat", "calendarSystem", "timeFormat")) {
+        if (expanded) for (name in listOf("weekStart", "dateFormat", "timeFormat")) {
             val picker = regional.optJSONObject(name) ?: continue
             PressRow(picker.getString("label"), picker.getString("value"), true, idle) { open(name) }
         }
@@ -436,22 +353,12 @@ private fun GeneralSettings(model: InboxViewModel, view: JSONObject) = with(mode
 private fun DataSettings(model: InboxViewModel, view: JSONObject) = with(model.menu) {
     val theme = LocalTheme.current
     val c = theme.colors
-    OnboardingHandoffCard(model)
     BackupCard(model, view.getJSONObject("backup"))
-    ImportCard(model, view.getJSONObject("importData"))
     ArchiveRetentionCard(model, view.getJSONObject("archiveRetention"), view.getJSONObject("archiveRetentionGuide"))
     val diagnostics = view.getJSONObject("diagnostics")
     SectionTitle(diagnostics.getString("title"), top = 24, color = c.text)
     Card {
-
-        diagnostics.optJSONObject("analytics")?.let { analytics ->
-            ToggleRow(model, analytics, false, props = theme.analyticsSwitch) { edit ->
-                if (edit.getBoolean("value")) settings.editLocal { put("analyticsConfirm", true) } else settings.data(edit)
-            }
-        }
-
-
-        ToggleRow(model, diagnostics.getJSONObject("debugLogging"), true) { settings.data(it) }
+        ToggleRow(model, diagnostics.getJSONObject("debugLogging"), false) { settings.data(it) }
         val activity = LocalActivity.current
         LaunchedEffect(settings.logToShare) { if (settings.logToShare != null) activity?.let(settings::openShareSheet) }
         diagnostics.optJSONObject("shareLog")?.let { share ->
@@ -558,9 +465,9 @@ private fun BackupCard(model: InboxViewModel, backup: JSONObject) = with(model.m
         transfer.launched()
 
 
-        if (wanted == "tree") runCatching { pickTree.launch(tech.dongdongbh.mindwtr.pilot.core.debugProperty("export_tree").ifEmpty { null }?.toUri()) }
+        if (wanted == "tree") runCatching { pickTree.launch(null) }
             .onFailure { transfer.folderPicked(null) }
-        else runCatching { pickJson.launch(transfer.pickTypes) }.onFailure { transfer.backupPicked(null) }
+        else runCatching { pickJson.launch(arrayOf(BACKUP_MIME)) }.onFailure { transfer.backupPicked(null) }
     }
     LaunchedEffect(transfer.share) { if (transfer.share != null) activity?.let(transfer::openShare) }
     val open = local.optBoolean("backupOpen")
@@ -584,45 +491,8 @@ private fun BackupCard(model: InboxViewModel, backup: JSONObject) = with(model.m
             val enabled = !transfer.busy
             BackupRow(backup.getString("exportLabel"), backup.getString("description"), theme.exportAction, enabled, running == "export", "data-transfer-export") { transfer.export("json") }
             BackupRow(backup.getString("csvLabel"), backup.getString("csvDescription"), theme.exportAction, enabled, running == "export:csv", "data-transfer-export-csv") { transfer.export("csv") }
-            BackupRow(backup.getString("tasknotesLabel"), backup.getString("tasknotesDescription"), theme.exportAction, enabled, running == "export:tasknotes", "data-transfer-export-tasknotes") { transfer.export("tasknotes") }
             BackupRow(backup.getString("restoreFileLabel"), backup.getString("restoreFileDescription"), c.tint, enabled, running == "restore", "data-transfer-restore") { transfer.pickBackup("restore") }
             BackupRow(backup.getString("mergeLabel"), backup.getString("mergeDescription"), c.tint, enabled, running == "merge", "data-transfer-merge") { transfer.pickBackup("merge") }
-
-            val starter = backup.getJSONObject("gettingStarted")
-            BackupRow(starter.getString("label"), starter.getString("description"), c.tint, enabled, running == "gettingStarted", "add-getting-started-content") { transfer.gettingStarted() }
-        }
-    }
-}
-
-
-@Composable
-private fun ImportCard(model: InboxViewModel, importData: JSONObject) = with(model.menu.settings) {
-    val c = LocalTheme.current.colors
-    val transfer = transfer
-    val open = local.optBoolean("importOpen")
-    val toggle = { editLocal { put("importOpen", !open) } }
-    val title = importData.getString("title")
-    val description = importData.getString("description")
-    Card(top = 16) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clearAndSetSemantics { contentDescription = "$title, $description"; role = Role.Button; testTag = "import-disclosure"
-                onClick { toggle(); true }; if (open) collapse { toggle(); true } else expand { toggle(); true } }
-            .clickable(onClick = toggle).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 28.dp)) {
-                Text(title, style = rnText(16, 500, 21), color = c.text)
-                Text(description, style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 2.dp))
-            }
-            Icon(if (open) SettingsIonicons.ChevronUp else SettingsIonicons.ChevronDown, null, tint = c.secondaryText, modifier = Modifier.size(18.dp))
-        }
-        if (open) {
-            Row(Modifier.fillMaxWidth().rnBorderTop(c.border).padding(16.dp)) { GuideLink(importData.getJSONObject("guide"), "import-guide-link", bottom = 0) }
-            val running = transfer.action
-            val rows = importData.getJSONArray("rows")
-            for (index in 0 until rows.length()) {
-                val row = rows.getJSONObject(index)
-                val key = row.getString("key")
-                BackupRow(row.getString("label"), row.getString("description"), c.tint, !transfer.busy, running == "import:$key", "data-transfer-import-$key") { transfer.pickImport(key) }
-            }
         }
     }
 }
@@ -1136,11 +1006,9 @@ private fun GtdCapture(model: InboxViewModel, capture: JSONObject) = with(model.
                 modifier = Modifier.widthIn(max = 150.dp))
             Icon(SettingsIonicons.ChevronForward, null, tint = c.secondaryText, modifier = Modifier.padding(start = 8.dp).size(18.dp))
         }
-        capture.optJSONObject("saveAudio")?.let { ToggleRow(model, it, true, write = settings::gtd) }
         for (name in listOf("quickAddAutoClean", "naturalLanguageDates", "markdownEditorAssist")) ToggleRow(model, capture.getJSONObject(name), true, write = settings::gtd)
     }
     capture.optJSONObject("captureIntent")?.let { CaptureIntentCard(model, it) }
-    GmailCaptureSection(model)
 }
 
 
@@ -1289,21 +1157,9 @@ private fun SettingsDialogs(model: InboxViewModel, page: SettingsPage) = with(mo
         "settingsPicker" -> Picker(model, page.view, open.getString("picker"))
         "manageEditor" -> ManageEditor(model, page.view, open)
     }
-    if (settings.screen == "ai") AISettingsDialogs(model, page.view)
     if (settings.screen == "data" || settings.screen == "sync") DataTransferQuestion(model)
     if (settings.screen == "data") settings.local.optJSONObject("archiveReview")?.let { ArchiveRetentionReview(model, it) }
-    if (settings.screen == "about") AboutOverlays(model, page.view)
-
-    if (settings.screen == "data" && settings.local.optBoolean("analyticsConfirm")) page.view.getJSONObject("diagnostics").optJSONObject("analytics")?.let { analytics ->
-        val confirm = analytics.getJSONObject("confirm")
-        val close = { settings.editLocal { remove("analyticsConfirm") } }
-        ThemedAlert(confirm.getString("title"), confirm.getString("message"), listOf(
-            AlertButton(confirm.getString("keepLabel"), "cancel", "analytics-keep", close),
-            AlertButton(confirm.getString("disableLabel"), "default", "analytics-disable") { close(); settings.data(analytics.getJSONObject("edit")) },
-        ), close)
-    }
     if (settings.screen == "calendar") CalendarSettingsDialogs(model)
-    if (settings.screen == "gtd-capture") GmailLabelPicker(model)
     if (settings.screen == "gtd-task-editor") settings.local.optString("sheetField").ifEmpty { null }?.let { id ->
         val field = page.view.getJSONObject("taskEditor").menuObjects("groups").flatMap { it.menuObjects("fields") }.firstOrNull { it.getString("id") == id }
         if (field != null) FieldSheet(model, field)
@@ -1318,8 +1174,6 @@ private fun Picker(model: InboxViewModel, view: JSONObject, picker: String) = wi
     val source = when (picker) {
         "theme" -> view.getJSONObject("appearance").getJSONObject("theme")
         "quickAccess" -> view.getJSONObject("appearance").getJSONObject("quickAccess")
-        "appLockRelockDelay" -> view.getJSONObject("privacy").optJSONObject("appLockRelockDelay")
-        "language" -> view.getJSONObject("language")
         "defaultArea" -> view.getJSONObject("capture").getJSONObject("defaultArea")
         "weeklyReviewDay" -> view.getJSONObject("weeklyReview").getJSONObject("day")
         "taskReminderDefault" -> view.getJSONObject("reminders").getJSONObject("taskDefault")
@@ -1497,28 +1351,6 @@ private fun FieldSheet(model: InboxViewModel, field: JSONObject) = with(model.me
     }
 }
 
-
-@Composable
-internal fun OnboardingHandoffCard(model: InboxViewModel) {
-    val settings = model.menu.settings
-    if (!settings.local.optBoolean("onboardingHandoff")) return
-    val c = LocalTheme.current.colors
-    val transfer = settings.transfer
-    val seeding = transfer.action == "gettingStarted"
-    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().flatCard().padding(16.dp)) {
-        Text(t("settings.gettingStartedContentContinueTitle"), style = rnText(16, 500, 21), color = c.text)
-        Text(t("settings.gettingStartedContentContinueDesc"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 2.dp))
-        val busy = transfer.busy
-        val shape = Corners.floatingShape
-        Box(Modifier.padding(top = 12.dp).clip(shape).background(if (busy) c.filterBg else c.tint).rnBorder(1.dp, if (busy) c.border else c.tint, shape)
-            .clickable(enabled = !busy, role = Role.Button) { transfer.gettingStarted(openProject = true) }.semantics { if (busy) disabled() }
-            .testTag("mobile-onboarding-start-fresh-handoff")
-
-            .padding(horizontal = 11.dp, vertical = 7.dp)) {
-            Text(t(if (seeding) "common.loading" else "onboarding.startFreshTitle"), style = rnText(13, 700, 17), color = if (busy) c.secondaryText else c.onTint)
-        }
-    }
-}
 
 @Composable
 private fun TagRuleButton(model: InboxViewModel, page: SettingsPage, row: JSONObject, source: String, area: Boolean) = with(model.menu) {

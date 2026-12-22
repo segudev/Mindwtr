@@ -12,7 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import tech.dongdongbh.mindwtr.pilot.InboxViewModel.Part
 import tech.dongdongbh.mindwtr.pilot.core.CoreHost
-import tech.dongdongbh.mindwtr.pilot.core.debugProperty
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -337,16 +336,9 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     }
 
 
-    fun openSettingsScreen(screen: String, onboardingHandoff: Boolean = false) {
+    fun openSettingsScreen(screen: String) {
         open(MenuScreen.Settings)
         settings.push(screen)
-        if (onboardingHandoff) settings.editLocal { put("onboardingHandoff", true) }
-    }
-
-
-    fun openAISettings() {
-        open(MenuScreen.Settings)
-        settings.push("ai")
     }
 
 
@@ -415,7 +407,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
         if (target == MenuScreen.Settings) settings.reset()
 
-        if (target == MenuScreen.Weekly || screen == MenuScreen.Weekly) shell.ai.leaveReview()
         screen = target
         saved["menuScreen"] = target.name
         tab?.let(::keepTab)
@@ -466,7 +457,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         if (leavesSavedContexts(screen, back, own("contexts"))) keepContextsSavedFilter(null)
         if (screen == MenuScreen.Projects) shell.closeProject()
 
-        if (screen == MenuScreen.Weekly) shell.ai.leaveReview()
         screen = back
         saved["menuScreen"] = back?.name
         loaded = null
@@ -740,7 +730,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         val params = params(list)
         val bulk = bulkInput(list)
         shell.background(listOf(Part.Menu), { runtime ->
-            debugProperty("window_delay_ms").toLongOrNull()?.let(Thread::sleep)
             try {
                 val window = runtime.menuRead(list, JSONObject(shown.params.toString()).put("offset", shown.items.size).put("limit", PAGE)
                     .put("revision", shown.revision).toString())
@@ -1566,7 +1555,6 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
             if (action.kind == "projectNextAction") shell.ui { shell.nextAction.owed() }
 
-            if (!refused && action.kind == "generalSetting") settings.unsettled(runtime, action)
             throw failure
         }
 

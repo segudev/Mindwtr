@@ -2,32 +2,24 @@ import { createMobileAttachmentAvailability } from '../../../packages/core/src/m
 
 import type { MobileAttachmentCommonHost } from '../../../packages/core/src/mobile-attachment-common';
 
-import { encryptedSyncArtifactByteLength } from '../../../packages/core/src/sync-crypto';
-
-import type { MobileAttachmentCleanupHost } from '../../../packages/core/src/mobile-attachment-cleanup';
 import {
     CLOUD_ALLOW_INSECURE_HTTP_KEY, CLOUD_PROVIDER_KEY, CLOUD_URL_KEY,
-    SYNC_BACKEND_KEY, SYNC_PATH_BOOKMARK_KEY, SYNC_PATH_KEY,
-    WEBDAV_ALLOW_INSECURE_HTTP_KEY, WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY, WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY,
+    SYNC_BACKEND_KEY, SYNC_PATH_KEY,
 } from '../../../packages/core/src/sync-storage-keys';
 import {
     createMobileAttachmentBackends,
     createMobileAttachmentCommon,
     createMobileAttachmentFiles,
     createMobileAttachmentInstaller,
-    createMobileCloudKitAttachmentSync,
-    getBaseSyncUrl,
     getCloudBaseUrl,
     runMobileAttachmentCleanup,
     setSha256HexProvider,
     type MobileAttachmentFileInfo,
-    type MobileCloudKitAttachmentAssetPort,
     type MobileAttachmentFileSystemPort,
     type MobileFileSyncSafPort,
     type MobileSyncAttachmentsPort,
     type MobileSyncEncryptionPort,
     type MobileSyncLogPort,
-    type MobileSyncDropboxAuthPort,
     type NativeAttachmentFileInstaller,
     type NativeAttachmentsHost,
     type SyncCryptoPrimitives,
@@ -37,7 +29,6 @@ import {
 type FileCall = (request: Record<string, unknown>, bytes?: Uint8Array) => Promise<unknown>;
 
 export type NativeAttachmentBindings = {
-    cloudKit?: MobileCloudKitAttachmentAssetPort;
     storage: SyncKeyValueStoragePort;
     getSecureConfigValue: (key: string) => Promise<string | null>;
     log: Pick<MobileSyncLogPort, 'info' | 'warn' | 'sanitize'>;
@@ -45,23 +36,9 @@ export type NativeAttachmentBindings = {
     crypto: SyncCryptoPrimitives;
     encryption: Pick<MobileSyncEncryptionPort, 'logSyncEncryptionEvent' | 'getSyncEncryptionMaterial' | 'getSyncEncryptionStatus'>;
     fetch?: typeof fetch;
-    dropboxAuth?: Pick<MobileSyncDropboxAuthPort, 'getValidAccessToken' | 'forceRefreshAccessToken'>;
-    getDropboxClientId?: () => Promise<string>;
-    maxDropboxBufferedUploadBytes?: number;
-    maxWebdavBufferedUploadBytes?: number;
     maxCloudBufferedUploadBytes?: number;
-    retireLocalAttachment?: MobileAttachmentCleanupHost['retireLocalAttachment'];
-    fileSync?: NativeFileSyncAttachments;
     saf?: MobileFileSyncSafPort | null;
 };
-
-export type NativeFileSyncAttachments = {
-    channels(local: NativeFileChannels): NativeFileChannels;
-    immutable: Pick<NativeAttachmentFileInstaller, 'publishImmutableAsync' | 'prepareImmutableStageAsync' | 'snapshotImmutableStageAsync' | 'cleanupImmutableStageAsync'>;
-    drainCounts(): { published: number; downloaded: number };
-};
-
-const FILE_SYNC_FOLDER_TRANSFER_BYTES = 8 * 1024 * 1024;
 
 declare const globalThis: Record<string, unknown>;
 
@@ -94,8 +71,7 @@ export const nativeFileChannels = (): NativeFileChannels | null => {
 };
 
 const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels: NativeFileChannels,
-    options: { installSha256Provider?: boolean; preparePlaintextDownload?: MobileAttachmentCommonHost['preparePlaintextDownload']; selectedDropboxDownload?: { fetcher: typeof fetch };
-        immutable?: NativeFileSyncAttachments['immutable'] } = {}) => {
+    options: { installSha256Provider?: boolean; preparePlaintextDownload?: MobileAttachmentCommonHost['preparePlaintextDownload']; } = {}) => {
     const call = channels.files;
     const { directories } = channels;
 
@@ -150,7 +126,6 @@ const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels:
         getSecureConfigValue: (key) => bindings.getSecureConfigValue(key),
         log: bindings.log,
         fetch: bindings.fetch ?? ((input, init) => fetch(input, init)),
-        dropboxAuth: bindings.dropboxAuth ?? { getValidAccessToken: unavailable('Dropbox'), forceRefreshAccessToken: unavailable('Dropbox') },
     });
 
     const fileSync = unavailable('File sync');
@@ -162,7 +137,6 @@ const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels:
         prepareImmutableStageAsync: fileSync,
         snapshotImmutableStageAsync: fileSync,
         cleanupImmutableStageAsync: fileSync,
-        ...options.immutable,
     };
     const installer = createMobileAttachmentInstaller({
         loadNativeModule: () => nativeInstaller,
@@ -186,14 +160,10 @@ const bindNativeAttachmentFiles = (bindings: NativeAttachmentBindings, channels:
     });
 
     const availability = createMobileAttachmentAvailability({
-        ...(options.selectedDropboxDownload ? { selectedDropboxDownload: options.selectedDropboxDownload } : {}),
-        ...(bindings.cloudKit ? { cloudKit: bindings.cloudKit } : {}),
         files,
         common,
         storage: { getItem: (key) => bindings.storage.getItem(key) },
         encryption: { getSyncEncryptionMaterial: () => bindings.encryption.getSyncEncryptionMaterial() },
-
-        getDropboxClientId: bindings.getDropboxClientId ?? (async () => ''),
     });
 
     const contractHost: NativeAttachmentsHost = {
@@ -222,55 +192,19 @@ export const createNativeAttachments = (bindings: NativeAttachmentBindings, chan
         common,
         installer,
         log: { sanitize: (message) => bindings.log.sanitize(message) },
-        maxWebdavBufferedUploadBytes: bindings.maxWebdavBufferedUploadBytes,
         maxCloudBufferedUploadBytes: bindings.maxCloudBufferedUploadBytes,
-        maxDropboxBufferedUploadBytes: bindings.maxDropboxBufferedUploadBytes,
-        boundedWebdavResponses: true,
     });
 
     const syncPort: MobileSyncAttachmentsPort = {
-        syncWebdav: (data, config, signal, options) => backends.syncWebdavAttachments(data, config, getBaseSyncUrl(config.url), signal, options),
         syncCloud: (data, config, options) => backends.syncCloudAttachments(data, config, getCloudBaseUrl(config.url), options),
-        syncDropbox: (data, clientId, fetcher, options) => backends.syncDropboxAttachments(data, clientId, fetcher, options),
-        syncFile: bindings.fileSync ? createNativeFileSyncAttachmentPass(bindings, bindings.fileSync, channels)
-            : (data, syncPath, signal, options) => backends.syncFileAttachments(data, syncPath, signal, options),
+        syncFile: (data, syncPath, signal, options) => backends.syncFileAttachments(data, syncPath, signal, options),
         cleanupTempFiles: (data) => files.cleanupAttachmentTempFiles(data),
-        clearDownloadBackoff: () => files.clearWebdavDownloadBackoffs(),
         hasCompletedPresenceReconciliation: () => files.hasCompletedAttachmentPresenceReconciliation(),
         hasPendingWork: (data, options) => files.hasPendingAttachmentSyncWork(data, options),
-        runCleanup: (options) => runMobileAttachmentCleanup(options, { fs, retireLocalAttachment: bindings.retireLocalAttachment }),
+        runCleanup: (options) => runMobileAttachmentCleanup(options, { fs }),
     };
 
-    return { contractHost, syncPort, prepareAttachmentAvailableDetailed: availability.prepareAttachmentAvailableDetailed,
-        syncCloudKitAttachments: bindings.cloudKit
-            ? createMobileCloudKitAttachmentSync({ files, common, cloudKit: bindings.cloudKit }) : undefined };
-};
-
-const createNativeFileSyncAttachmentPass = (bindings: NativeAttachmentBindings, folder: NativeFileSyncAttachments,
-    channels: NativeFileChannels): MobileSyncAttachmentsPort['syncFile'] => {
-    const { fs, files, common, installer } = bindNativeAttachmentFiles(bindings, folder.channels(channels), {
-        installSha256Provider: false,
-        preparePlaintextDownload: unavailable('Existing attachment preparation download'),
-        immutable: folder.immutable,
-    });
-    const backends = createMobileAttachmentBackends({
-        fs, files, common, installer,
-        log: { sanitize: (message) => bindings.log.sanitize(message) },
-        eagerFileSyncDownloads: true,
-        core: { maxFileSyncBufferedPlaintextBytes: () => FILE_SYNC_FOLDER_TRANSFER_BYTES - encryptedSyncArtifactByteLength(0) },
-    });
-    return async (data, syncPath, signal, options) => {
-        folder.drainCounts();
-        const result = await backends.syncFileAttachments(data, syncPath, signal, options);
-        const counts = folder.drainCounts();
-        try {
-            await bindings.log.info('Native iOS File Sync attachment pass completed', { scope: 'sync', extra: {
-                releaseCheck: 'v1.3.9/ios-file-sync-attachments', phase: options.phase ?? 'full', outcome: result ? 'updated' : 'unchanged',
-                published: String(counts.published), downloaded: String(counts.downloaded),
-            } });
-        } catch { return result; }
-        return result;
-    };
+    return { contractHost, syncPort, prepareAttachmentAvailableDetailed: availability.prepareAttachmentAvailableDetailed };
 };
 
 const LOCAL_UNAVAILABLE = 'Local attachment capability is not available on this host';
@@ -279,9 +213,8 @@ class LocalAttachmentUnavailableError extends Error {
 }
 const refuseLocal = async (): Promise<never> => { throw new LocalAttachmentUnavailableError(); };
 const LOCAL_CONFIG_READS = new Set<string>([
-    SYNC_BACKEND_KEY, SYNC_PATH_KEY, SYNC_PATH_BOOKMARK_KEY, CLOUD_PROVIDER_KEY, CLOUD_URL_KEY,
-    CLOUD_ALLOW_INSECURE_HTTP_KEY, WEBDAV_URL_KEY, WEBDAV_USERNAME_KEY,
-    WEBDAV_ALLOW_INSECURE_HTTP_KEY, WEBDAV_ALLOW_WEAK_FINGERPRINT_KEY,
+    SYNC_BACKEND_KEY, SYNC_PATH_KEY, CLOUD_PROVIDER_KEY, CLOUD_URL_KEY,
+    CLOUD_ALLOW_INSECURE_HTTP_KEY,
 ]);
 
 export const createNativeLocalAttachmentConfiguration = (): NativeAttachmentBindings => ({
@@ -306,8 +239,6 @@ export const createNativeLocalAttachmentConfiguration = (): NativeAttachmentBind
         logSyncEncryptionEvent: () => { throw new LocalAttachmentUnavailableError(); },
     },
     fetch: refuseLocal,
-    dropboxAuth: { getValidAccessToken: refuseLocal, forceRefreshAccessToken: refuseLocal },
-    getDropboxClientId: refuseLocal,
 });
 
 export const createNativeLocalAttachments = (channels: NativeFileChannels) => {

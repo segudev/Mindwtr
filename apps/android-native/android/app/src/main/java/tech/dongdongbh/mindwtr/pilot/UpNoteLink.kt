@@ -17,9 +17,6 @@ internal fun attemptExternalLink(original: String, open: (String) -> Unit, faile
     try { open(original); true } catch (failure: Exception) { logFailure(failure); failed(original); false }
 
 
-internal fun attemptUpNoteLink(original: String, open: (String) -> Unit, failed: (String) -> Unit): Boolean? =
-    if (!isUpNoteLink(original)) null else attemptExternalLink(original, open, failed)
-
 private fun isUpNoteLink(original: String) = original.startsWith("upnote://", ignoreCase = true)
 
 

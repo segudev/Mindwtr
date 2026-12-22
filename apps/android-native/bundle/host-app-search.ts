@@ -15,7 +15,7 @@ type KeyValue = {
     remove(key: string): Promise<void>;
 };
 
-export type AppSearchCall = (request: { op: 'upsert'; docs: AppSearchDoc[] } | { op: 'remove'; ids: string[] } | { op: 'wipe' } | { op: 'ids' }) => Promise<unknown>;
+export type AppSearchCall = (request: { op: 'upsert'; docs: AppSearchDoc[] } | { op: 'remove'; ids: string[] } | { op: 'wipe' }) => Promise<unknown>;
 
 export const createNativeAppSearch = (info: unknown, call: AppSearchCall | undefined, keyValue: KeyValue) => {
     const parsed = typeof info === 'string' ? (() => { try { return JSON.parse(info) as unknown; } catch { return null; } })() : null;
@@ -68,7 +68,6 @@ export const createNativeAppSearch = (info: unknown, call: AppSearchCall | undef
             void (device.enabled ? indexing.enable() : indexing.wipe());
         },
 
-        ids: () => call({ op: 'ids' }),
     };
 };
 

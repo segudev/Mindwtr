@@ -96,18 +96,6 @@
         try { entry.settle(answer); } catch (error) { global.__hostLog('host call error: ' + error); }
         return 1;
     };
-    global.__mindwtrFileSyncCall = function (request) {
-        return new Promise(function (resolve, reject) {
-            var id;
-            try {
-                id = hostCall(native().fileSyncCall(JSON.stringify(request)));
-                if (typeof id !== 'string' || !id) throw new Error('File Sync is unavailable');
-                startIo(id, function (answer) { resolve(answer); }, function () {
-                    try { hostCall(native().fileSyncAbort(id)); } catch (_) { }
-                });
-            } catch (_) { reject(new Error('File Sync is unavailable')); }
-        });
-    };
     var pumpIo = function () {
         var settled = 0;
         for (var taken = 0; ioOpen > 0 && taken !== null; ) {
@@ -903,10 +891,10 @@
         return {
 
             getSecret: function (key) { mark('secrets'); return secretCall('get', key, undefined, refuse); },
-            setSecret: function (key, value, accessibility) {
+            setSecret: function (key, value) {
                 mark('secrets');
                 if (typeof value !== 'string') return Promise.reject(new TypeError('A secret value must be a string'));
-                return secretCall('set', key, value, refuse, accessibility);
+                return secretCall('set', key, value, refuse);
             },
             deleteSecret: function (key) { mark('secrets'); return secretCall('delete', key, undefined, refuse); },
         };
@@ -1020,43 +1008,6 @@
         global.__mindwtrAppSearchCall = fileChannel('appSearchCall', 'appSearchAbort');
     }
 
-
-    if (global.__mindwtrNative && typeof global.__mindwtrNative.gmailCall === 'function') {
-        global.__mindwtrGmailCall = function (request) {
-            return new Promise(function (resolve, reject) {
-                startIo(hostCall(native().gmailCall(JSON.stringify(request))), function (answer) {
-                    if (answer.error !== undefined) reject(new Error(answer.error));
-                    else resolve(answer.value);
-                });
-            });
-        };
-    }
-
-
-    if (global.__mindwtrNative && typeof global.__mindwtrNative.voiceCall === 'function') {
-        global.__mindwtrVoiceCall = function (request) {
-            return new Promise(function (resolve, reject) {
-                startIo(hostCall(native().voiceCall(JSON.stringify(request))), function (answer) {
-                    if (answer.error !== undefined) reject(new Error(answer.error));
-                    else resolve(answer.value);
-                });
-            });
-        };
-    }
-    if (global.__mindwtrNative && typeof global.__mindwtrNative.calendarPushCall === 'function') {
-        global.__mindwtrCalendarPushCall = fileChannel('calendarPushCall', 'calendarPushAbort');
-    }
-
-    if (global.__mindwtrNative && typeof global.__mindwtrNative.dropboxCall === 'function') {
-        global.__mindwtrDropboxCall = function (request) {
-            return new Promise(function (resolve, reject) {
-                startIo(hostCall(native().dropboxCall(JSON.stringify(request))), function (answer) {
-                    if (answer.error !== undefined) reject(new Error(answer.error));
-                    else resolve(answer.value);
-                });
-            });
-        };
-    }
 
     if (global.__mindwtrNative && typeof global.__mindwtrNative.cryptoCall === 'function') {
         global.__mindwtrCryptoCall = function (request) {

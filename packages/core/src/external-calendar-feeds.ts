@@ -1,6 +1,3 @@
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
-import { strToU8 } from 'fflate';
 import { format } from 'date-fns';
 import { hasCalendarPushTaskMarker } from './calendar-scheduling';
 import { normalizeExternalCalendarColor } from './external-calendar-colors';
@@ -211,20 +208,6 @@ export function getDeviceCalendarDisplayName(calendar: DeviceCalendar): string {
     return preferred.trim() || 'Calendar';
 }
 
-function appleCalendarReferenceSources(calendars: DeviceCalendar[]): Map<string, string> {
-    const sources = new Map<string, string>();
-    const unique = new Map<string, string | null>();
-    for (const calendar of calendars) {
-        if (!calendar.title || !calendar.source?.type || !calendar.source.name) continue;
-        const identity = JSON.stringify([calendar.source.type, calendar.source.name, calendar.title]);
-        unique.set(identity, unique.has(identity) ? null : calendar.id);
-    }
-    for (const [identity, id] of unique) {
-        if (id) sources.set(id, `eventkit:${bytesToHex(sha256(strToU8(identity)))}`);
-    }
-    return sources;
-}
-
 function isMindwtrNamedCalendar(calendar: DeviceCalendar): boolean {
     if (isMindwtrMirrorCalendar({ name: getDeviceCalendarDisplayName(calendar) })) {
         return true;
@@ -237,9 +220,8 @@ function getSystemCalendarSourceId(calendarId: string): string {
     return `${SYSTEM_CALENDAR_SOURCE_PREFIX}:${calendarId}`;
 }
 
-export function canOpenExternalCalendarEvent(event: ExternalCalendarEvent, platform: string): boolean {
-    return (platform !== 'web')
-        && event.sourceId.startsWith(`${SYSTEM_CALENDAR_SOURCE_PREFIX}:`)
+export function canOpenExternalCalendarEvent(event: ExternalCalendarEvent): boolean {
+    return event.sourceId.startsWith(`${SYSTEM_CALENDAR_SOURCE_PREFIX}:`)
         && typeof event.nativeEventId === 'string'
         && event.nativeEventId.trim().length > 0;
 }
@@ -360,31 +342,26 @@ export type ExternalCalendarFeeds = ReturnType<typeof createExternalCalendarFeed
 
 export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
     const getExternalCalendars = async (): Promise<ExternalCalendarSubscription[]> => {
-        
         const raw = await host.storage.getItem(EXTERNAL_CALENDARS_KEY);
         return decodeExternalCalendarSubscriptions(raw);
     };
 
     const saveExternalCalendars = async (calendars: ExternalCalendarSubscription[]): Promise<void> => {
-        
         await host.storage.setItem(EXTERNAL_CALENDARS_KEY, JSON.stringify(sanitizeExternalCalendars(calendars)));
     };
 
     const getSystemCalendarSettings = async (): Promise<SystemCalendarSettings> => {
-        
         const raw = await host.storage.getItem(SYSTEM_CALENDAR_SETTINGS_KEY);
         return decodeSystemCalendarSettings(raw);
     };
 
     const saveSystemCalendarSettings = async (settings: SystemCalendarSettings): Promise<void> => {
-        
         const sanitized = normalizeSystemCalendarSettings(settings);
         await host.storage.setItem(SYSTEM_CALENDAR_SETTINGS_KEY, JSON.stringify(sanitized));
     };
 
     const getSystemCalendarPermissionStatus = async (): Promise<SystemCalendarPermissionStatus> => {
-        
-        if (host.platform() === 'web') return 'denied';
+
         try {
             const result = await host.calendars.getPermissions();
             return normalizePermissionStatus(result.status);
@@ -394,8 +371,7 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
     };
 
     const requestSystemCalendarPermission = async (): Promise<SystemCalendarPermissionStatus> => {
-        
-        if (host.platform() === 'web') return 'denied';
+
         try {
             const result = await host.calendars.requestPermissions();
             return normalizePermissionStatus(result.status);
@@ -405,8 +381,7 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
     };
 
     const getSystemCalendars = async (): Promise<SystemCalendarInfo[]> => {
-        
-        if (host.platform() === 'web') return [];
+
         const permission = await getSystemCalendarPermissionStatus();
         if (permission !== 'granted') throw new Error('Calendar provider unavailable');
 
@@ -516,9 +491,6 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
     const fetchSystemCalendarEvents = async (rangeStart: Date, rangeEnd: Date, signal?: AbortSignal, sources?: ExternalCalendarFetchOptions['sources']): Promise<ExternalCalendarSourceResult> => {
         throwIfAborted(signal);
         const platform = host.platform();
-        if (platform === 'web') {
-            return { calendars: [], events: [] };
-        }
 
         const settings = sources ? sources.systemSettings : await getSystemCalendarSettings();
         throwIfAborted(signal);
@@ -558,7 +530,7 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
 
         const selectedIds = selectedCalendars.map((calendar) => calendar.id);
 
-        const queryPadMs = platform === 'android' ? 92 * 24 * 60 * 60 * 1000 : 0;
+        const queryPadMs = 92 * 24 * 60 * 60 * 1000;
         const rawEvents = await withAbortSignal(
             host.calendars.getEvents(
                 selectedIds,
@@ -596,7 +568,6 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
         }));
 
         const events: ExternalCalendarEvent[] = [];
-        const referenceSources = platform === 'ios' ? appleCalendarReferenceSources(availableCalendars) : undefined;
         let linkedIdentityCount = 0;
         let mirroredNativeEventCount = 0;
         for (const event of rawEvents) {
@@ -622,7 +593,7 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
                 ? endCandidate
                 : new Date(rawStart.getTime() + (event.allDay ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000));
 
-            const allDayDates = platform === 'android' && event.allDay === true;
+            const allDayDates = event.allDay === true;
             const start = allDayDates ? toLocalMidnightOfUtcDate(rawStart) : rawStart;
             const end = allDayDates ? toLocalMidnightOfUtcDate(rawEnd) : rawEnd;
 
@@ -643,7 +614,7 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
                 description: typeof event.notes === 'string' && event.notes.trim().length > 0 ? event.notes : undefined,
                 location: typeof event.location === 'string' && event.location.trim().length > 0 ? event.location : undefined,
             };
-            const calendarSourceId = nativeCalendarId && referenceSources?.get(nativeCalendarId);
+            const calendarSourceId = nativeCalendarId && undefined;
             const uid = event.externalIdentifier;
             const original = event.isRecurring ? toDateSafe(event.originalStartDate) : null;
             if (calendarSourceId && typeof uid === 'string' && uid.trim() && uid.length <= 2048
@@ -713,7 +684,6 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
         rangeEnd: Date,
         options: ExternalCalendarFetchOptions = {},
     ): Promise<ExternalCalendarSourceResult> => {
-        
         const { signal, cleanup } = createLinkedAbortSignal(options.signal, options.timeoutMs);
 
         try {
@@ -765,6 +735,6 @@ export function createExternalCalendarFeeds(host: ExternalCalendarFeedsHost) {
         requestSystemCalendarPermission,
         getSystemCalendars,
         fetchExternalCalendarEvents,
-        canOpenExternalCalendarEvent: (event: ExternalCalendarEvent) => canOpenExternalCalendarEvent(event, host.platform()),
+        canOpenExternalCalendarEvent,
     };
 }

@@ -14,7 +14,3 @@ if (!key || key !== body) {
     console.error(`verify-bundle: ${file} ${key ? `carries hash ${key} but its body hashes to ${body}` : 'has no hash line'}`);
     process.exit(1);
 }
-if (!process.argv.includes('--allow-module-trace') && bundle.includes('__mwTraceModule')) {
-    console.error(`verify-bundle: ${file} has module trace hooks, which only the benchmarkTrace build may carry`);
-    process.exit(1);
-}

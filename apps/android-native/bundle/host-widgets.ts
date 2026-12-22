@@ -3,13 +3,10 @@ import {
     getFocusWidgetFilter,
     logInfo,
     logWarn,
-    resolveLanguageFromLocale,
-    resolveWidgetLanguage,
     setFocusWidgetFilter,
     useTaskStore,
     WIDGET_FOCUS_AVAILABLE_LIST_ID,
     type FilterCriteria,
-    type Language,
     type SortField,
     type WidgetSystemColorScheme,
 } from '@mindwtr/core';
@@ -19,8 +16,6 @@ export type WidgetInputs = {
     systemLocale: string;
     listSelections: string[];
 
-    language?: Language;
-
     stale?: boolean;
 };
 
@@ -29,8 +24,6 @@ export type WidgetBridge = {
     ready(): boolean;
     inputs(): WidgetInputs;
     publish(payload: string): void;
-
-    storedLanguage(): string | null;
 
     active(): boolean;
 };
@@ -58,12 +51,11 @@ export const createWidgetPublisher = (bridge: WidgetBridge) => {
         const input = bridge.inputs();
         const focusFilter = getFocusWidgetFilter();
         const built = [state._allTasks, state._allProjects, state._allSections, state._allAreas, state.settings, JSON.stringify(input),
-            bridge.storedLanguage(), focusFilter, Math.floor(Date.now() / 60_000)];
+            focusFilter, Math.floor(Date.now() / 60_000)];
         if (!input.stale && lastBuild && built.every((value, index) => value === lastBuild![index])) return false;
         if (!bridge.ready()) return false;
         const data = { tasks: state._allTasks, projects: state._allProjects, sections: state._allSections, areas: state._allAreas, settings: state.settings ?? {} };
-        const language = input.language ?? resolveWidgetLanguage(bridge.storedLanguage(), data.settings.language, resolveLanguageFromLocale(input.systemLocale));
-        const publication = buildAndroidWidgetPublication(data, language, {
+        const publication = buildAndroidWidgetPublication(data, 'en', {
             systemColorScheme: input.systemColorScheme,
             focusFilter,
             systemLocale: input.systemLocale,
@@ -102,7 +94,7 @@ export const createWidgetPublisher = (bridge: WidgetBridge) => {
         });
         logInfo('Native Android widget payload published', {
             scope: 'widget',
-            context: { items: publication.items.length, language, scheme: input.systemColorScheme, locale: input.systemLocale, count: input.listSelections.length },
+            context: { items: publication.items.length, scheme: input.systemColorScheme, locale: input.systemLocale, count: input.listSelections.length },
         });
         return true;
     };

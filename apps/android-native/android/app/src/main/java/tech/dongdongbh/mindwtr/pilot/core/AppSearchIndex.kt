@@ -8,7 +8,6 @@ import androidx.appsearch.app.AppSearchSession
 import androidx.appsearch.app.GenericDocument
 import androidx.appsearch.app.PutDocumentsRequest
 import androidx.appsearch.app.RemoveByDocumentIdRequest
-import androidx.appsearch.app.SearchResult
 import androidx.appsearch.app.SearchSpec
 import androidx.appsearch.app.SetSchemaRequest
 import androidx.appsearch.platformstorage.PlatformStorage
@@ -196,39 +195,6 @@ object MindwtrAppSearchIndex {
           onDone(Result.failure(error))
         }
       }, directExecutor)
-    }
-  }
-
-
-  fun ids(context: Context, onDone: (Result<List<String>>) -> Unit) {
-    withReadySession(context, onError = { onDone(Result.failure(it)) }) { session ->
-      val searchSpec = SearchSpec.Builder()
-        .addFilterSchemas(SCHEMA_TYPE)
-        .addFilterNamespaces(NAMESPACE)
-        .setTermMatch(SearchSpec.TERM_MATCH_PREFIX)
-        .setResultCountPerPage(100)
-        .build()
-      val results = session.search("", searchSpec)
-      val ids = ArrayList<String>()
-      fun next() {
-        val page = results.nextPageAsync
-        page.addListener({
-          try {
-            val got: List<SearchResult> = page.get()
-            if (got.isEmpty()) {
-              results.close()
-              onDone(Result.success(ids))
-            } else {
-              got.mapTo(ids) { it.genericDocument.id }
-              next()
-            }
-          } catch (error: Throwable) {
-            results.close()
-            onDone(Result.failure(error))
-          }
-        }, directExecutor)
-      }
-      next()
     }
   }
 

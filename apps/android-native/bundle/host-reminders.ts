@@ -38,7 +38,6 @@ export type NativeReminderBindings = {
 
     apply: (planJson: string) => number | void;
 
-    cleanupRn: () => number;
 
     ledger?: () => { fired: number[]; shown: number[] };
 
@@ -55,7 +54,6 @@ const log = (message: string, context: Record<string, unknown>, warn = false) =>
 export const createNativeReminders = (bindings: NativeReminderBindings) => {
     let started = false;
     let rebuilt = false;
-    let rnCancelled: number | null = null;
     let queue: Promise<unknown> = Promise.resolve();
     let storeTimer: ReturnType<typeof setTimeout> | null = null;
     let topUpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -63,7 +61,6 @@ export const createNativeReminders = (bindings: NativeReminderBindings) => {
 
     const runCycle = async (requested: boolean | string[]) => {
 
-        if (rnCancelled === null) rnCancelled = bindings.cleanupRn();
         const rebuild = requested === true || !rebuilt;
         const stored = await bindings.readStored();
         const permissionGranted = bindings.permissionGranted();
@@ -152,7 +149,7 @@ export const createNativeReminders = (bindings: NativeReminderBindings) => {
             const first = await cycle(false);
             const active = hasActiveMobileNotificationFeature(useTaskStore.getState().settings);
             const permissionGranted = bindings.permissionGranted();
-            return { ...first, rnCancelled, active, permissionGranted, ask: active && !permissionGranted };
+            return { ...first, active, permissionGranted, ask: active && !permissionGranted };
         },
 
         async cycle(rebuild: boolean) {

@@ -139,7 +139,6 @@ object WidgetListStore {
   fun selections(context: Context): List<String> {
     val manager = AppWidgetManager.getInstance(context) ?: return emptyList()
     return selectionsForProviders(
-      context.packageName,
       idsForProvider = { className ->
         manager.getAppWidgetIds(ComponentName(context.packageName, className))
       },
@@ -148,11 +147,10 @@ object WidgetListStore {
   }
 
   internal fun selectionsForProviders(
-    applicationPackage: String,
     idsForProvider: (String) -> IntArray,
     readSelection: (Int) -> String,
   ): List<String> = WidgetProviderRegistry
-    .placed(applicationPackage, idsForProvider)
+    .placed(idsForProvider)
     .filter { it.identity.kind == WidgetKind.TASKS }
     .flatMap { it.ids.asIterable() }
     .map(readSelection)

@@ -27,7 +27,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import tech.dongdongbh.mindwtr.pilot.core.CoreHost
-import tech.dongdongbh.mindwtr.pilot.core.debugProperty
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -194,15 +193,6 @@ private class Lists(val focus: FocusView?, val projects: ProjectsView?, val proj
 
 
 class InboxViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
-    private val sandboxRequest = Workspace.decide(Workspace.store(app), ProcessCoreHost.booted, { Workspace.begin(app) }, { Workspace.restart(app) },
-        refused = { reason -> Log.w(CoreHost.TAG, "Native Android sandbox request not used reason=$reason releaseCheck=v1.3.9/native-sandbox") })
-    private val sandboxed = Workspace.sandbox
-
-    init {
-        if (!Workspace.savedStateFits(saved.get<String>(Workspace.SAVED_WORKSPACE_KEY), sandboxed)) saved.keys().toList().forEach { saved.remove<Any?>(it) }
-        saved[Workspace.SAVED_WORKSPACE_KEY] = Workspace.marker(sandboxed)
-    }
-
     var loading by mutableStateOf(true); private set
 
     var slowStart by mutableStateOf(false); private set
@@ -215,10 +205,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     var failedAction by mutableStateOf<FailedAction?>(null); private set
 
 
-    private val harnessStart = debugProperty("start_tab")
-
     var screen by mutableStateOf(Screen.entries.firstOrNull { it.name == saved.get<String>("screen") }
-        ?: if (harnessStart == "inbox") Screen.Inbox else Screen.Focus); private set
+        ?: Screen.Focus); private set
     var focus by mutableStateOf<FocusView?>(null); private set
 
 
@@ -228,7 +216,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     var openProjectId by mutableStateOf(saved.get<String>("project")); private set
     var projectReturn = projectReturnOf(saved.get<String>("projectReturn")); private set
     var project by mutableStateOf<ProjectDetail?>(null); private set
-    private val prefs = Workspace.viewPrefs(app, sandbox = sandboxed)
+    private val prefs = viewPrefs(app)
 
     var focusView by mutableStateOf(FocusViewState.read(prefs)); private set
 
@@ -263,7 +251,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     var editor by mutableStateOf<TaskEditor?>(null); private set
-    private val drafts = EditorDrafts(Workspace.dir(app, "editor", sandboxed))
+    private val drafts = EditorDrafts(File(app.noBackupFilesDir, "editor"))
 
     private var editorKey: String? = saved.get<String>("editorKey")
 
@@ -289,23 +277,15 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private var highlightJob: Job? = null
 
     var processing by mutableStateOf<InboxProcessing?>(null); private set
-    private val processingStore = ProcessingStore(Workspace.dir(app, "process-inbox", sandboxed))
-    private val captureStore = CaptureStore(Workspace.dir(app, "capture", sandboxed))
+    private val processingStore = ProcessingStore(File(app.noBackupFilesDir, "process-inbox"))
+    private val captureStore = CaptureStore(File(app.noBackupFilesDir, "capture"))
     private val snapshots = File(app.filesDir, "snapshots")
 
     var processingMode by mutableStateOf(readProcessingMode(prefs)); private set
 
-    val menu = MenuModel(this, saved, prefs, Workspace.dir(app, "menu", sandboxed))
+    val menu = MenuModel(this, saved, prefs, File(app.noBackupFilesDir, "menu"))
 
-    val sandbox = SandboxSwitch(this)
-
-    val lock = AppLock(this)
-
-    val captureModal = CaptureModalModel(this, saved, Workspace.dir(app, "capture-modal", sandboxed))
-
-    val prompts = StartupPromptsModel(this)
-
-    val ai = AIActionsModel(this)
+    val captureModal = CaptureModalModel(this, saved, File(app.noBackupFilesDir, "capture-modal"))
 
     val attachments = AttachmentsModel(this)
 
@@ -329,36 +309,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     var leaveApp by mutableStateOf(false); internal set
     @Volatile internal var host: CoreHost? = null
         private set
-    private var attaches = 0
     private val main = Handler(Looper.getMainLooper())
     private val started = SystemClock.uptimeMillis()
-
-    private val voiceThreads = java.util.concurrent.Executors.newCachedThreadPool { work -> Thread(work, "mindwtr-voice-ui") }
-
-
-    val voice = CaptureVoice(
-        call = { name, input -> (host ?: error("No core host")).voiceRequest(name, input.toString()) },
-        io = { work -> voiceThreads.execute(work) },
-        ui = ::ui,
-        notice = ::showVoiceNotice,
-
-
-        saved = { reply -> finishCapture(JSONObject(reply.toString()).put("kind", "saved").apply { if (!has("next")) put("next", "close") }) },
-        later = { delayMs, run -> main.postDelayed(run, delayMs) },
-    )
-
-
-    var voiceAlert by mutableStateOf<Pair<String, String>?>(null); private set
-    fun dismissVoiceAlert() { voiceAlert = null }
-
-    private fun showVoiceNotice(notice: VoiceNotice) {
-        when (notice) {
-            is VoiceNotice.Toast -> showToast(t(notice.titleKey), t(notice.messageKey), durationMs = 4200)
-            is VoiceNotice.Alert -> voiceAlert = t(notice.titleKey) to t(notice.messageKey)
-            is VoiceNotice.Core -> showToast(notice.notice)
-        }
-    }
-
 
     internal fun coreHost(): CoreHost? = host
 
@@ -406,8 +358,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     private val syncListener: (JSONObject) -> Unit = { event -> ui { syncEvent(event) } }
 
-    private var gmailShown: String? = null
-
     private fun badgeOf(event: JSONObject?) = SyncBadge(event?.optString("badge")?.ifEmpty { null } ?: "hidden", event?.takeUnless { it.isNull("color") }?.optString("color"))
 
 
@@ -433,11 +383,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
             "calendarFeed" -> if (menu.list == FEED_LISTS[event.optString("slot")]) menu.whenIdle { if (writable) menu.refresh() }
             "toast" -> showToast(event, event.optString("action").ifEmpty { null }) { if (event.optString("open") == "sync") menu.openSyncSettings() }
-
-            "gmailStatus" -> event.optJSONObject("status")?.let { status ->
-                menu.settings.gmail.statusChanged(status)
-                gmailCycleToShow(gmailShown, status)?.let { at -> gmailShown = at; menu.whenIdle { if (writable) refreshAll(synced = true) } }
-            }
         }
     }
 
@@ -496,7 +441,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         ProcessCoreHost.unlistenSync(syncListener)
         entries.close()
         routeWrites.shutdown()
-        prompts.shutdown()
         super.onCleared()
     }
 
@@ -507,8 +451,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private var keptRoute: String? = null
 
     private val routeWrites = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "mindwtr-last-route") }
-
-    private val routeAgeMs by lazy { if (BuildConfig.DEBUG) debugProperty("session_age_ms").toLongOrNull() ?: 0L else 0L }
 
     init {
         saved["started"] = true
@@ -531,20 +473,10 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         Thread({
             try {
 
-                debugProperty("boot_delay_ms").toLongOrNull()?.let(Thread::sleep)
-                val runtime = ProcessCoreHost.get(getApplication(), prefs.getString(LANGUAGE_KEY, null), sandboxRequest)
-                if (!Workspace.settled(Workspace.store(getApplication()), sandboxRequest, sandboxed, ProcessCoreHost.isSandbox(runtime)) {
-                    Log.w(CoreHost.TAG, "Native Android sandbox request not used reason=worker-booted releaseCheck=v1.3.9/native-sandbox")
-                    Workspace.restart(getApplication())
-                }) return@Thread
-
-                applyDeviceChoices(runtime, prefs)
-                applySyncedChoices(runtime, prefs)
-
-                lock.boot(runtime)
+                val runtime = ProcessCoreHost.get(getApplication())
                 ProcessCoreHost.failure?.let { pending -> ui { host = runtime; restore(pending, storedProcessing, storedCapture); keepRoutes() }; return@Thread }
 
-                val lastRoute = if (freshStart && harnessStart.isEmpty() && entries.head == null) runCatching { runtime.sessionRestoreRead().optJSONObject("route") }
+                val lastRoute = if (freshStart && entries.head == null) runCatching { runtime.sessionRestoreRead().optJSONObject("route") }
                     .onFailure { Log.w(CoreHost.TAG, "Last screen not read ${failureForLog(it)}") }.getOrNull() else null
 
                 // Resolve the common restored Inbox before projecting the default Focus tab.
@@ -576,10 +508,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     if (slowStart) logSlowStart(runtime, "boot")
 
 
-                    // Fully drawn is not guaranteed for locked or interrupted launches.
-                    main.postDelayed({ startSecondaryFeatures() }, SYNC_FALLBACK_MS)
-
-                    voice.refreshDefault()
                     if (screen != Screen.Inbox) ProcessCoreHost.startDeferredSync()
                     main.postDelayed({ ProcessCoreHost.startDeferredSync("boot-timeout") }, SYNC_FALLBACK_MS)
                     restored?.let { resumeEditor(it, savedDraft.optJSONObject("pending")) }
@@ -630,37 +558,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    fun attach() {
-        attaches += 1
-        if (attaches > 1) ProcessCoreHost.logHostReuse("activity-recreate", attaches, busy)
-    }
-
-
-    private var secondaryStarted = false
     private var cleared = false
 
-    private fun startSecondaryFeatures() {
-        val runtime = host ?: return
-        if (secondaryStarted || cleared || !writable) return
-        secondaryStarted = true
-        ProcessCoreHost.aboutStartup(runtime)
-        prompts.start(runtime)
-    }
-
-    internal var rowCompositions = 0
-    internal var rowRecompositions = 0
-
-    fun contentShown() {
-        if (BuildConfig.BUILD_TYPE == "benchmark") {
-            fun report(stage: String) {
-                Log.i(CoreHost.TAG, "Row work stage=$stage created=$rowCompositions recomposed=$rowRecompositions")
-            }
-            report("drawn")
-            main.postDelayed({ if (!cleared) report("settled") }, 2000L)
-        }
-        ProcessCoreHost.contentShown()
-        startSecondaryFeatures()
-    }
+    fun contentShown() = ProcessCoreHost.contentShown()
 
 
     private fun currentRoute() = lastRouteOf(screen, menu.quickView, menu.screen, menu.historyTab, openProjectId,
@@ -682,12 +582,11 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         if (!force && key == keptRoute) return
         keptRoute = key
         val runtime = host ?: return
-        val ageMs = routeAgeMs
 
         if (routeWrites.isShutdown) return
         runCatching {
             routeWrites.execute {
-                runCatching { runtime.sessionRestoreWrite(route.pathname, route.params.toString(), ageMs) }
+                runCatching { runtime.sessionRestoreWrite(route.pathname, route.params.toString()) }
                     .onFailure { Log.w(CoreHost.TAG, "Last screen not stored ${failureForLog(it)}") }
             }
         }
@@ -885,7 +784,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     val editorClean get() = editor?.closesOnNavigation(editsPending, covered = editorPickerOpen || attachments.link != null || attachments.view != null || attachments.capturingPhoto
-        || ai.working == "editor" || ai.answer != null || editorMenu.promoteTitle != null) ?: true
+        || editorMenu.promoteTitle != null) ?: true
 
     private var inFlight: Pair<String, Long>? = null
 
@@ -1036,19 +935,8 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     fun editFields(values: Map<String, Any?>) {
-        if ("projectId" in values || "areaId" in values) ai.destinationEdited()
         editDraft(JSONObject().put("type", "fields").put("patch", JSONObject().apply { values.forEach { (field, value) -> put(field, value ?: JSONObject.NULL) } }))
     }
-
-    internal fun applyAIEdit(edit: JSONObject) {
-        val current = editor ?: return
-        if (current.previewCompletionSeq != null) return
-        val patch = edit.optJSONObject("patch")
-        val typed = buildMap { for (field in TYPED_FIELDS) if (patch?.has(field) == true) put(field, patch.getString(field)) }
-        keepEditor(current.copy(inputs = current.inputs + typed, resolved = current.resolved + typed))
-        editDraft(edit)
-    }
-
 
     internal fun addAISteps(checklist: String, edit: JSONObject?) {
         val current = editor ?: return
@@ -1101,7 +989,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
         }
         attachments.closed()
         editorMenu.closed()
-        ai.cancelEditor()
         inFlight = null
         editRefusal = null
         taskView = null
@@ -1142,7 +1029,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun completeEditor(backdated: JSONObject? = null) {
         val current = editor ?: return
         if (!writable || busy || failedAction != null || pendingSave != null || current.readOnly || current.previewCompletionSeq != null
-            || current.checklistStructurePending || ai.working == "editor") return
+            || current.checklistStructurePending) return
         val view = taskView?.takeIf { it.optString("id") == current.id } ?: return
         if (view.menuObjects("rows").none { it.optString("type") == "status" && it.menuText("completeLabel") != null }) return
         val queued = current.previewCompletionQueued(backdated)
@@ -1738,19 +1625,18 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     private fun keepCapture(value: CaptureDraft?, persist: Boolean = true) {
 
-        if (value == null && capture != null) voice.closed()
         capture = value
         saved["capturing"] = value != null
         if (value == null) captureStore.delete() else if (persist) captureStore.write(value.state())
     }
 
 
-    fun openCapture(auto: AutoRecord = AutoRecord.OFF, projectId: String? = openProjectId, sectionId: String? = null) {
+    fun openCapture(projectId: String? = openProjectId, sectionId: String? = null) {
         if (capture != null) return
         val initialProps = projectId?.let { id -> JSONObject().put("projectId", id).apply { sectionId?.let { put("sectionId", it) } } }
         perform { runtime ->
             val view = runtime.openQuickCapture(initialProps)
-            ui { openedCapture(view, "", auto) }
+            ui { openedCapture(view, "") }
         }
     }
 
@@ -1765,10 +1651,9 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     }
 
 
-    internal fun openedCapture(view: JSONObject, text: String, auto: AutoRecord = AutoRecord.OFF) {
+    internal fun openedCapture(view: JSONObject, text: String) {
         captureInFlight = null
         keepCapture(CaptureDraft.opened(view).copy(text = text))
-        voice.opened(auto)
         val addAnother = view.getJSONObject("addAnother")
         if (prefs.getString(ADD_ANOTHER_KEY, null) == "true" && !addAnother.getBoolean("value")) editCapture(addAnother.getJSONObject("edit"))
     }
@@ -1785,7 +1670,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     private fun resumeCapture(restored: CaptureDraft) {
         keepCapture(restored.reading())
 
-        voice.opened(AutoRecord.OFF)
         val action = restored.pending ?: return
         if (failedAction != null) return
         failedAction = action
@@ -1893,17 +1777,11 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     fun saveCapture(openAfterSave: Boolean) {
         val current = capture ?: return
 
-        if (voice.state.busy) return
         if (current.requests.isNotEmpty() || captureInFlight != null) {
             keepCapture(current.copy(queuedSave = if (openAfterSave) "edit" else "save"), persist = false)
             return
         }
 
-
-        if (voice.state.held && !busy) {
-            keepCapture(current.copy(queuedSave = null), persist = false)
-            if (voice.saveHeld(current.text, current.submissionOptions(), openAfterSave)) return
-        }
         val action = captureAction(current, openAfterSave)
         if (busy || (failedAction != null && failedAction != action)) return
         keepCapture(current.copy(pending = action, queuedSave = null))
@@ -2284,7 +2162,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun closeProcessing() {
         val current = processing ?: return
-        ai.cancelInbox()
         keepProcessing(null)
         stepInFlight = null
         background(emptyList(), { runtime -> runCatching { runtime.endInboxProcessing(current.sessionId) } }) { _, _ -> }
@@ -2411,7 +2288,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
 
     private fun refreshAfter(action: FailedAction, stale: Boolean) {
-        // A task-only write cannot change voice defaults or the area filter.
+        // A task-only write cannot change the area filter.
         // Tabs re-read on resume, Home requests its project list on open.
         val target = AfterCommandReads.taskTarget(action.kind, screen,
             stale || search != null || menu.screen != null || menu.sheet || openProjectId != null,
@@ -2433,7 +2310,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             return
         }
 
-        voice.refreshDefault()
         AfterCommandReads.run(AfterCommandReads.order(screen, menu.screen != null, search != null)) { step, done ->
             when (step) {
                 AfterCommandReads.Read.Search -> readSearch(done)
@@ -2652,7 +2528,6 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
             var stale = false
             try {
 
-                debugProperty("delay_action_ms").toLongOrNull()?.let(Thread::sleep)
                 work(runtime); done = true
             }
             catch (failure: Throwable) {

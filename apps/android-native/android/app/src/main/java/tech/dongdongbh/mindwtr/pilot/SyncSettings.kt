@@ -3,7 +3,6 @@ package tech.dongdongbh.mindwtr.pilot
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.provider.DocumentsContract
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
@@ -23,8 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,7 +55,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,13 +76,9 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 
-val SYNC_COMMANDS = setOf("openSyncSettings", "closeSyncSettings", "selectSyncBackend", "saveSyncBackend", "syncNow", "testSyncConnection",
-    "pickSyncFolder", "connectDropbox", "disconnectDropbox", "runSyncEncryptionAction", "answerSyncMissingFiles")
-
-
 private const val MASK_DOT = "•"
 
-data class SyncForm(val kind: String, val url: String, val username: String, val password: String?, val token: String?, val insecure: Boolean)
+data class SyncForm(val url: String, val token: String?, val insecure: Boolean)
 
 class SyncSettingsModel(private val menu: MenuModel) {
     private companion object {
@@ -149,28 +141,22 @@ class SyncSettingsModel(private val menu: MenuModel) {
 
 
     private fun draft(): JSONObject = form?.let { typed ->
-        JSONObject().put("url", typed.url).apply { if (typed.kind == "selfhosted") put("token", typed.token ?: JSONObject.NULL) }
+        JSONObject().put("url", typed.url).put("token", typed.token ?: JSONObject.NULL)
     } ?: JSONObject()
 
 
     fun follow(view: JSONObject) {
-        val panel = view.optJSONObject("panel")
-        val kind = panel?.optString("kind")
+        val panel = view.optJSONObject("panel")?.takeIf { it.getString("kind") == "selfhosted" }
         val prior = followed
         followed = panel
-        if (panel == null || (kind != "webdav" && kind != "selfhosted")) { form = null; return }
-        val stored = SyncForm(kind, panel.getJSONObject("url").getString("value"),
-            if (kind == "webdav") panel.getJSONObject("username").getString("value") else "", null, null,
-            panel.getJSONObject("allowInsecureHttp").getBoolean("value"))
+        if (panel == null) { form = null; return }
+        val stored = SyncForm(panel.getJSONObject("url").getString("value"), null, panel.getJSONObject("allowInsecureHttp").getBoolean("value"))
         val current = form
-        if (current == null || current.kind != kind || prior?.optString("kind") != kind) { form = stored; return }
+        if (current == null || prior == null) { form = stored; return }
         var next = current
         if (stored.url != prior.getJSONObject("url").getString("value")) next = next.copy(url = stored.url)
         if (stored.insecure != prior.getJSONObject("allowInsecureHttp").getBoolean("value")) next = next.copy(insecure = stored.insecure)
-        if (kind == "webdav") {
-            if (stored.username != prior.getJSONObject("username").getString("value")) next = next.copy(username = stored.username)
-            if (panel.getJSONObject("password").getString("mask") != prior.getJSONObject("password").getString("mask")) next = next.copy(password = null)
-        } else if (panel.getJSONObject("token").getString("mask") != prior.getJSONObject("token").getString("mask")) next = next.copy(token = null)
+        if (panel.getJSONObject("token").getString("mask") != prior.getJSONObject("token").getString("mask")) next = next.copy(token = null)
         form = next
     }
 
@@ -250,9 +236,6 @@ class SyncSettingsModel(private val menu: MenuModel) {
         run("pickSyncFolder", JSONObject().put("requestId", requestId), key = "pickSyncFolder:$requestId", after = visits)
     }
 
-    fun dropbox(connected: Boolean) = run(if (connected) "disconnectDropbox" else "connectDropbox", JSONObject().put("requestId", uuid()))
-
-
     fun preference(key: String, value: Boolean) = menu.command("syncPreference", JSONObject().put("key", key).put("value", value))
 
 
@@ -282,12 +265,7 @@ class SyncSettingsModel(private val menu: MenuModel) {
 
     private fun formFields(): Pair<String, JSONObject>? {
         val typed = form ?: return null
-        return if (typed.kind == "webdav") {
-            "webdav" to JSONObject().put("url", typed.url).put("username", typed.username).put("password", typed.password ?: JSONObject.NULL)
-                .put("allowInsecureHttp", typed.insecure)
-        } else {
-            "selfHosted" to JSONObject().put("url", typed.url).put("token", typed.token ?: JSONObject.NULL).put("allowInsecureHttp", typed.insecure)
-        }
+        return "selfHosted" to JSONObject().put("url", typed.url).put("token", typed.token ?: JSONObject.NULL).put("allowInsecureHttp", typed.insecure)
     }
 
 
@@ -361,7 +339,6 @@ internal fun SyncSettings(model: InboxViewModel, view: JSONObject) {
         }
     }
     val backend = view.getJSONObject("backend")
-    OnboardingHandoffCard(model)
     Card {
         Column(Modifier.padding(16.dp)) {
             Text(backend.getString("title"), style = rnText(16, 500, 21), color = c.text)
@@ -370,12 +347,6 @@ internal fun SyncSettings(model: InboxViewModel, view: JSONObject) {
             FlowRow(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (option in backend.menuObjects("options")) BackendChip(sync, option)
             }
-            backend.optJSONObject("group")?.let { group ->
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(group.getString("title"), style = rnText(16, 500, 21), color = c.text)
-                    Text(group.getString("description"), style = rnText(13, 400, 18), color = c.secondaryText)
-                }
-            }
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -383,16 +354,13 @@ internal fun SyncSettings(model: InboxViewModel, view: JSONObject) {
     view.optJSONObject("off")?.let { off -> HelpBox(off.getString("title"), listOf(off.getString("description"))) }
     view.optJSONObject("panel")?.let { panel ->
         when (panel.getString("kind")) {
-            "webdav", "selfhosted" -> FormPanel(model, view, panel)
-            "file" -> FilePanel(sync, view, panel)
-            "dropbox" -> DropboxPanel(sync, view, panel)
-            else -> CloudKitPanel(sync, view, panel)
+            "selfhosted" -> FormPanel(model, view, panel)
+            else -> FilePanel(sync, view, panel)
         }
     }
     view.optJSONObject("encryption")?.let { EncryptionCard(sync, it) }
     PreferencesCard(model, view.getJSONObject("preferences"), view.getJSONObject("disclosure"))
     SnapshotsCard(model, sync, view.getJSONObject("recoverySnapshots"), view.getJSONObject("disclosure"))
-    SandboxOpenCard(model)
     view.optJSONObject("missingFiles")?.takeIf { it.getString("questionId") != sync.answeredQuestion }?.let { question -> MissingFilesDialog(sync, question) }
 }
 
@@ -455,14 +423,14 @@ private fun HelpBox(title: String, lines: List<String>) {
 
 
 @Composable
-private fun SyncAction(action: JSONObject, tag: String, divider: Boolean = true, press: () -> Unit) {
+private fun SyncAction(action: JSONObject, tag: String, press: () -> Unit) {
     val c = LocalTheme.current.colors
     val label = action.getString("label")
     val description = action.menuText("description")
     val enabled = action.getBoolean("enabled")
     val busy = action.getBoolean("busy")
     val spoken = if (description == null) label else "$label, $description"
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (divider) Modifier.rnBorderTop(c.border) else Modifier)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).rnBorderTop(c.border)
         .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; testTag = tag; if (enabled) onClick { press(); true } else disabled() }
         .clickable(enabled = enabled, onClick = press).padding(16.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
@@ -505,14 +473,13 @@ private fun FormPanel(model: InboxViewModel, view: JSONObject, panel: JSONObject
     val form = sync.form ?: return
     val c = LocalTheme.current.colors
     val theme = LocalTheme.current
-    val webdav = panel.getString("kind") == "webdav"
-    if (webdav) SectionTitle(panel.getString("title"), top = 16, color = c.text) else Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(12.dp))
     Card {
         val url = panel.getJSONObject("url")
         InputGroup(divider = false) {
             Text(url.getString("label"), style = rnText(16, 500, 21), color = c.text)
             SyncInput(form.url, url.getString("label"), url.menuText("placeholder"), false, "sync-url", KeyboardType.Uri) { text -> sync.edit { copy(url = text) } }
-            val hints = if (webdav) listOf(url.getString("hint")) else url.getJSONArray("hints").let { list -> List(list.length()) { list.getString(it) } }
+            val hints = url.getJSONArray("hints").let { list -> List(list.length()) { list.getString(it) } }
             for (hint in hints) Text(hint, style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 2.dp))
             url.menuText("invalid")?.let { Text(it, style = rnText(13, 400, 18), color = c.danger, modifier = Modifier.padding(top = 2.dp)) }
         }
@@ -526,31 +493,15 @@ private fun FormPanel(model: InboxViewModel, view: JSONObject, panel: JSONObject
                 RnSwitch(form.insecure, true, insecure.getString("label"), theme.settingsSwitch) { sync.edit { copy(insecure = !this.insecure) } }
             }
         }
-        if (webdav) {
-            val username = panel.getJSONObject("username")
-            InputGroup(divider = true) {
-                Text(username.getString("label"), style = rnText(16, 500, 21), color = c.text)
-                SyncInput(form.username, username.getString("label"), username.menuText("placeholder"), false, "sync-username", KeyboardType.Email) { text -> sync.edit { copy(username = text) } }
+        val token = panel.getJSONObject("token")
+        val mask = token.getString("mask")
+        InputGroup(divider = true) {
+            Text(token.getString("label"), style = rnText(16, 500, 21), color = c.text)
+            SyncInput(form.token ?: mask, token.getString("label"), token.getString("placeholder"), true, "sync-token", KeyboardType.Password) { text ->
+                sync.edit { copy(token = sync.secret(this.token, mask, text)) }
             }
-            val password = panel.getJSONObject("password")
-            val mask = password.getString("mask")
-            InputGroup(divider = true) {
-                Text(password.getString("label"), style = rnText(16, 500, 21), color = c.text)
-                SyncInput(form.password ?: mask, password.getString("label"), password.getString("placeholder"), true, "sync-password", KeyboardType.Password) { text ->
-                    sync.edit { copy(password = sync.secret(this.password, mask, text)) }
-                }
-            }
-        } else {
-            val token = panel.getJSONObject("token")
-            val mask = token.getString("mask")
-            InputGroup(divider = true) {
-                Text(token.getString("label"), style = rnText(16, 500, 21), color = c.text)
-                SyncInput(form.token ?: mask, token.getString("label"), token.getString("placeholder"), true, "sync-token", KeyboardType.Password) { text ->
-                    sync.edit { copy(token = sync.secret(this.token, mask, text)) }
-                }
-                Text(token.getString("hint"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 2.dp))
-                token.menuText("invalid")?.let { Text(it, style = rnText(13, 400, 18), color = c.danger, modifier = Modifier.padding(top = 2.dp)) }
-            }
+            Text(token.getString("hint"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 2.dp))
+            token.menuText("invalid")?.let { Text(it, style = rnText(13, 400, 18), color = c.danger, modifier = Modifier.padding(top = 2.dp)) }
         }
         SyncAction(panel.getJSONObject("save"), "sync-save") { sync.save(view) }
         SyncAction(panel.getJSONObject("syncNow"), "sync-now") { sync.syncNow(view) }
@@ -569,8 +520,6 @@ private fun FilePanel(sync: SyncSettingsModel, view: JSONObject, panel: JSONObje
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { sync.folderPicked(context, it) }
     val pickFolder = {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-        tech.dongdongbh.mindwtr.pilot.core.debugProperty("sync_tree").ifEmpty { null }
-            ?.let { intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, it.toUri()) }
         runCatching { picker.launch(intent) }.onFailure { Log.w(CoreHost.TAG, "Sync folder picker unavailable ${failureForLog(it)}") }
         Unit
     }
@@ -596,34 +545,6 @@ private fun FilePanel(sync: SyncSettingsModel, view: JSONObject, panel: JSONObje
             Column(Modifier.padding(end = 16.dp)) { LastSyncCard(sync, panel.getJSONObject("lastSync")) }
         }
     }
-}
-
-
-@Composable
-private fun DropboxPanel(sync: SyncSettingsModel, view: JSONObject, panel: JSONObject) {
-    val c = LocalTheme.current.colors
-    Card(top = 12) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(panel.getString("title"), style = rnText(16, 500, 21), color = c.text)
-            Text(panel.getString("description"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 6.dp))
-            Text(panel.getString("redirect"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 6.dp))
-            panel.menuText("notConfigured")?.let { Text(it, style = rnText(13, 400, 18), color = c.danger, modifier = Modifier.padding(top = 8.dp)) }
-            Text(panel.getString("status"), style = rnText(13, 400, 18), color = c.secondaryText, modifier = Modifier.padding(top = 8.dp))
-        }
-        SyncAction(panel.getJSONObject("connect"), "sync-dropbox-connect") { sync.dropbox(panel.getBoolean("connected")) }
-        SyncAction(panel.getJSONObject("test"), "sync-test") { sync.test() }
-        SyncAction(panel.getJSONObject("syncNow"), "sync-now") { sync.syncNow(view) }
-    }
-    LastSyncCard(sync, panel.getJSONObject("lastSync"))
-}
-
-
-@Composable
-private fun CloudKitPanel(sync: SyncSettingsModel, view: JSONObject, panel: JSONObject) {
-    val help = panel.getJSONObject("help")
-    HelpBox(help.getString("title"), listOf(help.getString("text"), help.getString("status")))
-    Card { SyncAction(panel.getJSONObject("syncNow"), "sync-now", divider = false) { sync.syncNow(view) } }
-    LastSyncCard(sync, panel.getJSONObject("lastSync"))
 }
 
 
@@ -728,7 +649,6 @@ class PassphraseFields {
     private var refused by mutableStateOf(emptyMap<String, String>())
 
     private val edits = HashMap<String, Int>()
-    val submittable: Boolean get() = refused.isEmpty()
 
 
     fun type(field: String, text: String, maxLength: Int, tooLong: String): Int? {

@@ -28,7 +28,6 @@ class HostWidgets(private val app: Context, val appState: () -> String) {
             .put("listSelections", JSONArray(WidgetListStore.selections(app)))
             .put("stale", stale)
 
-            .apply { debugProperty("widget_language").takeIf { it.isNotEmpty() }?.let { put("language", it) } }
             .toString()
     }
 
@@ -38,7 +37,7 @@ class HostWidgets(private val app: Context, val appState: () -> String) {
             runCatching {
                 check(WidgetPayloadStore.write(app, payload)) { "payload not stored" }
                 val drawn = WidgetRenderer.refreshAll(app)
-                Log.i(CoreHost.TAG, "Native Android widgets refreshed bytes=${payload.length} legacy=${drawn.legacyWidgetCount} " +
+                Log.i(CoreHost.TAG, "Native Android widgets refreshed bytes=${payload.length} " +
                     "compact=${drawn.compactWidgetCount} rendered=${drawn.renderedTaskCount} hiddenCheckoffs=${CheckoffStore.consumeHiddenCount(app)} " +
                     "serializedCheckoffs=${CheckoffStore.consumeSerializedCount(app)}")
             }.onSuccess { stale = false }.onFailure {

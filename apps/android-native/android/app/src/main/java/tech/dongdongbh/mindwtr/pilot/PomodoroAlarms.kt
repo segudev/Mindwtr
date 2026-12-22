@@ -36,7 +36,6 @@ internal class PomodoroAlarmBook(private val read: () -> Map<String, String>, pr
         const val KEEP_MS = 2 * LATE_LIMIT_MS
         const val RECORD = "record"
 
-        const val UPGRADED_AT = "upgradedAt"
         private const val ARMED = "armed:"
         private const val FIRED = "fired:"
         private const val PREFS = "mindwtr_pomodoro_alarms"
@@ -68,10 +67,6 @@ internal class PomodoroAlarmBook(private val read: () -> Map<String, String>, pr
 
 
     fun saveRecord(value: String?) = check(write(mapOf(RECORD to value))) { "The Pomodoro alarm record was not written" }
-
-    fun upgradedAt(): Long? = read()[UPGRADED_AT]?.toLongOrNull()
-
-    fun saveUpgradedAt(value: Long) = check(write(mapOf(UPGRADED_AT to value.toString()))) { "The Pomodoro upgrade time was not written" }
 
     fun armed(): List<PomodoroOccurrence> = entries(ARMED)
 
@@ -134,7 +129,6 @@ internal class PomodoroAlarms(private val context: Context) {
 
 
     fun plan(host: CoreHost): String = synchronized(LOCK) {
-        if (Workspace.sandbox) return "sandbox"
         val now = System.currentTimeMillis()
         book.prune(now)
         val notifications = context.getSystemService(NotificationManager::class.java)
@@ -164,23 +158,6 @@ internal class PomodoroAlarms(private val context: Context) {
         book.saveRecord(plan.optString("after").takeIf { !plan.isNull("after") })
         runCatching { host.pomodoroAlarmSaved(outcome) }.onFailure { Log.w(CoreHost.TAG, "Native Android Pomodoro alarm line not logged", it) }
         outcome
-    }
-
-
-    fun showLegacy(host: CoreHost, rnRecord: String?): Boolean = synchronized(LOCK) {
-        val upgradedAt = book.upgradedAt() ?: return false
-        val alert = host.pomodoroLegacyAlert(rnRecord, upgradedAt)
-        if (alert.getString("kind") != "show") return false
-        val fireAtMs = alert.getLong("fireAtMs")
-        val occurrence = PomodoroOccurrence(alert.getString("identifier"), scope, "", alert.getJSONObject("details").getJSONObject("data").optString("phase"), fireAtMs)
-        val shown = show(occurrence, alert.getJSONObject("details").toString(), System.currentTimeMillis())
-        if (shown) runCatching { host.pomodoroAlarmSaved("legacy-shown") }
-        shown
-    }
-
-
-    fun rememberUpgrade() = synchronized(LOCK) {
-        if (book.upgradedAt() == null) book.saveUpgradedAt(context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime)
     }
 
 

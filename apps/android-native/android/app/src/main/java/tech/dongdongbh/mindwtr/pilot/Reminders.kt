@@ -2,15 +2,12 @@ package tech.dongdongbh.mindwtr.pilot
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -18,10 +15,8 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
-import tech.dongdongbh.mindwtr.notificationopenintents.PersistentCaptureNotifier
 import tech.dongdongbh.mindwtr.pilot.core.CoreHost
 import tech.dongdongbh.mindwtr.pilot.core.RnKeyValue
-import tech.dongdongbh.mindwtr.pilot.core.debugProperty
 
 
 internal object ReminderPlan {
@@ -45,14 +40,13 @@ internal object ReminderPlan {
     }
 
 
-    fun apply(plan: JSONObject, port: Port, checkpoint: (String) -> Unit = {}): Int {
+    fun apply(plan: JSONObject, port: Port): Int {
         val ahead = buildMap {
             if (!plan.isNull("writeAhead")) put(MAP_KEY, plan.getString("writeAhead"))
             if (plan.has("stateAhead") && !plan.isNull("stateAhead")) put(STATE_KEY, plan.getString("stateAhead"))
         }
         if (ahead.isNotEmpty()) {
             port.store(ahead)
-            checkpoint("write-ahead")
         }
         val cancel = plan.getJSONArray("cancel")
         val schedule = plan.getJSONArray("schedule")
@@ -77,7 +71,6 @@ internal object ReminderPlan {
                 runCatching { port.cancel(alarm.getInt("id")) }
             }
         }
-        checkpoint("scheduled")
         if (plan.optBoolean("clearDelivered")) runCatching { port.clearDelivered() }
 
         val after = buildMap {
@@ -159,41 +152,6 @@ internal class ReminderLedger(private val read: () -> Map<Int, String>, private 
     fun ids(): Set<Int> = read().keys
 
 
-    fun clear() { read().keys.takeIf { it.isNotEmpty() }?.let { ids -> check(write(ids.associateWith { null })) { "The reminder ledger was not cleared" } } }
-}
-
-
-internal object RnAlarmCleanup {
-
-
-    val FORGOTTEN_KEYS = listOf(ReminderPlan.MAP_KEY)
-
-
-    fun run(rows: () -> List<List<Int>>?, cancel: (Int) -> Unit, cancelNative: () -> Unit, stripButtons: () -> Unit, forgetMaps: () -> Unit,
-            deleteTable: () -> Unit): Int {
-        val ids = rows() ?: return 0
-        ids.flatten().forEach(cancel)
-        cancelNative()
-        stripButtons()
-        forgetMaps()
-        deleteTable()
-        return ids.size
-    }
-
-
-    fun requestCodes(rows: List<String?>): List<List<Int>> = rows.map { row ->
-        val data = runCatching { JSONObject(row!!) }.getOrElse { throw IllegalStateException("An RN alarm row cannot be read", it) }
-        val codes = data.keys().asSequence().mapNotNull { name ->
-            (data.get(name) as? Number)?.toDouble()?.takeIf { it % 1.0 == 0.0 && it in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble() }?.toInt()
-        }.distinct().toList()
-
-        val named = data.optInt("alarmId", Int.MIN_VALUE).takeIf { data.has("alarmId") && it != Int.MIN_VALUE }
-        val ordered = if (named != null) listOf(named) else codes.sorted()
-        ordered.ifEmpty { throw IllegalStateException("An RN alarm row holds no request code fields=[${data.keys().asSequence().sorted().joinToString(",")}]") }
-    }
-
-
-    fun isMissingTable(failure: Throwable): Boolean = failure.message?.contains("no such table") == true
 }
 
 
@@ -225,12 +183,9 @@ internal class ReminderAlarms(
     private val context: Context,
     private val keyValue: RnKeyValue,
 
-    private val checkpointRnState: () -> Unit,
 ) : CoreHost.Reminders, ReminderPlan.Port {
     companion object {
 
-        private const val RN_RECEIVER = "com.emekalites.react.alarm.notification.AlarmReceiver"
-        private const val RN_DATABASE = "rnandb"
         const val FIRE = "tech.dongdongbh.mindwtr.reminder.FIRE"
 
         const val EXTRA_ALARM = "alarm"
@@ -280,13 +235,7 @@ internal class ReminderAlarms(
         return synchronized(LOCK) { applyLocked(parsed) }
     }
 
-    private fun applyLocked(parsed: JSONObject): Int = ReminderPlan.apply(parsed, this) { point ->
-
-        if (debugProperty("reminder_stop") == point) {
-            Log.i(CoreHost.TAG, "Native Android reminder stop at=$point")
-            android.os.Process.killProcess(android.os.Process.myPid())
-        }
-    }
+    private fun applyLocked(parsed: JSONObject): Int = ReminderPlan.apply(parsed, this)
 
     override fun permissionGranted() = permissionGranted(context)
 
@@ -298,24 +247,8 @@ internal class ReminderAlarms(
         JSONObject().put("fired", JSONArray(ReminderLedger.of(context).fired())).put("shown", JSONArray(shown)).toString()
     }
 
-    override fun cleanupRn(): Int = RnAlarmCleanup.run(rows = ::rnAlarmIds, cancel = ::cancelRn, cancelNative = ::cancelEveryNative,
-        stripButtons = ::stripRnButtons,
-
-        forgetMaps = { keyValue.multiGet(RnAlarmCleanup.FORGOTTEN_KEYS).filterValues { it != null }.keys.toList()
-            .takeIf { it.isNotEmpty() }?.let { keys -> beforeWrite(); keyValue.multiRemove(keys) }; Unit },
-        deleteTable = { check(context.deleteDatabase(RN_DATABASE) || !context.getDatabasePath(RN_DATABASE).exists()) { "Cannot delete $RN_DATABASE" } })
-
     override fun store(entries: Map<String, String>) {
-        beforeWrite()
         keyValue.multiSet(entries.toList())
-    }
-
-    private var checkpointed = false
-
-    private fun beforeWrite() {
-        if (checkpointed) return
-        checkpointRnState()
-        checkpointed = true
     }
 
     override fun removeDelivered(id: Int) = CoreNotifications.cancelReminder(context, id)
@@ -338,44 +271,6 @@ internal class ReminderAlarms(
     }
 
 
-    private fun rnAlarmIds(): List<List<Int>>? {
-        val file = context.getDatabasePath(RN_DATABASE)
-        if (!file.exists()) return null
-        return SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { database ->
-            val cursor = try {
-                database.rawQuery("SELECT gson_data FROM alarmtbl", null)
-            } catch (failure: Exception) {
-                if (RnAlarmCleanup.isMissingTable(failure)) return emptyList()
-                throw failure
-            }
-            RnAlarmCleanup.requestCodes(cursor.use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } })
-        }
-    }
-
-
-    private fun cancelEveryNative() = synchronized(LOCK) {
-        val ledger = ReminderLedger.of(context)
-        ledger.ids().forEach(::cancel)
-        ledger.clear()
-    }
-
-
-    private fun stripRnButtons() {
-        for (shown in notifications.activeNotifications) {
-            val notification = shown.notification
-            if (NotificationCompat.getChannelId(notification) != CoreNotifications.REMINDER_CHANNEL || notification.actions.isNullOrEmpty()) continue
-            notifications.notify(shown.tag, shown.id, Notification.Builder.recoverBuilder(context, notification).setActions().build())
-        }
-    }
-
-
-    private fun cancelRn(id: Int) {
-        val intent = Intent().setComponent(ComponentName(context.packageName, RN_RECEIVER))
-        PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let {
-            alarms.cancel(it)
-            it.cancel()
-        }
-    }
 }
 
 
@@ -424,7 +319,6 @@ class ReminderActionReceiver : BroadcastReceiver() {
                     val alarm = JSONObject(intent.getStringExtra(ReminderAlarms.EXTRA_ALARM)!!)
                     val details = alarm.getJSONObject("details")
 
-                    debugProperty("snooze_minutes").toDoubleOrNull()?.let { details.put("snooze_interval", it) }
                     CoreWork.enqueueDurably(this, context, CoreJob.REMINDER_SNOOZE, mapOf("requestId" to intent.getStringExtra(EXTRA_REQUEST)!!,
                         "requestedAt" to System.currentTimeMillis().toString(), "details" to details.toString()), done = dismiss)
                 }
@@ -438,26 +332,14 @@ class ReminderActionReceiver : BroadcastReceiver() {
 class ReminderRescheduleReceiver : BroadcastReceiver() {
     companion object {
 
-        const val DEBUG_RESCHEDULE = "tech.dongdongbh.mindwtr.debug.RESCHEDULE_REMINDERS"
         private val ACTIONS = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_MY_PACKAGE_REPLACED, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
-        if (action !in ACTIONS && !(action == DEBUG_RESCHEDULE && BuildConfig.DEBUG)) return
+        if (action !in ACTIONS) return
 
-
-        if (action == DEBUG_RESCHEDULE && BuildConfig.DEBUG && intent.getBooleanExtra("cancelCaptureNotification", false)) {
-            context.getSystemService(NotificationManager::class.java).cancel(PersistentCaptureNotifier.NOTIFICATION_ID)
-            return
-        }
-
-        if (action == DEBUG_RESCHEDULE && BuildConfig.DEBUG && intent.hasExtra("cancelReminderId")) {
-            intent.getStringExtra("replacementAlarm")?.let { CoreNotifications.postReminder(context, JSONObject(it)) }
-            CoreNotifications.cancelReminder(context, intent.getIntExtra("cancelReminderId", 0))
-            return
-        }
         Log.i(CoreHost.TAG, "Native Android reminders reschedule action=$action")
 
         runCatching { CoreWork.enqueueDurably(this, context, CoreJob.REMINDERS, mapOf("mode" to "rebuild")) }

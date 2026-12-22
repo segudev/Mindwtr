@@ -1,11 +1,9 @@
 import {
     CALENDAR_PUSH_CALENDAR_ID_KEY,
-    CALENDAR_PUSH_CREATION_INTENT_KEY,
     CALENDAR_PUSH_PENDING_KEY,
     CalendarPushOwnershipChangedError,
     createCalendarPushService,
     DEFAULT_CALENDAR_PUSH_COLOR,
-    matchesCalendarPushCreationIntentRevision,
     normalizeCalendarPushColor,
     type CalendarPushService,
     type CalendarPushServiceHost,
@@ -81,7 +79,6 @@ function boundedFeedError(error: unknown): string {
 }
 
 export type NativeCalendarHost = {
-    platform: { os: 'android' | 'ios' };
 
     storage: CalendarPushServiceHost['storage'] & {
 
@@ -122,7 +119,7 @@ export type NativeCalendarSettingsEdit =
     | { type: 'pushIncludeStartDates'; before: boolean; includeStartDates: boolean }
     | { type: 'pushTarget'; before: string | null; calendarId: string | null }
     | { type: 'pushColor'; before: string; color: string }
-    | { type: 'deleteMindwtrCalendar'; calendarId: string | null; creationIntentRevision?: string | null }
+    | { type: 'deleteMindwtrCalendar'; calendarId: string | null }
     | { type: 'deviceCalendars'; before: SystemCalendarSettings; value: SystemCalendarSettings }
     | { type: 'feed'; feedId: string; field: 'enabled'; value: boolean; revision: string }
     | { type: 'feed'; feedId: string; field: 'color'; value: string | null; revision: string }
@@ -326,10 +323,8 @@ function isEdit(edit: unknown): edit is NativeCalendarSettingsEdit {
         case 'pushTarget': return keys === 'before,calendarId,type'
             && (edit.before === null || isText(edit.before, 500)) && (edit.calendarId === null || isText(edit.calendarId, 500));
         case 'pushColor': return keys === 'before,color,type' && isText(edit.before, 20) && isText(edit.color, 20);
-        case 'deleteMindwtrCalendar': return (keys === 'calendarId,type' || keys === 'calendarId,creationIntentRevision,type')
-            && (edit.calendarId === null || isText(edit.calendarId, 500))
-            && (!('creationIntentRevision' in edit) || edit.creationIntentRevision === null
-                || (typeof edit.creationIntentRevision === 'string' && /^[0-9a-f]{32}$/.test(edit.creationIntentRevision)));
+        case 'deleteMindwtrCalendar': return keys === 'calendarId,type'
+            && (edit.calendarId === null || isText(edit.calendarId, 500));
         case 'deviceCalendars': return keys === 'before,type,value' && isSystemCalendarSettings(edit.before) && isSystemCalendarSettings(edit.value);
         case 'removeFeed': return keys === 'feedId,revision,type' && isText(edit.revision, 200) && isText(edit.feedId, 500);
         case 'feed': {
@@ -409,15 +404,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
     };
     const staleLoad = () => fail('STALE_REVISION', 'A newer load for this screen replaced it');
     const sourceReadFailed = (): NativeHostResult<NativeCalendarFeed> => ({ ok: true, value: { status: 'error', message: 'Calendar sources could not be read' } });
-    const logSource = (owner: SourceOwner) => {
-        if (owner.host.platform.os !== 'ios') return;
-        try {
-            owner.host.log.info('Native iOS calendar source selected', { scope: 'calendar', extra: {
-                releaseCheck: 'v1.3.5/ios-calendar-source', outcome: owner.canonical === null ? 'legacy' : 'canonical',
-            } });
-        } catch {                                       }
-    };
-
     const device = (host: NativeCalendarHost) => {
         if (bound?.host === host) return bound;
         const syncEntries = host.syncEntries ?? {
@@ -431,7 +417,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
         bound = {
             host,
             feeds: createExternalCalendarFeeds({
-                platform: () => host.platform.os,
+                platform: () => 'android',
                 storage: host.storage,
                 fetch: host.fetch,
                 readLocalFile: (url, signal) => host.readLocalFile(url, signal),
@@ -441,8 +427,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 syncedSubscriptions: () => useTaskStore.getState().settings.externalCalendars,
             }),
             push: createCalendarPushService({
-                platform: host.platform.os,
-                os: () => host.platform.os,
+                platform: 'android',
                 storage: host.storage,
                 calendars: {
                     getPermissions: () => calendars.getPermissions(),
@@ -579,14 +564,13 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
     };
 
     let shownCalendarId: string | null = null;
-    let shownCreationIntentRevision: string | null = null;
 
     const buildView = (current: Session, draft: Draft): NativeCalendarSettings => {
         const { t, tr } = translators();
         const settings = useTaskStore.getState().settings;
         const areas = useTaskStore.getState().areas;
         const { push } = current;
-        const choices = buildCalendarPushTargetChoices({ targets: push.targets, targetId: push.targetId, color: push.color, tr, platform: current.host.platform.os });
+        const choices = buildCalendarPushTargetChoices({ targets: push.targets, targetId: push.targetId, color: push.color, tr, platform: 'android' });
         const deviceSettings = current.device.settings;
         const deviceEdit = (value: SystemCalendarSettings): NativeCalendarSettingsEdit => ({
             type: 'deviceCalendars',
@@ -659,7 +643,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                             cancel: t('common.cancel'),
                             confirm: t('common.delete'),
                         },
-                        edit: { type: 'deleteMindwtrCalendar', calendarId: shownCalendarId, creationIntentRevision: shownCreationIntentRevision },
+                        edit: { type: 'deleteMindwtrCalendar', calendarId: shownCalendarId },
                     },
                 } : null,
             } : null,
@@ -741,12 +725,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
     });
     const staleFeeds = () => fail('STALE_REVISION', 'The subscriptions changed since the view showed them; read the view again');
     const refreshShownRevision = async (host: NativeCalendarHost) => {
-        const [calendarId, intent] = await Promise.all([
-            host.storage.getItem(CALENDAR_PUSH_CALENDAR_ID_KEY),
-            host.platform.os === 'ios' ? host.storage.getItem(CALENDAR_PUSH_CREATION_INTENT_KEY) : null,
-        ]);
-        shownCalendarId = calendarId;
-        shownCreationIntentRevision = intent === null ? null : deterministicHash128Hex(intent);
+        shownCalendarId = await host.storage.getItem(CALENDAR_PUSH_CALENDAR_ID_KEY);
     };
 
     const writeFeeds = async (current: Session, next: ExternalCalendarSubscription[], extra: Partial<NativeCalendarCommandResult> = {}) => {
@@ -861,16 +840,14 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 if (!pushAvailable) return fail('ACTION_FAILED', 'Calendar push is not available on this host yet');
                 if (current.push.deleting) return fail('ACTION_FAILED', 'The Mindwtr calendar is being deleted');
 
-                const [savedId, marker, intent] = await Promise.all([
+                const [savedId, marker] = await Promise.all([
                     current.host.storage.getItem(CALENDAR_PUSH_CALENDAR_ID_KEY),
                     current.host.storage.getItem(CALENDAR_PUSH_PENDING_KEY),
-                    current.host.platform.os === 'ios' ? current.host.storage.getItem(CALENDAR_PUSH_CREATION_INTENT_KEY) : null,
                 ]);
-                if ((savedId !== null && savedId !== edit.calendarId)
-                    || !matchesCalendarPushCreationIntentRevision(intent, edit.creationIntentRevision)) {
+                if (savedId !== null && savedId !== edit.calendarId) {
                     return fail('STALE_REVISION', 'A Mindwtr calendar was made since the view showed it; read the view again');
                 }
-                if (savedId === null && marker === null && intent === null && !await push.getCalendarPushEnabled()) return result(false);
+                if (savedId === null && marker === null && !await push.getCalendarPushEnabled()) return result(false);
                 current.push.deleting = true;
                 try {
 
@@ -879,13 +856,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                     push.stopCalendarPushSync();
                     const target = await push.getCalendarPushTargetCalendarId();
                     await push.deleteMindwtrCalendar(edit);
-                    if (current.host.platform.os === 'ios') {
-                        try {
-                            await current.host.log.info('Native iOS calendar cleanup completed', {
-                                scope: 'calendar-settings', extra: { releaseCheck: 'v1.3.5/ios-calendar-cleanup', outcome: 'completed' },
-                            });
-                        } catch {                                                }
-                    }
                     const keptTargetEvents = keptPushTargetEvents(target, await push.getCalendarPushTargetCalendarId());
                     current.push.targetId = null;
                     await loadPushTargets(current);
@@ -959,10 +929,7 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
     };
 
     const lifecycleHost = deps.host();
-    const lifecycleAdmission = lifecycleHost?.platform.os === 'ios'
-        ? Boolean(lifecycleHost.requestPartialSync)
-        : lifecycleHost?.platform.os === 'android' && !lifecycleHost.requestPartialSync;
-    if (lifecycleHost?.bindPushLifecycle && lifecycleAdmission) {
+    if (lifecycleHost?.bindPushLifecycle && !lifecycleHost.requestPartialSync) {
         let generation = 0;
         const push = () => {
             if (deps.host() !== lifecycleHost || !deps.readiness().ok || !hasCalendarPush(lifecycleHost)) {
@@ -1130,7 +1097,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 } catch (error) { finish(() => reject(error)); }
             });
             try {
-                
                 owner = sourceOwner(opened.value.host);
                 const capturedOwner = owner;
                 const cells = await read(() => readSourceCells(capturedOwner));
@@ -1145,7 +1111,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                 if (!current()) return staleLoad();
                 const after = await read(() => readSourceCells(capturedOwner));
                 if (!current() || !sameCells(cells, after)) return staleLoad();
-                logSource(capturedOwner);
                 showToast(toastsOf.testResult(events.length, failedFeeds, deps.language()));
             } catch (error) {
                 if (!current()) return staleLoad();
@@ -1211,7 +1176,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                     if (input.refresh && now - previous.refreshedAt < EXTERNAL_CALENDAR_REFRESH_THROTTLE_MS) {
                         const result = await previous.last;
                         if (!current() || currentAdmission.acceptedKey !== key) return staleLoad();
-                        logSource(owner);
                         return result;
                     }
                 }
@@ -1245,7 +1209,6 @@ export function createCalendarSettingsMethods(deps: CalendarSettingsDeps) {
                         controller.abort(new Error('Calendar sources changed during this load'));
                         return staleLoad();
                     }
-                    logSource(owner);
                     return result;
                 }).catch((): NativeHostResult<NativeCalendarFeed> => {
                     const stale = controller.signal.aborted || !ownsSources(owner) || feedAdmissions.get(input.slot) !== currentAdmission;

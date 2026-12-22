@@ -23,25 +23,23 @@ import tech.dongdongbh.mindwtr.pilot.core.DeviceWrites
 import tech.dongdongbh.mindwtr.pilot.core.RnKeyValue
 import tech.dongdongbh.mindwtr.pilot.core.routedDeviceStore
 import java.io.File
-import java.util.Locale
 import java.util.UUID
 
 
 private const val ARCHIVE_EDIT = "archiveRetentionDays"
 
 val SETTINGS_KINDS = setOf("generalSetting", "gtdSetting", "manageEditor", "manageDelete", "somedayRename", "somedayReorder", "somedayDelete", "dataSetting", "syncPreference",
-    "setAISetting", "notificationsSetting", "calendarSetting")
+    "notificationsSetting", "calendarSetting")
 
 
-const val LANGUAGE_KEY = "mindwtr-language"
 const val THEME_KEY = "@mindwtr_theme"
 const val MANAGE_SECTIONS_KEY = "mindwtr:settings:manage:openSections"
 const val TASK_OPEN_MODE_KEY = "mindwtr:view:taskOpenMode:v1"
 
-const val UPDATE_AVAILABLE_KEY = "mindwtr-update-available"
-
 
 const val DEVICE_PREFS = "mindwtr-view-state"
+
+fun viewPrefs(context: Context): SharedPreferences = context.getSharedPreferences(DEVICE_PREFS, Context.MODE_PRIVATE)
 
 
 fun deviceStore(prefs: SharedPreferences) = DeviceWrites({ prefs.all }, { changes ->
@@ -49,8 +47,8 @@ fun deviceStore(prefs: SharedPreferences) = DeviceWrites({ prefs.all }, { change
 })
 
 
-fun deviceStore(app: Context, keyValue: RnKeyValue, sandbox: Boolean = false): DeviceWrites {
-    val prefs = Workspace.viewPrefs(app, sandbox)
+fun deviceStore(app: Context, keyValue: RnKeyValue): DeviceWrites {
+    val prefs = viewPrefs(app)
     return routedDeviceStore({ prefs.all }, { changes ->
         prefs.edit().apply { changes.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) } }.commit()
     }, keyValue)
@@ -63,22 +61,7 @@ private const val WINDOW = 100
 private val MANAGE_LISTS = listOf("areas", "people", "contexts", "tags")
 
 
-fun applyDeviceChoices(runtime: CoreHost, prefs: SharedPreferences) {
-    prefs.getString(LANGUAGE_KEY, null)?.let { stored ->
-        runtime.language(stored, Locale.getDefault().toLanguageTag())
-        loadLabels(runtime)
-    }
-    prefs.getString(THEME_KEY, null)?.let { stored -> runCatching { ThemeChoice.load(runtime.theme(stored)) } }
-}
-
-
 fun applySyncedChoices(runtime: CoreHost, prefs: SharedPreferences) {
-    runCatching {
-        val before = prefs.getString(LANGUAGE_KEY, null)
-        val reply = runtime.languageSaved(before.orEmpty(), Locale.getDefault().toLanguageTag())
-        reply.optJSONArray("deviceWrites")?.takeIf { it.length() > 0 }?.let { deviceStore(prefs).store(it, null, replay = false) }
-        if (reply.optString("language") != Labels.language) loadLabels(runtime)
-    }.onFailure { Log.w(CoreHost.TAG, "Native Android synced language not applied ${failureForLog(it)}") }
     runCatching { ThemeChoice.load(runtime.theme(prefs.getString(THEME_KEY, null).orEmpty())) }
         .onFailure { Log.w(CoreHost.TAG, "Native Android synced theme not applied ${failureForLog(it)}") }
 }
@@ -100,18 +83,11 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
 
     val sync = SyncSettingsModel(menu)
 
-    val ai = AISettingsModel(menu)
-
-    val about = AboutSettingsModel(menu)
-
     val transfer = DataTransferModel(menu, saved)
 
     val calendar = CalendarSettingsModel(menu)
 
-    val gmail = GmailCaptureModel(menu)
-
-
-    var stack by mutableStateOf(if (Workspace.sandbox) listOf("general") else saved.get<String>("settingsStack")?.split(',') ?: listOf("main")); private set
+    var stack by mutableStateOf(saved.get<String>("settingsStack")?.split(',') ?: listOf("main")); private set
     val screen: String get() = stack.last()
 
     var query by mutableStateOf(saved.get<String>("settingsQuery") ?: ""); private set
@@ -122,7 +98,6 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
     var local by mutableStateOf(runCatching { JSONObject(saved.get<String>("settingsLocal") ?: "{}") }.getOrDefault(JSONObject())); private set
 
     private fun keepStack(value: List<String>) {
-        if (Workspace.sandbox) return
         stack = value
         saved["settingsStack"] = value.joinToString(",")
     }
@@ -131,12 +106,12 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
 
 
     val title: String get() {
-        if (Workspace.sandbox) return t("sandbox.title")
         val view = page?.takeIf { it.screen == screen || (isGtd(it.screen) && isGtd(screen)) }?.view ?: return t("settings.title")
         return when (screen) {
             "main" -> view.getString("title")
             "advanced" -> view.getJSONObject("advanced").getString("title")
-            "general", "manage", "data", "notifications", "sync", "ai", "about", "calendar" -> view.getString("title")
+            "general", "manage", "data", "notifications", "sync", "calendar" -> view.getString("title")
+            "about" -> t("settings.about")
             "gtd" -> view.getJSONObject("hub").getString("title")
             else -> gtdScreen(view)?.getString("title") ?: t("settings.title")
         }
@@ -145,10 +120,7 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
 
     fun reset() {
         sync.leave()
-        ai.leave()
-        about.leave()
         calendar.leave()
-        gmail.leave()
         keepStack(listOf("main"))
         logToShare = null
         query = ""
@@ -171,10 +143,7 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
     fun back(): Boolean {
         if (stack.size < 2) return false
         if (screen == "sync") sync.leave()
-        if (screen == "ai") ai.leave()
-        if (screen == "about") about.leave()
         if (screen == "calendar") calendar.leave()
-        if (screen == "gtd-capture") gmail.leave()
         keepStack(stack.dropLast(1))
         logToShare = null
         keepLocal(JSONObject())
@@ -213,7 +182,6 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
 
 
         screen == "main" || screen == "advanced" -> "settingsMenu" to JSONObject().put("query", query).put("syncBadge", shell.syncBadge.state)
-            .put("updateAvailable", runCatching { shell.coreHost()?.rnValue(UPDATE_AVAILABLE_KEY) == "true" }.getOrDefault(false))
         screen == "general" -> "generalSettings" to JSONObject().put("deviceTheme", prefs.getString(THEME_KEY, null) ?: JSONObject.NULL)
         screen == "manage" -> "manageSettings" to JSONObject().put("openSections", prefs.getString(MANAGE_SECTIONS_KEY, null) ?: JSONObject.NULL)
         screen == "data" -> "dataSettings" to JSONObject().put("archiveRetentionGuide", true)
@@ -224,8 +192,7 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
 
     private fun read(runtime: CoreHost, screen: String, depth: Map<String, Int>): SettingsPage {
         if (screen == "sync") return SettingsPage(screen, sync.read(runtime), emptyMap(), null)
-        if (screen == "ai") return SettingsPage(screen, ai.read(runtime), emptyMap(), null)
-        if (screen == "about") return SettingsPage(screen, about.read(runtime), emptyMap(), null)
+        if (screen == "about") return SettingsPage(screen, JSONObject(), emptyMap(), null)
         if (screen == "calendar") return SettingsPage(screen, calendar.read(runtime), emptyMap(), null)
         val (name, input) = request(screen)
 
@@ -271,17 +238,9 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
     private fun show(next: SettingsPage) {
         if (menu.list != "settings" || next.screen != screen) return
         if (screen == "sync") sync.follow(next.view)
-        if (screen == "ai") ai.follow(next.view)
-        if (screen == "about") about.follow(next.view)
         page = next
         next.view.optJSONObject("openSectionsRestore")?.takeIf { prefs.getString(it.getString("key"), null) != it.getString("value") }?.let { store(JSONArray().put(it)) }
     }
-
-
-    var sandboxEditor by mutableStateOf<JSONObject?>(null); private set
-
-
-    fun readSandboxEditor() = shell.background(listOf(Part.Menu), { runtime -> read(runtime, "gtd-task-editor", emptyMap()).view }) { view, _ -> sandboxEditor = view }
 
 
     fun reload(depth: Map<String, Int> = page?.takeIf { it.screen == screen }?.depth.orEmpty()) = menu.whenIdle {
@@ -489,10 +448,6 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
         reply.optJSONObject("persistentCapture")?.let { PersistentCapture.switched(shell.getApplication<Application>(), it, runtime::logLine) }
         val writes = reply.optJSONArray("deviceWrites") ?: return
         val keys = List(writes.length()) { writes.getJSONObject(it).getString("key") }
-        if (LANGUAGE_KEY in keys) {
-            runtime.language(prefs.getString(LANGUAGE_KEY, null).orEmpty(), Locale.getDefault().toLanguageTag())
-            loadLabels(runtime)
-        }
         if (THEME_KEY in keys) runCatching { ThemeChoice.load(runtime.theme(prefs.getString(THEME_KEY, null).orEmpty())) }
 
         if ("mindwtr:appSearchIndexingEnabled" in keys) runCatching { runtime.appSearchApply() }
@@ -500,27 +455,13 @@ class SettingsModel(private val menu: MenuModel, private val saved: SavedStateHa
     }
 
 
-    internal fun unsettled(runtime: CoreHost, action: FailedAction) {
-        when (JSONObject(action.title).getJSONObject("edit").getString("type")) {
-            "appLock" -> runCatching { runtime.appLock().getBoolean("value") }.onSuccess { on -> shell.ui { shell.lock.stored(on) } }
-            "appLockRelockDelay" -> runCatching { runtime.appLock().optInt("relockDelayMinutes") }.onSuccess { minutes -> shell.ui { shell.lock.relock.delayMinutes = minutes } }
-        }
-    }
-
-
     fun done(action: FailedAction, reply: JSONObject) {
         val input = JSONObject(action.title)
         when (action.kind) {
             "manageEditor" -> { menu.closeDialog("manageEditor"); shell.areaCreated(action.id) }
-            "setAISetting" -> ai.done(action, reply)
             "calendarSetting" -> calendar.done(reply)
             "somedayRename" -> editLocal { remove("renaming") }
-            "generalSetting" -> when (input.getJSONObject("edit").getString("type")) {
-                "quickAccessView" -> menu.readMore()
-
-                "appLock" -> shell.lock.stored(input.getJSONObject("edit").getBoolean("value"))
-                "appLockRelockDelay" -> shell.lock.relock.delayMinutes = input.getJSONObject("edit").getInt("value")
-            }
+            "generalSetting" -> if (input.getJSONObject("edit").getString("type") == "quickAccessView") menu.readMore()
             "gtdSetting" -> {
                 val edit = input.getJSONObject("edit")
                 val type = edit.getString("type")

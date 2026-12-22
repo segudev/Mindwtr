@@ -6,6 +6,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -16,34 +17,20 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.runtime.getValue
 import android.content.Intent
-import android.content.IntentSender
 import android.os.Build
 import android.os.Bundle
 import android.window.SplashScreenView
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -60,23 +47,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.absolutePadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,16 +73,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -126,41 +98,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import tech.dongdongbh.mindwtr.pilot.core.CalendarPermissionPrompt
-import tech.dongdongbh.mindwtr.pilot.core.MicrophonePermissionPrompt
-import tech.dongdongbh.mindwtr.pilot.core.VoiceCapture
-import tech.dongdongbh.mindwtr.pilot.core.GmailConsentPrompt
-import tech.dongdongbh.mindwtr.pilot.core.DropboxAuthorization
 
 
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     private val model: InboxViewModel by viewModels()
-
-    internal val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        model.lock.answered(if (it.resultCode == RESULT_OK) null else "cancelled")
-    }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { CalendarPermissionPrompt.answered() }
     private val askCalendar: (Array<String>) -> Unit = { calendarPermission.launch(it) }
-    private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { MicrophonePermissionPrompt.answered(it) }
-    private val askMicrophone: () -> Unit = { microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO) }
-
-    private val gmailPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        GmailConsentPrompt.answered("picker", it.resultCode, it.data)
-    }
-    private val gmailConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        GmailConsentPrompt.answered("consent", it.resultCode, it.data)
-    }
-    private val pickGmail: (Intent) -> Unit = { gmailPicker.launch(it) }
-    private val consentGmail: (IntentSender) -> Unit = { gmailConsent.launch(IntentSenderRequest.Builder(it).build()) }
 
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -175,9 +127,6 @@ class MainActivity : FragmentActivity() {
             }
         }
         CalendarPermissionPrompt.launcher = askCalendar
-        MicrophonePermissionPrompt.launcher = askMicrophone
-        GmailConsentPrompt.picker = pickGmail
-        GmailConsentPrompt.consent = consentGmail
 
 
         lifecycle.addObserver(LifecycleEventObserver { _, event ->
@@ -185,23 +134,12 @@ class MainActivity : FragmentActivity() {
                 CalendarPermissionPrompt.launcher = null
                 if (isFinishing) CalendarPermissionPrompt.answered()
             }
-            if (event == Lifecycle.Event.ON_DESTROY && MicrophonePermissionPrompt.launcher === askMicrophone) {
-                MicrophonePermissionPrompt.launcher = null
-                if (isFinishing) MicrophonePermissionPrompt.answered(false)
-            }
-
-            if (event == Lifecycle.Event.ON_STOP && !isChangingConfigurations) { VoiceCapture.recorder?.leave(); model.voice.left() }
-            if (event == Lifecycle.Event.ON_DESTROY && GmailConsentPrompt.picker === pickGmail) {
-                GmailConsentPrompt.picker = null
-                GmailConsentPrompt.consent = null
-            }
         })
-        model.attach()
 
 
         fullyDrawnReporter.addOnReportDrawnListener(model::contentShown)
 
-        if (savedInstanceState == null && !dropboxRedirect(intent)) model.entries.receive(intent)
+        if (savedInstanceState == null) model.entries.receive(intent)
         setContent {
 
             val banners = remember { FailureBannerSlot<FailureBannerContent>() }
@@ -210,7 +148,7 @@ class MainActivity : FragmentActivity() {
             ReportDrawnWhen { model.firstContentReady() }
 
 
-            MindwtrTheme(if (model.loading) null else ThemeChoice.current) { AppLockGate(model) { CompositionLocalProvider(LocalFailureBanners provides banners) { with(model) {
+            MindwtrTheme(if (model.loading) null else ThemeChoice.current) { CompositionLocalProvider(LocalFailureBanners provides banners) { with(model) {
                 val theme = LocalTheme.current
                 val c = theme.colors
                 LaunchedEffect(c.bg, theme.isDark) { window.applySystemBars(c.bg.toArgb(), theme.isDark) }
@@ -228,8 +166,7 @@ class MainActivity : FragmentActivity() {
                 val listed = menu.screen
 
 
-                Column(Modifier.fillMaxSize().then(if (Workspace.sandbox) Modifier.sandboxTop() else Modifier)) {
-                    SandboxBanner(model)
+                Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         if (modal != null && writable) CaptureModalScreen(model, modal)
                         else if (open != null && writable) Box(Modifier.fillMaxSize()) {
@@ -343,12 +280,7 @@ class MainActivity : FragmentActivity() {
 
                 if (writable) CompletedAtFlow(model)
 
-                if (writable) StartupPromptOverlays(model)
-
-                if (writable) SandboxEntryConfirmation(model)
-
-                SandboxSwitchingOverlay(model)
-            } } } }
+            } } }
         }
     }
 
@@ -356,25 +288,21 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         model.appState("active")
-        DropboxAuthorization.current?.resumed()
     }
 
 
     override fun onPause() {
         super.onPause()
         if (!isChangingConfigurations) model.appState("background")
-        DropboxAuthorization.current?.left()
     }
 
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (!dropboxRedirect(intent)) model.entries.receive(intent)
+        model.entries.receive(intent)
     }
 
-
-    private fun dropboxRedirect(intent: Intent) = intent.action == Intent.ACTION_VIEW && DropboxAuthorization.current?.redirected(intent.dataString) == true
 }
 
 
@@ -633,18 +561,16 @@ internal fun Modifier.rnTabPress(selected: Boolean, onClick: () -> Unit): Modifi
 internal const val RN_TAB_ICON_IDLE = 0.64f
 
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun RowScope.CaptureButton(model: InboxViewModel) {
     val theme = LocalTheme.current
     val dock = LocalDock.current
     val shape = if (dock) CircleShape else RoundedCornerShape(theme.captureRadius)
 
-    val label = t(if (model.voice.defaultAudio) "quickAdd.audioCaptureLabel" else "nav.addTask")
+    val label = t("nav.addTask")
     Box(
 
-        Modifier.weight(1f).fillMaxHeight().combinedClickable(role = Role.Button,
-            onLongClick = { model.menu.closeSheet(); model.openCapture(AutoRecord.OPPOSITE) }) { model.menu.closeSheet(); model.openCapture(AutoRecord.DEFAULT) }
+        Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) { model.menu.closeSheet(); model.openCapture() }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

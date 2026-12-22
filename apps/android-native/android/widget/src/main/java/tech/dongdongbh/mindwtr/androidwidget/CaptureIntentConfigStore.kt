@@ -13,8 +13,6 @@ data class CaptureIntentConfig(
   val enabled: Boolean,
   val token: String?,
 ) {
-  fun toBridgeValue(): Map<String, Any?> = mapOf("enabled" to enabled, "token" to token)
-
   companion object {
     val DISABLED = CaptureIntentConfig(enabled = false, token = null)
 
