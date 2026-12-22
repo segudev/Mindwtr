@@ -62,7 +62,7 @@ internal fun ProjectLine(row: ProjectRow, enabled: Boolean, open: () -> Unit) {
     val c = theme.colors
     val count = "${row.activeTaskCount} ${t("common.tasks")}"
     Row(Modifier.fillMaxWidth().clip(Corners.controlShape).clickable(enabled = enabled, role = Role.Button, onClick = open)
-        .semantics { row.spokenState()?.let { stateDescription = it } }
+        .semantics { row.spokenState()?.let { stateDescription = it } }.dragActions()
         .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         ProjectPie(row, 20.dp)

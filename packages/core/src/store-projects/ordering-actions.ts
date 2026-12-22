@@ -340,6 +340,12 @@ export const createOrderingActions = ({
         });
         return result;
     },
+    placeProjects: (positions) => mutateEntities({ set, debouncedSave }, {
+        collection: 'projects',
+        select: state => state._allProjects.filter(project => !project.deletedAt && positions.has(project.id)),
+        buildUpdates: project => positions.get(project.id) ?? null,
+    }),
+
     reorderProjects: async (orderedIds: string[], areaId?: string) => {
         if (orderedIds.length === 0) return;
         let updates = new Map<string, number>();

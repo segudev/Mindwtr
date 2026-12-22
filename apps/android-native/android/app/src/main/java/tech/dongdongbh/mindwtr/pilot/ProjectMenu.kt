@@ -96,8 +96,6 @@ internal fun ProjectMenuSheet(model: InboxViewModel) = with(model.projectDetails
                     value = filters.optInt("activeCount").takeIf { it > 0 }?.toString(), onClick = then { openFilters() })
             }
             detail.controls?.takeIf { !archived }?.let { controls ->
-                if (controls.getBoolean("hasReorderTargets")) MenuRow(Lucide.GripVertical, t("projects.reorderTasks"), "project-view-reorder-option", ready && !customSort,
-                    if (customSort) t("projects.reorderNeedsDefaultSort") else null, onClick = then { toggleReorder() })
                 val on = controls.getBoolean("showCompleted")
                 MenuRow(if (on) SettingsIonicons.EyeOffOutline else SettingsIonicons.EyeOutline, t(if (on) "things.hideLogged" else "things.showLogged"),
                     "project-view-completed-option", ready, onClick = then { model.showProjectCompleted(!on) })

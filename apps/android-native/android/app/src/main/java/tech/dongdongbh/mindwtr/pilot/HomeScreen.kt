@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -71,6 +70,22 @@ private class HomeContent(view: JSONObject) {
     val areas = filed.map { area -> HomeArea(area.json, area.projects.filterNot { it.pinned }) }
 }
 
+private class HomeEntry(val project: ProjectRow? = null, val area: HomeArea? = null)
+
+private fun homeEntries(content: HomeContent, folded: Set<String>) = buildList {
+    fun project(row: ProjectRow, group: String) {
+        val key = "project:" + row.id
+        add(DragEntry(key, HomeEntry(project = row), DropRow(key, "projects", group, row.id)))
+    }
+    if (content.projects.isEmpty()) add(DragEntry("unfiled", HomeEntry(), DropRow("unfiled", "projects", "main"), temporary = true))
+    content.projects.forEach { project(it, "main") }
+    for (area in content.areas) {
+        val key = "area:" + area.id
+        add(DragEntry(key, HomeEntry(area = area), DropRow(key, "areas", "main", area.id, "projects", key)))
+        if (area.id !in folded) area.projects.forEach { project(it, key) }
+    }
+}
+
 @Composable
 internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: Modifier) = with(model.menu) {
     val owner = LocalLifecycleOwner.current
@@ -81,29 +96,19 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
     var folded by remember { mutableStateOf(GroupCollapse.axis(prefs, "home", "area", 200).ids().toSet()) }
     var adding by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = adding && model.failedAction == null) { adding = false }
+    val entries = remember(content, folded) { content?.let { homeEntries(it, folded) }.orEmpty() }
     PullToSync(model, modifier) {
-        LazyColumn(Modifier.fillMaxSize().imePadding(), scroll,
-            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp + LocalDockInset.current)) {
-            if (home == null || content == null) return@LazyColumn
+        DragList(model, home?.let { DragSource(it.view, it.revision, "projects", manual = true, cross = true) }, entries, Modifier.fillMaxSize().imePadding(),
+            PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp + LocalDockInset.current), scroll, before = {
+            if (home == null || content == null) return@DragList
             items(content.lists, key = { "list:" + it.getString("id") }) { HomeDestination(model, it, content.counts.optJSONObject(it.getString("id"))) }
             if (content.pinned.isNotEmpty()) {
                 item(key = "pinned") { HomeHeading(t("nav.pinnedProjects")) }
                 items(content.pinned, key = { "pinned:" + it.id }) { HomeProject(model, it) }
             }
             if (content.projects.isNotEmpty()) gap("projects")
-            items(content.projects, key = { "project:" + it.id }) { HomeProject(model, it) }
-            for (area in content.areas) {
-                val open = area.id !in folded
-                item(key = "area:" + area.id) {
-                    Box(rowMotion().padding(top = 8.dp)) {
-                        HomeAreaHeading(model, area, open) {
-                            GroupCollapse.toggle(prefs, "home", "area", area.id)
-                            folded = if (open) folded + area.id else folded - area.id
-                        }
-                    }
-                }
-                if (open) items(area.projects, key = { "project:" + it.id }) { Box(rowMotion()) { HomeProject(model, it) } }
-            }
+        }, after = {
+            if (home == null || content == null) return@DragList
             gap("create")
             item(key = "new-project") {
                 Column(rowMotion()) {
@@ -130,6 +135,19 @@ internal fun HomeScreen(model: InboxViewModel, scroll: LazyListState, modifier: 
             }
             gap("utilities")
             items(content.utilities, key = { "utility:" + it.getString("id") }) { Box(rowMotion()) { HomeDestination(model, it) } }
+        }) { entry ->
+            val area = entry.area
+            when {
+                entry.project != null -> HomeProject(model, entry.project)
+                area != null -> Box(Modifier.padding(top = 8.dp)) {
+                    val open = area.id !in folded
+                    HomeAreaHeading(model, area, open) {
+                        GroupCollapse.toggle(prefs, "home", "area", area.id)
+                        folded = if (open) folded + area.id else folded - area.id
+                    }
+                }
+                else -> HomeHeading(t("projects.noArea"))
+            }
         }
     }
 }
@@ -153,7 +171,7 @@ private fun HomeAreaHeading(model: InboxViewModel, area: HomeArea, open: Boolean
     val name = area.json.getString("name")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clip(Corners.controlShape)
-            .clickable(enabled = model.menu.idle, role = Role.Button) { model.menu.openArea(area.id) }.semantics { heading() }
+            .clickable(enabled = model.menu.idle, role = Role.Button) { model.menu.openArea(area.id) }.semantics { heading() }.dragActions()
             .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val color = theme.identityColorOrNull(area.json.menuText("color")) ?: c.secondaryText

@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.foundation.layout.BoxScope
@@ -160,13 +161,15 @@ fun TaskRowItem(
 
     val editCompleted = if (canEdit && !selecting && meta.parts.any { it.kind == "completed" }) { { completedAt.open(task, "edit") } } else null
     val onTap = { if (selecting) actions?.select?.invoke() else open?.invoke() ?: openEditor(task.id) }
-    val longPress = (actions?.longPress ?: actions?.select).takeIf { !settling }
+    val drag = LocalDragActions.current
+    val selectLong = (actions?.longPress ?: actions?.select).takeIf { !settling }
+    val longPress = selectLong.takeIf { drag == null }
     val currentLongPress by rememberUpdatedState(longPress)
     val strip = theme.priority(meta.priority)
     val showStar = star != RowStar.Hidden && meta.canFocus
     val showStatus = status != RowStatus.Hidden && meta.statusControl != null
     val highlighted = listed == null && isHighlighted(task.id) && !selecting
-    val picked = selecting && actions?.selected == true
+    val picked = selecting && (drag?.picked ?: (actions?.selected == true))
     val fill = when {
         picked -> c.filterBg
         highlighted -> theme.tintWash
@@ -215,7 +218,8 @@ fun TaskRowItem(
                                 contentDescription = meta.accessibilityLabel
                                 if (selecting) selected = picked
                                 if (open != null && canEdit && !selecting) expand { open(); true }
-                                val all = trayActions.map { action -> CustomAccessibilityAction(action.label) { runTray(action); true } } +
+                                if (drag != null && selectLong != null) onLongClick(t(if (picked) "task.deselect" else "task.select")) { selectLong(); true }
+                                val all = drag?.moves.orEmpty() + trayActions.map { action -> CustomAccessibilityAction(action.label) { runTray(action); true } } +
                                     listOfNotNull(editCompleted?.let { edit -> CustomAccessibilityAction(t("task.editCompletedAt")) { edit(); true } })
                                 if (all.isNotEmpty()) customActions = all
                             }

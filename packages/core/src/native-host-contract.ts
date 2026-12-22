@@ -281,6 +281,7 @@ import {
     type TokenOption,
 } from './native-host-contract-menu-views';
 import { createReviewViewMethods } from './native-host-contract-review-views';
+import { createListDrops } from './native-host-contract-drop';
 import { createThingsMethods } from './native-host-contract-things';
 import { buildThingsHome } from './native-host-contract-things-home';
 import { getThingsDay } from './things-lists';
@@ -581,8 +582,8 @@ export type NativeProjectDetail = {
         showCompleted: boolean;
         showLater: boolean;
         collapsedSectionIds: string[];
-        hasReorderTargets: boolean;
     };
+    drag: import('./native-host-contract-drop').DragOptions | null;
 };
 export type NativeProjectDetailFilterView = NativeProjectDetail & {
     filters: NativeListFilterView;
@@ -636,7 +637,6 @@ export type NativeProjectNotes = {
 
 type ProjectDetailCache = {
     readOnly: boolean;
-    hasReorderTargets: boolean;
     metadata: ProjectDetailsMetadata;
     items: ProjectPageItem[];
     cues: Map<string, ProjectSequenceTaskCue>;
@@ -1396,18 +1396,17 @@ export function createNativeHostContract(options: {
         if (!sources) return null;
         const { state, project, options, projectTasks } = sources;
         const projectSortBy = resolveTaskSortByForFeatures(project.taskSortBy ?? 'default', state.settings);
-        const model = nativeProjectPageModel(sources.data, sources, view, resolved, now, translate);
+        const items = nativeProjectPageModel(sources.data, sources, view, resolved, now, translate);
         const area = state.areas.find((candidate) => candidate.id === project.areaId);
         cachedProjectDetail = {
             readOnly: options.readOnly,
-            hasReorderTargets: model.hasReorderTargets,
             metadata: getProjectDetailsPresentation(project, {
                 isArchivedProject: project.status === 'archived',
                 areaName: area?.name || tFallback(translate, 'projects.noArea', 'No Area'),
                 sections: getProjectSectionsForView(project, state.sections, state._allSections),
                 t: translate,
             }),
-            items: model.items,
+            items,
 
             cues: projectSortBy === 'default'
                 ? getSequentialProjectTaskCues(project, projectTasks, getProjectSectionsForView(project, state.sections, state._allSections))
@@ -1423,8 +1422,10 @@ export function createNativeHostContract(options: {
     ): NativeHostResult<NativeProjectDetail> => {
         const { projectId, showCompleted, showLater, collapsedSectionIds } = view;
         const detail = projectDetail(view, currentRevision, resolved, now);
-        const savedProject = useTaskStore.getState()._projectsById.get(projectId);
+        const { _projectsById, settings } = useTaskStore.getState();
+        const savedProject = _projectsById.get(projectId);
         if (!detail || !savedProject) return fail('TASK_NOT_FOUND', 'Project not found');
+        const sortBy = resolveNonDoneTaskSortBy(resolveTaskSortByForFeatures(savedProject.taskSortBy ?? 'default', settings), settings);
         return { ok: true, value: {
             version: NATIVE_HOST_CONTRACT_VERSION,
             revision: currentRevision,
@@ -1451,7 +1452,8 @@ export function createNativeHostContract(options: {
                         sequenceCue: detail.cues.get(item.task.id) ?? null,
                     }
             )),
-            controls: { showCompleted, showLater, collapsedSectionIds, hasReorderTargets: detail.hasReorderTargets },
+            controls: { showCompleted, showLater, collapsedSectionIds },
+            drag: detail.readOnly ? null : drops.project(projectId, currentRevision, detail.items, sortBy === 'default'),
         } };
     };
 
@@ -1632,7 +1634,9 @@ export function createNativeHostContract(options: {
         };
     };
 
+    const drops = createListDrops({ readiness, save, revision: () => `${revision()}:${settingsRevision()}:${getThingsDay(new Date())}` });
     const menuViewMethods = createMenuViewMethods({
+        drops,
         readiness,
         save,
         t: () => translate,
@@ -1646,6 +1650,7 @@ export function createNativeHostContract(options: {
         requestIdPattern: CAPTURE_ID_PATTERN,
     });
     const inboxViewMethods = createInboxViewMethods({
+        drops,
         readiness,
         t: () => translate,
         revision: (now) => `${revision()}:${displayRevision(now)}`,
@@ -1706,7 +1711,9 @@ export function createNativeHostContract(options: {
         }),
 
         ...menuViewMethods,
+        dropListRows: drops.dropListRows,
         ...createThingsMethods({
+            drops,
             readiness,
             t: () => translate,
             formatDate: () => createDateFormatter(dateFormatting()),
