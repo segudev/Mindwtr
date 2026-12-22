@@ -22,7 +22,7 @@ private const val PAGE = 50
 private const val WINDOW = 100
 
 
-val MENU_KINDS = setOf("activateProject", "somedayMove", "somedayProjectMove", "taskDestinationMove", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo", "somedayUndo", "somedayTask", "somedaySection", "taskListSort", "archiveAction",
+val MENU_KINDS = setOf("listDrop", "activateProject", "somedayMove", "somedayProjectMove", "taskDestinationMove", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo", "somedayUndo", "somedayTask", "somedaySection", "taskListSort", "archiveAction",
     "contextsAction", "trashAction", "reviewAction", "reviewTask", "calendarAction", "calendarCreate", "boardAction", "boardCreate",
     "bulkAction", "focusGroup", "focusSave", "focusCriterion", "focusDelete", "focusMove", "focusReorder", "bulkCreate", "mindSweepAdd", "taskCompletedAt", "areaOrder", "areaColor", "areaRename", "itemIcon", "projectNextAction", "savedSearchDelete", "savedSearchSort") + SETTINGS_KINDS
 
@@ -1280,6 +1280,12 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
     private fun bulkReload(bulkEdit: JSONObject? = null) = if (projectSelecting) readProjectBulk(bulkEdit) else reload(bulkEdit = bulkEdit)
 
 
+    internal fun slideSelection(ids: Set<String>, except: Boolean) {
+        val list = list?.takeIf { it in BULK_LISTS } ?: return
+        editOwn(list) { put("bulk", JSONObject().put(if (except) "except" else "selected", JSONArray(ids))) }
+        reload()
+    }
+
     fun bulkTap(taskId: String) {
         if (projectSelecting) return projectBulkTap(taskId, projectBulk!!.getJSONObject("params"))
         val list = list?.takeIf { it in BULK_LISTS } ?: return
@@ -1497,7 +1503,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
         "taskDestinationMove" -> JSONObject(action.title).put("requestId", action.id)
 
-        "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo" -> JSONObject(action.title).put("requestId", action.id)
+        "listDrop", "taskDatesSave", "taskSwipeFocus", "taskRowChecklistEdit", "taskChecklistMove", "taskChecklistMoveUndo" -> JSONObject(action.title).put("requestId", action.id)
         "generalSetting", "gtdSetting", "manageEditor", "manageDelete", "dataSetting", "syncPreference", "setAISetting", "calendarSetting" -> JSONObject(action.title).put("requestId", action.id)
 
         "notificationsSetting" -> JSONObject(action.title).put("requestId", action.id)
@@ -1535,6 +1541,12 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
                 if (action.kind == "calendarSetting") { shell.acknowledged(action); return@perform } }
 
             if (refused && action.kind == "reviewAction" && failure.message?.startsWith("STALE_REVISION") == true) shell.ui { bulkBusy = null; whenIdle { reload() } }
+
+            if (refused && action.kind == "listDrop") {
+                shell.acknowledged(action)
+                shell.ui { shell.showToast(null, t("things.dropFailed"), "error") }
+                return@perform
+            }
 
             if (refused && action.kind == "somedayUndo") {
                 Log.w(CoreHost.TAG, "Someday Undo refused: ${failure.message?.substringBefore(':')}")
@@ -1593,6 +1605,12 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     private fun finish(action: FailedAction, reply: JSONObject) {
         when (action.kind) {
+            "listDrop" -> reply.menuText("undo")?.let { token ->
+                if (bulkView != null) bulkList?.let(::endBulk)
+                shell.showToast(null, t("things.moved"), "info", t("common.undo"), 5200) {
+                    whenIdle { command("listDrop", JSONObject().put("undo", token)) }
+                }
+            }
             "taskDatesSave" -> reply.menuText("undo")?.let { token ->
                 if (bulkView != null) bulkList?.let(::endBulk)
                 shell.showToast(null, t("things.scheduled"), "info", t("common.undo"), 5200) {

@@ -12,8 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.remember
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,10 +31,11 @@ import org.json.JSONObject
 fun SomedayList(model: InboxViewModel) = with(model.menu) {
     val shown = page ?: return
     val rows = lingering(model, shown)
+    val draggable = remember(rows) { rows.map { DragEntry(it.key, it, it.dragRow("someday"), it.row) } }
     val view = shown.view
     val theme = LocalTheme.current
     val details = view.getBoolean("showDetails")
-    LazyColumn(Modifier.fillMaxSize().cardList(model), contentPadding = PaddingValues(bottom = 16.dp + bulkRoom(model))) {
+    DragList(model, shown, draggable, Modifier.fillMaxSize().cardList(model), padding = PaddingValues(bottom = 16.dp + bulkRoom(model)), before = {
         item(key = "stats") {
             StatBar(view.getJSONArray("stats"), theme.somedayStat) {
                 view.optJSONObject("filterChip")?.let { chip -> SummaryChip(chip, idle) { filterEdit(view.getJSONObject("filters").getJSONObject("clearEdit")) } }
@@ -56,22 +56,22 @@ fun SomedayList(model: InboxViewModel) = with(model.menu) {
                 IconEmptyState(Lucide.LightbulbThin, empty.getString("title"), empty.getString("hint"))
             }
         }
-        items(rows, key = { it.key }) { item ->
-            Box(rowMotion().padding(horizontal = 16.dp)) {
-                val row = item.row
-                when {
-                    row != null -> TaskCardSlot(model, item.key, row, bulkRow(row)) { task, open ->
-                        TaskRowItem(model, task, status = RowStatus.Icon, details = details, actions = bulkRow(row), open = open)
-                    }
-
-                    item.type == "project" -> Box(Modifier.padding(bottom = 8.dp)) {
-                        ParkedProject(model, item.json.getJSONObject("project"), item.json.getString("activateLabel"), view.getJSONObject("text").getString("moveToSection"))
-                    }
-                    else -> Heading(model, item.json)
+    }, after = {
+        if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
+    }) { item ->
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            val row = item.row
+            when {
+                row != null -> TaskCardSlot(model, item.key, row, bulkRow(row)) { task, open ->
+                    TaskRowItem(model, task, status = RowStatus.Icon, details = details, actions = bulkRow(row), open = open)
                 }
+
+                item.type == "project" -> Box(Modifier.padding(bottom = 8.dp)) {
+                    ParkedProject(model, item.json.getJSONObject("project"), item.json.getString("activateLabel"), view.getJSONObject("text").getString("moveToSection"))
+                }
+                else -> Heading(model, item.json)
             }
         }
-        if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
     }
 }
 

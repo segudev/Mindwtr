@@ -41,6 +41,7 @@ import type { TaskGroupBy } from './task-group-sections';
 import type { Task, TaskSortBy } from './types';
 
 export type InboxViewDeps = {
+    drops: import('./native-host-contract-drop').ListDrops;
     readiness: () => NativeHostResult<null>;
 
     revision: (now: Date) => string;
@@ -74,6 +75,7 @@ export type NativeInboxChip = {
 };
 
 export type NativeInboxView = {
+    drag: import('./native-host-contract-drop').DragOptions;
     version: typeof NATIVE_HOST_CONTRACT_VERSION;
 
     revision: string;
@@ -174,6 +176,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
         const options = buildStatusListFilterOptions({ kind: 'inbox', tasks, allProjects: state._allProjects, areas: state.areas, settings: state.settings, t });
         const resolved = resolveListFilterState(params.filters, { visibility: options.visibility, t });
         const model = buildStatusListModel({
+            manualOrder: true,
             kind: 'inbox', tasks, projects: state.projects, areas: state.areas, settings: state.settings,
             groupBy: params.groupBy, criteria: resolved.criteria, searchQuery: resolved.searchQuery,
             collapsedGroupIds: new Set(params.collapsedGroupIds), t, now,
@@ -232,6 +235,7 @@ export function createInboxViewMethods(deps: InboxViewDeps) {
                 value: {
                     version: NATIVE_HOST_CONTRACT_VERSION,
                     revision: built.revision,
+                    drag: deps.drops.status('inbox', built.revision, params.groupBy, model.sortBy, model.items, built.data.readOnly),
                     total: model.items.length,
                     title: screen.title,
                     items: windowItems.map((item): NativeInboxItem => (item.type === 'section'

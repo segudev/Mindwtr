@@ -281,6 +281,7 @@ import {
     type TokenOption,
 } from './native-host-contract-menu-views';
 import { createReviewViewMethods } from './native-host-contract-review-views';
+import { createListDrops } from './native-host-contract-drop';
 import { createThingsMethods } from './native-host-contract-things';
 import { buildThingsHome } from './native-host-contract-things-home';
 import { getThingsDay } from './things-lists';
@@ -1632,7 +1633,9 @@ export function createNativeHostContract(options: {
         };
     };
 
+    const drops = createListDrops({ readiness, save, revision: () => `${revision()}:${settingsRevision()}:${getThingsDay(new Date())}` });
     const menuViewMethods = createMenuViewMethods({
+        drops,
         readiness,
         save,
         t: () => translate,
@@ -1646,6 +1649,7 @@ export function createNativeHostContract(options: {
         requestIdPattern: CAPTURE_ID_PATTERN,
     });
     const inboxViewMethods = createInboxViewMethods({
+        drops,
         readiness,
         t: () => translate,
         revision: (now) => `${revision()}:${displayRevision(now)}`,
@@ -1706,7 +1710,9 @@ export function createNativeHostContract(options: {
         }),
 
         ...menuViewMethods,
+        dropListRows: drops.dropListRows,
         ...createThingsMethods({
+            drops,
             readiness,
             t: () => translate,
             formatDate: () => createDateFormatter(dateFormatting()),

@@ -57,6 +57,7 @@ export type ProjectActions = Pick<
     | 'deleteArea'
     | 'restoreArea'
     | 'reorderAreas'
+    | 'placeProjects'
     | 'reorderProjects'
     | 'reorderProjectTasks'
     | 'reorderBoardTasks'
@@ -114,7 +115,7 @@ export type SectionToProjectActions = Pick<ProjectActions, 'convertSectionToProj
 
 export type AreaActions = Pick<ProjectActions, 'addArea' | 'commitPreparedAreaColor' | 'commitPreparedAreaRename' | 'commitPreparedAreaOrder' | 'updateArea' | 'deleteArea' | 'restoreArea' | 'reorderAreas'>;
 
-export type OrderingActions = Pick<ProjectActions, 'reorderProjects' | 'reorderProjectTasks' | 'reorderBoardTasks' | 'reorderSections' | 'commitPreparedProjectSectionOrder' | 'commitPreparedProjectTaskOrder'>;
+export type OrderingActions = Pick<ProjectActions, 'placeProjects' | 'reorderProjects' | 'reorderProjectTasks' | 'reorderBoardTasks' | 'reorderSections' | 'commitPreparedProjectSectionOrder' | 'commitPreparedProjectTaskOrder'>;
 
 export type PeopleActions = Pick<ProjectActions, 'addPerson' | 'updatePerson' | 'renamePerson' | 'deletePerson'>;
 

@@ -30,7 +30,7 @@ import {
 } from './task-list-sort-options';
 import { getTaskMetadataFilterVisibility, type TaskMetadataFilterVisibility } from './task-metadata-filter-visibility';
 import { getUsedTaskTokens } from './task-token-usage';
-import { baseTextCollator, getWaitingPerson, sortDoneTasksForListView, sortTasksBy } from './task-utils';
+import { baseTextCollator, getWaitingPerson, sortDoneTasksForListView, sortTasksBy, sortTasksByBoardOrder } from './task-utils';
 import type { AppSettings, Area, FilterCriteria, Project, Task, TaskSortBy, TimeEstimateFilterValue, ViewSectionDefinition } from './types';
 import {
     groupProjectsByViewSection,
@@ -339,6 +339,7 @@ export type SomedayViewModel = {
 };
 
 export function buildSomedayViewModel(input: {
+    manualOrder?: boolean;
 
     tasks: readonly Task[];
     projects: readonly Project[];
@@ -362,9 +363,10 @@ export function buildSomedayViewModel(input: {
         criteria: input.criteria,
         searchQuery: input.searchQuery,
     }));
-    const tasks = effectiveSortBy === 'default'
+    const sorted = effectiveSortBy === 'default'
         ? [...filtered].sort(compareSomedayTasks)
         : sortTasksBy([...filtered], effectiveSortBy);
+    const tasks = input.manualOrder && effectiveSortBy === 'default' ? sortTasksByBoardOrder(sorted) : sorted;
     const hasActiveFilters = Boolean(input.searchQuery.trim()) || countActiveFilterCriteria(input.criteria) > 0;
     const filteredEmpty = tasks.length === 0 && hasActiveFilters;
     const filterSummary = buildStatusListFilterSummary({
@@ -604,6 +606,7 @@ export type StatusListModel = {
 };
 
 export function buildStatusListModel(input: {
+    manualOrder?: boolean;
     kind: StatusListKind;
 
     tasks: readonly Task[];
@@ -633,9 +636,10 @@ export function buildStatusListModel(input: {
         ? resolveDoneTaskSortBy(settings?.taskSortBy, input.viewSortBy, settings)
         : resolveNonDoneTaskSortBy(settings?.taskSortBy, settings);
 
-    const orderedTasks = kind === 'done' && sortBy === 'default'
+    const sorted = kind === 'done' && sortBy === 'default'
         ? sortDoneTasksForListView(filtered)
         : sortTasksBy(filtered, sortBy);
+    const orderedTasks = input.manualOrder && sortBy === 'default' ? sortTasksByBoardOrder(sorted) : sorted;
     const projectById = new Map(input.projects.map((project) => [project.id, project]));
     const items: StatusListItem[] = input.groupBy !== 'none'
         ? buildTaskGroupSections({

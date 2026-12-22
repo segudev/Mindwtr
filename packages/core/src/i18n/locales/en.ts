@@ -744,6 +744,8 @@ export const en: Record<string, string> = {
         'things.sidebar': 'Sidebar width',
         'things.rename': 'Rename',
         'things.createAndMove': 'New project "{{name}}"',
+        'things.moved': 'Moved',
+        'things.dropFailed': 'Could not move these items. The list has been refreshed.',
         'things.moveUp': 'Move Up',
         'things.moveDown': 'Move Down',
         'things.moveArea': 'Move to Area…',
