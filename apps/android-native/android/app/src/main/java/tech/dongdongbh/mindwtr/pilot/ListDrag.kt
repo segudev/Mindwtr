@@ -37,6 +37,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -320,7 +321,7 @@ private fun PlusGap(heading: Boolean) {
 @Composable
 internal fun DropGap(modifier: Modifier = Modifier) {
     val colors = LocalTheme.current.colors
-    Spacer(modifier.fillMaxWidth().padding(horizontal = 12.dp).height(5.dp).background(colors.tint, Corners.controlShape))
+    Spacer(modifier.fillMaxWidth().padding(horizontal = 24.dp).height(2.dp).background(colors.tint, Corners.controlShape))
 }
 
 @Composable
@@ -511,8 +512,9 @@ internal fun <T> DragList(
             items(shown, key = { it?.key ?: GAP }) { entry ->
                 if (entry == null) return@items Box(rowMotion()) { PlusGap(gap?.heading == true) }
                 val row = entry.row
-                Column(rowMotion().drawBehind {
-                    val group = drag.targets.gap?.takeIf { !it.exact }?.place ?: return@drawBehind
+                Column(rowMotion().drawWithContent {
+                    drawContent()
+                    val group = drag.targets.gap?.takeIf { !it.exact }?.place ?: return@drawWithContent
                     if (row?.groupIn(group.list) == group.group) drawRect(theme.tintWash)
                 }) {
                     if (item != null && entry.key == item.entry.key) {

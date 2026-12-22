@@ -1,7 +1,10 @@
 package tech.dongdongbh.mindwtr.pilot
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -29,17 +32,18 @@ internal val PlusRoom = 88.dp
 internal fun PlusButton(model: InboxViewModel, label: String, modifier: Modifier, shape: Shape = CircleShape, width: Dp = 44.dp, height: Dp = 44.dp,
                         lift: Dp = 0.dp, shadow: Dp = 0.dp, enabled: Boolean = true, onClick: () -> Unit) {
     val face = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val press = remember { MutableInteractionSource() }
     Box(modifier.plusDrag(model, enabled, shape) { face[0]?.takeIf { it.isAttached }?.boundsInWindow() }
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        .clickable(press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center) {
-        PlusFace(Modifier.offset(y = -lift).onGloballyPositioned { face[0] = it }.fade(if (model.plus.held == null) 1f else .25f), shape, width, height, shadow)
+        PlusFace(Modifier.offset(y = -lift).onGloballyPositioned { face[0] = it }.fade(if (model.plus.held == null) 1f else .25f), shape, width, height, shadow, Modifier.indication(press, LocalIndication.current))
     }
 }
 
 @Composable
-internal fun PlusFace(modifier: Modifier, shape: Shape, width: Dp, height: Dp, shadow: Dp) {
+internal fun PlusFace(modifier: Modifier, shape: Shape, width: Dp, height: Dp, shadow: Dp, pressed: Modifier = Modifier) {
     val colors = LocalTheme.current.colors
-    Box(modifier.size(width, height).shadow(shadow, shape).clip(shape).background(colors.tint), contentAlignment = Alignment.Center) {
+    Box(modifier.size(width, height).shadow(shadow, shape).clip(shape).background(colors.tint).then(pressed), contentAlignment = Alignment.Center) {
         Icon(Lucide.Plus, null, tint = colors.onTint, modifier = Modifier.size(28.dp))
     }
 }
