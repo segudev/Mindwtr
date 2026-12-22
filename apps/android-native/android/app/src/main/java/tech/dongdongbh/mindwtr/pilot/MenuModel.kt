@@ -38,10 +38,13 @@ private val CREATES = setOf("somedayTask", "somedaySection", "reviewTask", "cale
 private val LANDLESS = setOf("mindSweepAdd", "bulkCreate", "calendarSetting")
 
 
-val BULK_LISTS = setOf("inbox", "waiting", "someday", "reference", "done")
+internal val THINGS_AGENDA = setOf("today", "upcoming")
+internal val THINGS_LISTS = THINGS_AGENDA + "anytime"
+val BULK_LISTS = THINGS_LISTS + setOf("inbox", "waiting", "someday", "reference", "done")
 
 
 enum class MenuScreen(val title: String) {
+    Today("things.agenda"), Upcoming("things.calendar"), Anytime("things.anytime"),
     Waiting("waiting.title"), Someday("someday.title"), Reference("nav.reference"), History("nav.history"),
     Contexts("taskEdit.tagsLabel"), Trash("trash.title"), Review("nav.review"), Projects("projects.title"), Weekly("nav.review"), Daily("nav.review"),
     Calendar("nav.calendar"), Board("nav.board"), Settings("settings.title"),
@@ -69,7 +72,8 @@ internal fun projectReturnOf(text: String?): ProjectReturn? {
 }
 
 
-private val AREA_FILTERED = setOf(MenuScreen.Waiting, MenuScreen.Someday, MenuScreen.Reference, MenuScreen.History, MenuScreen.Contexts,
+private val AREA_FILTERED = setOf(MenuScreen.Today, MenuScreen.Upcoming, MenuScreen.Anytime,
+    MenuScreen.Waiting, MenuScreen.Someday, MenuScreen.Reference, MenuScreen.History, MenuScreen.Contexts,
     MenuScreen.Trash, MenuScreen.Review, MenuScreen.Projects, MenuScreen.Calendar, MenuScreen.Board, MenuScreen.SavedSearch)
 fun showsAreaFilter(screen: MenuScreen) = screen in AREA_FILTERED
 
@@ -86,7 +90,9 @@ private fun JSONObject.contextsBulkScope(): JSONObject = JSONObject(toString()).
 }
 
 
-private val ROUTES = mapOf("/waiting" to (MenuScreen.Waiting to null), "/someday" to (MenuScreen.Someday to null),
+private val ROUTES = mapOf(
+    "/today" to (MenuScreen.Today to null), "/upcoming" to (MenuScreen.Upcoming to null), "/anytime" to (MenuScreen.Anytime to null),
+    "/waiting" to (MenuScreen.Waiting to null), "/someday" to (MenuScreen.Someday to null),
     "/reference" to (MenuScreen.Reference to null), "/done" to (MenuScreen.History to "done"), "/archived" to (MenuScreen.History to "archived"))
 fun isMenuRoute(route: String?) = route in ROUTES
 
@@ -137,7 +143,8 @@ private fun window(view: JSONObject, name: String): JSONObject? = when (name) {
 
 
 class MenuPage(val list: String, val view: JSONObject, val params: JSONObject, val items: List<MenuItem>, private val paged: Map<String, List<JSONObject>>,
-               val bulk: JSONObject? = null) {
+               val bulk: JSONObject? = null,
+               val thingsGroups: List<JSONObject> = if (list in THINGS_LISTS) view.list("groups") else emptyList()) {
     val revision: String get() = view.getString("revision")
     val total: Int get() = view.optInt("total")
 
@@ -148,9 +155,12 @@ class MenuPage(val list: String, val view: JSONObject, val params: JSONObject, v
         ?: items.firstNotNullOfOrNull { item -> item.json.optJSONObject("tasks")?.takeIf { name == "contextTasks:${item.json.optString("context")}" } }
 
     val deep: Map<String, Int> get() = paged.mapValues { it.value.size }
-    fun appended(more: List<MenuItem>) = MenuPage(list, view, params, items + more, paged, bulk)
-    fun withCollection(name: String, items: List<JSONObject>) = MenuPage(list, view, params, this.items, paged + (name to items), bulk)
-    fun withBulk(bulk: JSONObject?) = MenuPage(list, view, params, items, paged, bulk)
+    fun appended(window: JSONObject): MenuPage {
+        val groups = if (list in THINGS_LISTS) (thingsGroups + window.list("groups")).distinctBy { it.getString("id") } else emptyList()
+        return MenuPage(list, view, params, items + window.menuItems(), paged, bulk, groups)
+    }
+    fun withCollection(name: String, items: List<JSONObject>) = MenuPage(list, view, params, this.items, paged + (name to items), bulk, thingsGroups)
+    fun withBulk(bulk: JSONObject?) = MenuPage(list, view, params, items, paged, bulk, thingsGroups)
 }
 
 
@@ -239,6 +249,9 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
 
     val list: String? get() = when (screen) {
+        MenuScreen.Today -> "today"
+        MenuScreen.Upcoming -> "upcoming"
+        MenuScreen.Anytime -> "anytime"
         MenuScreen.Waiting -> "waiting"
         MenuScreen.Someday -> "someday"
         MenuScreen.Reference -> "reference"
@@ -309,6 +322,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
 
     fun openTile(id: String) {
         when (id) {
+            in THINGS_LISTS -> openRoute("/$id")
             "waiting" -> open(MenuScreen.Waiting)
             "someday" -> open(MenuScreen.Someday)
             "reference" -> open(MenuScreen.Reference)
@@ -324,7 +338,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         }
     }
 
-    fun opens(id: String) = id in setOf("waiting", "someday", "reference", "history", "projects", "review", "contexts", "trash", "calendar", "board", "settings") || isSavedSearch(id)
+    fun opens(id: String) = id in THINGS_LISTS || id in setOf("waiting", "someday", "reference", "history", "projects", "review", "contexts", "trash", "calendar", "board", "settings") || isSavedSearch(id)
 
 
     private fun isSavedSearch(id: String) = more?.collection("savedSearches")?.any { it.getString("id") == id && it.getString("route").startsWith("/saved-search/") } == true
@@ -483,6 +497,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         val own = own(list)
         val kept = { names: List<String> -> JSONObject().apply { for (name in names) if (own.has(name)) put(name, own.get(name)) } }
         return when (list) {
+            in THINGS_LISTS -> JSONObject().put("collapsedGroupIds", GroupCollapse.all(prefs, list, 200))
             "waiting" -> JSONObject().put("person", own.optString("person"))
 
             "someday" -> kept(listOf("sortBy", "groupBy", "showDetails", "filters")).put("projectsInSections", true)
@@ -548,9 +563,10 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         var page = MenuPage(list, first, sent, first.menuItems(), emptyMap(), first.optJSONObject("bulk")?.takeIf { list == "review" })
         try {
             while (page.items.size < minOf(depth, page.total)) {
-                val next = runtime.menuRead(list, JSONObject(sent.toString()).put("offset", page.items.size).put("limit", PAGE).put("revision", page.revision).toString()).menuItems()
-                if (next.isEmpty()) break
-                page = page.appended(next)
+                val next = runtime.menuRead(list, JSONObject(sent.toString()).put("offset", page.items.size).put("limit", PAGE).put("revision", page.revision).toString())
+                val extended = page.appended(next)
+                if (extended.items.size == page.items.size) break
+                page = extended
             }
             for ((name, want) in deep) page = collectionTo(runtime, list, page, name, want)
         } catch (failure: Exception) {
@@ -733,7 +749,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
             try {
                 val window = runtime.menuRead(list, JSONObject(shown.params.toString()).put("offset", shown.items.size).put("limit", PAGE)
                     .put("revision", shown.revision).toString())
-                shown.appended(window.menuItems())
+                shown.appended(window)
             } catch (failure: Exception) {
                 if (failure.message?.startsWith("STALE_REVISION") != true) throw failure
                 read(runtime, list, params, shown.items.size + PAGE, shown.deep, bulk = bulk)

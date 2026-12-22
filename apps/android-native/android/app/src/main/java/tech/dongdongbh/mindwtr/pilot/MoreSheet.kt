@@ -155,7 +155,7 @@ fun MoreSheet(model: InboxViewModel) = with(model.menu) {
             Text(homeLabel(), style = pageTitleStyle, color = c.text,
                 modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() })
             LazyColumn(Modifier.weight(1f, fill = false)) {
-                // Inbox and Focus live in the dock, so Home opens on what the dock can't reach: pinned projects first.
+                if (sheet != null) items(sheet.view.list("things")) { HomeDestination(model, it) }
                 val pinned = model.projects?.buckets?.get("active").orEmpty().flatMap { it.projects }.filter { it.pinned }
                 if (pinned.isNotEmpty()) {
                     item { HomeHeading(t("nav.pinnedProjects")) }

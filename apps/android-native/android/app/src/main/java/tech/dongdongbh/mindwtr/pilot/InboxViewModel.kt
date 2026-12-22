@@ -382,7 +382,13 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                 }
             }
 
-            "calendarFeed" -> if (menu.list == FEED_LISTS[event.optString("slot")]) menu.whenIdle { if (writable) menu.refresh() }
+            "calendarFeed" -> {
+                val slot = event.optString("slot")
+                val shown = menu.list ?: return
+                if (shown == FEED_LISTS[slot] || (slot == "things" && shown in THINGS_AGENDA)) {
+                    menu.whenIdle { if (writable && menu.list == shown) menu.refresh() }
+                }
+            }
             "toast" -> showToast(event, event.optString("action").ifEmpty { null }) { if (event.optString("open") == "sync") menu.openSyncSettings() }
         }
     }
@@ -1658,9 +1664,11 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
 
     fun openCapture(projectId: String? = openProjectId, sectionId: String? = null) {
         if (capture != null) return
+        val things = menu.list?.takeIf { it in THINGS_LISTS && projectId == null }
         val initialProps = projectId?.let { id -> JSONObject().put("projectId", id).apply { sectionId?.let { put("sectionId", it) } } }
         perform { runtime ->
-            val view = runtime.openQuickCapture(initialProps)
+            val view = if (things != null) runtime.menuRead("thingsCapture", JSONObject().put("list", things).toString())
+                else runtime.openQuickCapture(initialProps)
             ui { openedCapture(view, "") }
         }
     }
@@ -1845,6 +1853,12 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
                     openSavedTask(reply.getString("taskId"), reply.menuText("projectId"))
                 }
                 "addAnother" -> {
+                    val list = menu.list
+                    if (list in THINGS_LISTS) {
+                        keepCapture(null)
+                        menu.whenIdle { if (menu.list == list && capture == null) openCapture(projectId = null) }
+                        return
+                    }
                     val reset = reply.getJSONObject("reset")
                     keepCapture(fresh.copy(canvas = CaptureCanvas(), text = reset.getString("text"), options = reset.getJSONObject("options"), picker = null, confirm = null).reading())
                     pumpCapture()

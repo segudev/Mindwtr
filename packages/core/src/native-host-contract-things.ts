@@ -1,0 +1,147 @@
+import { isAreaFilterSelectionActive, resolveAreaFilterSelection, taskMatchesAreaFilterSelection } from './area-filter';
+import { filterCalendarEventsForAreas } from './external-calendar-ingestion';
+import { NATIVE_HOST_CONTRACT_VERSION, type NativeHostResult, type NativeTaskRow } from './native-host-contract';
+import { readCalendarFeed, type NativeCalendarFeed } from './native-host-contract-calendar';
+import { fail, isObjectRecord, isPaging, isText, paramsKey, type MenuViewDeps, type PageInput } from './native-host-contract-menu-views';
+import type { createQuickCaptureMethods, NativeQuickCaptureView } from './native-host-contract-quick-capture';
+import { createQuickCaptureOptions, resolveQuickCaptureDefaultAreaId } from './quick-capture-model';
+import { isProjectedRecurringTask } from './recurrence';
+import { useTaskStore } from './store';
+import { getThingsCreateDefaults, getThingsUpcomingDay } from './things-lists';
+import { buildThingsListContent, buildThingsListViewModel, type ThingsListContent, type ThingsListInput } from './things-lists-model';
+
+export const THINGS_LISTS = ['today', 'upcoming', 'anytime'] as const;
+export type NativeThingsList = typeof THINGS_LISTS[number];
+
+type ThingsDeps = Pick<MenuViewDeps, 'readiness' | 'revision' | 't' | 'formatDate' | 'rows'>
+    & Pick<ReturnType<typeof createQuickCaptureMethods>, 'getQuickCaptureView'>;
+
+type ThingsItem = { groupId: string; day: string | null } & (
+    | { type: 'task'; row: NativeTaskRow }
+    | { type: 'projection'; id: string; title: string }
+);
+
+type ThingsView = {
+    version: number;
+    revision: string;
+    title: string;
+    groupBy: string;
+    validUntil: number;
+    total: number;
+    items: ThingsItem[];
+    groups: {
+        id: string; kind: string; key: string; title: string; start: number; count: number; collapsed: boolean;
+        number: string | null; weekday: string | null;
+        events: { time: string; title: string }[];
+    }[];
+};
+
+const isList = (value: unknown): value is NativeThingsList => THINGS_LISTS.some(list => list === value);
+
+function listInput(list: NativeThingsList, now: Date, feed?: NonNullable<ReturnType<typeof readCalendarFeed>>): ThingsListInput {
+    const state = useTaskStore.getState();
+    const areas = state.areas;
+    const selection = resolveAreaFilterSelection(state.settings.filters, areas);
+    const areaById = new Map(areas.map(area => [area.id, area]));
+    const tasks = isAreaFilterSelectionActive(selection)
+        ? state._allTasks.filter(task => taskMatchesAreaFilterSelection(task, selection, state._projectsById, areaById))
+        : state._allTasks;
+    const events = feed && filterCalendarEventsForAreas(feed.events, feed.calendars, selection, areas);
+    return { list, now, tasks, projects: state._allProjects, areas, events };
+}
+
+function readFolds(ids: unknown): Set<string> | null {
+    if (ids === undefined) return new Set();
+    if (!Array.isArray(ids) || ids.length > 200 || !ids.every(id => isText(id) && id && id !== 'main')) return null;
+    return new Set(ids);
+}
+
+function visibleContent(input: ThingsListInput, folded: Set<string>): ThingsListContent {
+    const content = buildThingsListContent(input);
+    if (!folded.size) return content;
+    let hideProjects = false;
+    const groups = content.groups.flatMap(group => {
+        if (group.kind === 'area') hideProjects = folded.has(group.id);
+        if (group.kind === 'project' && hideProjects) return [];
+        return [folded.has(group.id) ? { ...group, tasks: [], events: [] } : group];
+    });
+    return { ...content, groups };
+}
+
+export function thingsSelectionIds(list: NativeThingsList, params: Record<string, unknown>): string[] | null {
+    const folded = readFolds(params.collapsedGroupIds);
+    if (!folded || Object.keys(params).some(key => key !== 'collapsedGroupIds')) return null;
+    const content = visibleContent(listInput(list, new Date()), folded);
+    return content.groups.flatMap(group => group.tasks.filter(task => !isProjectedRecurringTask(task)).map(task => task.id));
+}
+
+export function createThingsMethods(deps: ThingsDeps) {
+    let cached: { revision: string; input: ThingsListInput; content: ThingsListContent } | undefined;
+
+    return {
+        getThingsListView(input: PageInput & { list: NativeThingsList; calendar?: NativeCalendarFeed; collapsedGroupIds?: string[] }): NativeHostResult<ThingsView> {
+            const ready = deps.readiness();
+            if (!ready.ok) return ready;
+            if (!isObjectRecord(input) || !isList(input.list) || !isPaging(input)) {
+                return fail('INVALID_INPUT', 'A Things list, a bounded window and a revision for later pages are required');
+            }
+            const folded = readFolds(input.collapsedGroupIds);
+            if (!folded) return fail('INVALID_INPUT', 'Invalid collapsed groups');
+            const feed = readCalendarFeed(input.calendar);
+            if (!feed) return fail('INVALID_INPUT', 'A valid calendar feed is required');
+            const now = new Date();
+            const revision = `${deps.revision(now)}:${input.list}:${paramsKey([input.collapsedGroupIds, feed.calendars, feed.events])}`;
+            if (input.revision !== undefined && input.revision !== revision) return fail('STALE_REVISION', 'The list changed; read it again');
+            if (cached?.revision !== revision) {
+                const source = listInput(input.list, now, feed);
+                cached = { revision, input: source, content: visibleContent(source, folded) };
+            }
+            const t = deps.t();
+            const formatDate = deps.formatDate();
+            const view = buildThingsListViewModel({
+                ...cached.input, offset: input.offset, limit: input.limit, t, formatDate,
+            }, cached.content);
+            const tasks = useTaskStore.getState()._tasksById;
+            const rows = deps.rows(view.groups.flatMap(group => group.items
+                .filter(item => !item.isProjection).map(item => tasks.get(item.id)!)), now);
+            let row = 0;
+            const items: ThingsItem[] = [];
+            const groups = view.groups.map(group => {
+                for (const item of group.items) {
+                    const day = group.kind === 'month' ? getThingsUpcomingDay({
+                        startTime: item.startDay ?? undefined, dueDate: item.deadlineDay ?? undefined,
+                    }, view.today) : null;
+                    const common = { groupId: group.id, day: day ? formatDate(day, 'EEE d') : null };
+                    items.push(item.isProjection
+                        ? { ...common, type: 'projection', id: item.id, title: item.title }
+                        : { ...common, type: 'task', row: rows[row++] });
+                }
+                const { id, kind, key, title, start, count } = group;
+                return {
+                    id, kind, key, title, start, count, collapsed: folded.has(id),
+                    number: kind === 'day' ? formatDate(key, 'd') : null,
+                    weekday: kind === 'day' ? formatDate(key, 'EEEE') : null,
+                    events: group.events.map(event => ({
+                        time: event.allDay ? t('calendar.allDay') : formatDate(event.start, 'p'), title: event.title,
+                    })),
+                };
+            });
+            return { ok: true, value: {
+                version: NATIVE_HOST_CONTRACT_VERSION, revision, title: view.title, groupBy: input.list, validUntil: view.validUntil, total: view.total, groups, items,
+            } };
+        },
+
+        openThingsCapture(input: { list: NativeThingsList }): NativeHostResult<NativeQuickCaptureView> {
+            const ready = deps.readiness();
+            if (!ready.ok) return ready;
+            if (!isObjectRecord(input) || !isList(input.list) || Object.keys(input).length !== 1) {
+                return fail('INVALID_INPUT', 'A Things list is required');
+            }
+            const defaults = getThingsCreateDefaults(input.list, new Date());
+            if (defaults?.status !== 'next') return fail('INVALID_INPUT', 'This list cannot create a task');
+            const { settings, areas, projects } = useTaskStore.getState();
+            const options = createQuickCaptureOptions({ projects, defaultAreaId: resolveQuickCaptureDefaultAreaId(settings, areas) });
+            return deps.getQuickCaptureView({ text: '', options: { ...options, status: defaults.status, startTime: defaults.startTime ?? null } });
+        },
+    };
+}

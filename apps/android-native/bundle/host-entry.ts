@@ -553,6 +553,11 @@ const logEntryPoint = (input: { kind?: unknown }, result: Reply): Reply => {
     return result;
 };
 
+const thingsView = (list: 'today' | 'upcoming' | 'anytime', input: Omit<Parameters<typeof contract.getThingsListView>[0], 'list'>) => {
+    const page = { ...input, list };
+    return contract.getThingsListView(calendarFeeds && list !== 'anytime' ? calendarFeeds.things(page) : page);
+};
+
 const MENU_READS: Record<string, (input: never) => Reply> = {
     more: () => contract.getMoreMenu(),
     projects: (input) => contract.getFilteredProjects(input),
@@ -563,6 +568,10 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     projectTaskSortOptions: (input) => contract.getProjectTaskSortOptions(input),
 
     projectAreaManager: () => contract.getProjectAreaManager(),
+    today: (input) => thingsView('today', input),
+    upcoming: (input) => thingsView('upcoming', input),
+    anytime: (input) => thingsView('anytime', input),
+    thingsCapture: (input) => contract.openThingsCapture(input),
     waiting: (input) => contract.getWaitingView(input),
     someday: (input) => contract.getSomedayView(input),
     reference: (input) => contract.getReferenceView(input),
@@ -603,7 +612,7 @@ const MENU_READS: Record<string, (input: never) => Reply> = {
     inboxTokens: (input) => contract.getInboxFilterTokens(input),
     archiveTokens: (input) => contract.getArchiveFilterTokens(input),
     bulk: (input) => contract.getBulkActions(input),
-    focus: ({ todayWidgetFilter, ...input }: Parameters<typeof contract.getFocus>[0] & { todayWidgetFilter?: unknown }) => {
+    focus: ({ todayWidgetFilter: _todayWidgetFilter, ...input }: Parameters<typeof contract.getFocus>[0] & { todayWidgetFilter?: unknown }) => {
         const reply = contract.getFocus(input);
         return reply;
     },
@@ -720,7 +729,7 @@ const CALENDAR_REQUESTS: Record<string, (input: never) => Promise<Reply> | Reply
     refreshCalendarPushTargets: () => contract.refreshCalendarPushTargets(),
     refreshCalendarFeed: (input) => {
         const slot = (input as { slot?: unknown } | null)?.slot;
-        if (!calendarFeeds || (slot !== 'calendar' && slot !== 'weeklyReview' && slot !== 'dailyReview')) {
+        if (!calendarFeeds || (slot !== 'calendar' && slot !== 'things' && slot !== 'weeklyReview' && slot !== 'dailyReview')) {
             return { ok: false, error: { code: 'INVALID_INPUT', message: 'A screen slot is required' } };
         }
         const started = calendarFeeds.refresh(slot);

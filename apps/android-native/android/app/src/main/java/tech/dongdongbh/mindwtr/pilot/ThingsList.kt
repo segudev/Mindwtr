@@ -1,0 +1,172 @@
+package tech.dongdongbh.mindwtr.pilot
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import org.json.JSONObject
+
+private class ThingsEntry(
+    val key: String,
+    val heading: JSONObject? = null,
+    val event: JSONObject? = null,
+    val item: MenuItem? = null,
+    val day: String? = null,
+)
+
+private fun thingsEntries(page: MenuPage) = buildList {
+    for (group in page.thingsGroups) {
+        val id = group.getString("id")
+        if (group.getString("kind") != "main") add(ThingsEntry("heading:$id", heading = group))
+        group.menuObjects("events").forEachIndexed { index, event ->
+            add(ThingsEntry("event:$id:$index", event = event))
+        }
+        val start = group.getInt("start")
+        val end = minOf(start + group.getInt("count"), page.items.size)
+        var lastDay: String? = null
+        for (index in start until end) {
+            val item = page.items[index]
+            val day = item.json.menuText("day")
+            add(ThingsEntry(item.key, item = item, day = day?.takeUnless { it == lastDay }))
+            lastDay = day
+        }
+    }
+}
+
+@Composable
+internal fun ThingsList(
+    model: InboxViewModel, modifier: Modifier, emptyIcon: ImageVector,
+    groupHeading: @Composable (JSONObject) -> Unit,
+) = with(model.menu) {
+    val owner = LocalLifecycleOwner.current
+    val current = list
+    LaunchedEffect(owner, current) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (page != null || !model.busy) whenIdle { if (current == list) refresh() }
+            if (current in THINGS_AGENDA) calendarFeed("things")
+        }
+    }
+    val shown = page
+    ReadAgainAt(shown?.let { clockReadAt(it.items.map { item -> item.row }, it.view) }) {
+        whenIdle { if (current == list) refresh() }
+    }
+    BackHandler(enabled = screen == null && model.failedAction == null && (dialog != null || shown?.bulk != null)) {
+        if (dialog != null) backInDialog() else list?.let(::endBulk)
+    }
+    val entries = remember(shown) { shown?.let(::thingsEntries).orEmpty() }
+    val rows = lingering(model, list, entries, ThingsEntry::key, { it.item?.row }, { it.heading != null })
+    val c = LocalTheme.current.colors
+    Box(modifier) {
+        PullToSync(model, Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + LocalDockInset.current + bulkRoom(model))) {
+                if (shown == null) return@LazyColumn
+                item(key = "title") {
+                    Text(shown.view.getString("title"), style = pageTitleStyle, color = c.text,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() })
+                }
+                if (rows.isEmpty()) item(key = "empty") { IconEmptyState(emptyIcon, t("things.empty"), null) }
+                items(rows, key = { it.key }) { entry ->
+                    Box(rowMotion().padding(horizontal = 12.dp)) {
+                        when {
+                            entry.heading != null -> groupHeading(entry.heading)
+                            entry.event != null -> AgendaEvent(entry.event)
+                            entry.item != null -> Column {
+                                entry.day?.let { day ->
+                                    Text(day, style = sectionLabelStyle, color = c.secondaryText,
+                                        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp).semantics { heading() })
+                                }
+                                val row = entry.item.row
+                                if (row == null) RepeatProjection(entry.item.json.getString("title"))
+                                else TaskRowItem(model, row, status = RowStatus.Icon, actions = bulkRow(row))
+                            }
+                        }
+                    }
+                }
+                if (shown.items.size < shown.total) item(key = "more") { MoreRow(model) }
+            }
+        }
+        BulkBar(model)
+    }
+}
+
+@Composable
+internal fun ThingsMenuTools(model: InboxViewModel) = with(model.menu) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), model.failedAction == null) { closeScreen() }
+        Spacer(Modifier.weight(1f))
+        AreaTrigger(model, compact = true)
+        HeaderCircleButton(Lucide.Plus, t("nav.addTask"), idle && page?.bulk == null) { model.openCapture(projectId = null) }
+    }
+}
+
+@Composable
+internal fun ThingsHeading(model: InboxViewModel, group: JSONObject, content: @Composable RowScope.() -> Unit) {
+    val c = LocalTheme.current.colors
+    val open = !group.getBoolean("collapsed")
+    val toggle = t(if (open) "markdown.collapse" else "markdown.expand")
+    val enabled = model.menu.idle && model.menu.page?.bulk == null
+    val project = group.getString("kind") == "project"
+    val canFold = group.getString("kind") != "day" || !open || group.getInt("count") > 0 || group.getJSONArray("events").length() > 0
+    val fold = Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = toggle) {
+        model.menu.toggleGroup(group.getString("id"))
+    }
+    Row(Modifier.fillMaxWidth().foldMotion().then(if (canFold && !project) fold else Modifier)
+        .heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        content()
+        if (canFold) Box(Modifier.then(if (project) fold.semantics {
+            contentDescription = "$toggle ${group.getString("title")}"
+        } else Modifier).size(48.dp), contentAlignment = Alignment.Center) {
+            FoldChevron(open, c.secondaryText, 16.dp)
+        }
+    }
+}
+
+@Composable
+private fun AgendaEvent(event: JSONObject) {
+    val c = LocalTheme.current.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp).semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(event.getString("time"), style = rnText(14, 500, 20), color = c.secondaryText, modifier = Modifier.widthIn(min = 68.dp, max = 120.dp))
+        Text(event.getString("title"), style = rnText(15, 400, 20), color = c.secondaryText, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun RepeatProjection(title: String) {
+    val c = LocalTheme.current.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Lucide.Repeat, t("things.projection"), tint = c.secondaryText, modifier = Modifier.size(16.dp))
+        Text(title, style = rnText(16, 400, 22), color = c.secondaryText)
+    }
+}

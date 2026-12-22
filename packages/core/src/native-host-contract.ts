@@ -283,7 +283,8 @@ import {
     type TokenOption,
 } from './native-host-contract-menu-views';
 import { createReviewViewMethods } from './native-host-contract-review-views';
-import { createQuickCaptureMethods } from './native-host-contract-quick-capture';
+import { createThingsMethods } from './native-host-contract-things';
+import { createQuickCaptureMethods, type NativeQuickCaptureView } from './native-host-contract-quick-capture';
 import { createMindSweepMethods } from './native-host-contract-mind-sweep';
 import { createProjectNextActionPromptMethods } from './native-host-contract-project-next-action-prompt';
 import { createTaskBackdateMethods } from './native-host-contract-task-backdate';
@@ -1709,6 +1710,17 @@ export function createNativeHostContract(options: {
         }),
 
         ...menuViewMethods,
+        ...createThingsMethods({
+            readiness,
+            t: () => translate,
+            formatDate: () => createDateFormatter(dateFormatting()),
+            revision: (now) => `${revision()}:${displayRevision(now)}`,
+            getQuickCaptureView: (input): NativeHostResult<NativeQuickCaptureView> => contract.getQuickCaptureView(input),
+            rows: (tasks, now) => {
+                const titles = new Map(useTaskStore.getState().projects.map((project) => [project.id, project.title]));
+                return tasks.map((task) => toNativeTaskRow(task, titles, rowMeta(task, now)));
+            },
+        }),
 
         ...createReviewViewMethods({
             readiness,
