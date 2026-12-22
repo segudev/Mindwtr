@@ -2,11 +2,11 @@ import { normalizeBulkTaskTokenInput, type BulkTaskTokenField } from './bulk-tas
 import { getUsedTaskTokens } from './task-token-usage';
 import { buildFocusTaskSections, DEFAULT_FOCUS_SORT_BY, type FocusTaskLists, type FocusTaskSection } from './focus-sections';
 import type { FocusWidgetFilter } from './focus-widget-filter';
-import { compareSomedayTasks, compareWaitingTasks } from './menu-views-model';
+import { compareWaitingTasks } from './menu-views-model';
 import { applyFilter, normalizeSavedFilters } from './saved-filters';
 import { resolveFeatureFlags } from './resolve-feature-flags';
 import { logInfo } from './logger';
-import { sortTasksBy, sortTasksBySavedPreference } from './task-utils';
+import { compareSomedayTasks, sortTasksBy, sortTasksBySavedPreference } from './task-utils';
 import type { AppData, FocusGroupBy, SavedFilter, Task, TaskSortBy } from './types';
 
 
