@@ -1508,3 +1508,19 @@ body:has([data-things-quick-window]) [data-dialog-overlay] {
 @keyframes things-reveal {
     from { opacity: 0; }
 }
+
+.things-sidebar [data-insert='before'] {
+    box-shadow: inset 0 2px var(--things-accent);
+}
+.things-sidebar [data-insert='after'] {
+    box-shadow: inset 0 -2px var(--things-accent);
+}
+.things-nav-group:has(> [data-view='area:']) {
+    position: relative;
+}
+.things-nav-row[data-view='area:'] {
+    position: absolute;
+    bottom: 100%;
+    height: 16px;
+    font-size: 12px;
+}

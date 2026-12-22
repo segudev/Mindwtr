@@ -57,6 +57,7 @@ export function ThingsListActions({ target, onClose, onCreated, onDeleted, onRen
     const edit = (patch: Partial<Project>) => {
         if (!project) return;
         const before = Object.fromEntries((Object.keys(patch) as (keyof Project)[]).map(key => [key, project[key]]));
+        if ('areaId' in patch) before.order = project.order;
         void save(async () => {
             const result = await store.updateProject(id, patch);
             return !result.success && result.error === 'PROJECT_REPEAT_TASK_RECURRENCE'

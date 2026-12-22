@@ -957,6 +957,8 @@ export const en: Record<string, string> = {
         'things.lessTags': 'Show fewer tags',
         'things.sidebar': 'Sidebar width',
         'things.rename': 'Rename',
+        'things.moveUp': 'Move Up',
+        'things.moveDown': 'Move Down',
         'things.moveArea': 'Move to Area…',
         'things.newArea': 'New Area',
         'things.newHeading': 'New Heading',
