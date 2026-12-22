@@ -219,3 +219,60 @@ it('moves tasks between headings and reorders headings without moving their task
     expect(state.sections.slice().sort((a, b) => a.order - b.order).map(s => s.id)).toEqual(['b', 'a']);
     expect(['one', 'two', 'three'].map(id => state._tasksById.get(id)?.sectionId)).toEqual(['b', 'a', 'b']);
 });
+
+it('reschedules Upcoming via When without moving an earlier deadline or a repeat projection', async () => {
+    const { host, saveData } = await dropFixture();
+    const [first, second, third] = getThingsUpcomingDays(new Date());
+    const state = useTaskStore.getState();
+    await state.batchUpdateTasks([
+        { id: 'one', updates: { startTime: first, dueDate: second } },
+        { id: 'two', updates: { startTime: first, recurrence: { rule: 'daily', strategy: 'strict' } } },
+    ]);
+    const read = () => unwrap(host.getThingsListView({ list: 'upcoming', limit: 50, offset: 0 }));
+    const current = read();
+    const drop = { list: 'upcoming', revision: current.revision, position: 'start' as const, ids: ['one'] };
+    const projection = current.items.find(item => item.type === 'projection')!;
+    await host.dropListRows({ ...drop, group: 'day:' + second, requestId: crypto.randomUUID(), ids: [projection.id] });
+    await host.dropListRows({ ...drop, group: 'day:' + third, requestId: crypto.randomUUID() });
+    expect(useTaskStore.getState()._tasksById.get('one')!.startTime).toBe(first);
+    saveData.mockClear();
+    const { undo } = unwrap(await host.dropListRows({ ...drop, group: 'day:' + second, requestId: crypto.randomUUID() }));
+    expect(saveData).toHaveBeenCalledTimes(1);
+    expect(useTaskStore.getState()._tasksById.get('one')).toMatchObject({ startTime: second, dueDate: second });
+    unwrap(await host.dropListRows({ undo: undo!, requestId: crypto.randomUUID() }));
+    expect(useTaskStore.getState()._tasksById.get('one')!.startTime).toBe(first);
+});
+
+it('saves default Inbox order and refuses a drag over an intervening edit without rereading', async () => {
+    const { host } = await dropFixture();
+    await useTaskStore.getState().batchUpdateTasks(['one', 'two', 'three'].map(id => ({
+        id, updates: { status: 'inbox', startTime: undefined, projectId: undefined, sectionId: undefined },
+    })));
+    const read = () => unwrap(host.getInboxView({ offset: 0, limit: 10 }));
+    const request = { list: 'inbox', revision: read().revision, ids: ['three'], group: 'main', position: 'start' as const };
+    await useTaskStore.getState().updateTask('two', { title: 'Revised' });
+    expect(await host.dropListRows({ ...request, requestId: crypto.randomUUID() })).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+    const { undo } = unwrap(await host.dropListRows({ ...request, revision: read().revision, requestId: crypto.randomUUID() }));
+    expect(read().items.map(item => item.type === 'task' && item.row.id)).toEqual(['three', 'one', 'two']);
+    await useTaskStore.getState().updateTask('three', { title: 'Changed again' });
+    expect((await host.dropListRows({ requestId: crypto.randomUUID(), undo: undo! })).ok).toBe(false);
+    expect(useTaskStore.getState()._tasksById.get('three')!.title).toBe('Changed again');
+});
+
+it('moves to a project in Anytime and to a loose area in Someday, preserving status', async () => {
+    const { host } = await dropFixture();
+    const state = useTaskStore.getState();
+    await state.updateTask('two', { projectId: 'q', sectionId: undefined });
+    const first = unwrap(host.getThingsListView({ list: 'anytime', offset: 0, limit: 10 }));
+    unwrap(await host.dropListRows({ list: 'anytime', revision: first.revision, requestId: crypto.randomUUID(),
+        group: 'project:q', ids: ['one'], position: { id: 'two', edge: 'before' } }));
+    const one = () => useTaskStore.getState()._tasksById.get('one')!;
+    expect(one().projectId).toBe('q');
+    expect(one().sectionId).toBeUndefined();
+    await state.batchMoveTasks(['one', 'two', 'three'], 'someday');
+    const page = unwrap(host.getSomedayView({ offset: 0, limit: 10, groupBy: 'area' }));
+    unwrap(await host.dropListRows({ list: 'someday', revision: page.revision, requestId: crypto.randomUUID(),
+        group: 'work', ids: ['one'], position: { id: 'three', edge: 'before' } }));
+    expect(one()).toMatchObject({ status: 'someday', areaId: 'work' });
+    expect(one().projectId).toBeUndefined();
+});
