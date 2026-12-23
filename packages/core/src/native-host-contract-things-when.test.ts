@@ -35,6 +35,15 @@ beforeEach(async () => {
     unwrap(await contract.activate({ writeSafetyReady: true }));
 });
 
+it('returns the saved revision even when the draft receipt is replayed after a later edit', async () => {
+    const input = { id: 'a', requestId: generateUUID(), base: { title: 'Call' }, patch: { title: 'Write' } };
+    const saved = unwrap(await contract.saveTaskDraft(input));
+    expect(saved.taskRevision).toBe(revisions().a);
+    await useTaskStore.getState().updateTask('a', { title: 'Later' });
+    expect(revisions().a).not.toBe(saved.taskRevision);
+    expect(unwrap(await contract.saveTaskDraft(input)).taskRevision).toBe(saved.taskRevision);
+});
+
 it('applies one start edit per selected task and undoes the entire change', async () => {
     const before = revisions();
     const requestId = generateUUID();

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -96,14 +98,15 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     var raw by mutableStateOf<JSONObject?>(null); private set
     var notesFullscreen by mutableStateOf(false)
 
-    var notesDraft by mutableStateOf<String?>(null)
-
-    var titleDraft by mutableStateOf<String?>(null)
-
-    private var sentTitle: String? = null
-
-    private var openedTitle: String? = null
-    private var sentNotes: String? = null
+    private val drafts = mutableMapOf<String, Pair<ProjectText, ProjectText>>()
+    private var title by mutableStateOf(ProjectText())
+    private var notes by mutableStateOf(ProjectText())
+    val titleDraft get() = title.draft
+    val notesDraft get() = notes.draft
+    fun typeTitle(text: String, stored: String) = title.type(text, stored)
+    fun typeNotes(text: String) = notes.type(text, storedNotes())
+    fun sawTitle(stored: String) = title.observe(stored)
+    private fun storedTitle() = shell.project?.takeIf { it.projectId == projectId }?.header?.title
 
     var notesView by mutableStateOf<JSONObject?>(null); private set
     var areaPicker by mutableStateOf<JSONObject?>(null); private set
@@ -275,14 +278,16 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         if (id == projectId) return
 
         storeTyped()
-        titleDraft = null
-        sentTitle = null
-        openedTitle = id?.let { shell.projects?.title(it) }
-        sentNotes = null
+        projectId?.let { previous ->
+            if (titleDraft != null || notesDraft != null) drafts[previous] = title to notes
+        }
+        val fields = id?.let(drafts::remove)
+        title = fields?.first ?: ProjectText()
+        notes = fields?.second ?: ProjectText()
         replies.close()
         projectId = id
         raw = null; notesFullscreen = false
-        notesDraft = null; notesView = null; areaPicker = null; colorPicker = null; colorStored = null; tagPicker = null; tagDraft = ""; datePicker = null
+        notesView = null; areaPicker = null; colorPicker = null; colorStored = null; tagPicker = null; tagDraft = ""; datePicker = null
         repeatDraft = null; repeatError = null
         calendarStored = null; calendarOptions = null; calendarLoading = false; calendarSaveFailed = false
         calendarPicker = false; calendarQuery = ""; calendarLoadedFor = null
@@ -315,7 +320,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
             raw = reply
             repeatDraft?.let { (count, unit) -> if (repeatError == null && !projectRepeatDirty(count, unit, savedRepeat(reply.getJSONObject("repeat")))) repeatDraft = null }
 
-            if (notesDraft == storedNotes()) notesDraft = null
+            notes.observe(storedNotes())
         }
     }
 
@@ -459,7 +464,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     fun openDate(field: String) = choices("projectDateOptions", JSONObject().put("field", field)) { datePicker = field to it }
     fun closeDate() { datePicker = null }
 
-    fun openSections() = choices("projectSectionOrderOptions", JSONObject()) { sections = it }
+    fun openSections() = afterCard { choices("projectSectionOrderOptions", JSONObject()) { sections = it } }
     fun readSections() {
         val id = projectId ?: return
         if (sections == null) return
@@ -468,7 +473,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
     fun closeSections() { sections = null; sectionDraft = null; sectionDelete = null; sectionArchive = null; headingMenu = null }
 
-    fun openHeading(sectionId: String) = choices("projectSectionOrderOptions", JSONObject()) { headingMenu = sectionId to it }
+    fun openHeading(sectionId: String) = afterCard { choices("projectSectionOrderOptions", JSONObject()) { headingMenu = sectionId to it } }
 
 
     fun closeOverlays() {
@@ -492,22 +497,32 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun sawTitle(stored: String) { if (openedTitle == null) openedTitle = stored }
+    fun commitTitle() = commitText(title, "title")
 
-
-    fun commitTitle(stored: String) {
-        titleToStore(titleDraft, titleBase(sentTitle, openedTitle, stored))?.let { titleDraft = it; rename(it) }
+    private fun commitText(field: ProjectText, kind: String) {
+        val id = projectId ?: return
+        val change = field.submit(trim = kind == "title") ?: return
+        edit(id, kind, answer = { reply ->
+            field.answered(change, reply.optString("outcome") != "blocked")
+            if (projectId == id) {
+                if (kind == "title") storedTitle()?.let(field::observe) else raw?.let { field.observe(storedNotes()) }
+            }
+        }, refused = { message ->
+            field.answered(change, false)
+            shell.showToast(t("common.error"), message, "error")
+        }) {
+            put("base", change.base)
+            put(if (kind == "title") "title" else "text", change.text)
+        }
     }
 
-    fun rename(title: String, projectId: String? = this.projectId) {
-        val text = title.trim()
-        if (text.isEmpty()) return
-        if (projectId == this.projectId) sentTitle = text
-        edit(projectId, "title") { put("title", text) }
+
+    private fun afterCard(run: () -> Unit) {
+        val id = projectId ?: return
+        shell.taskCard.close { if (projectId == id && shell.openProjectId == id) run() }
     }
 
-
-    fun lifecycle(action: String) {
+    fun lifecycle(action: String) = afterCard {
         storeTyped()
         actionsOpen = false; actionConfirm = null; completion = null
         edit(projectId, "lifecycle", refused = { message -> shell.showToast(t("common.error"), if (action == "cancel") t("projects.cancelFailed") else message, "error") }) {
@@ -516,10 +531,10 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun complete() {
+    fun complete() = afterCard {
         storeTyped()
         actionsOpen = false
-        val id = projectId ?: return
+        val id = projectId ?: return@afterCard
         val ticket = replies.ticket("completion")
         shell.menu.whenIdle {
             readCompletion(id) { reply ->
@@ -553,7 +568,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     fun openActions() {
         storeTyped()
         actionsOpen = true
-        readConvert("convertRow", null, shell.projects?.title(projectId.orEmpty()).orEmpty()) { convertRow = it.getJSONObject("row") }
+        readConvert("convertRow", null, storedTitle().orEmpty()) { convertRow = it.getJSONObject("row") }
     }
 
     private fun readConvert(kind: String, destination: String?, title: String, done: (JSONObject) -> Unit) {
@@ -564,11 +579,11 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun startConvert() {
+    fun startConvert() = afterCard {
         storeTyped()
         actionsOpen = false
         convertDestination = null; convertConfirm = false
-        convertTitle = titleDraft?.trim()?.ifEmpty { null } ?: shell.projects?.title(projectId.orEmpty()).orEmpty()
+        convertTitle = titleDraft?.trim()?.ifEmpty { null } ?: storedTitle().orEmpty()
         readConvert("convert", null, convertTitle) { convert = it }
     }
 
@@ -592,18 +607,15 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
 
     internal fun storeTyped() {
-        val id = projectId ?: return
-        for ((kind, text) in editsOnLeave(titleDraft, titleBase(sentTitle, openedTitle, shell.projects?.title(id)), notesDraft,
-            sentNotes ?: raw?.let { storedNotes() })) {
-            if (kind == "projectRename") rename(text, id) else writeNotes(text, id)
-        }
+        commitTitle()
+        commitNotes()
     }
 
 
-    fun convertNow() {
-        val id = projectId ?: return
-        val destination = convertDestination ?: return
-        val expected = convertExpected ?: return
+    fun convertNow() = afterCard {
+        val id = projectId ?: return@afterCard
+        val destination = convertDestination ?: return@afterCard
+        val expected = convertExpected ?: return@afterCard
         val title = convertTitle
         closeConvert()
         var convertId = ""
@@ -616,7 +628,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
                     put("convertRequestId", convertId)
                 }
             }
-        }) { put("destinationProjectId", destination).put("title", title).put("expected", expected) } ?: return
+        }) { put("destinationProjectId", destination).put("title", title).put("expected", expected) } ?: return@afterCard
     }
 
 
@@ -635,7 +647,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun duplicate() {
+    fun duplicate() = afterCard {
         storeTyped()
         actionsOpen = false
         edit(projectId, "duplicate", refused = { shell.showToast(t("common.notice"), t("projects.duplicateFailed"), "error") }, answer = { reply ->
@@ -644,9 +656,9 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun delete() {
+    fun delete() = afterCard {
         actionsOpen = false; actionConfirm = null
-        val id = projectId ?: return
+        val id = projectId ?: return@afterCard
         var deleteId = ""
         deleteId = edit(id, "delete", refused = { shell.showToast(t("common.notice"), t("projects.deleteFailed"), "error") }, answer = { reply ->
             val deletion = reply.optJSONObject("reply")?.optJSONObject("deletion") ?: return@edit
@@ -654,7 +666,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
             shell.showToast(t("common.notice"), deletion.getString("message"), "info", deletion.getString("undoLabel"), 5_200) {
                 edit(id, "deleteUndo", refused = { shell.showToast(t("common.notice"), t("projects.restoreFailed"), "error") }) { put("deleteRequestId", deleteId) }
             }
-        }) ?: return
+        }) ?: return@afterCard
     }
 
     fun setStatus(status: String) {
@@ -714,16 +726,9 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
 
 
     fun commitNotes() {
-        val text = notesDraft ?: return
-        if (text == storedNotes()) { notesDraft = null; return }
-        writeNotes(text, projectId)
+        if (raw != null) notes.observe(storedNotes())
+        commitText(notes, "notes")
     }
-
-    private fun writeNotes(text: String, projectId: String?) {
-        if (projectId == this.projectId) sentNotes = text
-        edit(projectId, "notes") { put("text", text) }
-    }
-
 
     fun setDate(field: String, day: String?, opened: String? = null) {
         datePicker = null
@@ -740,12 +745,12 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         else edit(projectId, "sectionRename") { put("sectionId", draft.sectionId).put("title", title) }
     }
 
-    fun archiveHeading(sectionId: String, revision: String) {
+    fun archiveHeading(sectionId: String, revision: String) = afterCard {
         sectionArchive = null
         edit(projectId, "sectionArchive") { put("sectionId", sectionId).put("revision", revision) }
     }
 
-    fun deleteSection(sectionId: String) {
+    fun deleteSection(sectionId: String) = afterCard {
         sectionDelete = null
         edit(projectId, "sectionDelete") { put("sectionId", sectionId) }
     }
@@ -765,7 +770,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         }
     }
 
-    fun startSectionMove(sectionId: String) {
+    fun startSectionMove(sectionId: String) = afterCard {
         sectionMoveId = sectionId
         sectionMoveDestination = null
         readSectionMove(sectionId, null)
@@ -783,11 +788,11 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
         sectionMoveDestination = null
     }
 
-    fun moveSectionToProjectNow() {
-        val id = projectId ?: return
-        val sectionId = sectionMoveId ?: return
-        val destination = sectionMoveDestination ?: return
-        val expected = sectionMove?.optJSONObject("preview")?.menuText("token") ?: return
+    fun moveSectionToProjectNow() = afterCard {
+        val id = projectId ?: return@afterCard
+        val sectionId = sectionMoveId ?: return@afterCard
+        val destination = sectionMoveDestination ?: return@afterCard
+        val expected = sectionMove?.optJSONObject("preview")?.menuText("token") ?: return@afterCard
         closeSectionMove()
         closeSections()
         var moveId = ""
@@ -799,11 +804,11 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
                     put("sectionId", sectionId).put("moveRequestId", moveId)
                 }
             }
-        }) { put("sectionId", sectionId).put("destinationProjectId", destination).put("expected", expected) } ?: return
+        }) { put("sectionId", sectionId).put("destinationProjectId", destination).put("expected", expected) } ?: return@afterCard
     }
 
-    fun convertSectionToProject(sectionId: String) {
-        val id = projectId ?: return
+    fun convertSectionToProject(sectionId: String) = afterCard {
+        val id = projectId ?: return@afterCard
         closeSectionMove()
         closeSections()
         var convertId = ""
@@ -815,7 +820,7 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
                     put("sectionId", sectionId).put("convertRequestId", convertId)
                 }
             }
-        }) { put("sectionId", sectionId) } ?: return
+        }) { put("sectionId", sectionId) } ?: return@afterCard
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -962,6 +967,9 @@ private fun CalendarButton(label: String, enabled: Boolean, color: Color, tag: S
 }
 
 
+// Between the click handler and the drawn control, so compact icons and chips keep their size.
+internal fun Modifier.projectTarget() = sizeIn(minWidth = 48.dp, minHeight = 48.dp).wrapContentSize()
+
 @Composable
 internal fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSONObject) -> Unit) = with(model.projectDetails) {
     val c = LocalTheme.current.colors
@@ -971,20 +979,20 @@ internal fun NotesFullscreen(model: InboxViewModel, title: String, follow: (JSON
         Column(Modifier.fillMaxSize().background(c.bg).systemBarsPadding().imePadding().semantics { testTagsAsResourceId = true }.testTag("project-notes-fullscreen")) {
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).hairline(c.border, top = false).padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                 val collapse = t("markdown.collapse")
-                Box(Modifier.align(Alignment.CenterStart).size(44.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = collapse },
+                Box(Modifier.align(Alignment.CenterStart).clickable(role = Role.Button, onClick = close).semantics { contentDescription = collapse }.projectTarget(),
                     contentAlignment = Alignment.Center) { Icon(Ionicons.Close, null, tint = c.text, modifier = Modifier.size(24.dp)) }
                 Text(title.ifEmpty { t("project.notes") }, style = rnText(15, 600), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 60.dp).semantics { heading() })
                 val modeLabel = t(if (editing) "markdown.preview" else "markdown.edit")
                 val shape = Corners.controlShape
-                Box(Modifier.align(Alignment.CenterEnd).size(40.dp, 34.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape)
-                    .clickable(role = Role.Button) { editing = !editing }.semantics { contentDescription = modeLabel },
+                Box(Modifier.align(Alignment.CenterEnd).clickable(role = Role.Button) { editing = !editing }.semantics { contentDescription = modeLabel }
+                    .projectTarget().size(40.dp, 34.dp).clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape),
                     contentAlignment = Alignment.Center) { Icon(if (editing) Lucide.Eye else Lucide.Pencil, null, tint = c.tint, modifier = Modifier.size(18.dp)) }
             }
 
             val draft = remember { MarkdownDraft(notesDraft ?: storedNotes()) }
             draft.sync(notesDraft ?: storedNotes())
-            val store = { text: String -> notesDraft = text }
+            val store = { text: String -> typeNotes(text) }
             if (editing) {
                 val shape = Corners.controlShape
 
@@ -1013,16 +1021,16 @@ internal fun SmallButton(label: String, enabled: Boolean, tag: String? = null, c
                          modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val shape = Corners.controlShape
-    Text(label, style = rnText(12, 700), color = color, modifier = modifier.fade(if (enabled) 1f else 0.5f).clip(shape).background(c.cardBg)
-        .rnBorder(1.dp, c.border, shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .then(if (tag != null) Modifier.testTag(tag) else Modifier).padding(horizontal = 10.dp, vertical = 6.dp))
+    Text(label, style = rnText(12, 700), color = color, modifier = modifier.fade(if (enabled) 1f else 0.5f)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
+        .projectTarget().clip(shape).background(c.cardBg).rnBorder(1.dp, c.border, shape).padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
 
 @Composable
 internal fun AreaRow(label: String, area: JSONObject?, muted: Boolean = false, enabled: Boolean = true, tag: String? = null, pick: () -> Unit) {
     val c = LocalTheme.current.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).rnBorderBottom(c.border).clickable(enabled = enabled, role = Role.Button, onClick = pick)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).rnBorderBottom(c.border).clickable(enabled = enabled, role = Role.Button, onClick = pick)
         .semantics { contentDescription = label }.then(if (tag != null) Modifier.testTag(tag) else Modifier).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (area != null) Box(Modifier.padding(end = 8.dp).size(10.dp).clip(CircleShape).background(LocalTheme.current.identityColorOrNull(area.menuText("color")) ?: c.tint))
@@ -1070,7 +1078,7 @@ fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
                 for (index in 0 until colors.length()) {
                     val color = colors.getString(index)
                     val chosen = options.optString("colorOverride") == color
-                    Box(Modifier.size(44.dp).clickable(enabled = !model.busy, role = Role.Button) { setColor(color) }
+                    Box(Modifier.size(48.dp).clickable(enabled = !model.busy, role = Role.Button) { setColor(color) }
                         .semantics { contentDescription = t("projects.color") + ": " + color; selected = chosen }
                         .testTag("project-color-" + color), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(30.dp).clip(CircleShape).background(coreColorOrNull(color) ?: c.tint)
@@ -1097,14 +1105,15 @@ fun ProjectDetailsDialogs(model: InboxViewModel) = with(model.projectDetails) {
                     decorationBox = { field -> Box { if (tagDraft.isEmpty()) Text(label, style = rnText(14, 400), color = c.secondaryText); field() } })
                 val add = t("common.add")
                 Text("+", style = rnText(16, 700), color = c.tint, modifier = Modifier.drawBehind { drawLine(c.border, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }.clickable(role = Role.Button) { addTag(tagDraft); tagDraft = "" }
-                    .semantics { contentDescription = add }.testTag("project-tag-add").padding(horizontal = 10.dp, vertical = 8.dp))
+                    .semantics { contentDescription = add }.testTag("project-tag-add").projectTarget().padding(horizontal = 10.dp, vertical = 8.dp))
             }
             FlowRow(Modifier.padding(top = 12.dp).heightIn(max = 360.dp).verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (tag in options.getJSONArray("suggestions").let { list -> List(list.length()) { list.getString(it) } }) {
                     val on = tag in current
-                    Text(tag, style = rnText(12, 600), color = c.text, modifier = Modifier.clip(Corners.controlShape).background(if (on) c.filterBg else c.cardBg)
-                        .rnBorder(1.dp, c.border, Corners.controlShape).clickable(enabled = !model.busy, role = Role.Button) { setTag(tag, present = !on) }.semantics { selected = on }
+                    Text(tag, style = rnText(12, 600), color = c.text, modifier = Modifier
+                        .clickable(enabled = !model.busy, role = Role.Button) { setTag(tag, present = !on) }.semantics { selected = on }
+                        .projectTarget().clip(Corners.controlShape).background(if (on) c.filterBg else c.cardBg).rnBorder(1.dp, c.border, Corners.controlShape)
                         .padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
@@ -1188,7 +1197,7 @@ private fun ConvertSheet(model: InboxViewModel, options: JSONObject) = with(mode
                     for (destination in options.menuObjects("destinations")) {
                         val on = destination.getString("id") == convertDestination
                         Text(destination.getString("title"), style = rnText(14, 400), color = if (on) c.tint else c.text, modifier = Modifier.fillMaxWidth()
-                            .selectable(on, enabled = idle, role = Role.RadioButton) { pickDestination(destination.getString("id")) }.padding(vertical = 10.dp))
+                            .selectable(on, enabled = idle, role = Role.RadioButton) { pickDestination(destination.getString("id")) }.heightIn(min = 48.dp).padding(vertical = 10.dp))
                     }
                     val nameLabel = words.getString("sectionName")
                     Text(nameLabel, style = rnText(14, 400), color = c.text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -1229,7 +1238,7 @@ private fun ConvertSheet(model: InboxViewModel, options: JSONObject) = with(mode
 private fun ConvertButton(label: String, enabled: Boolean, tag: String? = null, onClick: () -> Unit) {
     Text(label, style = rnText(14, 700), color = LocalTheme.current.colors.text, modifier = Modifier.fade(if (enabled) 1f else 0.5f).clip(Corners.controlShape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
-        .padding(horizontal = 10.dp, vertical = 8.dp))
+        .projectTarget().padding(horizontal = 10.dp, vertical = 8.dp))
 }
 
 @Composable
@@ -1254,7 +1263,7 @@ private fun SectionMoveSheet(model: InboxViewModel, options: JSONObject) = with(
                         val on = destId == sectionMoveDestination
                         Text(destination.getString("title"), style = rnText(14, 400), color = if (on) c.tint else c.text, modifier = Modifier.fillMaxWidth()
                             .selectable(on, enabled = idle, role = Role.RadioButton) { pickSectionMoveDestination(destId) }
-                            .padding(vertical = 10.dp).testTag("project-section-move-dest-$destId"))
+                            .heightIn(min = 48.dp).padding(vertical = 10.dp).testTag("project-section-move-dest-$destId"))
                     }
                 }
                 preview?.let { shown ->
@@ -1284,13 +1293,13 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = rnText(16, 800), color = c.text, modifier = Modifier.weight(1f).semantics { heading() })
                 val cancel = t("common.cancel")
-                Box(Modifier.size(34.dp).clickable(role = Role.Button, onClick = ::closeSections).semantics { contentDescription = cancel },
+                Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = ::closeSections).semantics { contentDescription = cancel },
                     contentAlignment = Alignment.Center) { Icon(Ionicons.Close, null, tint = c.secondaryText, modifier = Modifier.size(20.dp)) }
             }
             if (canManage) {
                 val addShape = Corners.controlShape
-                Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).fade(if (idle) 1f else 0.5f).clip(addShape).background(theme.filledBg)
-                    .clickable(enabled = idle, role = Role.Button) { sectionDraft = SectionDraft(null, "") }.testTag("project-section-add-button")
+                Row(Modifier.fillMaxWidth().clickable(enabled = idle, role = Role.Button) { sectionDraft = SectionDraft(null, "") }
+                    .testTag("project-section-add-button").projectTarget().fillMaxWidth().heightIn(min = 42.dp).fade(if (idle) 1f else 0.5f).clip(addShape).background(theme.filledBg)
                     .padding(horizontal = 12.dp, vertical = 9.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(SettingsIonicons.Add, null, tint = theme.filledText, modifier = Modifier.size(16.dp))
                     Text(t("projects.addSection"), style = rnText(14, 800), color = theme.filledText, modifier = Modifier.padding(start = 6.dp))
@@ -1317,9 +1326,9 @@ private fun SectionManager(model: InboxViewModel, options: JSONObject) = with(mo
                                         val can = section.getBoolean(if (direction == "up") "canMoveUp" else "canMoveDown") && idle
                                         val label = "${t(key)}: $name"
                                         val iconShape = Corners.controlShape
-                                        Box(Modifier.padding(end = 4.dp).size(30.dp).fade(if (can) 1f else 0.4f).clip(iconShape).background(c.cardBg).rnBorder(1.dp, c.border, iconShape)
-                                            .clickable(enabled = can, role = Role.Button) { moveSection(id, direction, options) }.semantics { contentDescription = label }
-                                            .testTag("project-section-move-$direction-$id"), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.clickable(enabled = can, role = Role.Button) { moveSection(id, direction, options) }.semantics { contentDescription = label }
+                                            .testTag("project-section-move-$direction-$id").projectTarget().size(30.dp).fade(if (can) 1f else 0.4f)
+                                            .clip(iconShape).background(c.cardBg).rnBorder(1.dp, c.border, iconShape), contentAlignment = Alignment.Center) {
                                             Icon(icon, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
                                         }
                                     }
@@ -1374,16 +1383,37 @@ internal class WriteQueue<T>(private val start: (T, () -> Unit) -> Boolean) {
 }
 
 
-internal fun titleToStore(typed: String?, stored: String?): String? =
-    typed?.trim()?.takeIf { it.isNotEmpty() && it != stored?.trim() }
+internal class ProjectText {
+    class Change(val base: String, val text: String)
+    var draft by mutableStateOf<String?>(null); private set
+    private var base: String? = null
+    private var pending: Change? = null
 
+    fun type(text: String, stored: String) {
+        if (draft == null) base = stored
+        draft = text
+    }
 
-internal fun titleBase(sent: String?, opened: String?, stored: String?): String? = sent ?: opened ?: stored
+    fun observe(stored: String) {
+        if (pending == null && draft == stored && base == stored) {
+            draft = null
+            base = null
+        }
+    }
 
+    fun submit(trim: Boolean): Change? {
+        val text = draft?.let { if (trim) it.trim() else it } ?: return null
+        val from = pending?.text ?: base ?: return null
+        if (trim && text.isEmpty() || text == from) return null
+        draft = text
+        return Change(from, text).also { pending = it }
+    }
 
-internal fun editsOnLeave(title: String?, storedTitle: String?, notes: String?, storedNotes: String?): List<Pair<String, String>> = buildList {
-    titleToStore(title, storedTitle)?.let { add("projectRename" to it) }
-    if (notes != null && storedNotes != null && notes != storedNotes) add("projectNotes" to notes)
+    fun answered(change: Change, saved: Boolean) {
+        if (pending !== change) return
+        pending = null
+        if (saved) base = change.text
+    }
 }
 
 

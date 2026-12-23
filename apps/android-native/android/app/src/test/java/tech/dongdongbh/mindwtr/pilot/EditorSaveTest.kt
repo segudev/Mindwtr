@@ -32,6 +32,31 @@ class EditorSaveTest {
     private fun written(title: String, description: String, checklist: String = "[]") =
         TaskEditor.open(editorModel(revision = "2", draft = mapOf("title" to title, "description" to description), checklist = checklist), "task")
 
+    @Test fun `a failed read retries only the read and preserves later edits even if both reads fail`() {
+        val sent = open().edit(mapOf("title" to "B"))
+        val typed = sent.edit(mapOf("title" to "C"))
+        val receipt = JSONObject("""{"draft":{"title":"B","description":""},"taskRevision":"2"}""")
+        var reads = 0
+        val fresh = sent.afterWrite(receipt, save(sent)) { reads++; error("offline") }
+        val kept = typed.saved(fresh, save(sent))
+        assertEquals(2, reads)
+        assertFalse(sent.saved(fresh, save(sent)).unsaved)
+        assertFalse(kept.state().has("pending"))
+        assertEquals(save(kept), save(TaskEditor.restore(fresh.model, kept.state())))
+        assertEquals(draftLiteral("B"), kept.base["title"])
+        assertEquals(draftLiteral("C"), kept.patch["title"])
+    }
+
+    @Test fun `close waits for the background write even when the title has reverted`() {
+        val sent = open().edit(mapOf("title" to "B"))
+        val reverted = sent.edit(mapOf("title" to "Call"))
+        assertFalse(reverted.unsaved)
+        assertTrue(reverted.waitForSave(true))
+        val kept = reverted.saved(written("B", ""), save(sent))
+        assertTrue(kept.unsaved)
+        assertEquals(draftLiteral("Call"), kept.patch["title"])
+    }
+
     @Test fun `an editor kept open after its save has nothing left to save`() {
         val typed = open().edit(mapOf("title" to "Call Ana", "description" to "Tomorrow")).withChecklist(items("Number"))
         val kept = typed.saved(written("Call Ana", "Tomorrow", items("Number")), save(typed))

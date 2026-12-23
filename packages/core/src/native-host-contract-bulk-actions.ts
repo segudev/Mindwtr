@@ -430,6 +430,7 @@ export function createBulkActionMethods(deps: BulkActionDeps) {
                 seen.add(entry.id);
                 if (list === 'project') {
                     const task = useTaskStore.getState()._tasksById.get(entry.id);
+                    if (task?.projectId !== projectParams?.projectId) continue;
                     rows.push({ ...entry, readOnly: entry.readOnly || !task || Boolean(task.deletedAt || task.purgedAt)
                         || isProjectedRecurringTaskId(entry.id) || readOnly(task) });
                 } else rows.push(entry);

@@ -121,7 +121,7 @@ fun TaskRowItem(
     model: InboxViewModel, task: TaskRow, status: RowStatus = RowStatus.Hidden, star: RowStar = RowStar.Hidden,
     completable: Boolean = true, available: Boolean = false, focusHighlight: Boolean = false,
     starBlocked: String? = null, details: Boolean = false, actions: RowActions? = null, inboxRow: Boolean = false,
-    open: (() -> Unit)? = null,
+    open: (() -> Unit)? = null, blocked: Boolean = false,
 ) = with(model) {
     val theme = LocalTheme.current
     val c = theme.colors
@@ -132,7 +132,7 @@ fun TaskRowItem(
     val cancelled = if (settling) null else meta.parts.firstOrNull { it.kind == "cancelled" }
     val done = ticked ?: (cancelled == null && task.status in setOf("done", "archived"))
     val canTick = writable && (failedAction == null || failedAction == completeAction(task.id, task.taskRevision))
-    val canEdit = writable && !busy && failedAction == null
+    val canEdit = !blocked && writable && !busy && failedAction == null
     val selecting = actions?.selecting == true
     val listed = actions?.status
     val tray = SwipeTrays.of(task.status, task.isFocusedToday)?.takeIf { completable && !selecting }
@@ -239,7 +239,7 @@ fun TaskRowItem(
                 actions?.footer?.invoke()
                 if (rowChecklistOpen[task.id] == true) {
                     LaunchedEffect(task.taskRevision) { readRowChecklist(task.id) }
-                    RowChecklistItems(model, task.id, selecting)
+                    RowChecklistItems(model, task.id, selecting, blocked)
                 }
                 meta.shownAge(details)?.let { age ->
                     Row(Modifier.padding(top = 4.dp).clearAndSetSemantics { contentDescription = age; testTag = "task-age" },
@@ -358,12 +358,12 @@ private fun ChecklistBadge(part: MetaPart, toggle: () -> Unit) {
 
 
 @Composable
-private fun RowChecklistItems(model: InboxViewModel, taskId: String, selecting: Boolean) = with(model) {
+private fun RowChecklistItems(model: InboxViewModel, taskId: String, selecting: Boolean, blocked: Boolean) = with(model) {
     val c = LocalTheme.current.colors
     val read = rowChecklists[taskId] ?: return
     val items = shownRowChecklistItems(taskId)
     if (items.isEmpty()) return
-    val tappable = rowChecklistTappable(read)
+    val tappable = !blocked && rowChecklistTappable(read)
     val labels = read.optJSONObject("markdownLabels") ?: JSONObject()
     Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (item in items) {

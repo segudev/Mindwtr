@@ -38,7 +38,7 @@ internal fun InboxViewModel.cardShell() = object : CardShell {
     override fun read(id: String, wanted: () -> Boolean, finished: () -> Unit) = readCard(id, wanted, finished)
     override fun save() = saveEditor()
     override fun complete(row: TaskRow, inboxRow: Boolean) = shell.complete(row.id, row.taskRevision, askNext = true, inboxFeedback = inboxRow)
-    override fun completeSaved(row: TaskRow, inboxRow: Boolean) = shell.completeSaved(row.id, inboxRow)
+    override fun completeSaved(row: TaskRow, inboxRow: Boolean) = shell.completeSaved(row.id, row.taskRevision, inboxRow)
 }
 
 private fun InboxViewModel.cardPlace(): String? {
@@ -59,6 +59,7 @@ internal class TaskCardModel(private val shell: CardShell, private val saved: Sa
 
     private var placed = false
     private var unshown = true
+    private var completionRevision: String? = null
     private var completing: String? = null
     private var next: (() -> Unit)? = null
 
@@ -93,11 +94,16 @@ internal class TaskCardModel(private val shell: CardShell, private val saved: Sa
             return shell.complete(row, inboxRow)
         }
         if (closing || !shell.finished.begin(row.id, row.taskRevision, editing = true)) return
+        completionRevision = shell.editor?.takeIf { it.id == row.id }?.model?.taskRevision ?: row.taskRevision
         completing = row.id
         close {
             completing = null
-            shell.completeSaved(row, inboxRow)
+            shell.completeSaved(row.copy(taskRevision = completionRevision ?: row.taskRevision), inboxRow)
         }
+    }
+
+    fun saved(id: String, revision: String) {
+        if (completing == id) completionRevision = revision
     }
 
     fun expand() {
@@ -124,7 +130,7 @@ internal class TaskCardModel(private val shell: CardShell, private val saved: Sa
     }
 
     fun closed() {
-        if (open != null) show(null)
+        if (open != null || closing) show(null)
         proceed()
     }
 

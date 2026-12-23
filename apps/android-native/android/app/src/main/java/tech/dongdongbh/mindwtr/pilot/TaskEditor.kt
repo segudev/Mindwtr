@@ -476,6 +476,19 @@ data class TaskEditor(
     }
 
 
+    internal fun waitForSave(backgroundPending: Boolean) = backgroundPending || waiting || pending.isNotEmpty()
+
+    // A read failure after acknowledgement must never turn into a second write or a discard.
+    internal fun afterWrite(receipt: JSONObject, action: FailedAction, read: () -> TaskEditor): TaskEditor {
+        repeat(2) { runCatching(read).getOrNull()?.let { return it } }
+        val root = JSONObject(model.source)
+        root.getJSONObject("model").put("draft", receipt.getJSONObject("draft"))
+        val content = root.getJSONObject("content").put("taskRevision", receipt.optString("taskRevision", model.taskRevision))
+        if (action.title.isNotEmpty()) content.put("checklistBase", JSONObject(action.title).getJSONArray("value"))
+        if (action.attachments.isNotEmpty()) content.put("attachmentsBase", JSONObject(action.attachments).getJSONArray("value"))
+        return open(EditorModel(root.toString()), tab)
+    }
+
     fun saved(fresh: TaskEditor, action: FailedAction): TaskEditor {
         val changed = { field: String -> (edited[field] ?: loaded(field)) != (action.patch[field] ?: base(field)) }
         val kept = { field: String -> changed(field) || unresolved(field) }

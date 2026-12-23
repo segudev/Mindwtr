@@ -56,6 +56,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import org.json.JSONObject
 
 internal fun projectEntries(rows: List<DetailItem>, projectId: String): List<DragEntry<DetailItem?>> = buildList {
@@ -113,7 +114,14 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
         menu.projectShown = true
         onDispose { menu.projectShown = false; projectDetails.closeOverlays() }
     }
-    val listState = remember(openProjectId) { LazyListState() }
+    val id = openProjectId ?: return@with
+    val listState = remember(id) {
+        val (index, offset) = projectScroll.position(id)
+        LazyListState(index, offset)
+    }
+    DisposableEffect(listState) {
+        onDispose { projectScroll.keep(id, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
     ProjectScroll(model, detail, listState)
     val scrolled by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     Column(modifier.navigationBarsPadding().background(c.bg)) {
@@ -155,10 +163,11 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
                         null -> Spacer(Modifier.height(32.dp))
                         is DetailSection -> ProjectSectionEntry(model, entry, completable)
                         is DetailTask -> {
-                            val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable)
-                            TaskCardSlot(model, entry.key, entry.row, actions, completable = completable) { task, open ->
-                                TaskRowItem(model, task, status = RowStatus.Icon, completable = completable,
-                                    available = entry.sequenceCue == "available", actions = actions, open = open)
+                            val actions = menu.projectBulkRow(entry.row, bulkParams, readOnly = !completable || entry.externalReference)
+                            val blocked = entry.externalReference && (!completable || menu.projectBulk != null)
+                            TaskCardSlot(model, entry.key, entry.row, actions, completable = completable && !blocked) { task, open ->
+                                TaskRowItem(model, task, status = if (blocked) RowStatus.Hidden else RowStatus.Icon, completable = completable && !blocked,
+                                    available = entry.sequenceCue == "available", actions = actions, open = open, blocked = blocked)
                             }
                         }
                     }
@@ -174,16 +183,37 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
     }
 }
 
+internal class ProjectScrollPositions(private val saved: SavedStateHandle) {
+    fun position(id: String): Pair<Int, Int> =
+        saved.get<IntArray>("projectScroll:$id")?.let { it[0] to it[1] } ?: (0 to 0)
+
+    fun keep(id: String, index: Int, offset: Int) {
+        saved["projectScroll:$id"] = intArrayOf(index, offset)
+    }
+}
+
+internal class HighlightPages {
+    private var requested = -1
+    fun more(loaded: Int, total: Int): Boolean {
+        if (loaded >= total || loaded <= requested) return false
+        requested = loaded
+        return true
+    }
+}
+
 @Composable
 private fun ProjectScroll(model: InboxViewModel, detail: ProjectDetail?, listState: LazyListState) = with(model) {
     var scrolledTo by remember(listState) { mutableStateOf<String?>(null) }
-    LaunchedEffect(highlightTaskId, detail) {
-        val id = highlightTaskId ?: return@LaunchedEffect
+    val pages = remember(listState, highlightTaskId, projectShowLater) { HighlightPages() }
+    LaunchedEffect(highlightTaskId, detail, busy, failedAction) {
+        if (busy || failedAction != null) return@LaunchedEffect
+        val id = highlightTaskId ?: run { scrolledTo = null; return@LaunchedEffect }
         val items = detail?.items ?: return@LaunchedEffect
         if (scrolledTo == id || !isHighlighted(id)) return@LaunchedEffect
         val entry = items.indexOfFirst { it is DetailTask && it.row.id == id }
         if (entry < 0) {
-            if (items.size == detail.total && !projectShowLater && items.any { it is DetailSection && it.kind == "later" }) toggleProjectLater()
+            if (pages.more(items.size, detail.total)) loadMoreProject()
+            else if (items.size == detail.total && !projectShowLater && items.any { it is DetailSection && it.kind == "later" }) toggleProjectLater()
             return@LaunchedEffect
         }
         scrolledTo = id
@@ -198,7 +228,7 @@ private fun ProjectToolbar(model: InboxViewModel, detail: ProjectDetail?, titled
     val shown by remember(titled) { derivedStateOf { titled || progress() > 0f } }
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         HeaderCircleButton(Ionicons.ChevronBack, t("common.back"), failedAction == null) { backFromProject() }
-        if (shown) Text(projects?.title(openProjectId.orEmpty()).orEmpty(), style = rnText(16, 600), color = LocalTheme.current.colors.text, maxLines = 1,
+        if (shown) Text(detail?.header?.title.orEmpty(), style = rnText(16, 600), color = LocalTheme.current.colors.text, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp).graphicsLayer { alpha = progress() }.clearAndSetSemantics { })
         else Spacer(Modifier.weight(1f))

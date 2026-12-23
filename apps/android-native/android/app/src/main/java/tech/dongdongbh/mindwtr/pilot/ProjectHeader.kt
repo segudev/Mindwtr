@@ -50,11 +50,10 @@ import kotlinx.coroutines.flow.first
 internal fun ProjectTitle(model: InboxViewModel, projectId: String, detail: ProjectDetail?) = with(model.projectDetails) {
     val c = LocalTheme.current.colors
     val focus = LocalFocusManager.current
-    val row = model.projects?.row(projectId)?.first
-    val stored = model.projects?.title(projectId).orEmpty()
+    val row = detail?.header
+    val stored = row?.title.orEmpty()
     val archived = detail?.readOnly != false
-    LaunchedEffect(stored, titleDraft) { if (titleDraft == stored) titleDraft = null }
-    LaunchedEffect(projectId) { sawTitle(stored) }
+    LaunchedEffect(projectId, stored, titleDraft) { if (row != null) sawTitle(stored) }
     var focused by remember { mutableStateOf(false) }
     val progress = row?.spokenState()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -63,12 +62,12 @@ internal fun ProjectTitle(model: InboxViewModel, projectId: String, detail: Proj
             .semantics { contentDescription = finish; progress?.let { stateDescription = it } }.testTag("project-complete-pie"), contentAlignment = Alignment.Center) {
             row?.let { ProjectPie(it, 24.dp) }
         }
-        BasicTextField(titleDraft ?: stored, { typed -> if ('\n' in typed) focus.clearFocus() else titleDraft = typed },
+        BasicTextField(titleDraft ?: stored, { typed -> if ('\n' in typed) focus.clearFocus() else typeTitle(typed, stored) },
             enabled = !archived && model.failedAction == null, textStyle = pageTitleStyle.copy(color = c.text), cursorBrush = SolidColor(c.tint),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             modifier = Modifier.weight(1f).padding(top = 5.dp, end = 8.dp).semantics { heading(); progress?.let { stateDescription = it } }
                 .testTag("project-title-input").onFocusChanged { state ->
-                    if (focused && !state.isFocused) commitTitle(stored)
+                    if (focused && !state.isFocused) commitTitle()
                     focused = state.isFocused
                 })
     }
@@ -93,7 +92,7 @@ internal fun ProjectNotes(model: InboxViewModel, projectId: String, archived: Bo
     } else {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.weight(1f).focusRequester(requester).onFocusChanged { if (it.hasFocus) editing = true }) {
-                EditorInput(text, { notesDraft = it }, t("projects.notesPlaceholder"), !archived && model.failedAction == null, description = t("project.notes"),
+                EditorInput(text, { typeNotes(it) }, t("projects.notesPlaceholder"), !archived && model.failedAction == null, description = t("project.notes"),
                     tag = "project-notes-input", commit = { commitNotes(); editing = false }, assist = rememberMarkdownAssist(model, pairs = true, null),
                     canvas = true, autofocus = false)
             }
@@ -106,7 +105,7 @@ internal fun ProjectNotes(model: InboxViewModel, projectId: String, archived: Bo
             }
         }
     }
-    if (notesFullscreen && !archived) NotesFullscreen(model, model.projects?.title(projectId).orEmpty()) { model.followMarkdownLink(context, it) }
+    if (notesFullscreen && !archived) NotesFullscreen(model, model.project?.header?.title.orEmpty()) { model.followMarkdownLink(context, it) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
