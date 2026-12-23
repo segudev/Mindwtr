@@ -46,6 +46,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -113,7 +115,7 @@ private fun JSONArray.segments(): List<Pair<String, Boolean>> = List(length()) {
 
 data class SearchTask(
     val id: String, val title: String, val segments: List<Pair<String, Boolean>>, val inProject: Boolean, val cancelled: Boolean,
-    val canComplete: Boolean, val dateTone: String?, val dateLabel: String?, val editor: Boolean, val route: String?, val projectId: String?,
+    val canComplete: Boolean, val finished: Boolean, val dateTone: String?, val dateLabel: String?, val editor: Boolean, val route: String?, val projectId: String?,
 
     val taskRevision: String,
 )
@@ -138,7 +140,7 @@ class SearchView(
                     val tap = row.getJSONObject("tap")
                     val date = if (row.isNull("date")) null else row.getJSONObject("date")
                     SearchTask(row.getString("id"), row.getString("title"), row.getJSONArray("titleSegments").segments(), !row.isNull("projectTitle"),
-                        row.getBoolean("cancelled"), row.getBoolean("canComplete"), date?.getString("tone"), date?.getString("label"), tap.getString("kind") == "editor",
+                        row.getBoolean("cancelled"), row.getBoolean("canComplete"), row.optString("status") in setOf("done", "archived"), date?.getString("tone"), date?.getString("label"), tap.getString("kind") == "editor",
                         tap.optString("route").ifEmpty { null }, if (tap.isNull("projectId")) null else tap.optString("projectId").ifEmpty { null },
                         row.optString("taskRevision"))
                 },
@@ -246,13 +248,14 @@ fun SearchScreen(model: InboxViewModel, state: SearchState) = with(model) {
                             task.canComplete -> {
                                 val markDone = t("review.markDone")
                                 val canDone = writable && !busy && (failedAction == null || failedAction == completeAction(task.id, task.taskRevision))
-                                Box(Modifier.size(32.dp).clickable(enabled = canDone, role = Role.Button) { complete(task.id, task.taskRevision) }
-                                    .semantics { contentDescription = markDone }, contentAlignment = Alignment.Center) {
-                                    Icon(Lucide.CheckCircle, null, tint = c.secondaryText, modifier = Modifier.size(24.dp))
+                                Box(Modifier.size(48.dp).clickable(enabled = canDone, role = Role.Checkbox) { complete(task.id, task.taskRevision) }
+                                    .semantics { contentDescription = "$markDone, ${task.title}"; toggleableState = ToggleableState.Off }, contentAlignment = Alignment.Center) {
+                                    Icon(Lucide.Circle, null, tint = c.secondaryText, modifier = Modifier.size(24.dp))
                                 }
                             }
                             task.cancelled -> Icon(Lucide.XCircle, null, tint = c.secondaryText, modifier = Modifier.size(24.dp))
-                            else -> Icon(Lucide.CheckCircle, null, tint = c.tint, modifier = Modifier.size(24.dp))
+                            task.finished -> Icon(Lucide.CheckCircle, null, tint = c.tint, modifier = Modifier.size(24.dp))
+                            else -> Icon(Lucide.Circle, null, tint = c.secondaryText, modifier = Modifier.size(24.dp))
                         }
                     }) {
 
@@ -298,8 +301,8 @@ private fun ResultRow(segments: List<Pair<String, Boolean>>, title: String, subt
     val shape = Corners.controlShape
     Row(Modifier.fillMaxWidth().rnBorderBottom(c.border)
         .then(if (opens) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-        .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        leading()
+        .padding(vertical = 8.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { leading() }
         Column(Modifier.weight(1f)) {
             val highlighted = buildAnnotatedString {
                 for ((text, hit) in segments) if (hit) withStyle(SpanStyle(color = c.tint, fontWeight = FontWeight(600))) { append(text) } else append(text)
