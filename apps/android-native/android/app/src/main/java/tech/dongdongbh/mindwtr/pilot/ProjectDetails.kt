@@ -59,11 +59,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -1466,9 +1461,3 @@ internal fun projectEdit(requestId: String, projectId: String, kind: String, fie
     JSONObject().put("requestId", requestId).put("projectId", projectId).put("kind", kind).apply {
         for (name in fields.keys()) put(name, fields.get(name))
     }
-
-
-internal fun guideLink(label: String, tint: Color, open: () -> Unit) =
-    buildAnnotatedString { withLink(LinkAnnotation.Clickable("guide", TextLinkStyles(SpanStyle(color = tint))) { open() }) { append(label) } }
-
-

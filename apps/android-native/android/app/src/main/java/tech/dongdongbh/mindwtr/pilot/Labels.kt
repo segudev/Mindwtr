@@ -42,7 +42,7 @@ val LABEL_KEYS = listOf(
     "taskEdit.when", "calendar.deadline", "taskEdit.priorityLabel", "taskEdit.noProjectOption", "taskEdit.startDateLabel",
     "taskEdit.dueDateLabel", "taskEdit.discardChanges", "taskEdit.discardChangesDesc", "projects.archivedReadOnlyHint",
 
-    "taskEdit.scheduling", "taskEdit.organization", "taskEdit.details", "taskEdit.editorLayoutHelpLabel", "taskEdit.editorLayoutHelpText",
+    "taskEdit.scheduling", "taskEdit.organization",
     "task.destination", "taskEdit.areaLabel", "taskEdit.noAreaOption", "taskEdit.sectionLabel", "taskEdit.noSectionOption",
     "taskEdit.contextsLabel", "taskEdit.contextsPlaceholder", "taskEdit.tagsLabel", "taskEdit.tagsPlaceholder", "settings.browse",
     "taskEdit.energyLevel", "energyLevel.low", "energyLevel.medium", "energyLevel.high",

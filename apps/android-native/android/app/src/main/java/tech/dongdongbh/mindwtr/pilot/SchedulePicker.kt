@@ -141,7 +141,7 @@ internal fun SchedulePicker(model: InboxViewModel, start: String, deadline: Stri
 }
 
 @Composable
-private fun ScheduleAction(label: String, enabled: Boolean, modifier: Modifier = Modifier, active: Boolean = false,
+internal fun ScheduleAction(label: String, enabled: Boolean, modifier: Modifier = Modifier, active: Boolean = false,
                            icon: ImageVector? = null, onClick: () -> Unit) {
     val c = LocalTheme.current.colors
     val color = if (active) c.tint else c.text

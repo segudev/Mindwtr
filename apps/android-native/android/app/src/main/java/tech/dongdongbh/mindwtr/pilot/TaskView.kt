@@ -51,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -399,8 +398,6 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
     val theme = LocalTheme.current
     val c = theme.colors
     val labels = field.getJSONObject("labels")
-    var ordering by rememberSaveable(editor.id) { mutableStateOf(false) }
-    val reorder = details && field.getBoolean("canReorder")
     val session = remember(editor.session) { ChecklistRowSession(editor.session) }
     if (!editsPending) session.settle(field.menuObjects("items"), error == null)
     val rows = session.sync(field.menuObjects("items"))
@@ -453,18 +450,6 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
     }
     DisposableEffect(editor.session) { onDispose { scroll?.dragging?.invoke(false) } }
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        if (reorder) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Lucide.ListChecks, null, tint = c.secondaryText, modifier = Modifier.size(16.dp))
-            Text(field.getString("label").uppercase(), style = rnText(14, 400), color = c.secondaryText, modifier = Modifier.padding(start = 6.dp).weight(1f))
-            if (reorder) {
-                val label = labels.getString(if (ordering) "done" else "reorder")
-                val shape = Corners.controlShape
-                Box(Modifier.heightIn(min = 36.dp).clip(shape).background(c.filterBg).rnBorder(1.dp, c.border, shape)
-                    .clearAndSetSemantics { contentDescription = label; role = Role.Button; if (structuralEnabled) onClick { ordering = !ordering; true } else disabled() }
-                    .clickable(enabled = structuralEnabled) { ordering = !ordering }.padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center) { Text(label, style = rnText(12, 700), color = c.tint) }
-            }
-        }
         if (details && editor.view.canPreserveChecklistOnRepeat && field.menuObjects("items").isNotEmpty()) {
             SwitchRow(t("taskEdit.resetChecklistOnRepeat"), t("taskEdit.resetChecklistOnRepeatHint"), !editor.flag("preserveChecklistOnRepeat"), !locked) {
                 editFields(mapOf("preserveChecklistOnRepeat" to !editor.flag("preserveChecklistOnRepeat")))
@@ -526,38 +511,24 @@ fun ChecklistField(model: InboxViewModel, editor: TaskEditor, locked: Boolean, d
                             }
                         }
                         Box(Modifier.weight(1f)) {
-                            if (ordering && reorder) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).rnBorderBottom(c.border), verticalAlignment = Alignment.CenterVertically) {
-                                Text(item.getString("orderTitle"), style = rnText(16, 500), color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
-                                for ((up, icon) in listOf(true to SettingsIonicons.ChevronUp, false to SettingsIonicons.ChevronDown)) {
-                                    val to = index + if (up) -1 else 1
-                                    val can = structuralEnabled && to in rows.indices
-                                    val moveLabel = if (up) item.getString("moveUpLabel") else item.getString("moveDownLabel")
-                                    Box(Modifier.size(44.dp).semantics { contentDescription = moveLabel }
-                                        .clickable(enabled = can) {
-                                            session.expectMove(index, to)
-                                            editChecklist(JSONObject().put("kind", "move").put("from", index).put("to", to))
-                                        }, contentAlignment = Alignment.Center) { Icon(icon, null, tint = if (can) c.tint else c.secondaryText, modifier = Modifier.size(18.dp)) }
-                                }
-                            } else ChecklistItemRow(model, editor, field, item, locked || dragRow != null, row.identity) { session.expectRemove(index) }
+                            ChecklistItemRow(model, editor, field, item, locked || dragRow != null, row.identity) { session.expectRemove(index) }
                         }
                     }
                 }
             }
-            if (!ordering || !reorder) {
-                // Keep one stable input mounted while core appends each submitted line.
-                key(editor.session, CHECKLIST_ADD) {
-                    ChecklistComposer(editor.checklistAdd, !locked && !editor.checklistStructurePending, composerFocus, model::typeChecklistAdd, model::submitChecklistAdd, model::pasteChecklist)
-                }
-                if (details && field.getBoolean("canReset")) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp)) {
-                    val reset = labels.getString("reset")
-                    val box = Corners.controlShape
-                    val canReset = !locked && writable && failedAction == null
-                    Box(Modifier.fade(if (canReset) 1f else 0.5f).heightIn(min = 44.dp).clip(box).background(c.cardBg).rnBorder(1.dp, c.border, box)
-                        .clearAndSetSemantics { contentDescription = reset; role = Role.Button; testTag = "checklist-reset"; if (canReset) onClick { resetChecklist(); true } else disabled() }
-                        .clickable(enabled = canReset) { resetChecklist() }
-                        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(reset, style = rnText(12, 500), color = c.secondaryText)
-                    }
+            // Keep one stable input mounted while core appends each submitted line.
+            key(editor.session, CHECKLIST_ADD) {
+                ChecklistComposer(editor.checklistAdd, !locked && !editor.checklistStructurePending, composerFocus, model::typeChecklistAdd, model::submitChecklistAdd, model::pasteChecklist)
+            }
+            if (details && field.getBoolean("canReset")) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp)) {
+                val reset = labels.getString("reset")
+                val box = Corners.controlShape
+                val canReset = !locked && writable && failedAction == null
+                Box(Modifier.fade(if (canReset) 1f else 0.5f).heightIn(min = 44.dp).clip(box).background(c.cardBg).rnBorder(1.dp, c.border, box)
+                    .clearAndSetSemantics { contentDescription = reset; role = Role.Button; testTag = "checklist-reset"; if (canReset) onClick { resetChecklist(); true } else disabled() }
+                    .clickable(enabled = canReset) { resetChecklist() }
+                    .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(reset, style = rnText(12, 500), color = c.secondaryText)
                 }
             }
         }

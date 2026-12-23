@@ -264,14 +264,14 @@ internal fun editorActionSave(editor: TaskEditor): JSONObject = JSONObject().put
 
 
 @Composable
-fun EditorMoreButton(model: InboxViewModel, editor: TaskEditor, discard: () -> Unit) = with(model) {
+fun EditorMoreButton(model: InboxViewModel, editor: TaskEditor, attach: () -> Unit, discard: () -> Unit) = with(model) {
     val c = LocalTheme.current.colors
     val label = t("common.more")
     Box(Modifier.size(44.dp).clickable(enabled = !busy, role = Role.Button) { editorMenu.open = true }
         .semantics { contentDescription = label }.testTag("editor-more"), contentAlignment = Alignment.Center) {
         Icon(Lucide.MoreHorizontal, null, tint = c.tint, modifier = Modifier.size(24.dp))
     }
-    EditorMenuCard(model, editor, discard)
+    EditorMenuCard(model, editor, attach, discard)
     PromoteDialog(model)
 }
 
@@ -287,7 +287,7 @@ private fun MenuOverlay(dismiss: () -> Unit, content: @Composable () -> Unit) {
 
 
 @Composable
-private fun EditorMenuCard(model: InboxViewModel, editor: TaskEditor, discard: () -> Unit) = with(model) {
+private fun EditorMenuCard(model: InboxViewModel, editor: TaskEditor, attach: () -> Unit, discard: () -> Unit) = with(model) {
     if (!editorMenu.open) return
     val c = LocalTheme.current.colors
     val context = LocalContext.current
@@ -304,6 +304,11 @@ private fun EditorMenuCard(model: InboxViewModel, editor: TaskEditor, discard: (
                         editorMenu.open = false
                         editorTab("view")
                     }.padding(horizontal = 16.dp, vertical = 13.dp))
+                if ("attachments" in editor.view.visibleFields && !editor.hasAttachments) Text(t("attachments.title"), style = rnText(14, 600), color = c.text,
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        editorMenu.open = false
+                        attach()
+                    }.padding(horizontal = 16.dp, vertical = 13.dp).testTag("editor-menu-attachments"))
             }
             if (!editor.readOnly && (editor.dirty || editsPending) && failedAction == null && editor.previewCompletionSeq == null) {
                 Text(t("common.discard"), style = rnText(14, 600), color = c.danger,
