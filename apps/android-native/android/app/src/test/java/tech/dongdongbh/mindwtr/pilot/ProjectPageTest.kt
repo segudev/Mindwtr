@@ -62,6 +62,18 @@ class ProjectPageTest {
         }
     }
 
+    @Test fun `a stale read between acknowledgement and blur cannot erase the reversal`() {
+        val field = ProjectText()
+        field.type("B", "A")
+        val write = field.submit(false)!!
+        field.type("A", "A")
+        field.answered(write, true)
+        field.observe("A")
+        val next = field.submit(false)!!
+        assertEquals("B", next.base)
+        assertEquals("A", next.text)
+    }
+
     @Test fun `title and notes revert against the pending value and ignore late reads`() {
         for (trim in listOf(true, false)) {
             val field = ProjectText()

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { en } from './i18n/locales/en';
 import { generateUUID } from './uuid';
 import { EMPTY_LIST_FILTER_STATE } from './list-filter-state';
 import { createNativeHostContract, type NativeHostResult, type NativeProjectDetailItem } from './native-host-contract';
@@ -48,6 +49,13 @@ beforeEach(() => {
     useTaskStore.setState(useTaskStore.getInitialState());
 });
 afterEach(() => setStorageAdapter(adapter));
+
+it('uses plain sentences for the English completion help and Inbox hint', () => {
+    for (const key of ['projects.archiveHelp', 'inbox.emptyAddHint']) {
+        expect(en[key]).toBeTruthy();
+        expect(en[key]).not.toContain('—');
+    }
+});
 
 describe('project text edits', () => {
     it.each(['title', 'notes'] as const)('protects the original %s while allowing a queued reversal and replay', async kind => {
@@ -111,6 +119,16 @@ describe('project page order', () => {
         const bulk = unwrap(host.getBulkActions({ list: 'project', params: { ...page, filterSheetOpen: false }, taskIds: ['owned', 'linked'] }));
         expect(bulk.selectedIds).toEqual(['owned']);
         expect(bulk.selectableCount).toBe(1);
+    });
+
+    it('marks a reference owned by another project as external even on a read-only page', async () => {
+        const host = await open({}, [task('linked', 1, { status: 'reference', projectId: 'q', tags: ['#work'] })], {
+            projects: [{ ...project, status: 'archived', tagIds: ['#work'] }, { ...project, id: 'q' }],
+        });
+        const detail = unwrap(host.getProjectDetailFilterView({ ...page, offset: 0, limit: 50 }));
+        expect(detail.readOnly).toBe(true);
+        expect(detail.items).toContainEqual(expect.objectContaining({ externalReference: true, row: expect.objectContaining({ id: 'linked' }) }));
+        expect(host.getBulkActions({ list: 'project', params: { ...page, filterSheetOpen: false }, taskIds: ['linked'] }).ok).toBe(false);
     });
 
     it('excludes references and tokens outside the selected area', async () => {

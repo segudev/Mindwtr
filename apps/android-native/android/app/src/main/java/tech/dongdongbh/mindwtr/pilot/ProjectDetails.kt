@@ -725,7 +725,10 @@ class ProjectDetailsModel(private val shell: InboxViewModel) : FilterSheetHost {
     }
 
 
-    fun commitNotes() = commitText(notes, "notes")
+    fun commitNotes() {
+        if (raw != null) notes.observe(storedNotes())
+        commitText(notes, "notes")
+    }
 
     fun setDate(field: String, day: String?, opened: String? = null) {
         datePicker = null
@@ -1392,7 +1395,7 @@ internal class ProjectText {
     }
 
     fun observe(stored: String) {
-        if (pending == null && draft == stored) {
+        if (pending == null && draft == stored && base == stored) {
             draft = null
             base = null
         }
