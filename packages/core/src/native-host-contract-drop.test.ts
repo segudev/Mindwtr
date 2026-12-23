@@ -101,6 +101,20 @@ describe('a drop that was journaled but not saved', () => {
         expect(saveData).not.toHaveBeenCalled();
     });
 
+    it.each(['A', 'B'])('refuses a stale gap when neighbour %s changes order', async id => {
+        const { host, restart, edit, saveData } = await launch(library({
+            tasks: [task('A', 0, today), task('B', 1024, today), task('C', 2048, today)],
+        }));
+        const entry = journaled(host, { ids: ['C'], group: 'main', position: { id: 'B', edge: 'before' } });
+        edit(saved => Object.assign(saved.tasks.find(row => row.id === id)!, {
+            focusOrder: id === 'B' ? 200 : 800, rev: 5,
+        }));
+        const replayed = await restart();
+        expect(await replayed.dropListRows(JSON.parse(entry))).toMatchObject({ ok: false, error: { code: 'STALE_REVISION' } });
+        expect(read('C').focusOrder).toBe(2048);
+        expect(saveData).not.toHaveBeenCalled();
+    });
+
     it('is refused when the project it goes to was deleted since', async () => {
         const { host, restart, edit } = await launch(library({ projects: [project('p', 0)], tasks: [task('one', 0), task('two', 1, { projectId: 'p' })] }));
         const { revision } = unwrap(host.getThingsListView({ list: 'anytime', offset: 0, limit: 10 }));

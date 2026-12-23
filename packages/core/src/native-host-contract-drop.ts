@@ -42,6 +42,7 @@ type Edits = Map<string, Partial<Task> | Position>;
 /** A move that needs no list: each row it writes, the revision that row must still have, and its new values. */
 export type ListDropPlan = {
     kind: Scope['kind']; projectId?: string; parents: string[];
+    anchors: { id: string; revision: string }[];
     rows: { id: string; revision: string; set: Record<string, unknown>; clear: string[] }[];
 };
 type StatusItem = { type: 'task'; task: Task; groupId: string | null } | { type: 'heading' | 'section' | 'project'; id: string };
@@ -125,7 +126,7 @@ function taskEdits(plan: ThingsReorderPlan, scope: Extract<Scope, { kind: 'task'
     return changes;
 }
 
-function editsFor(scope: Scope, drop: Drop): Edits | undefined {
+function reorderFor(scope: Scope, drop: Drop): ThingsReorderPlan | undefined {
     const target = scope.groups.get(drop.group);
     if (!target) return;
     const groups = [...scope.groups.values()];
@@ -141,17 +142,35 @@ function editsFor(scope: Scope, drop: Drop): Edits | undefined {
     const plan = planThingsReorder(groups.flatMap(group => group.all), [...moving], position,
         { projectId: '', sectionId: null, orderedIds: target.all });
     if (!plan || (!scope.cross && plan.movedIds.some(id => !target.all.includes(id)))) return;
-    if (scope.kind === 'task') return taskEdits(plan, scope, drop.group, new Set(target.all));
-    if (scope.kind === 'project') return projectEdits(plan, drop.group);
+    return plan;
+}
+
+function editsFor(scope: Scope, group: string, plan: ThingsReorderPlan): Edits | undefined {
+    if (scope.kind === 'task') return taskEdits(plan, scope, group, new Set(scope.groups.get(group)!.all));
+    if (scope.kind === 'project') return projectEdits(plan, group);
     return new Map(plan.orderedIds.map(id => [id, {}]));
 }
 
+function placementRevision(row: Row): string {
+    const { order, orderNum, boardOrder, focusOrder } = row as Task;
+    return JSON.stringify([revisionOf(row), order, orderNum, boardOrder, focusOrder]);
+}
+
 function planFor(scope: Scope, drop: Drop): ListDropPlan {
-    const edits: Edits = editsFor(scope, drop) ?? new Map();
-    const current = new Map(readRows(scope.kind, edits.keys()).map(row => [row.id, row]));
+    const plan = reorderFor(scope, drop);
+    const edits: Edits = (plan && editsFor(scope, drop.group, plan)) ?? new Map();
+    const neighbours: string[] = [];
+    if (plan && edits.size && scope.manual) {
+        const at = plan.orderedIds.indexOf(plan.movedIds[0]);
+        for (const id of [plan.orderedIds[at - 1], plan.orderedIds[at + plan.movedIds.length]]) {
+            if (id && !edits.has(id)) neighbours.push(id);
+        }
+    }
+    const current = new Map(readRows(scope.kind, [...edits.keys(), ...neighbours]).map(row => [row.id, row]));
     const projectId = scope.kind === 'heading' ? scope.projectId : undefined;
     return {
         kind: scope.kind, ...(projectId ? { projectId } : {}),
+        anchors: neighbours.map(id => ({ id, revision: placementRevision(current.get(id)!) })),
         parents: [...liveParents([...edits].map(([id, edit]) => ({ ...current.get(id)!, ...edit }) as Row))],
         rows: [...edits].map(([id, edit]) => {
             const fields = Object.entries(edit);
@@ -162,10 +181,14 @@ function planFor(scope: Scope, drop: Drop): ListDropPlan {
 }
 
 /** The writes for a plan, or undefined when a row or its destination is no longer what the plan was made for. */
-function writesFor({ kind, projectId, rows, parents }: ListDropPlan): { apply: Write; restore: Write } | undefined {
+function writesFor({ kind, projectId, rows, parents, anchors }: ListDropPlan): { apply: Write; restore: Write } | undefined {
     const state = useTaskStore.getState();
     const ids = rows.map(row => row.id);
-    const current = new Map(readRows(kind, ids).map(row => [row.id, row]));
+    const current = new Map(readRows(kind, [...ids, ...anchors.map(row => row.id)]).map(row => [row.id, row]));
+    if (anchors.some(({ id, revision }) => {
+        const row = current.get(id);
+        return !row || row.deletedAt || placementRevision(row) !== revision;
+    })) return;
     const live = liveIds();
     if (parents.some(id => !live.has(id))) return;
     if (rows.some(({ id, revision }) => {
@@ -224,6 +247,8 @@ export const isPosition = (input: unknown): input is ThingsDropPosition => input
 const isPlan = (input: unknown): input is ListDropPlan => isObjectRecord(input)
     && ['task', 'project', 'heading', 'area'].includes(input.kind as string) && strings(input.parents)
     && (input.kind !== 'heading' || typeof input.projectId === 'string')
+    && Array.isArray(input.anchors) && input.anchors.every(row => isObjectRecord(row)
+        && typeof row.id === 'string' && typeof row.revision === 'string')
     && Array.isArray(input.rows) && input.rows.every(row => isObjectRecord(row)
         && typeof row.id === 'string' && typeof row.revision === 'string' && isObjectRecord(row.set) && strings(row.clear));
 
