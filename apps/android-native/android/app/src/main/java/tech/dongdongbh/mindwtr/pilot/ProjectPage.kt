@@ -56,6 +56,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import org.json.JSONObject
 
 internal fun projectEntries(rows: List<DetailItem>, projectId: String): List<DragEntry<DetailItem?>> = buildList {
@@ -113,7 +114,14 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
         menu.projectShown = true
         onDispose { menu.projectShown = false; projectDetails.closeOverlays() }
     }
-    val listState = remember(openProjectId) { LazyListState() }
+    val id = openProjectId ?: return@with
+    val listState = remember(id) {
+        val (index, offset) = projectScroll.position(id)
+        LazyListState(index, offset)
+    }
+    DisposableEffect(listState) {
+        onDispose { projectScroll.keep(id, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
     ProjectScroll(model, detail, listState)
     val scrolled by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     Column(modifier.navigationBarsPadding().background(c.bg)) {
@@ -175,16 +183,37 @@ internal fun ProjectPage(model: InboxViewModel, modifier: Modifier) = with(model
     }
 }
 
+internal class ProjectScrollPositions(private val saved: SavedStateHandle) {
+    fun position(id: String): Pair<Int, Int> =
+        saved.get<IntArray>("projectScroll:$id")?.let { it[0] to it[1] } ?: (0 to 0)
+
+    fun keep(id: String, index: Int, offset: Int) {
+        saved["projectScroll:$id"] = intArrayOf(index, offset)
+    }
+}
+
+internal class HighlightPages {
+    private var requested = -1
+    fun more(loaded: Int, total: Int): Boolean {
+        if (loaded >= total || loaded <= requested) return false
+        requested = loaded
+        return true
+    }
+}
+
 @Composable
 private fun ProjectScroll(model: InboxViewModel, detail: ProjectDetail?, listState: LazyListState) = with(model) {
     var scrolledTo by remember(listState) { mutableStateOf<String?>(null) }
-    LaunchedEffect(highlightTaskId, detail) {
-        val id = highlightTaskId ?: return@LaunchedEffect
+    val pages = remember(listState, highlightTaskId, projectShowLater) { HighlightPages() }
+    LaunchedEffect(highlightTaskId, detail, busy, failedAction) {
+        if (busy || failedAction != null) return@LaunchedEffect
+        val id = highlightTaskId ?: run { scrolledTo = null; return@LaunchedEffect }
         val items = detail?.items ?: return@LaunchedEffect
         if (scrolledTo == id || !isHighlighted(id)) return@LaunchedEffect
         val entry = items.indexOfFirst { it is DetailTask && it.row.id == id }
         if (entry < 0) {
-            if (items.size == detail.total && !projectShowLater && items.any { it is DetailSection && it.kind == "later" }) toggleProjectLater()
+            if (pages.more(items.size, detail.total)) loadMoreProject()
+            else if (items.size == detail.total && !projectShowLater && items.any { it is DetailSection && it.kind == "later" }) toggleProjectLater()
             return@LaunchedEffect
         }
         scrolledTo = id

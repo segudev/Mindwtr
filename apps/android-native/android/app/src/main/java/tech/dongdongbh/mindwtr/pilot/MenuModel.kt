@@ -201,6 +201,10 @@ private fun JSONArray.strings(): List<String> = List(length()) { getString(it) }
 private val OWN_READS = setOf("calendar", "board", "settings", "mindSweep")
 
 
+internal fun areaParams(prefs: SharedPreferences, id: String): JSONObject =
+    JSONObject().put("areaId", id).put("collapsedGroupIds", GroupCollapse.axis(prefs, "area", "area:$id", 200))
+
+
 class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStateHandle, internal val prefs: SharedPreferences, dir: File) : FilterSheetHost {
     private val store = MenuStore(dir)
     private val main = Handler(Looper.getMainLooper())
@@ -506,7 +510,7 @@ class MenuModel(internal val shell: InboxViewModel, private val saved: SavedStat
         val own = own(list)
         val kept = { names: List<String> -> JSONObject().apply { for (name in names) if (own.has(name)) put(name, own.get(name)) } }
         return when (list) {
-            "area" -> JSONObject().put("areaId", own.optString("id")).put("collapsedGroupIds", GroupCollapse.all(prefs, list, 200))
+            "area" -> areaParams(prefs, own.optString("id"))
             in THINGS_LISTS -> JSONObject().put("collapsedGroupIds", GroupCollapse.all(prefs, list, 200))
             "waiting" -> JSONObject().put("person", own.optString("person"))
 

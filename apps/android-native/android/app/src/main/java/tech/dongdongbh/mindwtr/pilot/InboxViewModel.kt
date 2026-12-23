@@ -300,6 +300,7 @@ class InboxViewModel(app: Application, private val saved: SavedStateHandle) : An
     val editorMenu = EditorMenuModel(this)
 
     val projectDetails = ProjectDetailsModel(this)
+    internal val projectScroll = ProjectScrollPositions(saved)
 
     val pomodoro = PomodoroModel(this)
 
